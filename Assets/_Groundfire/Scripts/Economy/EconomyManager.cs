@@ -34,9 +34,14 @@ namespace Groundfire
         private readonly Dictionary<CommodityId, int> cargo = new Dictionary<CommodityId, int>();
 
         // Per-town state, indexed by (int)TownId — 3 towns + 3
-        // stations (OilRig 3, SkyStation 4, WaterStation 5).
-        private readonly int[] visitCounts = new int[6];
-        private readonly float[,] drifts = new float[6, CommodityData.CommodityCount];
+        // stations (OilRig 3, SkyStation 4, WaterStation 5) + 8
+        // ocean stations (2026-11-30: WaterStationNorth 6 ..
+        // DeepStationAbyss 13) + 5 new-region towns (2026-11-30:
+        // Timberfall 14 .. Stonepeak 18) + 3 mine stations
+        // (2026-11-30: MineCentral 19 .. MineEastDrift 21).
+        // TownId count is 22.
+        private readonly int[] visitCounts = new int[22];
+        private readonly float[,] drifts = new float[22, CommodityData.CommodityCount];
 
         private void Awake()
         {
@@ -48,7 +53,7 @@ namespace Groundfire
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
-            for (int t = 0; t < 6; t++)
+            for (int t = 0; t < 22; t++)
             {
                 visitCounts[t] = 0;
                 for (int c = 0; c < CommodityData.CommodityCount; c++)
@@ -210,7 +215,7 @@ namespace Groundfire
         public void RerollPrices(TownId town)
         {
             int t = (int)town;
-            if (t < 0 || t > 5)
+            if (t < 0 || t > 21)
             {
                 return;
             }
@@ -231,7 +236,7 @@ namespace Groundfire
         {
             TownId best = TownId.Dusthaven;
             int bestPrice = GetPrice(commodity, TownId.Dusthaven);
-            for (int t = 1; t < 6; t++)
+            for (int t = 1; t < 22; t++)
             {
                 TownId town = (TownId)t;
                 int price = GetPrice(commodity, town);
@@ -252,7 +257,7 @@ namespace Groundfire
         {
             TownId best = TownId.Dusthaven;
             int bestPrice = GetPrice(commodity, TownId.Dusthaven);
-            for (int t = 1; t < 6; t++)
+            for (int t = 1; t < 22; t++)
             {
                 TownId town = (TownId)t;
                 int price = GetPrice(commodity, town);
@@ -309,7 +314,7 @@ namespace Groundfire
         {
             int t = (int)town;
             int c = (int)commodity;
-            if (t < 0 || t > 5 || c < 0 || c >= CommodityData.CommodityCount)
+            if (t < 0 || t > 21 || c < 0 || c >= CommodityData.CommodityCount)
             {
                 return 1.0f;
             }

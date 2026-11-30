@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Groundfire
 {
@@ -42,6 +44,37 @@ namespace Groundfire
     /// - While shown, LateUpdate tracks the live player vehicle: a
     ///   SWITCH in the garage respawns it at the same spot, and the
     ///   hangar root + camera framing follow it.
+    /// - 2026-11-30 (Jesse): GoF2-style hangar — a two-finger drag
+    ///   (right-drag with a mouse) PANS the camera around inside
+    ///   the hangar, clamped so it stays inside the shell; and
+    ///   3–4 other ships park in bays around the featured one
+    ///   (the player's other owned vehicles first, garage
+    ///   vehicles as fillers), built as static display models
+    ///   with no gameplay components.
+    /// - 2026-11-30 (Jesse): GoF2-style showroom lighting in
+    ///   every hangar — a strong overhead key spot on the featured
+    ///   vehicle, a cool rim spot from behind, and two warm fills,
+    ///   tinted per environment (Ground / Sky / Space / Underwater)
+    ///   on every Show. The rig is parented to the hangar root, so
+    ///   it follows whatever is featured with no per-vehicle code.
+    /// - 2026-11-30 (Jesse): spin the VEHICLE in the hangar, like
+    ///   a showroom turntable — a drag that starts ON the featured
+    ///   vehicle rotates the vehicle itself in yaw, and a SPIN
+    ///   button (bottom-left of the hangar half, tap to toggle)
+    ///   auto-rotates it. The spin is visual-only: the live
+    ///   vehicle's heading is never changed in the controller, so
+    ///   leaving the hangar restores its exact world facing.
+    /// - 2026-11-30 (Jesse): preview windows behind the featured
+    ///   vehicle — live views of the landscape outside the hangar:
+    ///   a big screen exactly over the back-wall window opening
+    ///   and a smaller one above the front doors, fed by low-res
+    ///   cameras just outside the walls rendering the real world
+    ///   at that garage, so every environment shows its own
+    ///   landscape, flyers, animals and traffic. The GLB's own
+    ///   50%-grey window glass is skipped (it would dim the
+    ///   screens). The screen behind the vehicle refreshes at
+    ///   5 Hz, the other at 1 Hz; nothing renders while the
+    ///   garage is closed.
     ///
     /// If the hangar fails to load, Show() returns false and the
     /// garage opens exactly as before (GarageUI keeps the dim up in
@@ -89,8 +122,19 @@ namespace Groundfire
         /// opens; Hide() resets to Ground. The Sky / Underwater
         /// values belong to the ocean agent's stations — call
         /// SetEnvironment, do not redefine this enum.
+        /// 2026-11-30 (Jesse: underground mine): Underground belongs
+        /// to the mine stations (MineStations) — the hangar GLB is
+        /// the same everywhere, but the showroom lighting tints
+        /// amber for the mine lamps and the preview-window cameras
+        /// render tunnel rock, not sky. A NEW value, not Ground:
+        /// Ground would be a lie 500 m down (and the window view
+        /// would be expected to show the desert), while Underground
+        /// lets the lighting + any later per-environment logic key
+        /// off the mine. The only consumers are the lighting switch
+        /// below (explicit case) and the parked-filler ternary
+        /// (Underground != Underwater, so land fillers — correct).
         /// </summary>
-        public enum HangarEnvironment { Ground, Sky, Space, Underwater }
+        public enum HangarEnvironment { Ground, Sky, Space, Underwater, Underground }
 
         public static HangarEnvironment CurrentEnvironment { get; private set; } = HangarEnvironment.Ground;
 
@@ -103,9 +147,47 @@ namespace Groundfire
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
-        // 2026-11-29: cached fill lights (ApplyEnvironmentLighting
-        // tints them by the hangar environment on every Show).
+        // 2026-11-30 (Jesse): GoF2-style showroom lighting — a
+        // strong overhead key spot on the featured vehicle, a cool
+        // rim spot from behind, and the two warm fills. All four
+        // lights are children of the hangar root, which PlaceHangar
+        // puts at the featured vehicle's position and heading, so
+        // the rig follows whatever is featured (owned vehicle,
+        // unowned preview, spun vehicle) with no per-vehicle code.
+        // URP per-object additional-light limit is 4
+        // (GroundfireURPAsset m_AdditionalLightsPerObjectLimit) —
+        // this rig is exactly 4, so every object in the hangar gets
+        // all of them. Do NOT add a fifth light expecting it to
+        // work: it would be silently dropped for some objects.
+        // Cached so ApplyEnvironmentLighting can tint the whole rig
+        // by hangar environment on every Show.
         private Light[] fillLights;
+        private Light keySpotLight;
+        private Light rimSpotLight;
+
+        /// <summary>Key spot: height above the floor (ceiling is
+        /// ~8.15 m), 70° cone, range 16 m, intensity 12. Pool
+        /// radius 4.55 m at vehicle height — covers the longest
+        /// vehicle (Mammoth 7.5 m, half-length 3.75 m) — and
+        /// 5.25 m at the floor, so the parked bays (8 m out) stay
+        /// outside the bright pool and read dimmer than the
+        /// featured vehicle.</summary>
+        private const float KeySpotHeight = 7.5f;
+        private const float KeySpotAngle = 70f;
+        private const float KeySpotRange = 16f;
+        private const float KeySpotIntensity = 12f;
+
+        /// <summary>Rim spot: high behind the vehicle, aimed at
+        /// its centre (0, 1, 0), 40° cone, range 18 m, intensity 8.
+        /// The whole featured vehicle sits 6–11° off the cone axis
+        /// (inside); all four parked bays sit 25–55° off it
+        /// (outside), so the rim light separates the featured
+        /// vehicle from the dark bay without lighting the bays.</summary>
+        private static readonly Vector3 RimSpotLocalPos = new Vector3(0f, 6.5f, -11f);
+        private static readonly Vector3 RimSpotLocalTarget = new Vector3(0f, 1f, 0f);
+        private const float RimSpotAngle = 40f;
+        private const float RimSpotRange = 18f;
+        private const float RimSpotIntensity = 8f;
 
         private Camera mainCamera;
         private ChaseCamera chaseCamera;
@@ -128,6 +210,187 @@ namespace Groundfire
         /// <summary>Orbit speed: degrees of yaw per pixel dragged.</summary>
         private const float OrbitDegreesPerPixel = 0.25f;
 
+        // 2026-11-30 (Jesse): hangar pan — move the camera's look
+        // target around inside the hangar. panOffset is hangar-local
+        // metres (x = right, y = forward/+Z of the hangar frame),
+        // clamped so the target never leaves the floor. The camera
+        // position itself is clamped separately in FramingWithPan so
+        // it can never end up under the floor or outside the walls.
+        private Vector2 panOffset;
+        private int panTouchA = -1;
+        private int panTouchB = -1;
+        private Vector2 panLastMid;
+        private bool panMouseDragging;
+        private Vector2 panLastMouse;
+
+        /// <summary>Pan target clamp (hangar-local metres). Interior
+        /// is ~24.7 m wide (X +/-12.33) x ~28.3 m long (Z +/-14.14).</summary>
+        private const float PanMaxX = 8f;
+        private const float PanMaxZ = 9f;
+
+        /// <summary>Camera position clamp (hangar-local metres):
+        /// inside the walls, above the floor, below the ceiling
+        /// (~8.15 m above the floor).</summary>
+        private const float PanCameraMaxX = 11f;
+        private const float PanCameraMaxZ = 13f;
+        private const float PanCameraMinY = 0.8f;
+        private const float PanCameraMaxY = 7.5f;
+
+        // 2026-11-30 (Jesse): hangar vehicle spin — rotate the
+        // FEATURED vehicle itself, showroom-turntable style. The
+        // spin is visual-only (see ApplySpin): spinYawOffset is
+        // added to the snapshot yaw in LateUpdate, after the
+        // VehicleController has re-asserted the vehicle's real
+        // heading for the frame, and the controller's internal
+        // heading is never touched — so Hide() restores the exact
+        // world facing and the save (position only, no rotation)
+        // is never involved. Reset on every Show() and on every
+        // vehicle switch, like the pan. The parked display ships
+        // never spin — only the featured vehicle.
+        private float spinYawOffset;
+        private float snapshotYaw;
+        private Vector3 framingForward = Vector3.forward;
+        private int spinTouchId = -1;
+        private float spinLastX;
+        private bool spinMouseDragging;
+        private bool spinAutoActive;
+        private GameObject spinCanvasGO;
+        private GameObject spinButtonGO;
+        private Text spinButtonLabel;
+        private Image spinButtonImage;
+
+        /// <summary>Spin speed: degrees of vehicle yaw per pixel
+        /// dragged (same feel as the orbit).</summary>
+        private const float SpinDegreesPerPixel = 0.25f;
+
+        /// <summary>Auto-spin speed: degrees per second while the
+        /// SPIN button toggle is on.</summary>
+        private const float SpinAutoDegreesPerSecond = 30f;
+
+        // 2026-11-30 (Jesse): preview windows — a live view of the
+        // landscape outside the hangar, behind the featured vehicle.
+        // The GLB's own back-wall glass is a 50%-grey pane on a solid
+        // wall (the Sketchfab scene showed a painted Backdrop through
+        // it, and the Backdrop is skipped), so it can never show the
+        // real landscape. Instead the glass is skipped in EnsureBuilt
+        // and two live screens take its place: a big one exactly over
+        // the back-wall window opening (20.1 x 4.5 m, framed by the
+        // model's own chrome trim) and a smaller one above the front
+        // doors, so a window stays behind the featured vehicle from
+        // both halves of the camera's orbit. Each screen is fed by a
+        // low-res camera sitting just outside the hangar wall, looking
+        // out at the REAL world at that garage — desert, forest,
+        // savanna, jungle, winter, mountains, underwater, sky, space
+        // or the moon — including the flyers, animals, traffic ships
+        // and submersibles that are actually out there (no staged
+        // populations: the cameras render the live scene). The
+        // cameras render on a timer (5 Hz for the screen behind the
+        // vehicle, 1 Hz for the other), never every frame, and only
+        // while the hangar is shown.
+        private const int WindowTextureWidth = 640;
+        private const int WindowTextureHeight = 360;
+        private const float WindowRefreshInterval = 0.2f;
+
+        // Back screen: exactly over the GLB's own window opening
+        // (20.1 x 4.5 m at local y 1.77..6.27, z -14.03), grown by
+        // 0.2 m a side so the opening stays covered at oblique
+        // angles. The model's chrome trim protrudes in front of it
+        // and frames it like a real window. Front screen: above
+        // the hangar doors (doors top out at y 1.34), so a window
+        // stays behind the vehicle from the back half of the orbit
+        // too. At near-exact side angles both screens are edge-on —
+        // the honest limit of flat screens on walls.
+        private static readonly Vector3 BackWindowScreenSize = new Vector3(20.5f, 4.9f, 1f);
+        private static readonly Vector3 BackWindowScreenPos = new Vector3(0f, 4.02f, -13.95f);
+        private static readonly Vector3 BackWindowFrameSize = new Vector3(21.3f, 5.7f, 1f);
+        private static readonly Vector3 BackWindowFramePos = new Vector3(0f, 4.02f, -13.98f);
+        private static readonly Vector3 FrontWindowScreenSize = new Vector3(15f, 3.5f, 1f);
+        private static readonly Vector3 FrontWindowScreenPos = new Vector3(0f, 3.75f, 13.85f);
+        private static readonly Vector3 FrontWindowFrameSize = new Vector3(15.8f, 4.3f, 1f);
+        private static readonly Vector3 FrontWindowFramePos = new Vector3(0f, 3.75f, 13.88f);
+
+        private Camera backWindowCamera;
+        private Camera frontWindowCamera;
+        private RenderTexture backWindowRT;
+        private RenderTexture frontWindowRT;
+        private float windowRefreshTimer;
+        private int windowRefreshTick;
+        private bool windowsBuilt;
+
+        // 2026-11-30 (Jesse): GoF2-style parked ships — bays around
+        // the featured vehicle. Front bays sit ahead of it (the
+        // default camera looks from the front-right, so they frame
+        // the shot); rear bays sit behind it. Yaws are small angles
+        // off facing +Z so the row reads as parked, not paraded.
+        // A 7.5 m Mammoth in any bay stays inside the shell
+        // (x to +/-9.9, z to +/-10.9).
+        private const int ParkedBayCount = 4;
+        private static readonly Vector3[] ParkedBayLocalPos = new Vector3[]
+        {
+            new Vector3(-8f, 0f, 6.5f),
+            new Vector3(8f, 0f, 6.5f),
+            new Vector3(-8f, 0f, -7f),
+            new Vector3(8f, 0f, -7f),
+        };
+        private static readonly float[] ParkedBayLocalYaw = new float[] { 14f, -14f, -10f, 10f };
+
+        /// <summary>Filler bays when the player owns fewer than 4
+        /// other parkable vehicles: stock garage vehicles, in a
+        /// fixed order so the hangar reads the same every visit.</summary>
+        private static readonly VehicleId[] ParkedFillerIds = new VehicleId[]
+        {
+            VehicleId.Duster, VehicleId.Bulwark, VehicleId.Mammoth, VehicleId.DeLorean,
+        };
+
+        /// <summary>Filler bays at the underwater station: the Deep
+        /// submarines, not land vehicles.</summary>
+        private static readonly VehicleId[] ParkedFillerSubIds = new VehicleId[]
+        {
+            VehicleId.SubIno, VehicleId.SubOkeanos, VehicleId.SubTriops, VehicleId.SubDagon,
+        };
+
+        private readonly List<GameObject> parkedRoots = new List<GameObject>();
+
+        // 2026-11-30 (Jesse): try-before-you-buy hangar preview —
+        // tapping an unowned vehicle shows THAT vehicle featured in
+        // the hangar without buying it. The preview is a display-only
+        // build (BuildDisplayVehicle / BuildDisplayModVehicle: no
+        // gameplay components, colliders off), parented to the live
+        // vehicle at local origin so it stands exactly where the
+        // featured vehicle stands and follows the hangar spin
+        // (ApplySpin rotates the live vehicle; the preview rides
+        // along). The live vehicle's own renderers are hidden while
+        // it lasts — its colliders stay live, which is what makes
+        // SpinHit claim a drag starting on the preview model.
+        // Nothing is purchased, equipped or saved: CurrentVehicle,
+        // OwnedVehicles and the save file are untouched, and the
+        // preview can never be driven — CloseGarage, buying or
+        // switching all clear it first.
+        private GameObject previewRoot;
+        private readonly List<Renderer> hiddenLiveRenderers = new List<Renderer>();
+
+        /// <summary>Built-in vehicle currently previewed, if any.</summary>
+        public VehicleId? PreviewVehicleId { get; private set; }
+
+        /// <summary>Mod vehicle currently previewed, if any.</summary>
+        public string PreviewModId { get; private set; }
+
+        /// <summary>True while a preview model is the featured vehicle.</summary>
+        public bool IsPreviewing { get { return previewRoot != null; } }
+
+        /// <summary>
+        /// What the camera sizes its framing from: the preview model
+        /// while one is shown (its own collider sizes the shot, so a
+        /// 7.5 m Mammoth preview is not framed at Batmobile
+        /// distance), else the live player vehicle. Same position
+        /// either way — the preview is parented to the live vehicle
+        /// at local origin.
+        /// </summary>
+        private Transform FeaturedTransform
+        {
+            get { return previewRoot != null ? previewRoot.transform : shownVehicle; }
+        }
+
         /// <summary>
         /// Shows the hangar around the given vehicle (the player's
         /// live vehicle). Returns false when the hangar or the camera
@@ -141,6 +404,9 @@ namespace Groundfire
                 Debug.LogWarning("[HangarView] Show called with no vehicle.");
                 return false;
             }
+            // 2026-11-30 preview: never carry a stale preview into a
+            // fresh hangar visit (Hide clears it, but be safe).
+            ClearPreview();
             EnsureBuilt();
             if (!hangarBuilt)
             {
@@ -191,8 +457,40 @@ namespace Groundfire
             orbitYawOffset = 0f;
             orbitTouchId = -1;
             orbitMouseDragging = false;
+            panOffset = Vector2.zero;
+            panTouchA = -1;
+            panTouchB = -1;
+            panMouseDragging = false;
+            // 2026-11-30 vehicle spin: the spin starts from the
+            // vehicle's true heading, and the camera frames from
+            // that heading — not the live forward, or the camera
+            // would swing around with the vehicle and no spin
+            // would be visible.
+            spinYawOffset = 0f;
+            spinTouchId = -1;
+            spinMouseDragging = false;
+            spinAutoActive = false;
+            snapshotYaw = vehicle.eulerAngles.y;
+            framingForward = vehicle.forward;
+            framingForward.y = 0f;
+            if (framingForward.sqrMagnitude < 0.001f)
+            {
+                framingForward = Vector3.forward;
+            }
+            else
+            {
+                framingForward.Normalize();
+            }
+            EnsureSpinButton();
+            if (spinCanvasGO != null)
+            {
+                UpdateSpinButtonVisual();
+                spinCanvasGO.SetActive(true);
+            }
             IsShown = true;
+            RefreshParkedShips();
             SnapCameraToVehicle();
+            RefreshWindowViews();
             return true;
         }
 
@@ -208,6 +506,27 @@ namespace Groundfire
                 return;
             }
             IsShown = false;
+            // 2026-11-30 preview: drop the preview model and show
+            // the live vehicle again before the chase camera takes
+            // over (IsShown is already false, so this skips the
+            // parked-ship refresh / camera snap).
+            ClearPreview();
+            DestroyParkedShips();
+            panTouchA = -1;
+            panTouchB = -1;
+            panMouseDragging = false;
+            // 2026-11-30 vehicle spin: the spin is visual-only —
+            // restore the vehicle's true heading before the chase
+            // camera takes over, so leaving the hangar never
+            // changes the vehicle's facing in the world.
+            spinTouchId = -1;
+            spinMouseDragging = false;
+            spinAutoActive = false;
+            RestoreVehicleYaw();
+            if (spinCanvasGO != null)
+            {
+                spinCanvasGO.SetActive(false);
+            }
             // 2026-11-29 jump gate: the hangar environment resets to
             // Ground when the garage closes (the dock zone sets it
             // again on the next entry).
@@ -247,7 +566,7 @@ namespace Groundfire
             }
             Vector3 cameraPos;
             Vector3 lookAt;
-            FramingFor(shownVehicle, orbitYawOffset, out cameraPos, out lookAt);
+            FramingWithPan(out cameraPos, out lookAt);
             mainCamera.transform.position = cameraPos;
             mainCamera.transform.LookAt(lookAt);
             cameraSnapped = true;
@@ -269,18 +588,55 @@ namespace Groundfire
             }
             if (current != null && current != shownVehicle)
             {
+                // 2026-11-30 vehicle spin: the old vehicle leaves
+                // with its true heading restored (it is being
+                // replaced, but never leave a spun transform
+                // behind), and the spin restarts from the new
+                // vehicle's heading.
+                spinTouchId = -1;
+                spinMouseDragging = false;
+                spinAutoActive = false;
+                RestoreVehicleYaw();
                 shownVehicle = current;
+                spinYawOffset = 0f;
+                snapshotYaw = shownVehicle.eulerAngles.y;
+                framingForward = shownVehicle.forward;
+                framingForward.y = 0f;
+                if (framingForward.sqrMagnitude < 0.001f)
+                {
+                    framingForward = Vector3.forward;
+                }
+                else
+                {
+                    framingForward.Normalize();
+                }
+                UpdateSpinButtonVisual();
                 PlaceHangar(shownVehicle);
+                RefreshParkedShips();
                 cameraSnapped = false;
+            }
+            // 2026-11-30 preview: the preview is parented to the
+            // live vehicle — if that vehicle was respawned or
+            // destroyed under us (a switch that did not go through
+            // the garage actions), the preview is stale: drop it
+            // and show the real vehicle again.
+            if (previewRoot != null
+                && (shownVehicle == null || previewRoot.transform.parent != shownVehicle))
+            {
+                ClearPreview();
             }
             if (shownVehicle == null)
             {
                 return;
             }
             UpdateOrbitDrag();
+            UpdatePanDrag();
+            UpdateSpinDrag();
+            ApplySpin();
+            UpdateWindowViews();
             Vector3 cameraPos;
             Vector3 lookAt;
-            FramingFor(shownVehicle, orbitYawOffset, out cameraPos, out lookAt);
+            FramingWithPan(out cameraPos, out lookAt);
             if (!cameraSnapped)
             {
                 mainCamera.transform.position = cameraPos;
@@ -312,10 +668,26 @@ namespace Groundfire
                     if (orbitTouchId < 0)
                     {
                         if (touch.phase == TouchPhase.Began
-                            && touch.position.x < hangarEdgeX)
+                            && touch.position.x < hangarEdgeX
+                            && !TouchBeganOnSpinButton(touch.position))
                         {
-                            orbitTouchId = touch.fingerId;
-                            orbitLastX = touch.position.x;
+                            // 2026-11-30 vehicle spin: a drag that
+                            // starts ON the featured vehicle spins
+                            // the vehicle itself, not the camera.
+                            // Only the first finger can spin — a
+                            // second finger is the pan gesture.
+                            if (spinTouchId < 0 && Input.touchCount == 1
+                                && SpinHit(touch.position))
+                            {
+                                spinTouchId = touch.fingerId;
+                                spinLastX = touch.position.x;
+                                SetSpinAutoActive(false);
+                            }
+                            else
+                            {
+                                orbitTouchId = touch.fingerId;
+                                orbitLastX = touch.position.x;
+                            }
                         }
                     }
                     else if (touch.fingerId == orbitTouchId)
@@ -334,10 +706,23 @@ namespace Groundfire
                 }
                 return;
             }
-            if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < hangarEdgeX)
+            if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < hangarEdgeX
+                && !TouchBeganOnSpinButton(Input.mousePosition))
             {
-                orbitMouseDragging = true;
-                orbitLastX = Input.mousePosition.x;
+                // 2026-11-30 vehicle spin: a left-drag starting ON
+                // the featured vehicle spins it; starting anywhere
+                // else orbits the camera as before.
+                if (SpinHit(Input.mousePosition))
+                {
+                    spinMouseDragging = true;
+                    spinLastX = Input.mousePosition.x;
+                    SetSpinAutoActive(false);
+                }
+                else
+                {
+                    orbitMouseDragging = true;
+                    orbitLastX = Input.mousePosition.x;
+                }
             }
             else if (Input.GetMouseButton(0) && orbitMouseDragging)
             {
@@ -347,7 +732,677 @@ namespace Groundfire
             else if (Input.GetMouseButtonUp(0))
             {
                 orbitMouseDragging = false;
+                spinMouseDragging = false;
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): hangar pan — two-finger drag moves
+        /// the camera's look target around the hangar floor (mouse:
+        /// right-drag). One-finger drag stays orbit, and a second
+        /// finger cancels any orbit in progress. Both pan touches
+        /// must start on the hangar half — the garage panel's
+        /// buttons must never pan. The target moves with the
+        /// finger's screen direction, projected onto the floor.
+        /// </summary>
+        private void UpdatePanDrag()
+        {
+            float hangarEdgeX = Screen.width * HangarViewportWidth;
+            if (Input.touchCount >= 2)
+            {
+                if (panTouchA < 0)
+                {
+                    Touch t0 = Input.GetTouch(0);
+                    Touch t1 = Input.GetTouch(1);
+                    if ((t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
+                        && t0.position.x < hangarEdgeX && t1.position.x < hangarEdgeX)
+                    {
+                        panTouchA = t0.fingerId;
+                        panTouchB = t1.fingerId;
+                        panLastMid = (t0.position + t1.position) * 0.5f;
+                        // A second finger ends the orbit drag — the
+                        // camera pans now, it does not also yaw.
+                        orbitTouchId = -1;
+                        // 2026-11-30 vehicle spin: the pan takes
+                        // over from a spin drag too.
+                        spinTouchId = -1;
+                        spinMouseDragging = false;
+                    }
+                }
+                else
+                {
+                    Touch ta;
+                    Touch tb;
+                    if (TryGetTouch(panTouchA, out ta) && TryGetTouch(panTouchB, out tb))
+                    {
+                        Vector2 mid = (ta.position + tb.position) * 0.5f;
+                        if (ta.phase == TouchPhase.Moved || tb.phase == TouchPhase.Moved)
+                        {
+                            PanByScreenDelta(mid - panLastMid);
+                        }
+                        panLastMid = mid;
+                        if (ta.phase == TouchPhase.Ended || ta.phase == TouchPhase.Canceled
+                            || tb.phase == TouchPhase.Ended || tb.phase == TouchPhase.Canceled)
+                        {
+                            panTouchA = -1;
+                            panTouchB = -1;
+                        }
+                    }
+                    else
+                    {
+                        panTouchA = -1;
+                        panTouchB = -1;
+                    }
+                }
+                return;
+            }
+            if (panTouchA >= 0)
+            {
+                panTouchA = -1;
+                panTouchB = -1;
+            }
+            if (Input.GetMouseButtonDown(1) && Input.mousePosition.x < hangarEdgeX)
+            {
+                panMouseDragging = true;
+                panLastMouse = Input.mousePosition;
+            }
+            else if (Input.GetMouseButton(1) && panMouseDragging)
+            {
+                Vector2 mouse = Input.mousePosition;
+                PanByScreenDelta(mouse - panLastMouse);
+                panLastMouse = mouse;
+            }
+            else if (Input.GetMouseButtonUp(1))
+            {
+                panMouseDragging = false;
+            }
+        }
+
+        private bool TryGetTouch(int fingerId, out Touch touch)
+        {
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch t = Input.GetTouch(i);
+                if (t.fingerId == fingerId)
+                {
+                    touch = t;
+                    return true;
+                }
+            }
+            touch = default(Touch);
+            return false;
+        }
+
+        /// <summary>
+        /// Moves the pan target by a screen-space drag delta: right
+        /// is the camera's ground-projected right, up is its
+        /// ground-projected forward. Scale follows the framing
+        /// distance (~0.02 m/px at Batmobile range), clamped to the
+        /// floor bounds.
+        /// </summary>
+        private void PanByScreenDelta(Vector2 deltaPx)
+        {
+            if (mainCamera == null || FeaturedTransform == null || hangarRoot == null)
+            {
+                return;
+            }
+            float dist = FramingDistance(VehicleLength(FeaturedTransform));
+            float metresPerPixel = dist * 0.0022f;
+            Vector3 camRight = mainCamera.transform.right;
+            camRight.y = 0f;
+            if (camRight.sqrMagnitude < 0.001f)
+            {
+                camRight = Vector3.right;
+            }
+            else
+            {
+                camRight.Normalize();
+            }
+            Vector3 camFwd = mainCamera.transform.forward;
+            camFwd.y = 0f;
+            if (camFwd.sqrMagnitude < 0.001f)
+            {
+                camFwd = Vector3.forward;
+            }
+            else
+            {
+                camFwd.Normalize();
+            }
+            Vector3 worldDelta = (camRight * deltaPx.x + camFwd * deltaPx.y) * metresPerPixel;
+            Vector3 localDelta = hangarRoot.transform.InverseTransformDirection(worldDelta);
+            panOffset.x = Mathf.Clamp(panOffset.x + localDelta.x, -PanMaxX, PanMaxX);
+            panOffset.y = Mathf.Clamp(panOffset.y + localDelta.z, -PanMaxZ, PanMaxZ);
+        }
+
+        // ------------------------------------------------------------------
+        // Vehicle spin (2026-11-30, Jesse — showroom turntable)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Drives a claimed spin drag: horizontal movement rotates
+        /// the featured vehicle in yaw. Touch and mouse share the
+        /// claim made in UpdateOrbitDrag. A drag that starts on the
+        /// SPIN button never reaches here (it is excluded at claim
+        /// time — the button owns that press).
+        /// </summary>
+        private void UpdateSpinDrag()
+        {
+            if (spinTouchId >= 0)
+            {
+                Touch touch;
+                if (!TryGetTouch(spinTouchId, out touch))
+                {
+                    spinTouchId = -1;
+                    return;
+                }
+                if (touch.phase == TouchPhase.Moved)
+                {
+                    spinYawOffset += (touch.position.x - spinLastX) * SpinDegreesPerPixel;
+                    spinLastX = touch.position.x;
+                }
+                else if (touch.phase == TouchPhase.Ended
+                    || touch.phase == TouchPhase.Canceled)
+                {
+                    spinTouchId = -1;
+                }
+                return;
+            }
+            if (spinMouseDragging)
+            {
+                if (Input.GetMouseButton(0))
+                {
+                    spinYawOffset += (Input.mousePosition.x - spinLastX) * SpinDegreesPerPixel;
+                    spinLastX = Input.mousePosition.x;
+                }
+                else
+                {
+                    spinMouseDragging = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Applies the spin to the live vehicle. Runs in LateUpdate,
+        /// AFTER VehicleController.Update has re-asserted the
+        /// vehicle's real heading for the frame (it writes
+        /// transform.rotation from its internal heading every
+        /// frame, and the garage blocks driving input) — so the
+        /// rendered frame shows the spun yaw while the controller's
+        /// heading, and therefore the world facing on exit, is
+        /// never changed. Pitch and roll are preserved exactly as
+        /// the controller set them this frame; only yaw is spun.
+        /// </summary>
+        private void ApplySpin()
+        {
+            if (shownVehicle == null)
+            {
+                return;
+            }
+            if (spinAutoActive)
+            {
+                spinYawOffset += SpinAutoDegreesPerSecond * Time.deltaTime;
+            }
+            Vector3 e = shownVehicle.eulerAngles;
+            shownVehicle.rotation = Quaternion.Euler(e.x, snapshotYaw + spinYawOffset, e.z);
+        }
+
+        /// <summary>
+        /// Restores the shown vehicle's true heading (the snapshot
+        /// taken at Show() / vehicle switch) and re-syncs the
+        /// controller's internal heading to it, so the vehicle
+        /// leaves the hangar facing exactly the way it entered.
+        /// Safe when the vehicle is already gone (destroyed
+        /// objects compare null).
+        /// </summary>
+        private void RestoreVehicleYaw()
+        {
+            if (shownVehicle == null)
+            {
+                return;
+            }
+            Vector3 e = shownVehicle.eulerAngles;
+            shownVehicle.rotation = Quaternion.Euler(e.x, snapshotYaw, e.z);
+            VehicleController controller = shownVehicle.GetComponent<VehicleController>();
+            if (controller != null)
+            {
+                controller.SyncHeading();
+            }
+        }
+
+        /// <summary>
+        /// True when a screen point lands on the featured vehicle:
+        /// the nearest physics hit along the camera ray belongs to
+        /// the vehicle or one of its children. The parked display
+        /// ships have their colliders disabled, so they can never
+        /// claim a spin; a drag starting on empty floor or a parked
+        /// ship orbits the camera instead.
+        /// </summary>
+        private bool SpinHit(Vector2 screenPosition)
+        {
+            if (mainCamera == null || shownVehicle == null)
+            {
+                return false;
+            }
+            Ray ray = mainCamera.ScreenPointToRay(screenPosition);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 100f);
+            float nearest = float.MaxValue;
+            Transform nearestHit = null;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].distance < nearest)
+                {
+                    nearest = hits[i].distance;
+                    nearestHit = hits[i].transform;
+                }
+            }
+            if (nearestHit == null)
+            {
+                return false;
+            }
+            return nearestHit == shownVehicle || nearestHit.IsChildOf(shownVehicle);
+        }
+
+        /// <summary>
+        /// True when a touch / click began on the SPIN button, so
+        /// the orbit and spin drags never claim that press. Same
+        /// EventSystem.RaycastAll pattern as ChaseCamera's
+        /// TouchBeganOnButton — the garage dim is an Image, not a
+        /// Button, so it never matches here.
+        /// </summary>
+        private bool TouchBeganOnSpinButton(Vector2 screenPosition)
+        {
+            if (spinButtonGO == null)
+            {
+                return false;
+            }
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem == null)
+            {
+                return false;
+            }
+            PointerEventData data = new PointerEventData(eventSystem);
+            data.position = screenPosition;
+            List<RaycastResult> results = new List<RaycastResult>();
+            eventSystem.RaycastAll(data, results);
+            for (int i = 0; i < results.Count; i++)
+            {
+                GameObject go = results[i].gameObject;
+                if (go == null)
+                {
+                    continue;
+                }
+                if (go == spinButtonGO || go.transform.IsChildOf(spinButtonGO.transform))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void SetSpinAutoActive(bool active)
+        {
+            if (spinAutoActive == active)
+            {
+                return;
+            }
+            spinAutoActive = active;
+            UpdateSpinButtonVisual();
+        }
+
+        private void UpdateSpinButtonVisual()
+        {
+            if (spinButtonLabel != null)
+            {
+                spinButtonLabel.text = spinAutoActive ? "SPINNING" : "SPIN";
+            }
+            if (spinButtonImage != null)
+            {
+                spinButtonImage.color = spinAutoActive
+                    ? new Color(0.05f, 0.45f, 0.55f, 1f)
+                    : new Color(0.08f, 0.30f, 0.38f, 1f);
+            }
+        }
+
+        /// <summary>
+        /// Builds the SPIN button (tap to toggle slow auto-spin) on
+        /// its own overlay canvas, bottom-left inside the hangar
+        /// half of the screen. The canvas sits above the garage
+        /// canvas (sortingOrder 110 vs 100): the garage's full-screen
+        /// dim blocks touches even at alpha 0, so a lower canvas
+        /// could never receive the tap. The button is shown only
+        /// while the hangar is shown.
+        /// </summary>
+        private void EnsureSpinButton()
+        {
+            if (spinCanvasGO != null)
+            {
+                return;
+            }
+            spinCanvasGO = new GameObject("HangarSpinCanvas");
+            Canvas canvas = spinCanvasGO.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 110;
+            CanvasScaler scaler = spinCanvasGO.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            spinCanvasGO.AddComponent<GraphicRaycaster>();
+
+            spinButtonGO = new GameObject("SpinButton");
+            spinButtonGO.transform.SetParent(spinCanvasGO.transform, false);
+            spinButtonImage = spinButtonGO.AddComponent<Image>();
+            spinButtonImage.color = new Color(0.08f, 0.30f, 0.38f, 1f);
+            Button button = spinButtonGO.AddComponent<Button>();
+            button.onClick.AddListener(() => SetSpinAutoActive(!spinAutoActive));
+
+            GameObject labelGO = new GameObject("Label", typeof(RectTransform));
+            labelGO.transform.SetParent(spinButtonGO.transform, false);
+            spinButtonLabel = labelGO.AddComponent<Text>();
+            spinButtonLabel.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            spinButtonLabel.fontSize = 20;
+            spinButtonLabel.color = Color.white;
+            spinButtonLabel.alignment = TextAnchor.MiddleCenter;
+            spinButtonLabel.text = "SPIN";
+            spinButtonLabel.raycastTarget = false;
+            RectTransform labelRect = spinButtonLabel.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            // Bottom-left of the hangar half, clear of the notch /
+            // gesture bar (same safe-area conversion as
+            // MobileControls) and clear of the garage panel, which
+            // covers the right half.
+            RectTransform buttonRect = spinButtonGO.GetComponent<RectTransform>();
+            buttonRect.anchorMin = Vector2.zero;
+            buttonRect.anchorMax = Vector2.zero;
+            float safeLeft = Screen.safeArea.xMin / Screen.width * 1280f;
+            float safeBottom = Screen.safeArea.yMin / Screen.height * 720f;
+            buttonRect.anchoredPosition = new Vector2(safeLeft + 16f, safeBottom + 16f);
+            buttonRect.sizeDelta = new Vector2(132f, 56f);
+
+            spinCanvasGO.SetActive(false);
+        }
+
+        /// <summary>
+        /// Orbit framing plus the pan offset: the look target and
+        /// the camera both shift by the pan, then the camera
+        /// position is clamped in hangar-local space so it can
+        /// never end up under the floor or outside the walls.
+        /// </summary>
+        private void FramingWithPan(out Vector3 cameraPos, out Vector3 lookAt)
+        {
+            // 2026-11-30 vehicle spin: the camera frames from the
+            // heading captured at Show() (framingForward), NOT the
+            // live vehicle forward — the vehicle spins under a
+            // fixed camera, showroom-turntable style. Framing from
+            // the live forward would swing the camera around with
+            // the vehicle and no spin would be visible.
+            FramingForForward(shownVehicle.position, framingForward,
+                VehicleLength(FeaturedTransform), orbitYawOffset, out cameraPos, out lookAt);
+            if (hangarRoot == null)
+            {
+                return;
+            }
+            Vector3 worldPan = hangarRoot.transform.TransformDirection(
+                new Vector3(panOffset.x, 0f, panOffset.y));
+            cameraPos += worldPan;
+            lookAt += worldPan;
+            Vector3 local = hangarRoot.transform.InverseTransformPoint(cameraPos);
+            local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
+            local.y = Mathf.Clamp(local.y, PanCameraMinY, PanCameraMaxY);
+            local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
+            cameraPos = hangarRoot.transform.TransformPoint(local);
+        }
+
+        // ------------------------------------------------------------------
+        // Hangar preview (2026-11-30, Jesse — try before you buy)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Shows an unowned built-in vehicle as the featured vehicle.
+        /// Returns false when the hangar is not shown or the build
+        /// fails — the caller reports that to the player.
+        /// </summary>
+        public bool ShowPreview(VehicleId id)
+        {
+            GameObject go = null;
+            try
+            {
+                go = VehicleBuilder.BuildDisplayVehicle(id);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[HangarView] Preview build failed for " + id + ": " + e.Message);
+                return false;
+            }
+            if (go == null)
+            {
+                return false;
+            }
+            return ShowPreviewRoot(go, id, null);
+        }
+
+        /// <summary>
+        /// Shows an unowned mod vehicle as the featured vehicle.
+        /// Returns false when the hangar is not shown or the build
+        /// fails.
+        /// </summary>
+        public bool ShowPreviewMod(ModVehicleDef def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+            GameObject go = null;
+            try
+            {
+                go = VehicleBuilder.BuildDisplayModVehicle(def);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[HangarView] Preview build failed for mod " + def.Id + ": " + e.Message);
+                return false;
+            }
+            if (go == null)
+            {
+                return false;
+            }
+            return ShowPreviewRoot(go, null, def.Id);
+        }
+
+        /// <summary>
+        /// Clears any preview: destroys the preview model, shows the
+        /// live vehicle again, and rebuilds the parked bays (the
+        /// previewed vehicle may belong in one). Safe when no preview
+        /// is active.
+        /// </summary>
+        public void ClearPreview()
+        {
+            if (previewRoot != null)
+            {
+                Destroy(previewRoot);
+                previewRoot = null;
+            }
+            for (int i = 0; i < hiddenLiveRenderers.Count; i++)
+            {
+                Renderer r = hiddenLiveRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            hiddenLiveRenderers.Clear();
+            PreviewVehicleId = null;
+            PreviewModId = null;
+            if (!IsShown)
+            {
+                return;
+            }
+            RefreshParkedShips();
+            SnapCameraToVehicle();
+        }
+
+        private bool ShowPreviewRoot(GameObject go, VehicleId? builtInId, string modId)
+        {
+            if (!IsShown || shownVehicle == null)
+            {
+                Destroy(go);
+                return false;
+            }
+            ClearPreview();
+            // Hide the live vehicle — renderers only, never the
+            // GameObject: its controller, heading and colliders stay
+            // live, so the spin, the save and the world facing are
+            // untouched. Collected BEFORE parenting the preview, so
+            // the preview's own renderers stay visible. Only
+            // renderers that were on are recorded, so restoring
+            // them never switches on a flame that was off.
+            hiddenLiveRenderers.Clear();
+            Renderer[] live = shownVehicle.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < live.Length; i++)
+            {
+                if (live[i] != null && live[i].enabled)
+                {
+                    hiddenLiveRenderers.Add(live[i]);
+                    live[i].enabled = false;
+                }
+            }
+            go.name = "Preview_" + (builtInId.HasValue ? builtInId.Value.ToString() : "Mod_" + modId);
+            go.transform.SetParent(shownVehicle, false);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            previewRoot = go;
+            PreviewVehicleId = builtInId;
+            PreviewModId = modId;
+            RefreshParkedShips();
+            SnapCameraToVehicle();
+            return true;
+        }
+
+        // ------------------------------------------------------------------
+        // Parked ships (2026-11-30, Jesse — GoF2 style)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Rebuilds the parked set: destroys the old display models
+        /// and parks the current pick around the featured vehicle.
+        /// Called on Show() and whenever the featured vehicle
+        /// changes (a SWITCH respawns it — the old featured one
+        /// joins the parked set if it fits). Safe when not shown.
+        /// </summary>
+        private void RefreshParkedShips()
+        {
+            DestroyParkedShips();
+            if (!IsShown || hangarRoot == null)
+            {
+                return;
+            }
+            VehicleId featured = VehicleId.Batmobile;
+            if (GameManager.Instance != null)
+            {
+                featured = GameManager.Instance.CurrentVehicle;
+            }
+            List<VehicleId> ids = ChooseParkedIds(featured, PreviewVehicleId);
+            for (int i = 0; i < ids.Count && i < ParkedBayCount; i++)
+            {
+                GameObject go = null;
+                try
+                {
+                    go = VehicleBuilder.BuildDisplayVehicle(ids[i]);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[HangarView] Parked ship build failed for "
+                        + ids[i] + " (skipped): " + e.Message);
+                    continue;
+                }
+                if (go == null)
+                {
+                    continue;
+                }
+                go.name = "Parked_" + ids[i].ToString();
+                go.transform.SetParent(hangarRoot.transform, false);
+                go.transform.localPosition = ParkedBayLocalPos[i];
+                go.transform.localRotation = Quaternion.Euler(0f, ParkedBayLocalYaw[i], 0f);
+                parkedRoots.Add(go);
+            }
+        }
+
+        private void DestroyParkedShips()
+        {
+            for (int i = 0; i < parkedRoots.Count; i++)
+            {
+                if (parkedRoots[i] != null)
+                {
+                    Destroy(parkedRoots[i]);
+                }
+            }
+            parkedRoots.Clear();
+        }
+
+        /// <summary>
+        /// Which ships park, in bay order: the player's other owned
+        /// vehicles first, then garage-vehicle fillers until the
+        /// bays are full. Owned submarines only park at the
+        /// underwater station (a sub hull in the Dusthaven garage
+        /// would read as a bug); owned land vehicles park anywhere.
+        /// Fillers follow the location too — subs at the water
+        /// station, land vehicles everywhere else. excludeId is the
+        /// vehicle currently previewed as featured: it must never
+        /// also appear in a bay while it is centre stage.
+        /// </summary>
+        private static List<VehicleId> ChooseParkedIds(VehicleId featured, VehicleId? excludeId)
+        {
+            List<VehicleId> result = new List<VehicleId>();
+            if (GameManager.Instance != null && GameManager.Instance.OwnedVehicles != null)
+            {
+                foreach (VehicleSaveData entry in GameManager.Instance.OwnedVehicles)
+                {
+                    if (entry == null || entry.id == featured || entry.id == excludeId)
+                    {
+                        continue;
+                    }
+                    if (!IsParkable(entry.id) || result.Contains(entry.id))
+                    {
+                        continue;
+                    }
+                    result.Add(entry.id);
+                    if (result.Count >= ParkedBayCount)
+                    {
+                        return result;
+                    }
+                }
+            }
+            VehicleId[] fillers = CurrentEnvironment == HangarEnvironment.Underwater
+                ? ParkedFillerSubIds
+                : ParkedFillerIds;
+            foreach (VehicleId id in fillers)
+            {
+                if (result.Count >= ParkedBayCount)
+                {
+                    break;
+                }
+                if (id == featured || id == excludeId || result.Contains(id) || !IsParkable(id))
+                {
+                    continue;
+                }
+                result.Add(id);
+            }
+            return result;
+        }
+
+        private static bool IsParkable(VehicleId id)
+        {
+            // Deep submarines are VehicleId 204–214. They park only
+            // at the underwater station — never in a land garage.
+            int n = (int)id;
+            if (n >= 204 && n <= 214)
+            {
+                return CurrentEnvironment == HangarEnvironment.Underwater;
+            }
+            return true;
         }
 
         private void PlaceHangar(Transform vehicle)
@@ -409,7 +1464,6 @@ namespace Groundfire
         /// </summary>
         public static void FramingFor(Transform vehicle, float yawOffsetDeg, out Vector3 cameraPos, out Vector3 lookAt)
         {
-            float dist = FramingDistance(VehicleLength(vehicle));
             Vector3 fwd = vehicle.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.001f)
@@ -420,16 +1474,32 @@ namespace Groundfire
             {
                 fwd.Normalize();
             }
+            FramingForForward(vehicle.position, fwd, VehicleLength(vehicle),
+                yawOffsetDeg, out cameraPos, out lookAt);
+        }
+
+        /// <summary>
+        /// Framing core with an explicit forward: same shot as
+        /// FramingFor, but the camera frames from the given
+        /// heading instead of the vehicle's live forward — the
+        /// hangar uses this with the heading captured at Show()
+        /// so a spinning vehicle turns under a fixed camera.
+        /// </summary>
+        private static void FramingForForward(Vector3 vehiclePosition, Vector3 forward,
+            float vehicleLength, float yawOffsetDeg, out Vector3 cameraPos, out Vector3 lookAt)
+        {
+            float dist = FramingDistance(vehicleLength);
+            Vector3 fwd = forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 horiz = fwd * (dist * 0.82f) + right * (dist * 0.45f);
             if (yawOffsetDeg != 0f)
             {
                 horiz = Quaternion.AngleAxis(yawOffsetDeg, Vector3.up) * horiz;
             }
-            cameraPos = vehicle.position
+            cameraPos = vehiclePosition
                 + horiz
                 + Vector3.up * (dist * 0.32f);
-            lookAt = vehicle.position + Vector3.up * 0.8f;
+            lookAt = vehiclePosition + Vector3.up * 0.8f;
         }
 
         // ------------------------------------------------------------------
@@ -505,6 +1575,18 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-11-30 preview windows: the GLB's own back-wall
+                // glass is a 50%-grey pane (diffuse alpha 0.5) on a
+                // solid wall — it would blend grey over the live
+                // screen behind it, so it is skipped and the screen
+                // takes its exact opening (grown 0.2 m a side, with
+                // a dark border quad behind it, so no gap shows at
+                // oblique angles even if the wall has a hole there).
+                if (part.Name != null
+                    && part.Name.IndexOf("Window", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
                 GameObject go = new GameObject(part.Name ?? "HangarPart");
                 go.transform.SetParent(hangarModel, false);
                 MeshFilter filter = go.AddComponent<MeshFilter>();
@@ -520,6 +1602,7 @@ namespace Groundfire
                 built++;
             }
             AddFillLights();
+            BuildPreviewWindows();
             hangarRoot.SetActive(false);
             hangarBuilt = true;
             Debug.Log("[HangarView] Built " + built + " parts, floor top "
@@ -528,13 +1611,48 @@ namespace Groundfire
 
         private void AddFillLights()
         {
-            // Two warm point lights high inside the hangar so the
-            // vehicle reads clearly. The hangar's own light strips
-            // are emissive FLOOR strips (orange), not ceiling lights,
-            // so without these the car would rely on the sun alone.
-            // Intensity ~2 matches the scene sun (1.1).
-            // 2026-11-29: cached so ApplyEnvironmentLighting can tint
-            // them (cool blue at the underwater station).
+            // The full showroom rig (GoF2 hangar look, 2026-11-30):
+            // a strong overhead key spot on the featured vehicle,
+            // a cool rim spot from behind it, and the two warm
+            // point fills high inside the hangar. The hangar's own
+            // light strips are emissive FLOOR strips (orange), not
+            // ceiling lights, so without these the car would rely
+            // on the sun alone — and the sun dims at night while
+            // this rig stays constant, so the hangar reads clearly
+            // in every environment at any time of day. No shadows
+            // on the spots: the floor already receives the
+            // vehicle's sun shadow to ground it, and a shadow map
+            // per spot would cost a render each. 4 lights total —
+            // exactly the URP per-object limit (see the field
+            // comment above).
+            // 2026-11-29: cached so ApplyEnvironmentLighting can
+            // tint them by environment (cool blue at the underwater
+            // station).
+            GameObject keyGO = new GameObject("HangarKeySpot");
+            keyGO.transform.SetParent(hangarRoot.transform, false);
+            keyGO.transform.localPosition = new Vector3(0f, KeySpotHeight, 0f);
+            // Spotlights shine along +Z; pitch 90° aims it
+            // straight down at the featured vehicle.
+            keyGO.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            keySpotLight = keyGO.AddComponent<Light>();
+            keySpotLight.type = LightType.Spot;
+            keySpotLight.color = new Color(1f, 0.96f, 0.88f);
+            keySpotLight.intensity = KeySpotIntensity;
+            keySpotLight.range = KeySpotRange;
+            keySpotLight.spotAngle = KeySpotAngle;
+
+            GameObject rimGO = new GameObject("HangarRimSpot");
+            rimGO.transform.SetParent(hangarRoot.transform, false);
+            rimGO.transform.localPosition = RimSpotLocalPos;
+            rimGO.transform.localRotation = Quaternion.LookRotation(
+                (RimSpotLocalTarget - RimSpotLocalPos).normalized);
+            rimSpotLight = rimGO.AddComponent<Light>();
+            rimSpotLight.type = LightType.Spot;
+            rimSpotLight.color = new Color(0.45f, 0.65f, 1f);
+            rimSpotLight.intensity = RimSpotIntensity;
+            rimSpotLight.range = RimSpotRange;
+            rimSpotLight.spotAngle = RimSpotAngle;
+
             fillLights = new Light[2];
             for (int i = 0; i < 2; i++)
             {
@@ -551,35 +1669,294 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// 2026-11-29: fill-light tint by hangar environment — cool
-        /// blue at the underwater station (the water outside is blue
-        /// and the sun is dim a kilometre down), warm everywhere
-        /// else. Applied on every Show so no tint ever leaks between
-        /// locations.
+        /// 2026-11-30: showroom-rig tint by hangar environment —
+        /// the key, rim, and fill lights all shift together so each
+        /// garage reads as its own place while the featured vehicle
+        /// stays the brightest thing in the bay. Ground: warm key +
+        /// warm fills, cool rim. Sky: cooler, brighter, high-altitude
+        /// daylight. Space (and the moon pad, which re-asserts
+        /// Space): cold blue-white station light. Underwater: cyan,
+        /// the water outside is blue and the sun is dim a kilometre
+        /// down. Applied on every Show so no tint ever leaks between
+        /// locations. Intensities stay constant across environments —
+        /// only the colour moves, so the featured vehicle is lit
+        /// just as strongly everywhere.
         /// </summary>
         private void ApplyEnvironmentLighting()
         {
+            Color keyTint;
+            Color fillTint;
+            Color rimTint;
+            switch (CurrentEnvironment)
+            {
+                case HangarEnvironment.Sky:
+                    keyTint = new Color(0.95f, 0.98f, 1f);
+                    fillTint = new Color(0.9f, 0.95f, 1f);
+                    rimTint = new Color(0.6f, 0.8f, 1f);
+                    break;
+                case HangarEnvironment.Space:
+                    keyTint = new Color(0.85f, 0.92f, 1f);
+                    fillTint = new Color(0.7f, 0.8f, 1f);
+                    rimTint = new Color(0.35f, 0.55f, 1f);
+                    break;
+                case HangarEnvironment.Underwater:
+                    keyTint = new Color(0.75f, 0.9f, 1f);
+                    fillTint = new Color(0.55f, 0.75f, 1f);
+                    rimTint = new Color(0.4f, 0.8f, 1f);
+                    break;
+                case HangarEnvironment.Underground:
+                    // 2026-11-30 mine: amber lamp light, the same
+                    // amber as the gateway beacons and the station
+                    // lamps — warm key + warm fills, amber rim, so
+                    // the mine hangar reads as lit by lamps, not by
+                    // daylight. Intensities unchanged (see the method
+                    // doc) — only the colour moves.
+                    keyTint = new Color(1f, 0.72f, 0.35f);
+                    fillTint = new Color(1f, 0.62f, 0.30f);
+                    rimTint = new Color(1f, 0.55f, 0.15f);
+                    break;
+                default: // Ground
+                    keyTint = new Color(1f, 0.96f, 0.88f);
+                    fillTint = new Color(1f, 0.95f, 0.85f);
+                    rimTint = new Color(0.45f, 0.65f, 1f);
+                    break;
+            }
+            if (keySpotLight != null)
+            {
+                keySpotLight.color = keyTint;
+            }
+            if (rimSpotLight != null)
+            {
+                rimSpotLight.color = rimTint;
+            }
             if (fillLights == null)
             {
                 return;
             }
-            Color tint = CurrentEnvironment == HangarEnvironment.Underwater
-                ? new Color(0.55f, 0.75f, 1f)
-                : new Color(1f, 0.95f, 0.85f);
             foreach (Light light in fillLights)
             {
                 if (light != null)
                 {
-                    light.color = tint;
+                    light.color = fillTint;
                 }
             }
+        }
+
+        // ------------------------------------------------------------------
+        // Preview windows (2026-11-30, Jesse — live landscape behind
+        // the featured vehicle, per environment)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Builds the two live screens + their cameras (once, in
+        /// EnsureBuilt, as children of the hangar root so they move
+        /// with PlaceHangar and hide with the hangar). The cameras
+        /// sit just outside the walls, looking out at the real
+        /// world — the landscape, flyers, animals, traffic ships
+        /// and submersibles that are actually at that garage come
+        /// along with the render; nothing is staged for the window.
+        /// </summary>
+        private void BuildPreviewWindows()
+        {
+            if (windowsBuilt || hangarRoot == null)
+            {
+                return;
+            }
+            backWindowRT = CreateWindowTexture("HangarWindowBackRT");
+            frontWindowRT = CreateWindowTexture("HangarWindowFrontRT");
+            backWindowCamera = CreateWindowCamera("HangarWindowCameraBack",
+                new Vector3(0f, 4.5f, -16.6f), Quaternion.Euler(-12f, 180f, 0f), backWindowRT);
+            frontWindowCamera = CreateWindowCamera("HangarWindowCameraFront",
+                new Vector3(0f, 4.5f, 16.6f), Quaternion.Euler(-12f, 0f, 0f), frontWindowRT);
+            CreateWindowScreen("HangarWindowBack", BackWindowScreenSize, BackWindowScreenPos, 0f, backWindowRT);
+            CreateWindowScreen("HangarWindowBackFrame", BackWindowFrameSize, BackWindowFramePos, 0f, null);
+            CreateWindowScreen("HangarWindowFront", FrontWindowScreenSize, FrontWindowScreenPos, 180f, frontWindowRT);
+            CreateWindowScreen("HangarWindowFrontFrame", FrontWindowFrameSize, FrontWindowFramePos, 180f, null);
+            windowsBuilt = true;
+        }
+
+        private static RenderTexture CreateWindowTexture(string name)
+        {
+            RenderTexture rt = new RenderTexture(WindowTextureWidth, WindowTextureHeight, 24, RenderTextureFormat.ARGB32);
+            rt.name = name;
+            rt.antiAliasing = 1;
+            rt.useMipMap = false;
+            rt.autoGenerateMips = false;
+            rt.Create();
+            return rt;
+        }
+
+        private Camera CreateWindowCamera(string name, Vector3 localPos, Quaternion localRot, RenderTexture rt)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(hangarRoot.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            Camera cam = go.AddComponent<Camera>();
+            // Never enabled: it only renders when RenderWindowView
+            // calls cam.Render() on the refresh timer.
+            cam.enabled = false;
+            // 60 degrees vertical, tilted 12 degrees up: the frame
+            // holds ground (animals, terrain, water) at the bottom
+            // and sky (flyers, traffic) at the top in every
+            // environment.
+            cam.fieldOfView = 60f;
+            cam.nearClipPlane = 0.5f;
+            cam.farClipPlane = mainCamera != null ? mainCamera.farClipPlane : 1000f;
+            // Everything except the UI layer (5). The garage and
+            // spin canvases are ScreenSpaceOverlay and are never
+            // rendered by a scene camera anyway.
+            cam.cullingMask = ~(1 << 5);
+            cam.clearFlags = CameraClearFlags.Skybox;
+            cam.targetTexture = rt;
+            return cam;
+        }
+
+        /// <summary>
+        /// One screen (rt != null, URP Unlit showing the live view)
+        /// or its dark frame border (rt == null, a larger charcoal
+        /// quad 0.03 m behind the screen). The quad faces into the
+        /// room (yaw 0 on the back wall, 180 on the front wall).
+        /// The screen's UVs are flipped when the platform stores
+        /// render textures top-first, or the live view would show
+        /// upside down. No collider: a collider here could claim a
+        /// spin-drag raycast (SpinHit takes the nearest hit).
+        /// </summary>
+        private void CreateWindowScreen(string name, Vector3 size, Vector3 localPos, float yawDeg, RenderTexture rt)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = name;
+            go.transform.SetParent(hangarRoot.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            go.transform.localScale = new Vector3(size.x, size.y, 1f);
+            Collider collider = go.GetComponent<Collider>();
+            if (collider != null)
+            {
+                Destroy(collider);
+            }
+            MeshFilter filter = go.GetComponent<MeshFilter>();
+            if (rt != null && filter != null && filter.mesh != null && SystemInfo.graphicsUVStartsAtTop)
+            {
+                Mesh mesh = Instantiate(filter.mesh);
+                Vector2[] uvs = mesh.uv;
+                for (int i = 0; i < uvs.Length; i++)
+                {
+                    uvs[i].y = 1f - uvs[i].y;
+                }
+                mesh.uv = uvs;
+                filter.mesh = mesh;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = VehicleBuilder.FindLitShader();
+            }
+            Material mat = new Material(shader);
+            if (rt != null)
+            {
+                mat.SetTexture("_BaseMap", rt);
+                mat.SetColor("_BaseColor", Color.white);
+            }
+            else
+            {
+                mat.SetColor("_BaseColor", new Color(0.07f, 0.07f, 0.08f));
+            }
+            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// Renders both window views right now (Show, so neither
+        /// screen starts black): copies the main camera's far plane
+        /// to the window cameras first, so the space dock's planet
+        /// and the moon's plain stay in frame.
+        /// </summary>
+        private void RefreshWindowViews()
+        {
+            if (!windowsBuilt)
+            {
+                return;
+            }
+            if (mainCamera != null)
+            {
+                if (backWindowCamera != null)
+                {
+                    backWindowCamera.farClipPlane = mainCamera.farClipPlane;
+                }
+                if (frontWindowCamera != null)
+                {
+                    frontWindowCamera.farClipPlane = mainCamera.farClipPlane;
+                }
+            }
+            windowRefreshTimer = 0f;
+            windowRefreshTick = 0;
+            RenderWindowView(backWindowCamera);
+            RenderWindowView(frontWindowCamera);
+        }
+
+        /// <summary>
+        /// Throttled live refresh (LateUpdate, only while shown):
+        /// the screen behind the vehicle re-renders at 5 Hz, the
+        /// other one at 1 Hz. The landscape barely moves between
+        /// frames, and the day/night cycle is 300 s — 5 Hz keeps
+        /// flyers, traffic and the light current without a second
+        /// full-rate scene render.
+        /// </summary>
+        private void UpdateWindowViews()
+        {
+            if (!windowsBuilt || !IsShown)
+            {
+                return;
+            }
+            windowRefreshTimer += Time.deltaTime;
+            if (windowRefreshTimer < WindowRefreshInterval)
+            {
+                return;
+            }
+            windowRefreshTimer = 0f;
+            windowRefreshTick++;
+            bool backActive = IsBackWindowActive();
+            RenderWindowView(backActive ? backWindowCamera : frontWindowCamera);
+            if (windowRefreshTick % 5 == 0)
+            {
+                RenderWindowView(backActive ? frontWindowCamera : backWindowCamera);
+            }
+        }
+
+        /// <summary>
+        /// Which screen sits behind the featured vehicle right now:
+        /// the main camera on the front (+Z) half of the hangar
+        /// looks at the back (-Z) screen, and vice versa.
+        /// </summary>
+        private bool IsBackWindowActive()
+        {
+            if (mainCamera == null || hangarRoot == null)
+            {
+                return true;
+            }
+            Vector3 localCam = hangarRoot.transform.InverseTransformPoint(mainCamera.transform.position);
+            return localCam.z >= 0f;
+        }
+
+        private static void RenderWindowView(Camera cam)
+        {
+            if (cam == null || cam.targetTexture == null)
+            {
+                return;
+            }
+            cam.Render();
         }
 
         /// <summary>
         /// URP Lit material from a resolved GLB material: base colour
         /// + base map, normal map, metallic/smoothness, emissive
         /// (the orange floor light strips), transparent setup for
-        /// BLEND parts (Window, LightGlassCover), and cull-off for
+        /// BLEND parts (LightGlassCover — the Window glass is
+        /// skipped in EnsureBuilt, the live screen takes its
+        /// opening), and cull-off for
         /// double-sided parts (the walls are viewed from inside).
         /// The Floor is lifted from its authored pure-black metal
         /// (diffuse 0, metallic 0.76, smoothness 1.0) to a dark

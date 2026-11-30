@@ -1,0 +1,200 @@
+namespace Groundfire
+{
+    /// <summary>
+    /// Short origin tag shown next to each vehicle in the hangar list
+    /// (Jesse, 2026-11-30): where the vehicle came from — the game it
+    /// was extracted from, the site it was downloaded from, Jesse
+    /// himself, or built in-game.
+    ///
+    /// Derived from data already in the tree, not hand-typed per
+    /// vehicle: the VehicleId enum bands encode the game (GoF2 22-80,
+    /// GoF1 81-97, Space Commander 99-124, GoF3 125-203, Deep subs
+    /// 204-214, GoF1 Zephyr/VolNoor 217-218), and the per-model
+    /// authors for the garagevehicles band come from CreditsUI.cs
+    /// (verified from each source GLB's own asset.extras). Only the
+    /// 20 garagevehicles need explicit entries — everything else
+    /// falls out of the bands.
+    ///
+    /// Workit / Orpha: no such vehicles exist — Jesse confirmed
+    /// 2026-11-30 those were dictation garbles of the category
+    /// wording ("whether it is created by me, or if it came with
+    /// the game"), not vehicle names. Nothing is labelled with them.
+    /// </summary>
+    public static class VehicleOrigin
+    {
+        /// <summary>
+        /// Filter categories for the Vehicles tab (Jesse, 2026-11-30):
+        /// let the user view ships by origin instead of scrolling all
+        /// 219. One category per origin — each game it came from,
+        /// Downloaded (any site it was downloaded from), Made by Jesse,
+        /// Built in-game — plus ImportedMods for mod vehicles, which
+        /// carry no game origin of their own. Unknown is never a chip:
+        /// a vehicle whose tag matches nothing only ever shows under All.
+        /// </summary>
+        public enum OriginCategory
+        {
+            All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
+            GoFAlliances, Downloaded, MadeByJesse, BuiltInGame,
+            ImportedMods, Unknown
+        }
+
+        /// <summary>Categories shown as filter chips on the Vehicles
+        /// tab, in display order.</summary>
+        public static readonly OriginCategory[] FilterCategories = new OriginCategory[]
+        {
+            OriginCategory.All, OriginCategory.GoF2, OriginCategory.GoF1,
+            OriginCategory.SpaceCommander, OriginCategory.GoF3Manticore,
+            OriginCategory.Deep, OriginCategory.GoFAlliances,
+            OriginCategory.Downloaded, OriginCategory.MadeByJesse,
+            OriginCategory.BuiltInGame, OriginCategory.ImportedMods
+        };
+
+        /// <summary>Short chip label for a category. "Space Cmdr" is
+        /// the tag's "Space Commander: War and Trade" shortened so the
+        /// chip fits — the full title (29 chars) cannot fit a
+        /// thumb-sized chip at font 16, so the chip keeps the short
+        /// form while the row tag carries the full title.</summary>
+        public static string Label(OriginCategory category)
+        {
+            switch (category)
+            {
+                case OriginCategory.All: return "All";
+                case OriginCategory.GoF2: return "GoF2";
+                case OriginCategory.GoF1: return "GoF1";
+                case OriginCategory.SpaceCommander: return "Space Cmdr";
+                case OriginCategory.GoF3Manticore: return "GoF3";
+                case OriginCategory.Deep: return "Deep";
+                case OriginCategory.GoFAlliances: return "Alliances";
+                case OriginCategory.Downloaded: return "Downloaded";
+                case OriginCategory.MadeByJesse: return "Made by Jesse";
+                case OriginCategory.BuiltInGame: return "Built in-game";
+                case OriginCategory.ImportedMods: return "Imported mods";
+                default: return "Unknown";
+            }
+        }
+
+        /// <summary>Filter category for a built-in vehicle, mapped from
+        /// its own origin tag (ForVehicle) — one source of truth, not a
+        /// second list. A tag this mapping does not know falls to
+        /// Unknown, so the vehicle only ever shows under All rather
+        /// than under a wrong category.</summary>
+        public static OriginCategory CategoryFor(VehicleId id)
+        {
+            string tag = ForVehicle(id);
+            switch (tag)
+            {
+                case "GoF2": return OriginCategory.GoF2;
+                case "GoF1": return OriginCategory.GoF1;
+                case "Space Commander: War and Trade": return OriginCategory.SpaceCommander;
+                case "GoF3: Manticore": return OriginCategory.GoF3Manticore;
+                case "Deep": return OriginCategory.Deep;
+                case "GoF Alliances": return OriginCategory.GoFAlliances;
+                case "Made by Jesse": return OriginCategory.MadeByJesse;
+                case "Built in-game": return OriginCategory.BuiltInGame;
+                default:
+                    break;
+            }
+            // Downloaded online — any download site, not just Sketchfab.
+            if (tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —"))
+            {
+                return OriginCategory.Downloaded;
+            }
+            return OriginCategory.Unknown;
+        }
+
+        /// <summary>Filter category for a mod vehicle: mods carry no
+        /// game origin, so they are their own category (both the .aem
+        /// GoF2-mesh imports and the plain imports).</summary>
+        public static OriginCategory CategoryForMod(ModVehicleDef def)
+        {
+            return OriginCategory.ImportedMods;
+        }
+
+        /// <summary>Short origin tag for a built-in vehicle, e.g.
+        /// "GoF2", "Space Commander: War and Trade", "Sketchfab — kulonee",
+        /// "Made by Jesse", "Built in-game". Never null.</summary>
+        public static string ForVehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                // Built in-game (CreditsUI: "Duster / Bulwark /
+                // Mammoth", "Built in-game", "No external asset").
+                case VehicleId.Duster:
+                case VehicleId.Bulwark:
+                case VehicleId.Mammoth:
+                    return "Built in-game";
+
+                // Sketchfab downloads — author per CreditsUI.cs,
+                // verified from each source GLB's own asset.extras.
+                case VehicleId.DeLorean: return "Sketchfab — VTX";
+                case VehicleId.Batmobile: return "Sketchfab — kulonee";
+                case VehicleId.Nemesis: return "Sketchfab — Swiss_Fox";
+                case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
+                case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";
+                case VehicleId.CyberpunkHovercar: return "Sketchfab — Karol Miklas";
+                case VehicleId.FlyingCar: return "Sketchfab — skartemka";
+                case VehicleId.SciFiCar: return "Sketchfab — Scarecrow_original";
+                case VehicleId.TronCitizenCar: return "Sketchfab — jimy-byerley";
+                case VehicleId.RetroCar: return "Sketchfab — ErhensPrototype";
+                case VehicleId.FutureCar: return "Sketchfab — Saqib.8031";
+                case VehicleId.Whaler: return "Sketchfab — Smileyhisart";
+                // The two Cyberpunk Cars: Mert Tetik's GLB
+                // (cyberpunk_car_92_df7b.glb) is the neon one,
+                // rustard's (cyberpunk_car__1__96_0on3.glb) carries
+                // Black + red materials — the Black/Red one.
+                case VehicleId.CyberpunkCar: return "Sketchfab — Mert Tetik";
+                case VehicleId.Corvette: return "Sketchfab — kytyji";
+                case VehicleId.MuscleCar: return "Sketchfab — Jungle Jim";
+                case VehicleId.PoliceCar: return "Sketchfab — Sea Land Air";
+                case VehicleId.CyberpunkCar2: return "Sketchfab — rustard";
+
+                // Warthog (20) and CyberpunkTruck (21) are reserved
+                // only as comments in Core/Enums.cs — they are NOT
+                // enum members (their Sketchfab GLBs never landed),
+                // so they cannot be referenced here. If they ever
+                // land: Warthog → "Sketchfab — McCarthy3D",
+                // CyberpunkTruck → "Sketchfab — Sweet".
+
+                // Jesse's own models (CreditsUI: author Jesse).
+                case VehicleId.MagicSchoolBus:
+                case VehicleId.MagicSchoolBusNormal:
+                    return "Made by Jesse";
+
+                // Drivable moon rovers — 3DAssets.dev "Moon Base
+                // Colony and Lunar Rovers" pack, CC0 (CreditsUI).
+                case VehicleId.MoonRover:
+                case VehicleId.MoonHauler:
+                    return "3DAssets.dev — 3D Assets";
+
+                // Community archive: Google Drive folder
+                // "0_GOF ALLIANCES" (driveships2_work).
+                case VehicleId.VoidCarrierV2:
+                    return "GoF Alliances";
+
+                default:
+                    break;
+            }
+
+            // Enum bands (Core/Enums.cs) — the game each roster
+            // block was extracted from.
+            int v = (int)id;
+            if (v >= 22 && v <= 80) return "GoF2";
+            if (v >= 81 && v <= 97) return "GoF1";
+            if (v >= 99 && v <= 124) return "Space Commander: War and Trade";
+            if (v >= 125 && v <= 203) return "GoF3: Manticore";
+            if (v >= 204 && v <= 214) return "Deep";
+            if (v >= 217 && v <= 218) return "GoF1"; // Zephyr, VolNoor
+            return "Origin unknown";
+        }
+
+        /// <summary>Short origin tag for a mod vehicle. mod.json
+        /// carries no author/source field, so this is all the tree
+        /// knows: an .aem mesh is GoF2's own format, hence a GoF2
+        /// import; .obj/.glb mods are just imported mods.</summary>
+        public static string ForMod(ModVehicleDef def)
+        {
+            if (def != null && def.MeshKind == "aem") return "Imported mod · GoF2 mesh";
+            return "Imported mod";
+        }
+    }
+}

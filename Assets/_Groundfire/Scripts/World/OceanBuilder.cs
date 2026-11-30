@@ -23,35 +23,38 @@
 //     above open ground at the world centre, 600 m from the nearest
 //     town (Rustport), clear of the ~120 m hero towers and of the
 //     town NPC air orbits (12-25 m).
-//   Deep-water station: pad 40 x 40 m centred (-150, -9998, -950),
-//     on the floor of a trench that descends from the shore at
-//     x = -150 (west of the bridge, so no bridge pier has to reach
-//     a 10000 m trench floor). Guide beacons mark the trench route.
+//   Deep-water station: pad 40 x 40 m centred (-150, -1000, -950),
+//     a floating platform in the trench shaft (2026-11-30, Jesse:
+//     station at 1000 m — like the sky station disc, it has no
+//     supports to the ground; the trench floor stays at -30000 m
+//     below it). Guide beacons mark the trench route.
 //   Trench: centreline x = -150, z -720 -> -950, half-width 45 m,
-//     floor from -25 m down to -10000 m (2026-11-30, Jesse: ocean
-//     depth 10000 m; the trench closes just south of the pad, over
+//     floor from -25 m down to -30000 m (2026-11-30, Jesse: ocean
+//     depth 30000 m, Deep's max depth; the trench closes just south of the pad, over
 //     z -970..-1010, and the seabed south of there is the -25 m
 //     shelf out to the ocean's -2700 edge).
-//   Ocean area = ground area (2026-11-30, Jesse): the ocean
-//     covers x -1000..+1000, z -700..-2700 — 2000x2000 m, the
-//     same 4 km² as the 2000x2000 ground (the water plane itself
-//     is 2000x1995, its north edge tucked 5 m under the beach as
-//     before; the seabed covers the full 2000 m). The playable
-//     south edge is -2680 m (20 m inside the plane edge, the same
-//     margin as the ground's ±980 clamp inside the ±1000 terrain).
+//   Ocean on all four sides (2026-11-30, Jesse: new ground
+//     regions + ocean on all sides): the ocean covers the whole
+//     rect outside the land rect (x -5000..5000, z -2700..5000),
+//     2000 m out from every shore — four water quads (south,
+//     north, west, east), each shore edge tucked 5 m under its
+//     beach, and four seabed meshes starting at the terrain edge.
+//     The playable limits are 20 m inside the ocean rect
+//     (x ±4980, z -2680..4980).
 //
 // How the water works (2026-11-29: Jesse reversed the first brief —
 // the ocean is ENTERABLE, the player can dive in it):
 //   * The seabed is carved in TerrainGenerator.SampleHeight (pure
-//     function): a shore berm (land raised to >= +1.5 m at the
-//     shoreline, so the waterline sits south of it everywhere),
-//     beach ramp at the shore, gentle seabed (-8 to -25 m),
-//     and the trench to -10000 m. The terrain itself had to grow:
-//     TerrainHeight 80 -> 10100, HeightOffset 30 -> 10030, so the
-//     heightmap can hold -10000 m (normalised (h+10030)/10100).
-//     The terrain mesh only covers z >= -1000, so the seabed south
-//     of there (z -1000..-2700) is a separate mesh built here from
-//     the same SampleHeight function (BuildSeabedExtension).
+//     function): a shore berm (land raised to >= +1.5 m at each
+//     shoreline, so the waterline sits outside it everywhere),
+//     beach ramp at each shore, gentle seabed (-8 to -25 m),
+//     and the trench to -30000 m. The terrain itself had to grow:
+//     TerrainHeight 80 -> 30100, HeightOffset 30 -> 30030, so the
+//     heightmap can hold -30000 m (normalised (h+30030)/30100).
+//     The terrain mesh only covers x -3300..3300, z -1000..3300
+//     (300 m of shelf past each shore), so the seabed past that
+//     (out to the ocean rect) is four separate meshes built here
+//     from the same SampleHeight function (BuildSeabedExtension).
 //   * The vehicle dives (VehicleController dive mode): driving into
 //     water deep enough to submerge switches from ground-follow to
 //     free movement through the water column (same stick-pitch
@@ -66,12 +69,13 @@
 //     after DayNightCycle's Update, so it wins while submerged and
 //     the cycle's values stand again on exit). The water plane is
 //     double-sided so it reads as the surface from below.
-//   * The water plane is one quad, 2000 x 1995 m at y -1, URP Lit
-//     deep blue, low metallic, high smoothness (sun glints for free),
-//     with a subtle scrolling noise base map. 1 draw call. Its north
-//     edge sits at z -705, tucked under the beach slope (the berm
-//     keeps the beach there above -1 m — a -650 edge showed ponds
-//     on land where the raw hills dip below the waterline).
+//   * The water plane is four quads at y -1 (one per side), URP
+//     Lit deep blue, low metallic, high smoothness (sun glints for
+//     free), with a subtle scrolling noise base map. 4 draw calls,
+//     one shared material. Each shore edge sits 5 m out, tucked
+//     under its beach slope (the berm keeps the beach there above
+//     -1 m — a -650 south edge once showed ponds on land where
+//     the raw hills dip below the waterline).
 //
 // Garages (all three stations use the EXISTING garage path — no
 // second garage system):
@@ -98,8 +102,10 @@
 //     at the water station (HangarEnvironment.Underwater — see
 //     UpdateEnvironment below + HangarView.ApplyEnvironmentLighting).
 //
-// Costs: ocean plane 1 draw call; bridge deck + glow + rails ~4;
-// rig ~10; sky station ~7; water station + beacons ~8; underwater
+// Costs: ocean plane 4 draw calls (one quad per side, shared
+// material) + seabed 4 draw calls; bridge deck + glow + rails ~4;
+// rig ~20 (13 real-model instances + deck/legs/platform/neon/
+// beacons/flame ball); sky station ~7; water station ~6; underwater
 // fog override is 1 LateUpdate with a few property sets; water
 // scroll is 1 material offset set per frame. No reflection probes,
 // no extra lights (all glow is emissive, registered with the
@@ -123,12 +129,289 @@ namespace Groundfire
     {
         public static float At(float x, float z)
         {
+            // 2026-11-30 moon: the moon disc wins over everything
+            // — over the moon, the drivable surface is the moon
+            // (flat plain + sphere shoulder), not a deck or the
+            // ground terrain 8 km away. Outside the disc this
+            // branch never fires, so all existing behaviour is
+            // untouched.
+            float moonY;
+            if (SpaceEnvironment.TryMoonHeight(x, z, out moonY))
+            {
+                return moonY;
+            }
             float deckY;
             if (OceanBuilder.TryDeckHeight(x, z, out deckY))
             {
                 return deckY;
             }
             return TerrainGenerator.SampleHeight(x, z);
+        }
+    }
+
+    /// <summary>
+    /// Real-model ocean structures (2026-11-30, Jesse: replace the
+    /// code-written ocean structures with downloaded 3D models,
+    /// credited in CreditsUI.cs). Same pattern as
+    /// CreatureSpawner.CreatureModelSpec: the spec carries the
+    /// converter manifest's per-material sRGB base colours in
+    /// submesh order (== the OBJ group order Unity imports),
+    /// metallic capped at 0.35 (no reflection probes — high
+    /// metallic reads black) and smoothness floored at 0.5. All
+    /// eleven models are 3DAssets.dev, CC0 1.0, AI-generated (see
+    /// ~/workspace/replacements/&lt;name&gt;/MANIFEST.md for source
+    /// URL, asset id and conversion notes). Glass materials are
+    /// rendered opaque — their source alpha 0.44 would need a
+    /// transparent pass and the models read fine solid.
+    /// </summary>
+    public static class StructureModels
+    {
+        public struct StructureModelSpec
+        {
+            public string Name;
+            public Color[] Colors;     // per-submesh, manifest order
+            public float[] Metallic;   // per-submesh, capped 0.35
+            public float[] Smoothness; // per-submesh, floored 0.5
+            public int EmissiveIndex;  // -1 = none
+            public Color Emissive;
+        }
+
+        public static StructureModelSpec GetSpec(string name)
+        {
+            StructureModelSpec s = new StructureModelSpec();
+            s.Name = name;
+            s.EmissiveIndex = -1;
+            s.Emissive = Color.clear;
+            switch (name)
+            {
+                case "DrillFloor": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange)
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow
+                        new Color(0.9405f, 0.9405f, 0.9261f), // white
+                        new Color(0.7354f, 0.8095f, 0.8434f), // glass (opaque)
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0f, 0f, 0.20f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.5f, 0.5f, 0.90f };
+                    break;
+                case "DerrickSection": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange)
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.5f };
+                    break;
+                case "CrownBlock": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange)
+                        new Color(0.8323f, 0.3959f, 0.3656f), // red
+                        new Color(0.9777f, 0.9777f, 0.9547f), // lit (white)
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.5f, 0.60f };
+                    break;
+                case "PedestalCrane": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow (boom)
+                        new Color(0.9405f, 0.9405f, 0.9261f), // white (cab)
+                        new Color(0.7354f, 0.8095f, 0.8434f), // glass (opaque)
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange)
+                        new Color(0.3811f, 0.3959f, 0.4236f), // dark
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0.20f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.90f, 0.5f, 0.5f };
+                    break;
+                case "AccommodationModule": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                        new Color(0.9405f, 0.9405f, 0.9261f), // white
+                        new Color(0.7354f, 0.8095f, 0.8434f), // glass (opaque)
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange door)
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0.20f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.90f, 0.5f, 0.5f };
+                    break;
+                case "ModuleRoof": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.9405f, 0.9405f, 0.9261f), // white
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow
+                    };
+                    s.Metallic = new float[] { 0f, 0f, 0.35f, 0f };
+                    s.Smoothness = new float[] { 0.5f, 0.5f, 0.58f, 0.5f };
+                    break;
+                case "FlareBoomSection": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.8323f, 0.3959f, 0.3656f), // red (pipe)
+                        new Color(0.6180f, 0.6500f, 0.6652f), // deck
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f };
+                    break;
+                case "FlareBoomTip": // 3DAssets.dev, Offshore Oil Rig pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8210f, 0.8323f, 0.8543f), // steel
+                        new Color(0.9593f, 0.8756f, 0.3133f), // yellow
+                        new Color(0.6652f, 0.5564f, 0.4731f), // rust
+                        new Color(0.9357f, 0.6180f, 0.2717f), // paint (orange)
+                    };
+                    s.Metallic = new float[] { 0.35f, 0f, 0f, 0f };
+                    s.Smoothness = new float[] { 0.58f, 0.5f, 0.5f, 0.5f };
+                    break;
+                case "DomeHabitat": // 3DAssets.dev, Moon Base Colony pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.9309f, 0.9261f, 0.9013f), // hull (off-white)
+                        new Color(0.7354f, 0.7484f, 0.7674f), // panel (grey)
+                        new Color(0.6652f, 0.6500f, 0.6262f), // regolith
+                        new Color(0.3959f, 0.3959f, 0.4100f), // dark
+                        new Color(0.8962f, 0.9013f, 0.9113f), // alloy
+                        new Color(0.9453f, 0.7014f, 0.2717f), // accent (amber)
+                    };
+                    s.Metallic = new float[] { 0.05f, 0.35f, 0f, 0.30f, 0.35f, 0.15f };
+                    s.Smoothness = new float[] { 0.5f, 0.55f, 0.5f, 0.5f, 0.70f, 0.5f };
+                    break;
+                case "RelayMast": // 3DAssets.dev, Moon Base Colony pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.8962f, 0.9013f, 0.9113f), // alloy
+                        new Color(0.7354f, 0.7484f, 0.7674f), // panel (grey)
+                        new Color(0.6652f, 0.6500f, 0.6262f), // regolith
+                        new Color(0.9453f, 0.7014f, 0.2717f), // accent (amber)
+                        new Color(0.3959f, 0.3959f, 0.4100f), // dark
+                        new Color(0.2934f, 0.3656f, 0.5469f), // solar (blue)
+                    };
+                    s.Metallic = new float[] { 0.35f, 0.35f, 0f, 0.15f, 0.30f, 0.35f };
+                    s.Smoothness = new float[] { 0.70f, 0.55f, 0.5f, 0.5f, 0.5f, 0.78f };
+                    break;
+                case "CupolaTurret": // 3DAssets.dev, Moon Base Colony pack, CC0
+                    s.Colors = new Color[] {
+                        new Color(0.6652f, 0.6500f, 0.6262f), // regolith
+                        new Color(0.7354f, 0.7484f, 0.7674f), // panel (grey)
+                        new Color(0.9309f, 0.9261f, 0.9013f), // hull (off-white)
+                        new Color(0.8962f, 0.9013f, 0.9113f), // alloy
+                        new Color(0.4100f, 0.4845f, 0.5657f), // glass (dark blue)
+                        new Color(0.3959f, 0.3959f, 0.4100f), // dark
+                        new Color(0.9453f, 0.7014f, 0.2717f), // accent (amber)
+                    };
+                    s.Metallic = new float[] { 0f, 0.35f, 0.05f, 0.35f, 0.35f, 0.30f, 0.15f };
+                    s.Smoothness = new float[] { 0.5f, 0.55f, 0.5f, 0.70f, 0.93f, 0.5f, 0.5f };
+                    // Glass top glows cyan like the old SkyTowerGlass.
+                    s.EmissiveIndex = 4;
+                    s.Emissive = new Color(0.20f, 0.85f, 1f);
+                    break;
+                default:
+                    Debug.LogError("[StructureModels] Unknown structure model: " + name);
+                    break;
+            }
+            return s;
+        }
+
+        public static Mesh LoadMesh(string name)
+        {
+            Mesh mesh = Resources.Load<Mesh>("Structures/" + name + "/" + name);
+            if (mesh == null)
+            {
+                Debug.LogError("[StructureModels] Model mesh not found at Resources/Structures/"
+                    + name + "/" + name + " — structure skipped.");
+                return null;
+            }
+            if (!mesh.isReadable)
+            {
+                // The mesh still renders when assigned directly to
+                // a MeshFilter (Place does that — no CombineMeshes),
+                // but a non-readable mesh is silently dropped by
+                // Mesh.CombineMeshes, so this is a latent trap: log
+                // loudly (naming the fix) and keep the model visible
+                // rather than skipping it. The staged .obj.meta files
+                // all carry isReadable: 1 in their meshes block, so
+                // this should never fire — if it does, the meta has
+                // regressed.
+                Debug.LogError("[StructureModels] Model not readable: Resources/Structures/"
+                    + name + "/" + name + " — the .obj.meta needs isReadable: 1 "
+                    + "in its meshes block.");
+            }
+            return mesh;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one structure model, in the
+        /// manifest's material order (== submesh order). Fresh URP
+        /// Lit materials (NOT the WorldMaterials cache — emissive
+        /// flags are per-model). If the imported mesh has a
+        /// different submesh count than the spec (import surprise),
+        /// the array is sized to the mesh and colours repeat from
+        /// the start (same rule as the creature loader).
+        /// </summary>
+        public static Material[] BuildMaterials(StructureModelSpec spec, Mesh mesh)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                Debug.LogError("[StructureModels] No usable shader found for " + spec.Name + ".");
+                return new Material[0];
+            }
+            int count = mesh != null ? mesh.subMeshCount : spec.Colors.Length;
+            if (count <= 0)
+            {
+                count = spec.Colors.Length;
+            }
+            Material[] mats = new Material[count];
+            for (int i = 0; i < count; i++)
+            {
+                int ci = spec.Colors.Length > 0 ? i % spec.Colors.Length : 0;
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", spec.Colors[ci]);
+                mat.SetFloat("_Metallic", spec.Metallic != null && ci < spec.Metallic.Length
+                    ? spec.Metallic[ci] : 0f);
+                mat.SetFloat("_Smoothness", spec.Smoothness != null && ci < spec.Smoothness.Length
+                    ? spec.Smoothness[ci] : 0.5f);
+                if (spec.EmissiveIndex >= 0 && i == spec.EmissiveIndex)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", spec.Emissive);
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+
+        /// <summary>
+        /// Places one structure model under parent at pos (the
+        /// model's bbox centre) with a yaw in degrees. Null-safe:
+        /// logs and returns null when the mesh is missing, so a
+        /// missing model never breaks the build.
+        /// </summary>
+        public static GameObject Place(Transform parent, string name, string objName,
+            Vector3 pos, float yawDeg)
+        {
+            StructureModelSpec spec = GetSpec(name);
+            Mesh mesh = LoadMesh(name);
+            if (mesh == null)
+            {
+                return null;
+            }
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = BuildMaterials(spec, mesh);
+            return go;
         }
     }
 
@@ -153,19 +436,23 @@ namespace Groundfire
         public static readonly Vector3 SkyStationCentre = new Vector3(0f, 200f, 0f);
         public const float SkyPadRadius = 18f;
 
-        public static readonly Vector3 WaterStationCentre = new Vector3(-150f, -10000f, -950f);
+        public static readonly Vector3 WaterStationCentre = new Vector3(-150f, -1000f, -950f);
         public static readonly Vector2 WaterPadCentre = new Vector2(-150f, -950f);
         public const float WaterPadHalfSize = 20f;
-        public const float WaterPadY = -9998f;
+        public const float WaterPadY = -1000f;
 
-        // 2026-11-30 (Jesse): ocean area = ground area — the water
-        // plane and seabed run to z -2700 (2000 m south of the -700
-        // shore, matching the 2000 m ground). The playable south
-        // edge is 20 m inside that (same margin as the ground's
-        // ±980 clamp inside the ±1000 terrain); VehicleController
-        // clamps the player there, WorldBounds warns 30 m before it.
+        // 2026-11-30 (Jesse: ocean on all sides): the water plane
+        // and seabed run to the ocean rect (WorldData OceanMin/MaxX/Z:
+        // x -5000..5000, z -2700..5000 — 2000 m out from every shore
+        // of the land rect). The playable limits are 20 m inside
+        // those edges (the same margin as the old ±980 clamp inside
+        // the ±1000 terrain); VehicleController clamps the player
+        // there, WorldBounds warns 30 m before them.
         public const float OceanSouthEdge = -2700f;
         public const float OceanSouthLimit = -2680f;
+        public const float OceanNorthLimit = 4980f;
+        public const float OceanWestLimit = -4980f;
+        public const float OceanEastLimit = 4980f;
 
         // Trench: centreline x, z range, half-width, floor depths.
         public const float TrenchX = -150f;
@@ -216,6 +503,7 @@ namespace Groundfire
             BuildRig();
             BuildSkyStation();
             BuildWaterStation();
+            OceanStations.Ensure();
             BuildGuideBeacons();
         }
 
@@ -272,6 +560,16 @@ namespace Groundfire
                 deckY = WaterPadY;
                 return true;
             }
+            // 2026-11-30 (Jesse: ocean stations on all sides): the
+            // eight new stations register their pads in
+            // OceanStations (their own file — this hook is the only
+            // OceanBuilder edit the station agent needs here; the
+            // ocean agent must preserve it when rewriting BuildWater
+            // / BuildSeabedExtension).
+            if (OceanStations.TryDeckHeight(x, z, out deckY))
+            {
+                return true;
+            }
             deckY = 0f;
             return false;
         }
@@ -289,13 +587,32 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// True when the position is actually in the water: south of
-        /// the shore AND below the surface. (A terrain hollow on land
-        /// can sit below y -1 — the z check is what makes it ocean.)
+        /// True when (x, z) is outside the land rect (WorldData
+        /// LandMin/MaxX/Z) — over the ocean on any side, whether
+        /// above the water or under it. The fly floor and the
+        /// player clamp use this (2D) test; IsInOcean adds the
+        /// below-the-surface test for actually being in the water.
+        /// </summary>
+        public static bool IsOutsideLandRect(float x, float z)
+        {
+            return x < WorldData.LandMinX || x > WorldData.LandMaxX
+                || z < WorldData.LandMinZ || z > WorldData.LandMaxZ;
+        }
+
+        public static bool IsOutsideLandRect(Vector3 pos)
+        {
+            return IsOutsideLandRect(pos.x, pos.z);
+        }
+
+        /// <summary>
+        /// True when the position is actually in the water: outside
+        /// the land rect AND below the surface. (A terrain hollow on
+        // land can sit below y -1 — the rect check is what makes it
+        // ocean.) South behaviour is unchanged (z < -700 && y < -1).
         /// </summary>
         public static bool IsInOcean(Vector3 pos)
         {
-            return pos.z < ShoreZ && pos.y < WaterY;
+            return pos.y < WaterY && IsOutsideLandRect(pos);
         }
 
         // ------------------------------------------------------------------
@@ -322,36 +639,27 @@ namespace Groundfire
         // ------------------------------------------------------------------
         // Ocean water
         // ------------------------------------------------------------------
+        // 2026-11-30 (Jesse: ocean on all sides): FOUR water
+        // quads, one per side of the land rect, at y -1 — same
+        // material / scroll / double-sided setup as the old single
+        // south quad, 4 draw calls total. Each band's shore edge is
+        // tucked 5 m under its beach slope, like the old -705 edge
+        // (the berm keeps the beach there at +0.8 m or higher
+        // everywhere, so the plane's edge never shows; a -650 edge
+        // once showed ponds on land where the raw hills dip below
+        // the waterline). Layout (WorldData ocean rect):
+        //   South: x -5000..5000,  z -705..-2700 (the old quad,
+        //          extended in x)
+        //   North: x -5000..5000,  z 3005..5000
+        //   West:  x -5000..-3005, z -700..3000
+        //   East:  x 3005..5000,   z -700..3000
+        // The side bands butt-join the south/north bands at z -700 /
+        // 3000; the 5 m strips z -705..-700 and 3000..3005 at the
+        // corners are beach above the waterline, so no gap shows.
+        // UVs are world-proportional (span / 2000) so the noise
+        // tile stays ~50 m on every band with the shared 40x scale.
         private void BuildWater()
         {
-            // One quad, 2000 x 1995 m at y -1: z -705 (tucked 5 m
-            // under the beach slope — the bermed beach at -705 sits
-            // at +0.8 m or higher everywhere, verified in Python,
-            // so the plane's edge never shows) to z -2700 (the
-            // ocean's south edge, 2000 m south of the -700 shore —
-            // the same 4 km² as the 2000x2000 ground, 2026-11-30).
-            // x -1000 to +1000.
-            // (Was -650: the raw hills dip below -1 m along ~40%
-            // of the shore, so a -650 edge showed ponds on land.)
-            Mesh mesh = new Mesh();
-            mesh.name = "Ocean";
-            Vector3[] verts = new Vector3[]
-            {
-                new Vector3(-1000f, WaterY, -705f),
-                new Vector3(1000f, WaterY, -705f),
-                new Vector3(-1000f, WaterY, OceanSouthEdge),
-                new Vector3(1000f, WaterY, OceanSouthEdge),
-            };
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(new int[] { 0, 2, 1, 1, 2, 3 }, 0);
-            mesh.SetUVs(0, new Vector2[]
-            {
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-            });
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-
             waterMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             waterMaterial.SetColor("_BaseColor", new Color(0.04f, 0.22f, 0.45f));
             waterMaterial.SetFloat("_Metallic", 0.1f);
@@ -365,42 +673,96 @@ namespace Groundfire
             // reads as water texture, not a repeating pattern.
             waterMaterial.mainTextureScale = new Vector2(40f, 40f);
 
-            GameObject go = new GameObject("Ocean");
+            BuildWaterBand("OceanSouth", -5000f, 5000f, OceanSouthEdge, -705f);
+            BuildWaterBand("OceanNorth", -5000f, 5000f, 3005f, WorldData.OceanMaxZ);
+            BuildWaterBand("OceanWest", WorldData.OceanMinX, -3005f, WorldData.LandMinZ, WorldData.LandMaxZ);
+            BuildWaterBand("OceanEast", 3005f, WorldData.OceanMaxX, WorldData.LandMinZ, WorldData.LandMaxZ);
+        }
+
+        // One water quad over (xMin..xMax, zMin..zMax) at WaterY.
+        // Double-sided, so the winding does not matter.
+        private void BuildWaterBand(string name, float xMin, float xMax, float zMin, float zMax)
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            Vector3[] verts = new Vector3[]
+            {
+                new Vector3(xMin, WaterY, zMin),
+                new Vector3(xMax, WaterY, zMin),
+                new Vector3(xMin, WaterY, zMax),
+                new Vector3(xMax, WaterY, zMax),
+            };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(new int[] { 0, 2, 1, 1, 2, 3 }, 0);
+            // World-proportional UVs: u/v span = band size / 2000,
+            // so with the shared 40x texture scale the noise tile
+            // is ~50 m on every band, as on the old south quad.
+            float uSpan = (xMax - xMin) / 2000f;
+            float vSpan = (zMax - zMin) / 2000f;
+            mesh.SetUVs(0, new Vector2[]
+            {
+                new Vector2(0f, 0f), new Vector2(uSpan, 0f),
+                new Vector2(0f, vSpan), new Vector2(uSpan, vSpan),
+            });
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = waterMaterial;
         }
 
-        // 2026-11-30 (Jesse): ocean area = ground area. The terrain
-        // mesh only covers z >= -1000, so the seabed south of there
-        // (z -1000..-2700) is built here as a second mesh from the
-        // same TerrainGenerator.SampleHeight pure function — the
-        // trench closing over z -970..-1010 and the -25 m shelf
-        // south of it come along for free. Grid at terrain density
-        // (~7.8 m: 257 x 218 = ~56k verts, one draw call, the same
-        // order as the terrain itself), so the trench walls read
-        // correctly and the north edge meets the terrain's south
-        // edge (the only seam is the heightmap's 0.15 m quantisation
-        // at z -1000, invisible 10 km down in 55 m fog). Dark
-        // blue-grey, near-black at depth — it is a floor to catch
-        // the dive, not a vista.
+        // 2026-11-30 (Jesse: ocean on all sides): FOUR seabed
+        // meshes, one per side, built from the same
+        // TerrainGenerator.SampleHeight pure function — the trench
+        // closing over z -970..-1010, the -25 m shelf and the
+        // station bowls come along for free. The terrain mesh only
+        // covers x -3300..3300, z -1000..3300 (300 m of shelf past
+        // each shore), so each band starts exactly at the terrain
+        // edge, as the south band always did (its only seam is the
+        // heightmap's 0.46 m quantisation, invisible 30 km down in
+        // 55 m fog): South z -1000..-2700 (the old mesh, extended
+        // to x ±5000), North z 3300..5000, West x -5000..-3300,
+        // East x 3300..5000; the side bands span z -1000..3300, so
+        // the four bands tile the whole ocean rect with no gaps and
+        // no overlaps. Grid at terrain density (~7.8 m), so the
+        // trench walls read correctly. Dark blue-grey, near-black
+        // at depth — a floor to catch the dive, not a vista.
+        // 4 draw calls (one per band).
         private void BuildSeabedExtension()
         {
-            const int cols = 257;
-            const int rows = 218;
-            float stepX = 2000f / (cols - 1);
-            float stepZ = (OceanSouthEdge - -1000f) / (rows - 1);
+            BuildSeabedBand("OceanSeabedSouth", -5000f, 5000f, OceanSouthEdge, -1000f);
+            BuildSeabedBand("OceanSeabedNorth", -5000f, 5000f, 3300f, WorldData.OceanMaxZ);
+            BuildSeabedBand("OceanSeabedWest", WorldData.OceanMinX, -3300f, -1000f, 3300f);
+            BuildSeabedBand("OceanSeabedEast", 3300f, WorldData.OceanMaxX, -1000f, 3300f);
+        }
+
+        // One seabed mesh over (xMin..xMax, zMin..zMax), sampled
+        // from TerrainGenerator.SampleHeight at ~7.8 m grid density.
+        // Winding faces +Y (up): rows run zMin -> zMax (z increases
+        // with r), so (a, d, b) / (b, d, e) is the up-facing pair —
+        // the same diagonal the old south mesh used, which ran its
+        // rows the other way (z -1000 -> -2700) with (a, b, d) /
+        // (b, e, d). IndexFormat.UInt32: the south/north bands are
+        // ~281k verts, past the 65k UInt16 limit.
+        private void BuildSeabedBand(string name, float xMin, float xMax, float zMin, float zMax)
+        {
+            int cols = Mathf.RoundToInt((xMax - xMin) / 7.8f) + 1;
+            int rows = Mathf.RoundToInt((zMax - zMin) / 7.8f) + 1;
+            float stepX = (xMax - xMin) / (cols - 1);
+            float stepZ = (zMax - zMin) / (rows - 1);
             Vector3[] verts = new Vector3[cols * rows];
             Vector2[] uvs = new Vector2[cols * rows];
             for (int r = 0; r < rows; r++)
             {
-                float z = -1000f + stepZ * r;
+                float z = zMin + stepZ * r;
                 for (int c = 0; c < cols; c++)
                 {
-                    float x = -1000f + stepX * c;
+                    float x = xMin + stepX * c;
                     int i = r * cols + c;
                     verts[i] = new Vector3(x, TerrainGenerator.SampleHeight(x, z), z);
-                    uvs[i] = new Vector2((x + 1000f) / 2000f, (z + 2700f) / 1700f);
+                    uvs[i] = new Vector2((x - xMin) / (xMax - xMin), (z - zMin) / (zMax - zMin));
                 }
             }
             int[] tris = new int[(cols - 1) * (rows - 1) * 6];
@@ -413,27 +775,24 @@ namespace Groundfire
                     int b = a + 1;
                     int d = a + cols;
                     int e = d + 1;
-                    // Winding faces +Y (up): z decreases as r grows,
-                    // so (a, b, d) / (b, e, d) is the up-facing pair
-                    // (the water quad above is double-sided and does
-                    // not care; this mesh is single-sided).
                     tris[t++] = a;
-                    tris[t++] = b;
                     tris[t++] = d;
                     tris[t++] = b;
+                    tris[t++] = b;
+                    tris[t++] = d;
                     tris[t++] = e;
-                    tris[t++] = d;
                 }
             }
             Mesh mesh = new Mesh();
-            mesh.name = "OceanSeabedExtension";
+            mesh.name = name;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
-            GameObject go = new GameObject("OceanSeabedExtension");
+            GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial =
@@ -784,52 +1143,76 @@ namespace Groundfire
             }
             PropMeshUtil.CreateCombined("RigDerrickLegs", rigRoot.transform, PropMeshUtil.Cylinder,
                 platLegs, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
-            List<Matrix4x4> derrick = new List<Matrix4x4>();
-            derrick.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY + 6f, platZ),
-                Quaternion.identity, new Vector3(8f, 12f, 8f)));
-            derrick.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY + 17f, platZ),
-                Quaternion.identity, new Vector3(5f, 10f, 5f)));
-            derrick.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY + 26f, platZ),
-                Quaternion.identity, new Vector3(3f, 8f, 3f)));
-            PropMeshUtil.CreateCombined("RigDerrick", rigRoot.transform, PropMeshUtil.Cube,
-                derrick, WorldMaterials.Get(new Color(0.35f, 0.30f, 0.25f), 0.6f, 0.4f), false);
-            // Flare: emissive orange cone + sphere at the derrick top
-            // (glow-registered, so it burns brighter at night).
-            List<Matrix4x4> flare = new List<Matrix4x4>();
-            flare.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY + 31.5f, platZ),
-                Quaternion.identity, new Vector3(2f, 3f, 2f)));
-            PropMeshUtil.CreateCombined("RigFlare", rigRoot.transform, PropMeshUtil.Cone,
-                flare, WorldMaterials.GetEmissive(new Color(1f, 0.45f, 0.08f)), false);
+            // Derrick: real models (3DAssets.dev, Offshore Oil Rig
+            // pack, CC0) — drill floor + 3 lattice sections + crown
+            // block, stacked as in the pack's starter scene (8 m
+            // pitch, crown on top). Positions are the models' bbox
+            // centres: the drill floor's centre sits 3.02 m above
+            // the platform top (its base is the platform top), the
+            // sections 4.42 / 12.42 / 20.42 m above it, the crown
+            // 25.16 m. Total ~26.2 m above the deck. The derrick
+            // stack is lowered 1.5 m vs the old AI models so the
+            // legs sit on the new drill-floor slab (the old solid
+            // drill floor swallowed the leg bottoms; the new slab
+            // + pumpjack leaves the corners open). Platform + legs
+            // above are unchanged.
+            StructureModels.Place(rigRoot.transform, "DrillFloor", "RigDrillFloor",
+                new Vector3(platX, RigDeckY + 3.02f, platZ), 0f);
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection1",
+                new Vector3(platX, RigDeckY + 4.42f, platZ), 0f);
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection2",
+                new Vector3(platX, RigDeckY + 12.42f, platZ), 0f);
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection3",
+                new Vector3(platX, RigDeckY + 20.42f, platZ), 0f);
+            StructureModels.Place(rigRoot.transform, "CrownBlock", "RigCrownBlock",
+                new Vector3(platX, RigDeckY + 25.16f, platZ), 0f);
+            // Flare boom: artist models — two inclined lattice
+            // truss sections + pipe tip, running +X from the deck's
+            // east edge (base at x +18, 2 m inside the edge) and
+            // rising ~31 deg (6 m up per 10 m run). The incline is
+            // baked into the section models; the boom is lowered
+            // 0.3 m vs the old AI models so its low end touches
+            // the deck. The emissive flame ball moves to the boom
+            // tip (was at the derrick top, (28, 39.5, -850) — now
+            // (42.5, 18.7, -858), past the tip's far end).
+            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom1",
+                new Vector3(RigCentre.x + 23.14f, RigDeckY + 3.69f, RigCentre.y - 8f), 90f);
+            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom2",
+                new Vector3(RigCentre.x + 33.14f, RigDeckY + 9.69f, RigCentre.y - 8f), 90f);
+            StructureModels.Place(rigRoot.transform, "FlareBoomTip", "RigFlareTip",
+                new Vector3(RigCentre.x + 39.91f, RigDeckY + 12.69f, RigCentre.y - 8f), 90f);
             List<Matrix4x4> flareBall = new List<Matrix4x4>();
-            flareBall.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY + 33.5f, platZ),
+            flareBall.Add(Matrix4x4.TRS(
+                new Vector3(RigCentre.x + 42.5f, RigDeckY + 12.7f, RigCentre.y - 8f),
                 Quaternion.identity, new Vector3(1.6f, 1.6f, 1.6f)));
             PropMeshUtil.CreateCombined("RigFlareBall", rigRoot.transform, PropMeshUtil.Sphere,
                 flareBall, WorldMaterials.GetEmissive(new Color(1f, 0.6f, 0.15f)), false);
 
-            // Crane: post + horizontal beam on the deck's south-east.
-            List<Matrix4x4> crane = new List<Matrix4x4>();
-            crane.Add(Matrix4x4.TRS(new Vector3(RigCentre.x + 14f, RigDeckY + 5f, RigCentre.y + 14f),
-                Quaternion.identity, new Vector3(1.2f, 10f, 1.2f)));
-            crane.Add(Matrix4x4.TRS(new Vector3(RigCentre.x + 8f, RigDeckY + 10.4f, RigCentre.y + 14f),
-                Quaternion.Euler(0f, 0f, 0f), new Vector3(14f, 1f, 1f)));
-            PropMeshUtil.CreateCombined("RigCrane", rigRoot.transform, PropMeshUtil.Cube,
-                crane, WorldMaterials.Get(new Color(0.85f, 0.55f, 0.10f), 0.4f, 0.5f), false);
+            // Crane: artist model (J-Toastie "Crane", CC-BY 3.0)
+            // — a tower crane, not a pedestal crane: lattice mast
+            // with a jib + hook and a counter-jib + counterweight.
+            // The jib is at model -Z, so yaw +90 deg runs it -X
+            // (over the deck, like the old boom) and the
+            // counter-jib +X. Position is the bbox centre: the
+            // mast foot sits on the deck top (sunk 5 cm to avoid
+            // z-fighting); the mast stands at x +11.1, the hook
+            // hangs at x +3.3, the counter-jib tip at x +19.8
+            // (just inside the deck edge).
+            StructureModels.Place(rigRoot.transform, "PedestalCrane", "RigCrane",
+                new Vector3(RigCentre.x + 8.5f, RigDeckY + 5.97f, RigCentre.y + 14f), 90f);
 
-            // Deck buildings with warm lit windows.
-            List<Matrix4x4> buildings = new List<Matrix4x4>();
-            buildings.Add(Matrix4x4.TRS(new Vector3(RigCentre.x - 12f, RigDeckY + 2f, RigCentre.y - 12f),
-                Quaternion.identity, new Vector3(8f, 4f, 6f)));
-            buildings.Add(Matrix4x4.TRS(new Vector3(RigCentre.x - 12f, RigDeckY + 1.5f, RigCentre.y + 10f),
-                Quaternion.identity, new Vector3(6f, 3f, 5f)));
-            PropMeshUtil.CreateCombined("RigBuildings", rigRoot.transform, PropMeshUtil.Cube,
-                buildings, WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.3f, 0.5f), false);
-            List<Matrix4x4> windows = new List<Matrix4x4>();
-            windows.Add(Matrix4x4.TRS(new Vector3(RigCentre.x - 12f, RigDeckY + 2.5f, RigCentre.y - 8.9f),
-                Quaternion.identity, new Vector3(6f, 1f, 0.2f)));
-            windows.Add(Matrix4x4.TRS(new Vector3(RigCentre.x - 12f, RigDeckY + 2f, RigCentre.y + 12.6f),
-                Quaternion.identity, new Vector3(4f, 0.8f, 0.2f)));
-            PropMeshUtil.CreateCombined("RigWindows", rigRoot.transform, PropMeshUtil.Cube,
-                windows, WorldMaterials.WarmWindow, false);
+            // Deck buildings: artist model (Quaternius "Container
+            // Small", CC0) — two container modules at the old
+            // building spots, doors on the +X ends facing the deck
+            // centre, each with a flat roof panel on top.
+            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding1",
+                new Vector3(RigCentre.x - 12f, RigDeckY + 1.92f, RigCentre.y - 12f), 0f);
+            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding1Roof",
+                new Vector3(RigCentre.x - 12f, RigDeckY + 4.04f, RigCentre.y - 12f), 0f);
+            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding2",
+                new Vector3(RigCentre.x - 12f, RigDeckY + 1.92f, RigCentre.y + 10f), 0f);
+            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding2Roof",
+                new Vector3(RigCentre.x - 12f, RigDeckY + 4.04f, RigCentre.y + 10f), 0f);
 
             // Perimeter neon + corner beacons (red, full-bright like
             // the aviation beacons — they stay lit day and night).
@@ -887,17 +1270,13 @@ namespace Groundfire
 
             // Control tower at the north rim (kept low and at the rim
             // so the hangar view rarely clips it — phone-test watch
-            // item, see the file header) + glass top.
-            List<Matrix4x4> tower = new List<Matrix4x4>();
-            tower.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 4f, c.z + 15f),
-                Quaternion.identity, new Vector3(6f, 8f, 6f)));
-            PropMeshUtil.CreateCombined("SkyTower", skyRoot.transform, PropMeshUtil.Cube,
-                tower, WorldMaterials.Get(new Color(0.45f, 0.48f, 0.52f), 0.4f, 0.5f), false);
-            List<Matrix4x4> towerGlass = new List<Matrix4x4>();
-            towerGlass.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 8.6f, c.z + 15f),
-                Quaternion.identity, new Vector3(6.4f, 1.4f, 6.4f)));
-            PropMeshUtil.CreateCombined("SkyTowerGlass", skyRoot.transform, PropMeshUtil.Cube,
-                towerGlass, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
+            // item, see the file header): real model (3DAssets.dev,
+            // Moon Base Colony pack, CC0) — cupola observation
+            // turret, base on the pad top, ladder facing the pad
+            // centre (-Z). Its glass cupola glows cyan like the old
+            // SkyTowerGlass (emissive in the spec).
+            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTower",
+                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f);
 
             // Beacon mast at the south rim + red beacon + a faint
             // vertical beam so the station is findable from the ground.
@@ -936,7 +1315,10 @@ namespace Groundfire
         }
 
         // ------------------------------------------------------------------
-        // Deep-water station (~10000 m down, on the trench floor)
+        // Underwater station (~1000 m down, a floating platform in the
+        // trench shaft — 2026-11-30, Jesse: station at 1000 m; was
+        // ~30000 m down on the trench floor, which stays at -30000 m
+        // below the platform for the crush-depth endgame)
         // ------------------------------------------------------------------
         private void BuildWaterStation()
         {
@@ -944,41 +1326,38 @@ namespace Groundfire
             waterRoot.transform.SetParent(transform, false);
             Vector2 pc = WaterPadCentre;
 
-            // Pad slab 40 x 40 m, top at -9998 m.
+            // Pad slab 40 x 40 m, top at -1000 m.
             List<Matrix4x4> pad = new List<Matrix4x4>();
             pad.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY - 1f, pc.y),
                 Quaternion.identity, new Vector3(40f, 2f, 40f)));
             PropMeshUtil.CreateCombined("WaterPad", waterRoot.transform, PropMeshUtil.Cube,
                 pad, WorldMaterials.Get(new Color(0.22f, 0.24f, 0.28f), 0.4f, 0.6f), false);
 
-            // Habitat dome on the trench floor WEST of the pad (kept
-            // off the pad so the hangar view never clips it) + a
-            // walkway bridging the gap.
+            // Habitat dome WEST of the pad (kept off the pad so the
+            // hangar view never clips it), floating with the station
+            // + a walkway bridging the gap. Real model (3DAssets.dev,
+            // Moon Base Colony pack, CC0) — inflatable dome habitat,
+            // scaled to 18 m wide; its airlocks face +/-X, so one
+            // always faces the pad/walkway. The procedural dome
+            // windows are gone — the real dome carries its own
+            // airlock detail.
             Vector3 domeCentre = new Vector3(pc.x - 35f, WaterStationCentre.y, pc.y);
-            List<Matrix4x4> dome = new List<Matrix4x4>();
-            dome.Add(Matrix4x4.TRS(new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z),
-                Quaternion.identity, new Vector3(18f, 9f, 18f)));
-            PropMeshUtil.CreateCombined("WaterDome", waterRoot.transform, PropMeshUtil.Sphere,
-                dome, WorldMaterials.Get(new Color(0.35f, 0.42f, 0.50f), 0.25f, 0.7f), false);
-            List<Matrix4x4> domeWindows = new List<Matrix4x4>();
-            domeWindows.Add(Matrix4x4.TRS(new Vector3(domeCentre.x, domeCentre.y + 3f, domeCentre.z + 8.6f),
-                Quaternion.identity, new Vector3(10f, 1.2f, 0.3f)));
-            PropMeshUtil.CreateCombined("WaterDomeWindows", waterRoot.transform, PropMeshUtil.Cube,
-                domeWindows, WorldMaterials.WarmWindow, false);
+            StructureModels.Place(waterRoot.transform, "DomeHabitat", "WaterDome",
+                new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f);
             List<Matrix4x4> walkway = new List<Matrix4x4>();
             walkway.Add(Matrix4x4.TRS(new Vector3(pc.x - 26f, WaterPadY - 0.5f, pc.y),
                 Quaternion.identity, new Vector3(12f, 1f, 4f)));
             PropMeshUtil.CreateCombined("WaterWalkway", waterRoot.transform, PropMeshUtil.Cube,
                 walkway, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.4f, 0.5f), false);
 
-            // Dock tower on the pad's west edge + cyan beacon.
-            List<Matrix4x4> tower = new List<Matrix4x4>();
-            tower.Add(Matrix4x4.TRS(new Vector3(pc.x - 16f, WaterPadY + 6f, pc.y),
-                Quaternion.identity, new Vector3(4f, 12f, 4f)));
-            PropMeshUtil.CreateCombined("WaterTower", waterRoot.transform, PropMeshUtil.Cube,
-                tower, WorldMaterials.Get(new Color(0.40f, 0.44f, 0.48f), 0.4f, 0.5f), false);
+            // Dock tower on the pad's west edge + cyan beacon. Real
+            // model (same pack, CC0) — communications relay mast,
+            // 10 m tall, base on the pad top; the beacon moves from
+            // padY + 12.6 to padY + 10.6 (the mast top).
+            StructureModels.Place(waterRoot.transform, "RelayMast", "WaterTower",
+                new Vector3(pc.x - 16f, WaterPadY + 4.99f, pc.y), 0f);
             List<Matrix4x4> towerBeacon = new List<Matrix4x4>();
-            towerBeacon.Add(Matrix4x4.TRS(new Vector3(pc.x - 16f, WaterPadY + 12.6f, pc.y),
+            towerBeacon.Add(Matrix4x4.TRS(new Vector3(pc.x - 16f, WaterPadY + 10.6f, pc.y),
                 Quaternion.identity, new Vector3(1.4f, 1.4f, 1.4f)));
             PropMeshUtil.CreateCombined("WaterTowerBeacon", waterRoot.transform, PropMeshUtil.Sphere,
                 towerBeacon, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
@@ -1000,19 +1379,19 @@ namespace Groundfire
 
         // Guide beacons down the trench: emissive cyan spheres on
         // short posts along the centreline, from the shore mouth
-        // (+1 m) to -9133 m — they follow the new 10 km floor via
+        // (+1 m) to -27393 m — they follow the new 30 km floor via
         // SampleHeight, so no positions changed, only the depths.
         // HONEST LIMIT (2026-11-30): at 1000 m the beacons were
         // ~45 m apart, inside the 55 m underwater fog range, so the
-        // next one was always visible from the last. At 10000 m
-        // they are ~1100-2000 m apart vertically — far beyond fog
+        // next one was always visible from the last. At 30000 m
+        // they are ~3300-6500 m apart vertically — far beyond fog
         // range — so they mark the trench LINE (waypoints on the
         // descent), not a visible chain. The kilometre markers
         // below are the descent reference instead: one glowing
         // sphere every 1000 m down the shaft at the station end
         // (x -138, z -950, 12 m east of the DIVE column so the
         // descending vehicle never passes through one), -1000 to
-        // -9000 m. From any marker the next is 1000 m away — also
+        // -29000 m. From any marker the next is 1000 m away — also
         // beyond fog range — so the descent is by the dive gauge
         // ("DIVING — N m") and the markers are confirmation when
         // they drift past, not a lit path.
@@ -1032,9 +1411,18 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(1.6f, 1.6f, 1.6f)));
             }
             // Kilometre markers down the station-end shaft.
-            for (int km = 1; km <= 9; km++)
+            // 2026-11-30 (Jesse: ocean stations on all sides): km 15
+            // and km 25 sit at the DeepStationSouth (-15000 m) and
+            // DeepStationAbyss (-25000 m) pad depths, and the default
+            // x -138 falls inside those pads (x -170..-130) — so
+            // those two markers shift to x -195 (25 m west of the
+            // pad edge, same z and y: still in the trench shaft,
+            // clear of the pad, dome and tower). The other 27 are
+            // unaffected.
+            for (int km = 1; km <= 29; km++)
             {
-                lights.Add(Matrix4x4.TRS(new Vector3(TrenchX + 12f, -1000f * km, TrenchZSouth),
+                float markerX = (km == 15 || km == 25) ? -195f : TrenchX + 12f;
+                lights.Add(Matrix4x4.TRS(new Vector3(markerX, -1000f * km, TrenchZSouth),
                     Quaternion.identity, new Vector3(2f, 2f, 2f)));
             }
             PropMeshUtil.CreateCombined("TrenchBeaconPosts", transform, PropMeshUtil.Cylinder,
@@ -1115,7 +1503,12 @@ namespace Groundfire
             {
                 return;
             }
-            if (cam.transform.position.y < WaterY)
+            // 2026-11-30 mine (underground world): the camera is
+            // below -1 m down here too, but it is NOT underwater —
+            // the mine owns the fog/ambient while underground
+            // (UndergroundMine.LateUpdate), so this branch is
+            // gated out and the two never fight.
+            if (cam.transform.position.y < WaterY && !MineGateway.IsUnderground)
             {
                 RenderSettings.fogColor = UnderwaterFog;
                 RenderSettings.fogStartDistance = UnderwaterFogStart;

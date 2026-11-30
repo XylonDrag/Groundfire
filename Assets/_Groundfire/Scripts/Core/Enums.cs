@@ -8,9 +8,44 @@ namespace Groundfire
     // garages. Appended AFTER the towns so old saves (which store
     // town as an int) are unaffected. The jump-gate/space agent's
     // space station appends after these.
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation }
+    // 2026-11-30 (Jesse: new ground regions + ocean on all sides):
+    // EIGHT ocean stations APPENDED (never insert - the int values
+    // are stored in saves: SaveData.currentTown, MissionData
+    // from/to). Floating stations (WaterStation*) sit at -1000 m
+    // like the existing WaterStation; Deep stations sit at varying
+    // depths (see WorldData station positions + gear notes in the
+    // regions report). Economy arrays grow 6 -> 14 (see
+    // EconomyManager / CommodityData — new towns share the
+    // WaterStation price column, no new price data invented).
+    // 2026-11-30 (Jesse: new towns in the five new regions): FIVE
+    // ground towns APPENDED after the ocean stations (values 14-18,
+    // never insert - the int values are stored in saves). Economy
+    // arrays grow 14 -> 19; the new towns share the WaterStation
+    // price column like the ocean stations (CommodityData).
+    // 2026-11-30 (Jesse: underground mine): THREE mine stations
+    // APPENDED after the new-region towns (values 19-21, never
+    // insert - the int values are stored in saves). Economy arrays
+    // grow 19 -> 22; the mine stations share the WaterStation price
+    // column like the ocean stations (CommodityData).
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift }
 
-    public enum CommodityId { Scrap, FuelCells, Rations, MedKits, MachineParts, Water, Electronics, Luxuries }
+    // 2026-11-30 (Jesse: new ground regions): the landmass is six
+    // desert-sized regions (2000x2000 m each) in a 3x2 grid.
+    // Desert keeps its towns/roads/shore exactly as-is; the five
+    // new regions are Forest (W), Savanna (E), Jungle (N),
+    // Winter (NW), Mountains (NE). Region rects are half-open
+    // [min, max) so shared edges belong to exactly one region.
+    public enum RegionId { Desert, Forest, Savanna, Jungle, Winter, Mountains }
+
+    // 2026-11-30 (Jesse: "Add all equipment and commodities from Galaxy on
+    // Fire 2"): the 8 invented commodities (ids 0-7) stay EXACTLY here — their
+    // values are stored in saves and must never move. All 87 GoF2 commodities
+    // follow: GoF2's "Electronics" is the legacy id 6 under the same name, so
+    // the other 86 take ids 8-93; then the 2 Galaxy on Fire 1 goods with no
+    // GoF2 equivalent (Medicine, Gemstones) take ids 94-95. Base prices +
+    // per-town multipliers live in CommodityData.cs; the Trading tab drives
+    // off CommodityCount (96).
+    public enum CommodityId { Scrap, FuelCells, Rations, MedKits, MachineParts, Water, Electronics, Luxuries, DrinkingWater, MedicalSupplies, SpaceWaste, Artefacts, RareAnimals, RarePlants, Drugs, Luxury, PremiumFood, BasicFood, Organs, VosskOrgans, Buskat, CollectibleFigure, DigitalWatch, Towels, Implants, Explosives, Documents, SecureContainer, SecureCabin, Chemicals, Plastics, Nanotech, EnergyCells, Biowaste, RadioactiveGoods, MechanicalSupplies, NobleGas, Microchips, ComDevices, Optics, Hydraulics, AlienRemains, SuteoLiqueur, PanWhiskey, BehenWine, VikkaMoonshine, EanyaTonic, SkloptorrRum, WolfReiserBrandy, AquilaCocktail, BunttaAperitif, WeymirePunch, YmirrSchnaps, UnionDraught, OombakGin, VulpesSoup, MagnetarJuice, MidoDistillate, ProsperoFlip, NeslaBrandy, PescalInartuBrew, AugmentaFizz, KontrrDishwater, NimrrodMuck, Gold, Titanium, Iron, Orichalzine, Pyresium, Sodil, Doxtrite, Cesogen, Perrius, Hypanium, VoidCrystals, GoldenCore, TitaniumCore, IronCore, OrichalzinCore, PyresiumCore, SodilCore, DoxtritCore, CesogenCore, PerriusCore, HypaniumCore, VoidEssence, GreenPlasma, BluePlasma, PurplePlasma, RedPlasma, KmirkkToadMutagen, ChromoPlasma, Novanium, NovaniumCore, Medicine, Gemstones }
 
     public enum MissionType { Delivery, Bounty, Scan }
 
@@ -22,7 +57,9 @@ namespace Groundfire
     // values 22-214 belong to the gof2/gof1/VoidCarrierV2/Space
     // Commander/GoF3/submarine bands; 215 was the hypothetical tanker1 /
     // Drive-1 slot, now claimed by the space bus, 216 by the normal bus
-    // — tanker1 / Drive-1 start at 217+ if they ever land).
+    // — Zephyr = 217, VolNoor = 218 (2026-11-30 GoF1); MoonRover = 219,
+    // MoonHauler = 220 (2026-11-30 moon rovers); tanker1 /
+    // Drive-1 start at 221+ if they ever land).
     public enum VehicleId { Duster, Bulwark, Mammoth, DeLorean, Batmobile,
         Nemesis, TerzoMillennio, MercHovercar, CyberpunkHovercar, FlyingCar,
         SciFiCar, TronCitizenCar, RetroCar, FutureCar, Whaler, CyberpunkCar,
@@ -105,7 +142,12 @@ namespace Groundfire
     // (never insert - the int values are stored in saves). Values 204..214
     // are claimed by this file; Drive-1 starts at 215+.
         SubIno = 204, SubOkeanos, SubTriops, SubDagon, SubDerketo, SubNymphe,
-        SubTitan, SubHyperion, SubPontos, SubLir, SubAquarius = 214 }
+        SubTitan, SubHyperion, SubPontos, SubLir, SubAquarius = 214,
+    // 2026-11-30 missing-vehicles: GoF1's last two ships APPENDED
+    // (never insert - the int values are stored in saves). Zephyr = 217,
+    // VolNoor = 218; MoonRover = 219, MoonHauler = 220 (2026-11-30 moon
+    // rovers); tanker1 / Drive-1 start at 221+ if they ever land.
+        Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220 }
 
     public static class WorldData
     {
@@ -116,14 +158,129 @@ namespace Groundfire
         public static readonly Vector3 IronFlatsPos = new Vector3(600f, 18f, -500f);
         public static readonly Vector3 RustportPos = new Vector3(0f, 8f, 600f);
 
+        // 2026-11-30 (Jesse: new towns in the five new regions): one
+        // town per new region, near the region centre. Base heights
+        // are the sampled pre-flatten terrain height at the centre,
+        // rounded to whole metres (same pattern as the desert towns'
+        // Y values), verified against a standalone C# port of
+        // TerrainGenerator's height functions (Python port matched
+        // it to ~0.01 m):
+        //   Timberfall (-2000, 0) Forest, sampled -6.77 -> -7
+        //   Goldfield (2000, 0) Savanna, sampled -1.24 -> -1
+        //   Canopy (0, 2000) Jungle, sampled -0.63 -> -1
+        //   Frostholm (-2000, 2000) Winter, sampled 11.71 -> 12
+        //   Stonepeak (2070, 2270) Mountains, sampled 38.2 -> 38:
+        //   the exact region centre (2000, 2000) is a 124.7 m ridge
+        //   with 91 m of relief inside 60 m — no town pad fits there
+        //   — so the town sits 279 m NE in the valley floor below
+        //   it (lowest flat-ish ground within 300 m of the centre;
+        //   the flattest spot found, (2280, 1760), is 369 m out).
+        public static readonly Vector3 TimberfallPos = new Vector3(-2000f, -7f, 0f);
+        public static readonly Vector3 GoldfieldPos = new Vector3(2000f, -1f, 0f);
+        public static readonly Vector3 CanopyPos = new Vector3(0f, -1f, 2000f);
+        public static readonly Vector3 FrostholmPos = new Vector3(-2000f, 12f, 2000f);
+        public static readonly Vector3 StonepeakPos = new Vector3(2070f, 38f, 2270f);
+
         public static readonly Vector3 PlayerSpawn = new Vector3(-580f, 12f, -580f);
 
-        // 2026-11-29: station positions (OceanBuilder layout).
+        // 2026-11-30: station positions (OceanBuilder layout).
         // Oil rig deck (0, 6, -850); sky station pad (0, 200, 0);
-        // deep-water station pad (-150, -9998, -950) on the trench floor.
+        // underwater station pad (-150, -1000, -950), a floating
+        // platform in the trench shaft (2026-11-30, Jesse: station
+        // at 1000 m — was -29998 m on the trench floor; the floor
+        // stays at -30000 m below it).
         public static readonly Vector3 OilRigPos = new Vector3(0f, 6f, -850f);
         public static readonly Vector3 SkyStationPos = new Vector3(0f, 200f, 0f);
-        public static readonly Vector3 WaterStationPos = new Vector3(-150f, -9998f, -950f);
+        public static readonly Vector3 WaterStationPos = new Vector3(-150f, -1000f, -950f);
+
+        // 2026-11-30 (Jesse: new ground regions + ocean on all
+        // sides): the landmass is six 2000x2000 m regions in a 3x2
+        // grid — Desert (existing, centre), Forest (W), Savanna (E),
+        // Jungle (N), Winter (NW), Mountains (NE). The land rect is
+        // the shoreline on all four sides: south z -700 (unchanged),
+        // north z 3000, west x -3000, east x 3000. The ocean runs
+        // 2000 m out from every shore: x -5000..5000, z -2700..5000.
+        public const float LandMinX = -3000f;
+        public const float LandMaxX = 3000f;
+        public const float LandMinZ = -700f;
+        public const float LandMaxZ = 3000f;
+        public const float OceanMinX = -5000f;
+        public const float OceanMaxX = 5000f;
+        public const float OceanMinZ = -2700f;
+        public const float OceanMaxZ = 5000f;
+
+        // Region cell rects (xMin, xMax, zMin, zMax), half-open.
+        // Desert's cell keeps zMin -1000 (its south strip is the
+        // beach/shelf, as before); the other cells share the same
+        // grid. RegionAt defaults to Desert outside every cell
+        // (ocean points — BiomeHeight must be identity there).
+        public static RegionId RegionAt(float x, float z)
+        {
+            if (x >= -3000f && x < -1000f && z >= -1000f && z < 1000f) return RegionId.Forest;
+            if (x >= 1000f && x < 3000f && z >= -1000f && z < 1000f) return RegionId.Savanna;
+            if (x >= -1000f && x < 1000f && z >= 1000f && z < 3000f) return RegionId.Jungle;
+            if (x >= -3000f && x < -1000f && z >= 1000f && z < 3000f) return RegionId.Winter;
+            if (x >= 1000f && x < 3000f && z >= 1000f && z < 3000f) return RegionId.Mountains;
+            return RegionId.Desert;
+        }
+
+        // 2026-11-30 (Jesse: ocean stations on all sides): three
+        // floating stations at -1000 m, one per side without one
+        // (south already has WaterStation), each ~1000 m out from
+        // its shore — same floating-platform pattern as the existing
+        // water station. Five underwater stations at varying depths
+        // (Jesse, 12:44: "more stations UNDER the water, on all
+        // sides, at varying depths"): one per side + an endgame
+        // station in the south trench shaft. Gear needed to dive
+        // there (crush-depth bands — bare 0..3750 m, Ballistic
+        // 11250, Crust 18000, Bunker 24000, Repulsor 30000):
+        //   DeepStationNorth    -150 m   bare, no gear
+        //   DeepStationEast    -3000 m   bare (near the bare limit)
+        //   DeepStationWest    -8000 m   Ballistic armour
+        //   DeepStationSouth  -15000 m   Crust armour (in the trench shaft)
+        //   DeepStationAbyss  -25000 m   Repulsor (in the trench shaft)
+        // The garage itself suppresses crush ticks while open, so
+        // docking is safe at any depth once you get there.
+        public static readonly Vector3 WaterStationNorthPos = new Vector3(0f, -1000f, 4000f);
+        public static readonly Vector3 WaterStationEastPos = new Vector3(4000f, -1000f, 1000f);
+        public static readonly Vector3 WaterStationWestPos = new Vector3(-4000f, -1000f, 1000f);
+        public static readonly Vector3 DeepStationNorthPos = new Vector3(-1000f, -150f, 4200f);
+        public static readonly Vector3 DeepStationEastPos = new Vector3(4200f, -3000f, 0f);
+        public static readonly Vector3 DeepStationWestPos = new Vector3(-4200f, -8000f, 2000f);
+        public static readonly Vector3 DeepStationSouthPos = new Vector3(-150f, -15000f, -950f);
+        public static readonly Vector3 DeepStationAbyssPos = new Vector3(-150f, -25000f, -950f);
+
+        // 2026-11-30 (Jesse: underground mine): three mine stations
+        // on the tunnel-grid junctions (project contract, FIXED) —
+        // Mine Central on the centre junction, also the arrival
+        // point; West / East Drift on the west / east junctions of
+        // the same E-W tunnel. Floor y = -500 everywhere (see
+        // MineGateway.UndergroundFloorY — never retyped here).
+        public static readonly Vector3 MineCentralPos = new Vector3(0f, -500f, 0f);
+        public static readonly Vector3 MineWestDriftPos = new Vector3(-750f, -500f, 0f);
+        public static readonly Vector3 MineEastDriftPos = new Vector3(750f, -500f, 0f);
+
+        // True for every station under the water (the existing
+        // WaterStation plus all eight new ones): submarines stock
+        // at these garages, the hangar environment is Underwater.
+        public static bool IsUnderwaterStation(TownId town)
+        {
+            switch (town)
+            {
+                case TownId.WaterStation:
+                case TownId.WaterStationNorth:
+                case TownId.WaterStationEast:
+                case TownId.WaterStationWest:
+                case TownId.DeepStationNorth:
+                case TownId.DeepStationEast:
+                case TownId.DeepStationWest:
+                case TownId.DeepStationSouth:
+                case TownId.DeepStationAbyss:
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         // Invisible world clamp (|x|,|z| <= 980); HUD warning past 950.
         public const float WorldHalfSize = 980f;
@@ -163,6 +320,22 @@ namespace Groundfire
                 case TownId.OilRig: return OilRigPos;
                 case TownId.SkyStation: return SkyStationPos;
                 case TownId.WaterStation: return WaterStationPos;
+                case TownId.WaterStationNorth: return WaterStationNorthPos;
+                case TownId.WaterStationEast: return WaterStationEastPos;
+                case TownId.WaterStationWest: return WaterStationWestPos;
+                case TownId.DeepStationNorth: return DeepStationNorthPos;
+                case TownId.DeepStationEast: return DeepStationEastPos;
+                case TownId.DeepStationWest: return DeepStationWestPos;
+                case TownId.DeepStationSouth: return DeepStationSouthPos;
+                case TownId.DeepStationAbyss: return DeepStationAbyssPos;
+                case TownId.Timberfall: return TimberfallPos;
+                case TownId.Goldfield: return GoldfieldPos;
+                case TownId.Canopy: return CanopyPos;
+                case TownId.Frostholm: return FrostholmPos;
+                case TownId.Stonepeak: return StonepeakPos;
+                case TownId.MineCentral: return MineCentralPos;
+                case TownId.MineWestDrift: return MineWestDriftPos;
+                case TownId.MineEastDrift: return MineEastDriftPos;
                 default: return DusthavenPos;
             }
         }
@@ -176,7 +349,23 @@ namespace Groundfire
                 case TownId.Rustport: return 8f;
                 case TownId.OilRig: return 6f;
                 case TownId.SkyStation: return 200f;
-                case TownId.WaterStation: return -9998f;
+                case TownId.WaterStation: return -1000f;
+                case TownId.WaterStationNorth: return -1000f;
+                case TownId.WaterStationEast: return -1000f;
+                case TownId.WaterStationWest: return -1000f;
+                case TownId.DeepStationNorth: return -150f;
+                case TownId.DeepStationEast: return -3000f;
+                case TownId.DeepStationWest: return -8000f;
+                case TownId.DeepStationSouth: return -15000f;
+                case TownId.DeepStationAbyss: return -25000f;
+                case TownId.Timberfall: return -7f;
+                case TownId.Goldfield: return -1f;
+                case TownId.Canopy: return -1f;
+                case TownId.Frostholm: return 12f;
+                case TownId.Stonepeak: return 38f;
+                case TownId.MineCentral: return -500f;
+                case TownId.MineWestDrift: return -500f;
+                case TownId.MineEastDrift: return -500f;
                 default: return 12f;
             }
         }
@@ -185,20 +374,28 @@ namespace Groundfire
         // water stations are NOT nearest-town candidates. Respawn
         // and CurrentTown stay town-based: dying at a station
         // respawns at the nearest town, as before.
+        // 2026-11-30: extended to all 8 towns so respawn uses the
+        // nearest town anywhere, including the five new regions.
         public static TownId NearestTown(Vector3 pos)
         {
-            float dust = SqrDistance2D(pos, DusthavenPos);
-            float iron = SqrDistance2D(pos, IronFlatsPos);
-            float rust = SqrDistance2D(pos, RustportPos);
-            if (dust <= iron && dust <= rust)
+            TownId best = TownId.Dusthaven;
+            float bestDist = SqrDistance2D(pos, DusthavenPos);
+            TownId[] towns = new TownId[]
             {
-                return TownId.Dusthaven;
-            }
-            if (iron <= rust)
+                TownId.IronFlats, TownId.Rustport,
+                TownId.Timberfall, TownId.Goldfield, TownId.Canopy,
+                TownId.Frostholm, TownId.Stonepeak
+            };
+            for (int i = 0; i < towns.Length; i++)
             {
-                return TownId.IronFlats;
+                float d = SqrDistance2D(pos, TownPos(towns[i]));
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = towns[i];
+                }
             }
-            return TownId.Rustport;
+            return best;
         }
 
         private static float SqrDistance2D(Vector3 a, Vector3 b)

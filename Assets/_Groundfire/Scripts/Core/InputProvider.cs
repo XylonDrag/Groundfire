@@ -28,6 +28,13 @@
 //                                             cleared on read)
 //   (2026-11-30) MobileControls.Instance.DiveHeld / AscendHeld
 //                                             (DIVE / ASCEND buttons held)
+//   (2026-11-30) MobileControls.Instance.SpeedSliderFraction
+//                                             (GoF2-style speed slider:
+//                                             0..1 of top speed, one
+//                                             value per mode — fly 0.6,
+//                                             dive 0.4, ground 1.0 —
+//                                             each remembered across
+//                                             mode changes)
 // The IsCreated guard matters: MobileControls.Instance auto-creates its
 // GameObject when missing, so InputProvider must not touch .Instance until
 // the scene's MobileControls has run Awake (IsCreated is true from then on).
@@ -62,6 +69,14 @@ namespace Groundfire
         // 2026-11-30: LOCK / AUTO tap edge frame guards (same pattern).
         private static int lockConsumedFrame = -1;
         private static int autoConsumedFrame = -1;
+        // 2026-11-30: speed slider editor fallback (no slider UI in
+        // the editor — [ / ] nudge it ±0.05; default 0.6 = fly cruise).
+        // Guarded so the field only exists in editor builds, where it
+        // is read; otherwise the check compiler (no UNITY_EDITOR
+        // symbol) would warn CS0414 "assigned but never used".
+#if UNITY_EDITOR
+        private static float editorSpeedSlider = 0.6f;
+#endif
 
         private static MobileControls TouchControls
         {
@@ -132,6 +147,44 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-11-30 (Jesse): GoF2-style speed slider — 0..1
+        /// fraction of top speed. Touch: MobileControls owns the value
+        /// (one per mode — fly 0.6, dive 0.4, ground 1.0 by default,
+        /// each remembered across mode changes). Editor-only: [ / ]
+        /// nudge it ±0.05 (there is no slider UI in the editor); the
+        /// editor value starts at the fly cruise, 0.6. Read once per
+        /// frame by the player VehicleController only — NPCs / raiders
+        /// never read it, so the key-nudge side effect below fires at
+        /// most once per frame.</summary>
+        public static float SpeedSliderFraction
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null ? Mathf.Clamp01(controls.SpeedSliderFraction) : 0.6f;
+                }
+#if UNITY_EDITOR
+                Keyboard keyboard = Keyboard.current;
+                if (keyboard != null)
+                {
+                    if (keyboard.leftBracketKey.wasPressedThisFrame)
+                    {
+                        editorSpeedSlider = Mathf.Clamp01(editorSpeedSlider - 0.05f);
+                    }
+                    if (keyboard.rightBracketKey.wasPressedThisFrame)
+                    {
+                        editorSpeedSlider = Mathf.Clamp01(editorSpeedSlider + 0.05f);
+                    }
+                }
+                return editorSpeedSlider;
+#else
+                return 0.6f;
+#endif
+            }
+        }
+
         /// <summary>True while the BRAKE button is held. Stick-down is NOT
         /// a brake here any more (v4): VehicleController treats stick-down
         /// as brake-then-reverse (brake while moving forward, reverse once
@@ -151,6 +204,32 @@ namespace Groundfire
                 // EDITOR-ONLY convenience: Space.
                 Keyboard keyboard = Keyboard.current;
                 return keyboard != null && keyboard.spaceKey.isPressed;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): True while the STOP button
+        /// is held. Full stop in every mode (VehicleController):
+        /// standstill on the ground, hover in place in the air,
+        /// hold still at depth while diving — and in space, which
+        /// shares the fly path. Hold, like BRAKE (which only drops
+        /// to a 10% creep). Editor-only convenience: B — free, no
+        /// other key in this file uses it.</summary>
+        public static bool Stop
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.StopHeld;
+                }
+#if UNITY_EDITOR
+                // EDITOR-ONLY convenience: B.
+                Keyboard keyboard = Keyboard.current;
+                return keyboard != null && keyboard.bKey.isPressed;
 #else
                 return false;
 #endif

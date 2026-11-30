@@ -51,7 +51,7 @@ namespace Groundfire
             get { return GarageOpen; }
         }
 
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons }
+        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment }
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
@@ -90,6 +90,11 @@ namespace Groundfire
         // row of the Vehicles tab) — distinct gold, vs rowColor grey.
         private static readonly Color featuredRowColor = new Color(0.45f, 0.35f, 0.10f, 1.0f);
 
+        // 2026-11-30 (Jesse): try-before-you-buy — the row of the
+        // vehicle currently previewed in the hangar. Distinct teal,
+        // vs featured gold and row grey.
+        private static readonly Color previewRowColor = new Color(0.10f, 0.38f, 0.42f, 1.0f);
+
         private Canvas garageCanvas;
         private Image dimImage;
         private HangarView hangarView;
@@ -112,6 +117,31 @@ namespace Groundfire
         private Button tradeBuyButton;
         private Button tradeSellButton;
         private readonly List<Button> tabButtons = new List<Button>();
+
+        // 2026-11-30 (Jesse): origin filter on the Vehicles tab —
+        // chips above the list so the user can view ships by origin
+        // (one game, Downloaded, Made by Jesse, Built in-game, ...)
+        // instead of scrolling all 219. The bar is a fixed sibling
+        // of the content scroll (like the trading bar), never a row
+        // inside it, so ClearContent never destroys it.
+        private GameObject vehicleFilterBar;
+        private readonly List<Button> vehicleFilterButtons = new List<Button>();
+        private readonly List<VehicleOrigin.OriginCategory> vehicleFilterCategories = new List<VehicleOrigin.OriginCategory>();
+        private VehicleOrigin.OriginCategory selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
+
+        // 2026-11-30 (Jesse): origin filter on the Weapons / Equip /
+        // Trading tabs — same idea as the vehicle filter bar, one
+        // filter per tab (weaponsFilter / equipmentFilter /
+        // tradingFilter), so switching tabs keeps each tab's filter.
+        // The bar is a fixed sibling of the content scroll (like the
+        // vehicle filter bar and the trading bar), never a row inside
+        // it, so ClearContent never destroys it.
+        private GameObject itemFilterBar;
+        private readonly List<Button> itemFilterButtons = new List<Button>();
+        private readonly List<ItemOriginFilter> itemFilterValues = new List<ItemOriginFilter>();
+        private ItemOriginFilter weaponsFilter = ItemOriginFilter.All;
+        private ItemOriginFilter equipmentFilter = ItemOriginFilter.All;
+        private ItemOriginFilter tradingFilter = ItemOriginFilter.All;
 
         private TownId currentTown = TownId.Dusthaven;
         private GarageTab currentTab = GarageTab.Vehicles;
@@ -165,6 +195,15 @@ namespace Groundfire
                 hangarShown = hangarView.Show(GameManager.Instance.PlayerVehicle.transform);
             }
             SetDimAlpha(hangarShown ? 0f : dimColor.a);
+            // 2026-11-30 (Jesse): every garage visit starts at the
+            // full list — a filter left over from the last visit
+            // would hide most of the roster with no visible reason.
+            selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
+            // 2026-11-30 (Jesse): same reset for the item filters —
+            // every garage visit starts at the full lists.
+            weaponsFilter = ItemOriginFilter.All;
+            equipmentFilter = ItemOriginFilter.All;
+            tradingFilter = ItemOriginFilter.All;
             ShowTab(GarageTab.Vehicles);
             RefreshHeader();
             ShowMessage("Welcome to the " + TownName(town) + " garage.");
@@ -248,6 +287,8 @@ namespace Groundfire
 
             BuildHeader(mainGO.transform);
             BuildTabRow(mainGO.transform);
+            BuildVehicleFilterBar(mainGO.transform);
+            BuildItemFilterBar(mainGO.transform);
             BuildContentScroll(mainGO.transform);
             BuildTradingBar(mainGO.transform);
             BuildMessageBar(mainGO.transform);
@@ -310,12 +351,16 @@ namespace Groundfire
             tabSize.minHeight = 64f;
             tabSize.flexibleHeight = 0f;
 
-            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons" };
+            // "Equip" is the short tab label — nine tabs at font 18 in
+            // ~600 px leave ~61 px each, and "Equipment" would wrap/clip
+            // (CreateText wraps + truncates, no best-fit). The full word
+            // "Equipment" is used in the tab's headers and info text.
+            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip" };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = (GarageTab)i;
                 // 2026-11-29: font 18 — the panel is the right half of
-                // the screen now (~600 px), eight tabs must fit it.
+                // the screen now (~600 px), nine tabs must fit it.
                 Button button = CreateButton(tabGO.transform, labels[i], 18, buttonNormal, delegate { ShowTab(tab); });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
                 size.minHeight = 60f;
@@ -428,6 +473,209 @@ namespace Groundfire
             tradingBar.SetActive(false);
         }
 
+        private void BuildVehicleFilterBar(Transform parent)
+        {
+            // 2026-11-30 (Jesse): origin filter chips on the Vehicles
+            // tab — "All" plus one chip per origin (VehicleOrigin.cs).
+            // Fixed bar above the scroll list, shown only for the
+            // Vehicles tab (ShowTab toggles it, like the trading bar).
+            // Two rows so every chip stays thumb-sized and readable:
+            // row 1 the games, row 2 Downloaded / Made by Jesse /
+            // Built in-game / Imported mods. The panel is ~600 px wide
+            // and a single row of 11 chips would clip ("Space
+            // Commander", "Made by Jesse") at any readable font.
+            vehicleFilterBar = new GameObject("VehicleFilterBar", typeof(RectTransform));
+            vehicleFilterBar.transform.SetParent(parent, false);
+            VerticalLayoutGroup barLayout = vehicleFilterBar.AddComponent<VerticalLayoutGroup>();
+            barLayout.spacing = 6f;
+            barLayout.childControlWidth = true;
+            barLayout.childControlHeight = true;
+            barLayout.childForceExpandWidth = true;
+            barLayout.childForceExpandHeight = false;
+            LayoutElement barSize = vehicleFilterBar.AddComponent<LayoutElement>();
+            barSize.minHeight = 132f;
+            barSize.flexibleHeight = 0f;
+            Image barImage = vehicleFilterBar.AddComponent<Image>();
+            barImage.color = rowColor;
+
+            VehicleOrigin.OriginCategory[] categories = VehicleOrigin.FilterCategories;
+            for (int row = 0; row < 2; row++)
+            {
+                GameObject rowGO = new GameObject("FilterRow" + row, typeof(RectTransform));
+                rowGO.transform.SetParent(vehicleFilterBar.transform, false);
+                HorizontalLayoutGroup rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+                rowLayout.spacing = 6f;
+                rowLayout.childControlWidth = true;
+                rowLayout.childControlHeight = true;
+                rowLayout.childForceExpandWidth = true;
+                rowLayout.childForceExpandHeight = true;
+                LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+                rowSize.minHeight = 60f;
+                rowSize.flexibleHeight = 0f;
+                int start = row == 0 ? 0 : 6;
+                int end = row == 0 ? 6 : categories.Length;
+                for (int i = start; i < end; i++)
+                {
+                    VehicleOrigin.OriginCategory category = categories[i];
+                    Button chip = CreateButton(rowGO.transform, VehicleOrigin.Label(category), 16, buttonNormal,
+                        delegate { SetVehicleCategory(category); });
+                    LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                    chipSize.minHeight = 60f;
+                    chipSize.flexibleWidth = 1f;
+                    vehicleFilterButtons.Add(chip);
+                    vehicleFilterCategories.Add(category);
+                }
+            }
+            vehicleFilterBar.SetActive(false);
+            RefreshVehicleFilterChips();
+        }
+
+        private void RefreshVehicleFilterChips()
+        {
+            for (int i = 0; i < vehicleFilterButtons.Count && i < vehicleFilterCategories.Count; i++)
+            {
+                SetButtonColor(vehicleFilterButtons[i],
+                    vehicleFilterCategories[i] == selectedVehicleCategory ? tabActiveColor : buttonNormal);
+            }
+        }
+
+        // 2026-11-30 (Jesse): picking a filter category rebuilds
+        // the Vehicles tab showing only that origin, from the top
+        // (a new list, so the scroll position is not preserved —
+        // unlike buy/switch/sell, which keep it). The filter also
+        // clears any hangar preview: the previewed vehicle may not
+        // be in the filtered list, and its row — the only way to buy
+        // it — would be gone while the preview still floats in the
+        // hangar. The featured vehicle and parked bays are untouched
+        // by filtering; only the list changes.
+        private void SetVehicleCategory(VehicleOrigin.OriginCategory category)
+        {
+            selectedVehicleCategory = category;
+            RefreshVehicleFilterChips();
+            ClearHangarPreview();
+            RefreshTab();
+        }
+
+        // ------------------------------------------------------------------
+        // Item origin filter bar (Weapons / Equip / Trading tabs)
+        // ------------------------------------------------------------------
+
+        private void BuildItemFilterBar(Transform parent)
+        {
+            // 2026-11-30 (Jesse): origin filter chips on the Weapons,
+            // Equip and Trading tabs — "All" plus one chip per origin
+            // the tab contains (ItemOrigin.cs). Same fixed-bar pattern
+            // as the vehicle filter bar: a sibling of the content
+            // scroll above the list, shown only for its three tabs
+            // (ShowTab toggles it, like the trading bar), so
+            // ClearContent never destroys it. One row — the longest
+            // label is "Built in-game" and five chips at font 16 fit
+            // the ~600 px panel. All five option buttons are created
+            // once; RefreshItemFilterBar only toggles which ones show
+            // for the current tab (Trading has no Deep items, Weapons /
+            // Equip have no built-in items) and which one is active.
+            itemFilterBar = new GameObject("ItemFilterBar", typeof(RectTransform));
+            itemFilterBar.transform.SetParent(parent, false);
+            HorizontalLayoutGroup barLayout = itemFilterBar.AddComponent<HorizontalLayoutGroup>();
+            barLayout.spacing = 6f;
+            barLayout.childControlWidth = true;
+            barLayout.childControlHeight = true;
+            barLayout.childForceExpandWidth = true;
+            barLayout.childForceExpandHeight = true;
+            LayoutElement barSize = itemFilterBar.AddComponent<LayoutElement>();
+            barSize.minHeight = 60f;
+            barSize.flexibleHeight = 0f;
+            Image barImage = itemFilterBar.AddComponent<Image>();
+            barImage.color = rowColor;
+
+            ItemOriginFilter[] options = new ItemOriginFilter[]
+            {
+                ItemOriginFilter.All, ItemOriginFilter.GoF2, ItemOriginFilter.GoF1,
+                ItemOriginFilter.Deep, ItemOriginFilter.BuiltInGame
+            };
+            for (int i = 0; i < options.Length; i++)
+            {
+                ItemOriginFilter option = options[i];
+                Button chip = CreateButton(itemFilterBar.transform, ItemOrigin.Label(option), 16, buttonNormal,
+                    delegate { SetItemFilter(option); });
+                LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                chipSize.minHeight = 56f;
+                chipSize.flexibleWidth = 1f;
+                itemFilterButtons.Add(chip);
+                itemFilterValues.Add(option);
+            }
+            itemFilterBar.SetActive(false);
+            RefreshItemFilterBar();
+        }
+
+        private void RefreshItemFilterBar()
+        {
+            if (itemFilterBar == null)
+            {
+                return;
+            }
+            ItemOriginFilter current = CurrentItemFilter();
+            for (int i = 0; i < itemFilterButtons.Count && i < itemFilterValues.Count; i++)
+            {
+                itemFilterButtons[i].gameObject.SetActive(ItemFilterOptionShown(itemFilterValues[i]));
+                SetButtonColor(itemFilterButtons[i],
+                    itemFilterValues[i] == current ? tabActiveColor : buttonNormal);
+            }
+        }
+
+        private ItemOriginFilter CurrentItemFilter()
+        {
+            switch (currentTab)
+            {
+                case GarageTab.Equipment:
+                    return equipmentFilter;
+                case GarageTab.Trading:
+                    return tradingFilter;
+                default:
+                    return weaponsFilter;
+            }
+        }
+
+        /// <summary>True when this origin is an option on the current
+        /// tab: Weapons / Equip list GoF2 + GoF1 + Deep; Trading lists
+        /// the built-in legacy goods + GoF2 + GoF1 (no Deep goods).</summary>
+        private bool ItemFilterOptionShown(ItemOriginFilter option)
+        {
+            if (currentTab == GarageTab.Trading)
+            {
+                return option == ItemOriginFilter.All || option == ItemOriginFilter.BuiltInGame
+                    || option == ItemOriginFilter.GoF2 || option == ItemOriginFilter.GoF1;
+            }
+            return option == ItemOriginFilter.All || option == ItemOriginFilter.GoF2
+                || option == ItemOriginFilter.GoF1 || option == ItemOriginFilter.Deep;
+        }
+
+        // 2026-11-30 (Jesse): picking a filter origin rebuilds the
+        // tab showing only that origin, from the top (a new list, so
+        // the scroll position is not preserved — same as picking a
+        // vehicle filter category). The filter lives in a per-tab
+        // field, so switching tabs keeps each tab's filter; opening
+        // the garage resets all three to All (OpenGarage).
+        private void SetItemFilter(ItemOriginFilter filter)
+        {
+            switch (currentTab)
+            {
+                case GarageTab.Weapons:
+                    weaponsFilter = filter;
+                    break;
+                case GarageTab.Equipment:
+                    equipmentFilter = filter;
+                    break;
+                case GarageTab.Trading:
+                    tradingFilter = filter;
+                    break;
+                default:
+                    return;
+            }
+            RefreshItemFilterBar();
+            RefreshTab();
+        }
+
         private void BuildMessageBar(Transform parent)
         {
             messageText = CreateText(parent, "", 20, messageColor, TextAnchor.MiddleLeft);
@@ -451,6 +699,20 @@ namespace Groundfire
                 SetButtonColor(tabButtons[i], (GarageTab)i == tab ? tabActiveColor : buttonNormal);
             }
             tradingBar.SetActive(tab == GarageTab.Trading);
+            vehicleFilterBar.SetActive(tab == GarageTab.Vehicles);
+            RefreshVehicleFilterChips();
+            // 2026-11-30 (Jesse): origin filter bar for the Weapons /
+            // Equip / Trading tabs (BuildItemFilterBar).
+            bool showItemFilter = tab == GarageTab.Weapons
+                || tab == GarageTab.Equipment || tab == GarageTab.Trading;
+            if (itemFilterBar != null)
+            {
+                itemFilterBar.SetActive(showItemFilter);
+                if (showItemFilter)
+                {
+                    RefreshItemFilterBar();
+                }
+            }
             RefreshHeader();
             switch (tab)
             {
@@ -478,6 +740,9 @@ namespace Groundfire
                 case GarageTab.Weapons:
                     ShowWeaponsTab();
                     break;
+                case GarageTab.Equipment:
+                    ShowEquipmentTab();
+                    break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
             // scroll to the top in this same frame (see FinalizeContent).
@@ -487,6 +752,25 @@ namespace Groundfire
         private void RefreshTab()
         {
             ShowTab(currentTab);
+        }
+
+        // 2026-11-30: buying/switching/selling a vehicle rebuilds the
+        // tab, and FinalizeContent scrolls the list back to the top, so
+        // the user lost their place after every purchase. Capture the
+        // ScrollRect position before the rebuild and restore it after
+        // FinalizeContent has forced the new layout to settle (same
+        // frame), clamped to 0..1. The row count never changes on
+        // these actions (a bought row just swaps BUY for SWITCH/SELL),
+        // so the restored position lands on the same row. Tab switches
+        // still reset to the top — only in-tab refreshes preserve.
+        private void RefreshTabPreservingScroll()
+        {
+            float scrollPos = contentScroll != null ? contentScroll.verticalNormalizedPosition : 1f;
+            RefreshTab();
+            if (contentScroll != null)
+            {
+                contentScroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPos);
+            }
         }
 
         private void RefreshHeader()
@@ -549,8 +833,15 @@ namespace Groundfire
                 VehicleId.Groza, VehicleId.Razor6, VehicleId.TerzoMillennio,
                 VehicleId.MuscleCar, VehicleId.CyberpunkCar, VehicleId.Gof2Wasp,
                 VehicleId.Nemesis, VehicleId.Rhino, VehicleId.Corvette,
+                // 2026-11-30 moon-rovers: price-inserted (Hauler 22,000
+                // between Corvette 21,000 and Phantom 22,700; Rover
+                // 26,000 between Gryphon 24,100 and Night Owl 26,500).
+                // One uniform roster in every garage (Jesse: any vehicle
+                // he adds goes into EVERY garage) — the moon dock uses
+                // this same GarageUI, so rovers are buyable there too.
+                VehicleId.MoonHauler,
                 VehicleId.Phantom, VehicleId.Ward, VehicleId.Wraith,
-                VehicleId.Gryphon, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                VehicleId.Gryphon, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 VehicleId.Draaken, VehicleId.Skanarr, VehicleId.Gof2Inflict,
                 VehicleId.Gof2Hiro, VehicleId.Gof2Hector, VehicleId.Gof2Badger,
                 VehicleId.Gof2Cicero, VehicleId.Gof2Azov, VehicleId.Gof2Type43,
@@ -558,8 +849,8 @@ namespace Groundfire
                 VehicleId.Gof2Salvhn, VehicleId.Gof2Taipan, VehicleId.Gof2VolNoor,
                 VehicleId.Gof2Hera, VehicleId.Gof2Teneta, VehicleId.Gof2HSoc,
                 VehicleId.Gof2Cormorant, VehicleId.Gof2Hatsuyuki,
-                VehicleId.Gof2Anaan, VehicleId.Gof2Dace, VehicleId.Gof2NTirrk,
-                VehicleId.Gof2Groza, VehicleId.Gof2Razor6, VehicleId.Gof2Tyrion,
+                VehicleId.Gof2Anaan, VehicleId.Gof2Dace, VehicleId.VolNoor, VehicleId.Gof2NTirrk,
+                VehicleId.Gof2Groza, VehicleId.Zephyr, VehicleId.Gof2Razor6, VehicleId.Gof2Tyrion,
                 VehicleId.Gof2Hernstein, VehicleId.Gof2Velasco,
                 VehicleId.Gof2Rhino, VehicleId.Gof2NuyangII,
                 VehicleId.Gof2Phantom, VehicleId.Gof2Ward, VehicleId.Gof2Wraith,
@@ -640,6 +931,14 @@ namespace Groundfire
                     // everywhere else (no row, no error, no log spam).
                     if (!VehicleData.IsStockedAt(order[i], currentTown))
                         continue;
+                    // 2026-11-30 (Jesse): origin filter — only the
+                    // selected origin lists (All shows everything).
+                    // The category comes from the row's own origin
+                    // tag (VehicleOrigin.CategoryFor), so the filter
+                    // and the tag can never disagree.
+                    if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
+                        && VehicleOrigin.CategoryFor(order[i]) != selectedVehicleCategory)
+                        continue;
                     AddVehicleRow(order[i], gameManager);
                     rowsBuilt++;
                 }
@@ -668,6 +967,12 @@ namespace Groundfire
                     Debug.LogWarning("[GarageUI] Skipping null mod entry at index " + i + ".");
                     continue;
                 }
+                // 2026-11-30 (Jesse): origin filter — mods are their
+                // own category (VehicleOrigin.CategoryForMod), so they
+                // only list under All or Imported mods.
+                if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
+                    && VehicleOrigin.CategoryForMod(def) != selectedVehicleCategory)
+                    continue;
                 try
                 {
                     AddModRow(def, gameManager);
@@ -693,14 +998,28 @@ namespace Groundfire
             int contentChildren = contentRoot != null ? contentRoot.childCount : -1;
             if (rowsBuilt == 0)
             {
-                Debug.LogError("[GarageUI] ShowVehiclesTab built 0 rows (contentRoot children: " + contentChildren + ").");
-                AddInfoRow("No vehicles listed — 0 rows built.");
+                // 2026-11-30 (Jesse): an active filter with no match
+                // at this garage (e.g. Deep at a land garage — the
+                // subs are stocked underwater only) is not the fix2
+                // blank-tab failure; say which category came up empty.
+                if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All)
+                {
+                    Debug.Log("[GarageUI] ShowVehiclesTab built 0 rows for filter "
+                        + VehicleOrigin.Label(selectedVehicleCategory)
+                        + " (contentRoot children: " + contentChildren + ").");
+                    AddInfoRow("No " + VehicleOrigin.Label(selectedVehicleCategory) + " vehicles at this garage.");
+                }
+                else
+                {
+                    Debug.LogError("[GarageUI] ShowVehiclesTab built 0 rows (contentRoot children: " + contentChildren + ").");
+                    AddInfoRow("No vehicles listed — 0 rows built.");
+                }
             }
             else
             {
                 Debug.Log("[GarageUI] ShowVehiclesTab built " + rowsBuilt + " rows (contentRoot children: " + contentChildren + ").");
             }
-            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked.");
+            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use the filter above to show one origin at a time.");
         }
 
         private void AddVehicleRow(VehicleId vehicleId, GameManager gameManager)
@@ -710,7 +1029,11 @@ namespace Groundfire
             bool isCurrent = gameManager.CurrentVehicle == vehicleId
                 && ModManager.SelectedModId == null;
             bool featured = vehicleId == VehicleId.Batmobile;
+            // 2026-11-30 (Jesse): origin tag on the name line — the
+            // game it came from, the site it was downloaded from,
+            // Jesse, or built in-game (VehicleOrigin.cs).
             string stats = (featured ? "★ FEATURED — " : "") + data.DisplayName
+                + "  ·  " + VehicleOrigin.ForVehicle(vehicleId)
                 + "\nTop speed " + data.TopSpeed + " m/s   Armor " + data.MaxHealth
                 + " HP   Cargo " + data.CargoCapacity + "   Weapon: " + data.WeaponName;
             if (owned)
@@ -719,7 +1042,14 @@ namespace Groundfire
             }
             else
             {
-                stats += "\nPrice: " + data.Price + " cr";
+                stats += "\nPrice: " + data.Price + " cr — tap to preview";
+            }
+            // 2026-11-30 (Jesse): try-before-you-buy — the row of
+            // the vehicle currently previewed in the hangar.
+            bool isPreviewed = hangarView != null && hangarView.PreviewVehicleId == vehicleId;
+            if (isPreviewed)
+            {
+                stats += "\nPREVIEW — not owned";
             }
 
             GameObject rowGO = AddRow(110f);
@@ -727,7 +1057,15 @@ namespace Groundfire
             // the row (VehicleIcons.cs — shipped Resources icon per
             // VehicleId, generic fallback so a row is never chipless).
             VehicleIcons.AddIconChip(rowGO.transform, VehicleIcons.ForVehicle(vehicleId));
-            if (featured)
+            if (isPreviewed)
+            {
+                Image rowImage = rowGO.GetComponent<Image>();
+                if (rowImage != null)
+                {
+                    rowImage.color = previewRowColor;
+                }
+            }
+            else if (featured)
             {
                 Image rowImage = rowGO.GetComponent<Image>();
                 if (rowImage != null)
@@ -738,6 +1076,17 @@ namespace Groundfire
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            // 2026-11-30 (Jesse): tap the vehicle's name to select
+            // it — an unowned vehicle is previewed in the hangar (no
+            // purchase), an owned one switches for real, the current
+            // one puts your own car back after a preview. The text is
+            // a sibling of the BUY / SWITCH / SELL buttons, so
+            // tapping a button never also previews.
+            Button tapButton = info.gameObject.AddComponent<Button>();
+            tapButton.transition = Selectable.Transition.None;
+            tapButton.onClick.AddListener(AudioManager.PlayClick);
+            VehicleId tapId = vehicleId;
+            tapButton.onClick.AddListener(delegate { OnVehicleRowTapped(tapId); });
 
             if (!owned)
             {
@@ -772,7 +1121,11 @@ namespace Groundfire
         {
             bool owned = ModManager.IsOwned(def.Id);
             bool isCurrent = ModManager.SelectedModId == def.Id;
+            // 2026-11-30 (Jesse): origin tag — mod.json carries no
+            // author/source, so .aem mods read as GoF2 imports and
+            // everything else as an imported mod (VehicleOrigin.cs).
             string stats = "[MOD] " + def.DisplayName
+                + "  ·  " + VehicleOrigin.ForMod(def)
                 + "\nTop speed " + def.TopSpeed + " m/s   Armor " + def.MaxHealth
                 + " HP   Cargo " + def.CargoCapacity + "   Weapon: " + def.WeaponName;
             if (owned)
@@ -781,10 +1134,25 @@ namespace Groundfire
             }
             else
             {
-                stats += def.Price > 0 ? "\nPrice: " + def.Price + " cr" : "\nFree";
+                stats += def.Price > 0 ? "\nPrice: " + def.Price + " cr — tap to preview" : "\nFree — tap to preview";
+            }
+            // 2026-11-30 (Jesse): try-before-you-buy — the row of
+            // the mod vehicle currently previewed in the hangar.
+            bool isPreviewed = hangarView != null && hangarView.PreviewModId == def.Id;
+            if (isPreviewed)
+            {
+                stats += "\nPREVIEW — not owned";
             }
 
             GameObject rowGO = AddRow(110f);
+            if (isPreviewed)
+            {
+                Image rowImage = rowGO.GetComponent<Image>();
+                if (rowImage != null)
+                {
+                    rowImage.color = previewRowColor;
+                }
+            }
             // 2026-11-29 chip icons: mod vehicles get their icon from
             // inside the mod folder first (icons/*.png, icon.png), then
             // a shipped Resources icon by mod id, then the generic chip.
@@ -792,6 +1160,14 @@ namespace Groundfire
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
+            // 2026-11-30 (Jesse): tap the mod's name to select it —
+            // same rules as a built-in row (preview if unowned,
+            // switch if owned, back to your own vehicle if current).
+            Button tapButton = info.gameObject.AddComponent<Button>();
+            tapButton.transition = Selectable.Transition.None;
+            tapButton.onClick.AddListener(AudioManager.PlayClick);
+            ModVehicleDef tapDef = def;
+            tapButton.onClick.AddListener(delegate { OnModRowTapped(tapDef); });
 
             ModVehicleDef rowDef = def;
             if (!owned)
@@ -838,12 +1214,16 @@ namespace Groundfire
 
         // ------------------------------------------------------------------
         // Weapons tab (2026-11-29): the garage Weapons shop. Catalogue
-        // is ALL of Galaxy on Fire 2's weapons (WeaponCatalogue — 80
-        // entries from items_42, no curated subset). Fitted rows first
-        // (primary / secondary / turret slot 1 / turret slot 2 for the
-        // CURRENT vehicle), then the catalogue grouped by role. Buying
-        // fits the weapon at once (turrets take the first free slot,
-        // else slot 1); owned weapons get FIT / FIT 1 / FIT 2 buttons.
+        // is ALL of Galaxy on Fire 2's weapons plus ALL of Galaxy on Fire
+        // 1's plus ALL of Deep Odyssey's (WeaponCatalogue — 80 GoF2 entries
+        // from items_42 + 18 GoF1 entries from items.txt + 16 Deep entries
+        // from equipment.txt, 114 total, no curated subset). Fitted rows first
+        // (10 primary rows / 4 secondary rows / 2 turret rows for the
+        // CURRENT vehicle, 2026-11-30 caps), then the catalogue grouped
+        // by role. Buying fits the weapon at once (into the first free
+        // slot of its role; a turret takes the first free slot, else
+        // slot 1); owned weapons get FIT / FIT 1 / FIT 2 buttons.
+        // A full role blocks FIT with a message (no silent replace).
         // Every change persists to the active save slot immediately
         // (GameManager.PersistWeapons, the PersistModSelection
         // pattern) and the live vehicle updates at once — the gun
@@ -862,31 +1242,60 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             AddInfoRow("Weapons for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Galaxy on Fire 2 weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs.");
+            AddInfoRow("Galaxy on Fire weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Only the first fitted gun / missile type fires.");
 
-            AddFittedWeaponRow(key, WeaponRole.Primary, 0, gameManager);
-            AddFittedWeaponRow(key, WeaponRole.Secondary, 0, gameManager);
-            AddFittedWeaponRow(key, WeaponRole.Turret, 1, gameManager);
-            AddFittedWeaponRow(key, WeaponRole.Turret, 2, gameManager);
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            {
+                AddFittedWeaponRow(key, WeaponRole.Primary, slot, gameManager);
+            }
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            {
+                AddFittedWeaponRow(key, WeaponRole.Secondary, slot, gameManager);
+            }
+            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            {
+                AddFittedWeaponRow(key, WeaponRole.Turret, slot, gameManager);
+            }
 
-            AddInfoRow("— PRIMARY GUNS (fire from the primary hardpoints) —");
-            foreach (WeaponDef def in WeaponCatalogue.ByRole(WeaponRole.Primary))
+            AddWeaponRoleSection(WeaponRole.Primary,
+                "— PRIMARY GUNS (fire from the primary hardpoints) —", key, gameManager);
+            AddWeaponRoleSection(WeaponRole.Secondary,
+                "— SECONDARY MISSILES (launch from the secondary mounts; damage is the weapon's own, not 4x) —", key, gameManager);
+            AddWeaponRoleSection(WeaponRole.Turret,
+                "— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —", key, gameManager);
+        }
+
+        /// <summary>One catalogue role section (primary / secondary /
+        /// turret). The header only appears when at least one weapon of
+        /// the role passes the current origin filter — under the Deep
+        /// filter the turret section is empty (Deep has no turrets) and
+        /// is hidden instead of showing a bare header.</summary>
+        private void AddWeaponRoleSection(WeaponRole role, string header, string key, GameManager gameManager)
+        {
+            List<WeaponDef> shown = new List<WeaponDef>();
+            foreach (WeaponDef def in WeaponCatalogue.ByRole(role))
             {
-                AddWeaponCatalogueRow(def, key, gameManager);
+                if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                {
+                    shown.Add(def);
+                }
             }
-            AddInfoRow("— SECONDARY MISSILES (launch from the secondary mounts; damage is the weapon's own, not 4x) —");
-            foreach (WeaponDef def in WeaponCatalogue.ByRole(WeaponRole.Secondary))
+            if (shown.Count == 0)
             {
-                AddWeaponCatalogueRow(def, key, gameManager);
+                return;
             }
-            AddInfoRow("— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —");
-            foreach (WeaponDef def in WeaponCatalogue.ByRole(WeaponRole.Turret))
+            AddInfoRow(header);
+            foreach (WeaponDef def in shown)
             {
                 AddWeaponCatalogueRow(def, key, gameManager);
             }
         }
 
-        private void AddFittedWeaponRow(string key, WeaponRole role, int turretSlot, GameManager gameManager)
+        /// <summary>One fitted-weapon row. slot is the primary index
+        /// (0-9) / secondary index (0-3) / turret slot (1-2). Empty
+        /// slot 0 shows the stock fallback; other empty slots show
+        /// "empty".</summary>
+        private void AddFittedWeaponRow(string key, WeaponRole role, int slot, GameManager gameManager)
         {
             string slotLabel;
             WeaponDef fitted = null;
@@ -894,31 +1303,33 @@ namespace Groundfire
             switch (role)
             {
                 case WeaponRole.Primary:
-                    slotLabel = "Primary gun";
-                    fitted = WeaponLoadoutStore.FittedPrimary(key);
+                    slotLabel = "Primary " + (slot + 1);
+                    fitted = WeaponLoadoutStore.FittedPrimary(key, slot);
                     break;
                 case WeaponRole.Secondary:
-                    slotLabel = "Secondary missiles";
-                    fitted = WeaponLoadoutStore.FittedSecondary(key);
+                    slotLabel = "Secondary " + (slot + 1);
+                    fitted = WeaponLoadoutStore.FittedSecondary(key, slot);
                     break;
                 default:
-                    slotLabel = "Turret slot " + turretSlot;
-                    fitted = WeaponLoadoutStore.FittedTurret(key, turretSlot);
+                    slotLabel = "Turret slot " + slot;
+                    fitted = WeaponLoadoutStore.FittedTurret(key, slot);
                     break;
             }
             hasFitted = fitted != null;
             string stats;
             if (hasFitted)
             {
-                stats = slotLabel + ": " + fitted.Name
+                // 2026-11-30 (Jesse): origin tag on the fitted row too
+                // (ItemOrigin.cs — same tag as the catalogue row).
+                stats = slotLabel + ": " + fitted.Name + "  ·  " + ItemOrigin.ForWeapon(fitted)
                     + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
             }
-            else if (role == WeaponRole.Primary)
+            else if (role == WeaponRole.Primary && slot == 0)
             {
                 stats = slotLabel + ": Stock " + gameManager.EffectiveVehicleData().WeaponName
                     + " (vehicle's own gun)";
             }
-            else if (role == WeaponRole.Secondary)
+            else if (role == WeaponRole.Secondary && slot == 0)
             {
                 stats = slotLabel + ": Stock missiles (4x gun damage)";
             }
@@ -928,6 +1339,10 @@ namespace Groundfire
             }
 
             GameObject rowGO = AddRow(96f);
+            if (hasFitted)
+            {
+                ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
+            }
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
@@ -935,17 +1350,29 @@ namespace Groundfire
             {
                 return;
             }
-            int slot = turretSlot;
+            int rowSlot = slot;
             Button unequipButton = CreateButton(rowGO.transform, "UNEQUIP", 22, sellColor,
-                delegate { UnequipWeapon(key, role, slot); });
+                delegate { UnequipWeapon(key, role, rowSlot); });
             AddFixedSize(unequipButton.gameObject, 170f, 64f);
         }
 
         private void AddWeaponCatalogueRow(WeaponDef def, string key, GameManager gameManager)
         {
+            // 2026-11-30 (Deep): NotBuyable entries never reach the shop —
+            // Deep's Eclipse is a quest reward (Price 0); without this it
+            // would show as "BUY 0 cr" and be handed out free. Fitted /
+            // owned display goes through WeaponLoadout.Find and is unaffected.
+            if (def.NotBuyable)
+            {
+                return;
+            }
             bool owned = WeaponLoadoutStore.IsOwned(def.Id);
             bool fitted = IsWeaponFitted(def, key);
-            string stats = def.Name
+            // 2026-11-30 (Jesse): origin tag on the name line — the
+            // game the weapon data came from (ItemOrigin.cs: gof2_ /
+            // gof1_ / deep_ id prefix). Turrets are WeaponDefs too, so
+            // they are tagged by the same weapon origin.
+            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s";
             if (!string.IsNullOrEmpty(def.Notes))
             {
@@ -961,6 +1388,7 @@ namespace Groundfire
             }
 
             GameObject rowGO = AddRow(96f);
+            ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
             Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
@@ -994,7 +1422,12 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 0); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                fitButton.interactable = !fitted;
+                // FIT is live while the weapon is not fitted AND its
+                // role still has a free slot (10 primary / 4 secondary).
+                fitButton.interactable = !fitted
+                    && (def.Role == WeaponRole.Primary
+                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
+                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
             }
         }
 
@@ -1002,13 +1435,11 @@ namespace Groundfire
         {
             if (def.Role == WeaponRole.Primary)
             {
-                WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(key);
-                return fitted != null && fitted.Id == def.Id;
+                return WeaponLoadoutStore.FittedPrimaries(key).Contains(def.Id);
             }
             if (def.Role == WeaponRole.Secondary)
             {
-                WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(key);
-                return fitted != null && fitted.Id == def.Id;
+                return WeaponLoadoutStore.FittedSecondaries(key).Contains(def.Id);
             }
             WeaponDef slot1 = WeaponLoadoutStore.FittedTurret(key, 1);
             WeaponDef slot2 = WeaponLoadoutStore.FittedTurret(key, 2);
@@ -1035,17 +1466,21 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             WeaponLoadoutStore.Own(def.Id);
-            // Buying fits at once: primary / secondary straight in;
-            // a turret takes the first free slot (slot 1 if both
-            // are free, slot 2 if 1 is taken, slot 1 again — replacing
-            // — if both are taken; FIT 1 / FIT 2 rearranges after).
+            // Buying fits at once into the first free slot of its role:
+            // primary / secondary straight in (a full role leaves the
+            // weapon owned but unfitted — the player frees a slot and
+            // FITs it after); a turret takes the first free slot
+            // (slot 1 if both are free, slot 2 if 1 is taken, slot 1
+            // again — replacing — if both are taken; FIT 1 / FIT 2
+            // rearranges after).
+            bool fittedNow = true;
             if (def.Role == WeaponRole.Primary)
             {
-                WeaponLoadoutStore.FitPrimary(key, def.Id);
+                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id);
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                WeaponLoadoutStore.FitSecondary(key, def.Id);
+                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
             }
             else if (WeaponLoadoutStore.FittedTurret(key, 1) == null)
             {
@@ -1062,7 +1497,18 @@ namespace Groundfire
             gameManager.PersistWeapons();
             RefreshHeader();
             RefreshTab();
-            ShowMessage("Bought and fitted " + def.Name + ".");
+            if (fittedNow)
+            {
+                ShowMessage("Bought and fitted " + def.Name + ".");
+            }
+            else if (def.Role == WeaponRole.Primary)
+            {
+                ShowMessage("Bought " + def.Name + " — primary slots are full (10/10). Unequip one to fit it.");
+            }
+            else
+            {
+                ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). Unequip one to fit it.");
+            }
         }
 
         private void FitWeapon(WeaponDef def, int turretSlot)
@@ -1072,13 +1518,14 @@ namespace Groundfire
                 return;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            bool fittedNow = true;
             if (def.Role == WeaponRole.Primary)
             {
-                WeaponLoadoutStore.FitPrimary(key, def.Id);
+                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id);
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                WeaponLoadoutStore.FitSecondary(key, def.Id);
+                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
             }
             else
             {
@@ -1090,24 +1537,38 @@ namespace Groundfire
                 gameManager.PersistWeapons();
             }
             RefreshTab();
-            ShowMessage("Fitted " + def.Name + ".");
-        }
-
-        private void UnequipWeapon(string key, WeaponRole role, int turretSlot)
-        {
-            if (role == WeaponRole.Primary)
+            if (fittedNow)
             {
-                // null = back to the stock gun.
-                WeaponLoadoutStore.FitPrimary(key, null);
+                ShowMessage("Fitted " + def.Name + ".");
             }
-            else if (role == WeaponRole.Secondary)
+            else if (def.Role == WeaponRole.Primary)
             {
-                // null = back to the stock missiles.
-                WeaponLoadoutStore.FitSecondary(key, null);
+                ShowMessage("Primary slots are full (10/10) — unequip one first.");
             }
             else
             {
-                WeaponLoadoutStore.UnequipTurret(key, turretSlot);
+                ShowMessage("Secondary slots are full (4/4) — unequip one first.");
+            }
+        }
+
+        private void UnequipWeapon(string key, WeaponRole role, int slot)
+        {
+            if (role == WeaponRole.Primary)
+            {
+                // Unequip one primary slot; slot 0 empty = back to the
+                // stock gun (the next fitted primary, if any, becomes
+                // slot 0 and drives the gun).
+                WeaponLoadoutStore.UnequipPrimary(key, slot);
+            }
+            else if (role == WeaponRole.Secondary)
+            {
+                // Unequip one secondary slot; slot 0 empty = back to
+                // the stock missiles.
+                WeaponLoadoutStore.UnequipSecondary(key, slot);
+            }
+            else
+            {
+                WeaponLoadoutStore.UnequipTurret(key, slot);
             }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
@@ -1116,6 +1577,292 @@ namespace Groundfire
             }
             RefreshTab();
             ShowMessage("Unequipped.");
+        }
+
+        // ------------------------------------------------------------------
+        // Equipment tab (2026-11-30): the garage Equipment shop. Catalogue
+        // is ALL of Galaxy on Fire 2's equipment (EquipmentCatalogue — 66
+        // entries from items_42) plus the 3 Galaxy on Fire 1 shields plus
+        // the 25 Deep Odyssey items (94 total, no curated subset). Fitted rows first (one per fitted
+        // item on the CURRENT vehicle, 20 slots max — see the store),
+        // then the catalogue grouped by category. Buying fits at once
+        // (replacing the same category, except compressors and cabins,
+        // which stack); a full 20 slots blocks FIT with a message (a
+        // same-category replacement still fits — it never grows the
+        // list). Effects land on the live vehicle at once via
+        // ReapplyEquipmentToLiveVehicle.
+        // ------------------------------------------------------------------
+
+        private void ShowEquipmentTab()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            AddInfoRow("Equipment for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
+            AddInfoRow("Galaxy on Fire 2 + GoF1 + Deep Odyssey equipment — buy once, fit to this vehicle. One per category, except compressors and cabins, which stack. Shields and armour add max hull; compressors add cargo; engines add top speed; boosters add boost speed; thrusters add turn rate; scanners add lock range; weapon mods trade gun damage for fire rate.");
+
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
+            AddInfoRow("Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots + " equipment slots.");
+            if (fitted.Count == 0)
+            {
+                AddInfoRow("Nothing fitted.");
+            }
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def != null)
+                {
+                    AddFittedEquipmentRow(key, def);
+                }
+            }
+
+            int lastCategory = -1;
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                // 2026-11-30 (Jesse): origin filter — a filtered-out
+                // item leaves no row and no category header (the header
+                // below only fires for the first SHOWN item of a
+                // category, so a category with no shown items vanishes).
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                {
+                    continue;
+                }
+                if ((int)def.Category != lastCategory)
+                {
+                    lastCategory = (int)def.Category;
+                    AddInfoRow("— " + EquipmentCategoryLabel(def.Category) + " —");
+                }
+                AddEquipmentCatalogueRow(def, key, gameManager);
+            }
+        }
+
+        private void AddFittedEquipmentRow(string key, EquipmentDef def)
+        {
+            // 2026-11-30 (Jesse): origin tag on the fitted row too
+            // (ItemOrigin.cs — same tag as the catalogue row).
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+                + ": " + EquipmentEffectSummary(def)
+                + "\n" + def.Notes;
+            GameObject rowGO = AddRow(96f);
+            ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
+            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            EquipmentDef unequipDef = def;
+            Button unequipButton = CreateButton(rowGO.transform, "UNEQUIP", 22, sellColor,
+                delegate { UnequipEquipment(key, unequipDef.Id); });
+            AddFixedSize(unequipButton.gameObject, 170f, 64f);
+        }
+
+        private void AddEquipmentCatalogueRow(EquipmentDef def, string key, GameManager gameManager)
+        {
+            bool owned = EquipmentLoadoutStore.IsOwned(def.Id);
+            bool fitted = EquipmentLoadoutStore.IsFitted(key, def.Id);
+            // 2026-11-30 (Jesse): origin tag on the name line — the
+            // game the equipment data came from (ItemOrigin.cs: gof2_ /
+            // gof1_ / deep_ id prefix).
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+                + ": " + EquipmentEffectSummary(def);
+            if (!string.IsNullOrEmpty(def.Notes))
+            {
+                stats += "\n" + def.Notes;
+            }
+            if (!owned)
+            {
+                stats += "\nPrice: " + def.Price + " cr";
+            }
+            else
+            {
+                stats += fitted ? "\nFITTED on this vehicle" : "\nOwned";
+            }
+
+            GameObject rowGO = AddRow(96f);
+            ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
+            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+
+            if (!owned)
+            {
+                EquipmentDef buyDef = def;
+                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor,
+                    delegate { BuyEquipment(buyDef); });
+                AddFixedSize(buyButton.gameObject, 200f, 64f);
+                buyButton.interactable = gameManager.Credits >= def.Price;
+                return;
+            }
+            EquipmentDef fitDef = def;
+            Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
+                delegate { FitEquipment(fitDef); });
+            AddFixedSize(fitButton.gameObject, 130f, 64f);
+            // FIT is live while the item is not fitted AND the 20-slot
+            // cap allows it (a same-category replacement is always
+            // allowed — see EquipmentLoadoutStore.CanFit).
+            fitButton.interactable = !fitted
+                && EquipmentLoadoutStore.CanFit(key, def.Id);
+        }
+
+        /// <summary>One-line Groundfire effect for an equipment row.
+        /// Shield / Armour EffectValue is the GoF2 capacity / rating;
+        /// the x10 into max hull is applied in VehicleData.WithEquipment.
+        /// Scanner EffectValue is already the lock-range bonus in metres.
+        /// WeaponMod values are signed (Overdrive -10 damage / +20 rate).</summary>
+        private string EquipmentEffectSummary(EquipmentDef def)
+        {
+            switch (def.Kind)
+            {
+                case EquipmentEffectKind.Shield:
+                    return "+" + (def.EffectValue * 10) + " max hull";
+                case EquipmentEffectKind.Armour:
+                    return "+" + (def.EffectValue * 10) + " max hull";
+                case EquipmentEffectKind.Compressor:
+                    return "+" + def.EffectValue + "% cargo";
+                case EquipmentEffectKind.Booster:
+                    return "+" + def.EffectValue + "% boost speed";
+                case EquipmentEffectKind.Thruster:
+                    return "+" + def.EffectValue + "% turn rate";
+                case EquipmentEffectKind.Scanner:
+                    return "+" + def.EffectValue + " m lock range";
+                case EquipmentEffectKind.WeaponMod:
+                    string dmg = def.EffectValue >= 0 ? "+" + def.EffectValue : def.EffectValue.ToString();
+                    string rate = def.EffectValue2 >= 0 ? "+" + def.EffectValue2 : def.EffectValue2.ToString();
+                    return dmg + "% gun damage, " + rate + "% fire rate";
+                case EquipmentEffectKind.Engine:
+                    return "+" + def.EffectValue + "% top speed";
+                default:
+                    return "No stat effect in Groundfire";
+            }
+        }
+
+        private string EquipmentCategoryLabel(EquipmentCategory category)
+        {
+            switch (category)
+            {
+                case EquipmentCategory.Shield: return "SHIELDS";
+                case EquipmentCategory.Armour: return "ARMOUR";
+                case EquipmentCategory.Compressor: return "COMPRESSORS";
+                case EquipmentCategory.TractorBeam: return "TRACTOR BEAMS";
+                case EquipmentCategory.Booster: return "BOOSTERS";
+                case EquipmentCategory.RepairBot: return "REPAIR BOTS";
+                case EquipmentCategory.Thruster: return "THRUSTERS";
+                case EquipmentCategory.Scanner: return "SCANNERS";
+                case EquipmentCategory.KhadorDrive: return "JUMP DRIVES";
+                case EquipmentCategory.MiningLaser: return "MINING LASERS";
+                case EquipmentCategory.Cabin: return "CABINS";
+                case EquipmentCategory.Cloak: return "CLOAKS";
+                case EquipmentCategory.TimeExtender: return "TIME EXTENDERS";
+                case EquipmentCategory.EmergencySystem: return "EMERGENCY SYSTEMS";
+                case EquipmentCategory.WeaponMod: return "WEAPON MODS";
+                case EquipmentCategory.Signature: return "SIGNATURES";
+                case EquipmentCategory.SpectralFilter: return "SPECTRAL FILTERS";
+                case EquipmentCategory.GammaShield: return "GAMMA SHIELDS";
+                case EquipmentCategory.RepairBeam: return "REPAIR BEAMS";
+                case EquipmentCategory.TransfusionBeam: return "TRANSFUSION BEAMS";
+                case EquipmentCategory.ShieldInjector: return "SHIELD INJECTORS";
+                case EquipmentCategory.Engine: return "ENGINES";
+                default: return category.ToString().ToUpper();
+            }
+        }
+
+        private void BuyEquipment(EquipmentDef def)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || def == null)
+            {
+                return;
+            }
+            if (EquipmentLoadoutStore.IsOwned(def.Id))
+            {
+                ShowMessage(def.Name + " is already owned — use FIT.");
+                return;
+            }
+            if (!gameManager.SpendCredits(def.Price))
+            {
+                ShowMessage("Not enough credits for " + def.Name + ".");
+                return;
+            }
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            EquipmentLoadoutStore.Own(def.Id);
+            // Buying fits at once (same-category item replaced, except
+            // compressors and cabins, which stack — see the store). A
+            // full 20 slots leaves the item owned but unfitted.
+            bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id);
+            gameManager.PersistEquipment();
+            ReapplyEquipmentToLiveVehicle();
+            RefreshHeader();
+            RefreshTab();
+            if (fittedNow)
+            {
+                ShowMessage("Bought and fitted " + def.Name + ".");
+            }
+            else
+            {
+                ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). Unequip one to fit it.");
+            }
+        }
+
+        private void FitEquipment(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id);
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.PersistEquipment();
+            }
+            ReapplyEquipmentToLiveVehicle();
+            RefreshTab();
+            if (fittedNow)
+            {
+                ShowMessage("Fitted " + def.Name + ".");
+            }
+            else
+            {
+                ShowMessage("Equipment slots are full (20/20) — unequip one first.");
+            }
+        }
+
+        private void UnequipEquipment(string key, string equipmentId)
+        {
+            EquipmentLoadoutStore.Unequip(key, equipmentId);
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.PersistEquipment();
+            }
+            ReapplyEquipmentToLiveVehicle();
+            RefreshTab();
+            ShowMessage("Unequipped.");
+        }
+
+        /// <summary>Rebuilds the live player vehicle from its upgraded +
+        /// equipped stats, so a buy / fit / unequip takes effect at once
+        /// instead of waiting for the next respawn. EffectiveVehicleData
+        /// covers both built-ins (upgrades + equipment) and mod vehicles
+        /// (equipment only); SetData keeps HP at the same fraction of the
+        /// new max, so fitting armour or a shield neither heals nor wounds.</summary>
+        private void ReapplyEquipmentToLiveVehicle()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return;
+            }
+            VehicleController liveVehicle = gameManager.PlayerVehicle;
+            if (liveVehicle != null)
+            {
+                liveVehicle.SetData(gameManager.EffectiveVehicleData());
+            }
         }
 
         private void ShowRepairTab()
@@ -1130,14 +1877,29 @@ namespace Groundfire
             float maxHp = MaxHpForCurrentVehicle();
             VehicleController vehicle = gameManager.PlayerVehicle;
             float hp = vehicle != null ? vehicle.Health : maxHp;
-            int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp));
+            int hullMissing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp));
+            // 2026-11-30 (Jesse): crush-depth pools repair here too —
+            // drained shield/armour pools cost the same 2 cr per HP as
+            // hull, and the REPAIR button stays live while either is
+            // missing (a hull-full vehicle with empty pools can still
+            // repair). Vehicles with no depth gear fitted have no pools.
+            int poolMissing = CrushDepth.PoolMissingHpForCurrentVehicle();
+            int missing = hullMissing + poolMissing;
             int cost = missing * RepairCostPerHp;
 
             AddInfoRow("Current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
             AddInfoRow("Hull: " + Mathf.RoundToInt(hp) + " / " + Mathf.RoundToInt(maxHp) + " HP");
+            float shieldCur, shieldMax, armourCur, armourMax;
+            if (CrushDepth.PoolStatusForCurrentVehicle(out shieldCur, out shieldMax,
+                out armourCur, out armourMax))
+            {
+                AddInfoRow("Shield pool: " + Mathf.RoundToInt(shieldCur) + " / "
+                    + Mathf.RoundToInt(shieldMax) + " — Armour pool: "
+                    + Mathf.RoundToInt(armourCur) + " / " + Mathf.RoundToInt(armourMax) + " HP");
+            }
             if (missing <= 0)
             {
-                AddInfoRow("Hull is at full strength. No repair needed.");
+                AddInfoRow("Hull and depth pools are at full strength. No repair needed.");
             }
             else
             {
@@ -1243,16 +2005,30 @@ namespace Groundfire
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
                 CommodityId commodity = (CommodityId)c;
+                // Secure Container / Secure Cabin are $0 mission-only
+                // goods (GoF2) — never sold, so they get no row.
+                if (CommodityData.BasePrice(commodity) <= 0)
+                {
+                    continue;
+                }
+                // 2026-11-30 (Jesse): origin filter — a filtered-out
+                // commodity gets no row.
+                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity)))
+                {
+                    continue;
+                }
                 int priceHere = economy.GetPrice(commodity, currentTown);
                 TownId bestBuy = economy.BestBuyTown(commodity);
                 TownId bestSell = economy.BestSellTown(commodity);
                 string label = CommodityData.DisplayName(commodity)
+                    + "  ·  " + ItemOrigin.ForCommodity(commodity)
                     + " — " + priceHere + " cr here   Owned: " + economy.GetCargo(commodity)
                     + "\nBest buy: " + TownName(bestBuy) + " (" + economy.GetPrice(commodity, bestBuy) + " cr)"
                     + "   Best sell: " + TownName(bestSell) + " (" + economy.GetPrice(commodity, bestSell) + " cr)";
 
                 CommodityId rowCommodity = commodity;
                 GameObject rowGO = AddRow(96f);
+                ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForCommodity(commodity));
                 Button rowButton = rowGO.AddComponent<Button>();
                 rowButton.colors = ButtonColorBlock(rowColor);
                 rowButton.onClick.AddListener(delegate { SelectCommodity(rowCommodity); });
@@ -1422,6 +2198,128 @@ namespace Groundfire
         // Garage actions
         // ------------------------------------------------------------------
 
+        // ------------------------------------------------------------------
+        // Hangar preview (2026-11-30, Jesse — try before you buy)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Clears any hangar preview. Called after every action that
+        /// respawns the player vehicle (buy / switch / sell) — the
+        /// preview is parented to the old vehicle, so it must go
+        /// before the new one is featured — and by CloseGarage via
+        /// HangarView.Hide.
+        /// </summary>
+        private void ClearHangarPreview()
+        {
+            if (hangarView != null)
+            {
+                hangarView.ClearPreview();
+            }
+        }
+
+        /// <summary>
+        /// Tap on a built-in vehicle's name in the Vehicles tab.
+        /// Unowned: preview it in the hangar (tap again to close the
+        /// preview). Owned, not current: switch to it for real, the
+        /// same as the SWITCH button. Current: put your own vehicle
+        /// back centre stage after a preview. Nothing here spends
+        /// credits or changes the save.
+        /// </summary>
+        private void OnVehicleRowTapped(VehicleId id)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return;
+            }
+            if (IsOwned(id))
+            {
+                if (id == gameManager.CurrentVehicle && ModManager.SelectedModId == null)
+                {
+                    if (hangarView != null && hangarView.IsPreviewing)
+                    {
+                        hangarView.ClearPreview();
+                        ShowMessage("Showing your " + VehicleData.Get(id).DisplayName + ".");
+                        RefreshTab();
+                    }
+                    return;
+                }
+                SwitchVehicle(id);
+                return;
+            }
+            if (hangarView == null || !hangarView.IsShown)
+            {
+                ShowMessage("The hangar view is not available, so this vehicle cannot be previewed.");
+                return;
+            }
+            if (hangarView.PreviewVehicleId == id)
+            {
+                hangarView.ClearPreview();
+                ShowMessage("Preview closed.");
+                RefreshTab();
+                return;
+            }
+            if (hangarView.ShowPreview(id))
+            {
+                ShowMessage("Previewing the " + VehicleData.Get(id).DisplayName + " — tap BUY to own it.");
+            }
+            else
+            {
+                ShowMessage("Could not preview the " + VehicleData.Get(id).DisplayName + ".");
+            }
+            RefreshTab();
+        }
+
+        /// <summary>
+        /// Tap on a mod vehicle's name: same rules as
+        /// OnVehicleRowTapped — unowned mods preview, owned mods
+        /// switch, the selected mod puts your own vehicle back.
+        /// </summary>
+        private void OnModRowTapped(ModVehicleDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (ModManager.IsOwned(def.Id))
+            {
+                if (ModManager.SelectedModId == def.Id)
+                {
+                    if (hangarView != null && hangarView.IsPreviewing)
+                    {
+                        hangarView.ClearPreview();
+                        ShowMessage("Showing your " + def.DisplayName + ".");
+                        RefreshTab();
+                    }
+                    return;
+                }
+                SwitchModVehicle(def);
+                return;
+            }
+            if (hangarView == null || !hangarView.IsShown)
+            {
+                ShowMessage("The hangar view is not available, so this vehicle cannot be previewed.");
+                return;
+            }
+            if (hangarView.PreviewModId == def.Id)
+            {
+                hangarView.ClearPreview();
+                ShowMessage("Preview closed.");
+                RefreshTab();
+                return;
+            }
+            if (hangarView.ShowPreviewMod(def))
+            {
+                ShowMessage("Previewing the " + def.DisplayName + " — tap "
+                    + (def.Price > 0 ? "BUY" : "GET") + " to own it.");
+            }
+            else
+            {
+                ShowMessage("Could not preview the " + def.DisplayName + ".");
+            }
+            RefreshTab();
+        }
+
         private void BuyVehicle(VehicleId id)
         {
             GameManager gameManager = GameManager.Instance;
@@ -1450,9 +2348,10 @@ namespace Groundfire
             // A fresh vehicle starts with no upgrades.
             gameManager.OwnedVehicles.Add(new VehicleSaveData { id = id, engineLv = 0, armorLv = 0, cargoLv = 0 });
             gameManager.SetCurrentVehicle(id);
+            ClearHangarPreview();
             ShowMessage("Bought the " + data.DisplayName + ".");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void SwitchVehicle(VehicleId id)
@@ -1466,8 +2365,10 @@ namespace Groundfire
             if (economy != null)
             {
                 // Check against the TARGET vehicle's own capacity (its base
-                // cargo plus its Cargo upgrades), not the current vehicle's.
-                int targetCapacity = VehicleData.Get(id).WithUpgrades(OwnedEntry(id)).CargoCapacity;
+                // cargo plus its Cargo upgrades and fitted compressor),
+                // not the current vehicle's.
+                int targetCapacity = VehicleData.Get(id).WithUpgrades(OwnedEntry(id))
+                    .WithEquipment(EquipmentLoadoutStore.KeyFor(id)).CargoCapacity;
                 if (economy.CargoUsed > targetCapacity)
                 {
                     ShowMessage("Your cargo (" + economy.CargoUsed + ") will not fit in the "
@@ -1476,9 +2377,10 @@ namespace Groundfire
                 }
             }
             gameManager.SetCurrentVehicle(id);
+            ClearHangarPreview();
             ShowMessage("Switched to the " + VehicleData.Get(id).DisplayName + ".");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void SellVehicle(VehicleId id)
@@ -1517,9 +2419,10 @@ namespace Groundfire
                     gameManager.SetCurrentVehicle(firstOwned.id);
                 }
             }
+            ClearHangarPreview();
             ShowMessage("Sold the " + VehicleData.Get(id).DisplayName + " for " + refund + " cr.");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void BuyModVehicle(ModVehicleDef def)
@@ -1548,9 +2451,10 @@ namespace Groundfire
             }
             ModManager.MarkOwned(def.Id);
             gameManager.SetCurrentModVehicle(def.Id);
+            ClearHangarPreview();
             ShowMessage("Bought the " + def.DisplayName + ".");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void SwitchModVehicle(ModVehicleDef def)
@@ -1568,9 +2472,10 @@ namespace Groundfire
                 return;
             }
             gameManager.SetCurrentModVehicle(def.Id);
+            ClearHangarPreview();
             ShowMessage("Switched to the " + def.DisplayName + ".");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void SellModVehicle(ModVehicleDef def)
@@ -1600,9 +2505,10 @@ namespace Groundfire
                     gameManager.SetCurrentVehicle(firstOwned.id);
                 }
             }
+            ClearHangarPreview();
             ShowMessage("Sold the " + def.DisplayName + " for " + refund + " cr.");
             RefreshHeader();
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void RepairVehicle()
@@ -1615,7 +2521,8 @@ namespace Groundfire
             float maxHp = MaxHpForCurrentVehicle();
             VehicleController vehicle = gameManager.PlayerVehicle;
             float hp = vehicle != null ? vehicle.Health : maxHp;
-            int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp));
+            int missing = Mathf.Max(0, Mathf.RoundToInt(maxHp - hp))
+                + CrushDepth.PoolMissingHpForCurrentVehicle();
             if (missing <= 0)
             {
                 ShowMessage("Hull is already at full strength.");
@@ -1638,6 +2545,10 @@ namespace Groundfire
                     vehicleHealth.RestoreFull();
                 }
             }
+            // 2026-11-30 (Jesse): crush-depth pools refill with the
+            // repair — the shield and armour pools are part of the
+            // vehicle's protection, restored to full like the hull.
+            CrushDepth.RestorePoolsForCurrentVehicle();
             ShowMessage("Repaired to full (" + cost + " cr).");
             RefreshHeader();
             RefreshTab();
@@ -1697,11 +2608,13 @@ namespace Groundfire
             // save — otherwise a bought upgrade does nothing until the
             // vehicle is next respawned/rebuilt. SetData keeps HP at the
             // same fraction of the new max, so an Armor upgrade neither
-            // heals nor wounds.
+            // heals nor wounds. WithEquipment is chained so buying an
+            // upgrade never drops the fitted equipment bonuses.
             VehicleController liveVehicle = gameManager.PlayerVehicle;
             if (liveVehicle != null)
             {
-                liveVehicle.SetData(VehicleData.Get(gameManager.CurrentVehicle).WithUpgrades(entry));
+                liveVehicle.SetData(VehicleData.Get(gameManager.CurrentVehicle).WithUpgrades(entry)
+                    .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle()));
             }
             ShowMessage("Upgrade installed — " + kind + " level " + (level + 1) + ".");
             RefreshHeader();
@@ -1889,6 +2802,38 @@ namespace Groundfire
                     return "Sky Station";
                 case TownId.WaterStation:
                     return "Water Station";
+                case TownId.WaterStationNorth:
+                    return "North Water Station";
+                case TownId.WaterStationEast:
+                    return "East Water Station";
+                case TownId.WaterStationWest:
+                    return "West Water Station";
+                case TownId.DeepStationNorth:
+                    return "North Deep Station";
+                case TownId.DeepStationEast:
+                    return "East Deep Station";
+                case TownId.DeepStationWest:
+                    return "West Deep Station";
+                case TownId.DeepStationSouth:
+                    return "South Deep Station";
+                case TownId.DeepStationAbyss:
+                    return "Abyss Deep Station";
+                case TownId.Timberfall:
+                    return "Timberfall";
+                case TownId.Goldfield:
+                    return "Goldfield";
+                case TownId.Canopy:
+                    return "Canopy";
+                case TownId.Frostholm:
+                    return "Frostholm";
+                case TownId.Stonepeak:
+                    return "Stonepeak";
+                case TownId.MineCentral:
+                    return "Mine Central";
+                case TownId.MineWestDrift:
+                    return "West Drift";
+                case TownId.MineEastDrift:
+                    return "East Drift";
                 default:
                     return "Dusthaven";
             }

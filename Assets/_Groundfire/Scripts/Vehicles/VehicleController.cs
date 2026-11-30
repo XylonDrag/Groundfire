@@ -287,6 +287,11 @@ namespace Groundfire
         private float externalSteer;
         private float externalThrottle;
         private bool externalBrake;
+        // 2026-11-30 (Jesse): STOP hold button — full stop in every
+        // mode. Read once per Update frame (player only, never on
+        // external input) and shared with FollowAir so the takeoff
+        // assist holds still instead of rising while STOP is held.
+        private bool stopHeld;
         // 2026-11-30 autopilot (Jesse): the waypoint list from
         // TargetLockSystem, the index being steered toward, and the
         // jump-gate leg state (a gate waypoint advances only when
@@ -432,10 +437,23 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-11-30 mine: no flying in the mine — the tunnels
+            // have roofs; the only way out is the return gateway.
+            // Same shape as the space no-landing block, inverted.
+            if (MineGateway.IsUnderground)
+            {
+                return;
+            }
             // 2026-11-29 jump gate: no landing in space — there is
             // no ground to land on; the only way back is the return
             // gate.
-            if (IsFlying && JumpGateSystem.IsInSpace)
+            // 2026-11-30 moon: EXCEPT on the moon's landing plain
+            // (flat top, y = 350) — FLY-off there lands and drives
+            // on the moon; everywhere else in space the block
+            // stands, so the planet and the station pad still have
+            // no landing.
+            if (IsFlying && JumpGateSystem.IsInSpace
+                && !SpaceEnvironment.IsOverMoonLandingPlain(transform.position))
             {
                 return;
             }
@@ -454,6 +472,35 @@ namespace Groundfire
             {
                 flyTakeoffAssist = true;
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 mine: force the next FollowGround to snap onto
+        /// the destination floor instead of lerping to it. Used by
+        /// MineGateway's teleports — without this the vehicle would
+        /// ease 500 m through rock between the surface and the mine
+        /// floor. Same mechanism as the moon limb wrap (which clears
+        /// groundSnapped directly).
+        /// </summary>
+        public void SnapToGround()
+        {
+            groundSnapped = false;
+        }
+
+        /// <summary>
+        /// 2026-11-30 mine: ground height for THIS vehicle. The
+        /// player underground drives on MineGateway's underground
+        /// floor (flat -500 m now; the world worker's tunnel-grid
+        /// height in wave 2); everyone else — NPCs, raiders, and the
+        /// player on the surface — keeps surface GroundHeight.At.
+        /// </summary>
+        private float GroundY(float x, float z)
+        {
+            if (IsPlayerVehicle && MineGateway.IsUnderground)
+            {
+                return MineGateway.UndergroundHeightAt(x, z);
+            }
+            return GroundHeight.At(x, z);
         }
 
         /// <summary>
@@ -623,6 +670,23 @@ namespace Groundfire
             // mapping) — negate here so the autopilot climbs and
             // descends correctly either way.
             throttle = PauseMenu.InvertPitch ? -pitchInput : pitchInput;
+            // 2026-11-30 mine: grounded autopilot — underground,
+            // ToggleFly is blocked, so the vehicle stays on the
+            // tunnel floor and the throttle above (a pitch command)
+            // would sit at ~0 for a level waypoint. On the ground
+            // the same variable IS the drive throttle, so drive it:
+            // full forward, easing to a creep inside 80 m of the
+            // final waypoint. BRAKE stays off — on the ground it
+            // stops the vehicle dead, and the arrival check (the
+            // zone radius) would never be reached. Scoped to the
+            // mine: everywhere else the autopilot is airborne by
+            // here (EngageAutopilot takes off first), so no surface
+            // / space / dive route ever sees this branch.
+            if (MineGateway.IsUnderground && !IsFlying && !IsDiving)
+            {
+                throttle = isFinal && dist3D < 80f ? 0.25f : 1f;
+                brake = false;
+            }
             // 2026-11-30 (Jesse): DIVE button, autopilot form —
             // vertical descent. When diving and the final waypoint
             // is (nearly) straight below (horizontal < 40 m, more
@@ -654,13 +718,16 @@ namespace Groundfire
         /// flew here on the ground (towns, rig, sky pad — the garage
         /// prompt is already showing, the zone trigger fired on
         /// entry); stays put when diving (water pad) or in space
-        /// (dock), where there is no landing.
+        /// (dock), where there is no landing — except on the moon's
+        /// landing plain, where the same gate as ToggleFly applies
+        /// and arrival lands the vehicle.
         /// </summary>
         private void ArriveAutopilot()
         {
             bool wasFlying = IsFlying;
             DisengageAutopilot();
-            if (wasFlying && !JumpGateSystem.IsInSpace)
+            if (wasFlying && (!JumpGateSystem.IsInSpace
+                || SpaceEnvironment.IsOverMoonLandingPlain(transform.position)))
             {
                 ToggleFly();
             }
@@ -707,6 +774,12 @@ namespace Groundfire
                 brake = InputProvider.Brake;
             }
 
+            // 2026-11-30 (Jesse): STOP — hold button, full stop in
+            // every mode (speed block below). Player only: NPCs /
+            // raiders run on external input and never read it, and
+            // it is ignored while external input drives the vehicle.
+            stopHeld = IsPlayerVehicle && !useExternalInput && InputProvider.Stop;
+
             // Garage UI open pauses driving input only (§3); destroyed
             // vehicles do not drive. (Time.timeScale == 0 in the pause
             // menu already yields dt == 0 above.)
@@ -751,6 +824,7 @@ namespace Groundfire
                     DisengageAutopilot();
                 }
                 else if (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f || brake
+                    || stopHeld
                     || InputProvider.ClimbHeld || InputProvider.DescendHeld
                     || InputProvider.DiveHeld || InputProvider.AscendHeld)
                 {
@@ -770,14 +844,23 @@ namespace Groundfire
             // and NPCs/raiders alike — they share this controller).
             // Flying into the water converts to dive; driving into
             // water deep enough to submerge switches to dive mode.
-            if (IsFlying && OceanBuilder.IsInOcean(transform.position))
+            // 2026-11-30 mine (underground world): GATED — the mine
+            // floor is y -500 with z < -700 in the south tunnels,
+            // which satisfies IsInOcean (z < ShoreZ && y < WaterY)
+            // even though there is no water down here. Without this
+            // gate a driving player in a southern tunnel would be
+            // thrown into dive mode. NPCs/raiders never go
+            // underground, so the gate costs them nothing.
+            if (!MineGateway.IsUnderground
+                && IsFlying && OceanBuilder.IsInOcean(transform.position))
             {
                 IsFlying = false;
                 IsDiving = true;
                 flyPitch = 0f;
                 flyTakeoffAssist = false;
             }
-            else if (!IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position))
+            else if (!MineGateway.IsUnderground
+                && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position))
             {
                 float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z);
                 if (seabed < OceanBuilder.WaterY - DiveSubmergeDepth)
@@ -793,8 +876,9 @@ namespace Groundfire
             bool airborne = flying || diving;
 
             // 2026-11-30 (Jesse): DIVE / ASCEND — straight vertical
-            // movement while diving, at the dive cruise speed (40%
-            // of top speed, same rate the pitch dive cruises at).
+            // movement while diving, at the dive speed-slider fraction
+            // of top speed (0.4 by default, the old dive cruise rate —
+            // same fraction the pitch dive cruises at).
             // +1 = ascend, -1 = dive, 0 = normal pitch dive.
             // Manual: the touch DIVE / ASCEND buttons (editor: X /
             // C, via InputProvider). Autopilot: the vertical-descent
@@ -807,10 +891,10 @@ namespace Groundfire
             // descent column can be aimed. The limits are the same
             // as the pitch dive — DiveFloorY below, the surface
             // above — enforced by FollowDive's clamp, and the dive
-            // exit is the existing FollowDive seabed check (driving
-            // up the beach): no second exit path. Ascending to the
-            // surface in open water holds at the ceiling, still
-            // diving, until the seabed rises under the vehicle.
+            // has two exits: the FollowDive seabed check (driving
+            // up the beach) and, since 2026-11-30, surfacing —
+            // ascending to the ceiling in open water switches fly
+            // mode on (FollowDive).
             float verticalDive = 0f;
             if (IsPlayerVehicle && diving && !inputBlocked)
             {
@@ -826,6 +910,14 @@ namespace Groundfire
                 {
                     verticalDive = -1f;
                 }
+            }
+            // STOP held: no vertical movement either — hold depth.
+            // (Speed is already 0 below, so the vertical move would
+            // be zero anyway; this keeps verticalDive honest for
+            // anything reading it.)
+            if (stopHeld)
+            {
+                verticalDive = 0f;
             }
 
             // 2026-11-29 (Jesse): fly pitch changes the VEHICLE'S
@@ -843,7 +935,7 @@ namespace Groundfire
             if (IsPlayerVehicle && airborne)
             {
                 float pitchInput = 0f;
-                if (!inputBlocked)
+                if (!inputBlocked && !stopHeld)
                 {
                     pitchInput = throttle;
                     if (InputProvider.ClimbHeld)
@@ -900,11 +992,23 @@ namespace Groundfire
                         altitude = transform.position.y;
                         altMax = JumpGateSystem.SpaceMaxY;
                         altMin = JumpGateSystem.SpaceMinY;
+                        // 2026-11-30 moon: over the moon the floor
+                        // is the moon's surface + 2 m, not the
+                        // 60 m band floor — otherwise the stick
+                        // could keep pushing down through the rock
+                        // (FollowAir's clamp would catch it, but
+                        // the pitch would never ease level).
+                        float moonY;
+                        if (SpaceEnvironment.TryMoonHeight(
+                            transform.position.x, transform.position.z, out moonY))
+                        {
+                            altMin = Mathf.Max(altMin, moonY + FlyMinAltitude);
+                        }
                     }
                     else
                     {
                         altitude = transform.position.y
-                            - GroundHeight.At(
+                            - GroundY(
                                 transform.position.x, transform.position.z);
                         altMax = FlyMaxAltitude;
                         altMin = FlyMinAltitude;
@@ -1000,24 +1104,46 @@ namespace Groundfire
             float topSpeed = airborne ? Data.TopSpeed : Data.TopSpeed * (onRoad ? 1f : OffRoadFactor);
             if (IsBoosting)
             {
-                topSpeed *= BoostTopSpeedMultiplier;
+                // 2026-11-30 (garage equipment): a fitted GoF2 booster
+                // adds its % to the boost multiplier (Linear +60% up to
+                // Polytron +300%). IsBoosting is player-only, so the
+                // store read here never touches NPCs.
+                topSpeed *= BoostTopSpeedMultiplier + EquipmentEffects.BoostTopSpeedBonus();
             }
 
             // 2026-11-29 (Jesse): GoF2-style auto-forward while flying.
             // The stick's vertical axis is pitch (climb/descend) in the
             // air, so forward speed no longer comes from it: the vehicle
-            // cruises at 60% of top speed on its own. Holding BRAKE
-            // dials the speed down to a slow 10% hover-creep; release
-            // returns to cruise. BOOST still multiplies topSpeed (above).
-            // Diving is the same, at 40% top speed instead of 60%.
-            // Input blocked (dialogue / garage / destroyed) hovers in
-            // place instead of cruising. On the ground everything below
-            // is unchanged: stick vertical = throttle/brake-reverse.
+            // cruises at the SPEED SLIDER fraction of top speed on its
+            // own (2026-11-30: InputProvider.SpeedSliderFraction —
+            // one fraction per mode, fly 0.6 / dive 0.4 by default, the
+            // old cruise values, each remembered across mode changes).
+            // Holding BRAKE dials the speed down to a slow 10%
+            // hover-creep; release returns to the slider speed. BOOST
+            // still multiplies topSpeed (above). Diving is the same,
+            // at its own slider fraction. Input blocked (dialogue /
+            // garage / destroyed) hovers in place instead of cruising.
+            // On the ground everything below is unchanged: stick
+            // vertical = throttle/brake-reverse, capped by the slider.
             float targetSpeed;
             float rate;
             if (airborne && IsPlayerVehicle)
             {
-                if (inputBlocked)
+                // 2026-11-30: the slider is read once per frame, here
+                // (player only — NPCs / raiders take the else branch and
+                // never read it). STOP / input-blocked are checked first,
+                // so they override the slider while held.
+                float speedSlider = InputProvider.SpeedSliderFraction;
+
+                // STOP held: full stop, not the BRAKE 10% creep —
+                // targetSpeed 0 at BrakeDecel, so the vehicle
+                // decelerates to a standstill and stays there: hover
+                // in place in the air (and in space, which shares
+                // this path), hold still at depth while diving.
+                // Pitch already eased level above, so the hover is
+                // level; steering cannot turn it either (heading
+                // integrates speedRatio, which is 0 at Speed 0).
+                if (inputBlocked || stopHeld)
                 {
                     targetSpeed = 0f;
                     rate = BrakeDecel;
@@ -1029,15 +1155,33 @@ namespace Groundfire
                 }
                 else
                 {
-                    targetSpeed = topSpeed * (diving ? DiveCruiseFraction : FlyCruiseFraction);
+                    // 2026-11-30: the slider IS the cruise target —
+                    // dragging it up speeds the vehicle up, down slows
+                    // it, bottom = stop. Defaults are the old cruise
+                    // fractions (0.6 flying / 0.4 diving), so the
+                    // behaviour is unchanged until the player drags it.
+                    targetSpeed = topSpeed * speedSlider;
                     rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
                 }
             }
             else
             {
-                targetSpeed = throttle >= 0f
-                    ? throttle * topSpeed
-                    : throttle * topSpeed * ReverseFactor;
+                // 2026-11-30: speed slider on the ground — it caps the
+                // forward stick throttle (default 1.0 = uncapped, the
+                // old behaviour). Reverse is never capped: the slider is
+                // a forward throttle, and BRAKE / STOP still zero the
+                // speed outright while held (below). NPCs / raiders are
+                // not the player, so IsPlayerVehicle gates the read and
+                // they keep the old uncapped behaviour.
+                float groundThrottle = throttle;
+                if (IsPlayerVehicle && throttle > 0f)
+                {
+                    groundThrottle = Mathf.Min(throttle, InputProvider.SpeedSliderFraction);
+                }
+
+                targetSpeed = groundThrottle >= 0f
+                    ? groundThrottle * topSpeed
+                    : groundThrottle * topSpeed * ReverseFactor;
 
                 // v4 fix (reverse): stick-down is brake-then-reverse. While
                 // the vehicle is moving forward, stick-down brakes it to a
@@ -1048,7 +1192,7 @@ namespace Groundfire
                 // in both directions. The BRAKE button (brake) still stops
                 // the vehicle from any direction.
                 bool stickBraking = throttle < 0f && Speed > 0.5f;
-                if (brake || stickBraking)
+                if (brake || stopHeld || stickBraking)
                 {
                     targetSpeed = 0f;
                     rate = BrakeDecel;
@@ -1118,7 +1262,16 @@ namespace Groundfire
             // does not apply — the player flies in a box around the
             // space station instead (player only; NPCs/raiders always
             // use the ground clamp).
-            if (IsPlayerVehicle && JumpGateSystem.IsInSpace)
+            // 2026-11-30 moon (spherical wrap): the box edge at
+            // x = 9000 sits INSIDE the moon's east limb (8750 + 350
+            // = 9100), so the box clamp would fence a moon driver
+            // off the limb before the wrap could ever fire. Ground
+            // driving near the moon skips the box clamp — the moon's
+            // own wrap (below) is the boundary there instead. Flying
+            // over the moon still clamps to the box as before.
+            bool moonGroundDrive = !flying && !diving
+                && SpaceEnvironment.TryMoonHeight(pos.x, pos.z, out _);
+            if (IsPlayerVehicle && JumpGateSystem.IsInSpace && !moonGroundDrive)
             {
                 pos.x = Mathf.Clamp(pos.x,
                     JumpGateSystem.SpaceCenterX - JumpGateSystem.SpaceHalfExtent,
@@ -1127,28 +1280,85 @@ namespace Groundfire
                     -JumpGateSystem.SpaceHalfExtent,
                     JumpGateSystem.SpaceHalfExtent);
             }
-            else
+            else if (!IsPlayerVehicle || !JumpGateSystem.IsInSpace)
             {
-                float halfSize = WorldData.WorldHalfSize;
-                pos.x = Mathf.Clamp(pos.x, -halfSize, halfSize);
-                // 2026-11-30 (Jesse): ocean area = ground area —
-                // the player may use the expanded ocean south to
-                // -2680 m (20 m inside the -2700 plane/mesh edge,
-                // the same margin as the ground's ±980 clamp inside
-                // the ±1000 terrain). NPCs/raiders keep the ±980
-                // ground clamp — they never dive that far south.
-                if (IsPlayerVehicle && pos.z < OceanBuilder.ShoreZ)
+                // 2026-11-30 (Jesse: ocean on all sides): the player
+                // clamps to the land rect inset 20 m on land
+                // (x ±2980, z -680..2980) and to the ocean rect
+                // inset 20 m once outside it (x ±4980, z -2680..4980)
+                // — the test is the 2D outside-rect test, not
+                // IsInOcean, so a flyer over the ocean is not fenced
+                // to the land rect mid-air. NPCs/raiders keep the
+                // ±980 desert clamp — they never leave the desert.
+                // 2026-11-30 mine (underground world): NO surface
+                // rect clamp down here — the land rect ends at
+                // z -700 (LandMinZ), so the z >= -680 land clamp
+                // below would shove an underground driver north
+                // every frame. The tunnel clamp after
+                // transform.position = pos is the only boundary in
+                // the mine.
+                if (IsPlayerVehicle && MineGateway.IsUnderground)
                 {
-                    pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimit, halfSize);
+                }
+                else if (IsPlayerVehicle && OceanBuilder.IsOutsideLandRect(pos))
+                {
+                    pos.x = Mathf.Clamp(pos.x, OceanBuilder.OceanWestLimit, OceanBuilder.OceanEastLimit);
+                    pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
+                }
+                else if (IsPlayerVehicle)
+                {
+                    pos.x = Mathf.Clamp(pos.x, WorldData.LandMinX + 20f, WorldData.LandMaxX - 20f);
+                    pos.z = Mathf.Clamp(pos.z, WorldData.LandMinZ + 20f, WorldData.LandMaxZ - 20f);
                 }
                 else
                 {
+                    float halfSize = WorldData.WorldHalfSize;
+                    pos.x = Mathf.Clamp(pos.x, -halfSize, halfSize);
                     pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
                 }
             }
             transform.position = pos;
 
+            // 2026-11-30 mine (underground world): tunnel clamp —
+            // the drivable area is the corridor network and the
+            // rest is solid rock, so a driving player is projected
+            // back to the nearest corridor centreline (max 6 m
+            // from it, 1 m inside the 7 m wall) whenever they
+            // stray. Player only, ground mode only (FLY is blocked
+            // underground and diving never happens down here).
+            if (IsPlayerVehicle && MineGateway.IsUnderground && !flying && !diving)
+            {
+                Vector3 clampedPos = transform.position;
+                UndergroundMine.ClampToTunnels(ref clampedPos);
+                transform.position = clampedPos;
+            }
+
             ResolveCollisions(forward);
+            // 2026-11-30 moon (Jesse): spherical terrain — no
+            // driving off the moon. Crossing the limb (d >= 350 m
+            // from the moon's axis) while driving loops the vehicle
+            // back to the landing plain (moon-local (0, -60), 60 m
+            // south of the pad), heading and speed unchanged, still
+            // driving — see SpaceEnvironment.TryWrapMoonLimb for
+            // the rule. groundSnapped is cleared so FollowGround
+            // snaps onto the plain the same frame instead of
+            // lerping up from the limb height (~0 m). Player only,
+            // ground mode only, in space only: flying/diving never
+            // wrap, and NPCs never drive on the moon.
+            if (IsPlayerVehicle && JumpGateSystem.IsInSpace && !flying && !diving)
+            {
+                Vector3 wrappedPos;
+                if (SpaceEnvironment.TryWrapMoonLimb(transform.position, out wrappedPos))
+                {
+                    transform.position = wrappedPos;
+                    groundSnapped = false;
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage(
+                            "Looped around the moon — back at the landing plain", 2.5f);
+                    }
+                }
+            }
             if (flying)
             {
                 FollowAir(forward, dt);
@@ -1164,9 +1374,10 @@ namespace Groundfire
             // 2026-11-29 exhaust animation: how hard the engine is
             // working (0 = idling, 1 = full throttle / boost). On the
             // ground it is the stick throttle; in the air the stick
-            // is pitch, so it is the auto-forward fraction (cruise
-            // 0.6 flying / 0.4 diving, BRAKE creep 0.1); BOOST is full.
-            // Input blocked (dialogue / garage / destroyed) reads as idling.
+            // is pitch, so it is the auto-forward fraction — the speed
+            // slider fraction (2026-11-30; 0.6 flying / 0.4 diving by
+            // default), BRAKE creep 0.1; BOOST is full. Input blocked
+            // (dialogue / garage / destroyed) reads as idling.
             float exhaustDrive = 0f;
             if (!inputBlocked)
             {
@@ -1176,9 +1387,15 @@ namespace Groundfire
                 }
                 else if (IsFlying || IsDiving)
                 {
-                    exhaustDrive = brake
-                        ? (IsDiving ? DiveBrakeMinFraction : FlyBrakeMinFraction)
-                        : (IsDiving ? DiveCruiseFraction : FlyCruiseFraction);
+                    // STOP held: idling, not cruising — a halted
+                    // vehicle shows no cruise flame (same as the
+                    // input-blocked idle above).
+                    exhaustDrive = stopHeld
+                        ? 0f
+                        : brake
+                            ? (IsDiving ? DiveBrakeMinFraction : FlyBrakeMinFraction)
+                            : (IsPlayerVehicle ? InputProvider.SpeedSliderFraction
+                                : (IsDiving ? DiveCruiseFraction : FlyCruiseFraction));
                 }
                 else
                 {
@@ -1250,15 +1467,29 @@ namespace Groundfire
             if (IsPlayerVehicle && JumpGateSystem.IsInSpace)
             {
                 flyTakeoffAssist = false;
+                // 2026-11-30 moon: the 60–500 m band has no terrain
+                // — but the moon does. Over the moon disc the floor
+                // is the moon's surface + 2 m, so a low flyer is
+                // lifted over the rock instead of clipping through
+                // it (the band clamp on its own would happily hold
+                // y = 100 straight through the moon's cap, whose
+                // top is y = 350). Off the moon the floor is the
+                // plain 60 m band floor, as before.
+                float spaceFloorY = JumpGateSystem.SpaceMinY;
+                float moonY;
+                if (SpaceEnvironment.TryMoonHeight(pos.x, pos.z, out moonY))
+                {
+                    spaceFloorY = Mathf.Max(spaceFloorY, moonY + FlyMinAltitude);
+                }
                 if (pos.y >= JumpGateSystem.SpaceMaxY && flyPitch > 0f)
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
                 }
-                else if (pos.y <= JumpGateSystem.SpaceMinY && flyPitch < 0f)
+                else if (pos.y <= spaceFloorY && flyPitch < 0f)
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
                 }
-                pos.y = Mathf.Clamp(pos.y, JumpGateSystem.SpaceMinY, JumpGateSystem.SpaceMaxY);
+                pos.y = Mathf.Clamp(pos.y, spaceFloorY, JumpGateSystem.SpaceMaxY);
                 transform.position = pos;
                 FlyTargetAltitude = pos.y;
                 float spaceLevelK = 1f - Mathf.Exp(-4f * dt);
@@ -1273,7 +1504,29 @@ namespace Groundfire
             // Decks win over terrain (GroundHeight.At): flying low
             // over the bridge/rig/sky pad holds above the deck, not
             // the seabed/terrain far below it.
-            float groundY = GroundHeight.At(pos.x, pos.z);
+            // 2026-11-30 (Jesse, surfacing): over the ocean the water
+            // surface is the fly floor — the seabed (down to -30,000 m
+            // in the trench) must never drag a surfaced vehicle back
+            // underwater; without this, surfacing above the trench
+            // would be clamped straight back down to the trench floor
+            // on the next frame. (Same latent trap for any flyer
+            // crossing the trench — this closes it for all of them.)
+            // A vehicle deliberately descending keeps the seabed
+            // floor (see the minY branch below), so it can push
+            // through the surface and the dive-entry check at the top
+            // of Update converts it to a dive — flying into the water
+            // still works.
+            float rawGroundY = GroundY(pos.x, pos.z);
+            float groundY = rawGroundY;
+            // 2026-11-30 (Jesse: ocean on all sides): over the ocean
+            // on ANY side — the 2D outside-land-rect test, not the
+            // old south-only z < ShoreZ (the water surface is the
+            // fly floor wherever the seabed is below it).
+            bool overOcean = OceanBuilder.IsOutsideLandRect(pos);
+            if (overOcean && rawGroundY < OceanBuilder.WaterY)
+            {
+                groundY = OceanBuilder.WaterY;
+            }
 
             // Takeoff assist: rise to the 14 m hover at 10 m/s until
             // the player takes over with the stick (or PageUp /
@@ -1285,7 +1538,15 @@ namespace Groundfire
                 float hoverY = groundY + FlyDefaultAltitude;
                 if (pos.y < hoverY)
                 {
-                    pos.y = Mathf.Min(hoverY, pos.y + FlyTakeoffRiseSpeed * dt);
+                    // STOP held: hold position — do not rise (the
+                    // assist is paused, not cancelled; it resumes
+                    // on release). Without this the vehicle would
+                    // keep climbing to the 14 m hover while STOP
+                    // is held right after takeoff.
+                    if (!stopHeld)
+                    {
+                        pos.y = Mathf.Min(hoverY, pos.y + FlyTakeoffRiseSpeed * dt);
+                    }
                 }
                 else
                 {
@@ -1295,9 +1556,20 @@ namespace Groundfire
             }
             else
             {
-                // Altitude clamp (2–400 m above terrain). If the clamp
-                // bites while still pitched, ease the pitch back to
-                // level at the same slew rate — level off, don't snap.
+                // Altitude clamp (2–400 m above terrain — or above
+                // the water surface over the ocean, see above). If the
+                // clamp bites while still pitched, ease the pitch back
+                // to level at the same slew rate — level off, don't snap.
+                // Descending over the ocean: the floor is the seabed,
+                // not the surface, so a deliberate push-down carries
+                // the vehicle through the water plane and into a dive
+                // (the pitch block's altitude check still uses the raw
+                // seabed height, so the push-down is never suppressed
+                // over the ocean in the first place).
+                float minY = (overOcean && flyPitch < 0f)
+                    ? rawGroundY + FlyMinAltitude
+                    : groundY + FlyMinAltitude;
+                float maxY = groundY + FlyMaxAltitude;
                 // (Edge case, documented: if the player cancels the
                 // takeoff assist with a pull-down in the first frames
                 // after takeoff, while still under the 2 m floor, the
@@ -1305,8 +1577,6 @@ namespace Groundfire
                 // at most 2 m, one frame, mid-takeoff. Every other
                 // arrival at the floor comes from above, where the
                 // clamp only trims a centimetre-scale overshoot.)
-                float minY = groundY + FlyMinAltitude;
-                float maxY = groundY + FlyMaxAltitude;
                 if (pos.y >= maxY && flyPitch > 0f)
                 {
                     flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
@@ -1333,9 +1603,9 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-29: dive floor — the seabed, except the water
-        /// station pad, whose deck (-9998 m) is below the surface and
+        /// station pad, whose deck (-1000 m) is below the surface and
         /// must catch the vehicle instead of the trench floor
-        /// (-10000 m) under it. Decks ABOVE the water (bridge, rig,
+        /// (-30000 m) under it. Decks ABOVE the water (bridge, rig,
         /// sky pad) never count: a diving vehicle under the bridge
         /// must not teleport up onto its deck.
         /// </summary>
@@ -1357,11 +1627,12 @@ namespace Groundfire
         /// (seabed/deck + 0.5 m) and ceiling (0.5 m under the
         /// surface) clamps, pitch eases level at the limits. Exits
         /// to ground mode when the seabed rises shallow enough to
-        /// stand on (driving back up the beach) — the vehicle can
-        /// only surface that way; the ceiling keeps it submerged in
-        /// open water. NPCs/raiders have no pitch input, so they
-        /// cruise at their entry depth and chase in 2D (recorded,
-        /// not a bug).
+        /// stand on (driving back up the beach), and — since
+        /// 2026-11-30, Jesse: surfacing switches fly mode on — to
+        /// fly mode when the player ascends to the ceiling in open
+        /// water (see the surfacing branch below). NPCs/raiders
+        /// have no pitch input, so they cruise at their entry depth
+        /// and chase in 2D (recorded, not a bug).
         /// </summary>
         private void FollowDive(Vector3 forward, float dt)
         {
@@ -1375,6 +1646,37 @@ namespace Groundfire
                 DiveDepth = 0f;
                 flyPitch = 0f;
                 FollowGround(forward, dt);
+                return;
+            }
+            // 2026-11-30 (Jesse): surfacing — ascending to the
+            // ceiling in open water exits the dive and switches fly
+            // mode on, so the player can fly away from the surface.
+            // Either ascent input counts: the ASCEND button / C key
+            // (InputProvider.AscendHeld) or a pitch-up (flyPitch > 0,
+            // stick up / PageUp — still positive for a few frames at
+            // the ceiling, where the pitch block has already eased
+            // it toward 0). Player only: NPCs/raiders have no ascent
+            // input and cruise at entry depth. The vehicle is lifted
+            // just above the water plane in the same frame, or the
+            // dive-entry check at the top of Update (IsInOcean needs
+            // y < WaterY) would convert it straight back to a dive.
+            // Takeoff assist is armed, so it rises to the 14 m hover
+            // like a normal takeoff; FollowAir runs at once, so the
+            // HUD switches from the dive line to the altimeter in the
+            // same frame. Autopilot needs no handling here: any
+            // ascent input disengages it in Update, and its dive leg
+            // only ever descends.
+            if (IsPlayerVehicle && pos.y >= ceilingY - 0.05f
+                && (InputProvider.AscendHeld || flyPitch > 0f))
+            {
+                IsDiving = false;
+                IsFlying = true;
+                DiveDepth = 0f;
+                flyPitch = 0f;
+                pos.y = OceanBuilder.WaterY + 0.5f;
+                transform.position = pos;
+                flyTakeoffAssist = true;
+                FollowAir(forward, dt);
                 return;
             }
             if (pos.y >= ceilingY && flyPitch > 0f)
@@ -1774,8 +2076,9 @@ namespace Groundfire
             // Decks win over terrain (GroundHeight.At): the vehicle
             // lands on the bridge deck, the rig deck, the sky pad
             // or the water pad instead of falling through to the
-            // terrain/seabed below it.
-            float groundY = GroundHeight.At(pos.x, pos.z);
+            // terrain/seabed below it. Underground the player drives
+            // on the mine floor instead (GroundY routes there).
+            float groundY = GroundY(pos.x, pos.z);
             if (!groundSnapped)
             {
                 pos.y = groundY;
@@ -1788,10 +2091,10 @@ namespace Groundfire
             transform.position = pos;
 
             Vector3 right = Vector3.Cross(Vector3.up, forward);
-            float hFwd = GroundHeight.At(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f);
-            float hBack = GroundHeight.At(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f);
-            float hLeft = GroundHeight.At(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f);
-            float hRight = GroundHeight.At(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f);
+            float hFwd = GroundY(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f);
+            float hBack = GroundY(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f);
+            float hLeft = GroundY(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f);
+            float hRight = GroundY(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f);
             float targetPitch = Mathf.Atan2(hBack - hFwd, 3.2f) * Mathf.Rad2Deg;
             float targetRoll = Mathf.Atan2(hRight - hLeft, 2.8f) * Mathf.Rad2Deg;
             targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);

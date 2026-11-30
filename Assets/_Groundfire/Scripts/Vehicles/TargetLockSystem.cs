@@ -25,15 +25,22 @@ namespace Groundfire
     ///
     /// STATION LOCK / AUTOPILOT (AUTO button / Y in the editor):
     /// taps cycle the stations nearest-first — the three towns, the
-    /// oil rig, the sky station, the water station, and the space
-    /// station — and engage the autopilot in VehicleController at
-    /// once. The vehicle takes off if needed and flies the route:
+    /// oil rig, the sky station, the water stations, the deep
+    /// stations, the space station, the moon station and the three
+    /// mine stations — and engage the autopilot in VehicleController
+    /// at once. The vehicle takes off if needed and flies the route:
     /// ground towns and the rig via a 150 m cruise point (clears
     /// the 120 m hero towers), the sky station up to its 200 m pad,
     /// the water station down through the trench mouth into a dive,
     /// the space station via the jump gate at (0, 300, 0) — and
     /// back through the return gate when the player is already in
-    /// space and picks a ground station. Arrival lands the vehicle
+    /// space and picks a ground station. A mine station flies to
+    /// the surface mine mouth at (40, 0), drops down the shaft
+    /// through the gateway, then drives the tunnel grid to the pad
+    /// (never across the return-portal edge); already underground
+    /// it just drives the tunnels, and a surface station picked
+    /// underground refuses with a toast (drive through the return
+    /// portal first). Arrival lands the vehicle
     /// (ground / rig / sky pad) or just disengages (water pad,
     /// space dock — there is no landing there); the garage prompt
     /// is already showing because the zone trigger fired on entry.
@@ -58,6 +65,23 @@ namespace Groundfire
         /// acquire range, so it does not flicker at the edge).</summary>
         public const float NpcLockBreakRange = 3300f;
 
+        /// <summary>
+        /// Live lock-acquire range for the player (2026-11-30, garage
+        /// equipment): the GoF2 base 3000 m plus the fitted scanner's
+        /// bonus (Telta Quickscan +300 m up to Hiroto Ultrascan +1800 m).
+        /// </summary>
+        public static float CurrentLockRange
+        {
+            get { return NpcLockRange + EquipmentEffects.LockRangeBonusM(); }
+        }
+
+        /// <summary>Live lock-break range: the acquire range plus the
+        /// same 300 m hysteresis as the base values (3300 - 3000).</summary>
+        public static float CurrentLockBreakRange
+        {
+            get { return CurrentLockRange + (NpcLockBreakRange - NpcLockRange); }
+        }
+
         private static TargetLockSystem instance;
         public static TargetLockSystem Instance { get { return instance; } }
 
@@ -78,7 +102,7 @@ namespace Groundfire
 
         public bool HasStationLock { get; private set; }
 
-        private enum StationKind { Ground, Sky, Water, Space }
+        private enum StationKind { Ground, Sky, Water, Space, Mine }
 
         private sealed class StationDestination
         {
@@ -91,14 +115,23 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// The seven autopilot destinations, discovered from the
+        /// The twenty-four autopilot destinations, discovered from the
         /// live GarageZone components — the same triggers that open
         /// the garage, so the autopilot always aims at the real
         /// pad, never a stale constant. Rebuilt on every AUTO tap
-        /// (7 objects; the zones are all built by then). The space
+        /// (16 objects; the zones are all built by then). The space
         /// dock's zone carries Town = Dusthaven (placeholder), so it
         /// is classified by POSITION (x &gt; 4000 = space), not by
-        /// TownId. Names are unique across the seven.
+        /// TownId — the check lives inside the Dusthaven case, so
+        /// the east ocean stations (x 4000-4200, all underwater)
+        /// are never mistaken for the space dock (x 8000, y 262).
+        /// The moon station's zone carries the same placeholder at
+        /// (8750, 350, 650), so the Dusthaven case checks proximity
+        /// to the moon pad first and names it "Moon Station" —
+        /// otherwise AUTO would list two "Space Station" entries
+        /// and CycleStationLock's name match could never advance
+        /// past the first one. Names are unique across the
+        /// twenty-four.
         /// </summary>
         private static List<StationDestination> BuildStationList()
         {
@@ -117,48 +150,192 @@ namespace Groundfire
                     Position = pos,
                     ArriveRadius = zone.Radius
                 };
-                if (pos.x > 4000f)
+                switch (zone.Town)
                 {
-                    dest.Name = "Space Station";
-                    dest.Kind = StationKind.Space;
-                }
-                else
-                {
-                    switch (zone.Town)
-                    {
-                        case TownId.Dusthaven:
+                    case TownId.Dusthaven:
+                        // The space dock's zone carries Town =
+                        // Dusthaven (placeholder): x > 4000 is the
+                        // space dock (x 8000, y 262); the real town
+                        // is at x -600. The check must live here,
+                        // not before the switch — DeepStationEast
+                        // sits at x 4200 underwater and must never
+                        // classify as the space dock.
+                        // 2026-11-30 moon station: its zone carries
+                        // the same placeholder at (8750, 350, 650),
+                        // so check proximity to the moon pad first —
+                        // 500 m cleanly separates the two pads
+                        // (~1000 m apart). Kind stays Space: the
+                        // route (ground gate, then a straight flight
+                        // from the space arrival point) is the same
+                        // as the space station's.
+                        if (Vector3.Distance(pos, MoonStation.PadPosition) <= 500f)
+                        {
+                            dest.Name = "Moon Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else if (pos.x > 4000f)
+                        {
+                            dest.Name = "Space Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
                             dest.Name = "Dusthaven";
                             dest.Kind = StationKind.Ground;
-                            break;
-                        case TownId.IronFlats:
-                            dest.Name = "Iron Flats";
-                            dest.Kind = StationKind.Ground;
-                            break;
-                        case TownId.Rustport:
-                            dest.Name = "Rustport";
-                            dest.Kind = StationKind.Ground;
-                            break;
-                        case TownId.OilRig:
-                            dest.Name = "Oil Rig";
-                            dest.Kind = StationKind.Ground;
-                            break;
-                        case TownId.SkyStation:
-                            dest.Name = "Sky Station";
-                            dest.Kind = StationKind.Sky;
-                            break;
-                        default: // WaterStation
-                            dest.Name = "Water Station";
-                            dest.Kind = StationKind.Water;
-                            break;
-                    }
+                        }
+                        break;
+                    case TownId.IronFlats:
+                        dest.Name = "Iron Flats";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.Rustport:
+                        dest.Name = "Rustport";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.OilRig:
+                        dest.Name = "Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.SkyStation:
+                        dest.Name = "Sky Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.WaterStation:
+                        dest.Name = "Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterStationNorth:
+                        dest.Name = "North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterStationEast:
+                        dest.Name = "East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterStationWest:
+                        dest.Name = "West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationNorth:
+                        dest.Name = "North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationEast:
+                        dest.Name = "East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationWest:
+                        dest.Name = "West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationSouth:
+                        dest.Name = "South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationAbyss:
+                        dest.Name = "Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    // 2026-11-30 (Jesse: new ground regions): one
+                    // garage town per new region — ground garages
+                    // like the desert towns, so the ground route
+                    // (cruise 150 m over the pad, 14 m, then the
+                    // zone centre; arrive radius = the zone radius)
+                    // applies unchanged. Names are the town names,
+                    // as the garage header spells them.
+                    case TownId.Timberfall:
+                        dest.Name = "Timberfall";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.Goldfield:
+                        dest.Name = "Goldfield";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.Canopy:
+                        dest.Name = "Canopy";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.Frostholm:
+                        dest.Name = "Frostholm";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.Stonepeak:
+                        dest.Name = "Stonepeak";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    // 2026-11-30 (Jesse: underground mine): the
+                    // three mine stations — Kind.Mine, routed by
+                    // EngageStation (fly to the surface mouth, then
+                    // the tunnel grid once underground), never by
+                    // the Ground / Water routes, which would fly
+                    // straight down through 500 m of rock.
+                    case TownId.MineCentral:
+                        dest.Name = "Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MineWestDrift:
+                        dest.Name = "West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MineEastDrift:
+                        dest.Name = "East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    default:
+                        // Unknown town (a station added later): name
+                        // it from the TownId — names MUST stay unique
+                        // or CycleStationLock's name-match advance and
+                        // the destination picker break — and route it
+                        // by whether it is underwater.
+                        dest.Name = StationDisplayName(zone.Town);
+                        dest.Kind = WorldData.IsUnderwaterStation(zone.Town)
+                            ? StationKind.Water
+                            : StationKind.Ground;
+                        break;
                 }
                 list.Add(dest);
             }
             return list;
         }
 
+        /// <summary>
+        /// Display name for a TownId with no explicit entry above:
+        /// the enum name with a space before each capital that
+        /// follows a lowercase letter ("WaterStationNorth" →
+        /// "Water Station North", "DeepStationAbyss" → "Deep
+        /// Station Abyss"). New TownIds get a unique, sane name
+        /// without a code change; the explicit switch keeps the
+        /// known stations spelled the way the game spells them
+        /// everywhere else ("North Water Station", …).
+        /// </summary>
+        private static string StationDisplayName(TownId town)
+        {
+            string raw = town.ToString();
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(raw.Length + 4);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (i > 0 && char.IsUpper(c) && char.IsLower(raw[i - 1]))
+                {
+                    sb.Append(' ');
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
         private VehicleController controller;
         private int stationCycleIndex = -1;
+        // 2026-11-30 mine: pending mine trip (see EngageStation).
+        // Set when AUTO engages the surface leg to a mine station;
+        // the resume poll in Update consumes it once the gateway
+        // teleport has put the player underground. Cleared in
+        // ClearStationLock whenever a lock clears on the surface
+        // (cycle-off, manual takeover, arrival short of the mouth,
+        // death) — never while underground, where the trip is only
+        // halfway.
+        private StationDestination pendingMineStation;
+        private bool mineResumeArmed;
         private GameObject stationMarker;
         private Material stationMarkerMaterial;
         // 2026-11-30: the locked-NPC marker. The missile system
@@ -269,6 +446,7 @@ namespace Groundfire
 
             ValidateNpcLock();
             SyncStationLock();
+            ResumeMineAutopilot();
             if (!DialogueUI.IsDialogueOpen
                 && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen))
             {
@@ -310,7 +488,7 @@ namespace Groundfire
                 {
                     continue;
                 }
-                if (Vector3.Distance(npc.transform.position, myPos) > NpcLockRange)
+                if (Vector3.Distance(npc.transform.position, myPos) > CurrentLockRange)
                 {
                     continue;
                 }
@@ -383,7 +561,7 @@ namespace Groundfire
             {
                 valid = Vector3.Distance(
                     LockedNpc.transform.position, transform.position)
-                    <= NpcLockBreakRange;
+                    <= CurrentLockBreakRange;
             }
             if (!valid)
             {
@@ -473,42 +651,264 @@ namespace Groundfire
                 }
                 stationCycleIndex = index + 1;
             }
-            EngageStation(stations[stationCycleIndex]);
+            // Engage, skipping stations with no route from here
+            // (see EngageStation — underground, surface stations
+            // refuse, and from space the mine stations refuse).
+            // A refusal toasts its reason; keep walking the sorted
+            // list until one engages or the list ends (= autopilot
+            // off, same as cycling past the last station).
+            for (int attempt = stationCycleIndex; attempt < stations.Count; attempt++)
+            {
+                if (EngageStation(stations[attempt]))
+                {
+                    stationCycleIndex = attempt;
+                    return;
+                }
+            }
+            ClearStationLock(true);
         }
 
-        private void EngageStation(StationDestination station)
+        /// <summary>
+        /// AUTO engage to a station. Returns false (with a toast)
+        /// when no route exists — underground to a surface / space
+        /// station, or space to a mine station — so CycleStationLock
+        /// can skip past the refused station instead of getting
+        /// stuck on it, and the DEST picker just doesn't engage.
+        /// </summary>
+        private bool EngageStation(StationDestination station)
+        {
+            if (controller == null)
+            {
+                return false;
+            }
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            bool startUnderground = MineGateway.IsUnderground;
+            // 2026-11-30 mine: there is no route through rock.
+            // Underground the only reachable stations are the mine
+            // stations (drive the tunnels); a surface or space
+            // station needs the return portal first. From space a
+            // mine station needs the return jump gate first. The
+            // toast says which way out to take.
+            if (startUnderground && station.Kind != StationKind.Mine)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return false;
+            }
+            if (startInSpace && station.Kind == StationKind.Mine)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Return through the jump gate first", 2.5f);
+                }
+                return false;
+            }
+            Vector3[] waypoints;
+            int gateIndex = -1;
+            bool gateExpectSpace = true;
+            if (station.Kind == StationKind.Mine && startUnderground)
+            {
+                // Already underground: drive the tunnel grid (see
+                // BuildMineRoute — Manhattan via junctions, never
+                // across the return-portal edge).
+                waypoints = BuildMineRoute(controller.transform.position, station.Position);
+            }
+            else if (station.Kind == StationKind.Mine)
+            {
+                // On the surface: fly to the mine mouth, like any
+                // ground station. Flying into the mouth trips the
+                // gateway and the resume poll continues underground;
+                // landing just short of it disengages with a toast
+                // instead (see ClearStationLock). Either way AUTO
+                // never flies into rock.
+                waypoints = BuildMineEntranceRoute();
+                pendingMineStation = station;
+                mineResumeArmed = true;
+            }
+            else
+            {
+                waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
+                    controller.transform.position.y);
+                if (station.Kind == StationKind.Space && !startInSpace)
+                {
+                    gateIndex = 0;
+                    gateExpectSpace = true;
+                }
+                else if (station.Kind != StationKind.Space && startInSpace)
+                {
+                    gateIndex = 0;
+                    gateExpectSpace = false;
+                }
+            }
+            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace);
+            if (!controller.IsAutopilotActive)
+            {
+                pendingMineStation = null;
+                mineResumeArmed = false;
+                return false;
+            }
+            SetStationLock(station.Name, waypoints[waypoints.Length - 1]);
+            return true;
+        }
+
+        /// <summary>Shared tail of EngageStation / EngageJumpgate:
+        /// records the lock the HUD distance gauge and the green
+        /// marker read, and toasts the destination.</summary>
+        private void SetStationLock(string name, Vector3 finalPosition)
+        {
+            HasStationLock = true;
+            StationTargetName = name;
+            StationTargetPosition = finalPosition;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("AUTOPILOT — " + name, 2f);
+            }
+        }
+
+        // ---------- GoF2-style destination picker ----------
+
+        /// <summary>GoF2's autopilot popup lists "Jumpgate" as a
+        /// destination alongside the stations — one entry, for the
+        /// gate that leaves the player's current zone (the ground
+        /// gate on the ground side, the return gate in space).</summary>
+        public const string JumpgateDestinationName = "Jumpgate";
+
+        /// <summary>One picker row: a station from the live list,
+        /// or the jump gate. Position is the autopilot's final
+        /// waypoint (the garage-zone centre / the gate centre), so
+        /// the picker can show the distance to it.</summary>
+        public struct AutopilotDestination
+        {
+            public string Name;
+            public Vector3 Position;
+            public bool IsJumpgate;
+        }
+
+        /// <summary>
+        /// The picker's list, built from the same live source AUTO
+        /// cycles (BuildStationList): every dockable station the
+        /// game has right now — the eight towns, rig, sky station, south
+        /// water station, the three floating stations, the five deep
+        /// stations, the space dock, the moon station and the three
+        /// mine stations — nearest first, plus the jump gate last
+        /// (GoF2's popup order).
+        /// Nothing is hardcoded, so a station added later shows up
+        /// here without a code change.
+        /// </summary>
+        public static List<AutopilotDestination> GetAutopilotDestinations()
+        {
+            List<AutopilotDestination> list = new List<AutopilotDestination>();
+            List<StationDestination> stations = BuildStationList();
+            Vector3 myPos = Vector3.zero;
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                myPos = gameManager.PlayerVehicle.transform.position;
+            }
+            stations.Sort(delegate (StationDestination a, StationDestination b)
+            {
+                float da = Vector3.Distance(a.Position, myPos);
+                float db = Vector3.Distance(b.Position, myPos);
+                return da.CompareTo(db);
+            });
+            for (int i = 0; i < stations.Count; i++)
+            {
+                list.Add(new AutopilotDestination
+                {
+                    Name = stations[i].Name,
+                    Position = stations[i].Position,
+                    IsJumpgate = false
+                });
+            }
+            bool inSpace = JumpGateSystem.IsInSpace;
+            list.Add(new AutopilotDestination
+            {
+                Name = JumpgateDestinationName,
+                Position = inSpace
+                    ? JumpGateSystem.ReturnGatePosition
+                    : JumpGateSystem.GroundGatePosition,
+                IsJumpgate = true
+            });
+            return list;
+        }
+
+        /// <summary>
+        /// Picker selection: engages the autopilot to the picked
+        /// destination through the SAME code path AUTO uses
+        /// (EngageStation / the gate leg) — there is no second
+        /// autopilot. The destination is matched by POSITION, not
+        /// by name, so two zones that ever shared a display name
+        /// could never send the player to the wrong pad. No live
+        /// player vehicle (dead / not spawned) = no-op.
+        /// </summary>
+        public void EngageDestination(AutopilotDestination destination)
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                return;
+            }
+            if (destination.IsJumpgate)
+            {
+                EngageJumpgate();
+                return;
+            }
+            List<StationDestination> stations = BuildStationList();
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (stations[i].Position == destination.Position)
+                {
+                    EngageStation(stations[i]);
+                    return;
+                }
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("DESTINATION NOT FOUND", 1.5f);
+            }
+        }
+
+        /// <summary>
+        /// The jump gate as an autopilot destination: fly to the
+        /// gate that leaves the current zone and through it. The
+        /// gate leg (gateIndex 0) advances only when the jump flips
+        /// the space flag, exactly like the space-station route's
+        /// gate leg — flying through the ring fires the jump, and
+        /// arrival disengages on the other side. The lock HUD reads
+        /// "TARGET — Jumpgate N m" while it flies.
+        /// </summary>
+        private void EngageJumpgate()
         {
             if (controller == null)
             {
                 return;
             }
+            // 2026-11-30 mine: no route through rock — the jump
+            // gate is 800 m above the mine. Drive through the
+            // return portal first (same rule as EngageStation's
+            // underground guard: without it the autopilot would
+            // drive along the tunnel floor toward a waypoint it
+            // can never reach).
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return;
+            }
             bool startInSpace = JumpGateSystem.IsInSpace;
-            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
-                controller.transform.position.y);
-            int gateIndex = -1;
-            bool gateExpectSpace = true;
-            if (station.Kind == StationKind.Space && !startInSpace)
-            {
-                gateIndex = 0;
-                gateExpectSpace = true;
-            }
-            else if (station.Kind != StationKind.Space && startInSpace)
-            {
-                gateIndex = 0;
-                gateExpectSpace = false;
-            }
-            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace);
+            Vector3 gatePos = startInSpace
+                ? JumpGateSystem.ReturnGatePosition
+                : JumpGateSystem.GroundGatePosition;
+            controller.EngageAutopilot(
+                new Vector3[] { gatePos }, 5f, 0, !startInSpace);
             if (!controller.IsAutopilotActive)
             {
                 return;
             }
-            HasStationLock = true;
-            StationTargetName = station.Name;
-            StationTargetPosition = waypoints[waypoints.Length - 1];
-            if (HUD.IsCreated)
-            {
-                HUD.Instance.ShowMessage("AUTOPILOT — " + station.Name, 2f);
-            }
+            SetStationLock(JumpgateDestinationName, gatePos);
         }
 
         /// <summary>
@@ -519,17 +919,25 @@ namespace Groundfire
         /// the water station flies to the surface at the trench
         /// mouth (-150, 5, -710), swims south at shallow depth to a
         /// column waypoint over the pad (-150, -20, -950), then
-        /// drops straight down the 10 km shaft to the -9998 m pad
+        /// drops down the shaft to the -1000 m pad
         /// (the dive engages when the vehicle enters the water over
         /// the trench; the vertical drop is the DIVE button's
         /// autopilot form — see VehicleController UpdateAutopilot).
+        /// The eight new water stations use the same shape
+        /// pad-relative: surface point over their own pad at y 5,
+        /// column over their own pad at -20 m — the south station's
+        /// trench-mouth route is unchanged.
         /// Already diving, the route goes to a column waypoint over
         /// the pad at the player's current depth (clamped to
-        /// -9990..-20 m) and then straight down. The space station
+        /// -29990..-20 m) and then straight down. The space station
         /// goes via the ground gate, or straight to the dock when
         /// already in space. A ground station picked while in space
         /// is prefixed with the return gate. The final waypoint is
         /// always the station's own garage-zone centre.
+        /// Mine stations NEVER reach this method — EngageStation
+        /// routes them (BuildMineEntranceRoute on the surface,
+        /// BuildMineRoute underground), because neither the Ground
+        /// nor the Water shape can reach 500 m down through rock.
         /// </summary>
         private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, float currentY)
         {
@@ -552,21 +960,40 @@ namespace Groundfire
                     // form — the route puts a column waypoint over
                     // the pad first, then the pad itself: from the
                     // column the autopilot drops straight down the
-                    // 10 km shaft (see VehicleController
-                    // UpdateAutopilot) instead of yo-yoing at the
-                    // 30° pitch cap. From the surface the column is
-                    // at -20 m (entered via the trench mouth);
-                    // already diving, it is at the player's current
-                    // depth (clamped to -9990..-20 m).
+                    // shaft (see VehicleController UpdateAutopilot)
+                    // instead of yo-yoing at the 30° pitch cap. From
+                    // the surface the column is at -20 m; already
+                    // diving, it is at the player's current depth
+                    // (clamped to -29990..-20 m).
+                    //
+                    // 2026-11-30 (Jesse: ocean stations on all
+                    // sides): the route is pad-relative — the
+                    // surface point sits over the pad at y 5 and the
+                    // column over the pad at -20 m (or the diver's
+                    // current depth when already diving). The
+                    // ORIGINAL WaterStation keeps its trench-mouth
+                    // route byte-identical: surface at (-150, 5,
+                    // -710), column at (-150, -20, -950).
+                    bool isSouthWaterStation =
+                        station.Position.x == WorldData.WaterStationPos.x
+                        && station.Position.z == WorldData.WaterStationPos.z;
                     if (!startDiving)
                     {
-                        points.Add(new Vector3(-150f, 5f, -710f));
-                        points.Add(new Vector3(-150f, -20f, -950f));
+                        if (isSouthWaterStation)
+                        {
+                            points.Add(new Vector3(-150f, 5f, -710f));
+                            points.Add(new Vector3(-150f, -20f, -950f));
+                        }
+                        else
+                        {
+                            points.Add(new Vector3(station.Position.x, 5f, station.Position.z));
+                            points.Add(new Vector3(station.Position.x, -20f, station.Position.z));
+                        }
                     }
                     else
                     {
-                        float columnY = Mathf.Clamp(currentY, -9990f, -20f);
-                        points.Add(new Vector3(-150f, columnY, -950f));
+                        float columnY = Mathf.Clamp(currentY, -29990f, -20f);
+                        points.Add(new Vector3(station.Position.x, columnY, station.Position.z));
                     }
                     break;
                 default: // Space
@@ -578,6 +1005,193 @@ namespace Groundfire
             }
             points.Add(station.Position);
             return points.ToArray();
+        }
+
+        /// <summary>
+        /// 2026-11-30 mine: the surface leg of a mine trip — the
+        /// ground route's shape over the shaft mouth (40, 0): a
+        /// cruise point 150 m over it (clears the 120 m hero
+        /// towers, same as the towns), 14 m over it, then the mouth
+        /// itself at ground level. The final waypoint IS the mouth:
+        /// flying into it trips the gateway and the resume poll
+        /// continues underground; arriving just short of it
+        /// disengages with a toast (see ClearStationLock).
+        /// </summary>
+        private static Vector3[] BuildMineEntranceRoute()
+        {
+            Vector3 mouth = MineEntrancePosition();
+            return new Vector3[]
+            {
+                mouth + new Vector3(0f, 150f, 0f),
+                mouth + new Vector3(0f, 14f, 0f),
+                mouth,
+            };
+        }
+
+        // Tunnel-grid lines (project contract — the same five
+        // lines the world worker builds; keep in sync with the
+        // tunnel grid, not with any one station).
+        private static readonly float[] MineTunnelLines = new float[] { -750f, -375f, 0f, 375f, 750f };
+
+        /// <summary>
+        /// 2026-11-30 mine: the underground leg — a Manhattan route
+        /// along the tunnel grid from the player's position to a
+        /// mine station, as waypoints at floor level (-500 m). The
+        /// route runs junction to junction (BFS over the 5x5 grid),
+        /// so the vehicle never cuts across rock, and the E-W edge
+        /// between (0, 0) and (375, 0) is removed from the graph:
+        /// the return portal stands on it at (14, -500, 0), and
+        /// driving that edge would bounce the player back to the
+        /// surface mid-route. The first leg drives along the
+        /// player's current tunnel to the nearest junction — with
+        /// the same portal rule: on the z = 0 tunnel east of the
+        /// portal, the junction to the west is (375, 0), not
+        /// (0, 0), because driving west to (0, 0) would cross the
+        /// portal frame. Returns just the station itself when
+        /// already standing on it.
+        /// </summary>
+        private static Vector3[] BuildMineRoute(Vector3 from, Vector3 to)
+        {
+            float floorY = MineGateway.UndergroundFloorY;
+            List<Vector3> points = new List<Vector3>();
+            // Nearest junction, reached along the player's current
+            // tunnel: the nearer line wins (N-S tunnel when |dx| is
+            // smaller, E-W tunnel otherwise).
+            int lineX = NearestMineLineIndex(from.x);
+            int lineZ = NearestMineLineIndex(from.z);
+            bool onNorthSouth = Mathf.Abs(from.x - MineTunnelLines[lineX])
+                <= Mathf.Abs(from.z - MineTunnelLines[lineZ]);
+            int startI;
+            int startJ;
+            if (onNorthSouth)
+            {
+                startI = lineX;
+                startJ = NearestMineLineIndex(from.z);
+            }
+            else
+            {
+                startI = NearestMineLineIndex(from.x);
+                startJ = lineZ;
+            }
+            // Portal rule (see the method doc): on the z = 0
+            // tunnel, east of the portal, the nearest junction
+            // (0, 0) is not reachable without crossing the portal
+            // frame — drive east to (375, 0) instead.
+            if (!onNorthSouth && startJ == 2 && startI == 2
+                && from.x > MineGateway.ReturnGatewayPosition.x)
+            {
+                startI = 3;
+            }
+            int targetI = NearestMineLineIndex(to.x);
+            int targetJ = NearestMineLineIndex(to.z);
+            // BFS over the junction grid, minus the portal edge.
+            int start = startJ * 5 + startI;
+            int goal = targetJ * 5 + targetI;
+            int[] prev = new int[25];
+            for (int i = 0; i < 25; i++)
+            {
+                prev[i] = -1;
+            }
+            Queue<int> queue = new Queue<int>();
+            prev[start] = start;
+            queue.Enqueue(start);
+            int[] di = new int[] { 1, -1, 0, 0 };
+            int[] dj = new int[] { 0, 0, 1, -1 };
+            while (queue.Count > 0)
+            {
+                int cur = queue.Dequeue();
+                if (cur == goal)
+                {
+                    break;
+                }
+                int ci = cur % 5;
+                int cj = cur / 5;
+                for (int d = 0; d < 4; d++)
+                {
+                    int ni = ci + di[d];
+                    int nj = cj + dj[d];
+                    if (ni < 0 || ni > 4 || nj < 0 || nj > 4)
+                    {
+                        continue;
+                    }
+                    int next = nj * 5 + ni;
+                    if (prev[next] >= 0)
+                    {
+                        continue;
+                    }
+                    // Portal edge: the E-W edge between (0, 0)
+                    // [i=2, j=2] and (375, 0) [i=3, j=2] is the
+                    // way home, not a through-route.
+                    if (cj == 2 && nj == 2
+                        && ((ci == 2 && ni == 3) || (ci == 3 && ni == 2)))
+                    {
+                        continue;
+                    }
+                    prev[next] = cur;
+                    queue.Enqueue(next);
+                }
+            }
+            if (prev[goal] < 0)
+            {
+                // No grid path (cannot happen — the grid minus one
+                // edge is still connected): fall back to the
+                // station itself rather than stranding the player.
+                points.Add(new Vector3(to.x, floorY, to.z));
+                return points.ToArray();
+            }
+            List<int> path = new List<int>();
+            int node = goal;
+            while (node != start)
+            {
+                path.Add(node);
+                node = prev[node];
+            }
+            path.Add(start);
+            path.Reverse();
+            for (int k = 0; k < path.Count; k++)
+            {
+                int pi = path[k] % 5;
+                int pj = path[k] / 5;
+                Vector3 wp = new Vector3(MineTunnelLines[pi], floorY, MineTunnelLines[pj]);
+                // The start junction is skipped when the vehicle is
+                // already standing on it; duplicates never repeat.
+                if (k == 0 && Vector3.Distance(from, wp) < 5f)
+                {
+                    continue;
+                }
+                if (points.Count > 0 && points[points.Count - 1] == wp)
+                {
+                    continue;
+                }
+                points.Add(wp);
+            }
+            // Final waypoint: the station pad itself (a junction
+            // station, so this usually duplicates the last junction
+            // — keep it: it is the garage-zone centre the arrival
+            // radius is measured from, and the duplicate check above
+            // drops it when identical).
+            Vector3 target = new Vector3(to.x, floorY, to.z);
+            if (points.Count == 0 || points[points.Count - 1] != target)
+            {
+                points.Add(target);
+            }
+            return points.ToArray();
+        }
+
+        private static int NearestMineLineIndex(float v)
+        {
+            int best = 0;
+            float bestDist = Mathf.Abs(v - MineTunnelLines[0]);
+            for (int i = 1; i < MineTunnelLines.Length; i++)
+            {
+                float d = Mathf.Abs(v - MineTunnelLines[i]);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = i;
+                }
+            }
+            return best;
         }
 
         /// <summary>
@@ -604,10 +1218,77 @@ namespace Groundfire
             HasStationLock = false;
             StationTargetName = null;
             stationCycleIndex = -1;
+            // 2026-11-30 mine: a cleared lock ends a pending mine
+            // trip — EXCEPT the gateway teleport, which drops the
+            // autopilot (and so the lock, via SyncStationLock) the
+            // moment the player arrives underground: there the trip
+            // is not over, it is halfway, and the resume poll picks
+            // it up. The teleport clears the lock while
+            // IsUnderground is already true; every other clear
+            // (cycle-off, manual takeover, arrival short of the
+            // mouth, death) happens on the surface, where the trip
+            // is genuinely over. If the vehicle is sitting at the
+            // mouth when the trip ends there, say which way to go.
+            if (mineResumeArmed && !MineGateway.IsUnderground)
+            {
+                bool nearMouth = controller != null
+                    && Vector3.Distance(controller.transform.position,
+                        MineEntrancePosition()) <= 40f;
+                pendingMineStation = null;
+                mineResumeArmed = false;
+                if (nearMouth && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the gateway — the mine is below", 3f);
+                }
+            }
             if (toast && hadLock && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("AUTOPILOT OFF", 1.5f);
             }
+        }
+
+        /// <summary>
+        /// The surface mine mouth as a 3D point (ground level at
+        /// the shaft entrance), for the near-mouth check above and
+        /// the HUD marker substitution. TerrainGenerator, not a
+        /// constant: the mouth sits on sampled desert terrain.
+        /// </summary>
+        private static Vector3 MineEntrancePosition()
+        {
+            float groundY = TerrainGenerator.SampleHeight(
+                MineGateway.SurfaceEntranceXZ.x, MineGateway.SurfaceEntranceXZ.y);
+            return new Vector3(MineGateway.SurfaceEntranceXZ.x, groundY,
+                MineGateway.SurfaceEntranceXZ.y);
+        }
+
+        /// <summary>
+        /// 2026-11-30 mine: the second half of the surface -> mine
+        /// route. The flight to the mouth trips the gateway, whose
+        /// teleport disengages the autopilot (and clears the lock
+        /// via SyncStationLock, which deliberately leaves this flag
+        /// alone while underground). The next frame this poll sees
+        /// the player underground with a pending mine station and
+        /// re-engages the tunnel leg — so AUTO to a mine station is
+        /// one trip: fly to the mouth, down the shaft, drive the
+        /// tunnels to the pad. Runs at most once per arming (the
+        /// flag is consumed here); a manual disengage on the
+        /// surface clears the flag in ClearStationLock instead, so
+        /// abandoning AUTO never resumes it later.
+        /// </summary>
+        private void ResumeMineAutopilot()
+        {
+            if (!mineResumeArmed || pendingMineStation == null || controller == null)
+            {
+                return;
+            }
+            if (!MineGateway.IsUnderground || controller.IsAutopilotActive)
+            {
+                return;
+            }
+            StationDestination station = pendingMineStation;
+            pendingMineStation = null;
+            mineResumeArmed = false;
+            EngageStation(station);
         }
 
         // ---------- HUD distance gauge + markers ----------

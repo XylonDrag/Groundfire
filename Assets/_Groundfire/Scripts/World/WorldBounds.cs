@@ -1,7 +1,10 @@
 // Groundfire — world bounds warning (DESIGN.md §1).
-// Shows the HUD warning "Turn back — edge of the Dustlands" past 950 m.
-// The clamp itself (|x|,|z| <= 980) lives in VehicleController (W2) —
-// this script only warns, it never moves the vehicle.
+// Shows the HUD warning "Turn back — edge of the Dustlands" 30 m
+// before any ocean limit, once outside the landmass — never inside
+// it, never in space. The clamp itself (land rect inset 20 m on
+// land, ocean rect inset 20 m outside it; NPCs ±980) lives in
+// VehicleController — this script only warns, it never moves the
+// vehicle.
 using UnityEngine;
 
 namespace Groundfire
@@ -24,21 +27,22 @@ namespace Groundfire
                 return;
             }
             Vector3 p = target.position;
-            // 2026-11-30 ocean expansion: the ground edge warning
-            // (|x|,|z| past 950 m) does not apply in the expanded
-            // ocean (z < ShoreZ) — there the edge is the ocean's
-            // south limit, warned 30 m before it, and |x| alone
-            // never warns down there (the ocean is 2000 m wide).
-            bool pastEdge;
-            if (p.z < OceanBuilder.ShoreZ)
-            {
-                pastEdge = p.z < OceanBuilder.OceanSouthLimit + 30f;
-            }
-            else
-            {
-                pastEdge = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z))
-                    > WorldData.WarningDistance;
-            }
+            // 2026-11-30 (Jesse: ocean on all sides): the warning
+            // covers the playable rect — never inside the landmass
+            // (land-rect edges don't warn while on land: crossing
+            // one just puts you in the ocean, which is still
+            // playable — so no warning on the beach, the bridge or
+            // the rig deck), and 30 m before any ocean limit once
+            // outside it: |x| past 4950, z past -2650 / 4950 (the
+            // clamp limits are 20 m inside the ocean rect, so the
+            // warning fires 30 m before the clamp, 50 m inside the
+            // ocean edge). On land past the land rect but far from
+            // an ocean limit — the beach, the bridge, the rig —
+            // there is nothing to warn about.
+            bool pastEdge = OceanBuilder.IsOutsideLandRect(p)
+                && (Mathf.Abs(p.x) > WorldData.OceanMaxX - 50f
+                    || p.z < WorldData.OceanMinZ + 50f
+                    || p.z > WorldData.OceanMaxZ - 50f);
             if (!pastEdge)
             {
                 return;

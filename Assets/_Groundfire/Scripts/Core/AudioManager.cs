@@ -43,6 +43,13 @@
 // by VehicleId.MagicSchoolBus = 215 and MagicSchoolBusNormal = 216
 // (2026-11-29, Jesse: same theme for the normal bus).
 //
+// Docking voice line (2026-11-30, Jesse): the Space Commander
+// "Ground crew is ready. Welcome home!" line
+// (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
+// Commander: War and Trade by Home Net Games) plays once when the
+// player docks at any hangar/garage — a one-shot over the ducked
+// music, never looped, never replacing the per-vehicle theme.
+//
 // Behaviour (simple, robust — polled every frame, no event wiring that
 // can miss):
 //   * Music plays during gameplay only. Main menu = silent (stopped on
@@ -125,6 +132,11 @@ namespace Groundfire
         private AudioClip bttfClip;
         private AudioClip msbClip;
         private AudioClip engineClip;
+        // 2026-11-30 (Jesse): the Space Commander docking voice line
+        // ("Ground crew is ready. Welcome home!") — played once when
+        // the player docks at any hangar/garage (GarageZone), as a
+        // one-shot over the ducked music, never looped.
+        private AudioClip welcomeHomeClip;
 
         private bool musicPlaying;
         private bool musicPaused;
@@ -332,6 +344,30 @@ namespace Groundfire
             {
                 manager.sfxSource.PlayOneShot(manager.landClip, 0.7f);
             }
+        }
+
+        /// <summary>2026-11-30 (Jesse): the Space Commander docking
+        /// voice line — "Ground crew is ready. Welcome home!" — played
+        /// once when the player docks at any hangar/garage (called
+        /// from GarageZone, the one dock hook for all 7 garages). A
+        /// one-shot on the SFX source, so it plays over the music
+        /// (which ducks to 0.18 while the garage is open) and never
+        /// replaces or restarts the per-vehicle theme. Lazily loaded
+        /// from Resources/Audio/SpaceCommanderWelcomeHome on first
+        /// use; silent with a warning if the file is missing.</summary>
+        public static void PlayWelcomeHome()
+        {
+            AudioManager manager = Instance;
+            if (manager.welcomeHomeClip == null)
+            {
+                manager.welcomeHomeClip = Resources.Load<AudioClip>("Audio/SpaceCommanderWelcomeHome");
+                if (manager.welcomeHomeClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] SpaceCommanderWelcomeHome not found — no docking voice line.");
+                    return;
+                }
+            }
+            manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
         }
 
         // ---------- per-frame polling ----------

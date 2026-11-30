@@ -1,8 +1,9 @@
 // Groundfire — roads (DESIGN.md §1). One ribbon mesh, 8 m wide, 0.15 m above
 // the terrain, along the town triangle (Dusthaven -> IronFlats -> Rustport ->
-// Dusthaven) plus a spur from Dusthaven to the player spawn, plus a 6 m
-// curved driveway ribbon from the road to each garage door (2026-11-29
-// garage approach road: quadratic Bezier fillet, branch 55 m before the
+// Dusthaven) plus a spur from Dusthaven to the player spawn, plus the
+// 2026-11-30 new-region connectors (Forest / Savanna / Jungle / Winter /
+// Mountains + the two north-row links), plus a 6 m curved driveway ribbon
+// from the road to each garage door (2026-11-29 garage approach road: quadratic Bezier fillet, branch 55 m before the
 // town centre, door face at the end). Static IsOnRoad / DistanceToRoad
 // (and IsOnDriveway / DistanceToDriveway) are the off-road check for the
 // vehicle controller and the terrain flattening; they need no scene instance.
@@ -51,15 +52,94 @@ namespace Groundfire
             new Vector2(0f, -680f)
         };
 
-        // Every road polyline (loop + spur + bridge approach): the
-        // ribbon, glow, dashes, arches, guardrails and planters all
-        // walk this list, so the approach gets the full road
-        // treatment; NearestRoadPoint (terrain flattening, off-road
-        // check, splatmap) sees it too.
+        // 2026-11-30 (Jesse: new towns in the five new regions):
+        // connector roads linking every new town into the road graph.
+        // Same T-junction discipline as the bridge approach: every
+        // branch point sits ON the existing desert loop or on another
+        // new connector, so the graph is connected and every new town
+        // is reachable from the loop by road.
+        //   ForestConnector: branch (-300, 0) sits exactly ON the
+        //     western loop leg (Rustport (0,600) -> Dusthaven
+        //     (-600,-600): at x -300 the leg is at z 0), west to
+        //     Timberfall.
+        //   SavannaConnector: branch (300, 50) sits exactly ON the
+        //     eastern loop leg (IronFlats (600,-500) -> Rustport
+        //     (0,600): at x 300 the leg is at z 50), east to
+        //     Goldfield.
+        //   JungleConnector: branches at Rustport itself (0, 600), a
+        //     loop vertex, north to Canopy.
+        //   WinterConnector: branches at Timberfall (-2000, 0), north
+        //     to Frostholm — the Timberfall-Frostholm side link.
+        //   MountainsConnector: branches at Goldfield (2000, 0),
+        //     north to (2000, 2000), then the final leg to Stonepeak
+        //     (2070, 2270) — the Goldfield-Stonepeak side link.
+        //   NorthWestLink / NorthEastLink: the north-row links
+        //     Canopy-Frostholm and Canopy-Stonepeak (the east link
+        //     meets the MountainsConnector at (2000, 2000) and shares
+        //     its final leg into Stonepeak).
+        public static readonly Vector2[] ForestConnectorPoints = new Vector2[]
+        {
+            new Vector2(-300f, 0f),
+            new Vector2(-2000f, 0f)
+        };
+
+        public static readonly Vector2[] SavannaConnectorPoints = new Vector2[]
+        {
+            new Vector2(300f, 50f),
+            new Vector2(2000f, 0f)
+        };
+
+        public static readonly Vector2[] JungleConnectorPoints = new Vector2[]
+        {
+            new Vector2(0f, 600f),
+            new Vector2(0f, 2000f)
+        };
+
+        public static readonly Vector2[] WinterConnectorPoints = new Vector2[]
+        {
+            new Vector2(-2000f, 0f),
+            new Vector2(-2000f, 2000f)
+        };
+
+        public static readonly Vector2[] MountainsConnectorPoints = new Vector2[]
+        {
+            new Vector2(2000f, 0f),
+            new Vector2(2000f, 2000f),
+            new Vector2(2070f, 2270f)
+        };
+
+        public static readonly Vector2[] NorthWestLinkPoints = new Vector2[]
+        {
+            new Vector2(0f, 2000f),
+            new Vector2(-2000f, 2000f)
+        };
+
+        public static readonly Vector2[] NorthEastLinkPoints = new Vector2[]
+        {
+            new Vector2(0f, 2000f),
+            new Vector2(2000f, 2000f)
+        };
+
+        // Every road polyline (loop + spur + bridge approach + the
+        // seven new-region connectors): the ribbon, glow, dashes,
+        // arches, guardrails and planters all walk this list, so the
+        // connectors get the full road treatment; NearestRoadPoint
+        // (terrain flattening, off-road check, splatmap) sees them too.
         private static readonly Vector2[][] RoadPolylines = new Vector2[][]
         {
-            LoopPoints, SpurPoints, BridgeApproachPoints
+            LoopPoints, SpurPoints, BridgeApproachPoints,
+            ForestConnectorPoints, SavannaConnectorPoints, JungleConnectorPoints,
+            WinterConnectorPoints, MountainsConnectorPoints,
+            NorthWestLinkPoints, NorthEastLinkPoints
         };
+
+        // 2026-11-30 (Jesse: new regions): public read-only view of
+        // every road polyline (loop + spur + bridge approach + the
+        // new-region connector roads) so NPC spawning can pick a
+        // length-weighted point anywhere on the road network instead
+        // of the desert loop only. Returns the live array — new
+        // polylines added here are picked up automatically.
+        public static Vector2[][] AllRoadPolylines { get { return RoadPolylines; } }
 
         private void Awake()
         {
@@ -111,11 +191,17 @@ namespace Groundfire
 
         // Cached polylines (built once — DistanceToDriveway runs every
         // frame from the vehicle controller, so it must not allocate).
+        // 2026-11-30 (Jesse: new towns): all 8 towns.
         private static readonly Vector2[][] DrivewayPolylines = new Vector2[][]
         {
             DrivewayPoints(TownId.Dusthaven),
             DrivewayPoints(TownId.IronFlats),
             DrivewayPoints(TownId.Rustport),
+            DrivewayPoints(TownId.Timberfall),
+            DrivewayPoints(TownId.Goldfield),
+            DrivewayPoints(TownId.Canopy),
+            DrivewayPoints(TownId.Frostholm),
+            DrivewayPoints(TownId.Stonepeak),
         };
 
         public static bool IsOnDriveway(Vector3 pos)
@@ -217,7 +303,7 @@ namespace Groundfire
         // sampling, so the driveway reads as part of the road. The
         // terrain is fully flat within 60 m of each town centre and the
         // branch is at 55 m, so the whole driveway sits on flat ground.
-        // One combined mesh per material for all three driveways.
+        // One combined mesh per material for all eight driveways.
         private void BuildDriveways()
         {
             List<Vector3> verts = new List<Vector3>();
@@ -226,7 +312,10 @@ namespace Groundfire
             List<Vector3> glowVerts = new List<Vector3>();
             List<int> glowTris = new List<int>();
             List<Vector2> glowUvs = new List<Vector2>();
-            foreach (TownId town in new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport })
+            // 2026-11-30 (Jesse: new towns): one driveway per town,
+            // all 8 towns.
+            foreach (TownId town in new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport,
+                TownId.Timberfall, TownId.Goldfield, TownId.Canopy, TownId.Frostholm, TownId.Stonepeak })
             {
                 Vector2[] points = DrivewayPoints(town);
                 AddStrip(points, DrivewayWidth, verts, tris, uvs);
@@ -545,6 +634,14 @@ namespace Groundfire
                     counter++;
                     Vector2 perp = PerpOf(samples, i);
                     float y = TerrainGenerator.SampleHeight(p.x, p.y);
+                    // 2026-11-30 (Jesse): no trees in the ocean — skip any
+                    // planter whose ground is below the waterline. The
+                    // roads all stay north of the shore today, so this is
+                    // a guard, not a live change.
+                    if (y < OceanBuilder.WaterY)
+                    {
+                        continue;
+                    }
                     Vector3 basePos = new Vector3(p.x + perp.x * side, y, p.y + perp.y * side);
                     float yaw = Mathf.Atan2(perp.x, perp.y) * Mathf.Rad2Deg;
                     boxes.Add(Matrix4x4.TRS(
@@ -629,9 +726,17 @@ namespace Groundfire
 
         private static bool NearTown(Vector2 p, float radius)
         {
+            // 2026-11-30 (Jesse: new towns): all 8 towns, so arches /
+            // guardrails / planters stay out of the new garage plazas
+            // exactly as they do for the desert three.
             return Vector2.Distance(p, new Vector2(WorldData.DusthavenPos.x, WorldData.DusthavenPos.z)) < radius
                 || Vector2.Distance(p, new Vector2(WorldData.IronFlatsPos.x, WorldData.IronFlatsPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.RustportPos.x, WorldData.RustportPos.z)) < radius;
+                || Vector2.Distance(p, new Vector2(WorldData.RustportPos.x, WorldData.RustportPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.TimberfallPos.x, WorldData.TimberfallPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.GoldfieldPos.x, WorldData.GoldfieldPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.CanopyPos.x, WorldData.CanopyPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.FrostholmPos.x, WorldData.FrostholmPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.StonepeakPos.x, WorldData.StonepeakPos.z)) < radius;
         }
 
         // Two 0.5 m emissive ribbons at ±(half width − 0.35 m) along a

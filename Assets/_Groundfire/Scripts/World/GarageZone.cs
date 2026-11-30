@@ -132,6 +132,13 @@ namespace Groundfire
                 if (GarageUI.Instance != null)
                 {
                     GarageUI.Instance.OpenGarage(town);
+                    // 2026-11-30 (Jesse): the Space Commander docking
+                    // voice line — "Ground crew is ready. Welcome
+                    // home!" — once per dock, in every hangar. This
+                    // Update is the one dock hook for all 7 garages,
+                    // and InteractPressed is single-consume, so the
+                    // line plays exactly once per dock.
+                    AudioManager.PlayWelcomeHome();
                 }
                 if (GameManager.Instance != null)
                 {

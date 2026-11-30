@@ -29,8 +29,12 @@ namespace Groundfire
         // Launch still flies a GoF2 missile. The 150 deg/s turn
         // rate is unchanged (GoF2 publishes no turn rate): at GoF2
         // speeds the turn radius is wide (~212 m at 555 m/s), so
-        // the missile flies big arcs onto targets behind the
-        // player instead of snapping around.
+        // the missile flies big arcs onto its target instead of
+        // snapping around. 2026-11-30 (Jesse): it never arcs onto
+        // a target BEHIND the player — VehicleMissileSystem launches
+        // dumb-fire (null target, straight ahead) when the locked
+        // target is behind the vehicle's forward hemisphere, so a
+        // homing missile only ever chases a target in front.
         public const float DefaultSpeed = 555.6f;
         public const float DefaultTurnRateDeg = 150f;
         public const float DefaultProximityFuse = 2f;
@@ -176,6 +180,28 @@ namespace Groundfire
                     && !targetHealth.Destroyed
                     && target.CurrentState != NpcState.Dead;
             }
+        }
+
+        /// <summary>
+        /// True while this missile is steering toward a live target
+        /// (2026-11-30, Jesse: bubbles like Deep Odyssey — only
+        /// homing torpedoes leave bubble trails, so OceanBubbles
+        /// needs to know which missiles home). Same condition as
+        /// the private HasLiveTarget.
+        /// </summary>
+        public bool IsHoming
+        {
+            get { return HasLiveTarget; }
+        }
+
+        /// <summary>
+        /// Current velocity vector (direction x speed), for the
+        /// torpedo bubble trail (Deep: the bubbles trail behind
+        /// the torpedo along its velocity).
+        /// </summary>
+        public Vector3 Velocity
+        {
+            get { return direction * speed; }
         }
 
         private Vector3 AimPoint()

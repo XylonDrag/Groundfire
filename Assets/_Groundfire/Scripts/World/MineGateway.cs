@@ -1,0 +1,610 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Mine gateway (2026-11-30, Jesse): a mine-shaft entrance in the
+    /// CENTRE of the desert area with a gateway that takes the player
+    /// to a whole new underground area (2000x2000 m), plus a return
+    /// gateway back to the surface.
+    ///
+    /// ENTRANCE — (40, 0), desert centre, proven clear:
+    ///   Nearest road is the eastern loop leg (IronFlats -> Rustport)
+    ///   252 m away; the western leg 304 m, the southern leg 545 m.
+    ///   Nearest town is Rustport 601 m away (IronFlats 751 m,
+    ///   Dusthaven 877 m). The bridge approach (x = 0, z -550..-680)
+    ///   is 552 m away; the oil rig (0, -850) 851 m. The Forest /
+    ///   Savanna connectors branch at (-300, 0) / (300, 50), 340 m /
+    ///   265 m away. All driveways branch 55 m from a town centre,
+    ///   hundreds of metres away. The 40 m east offset from (0, 0)
+    ///   is deliberate: the sky jump gate's cyan light column stands
+    ///   at (0, 0) (JumpGateSystem.BuildLightColumn, radius 3 m) and
+    ///   the headframe must not sit inside it.
+    ///
+    /// LAYOUT (metres, world space):
+    ///   Surface entrance ... (40, ground, 0): a framed shaft mouth
+    ///                           in the ground (dark pit + stone
+    ///                           collar + amber rim lights) with a
+    ///                           timber/steel headframe over it — four
+    ///                           sloping legs, cross braces, top
+    ///                           platform, sheave wheel, amber beacon.
+    ///                           The mouth itself is the gateway.
+    ///   Underground arrival . (0, -500, 0), yaw 90 deg — the centre
+    ///                           junction of the underground tunnel
+    ///                           grid (project contract, FIXED), floor
+    ///                           y = -500. Arriving faces +X, straight
+    ///                           at the return portal so it is found
+    ///                           at once.
+    ///   Return gateway ...... (14, -500, 0), a timber portal frame
+    ///                           with an amber energy disc, facing -X
+    ///                           (toward the centre). Deliberately
+    ///                           14 m EAST of the arrival point with a
+    ///                           3.5 m trigger: driving through the
+    ///                           centre junction must NOT bounce the
+    ///                           player back to the surface — only
+    ///                           driving into the portal frame does.
+    ///   Surface return ...... (40, ground, -20), yaw 0 deg — 20 m
+    ///                           south of the shaft mouth, facing it;
+    ///                           clear of the 5 m mouth trigger.
+    ///   Underground area .... 2000x2000 m, x/z ±1000, floor -500.
+    ///
+    /// GATEWAY MECHANICS — the jump-gate transport pattern, reused:
+    ///   Trigger volume (sphere + kinematic Rigidbody, same recipe
+    ///   as JumpGateTrigger) -> RequestDescend/RequestReturn ->
+    ///   5 s cooldown (same value as the jump gates) -> LoadingScreen
+    ///   .Run() -> teleport -> HUD toast. Both directions use the
+    ///   same pattern and the same cooldown. The look is amber
+    ///   timber/steel, NOT the space gates' cyan rings, and the
+    ///   positions are nowhere near the space gates ((0,300,0) and
+    ///   (8250,250,-180)) — the two systems cannot be confused.
+    ///
+    /// DRIVE-ONLY (effectively): the surface trigger is a 5 m sphere
+    /// centred 1.5 m above the ground at the shaft mouth. A driving
+    /// vehicle rolls straight into it. A flying vehicle at the 14 m
+    /// hover never reaches it — it must descend into the mouth
+    /// (effectively landing into it) to trigger. Either way the
+    /// arrival is always DRIVING: a flying entrant is landed first
+    /// (ToggleFly), because the mine is a tunnel network and FLY is
+    /// blocked while underground (see ToggleFly — same shape as the
+    /// space no-landing block, inverted: no flying in the mine).
+    ///
+    /// GROUNDING — the world worker builds the underground
+    /// ground-height in wave 2. Until then, and after:
+    ///   * MineGateway.IsUnderground is the single source of truth,
+    ///     set only by the two teleports (and the save restore).
+    ///   * MineGateway.UndergroundHeightAt(x, z) is THE underground
+    ///     ground-height function: flat -500 m now (the centre
+    ///     junction floor). Wave 2 replaces its body with the
+    ///     tunnel-grid height and every consumer picks it up.
+    ///   * VehicleController routes the PLAYER through it in
+    ///     FollowGround/FollowAir while IsUnderground; NPCs/raiders
+    ///     never go underground and keep surface GroundHeight.At.
+    ///   * Both teleports call VehicleController.SnapToGround(), so
+    ///     the next FollowGround snaps onto the destination floor
+    ///     instead of lerping 500 m through rock.
+    ///   * A save made underground is detected on load (saved y <
+    ///     -100 m) and restored underground, mirroring
+    ///     JumpGateSystem's space-save restore — SpawnPlayerVehicle
+    ///     would otherwise snap the vehicle to the surface terrain.
+    ///
+    /// NO terrain mesh is carved at the surface mouth in wave 1: the
+    /// "opening" is a dark pit box sunk into the ground (no collider)
+    /// under the headframe, and the trigger does the transport. If
+    /// the world worker carves a real hole later, the collar/pit
+    /// visuals sit on top of it unchanged.
+    ///
+    /// Created by GameManager.Start via Ensure(); idempotent — the
+    /// GameObject is created once per scene load and survives nothing
+    /// (statics are reset by the scene reload).
+    /// </summary>
+    public class MineGateway : MonoBehaviour
+    {
+        // --- layout constants (metres, world space) ---
+        public static readonly Vector2 SurfaceEntranceXZ = new Vector2(40f, 0f);
+
+        // Project contract (FIXED): underground arrival is the centre
+        // junction of the tunnel grid, floor y = -500.
+        public static readonly Vector3 UndergroundArrivalPosition = new Vector3(0f, -500f, 0f);
+        public const float UndergroundArrivalYaw = 90f;
+
+        // Return portal: 14 m east of the arrival point, facing the
+        // centre. The offset is the design (see class doc): the
+        // junction itself must stay a through-route.
+        public static readonly Vector3 ReturnGatewayPosition = new Vector3(14f, -500f, 0f);
+        public const float ReturnGatewayYaw = 270f;
+
+        // Surface return: 20 m south of the shaft mouth, facing it.
+        public static readonly Vector2 SurfaceReturnXZ = new Vector2(40f, -20f);
+        public const float SurfaceReturnYaw = 0f;
+
+        public const float UndergroundFloorY = -500f;
+        public const float UndergroundHalfExtent = 1000f;
+
+        // Same cooldown as the jump gates.
+        public const float JumpCooldownSeconds = 5f;
+
+        // A save is an underground save when the saved position is
+        // far below the surface. Surface terrain never goes below
+        // ~-30 m (trench floor is -30000 m, but that is ocean, far
+        // outside the land rect and never a save position on land);
+        // -100 m is unambiguous for a mine save.
+        private const float UndergroundSaveMaxY = -100f;
+
+        // Trigger sizes. Surface: 5 m sphere at the shaft mouth —
+        // the 5x5 m opening. Return: 3.5 m sphere inside the portal
+        // frame — only a deliberate drive-through fires it.
+        // MineGatewayTrigger.Start reads these (it cannot read the
+        // flag in Awake — see its comment).
+        public const float SurfaceTriggerRadius = 5f;
+        public const float ReturnTriggerRadius = 3.5f;
+
+        public static bool IsUnderground { get; private set; }
+
+        /// <summary>
+        /// Underground ground height — THE function the world worker
+        /// honours (see class doc). Delegates to UndergroundMine
+        /// (the tunnel-grid height, flat -500 on the corridors).
+        /// </summary>
+        public static float UndergroundHeightAt(float x, float z)
+        {
+            return UndergroundMine.HeightAt(x, z);
+        }
+
+        public static bool IsInsideUndergroundArea(float x, float z)
+        {
+            return Mathf.Abs(x) <= UndergroundHalfExtent
+                && Mathf.Abs(z) <= UndergroundHalfExtent;
+        }
+
+        private static MineGateway instance;
+
+        private bool jumpInProgress;
+        private float jumpCooldownUntil;
+
+        // Own material instances (pulsed in Update — never the shared
+        // WorldMaterials cache, same rule as the jump-gate discs).
+        private Material shaftGlowMat;
+        private Material returnDiscMat;
+
+        public static void Ensure()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("MineGateway");
+            instance = go.AddComponent<MineGateway>();
+        }
+
+        private void Awake()
+        {
+            instance = this;
+            BuildSurfaceEntrance();
+            BuildReturnGateway();
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.OnApplySaveData += OnApplySaveData;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+            GameManager.OnApplySaveData -= OnApplySaveData;
+        }
+
+        private void Update()
+        {
+            // Pulse the amber glow: the shaft light breathes slowly,
+            // the return disc a little faster so the way home reads
+            // as the live one.
+            if (shaftGlowMat != null)
+            {
+                float a = 0.30f + 0.12f * Mathf.Sin(Time.time * 1.2f);
+                shaftGlowMat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+            }
+            if (returnDiscMat != null)
+            {
+                float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
+                returnDiscMat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+            }
+        }
+
+        /// <summary>Called by MineGatewayTrigger at the surface shaft mouth.</summary>
+        public void RequestDescend()
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil || IsUnderground)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
+            StartCoroutine(JumpRoutine(false));
+        }
+
+        /// <summary>Called by MineGatewayTrigger at the underground return portal.</summary>
+        public void RequestReturn()
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil || !IsUnderground)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
+            StartCoroutine(JumpRoutine(true));
+        }
+
+        private IEnumerator JumpRoutine(bool toSurface)
+        {
+            jumpInProgress = true;
+            if (toSurface)
+            {
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSurface(), "Climbing out of the mine…"));
+            }
+            else
+            {
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportUnderground(), "Descending into the mine…"));
+            }
+            jumpInProgress = false;
+        }
+
+        private void TeleportUnderground()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            // Arrival is always driving: a flying entrant is landed
+            // first (ToggleFly is a no-op if already driving; FLY is
+            // blocked underground, so this cannot strand the vehicle
+            // in the air down there). An autopilot trip to a mine
+            // station resumes below (TargetLockSystem's resume poll
+            // re-engages the tunnel leg); any other autopilot trip
+            // ends here — it has no route through rock.
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            if (vc.IsAutopilotActive)
+            {
+                vc.DisengageAutopilot();
+            }
+            IsUnderground = true;
+            vc.transform.position = UndergroundArrivalPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, UndergroundArrivalYaw, 0f);
+            vc.SyncHeading();
+            // Snap, don't lerp: the next FollowGround puts the
+            // vehicle straight onto UndergroundHeightAt (-500 m)
+            // instead of easing 500 m down through rock.
+            vc.SnapToGround();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Down the shaft — welcome to the mine", 4f);
+            }
+        }
+
+        private void TeleportToSurface()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            if (vc.IsAutopilotActive)
+            {
+                vc.DisengageAutopilot();
+            }
+            float groundY = TerrainGenerator.SampleHeight(SurfaceReturnXZ.x, SurfaceReturnXZ.y);
+            IsUnderground = false;
+            vc.transform.position = new Vector3(SurfaceReturnXZ.x, groundY, SurfaceReturnXZ.y);
+            vc.transform.rotation = Quaternion.Euler(0f, SurfaceReturnYaw, 0f);
+            vc.SyncHeading();
+            // Snap onto the surface floor — same reason as the descent.
+            vc.SnapToGround();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Back on the surface — desert air", 4f);
+            }
+        }
+
+        private void OnApplySaveData(SaveData data)
+        {
+            if (data == null || data.playerPosition.y > UndergroundSaveMaxY)
+            {
+                return;
+            }
+            // An underground save: the load spawned the vehicle at
+            // SampleHeight on the surface — move it back down to the
+            // saved underground spot, one frame after the spawn
+            // finishes (same shape as JumpGateSystem's space restore).
+            IsUnderground = true;
+            StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY));
+        }
+
+        private IEnumerator RestoreUndergroundAfterLoad(Vector3 savedPos, float savedYaw)
+        {
+            yield return null; // let ApplySaveData's SpawnPlayerVehicle finish
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                yield break;
+            }
+            Vector3 pos = savedPos;
+            if (!IsInsideUndergroundArea(pos.x, pos.z))
+            {
+                pos = UndergroundArrivalPosition;
+            }
+            pos.y = UndergroundHeightAt(pos.x, pos.z);
+            // Land first, while the flag is still false: ToggleFly
+            // refuses once IsUnderground is set (see the mine block
+            // there). A fresh spawn is grounded anyway; this is the
+            // same guard as TeleportUnderground.
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            IsUnderground = true;
+            vc.transform.position = pos;
+            vc.transform.rotation = Quaternion.Euler(0f, savedYaw, 0f);
+            vc.SyncHeading();
+            vc.SnapToGround();
+        }
+
+        // --- surface entrance ---
+
+        private void BuildSurfaceEntrance()
+        {
+            float groundY = TerrainGenerator.SampleHeight(SurfaceEntranceXZ.x, SurfaceEntranceXZ.y);
+            Vector3 centre = new Vector3(SurfaceEntranceXZ.x, groundY, SurfaceEntranceXZ.y);
+
+            GameObject root = new GameObject("MineEntrance");
+            root.transform.position = centre;
+
+            // Stone collar: 4 boxes around a 5x5 m opening, 0.8 m
+            // tall, 1 m thick — the framed mouth in the ground.
+            Material stoneMat = WorldMaterials.Get(new Color(0.42f, 0.38f, 0.33f), 0f, 0.6f);
+            List<Matrix4x4> collar = new List<Matrix4x4>();
+            collar.Add(Matrix4x4.TRS(new Vector3(0f, 0.4f, -3f), Quaternion.identity, new Vector3(7f, 0.8f, 1f)));
+            collar.Add(Matrix4x4.TRS(new Vector3(0f, 0.4f, 3f), Quaternion.identity, new Vector3(7f, 0.8f, 1f)));
+            collar.Add(Matrix4x4.TRS(new Vector3(-3f, 0.4f, 0f), Quaternion.identity, new Vector3(1f, 0.8f, 5f)));
+            collar.Add(Matrix4x4.TRS(new Vector3(3f, 0.4f, 0f), Quaternion.identity, new Vector3(1f, 0.8f, 5f)));
+            PropMeshUtil.CreateCombined("ShaftCollar", root.transform, PropMeshUtil.Cube,
+                collar, stoneMat, false);
+
+            // The pit itself: a near-black box sunk into the ground,
+            // top just above the terrain so it reads as a hole. No
+            // collider — the vehicle drives into it and the trigger
+            // fires. (Wave 2 may carve a real hole; this sits on top
+            // of it unchanged.)
+            Material pitMat = WorldMaterials.Get(new Color(0.02f, 0.02f, 0.02f), 0f, 0.3f);
+            List<Matrix4x4> pit = new List<Matrix4x4>();
+            pit.Add(Matrix4x4.TRS(new Vector3(0f, -1.9f, 0f), Quaternion.identity, new Vector3(5f, 4f, 5f)));
+            PropMeshUtil.CreateCombined("ShaftPit", root.transform, PropMeshUtil.Cube,
+                pit, pitMat, false);
+
+            // Amber glow disc at the bottom of the pit — the lit
+            // shaft below. Horizontal, translucent, own material
+            // instance (pulsed in Update).
+            GameObject glow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            glow.name = "ShaftGlow";
+            glow.transform.SetParent(root.transform, false);
+            glow.transform.localPosition = new Vector3(0f, -3.4f, 0f);
+            glow.transform.localScale = new Vector3(4.6f, 0.1f, 4.6f);
+            UnityEngine.Object.Destroy(glow.GetComponent<Collider>());
+            shaftGlowMat = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.35f));
+            glow.GetComponent<MeshRenderer>().sharedMaterial = shaftGlowMat;
+
+            // Headframe: four timber legs sloping inward from the
+            // collar corners to a top platform 11 m up, cross braces
+            // on both faces, a steel top beam, a sheave wheel and an
+            // amber beacon on top. No colliders — the mouth must stay
+            // drivable and the legs stand outside the 5 m opening.
+            Material timberMat = WorldMaterials.Get(new Color(0.45f, 0.32f, 0.18f), 0f, 0.6f);
+            Material steelMat = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+            List<Matrix4x4> legs = new List<Matrix4x4>();
+            Vector3[] feet = new Vector3[]
+            {
+                new Vector3(-3.4f, 0f, -2.4f),
+                new Vector3(3.4f, 0f, -2.4f),
+                new Vector3(-3.4f, 0f, 2.4f),
+                new Vector3(3.4f, 0f, 2.4f),
+            };
+            Vector3[] tops = new Vector3[]
+            {
+                new Vector3(-1.1f, 11f, -0.8f),
+                new Vector3(1.1f, 11f, -0.8f),
+                new Vector3(-1.1f, 11f, 0.8f),
+                new Vector3(1.1f, 11f, 0.8f),
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                legs.Add(PropMeshUtil.BeamMatrix(feet[i], tops[i], 0.7f, 0.7f));
+            }
+            // Cross braces: X on the north and south faces, one bar
+            // across each east/west face at mid height.
+            legs.Add(PropMeshUtil.BeamMatrix(new Vector3(-2.9f, 3f, -2.4f), new Vector3(2.9f, 8f, -2.4f), 0.45f, 0.45f));
+            legs.Add(PropMeshUtil.BeamMatrix(new Vector3(2.9f, 3f, -2.4f), new Vector3(-2.9f, 8f, -2.4f), 0.45f, 0.45f));
+            legs.Add(PropMeshUtil.BeamMatrix(new Vector3(-2.9f, 3f, 2.4f), new Vector3(2.9f, 8f, 2.4f), 0.45f, 0.45f));
+            legs.Add(PropMeshUtil.BeamMatrix(new Vector3(2.9f, 3f, 2.4f), new Vector3(-2.9f, 8f, 2.4f), 0.45f, 0.45f));
+            legs.Add(PropMeshUtil.BeamMatrix(new Vector3(-3.15f, 5.5f, 0f), new Vector3(3.15f, 5.5f, 0f), 0.4f, 0.4f));
+            PropMeshUtil.CreateCombined("HeadframeLegs", root.transform, PropMeshUtil.Cube,
+                legs, timberMat, false);
+
+            // Top platform + sheave wheel (steel cylinder, axis
+            // along X, so the wheel faces the approach) + beacon.
+            List<Matrix4x4> top = new List<Matrix4x4>();
+            top.Add(Matrix4x4.TRS(new Vector3(0f, 11.3f, 0f), Quaternion.identity, new Vector3(3.4f, 0.6f, 2.6f)));
+            PropMeshUtil.CreateCombined("HeadframeTop", root.transform, PropMeshUtil.Cube,
+                top, steelMat, false);
+            GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheel.name = "SheaveWheel";
+            wheel.transform.SetParent(root.transform, false);
+            wheel.transform.localPosition = new Vector3(0f, 12.4f, 0f);
+            wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            wheel.transform.localScale = new Vector3(1.4f, 0.5f, 1.4f);
+            UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
+            wheel.GetComponent<MeshRenderer>().sharedMaterial = steelMat;
+
+            Material beaconMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.55f, 0.15f), false);
+            GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            beacon.name = "HeadframeBeacon";
+            beacon.transform.SetParent(root.transform, false);
+            beacon.transform.localPosition = new Vector3(0f, 13.6f, 0f);
+            beacon.transform.localScale = new Vector3(0.9f, 0.9f, 0.9f);
+            UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
+            beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+
+            // Amber rim lights on the collar corners — the mouth is
+            // findable at night.
+            List<Matrix4x4> rim = new List<Matrix4x4>();
+            rim.Add(Matrix4x4.TRS(new Vector3(-3.4f, 1.0f, -3.4f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f)));
+            rim.Add(Matrix4x4.TRS(new Vector3(3.4f, 1.0f, -3.4f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f)));
+            rim.Add(Matrix4x4.TRS(new Vector3(-3.4f, 1.0f, 3.4f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f)));
+            rim.Add(Matrix4x4.TRS(new Vector3(3.4f, 1.0f, 3.4f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f)));
+            PropMeshUtil.CreateCombined("ShaftRimLights", root.transform, PropMeshUtil.Cube,
+                rim, beaconMat, false);
+
+            // The gateway trigger: 5 m sphere at the mouth, 1.5 m
+            // above the ground — a driving vehicle rolls into it.
+            GameObject trigger = new GameObject("MineTrigger");
+            trigger.transform.SetParent(root.transform, false);
+            trigger.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+            MineGatewayTrigger mt = trigger.AddComponent<MineGatewayTrigger>();
+            mt.IsReturnGateway = false;
+        }
+
+        // --- underground return gateway ---
+
+        private void BuildReturnGateway()
+        {
+            GameObject root = new GameObject("MineReturnGateway");
+            root.transform.position = ReturnGatewayPosition;
+            root.transform.rotation = Quaternion.Euler(0f, ReturnGatewayYaw, 0f);
+
+            // Timber portal frame: two posts + lintel, opening 7 m
+            // wide x 6 m tall, facing the centre junction. The frame
+            // stands on the -500 m floor; the disc hangs in it.
+            Material timberMat = WorldMaterials.Get(new Color(0.45f, 0.32f, 0.18f), 0f, 0.6f);
+            List<Matrix4x4> frame = new List<Matrix4x4>();
+            frame.Add(Matrix4x4.TRS(new Vector3(-3.8f, 3f, 0f), Quaternion.identity, new Vector3(0.8f, 6f, 0.8f)));
+            frame.Add(Matrix4x4.TRS(new Vector3(3.8f, 3f, 0f), Quaternion.identity, new Vector3(0.8f, 6f, 0.8f)));
+            frame.Add(Matrix4x4.TRS(new Vector3(0f, 6.2f, 0f), Quaternion.identity, new Vector3(8.4f, 0.8f, 0.8f)));
+            // Low sill so the portal reads as a doorway, not a gap.
+            frame.Add(Matrix4x4.TRS(new Vector3(0f, 0.25f, 0f), Quaternion.identity, new Vector3(8.4f, 0.5f, 0.8f)));
+            PropMeshUtil.CreateCombined("ReturnFrame", root.transform, PropMeshUtil.Cube,
+                frame, timberMat, false);
+
+            // Amber energy disc across the opening — the way home.
+            // Vertical cylinder (axis along local Z, the portal's
+            // facing), own material instance, pulsed in Update.
+            // Same amber as the shaft glow; the space gates are cyan.
+            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "ReturnDisc";
+            disc.transform.SetParent(root.transform, false);
+            disc.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            disc.transform.localScale = new Vector3(6.4f, 0.15f, 6.4f);
+            UnityEngine.Object.Destroy(disc.GetComponent<Collider>());
+            returnDiscMat = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.28f));
+            disc.GetComponent<MeshRenderer>().sharedMaterial = returnDiscMat;
+
+            // Amber beacons on the posts, so the portal is findable
+            // in the dark before the world worker's tunnel lighting
+            // lands.
+            Material beaconMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.55f, 0.15f), false);
+            List<Matrix4x4> beacons = new List<Matrix4x4>();
+            beacons.Add(Matrix4x4.TRS(new Vector3(-3.8f, 6.9f, 0f), Quaternion.identity, new Vector3(0.7f, 0.7f, 0.7f)));
+            beacons.Add(Matrix4x4.TRS(new Vector3(3.8f, 6.9f, 0f), Quaternion.identity, new Vector3(0.7f, 0.7f, 0.7f)));
+            PropMeshUtil.CreateCombined("ReturnBeacons", root.transform, PropMeshUtil.Cube,
+                beacons, beaconMat, false);
+
+            // The return trigger: 3.5 m sphere in the middle of the
+            // disc, 3.2 m up — only a deliberate drive-through fires.
+            GameObject trigger = new GameObject("MineReturnTrigger");
+            trigger.transform.SetParent(root.transform, false);
+            trigger.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            MineGatewayTrigger mt = trigger.AddComponent<MineGatewayTrigger>();
+            mt.IsReturnGateway = true;
+        }
+    }
+
+    /// <summary>
+    /// Trigger for a mine gateway. Same recipe as JumpGateTrigger
+    /// (sphere + kinematic Rigidbody; the vehicle has none): fires
+    /// when the player's vehicle enters the volume. The surface
+    /// trigger is at ground level, so a flyer at hover height never
+    /// reaches it — it must descend into the shaft mouth.
+    /// </summary>
+    public class MineGatewayTrigger : MonoBehaviour
+    {
+        public bool IsReturnGateway;
+
+        private MineGateway gateway;
+
+        private void Awake()
+        {
+            SphereCollider col = gameObject.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            // Radius is set in Start(): Awake runs during
+            // AddComponent, before the builder assigns
+            // IsReturnGateway — reading the flag here would always
+            // see false and give the return trigger the 5 m mouth
+            // radius instead of its 3.5 m.
+            col.radius = 5f;
+            Rigidbody rb = gameObject.GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                rb = gameObject.AddComponent<Rigidbody>();
+            }
+            rb.isKinematic = true;
+            rb.useGravity = false;
+        }
+
+        private void Start()
+        {
+            // Radius matches the gateway this trigger belongs to:
+            // 5 m at the surface mouth, 3.5 m in the return portal.
+            SphereCollider col = gameObject.GetComponent<SphereCollider>();
+            if (col != null)
+            {
+                col.radius = IsReturnGateway ? MineGateway.ReturnTriggerRadius : MineGateway.SurfaceTriggerRadius;
+            }
+            gateway = UnityEngine.Object.FindFirstObjectByType<MineGateway>();
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            if (gateway == null || GameManager.Instance == null)
+            {
+                return;
+            }
+            VehicleController vc = other.GetComponentInParent<VehicleController>();
+            if (vc == null || vc != GameManager.Instance.PlayerVehicle)
+            {
+                return;
+            }
+            if (IsReturnGateway)
+            {
+                gateway.RequestReturn();
+            }
+            else
+            {
+                gateway.RequestDescend();
+            }
+        }
+    }
+}

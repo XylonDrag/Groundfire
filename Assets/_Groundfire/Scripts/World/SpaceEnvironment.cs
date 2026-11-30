@@ -27,9 +27,28 @@ namespace Groundfire
     ///     The pad is at (8000, 262, 0), radius 25 m.
     ///   - Return jump gate: (8250, 250, -180), yaw -54 deg (faces
     ///     the station), built by JumpGateSystem.BuildGate.
-    ///   - Traffic: 8 code-built ships on straight passes through
+    ///   - Traffic: 40 code-built ships on straight passes through
     ///     a 2000 m box around the station (see SpaceTraffic) — the
     ///     ships the player sees flying by outside the hangar.
+    ///     (2026-11-30, Jesse: 5x neutral population — was 8.)
+    ///   - Asteroid belt (2026-11-30, Jesse: asteroids in space):
+    ///     24 cratered rocks (see SpaceAsteroids) in a belt around
+    ///     the station, 300-900 m out, slow tumble. The rock model
+    ///     is Mint's "Rocky Space Asteroid", CC0 — NO asteroid mesh
+    ///     exists in the workspace GoF2 extractions (7,624 .aem
+    ///     files searched: ships, stations, planets only), so this
+    ///     is a downloaded model, not a GoF2 extraction. Each rock
+    ///     has a SphereCollider, so the controller's push-out treats
+    ///     it like a ground rock (pushed out + slowed + thud, NO
+    ///     damage — there is no collision-damage path anywhere in
+    ///     the game). Credited in CreditsUI.cs.
+    ///   - Space creatures (2026-11-30, Jesse: space creatures):
+    ///     3 space whales + 5 void jellyfish (see SpaceCreatures),
+    ///     drifting in slow circles around the station. Real 3D
+    ///     models (whale by Quaternius, CC0; jellyfish by Poly by
+    ///     Google, CC-BY 3.0), same neutral construction as the
+    ///     ambient creatures — no colliders, no health, no AI, never
+    ///     in GetLiveNpcs(). Credited in CreditsUI.cs.
     ///
     /// HANGAR (Jesse 2026-11-29 ~14:26): the station garage uses the
     /// SAME sci-fi hangar GLB as every other garage (HangarView.cs
@@ -53,6 +72,312 @@ namespace Groundfire
         public const float AtmosphereRadius = 2260f;
         public const float StarShellRadius = 3500f;
 
+        // --- moon (2026-11-30, Jesse: landable moon in space) ---
+        // Fixed layout shared with the moon station / rover agents:
+        // centre (8750, 0, 650) — 750 m east, 650 m north of the
+        // space station — radius 350 m, so the top of the moon is
+        // y = 350, inside the space Y band (60–500). The station
+        // pad (sibling agent's) sits at (8750, 350, 650), the top
+        // point of the moon.
+        public static readonly Vector3 MoonCentre = new Vector3(8750f, 0f, 650f);
+        public const float MoonRadius = 350f;
+        public const float MoonTopY = 350f;
+        // Landing plain: the flattened top, flat at y = 350 out to
+        // 150 m from the top point. The sphere blends back in over
+        // 150–250 m (smoothstep), so there is no cliff at the plain
+        // edge — driving off the plain is a smooth slope down the
+        // moon's shoulder.
+        public const float MoonPlainRadius = 150f;
+        public const float MoonBlendRadius = 250f;
+        // Moon terrain (2026-11-30, Jesse: moon terrain + craters):
+        // the plain is real terrain now, not a billiard table —
+        // gentle value-noise relief (same style as
+        // TerrainGenerator.RawHeight: layered sines + 2-octave value
+        // noise, deterministic integer hash) plus real crater bowls
+        // with raised rims. Relief + craters fade to exactly 0 over
+        // 200–250 m, so the surface joins the bare sphere at the
+        // blend radius with no step. The station pad stays flat:
+        // terrain is forced to 0 within 40 m of the pad centre,
+        // blending out to 55 m; the parked lander spot (135 m east
+        // of the centre) is likewise flat within 15 m, blending to
+        // 25 m. No crater rim reaches either flat area (checked
+        // against the table below).
+        public const float MoonPadFlatRadius = 40f;
+        public const float MoonPadBlendRadius = 55f;
+        // Parked lander spot, moon-local (135 m east of the top
+        // point — the same spot MoonLander parks its lander).
+        public const float MoonLanderLocalX = 135f;
+        public const float MoonLanderLocalZ = 0f;
+        public const float MoonLanderFlatRadius = 15f;
+        public const float MoonLanderBlendRadius = 25f;
+        // Relief + craters fade out over this band so the terrain
+        // meets the bare sphere exactly at MoonBlendRadius.
+        public const float MoonTerrainFadeStart = 200f;
+        // Spherical wrap (2026-11-30, Jesse: "loop the terrain on
+        // the moon that way there is no driving off — you'll just
+        // start back at the beginning point or wherever the center
+        // is"). The drivable surface is a heightfield, so it only
+        // covers the top cap down to the limb (d = MoonRadius) —
+        // past the limb there is no y(x, z) to drive on, the sphere
+        // curves underneath. Instead of falling off, crossing the
+        // limb wraps the vehicle back to the landing plain (see
+        // TryWrapMoonLimb). TryMoonHeight stays true for a band
+        // past the limb (MoonLimbBand) so GroundHeight.At never
+        // falls through to the ground-terrain noise for a moon
+        // position — pitch/roll samples just past the limb read
+        // the limb height (0) instead of a noise spike — and the
+        // fly floor over the band is the space floor, unchanged.
+        // The wrap return point is moon-local (0, -60): 60 m south
+        // of the pad centre — on the plain, 45 m clear of the pad
+        // disc edge, 44 m clear of the nearest solar array, on the
+        // opposite side from the beacon column at local (0, +120).
+        public const float MoonLimbBand = 50f;
+        public const float MoonWrapReturnLocalX = 0f;
+        public const float MoonWrapReturnLocalZ = -60f;
+
+        /// <summary>
+        /// Real craters (moon-local x/z, radius, bowl depth).
+        /// 9 on the plain, 4 on the shoulder — all deterministic,
+        /// all clear of the pad flat (rim edge ≥ 55 m from the
+        /// centre) and of the lander spot (rim edge ≥ 15 m from
+        /// (135, 0)). Depth ≈ 0.35 × radius; the rim rises
+        /// 0.18 × depth just outside the bowl.
+        /// </summary>
+        private struct MoonCrater
+        {
+            public float x;
+            public float z;
+            public float radius;
+            public float depth;
+            public MoonCrater(float x, float z, float radius, float depth)
+            {
+                this.x = x;
+                this.z = z;
+                this.radius = radius;
+                this.depth = depth;
+            }
+        }
+
+        private static readonly MoonCrater[] MoonCraters = new MoonCrater[]
+        {
+            // Plain craters (d ≤ 150 m from the top point).
+            new MoonCrater(-85f, 40f, 12f, 4.2f),
+            new MoonCrater(70f, -75f, 10f, 3.5f),
+            new MoonCrater(-30f, -95f, 9f, 3.2f),
+            new MoonCrater(95f, 55f, 8f, 2.8f),
+            new MoonCrater(-115f, -35f, 11f, 3.8f),
+            new MoonCrater(30f, 105f, 7f, 2.4f),
+            new MoonCrater(-55f, 75f, 8f, 2.8f),
+            new MoonCrater(120f, -30f, 7f, 2.4f),
+            new MoonCrater(10f, -125f, 9f, 3.0f),
+            // Shoulder craters (d 150–250 m; the edge fade shallows
+            // the outer ones — they sit on the sphere slope).
+            new MoonCrater(-180f, 60f, 14f, 4.5f),
+            new MoonCrater(160f, 140f, 12f, 4.0f),
+            new MoonCrater(60f, -210f, 15f, 5.0f),
+            new MoonCrater(-40f, 225f, 10f, 3.2f),
+        };
+
+        /// <summary>
+        /// Moon surface height from horizontal distance to the top
+        /// point (the moon's vertical axis): the bare radial
+        /// profile — flat 350 m on the plain, smoothstep blend to
+        /// the sphere over 150–250 m, bare sphere beyond. This is
+        /// the BASE the terrain sits on; the drivable surface is
+        /// MoonSurfaceY, which adds MoonTerrainOffset. Call only
+        /// with d &lt;= MoonRadius.
+        /// </summary>
+        public static float MoonSurfaceYFromDistance(float d)
+        {
+            if (d <= MoonPlainRadius)
+            {
+                return MoonTopY;
+            }
+            float sphereY = Mathf.Sqrt(Mathf.Max(0f, MoonRadius * MoonRadius - d * d));
+            if (d >= MoonBlendRadius)
+            {
+                return sphereY;
+            }
+            float t = (d - MoonPlainRadius) / (MoonBlendRadius - MoonPlainRadius);
+            t = t * t * (3f - 2f * t);
+            return Mathf.Lerp(MoonTopY, sphereY, t);
+        }
+
+        /// <summary>
+        /// Moon surface height at world (x, z) — the single source
+        /// of truth for the drivable surface: base profile +
+        /// terrain (relief + craters). The mesh (BuildMoon), the
+        /// ground-height hook (GroundHeight.At via TryMoonHeight)
+        /// and the moon NPCs (NpcAI moon mode, which samples this
+        /// instead of the ground terrain) all read this function,
+        /// so what you drive on is what you see. Inside the disc (d &lt;=
+        /// MoonRadius) this is the real surface; past the limb it
+        /// returns 0 (the bare sphere's y at the limb — the
+        /// terrain offset is already 0 out there), which is the
+        /// value TryMoonHeight reports for its limb band.
+        /// </summary>
+        public static float MoonSurfaceY(float x, float z)
+        {
+            return MoonSurfaceYLocal(x - MoonCentre.x, z - MoonCentre.z);
+        }
+
+        /// <summary>
+        /// Same as MoonSurfaceY, in moon-local coordinates (x/z
+        /// offsets from the top point) — the form the mesh builder
+        /// uses, since its vertices are already local.
+        /// </summary>
+        public static float MoonSurfaceYLocal(float lx, float lz)
+        {
+            float d = Mathf.Sqrt(lx * lx + lz * lz);
+            return MoonSurfaceYFromDistance(d) + MoonTerrainOffset(lx, lz, d);
+        }
+
+        /// <summary>
+        /// Terrain offset over the base profile: gentle relief (two
+        /// octaves of the same value noise the planet/moon textures
+        /// use, ±1.6 m, plus a low sine swell, ±0.8 m — about
+        /// ±2.4 m total) and the crater bowls + rims. Fades to
+        /// exactly 0 over 200–250 m, and is forced to 0 inside the
+        /// pad flat and the lander flat, so the pad stays flush and
+        /// the lander sits level.
+        /// </summary>
+        private static float MoonTerrainOffset(float lx, float lz, float d)
+        {
+            if (d >= MoonBlendRadius)
+            {
+                return 0f;
+            }
+            // Relief: broad undulation + finer roughness.
+            float relief = 2.0f * (Noise2(lx * 0.0067f, lz * 0.0067f) - 0.5f)
+                + 1.2f * (Noise2(lx * 0.018f + 11.7f, lz * 0.018f + 4.3f) - 0.5f)
+                + 0.8f * Mathf.Sin(lx * 0.02f + 1.3f) * Mathf.Cos(lz * 0.017f + 0.6f);
+            // Craters: bowl inside the rim, raised rim outside it.
+            float craters = 0f;
+            for (int i = 0; i < MoonCraters.Length; i++)
+            {
+                MoonCrater c = MoonCraters[i];
+                float dx = lx - c.x;
+                float dz = lz - c.z;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                float s = dist / c.radius;
+                if (s < 1f)
+                {
+                    // Bowl: full depth at the centre, 0 at the rim,
+                    // flat tangent at both ends (cos profile).
+                    craters -= c.depth * (0.5f + 0.5f * Mathf.Cos(Mathf.PI * s));
+                }
+                else if (s < 1.6f)
+                {
+                    // Raised rim: peaks at s = 1.3, back to 0 at 1.6.
+                    craters += c.depth * 0.18f * Mathf.Sin(Mathf.PI * (s - 1f) / 0.6f);
+                }
+            }
+            float offset = relief + craters;
+            // Pad flat: 0 within 40 m of the pad centre, blending
+            // out to 55 m. Lander flat: same, 15 m / 25 m around
+            // the parked lander spot.
+            offset *= SmoothStep(MoonPadFlatRadius, MoonPadBlendRadius, d);
+            float ldx = lx - MoonLanderLocalX;
+            float ldz = lz - MoonLanderLocalZ;
+            float landerD = Mathf.Sqrt(ldx * ldx + ldz * ldz);
+            offset *= SmoothStep(MoonLanderFlatRadius, MoonLanderBlendRadius, landerD);
+            // Edge fade: full terrain to 200 m, exactly 0 at 250 m
+            // so the surface joins the bare sphere with no step.
+            offset *= 1f - SmoothStep(MoonTerrainFadeStart, MoonBlendRadius, d);
+            return offset;
+        }
+
+        private static float SmoothStep(float edge0, float edge1, float v)
+        {
+            float t = Mathf.Clamp01((v - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// True when (x, z) is over the moon disc, with the top
+        /// surface height in moonY — plus the limb band (see the
+        /// spherical-wrap note at MoonLimbBand): true out to
+        /// MoonRadius + MoonLimbBand, where moonY is the limb
+        /// height (0), so GroundHeight.At never falls through to
+        /// the ground-terrain noise for any moon position, and the
+        /// fly-floor callers keep their space floor out there.
+        /// GroundHeight.At calls this first, so FollowGround drives
+        /// on the moon; the space fly floor in VehicleController
+        /// calls it too, so a low flyer is lifted over the surface
+        /// instead of clipping through the rock. The height is
+        /// MoonSurfaceY — the full terrain (relief + craters), not
+        /// just the base profile.
+        /// </summary>
+        public static bool TryMoonHeight(float x, float z, out float moonY)
+        {
+            float dx = x - MoonCentre.x;
+            float dz = z - MoonCentre.z;
+            float d2 = dx * dx + dz * dz;
+            float outer = MoonRadius + MoonLimbBand;
+            if (d2 > outer * outer)
+            {
+                moonY = 0f;
+                return false;
+            }
+            moonY = MoonSurfaceY(x, z);
+            return true;
+        }
+
+        /// <summary>
+        /// Spherical wrap (2026-11-30, Jesse: loop the moon
+        /// terrain so there is no driving off). THE WRAP RULE:
+        /// a vehicle driving on the moon (ground mode, in space)
+        /// whose horizontal distance from the moon's vertical axis
+        /// reaches the limb (d &gt;= MoonRadius, 350 m) reappears
+        /// on the landing plain at moon-local (0, -60) — 60 m
+        /// south of the station pad centre — at the exact terrain
+        /// height there, with its heading and speed unchanged and
+        /// still driving (ground mode, no takeoff, no brake). The
+        /// player drives off the edge and comes back around to the
+        /// start, ready to drive again — the same direction they
+        /// were going, from the centre area. No upper distance
+        /// bound: ground mode in space only exists on the moon
+        /// (FLY-off is gated to the landing plain), so anything
+        /// past the limb in ground mode belongs back at the plain.
+        /// Returns false (wrappedPos = pos) inside the disc.
+        /// The caller (VehicleController) runs this after the
+        /// movement step and before FollowGround, and clears
+        /// groundSnapped so the vehicle snaps onto the plain the
+        /// same frame instead of lerping up from the limb height.
+        /// Flying/diving vehicles never wrap — the sky above the
+        /// moon is open space, and the fly floor already keeps a
+        /// low flyer out of the rock.
+        /// </summary>
+        public static bool TryWrapMoonLimb(Vector3 pos, out Vector3 wrappedPos)
+        {
+            float dx = pos.x - MoonCentre.x;
+            float dz = pos.z - MoonCentre.z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < MoonRadius * MoonRadius)
+            {
+                wrappedPos = pos;
+                return false;
+            }
+            float rx = MoonCentre.x + MoonWrapReturnLocalX;
+            float rz = MoonCentre.z + MoonWrapReturnLocalZ;
+            wrappedPos = new Vector3(rx, MoonSurfaceY(rx, rz), rz);
+            return true;
+        }
+
+        /// <summary>
+        /// True when the position is over the flat landing plain
+        /// (within 150 m of the top point). The landing gate in
+        /// VehicleController.ToggleFly: FLY-off in space is allowed
+        /// only here — everywhere else in space there is still no
+        /// landing.
+        /// </summary>
+        public static bool IsOverMoonLandingPlain(Vector3 pos)
+        {
+            float dx = pos.x - MoonCentre.x;
+            float dz = pos.z - MoonCentre.z;
+            return dx * dx + dz * dz <= MoonPlainRadius * MoonPlainRadius;
+        }
+
         private static SpaceEnvironment instance;
 
         private Material returnGateDiscMat;
@@ -72,10 +397,13 @@ namespace Groundfire
             instance = this;
             BuildStarShell();
             BuildPlanet();
+            BuildMoon();
             BuildStation();
             BuildReturnGate();
             BuildDockZone();
             gameObject.AddComponent<SpaceTraffic>();
+            gameObject.AddComponent<SpaceAsteroids>();
+            gameObject.AddComponent<SpaceCreatures>();
             gameObject.AddComponent<StationDockEnvironment>();
         }
 
@@ -314,6 +642,194 @@ namespace Groundfire
             return mesh;
         }
 
+        // --- moon ---
+
+        private void BuildMoon()
+        {
+            // Surface: the same UV sphere as the planet (256 x 192
+            // segments — the terrain needs it: at the old 64 x 32
+            // the vertex rings near the top sat ~34 m apart, wider
+            // than the smallest craters (7 m radius), so bowls
+            // would alias away. At 256 x 192 the rings sit ~6 m
+            // apart near the top, so even the smallest bowl is
+            // sampled and the mesh/analytic mismatch stays ~1 m at
+            // the smallest crater centres, well under elsewhere.
+            // 49,601 verts — under the 65k 16-bit index limit, one
+            // static draw call), with the top displaced to the
+            // terrain: every upper vertex inside the blend radius
+            // is re-set to MoonSurfaceYLocal, the same function
+            // GroundHeight.At drives on — the mesh and the drivable
+            // surface agree. Normals are recomputed so the bowls,
+            // rims and relief shade as real 3D.
+            GameObject moon = new GameObject("Moon");
+            moon.transform.position = MoonCentre;
+            Mesh mesh = BuildSphereMesh(MoonRadius, 256, 192);
+            mesh.name = "Moon";
+            Vector3[] verts = mesh.vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 v = verts[i];
+                if (v.y > 0f)
+                {
+                    float d = Mathf.Sqrt(v.x * v.x + v.z * v.z);
+                    if (d < MoonBlendRadius)
+                    {
+                        v.y = MoonSurfaceYLocal(v.x, v.z);
+                        verts[i] = v;
+                    }
+                }
+            }
+            mesh.vertices = verts;
+            mesh.RecalculateNormals();
+            MeshFilter mf = moon.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            MeshRenderer mr = moon.AddComponent<MeshRenderer>();
+            Material moonMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            moonMat.SetTexture("_BaseMap", BuildMoonTexture());
+            moonMat.SetFloat("_Metallic", 0f);
+            moonMat.SetFloat("_Smoothness", 0.9f);
+            mr.sharedMaterial = moonMat;
+
+            // 2026-11-30 moon terrain: the old flat dark crater
+            // discs are GONE — the craters are real bowls with
+            // raised rims in the height function now (MoonCraters),
+            // so a flat disc would float over the bowl floor and
+            // clip the rim. The texture's 28 painted craters stay
+            // as far-field shading (they never aligned with the
+            // discs either). The rocks below keep the same seed,
+            // but land at new spots — the crater loop no longer
+            // consumes the first 5 draws.
+            System.Random rng = new System.Random(9137);
+
+            // Rocks around the plain edge: squashed spheres, sunk
+            // halfway into the slope so they sit naturally on it.
+            // 7 rocks, d 150–235 m, radius 3–7 m — seated on the
+            // terrain function, not the old radial profile, so they
+            // follow the relief and the shoulder craters.
+            Material rockMat = WorldMaterials.Get(new Color(0.32f, 0.32f, 0.33f), 0f, 0.9f);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float d = 150f + (float)rng.NextDouble() * 85f;
+                float r = 3f + (float)rng.NextDouble() * 4f;
+                float rx = Mathf.Cos(a) * d;
+                float rz = Mathf.Sin(a) * d;
+                GameObject rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                rock.name = "MoonRock" + i;
+                rock.transform.SetParent(moon.transform, false);
+                rock.transform.localPosition = new Vector3(
+                    rx,
+                    MoonSurfaceYLocal(rx, rz) + r * 0.35f,
+                    rz);
+                rock.transform.localScale = new Vector3(
+                    r * 2f, r * 1.2f, r * 2f * (0.8f + (float)rng.NextDouble() * 0.5f));
+                UnityEngine.Object.Destroy(rock.GetComponent<Collider>());
+                rock.GetComponent<MeshRenderer>().sharedMaterial = rockMat;
+            }
+
+            // Findable marker: a tall faint cyan column (same style
+            // as the ground gate's GateBeaconColumn) rising from
+            // the plain 120 m north of the pad centre — clear of
+            // the sibling station pad at (8750, 350, 650) — plus a
+            // cyan beacon ball at its foot and 8 small cyan edge
+            // beacons ringing the plain, so the landing area reads
+            // from the station 750 m away and from above.
+            GameObject col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            col.name = "MoonBeaconColumn";
+            col.transform.SetParent(moon.transform, false);
+            col.transform.localPosition = new Vector3(0f, 500f, 120f);
+            col.transform.localScale = new Vector3(6f, 150f, 6f);
+            UnityEngine.Object.Destroy(col.GetComponent<Collider>());
+            col.GetComponent<MeshRenderer>().sharedMaterial =
+                JumpGateSystem.MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.06f));
+            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+            GameObject foot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            foot.name = "MoonBeaconFoot";
+            foot.transform.SetParent(moon.transform, false);
+            // Seated on the terrain (was MoonTopY + 1.5) — the
+            // plain is no longer flat, so a fixed height would bury
+            // or float the ball.
+            foot.transform.localPosition = new Vector3(0f, MoonSurfaceYLocal(0f, 120f) + 1.5f, 120f);
+            foot.transform.localScale = new Vector3(3f, 3f, 3f);
+            UnityEngine.Object.Destroy(foot.GetComponent<Collider>());
+            foot.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * 45f * Mathf.Deg2Rad;
+                float ex = Mathf.Cos(a) * MoonPlainRadius;
+                float ez = Mathf.Sin(a) * MoonPlainRadius;
+                GameObject edge = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                edge.name = "MoonPlainBeacon" + i;
+                edge.transform.SetParent(moon.transform, false);
+                // Seated on the terrain, same as the foot ball.
+                edge.transform.localPosition = new Vector3(
+                    ex, MoonSurfaceYLocal(ex, ez) + 1.2f, ez);
+                edge.transform.localScale = new Vector3(2.4f, 2.4f, 2.4f);
+                UnityEngine.Object.Destroy(edge.GetComponent<Collider>());
+                edge.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+            }
+        }
+
+        private Texture2D BuildMoonTexture()
+        {
+            int w = 512;
+            int h = 256;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            // 28 fixed craters in UV space: dark bowl + a thin
+            // lighter rim, so the surface reads cratered from orbit
+            // as well as from the plain.
+            System.Random rng = new System.Random(5150);
+            const int craterCount = 28;
+            float[] cu = new float[craterCount];
+            float[] cv = new float[craterCount];
+            float[] cr = new float[craterCount];
+            float[] cd = new float[craterCount];
+            for (int i = 0; i < craterCount; i++)
+            {
+                cu[i] = (float)rng.NextDouble();
+                cv[i] = (float)rng.NextDouble();
+                cr[i] = 0.012f + (float)rng.NextDouble() * 0.03f;
+                cd[i] = 0.18f + (float)rng.NextDouble() * 0.22f;
+            }
+            Color[] pixels = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / (h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (float)x / w;
+                    // Grey maria / highlands: two octaves of the
+                    // same value noise as the planet texture.
+                    float n = 0.6f * Noise2(u * 6f, v * 6f)
+                        + 0.4f * Noise2(u * 14f + 3.7f, v * 14f + 1.3f);
+                    float g = 0.42f + (n - 0.5f) * 0.35f;
+                    Color c = new Color(g, g, g * 1.02f);
+                    for (int i = 0; i < craterCount; i++)
+                    {
+                        // Wrap in u so craters crossing the seam
+                        // still shade both sides.
+                        float du = Mathf.Abs(u - cu[i]);
+                        du = Mathf.Min(du, 1f - du);
+                        float dv = v - cv[i];
+                        float dist = Mathf.Sqrt(du * du + dv * dv);
+                        if (dist < cr[i])
+                        {
+                            c *= 1f - cd[i];
+                        }
+                        else if (dist < cr[i] * 1.25f)
+                        {
+                            c *= 1f + cd[i] * 0.5f;
+                        }
+                    }
+                    pixels[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return tex;
+        }
+
         // --- station ---
 
         private void BuildStation()
@@ -427,7 +943,7 @@ namespace Groundfire
     }
 
     /// <summary>
-    /// Traffic in the space zone (2026-11-29): 8 code-built ships
+    /// Traffic in the space zone (2026-11-29): 40 code-built ships
     /// flying straight passes through a 2000 m box around the
     /// station (2026-11-30: was 700 m — widened with the play box
     /// to the ground's 2000x2000 area), altitudes 180–330 m,
@@ -443,7 +959,7 @@ namespace Groundfire
     /// </summary>
     public class SpaceTraffic : MonoBehaviour
     {
-        private const int ShipCount = 8;
+        private const int ShipCount = 40;
 
         private GameObject[] ships = new GameObject[ShipCount];
         private Vector3[] directions = new Vector3[ShipCount];
@@ -489,27 +1005,80 @@ namespace Groundfire
         private void RespawnShip(int i, System.Random rng, bool randomStart)
         {
             Vector3 centre = JumpGateSystem.StationPosition;
-            // Random straight-line heading, mostly horizontal.
-            float heading = (float)rng.NextDouble() * Mathf.PI * 2f;
-            directions[i] = new Vector3(Mathf.Sin(heading), (float)(rng.NextDouble() * 0.1 - 0.05), Mathf.Cos(heading)).normalized;
-            speeds[i] = 20f + (float)rng.NextDouble() * 25f;
-            // Start on the opposite side of the box from the
-            // heading, so the ship crosses the station area.
-            Vector3 start = centre - directions[i] * 1000f;
-            start.x += (float)(rng.NextDouble() * 200.0 - 100.0);
-            start.z += (float)(rng.NextDouble() * 200.0 - 100.0);
-            start.y = 180f + (float)rng.NextDouble() * 150f;
-            if (randomStart)
+            // 2026-11-30 moon: a traffic ship's straight pass must
+            // not cross the moon (centre (8750, 0, 650), radius
+            // 350 m, top y = 350 — right in the 180–330 m traffic
+            // band). Re-roll the heading/start while the path would
+            // pass within 400 m of the moon's vertical axis below
+            // y = 400 (see PathThreatensMoon); 8 tries, then accept
+            // the last roll so a pathological RNG sequence can never
+            // stall the respawn. Count, speeds and behaviour are
+            // otherwise identical.
+            Vector3 start = centre;
+            for (int attempt = 0; attempt < 8; attempt++)
             {
-                // Initial population: scatter ships through the box
-                // so some are already near the station.
-                start = centre + new Vector3(
-                    (float)(rng.NextDouble() * 2000.0 - 1000.0),
-                    180f + (float)rng.NextDouble() * 150f,
-                    (float)(rng.NextDouble() * 2000.0 - 1000.0));
+                // Random straight-line heading, mostly horizontal.
+                float heading = (float)rng.NextDouble() * Mathf.PI * 2f;
+                directions[i] = new Vector3(Mathf.Sin(heading), (float)(rng.NextDouble() * 0.1 - 0.05), Mathf.Cos(heading)).normalized;
+                speeds[i] = 20f + (float)rng.NextDouble() * 25f;
+                // Start on the opposite side of the box from the
+                // heading, so the ship crosses the station area.
+                start = centre - directions[i] * 1000f;
+                start.x += (float)(rng.NextDouble() * 200.0 - 100.0);
+                start.z += (float)(rng.NextDouble() * 200.0 - 100.0);
+                start.y = 180f + (float)rng.NextDouble() * 150f;
+                if (randomStart)
+                {
+                    // Initial population: scatter ships through the box
+                    // so some are already near the station.
+                    start = centre + new Vector3(
+                        (float)(rng.NextDouble() * 2000.0 - 1000.0),
+                        180f + (float)rng.NextDouble() * 150f,
+                        (float)(rng.NextDouble() * 2000.0 - 1000.0));
+                }
+                if (!PathThreatensMoon(start, directions[i]))
+                {
+                    break;
+                }
             }
             ships[i].transform.position = start;
             ships[i].transform.rotation = Quaternion.LookRotation(directions[i], Vector3.up);
+        }
+
+        /// <summary>
+        /// True when the straight path from <paramref name="start"/>
+        /// along <paramref name="dir"/> would pass within 400 m of
+        /// the moon's vertical axis while below y = 400 — i.e. the
+        /// ship would fly through (or skim) the moon's volume
+        /// (radius 350 m, top y = 350). Closest approach in the XZ
+        /// plane over the ~3000 m the ship can travel before it
+        /// leaves the box and respawns; a path already above y =
+        /// 400 at closest approach clears the top by 50 m and is
+        /// allowed. The 400 m cylinder (not 350) keeps ships out
+        /// of the plain's airspace as well as the rock.
+        /// </summary>
+        private static bool PathThreatensMoon(Vector3 start, Vector3 dir)
+        {
+            Vector2 m = new Vector2(SpaceEnvironment.MoonCentre.x, SpaceEnvironment.MoonCentre.z);
+            Vector2 s = new Vector2(start.x, start.z);
+            Vector2 d = new Vector2(dir.x, dir.z);
+            float dLen2 = d.sqrMagnitude;
+            if (dLen2 < 0.0001f)
+            {
+                return false;
+            }
+            // t of closest approach to the moon axis, clamped to
+            // the segment the ship actually flies.
+            float t = Vector2.Dot(m - s, d) / dLen2;
+            t = Mathf.Clamp(t, 0f, 3000f);
+            Vector2 closest = s + d * t;
+            float horizDist = Vector2.Distance(closest, m);
+            if (horizDist >= 400f)
+            {
+                return false;
+            }
+            float yAtClosest = start.y + dir.y * t;
+            return yAtClosest < 400f;
         }
 
         private GameObject BuildShip(string name, Color hullTint)
@@ -551,6 +1120,211 @@ namespace Groundfire
             part.transform.localScale = localScale;
             UnityEngine.Object.Destroy(part.GetComponent<Collider>());
             part.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+    }
+
+    /// <summary>
+    /// Asteroid belt in the space zone (2026-11-30, Jesse: asteroids
+    /// in space). 24 cratered rocks in a belt around the station,
+    /// 300-900 m out, altitudes 100-400 m, slow tumble in place.
+    /// The rock model is Mint's "Rocky Space Asteroid" (CC0) — no
+    /// asteroid mesh exists in the workspace GoF2 extractions, so
+    /// this is a downloaded model, not a GoF2 extraction. Credited
+    /// in CreditsUI.cs.
+    ///
+    /// COLLISION (matches the game's own rule — ground rocks get a
+    /// collider, trees/poles do not; the station and traffic ships
+    /// have none): each rock carries a SphereCollider, so the
+    /// controller's push-out (VehicleController.ResolveCollisions,
+    /// which runs in every mode including space flight) pushes the
+    /// vehicle out, kills 40% of its speed and plays the thud — the
+    /// exact behaviour of a ground rock. NO damage is invented:
+    /// there is no collision-damage path anywhere in the game. A
+    /// sphere (not a MeshCollider on the 18k-tri mesh) keeps the
+    /// physics cost trivial; radius 18 m sits just inside the
+    /// rock's ~20 m surface, so the vehicle can close to ~2 m of
+    /// the visible rock face.
+    /// </summary>
+    public class SpaceAsteroids : MonoBehaviour
+    {
+        private const int AsteroidCount = 24;
+
+        private GameObject[] asteroids = new GameObject[AsteroidCount];
+        private Vector3[] tumbleAxes = new Vector3[AsteroidCount];
+        private float[] tumbleSpeeds = new float[AsteroidCount];
+
+        private void Start()
+        {
+            // The asteroid is scenery, not a creature, so it has no
+            // entry in CreatureSpawner's model spec table — its
+            // material is built here instead: albedo texture,
+            // vehicle-rule metallic.
+            Mesh mesh = Resources.Load<Mesh>("Asteroids/Asteroid/Asteroid");
+            if (mesh == null)
+            {
+                Debug.LogError("[SpaceAsteroids] Asteroid mesh not found at Resources/Asteroids/Asteroid/Asteroid — belt skipped.");
+                return;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Material rockMat = null;
+            if (shader != null)
+            {
+                rockMat = new Material(shader);
+                rockMat.SetColor("_BaseColor", Color.white);
+                Texture2D albedo = Resources.Load<Texture2D>("Asteroids/Asteroid/Asteroid_tex0");
+                if (albedo != null)
+                {
+                    rockMat.SetTexture("_BaseMap", albedo);
+                }
+                rockMat.SetFloat("_Metallic", 0.35f);
+                rockMat.SetFloat("_Smoothness", 0.5f);
+            }
+            System.Random rng = new System.Random(20261130);
+            Vector3 centre = JumpGateSystem.StationPosition;
+            for (int i = 0; i < AsteroidCount; i++)
+            {
+                GameObject go = new GameObject("SpaceAsteroid" + i);
+                go.transform.SetParent(transform, false);
+                MeshFilter mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = rockMat;
+                // Belt: ring 300-900 m from the station, clear of the
+                // dock pad (25 m) and the traffic lanes by placement
+                // alone — the rocks are spread over the whole ring.
+                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float dist = 300f + (float)rng.NextDouble() * 600f;
+                float y = 100f + (float)rng.NextDouble() * 300f;
+                go.transform.position = centre + new Vector3(
+                    Mathf.Cos(angle) * dist, y - centre.y, Mathf.Sin(angle) * dist);
+                float scale = 0.6f + (float)rng.NextDouble() * 0.8f;
+                go.transform.localScale = Vector3.one * scale;
+                go.transform.rotation = Quaternion.Euler(
+                    (float)rng.NextDouble() * 360f,
+                    (float)rng.NextDouble() * 360f,
+                    (float)rng.NextDouble() * 360f);
+                SphereCollider col = go.AddComponent<SphereCollider>();
+                col.radius = 18f;
+                col.isTrigger = false;
+                tumbleAxes[i] = new Vector3(
+                    (float)rng.NextDouble() * 2f - 1f,
+                    (float)rng.NextDouble() * 2f - 1f,
+                    (float)rng.NextDouble() * 2f - 1f).normalized;
+                tumbleSpeeds[i] = 0.5f + (float)rng.NextDouble() * 1.5f;
+                asteroids[i] = go;
+            }
+        }
+
+        private void Update()
+        {
+            for (int i = 0; i < AsteroidCount; i++)
+            {
+                if (asteroids[i] == null)
+                {
+                    continue;
+                }
+                asteroids[i].transform.Rotate(
+                    tumbleAxes[i], tumbleSpeeds[i] * Time.deltaTime, Space.Self);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Space creatures (2026-11-30, Jesse): 3 space whales + 5 void
+    /// jellyfish drifting in slow circles around the station, same
+    /// neutral construction as the ambient creatures — no colliders,
+    /// no health, no AI, never in GetLiveNpcs(). Meshes/materials
+    /// come from CreatureSpawner's shared model spec (whale by
+    /// Quaternius, CC0; jellyfish by Poly by Google, CC-BY 3.0).
+    /// </summary>
+    public class SpaceCreatures : MonoBehaviour
+    {
+        private struct Drifter
+        {
+            public Transform transform;
+            public Vector3 centre;
+            public float radius;
+            public float angularSpeed;
+            public float phase;
+            public float baseY;
+            public float bobAmp;
+            public float bobFreq;
+            public float yawOffset;
+        }
+
+        private readonly System.Collections.Generic.List<Drifter> drifters =
+            new System.Collections.Generic.List<Drifter>();
+        private float elapsed;
+
+        private void Start()
+        {
+            System.Random rng = new System.Random(90210);
+            Vector3 centre = JumpGateSystem.StationPosition;
+            for (int i = 0; i < 3; i++)
+            {
+                SpawnDrifter("SpaceWhale", centre,
+                    200f + (float)rng.NextDouble() * 300f,
+                    0.010f + (float)rng.NextDouble() * 0.008f,
+                    180f + (float)rng.NextDouble() * 140f,
+                    6f, 0.05f, rng);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                SpawnDrifter("VoidJellyfish", centre,
+                    150f + (float)rng.NextDouble() * 350f,
+                    0.012f + (float)rng.NextDouble() * 0.010f,
+                    160f + (float)rng.NextDouble() * 160f,
+                    8f, 0.04f, rng);
+            }
+        }
+
+        private void SpawnDrifter(string modelName, Vector3 centre, float radius,
+            float angularSpeed, float baseY, float bobAmp, float bobFreq, System.Random rng)
+        {
+            CreatureSpawner.CreatureModelSpec spec =
+                CreatureSpawner.GetCreatureModelSpec(modelName);
+            Mesh mesh = CreatureSpawner.LoadCreatureMesh(spec);
+            if (mesh == null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("SpaceCreature_" + modelName + "_" + drifters.Count);
+            go.transform.SetParent(transform, false);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = CreatureSpawner.BuildCreatureMaterials(spec, mesh);
+            // No collider, no health, no AI — ambient by construction.
+            Drifter d = new Drifter();
+            d.transform = go.transform;
+            d.centre = centre;
+            d.radius = radius;
+            d.angularSpeed = angularSpeed;
+            d.phase = (float)rng.NextDouble() * Mathf.PI * 2f;
+            d.baseY = baseY;
+            d.bobAmp = bobAmp;
+            d.bobFreq = bobFreq;
+            d.yawOffset = spec.YawOffset;
+            drifters.Add(d);
+        }
+
+        private void Update()
+        {
+            elapsed += Time.deltaTime;
+            for (int i = 0; i < drifters.Count; i++)
+            {
+                Drifter d = drifters[i];
+                float angle = d.phase + elapsed * d.angularSpeed;
+                float cos = Mathf.Cos(angle);
+                float sin = Mathf.Sin(angle);
+                Vector3 pos = new Vector3(
+                    d.centre.x + cos * d.radius,
+                    d.baseY + Mathf.Sin(elapsed * d.bobFreq + d.phase) * d.bobAmp,
+                    d.centre.z + sin * d.radius);
+                d.transform.position = pos;
+                float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg + d.yawOffset;
+                d.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
         }
     }
 

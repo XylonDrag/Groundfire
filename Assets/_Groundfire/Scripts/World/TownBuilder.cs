@@ -239,6 +239,62 @@ namespace Groundfire
             get { return Get(new Color(0.14f, 0.42f, 0.18f), 0f, 0.6f); }
         }
 
+        // 2026-11-30 model replacement: materials for the real building
+        // models. Brick is the Apartment Block's facade (GLB factor
+        // 0.462/0.130/0.068 linear -> sRGB); trunk is the Park Tree's
+        // trunk (0.195/0.084/0.037 linear -> sRGB). Flat colours like
+        // the rest of the city — no textures.
+        public static Material TowerBrick
+        {
+            get { return Get(new Color(0.71f, 0.40f, 0.29f), 0f, 0.6f); }
+        }
+
+        public static Material TowerTreeTrunk
+        {
+            get { return Get(new Color(0.48f, 0.32f, 0.21f), 0f, 0.6f); }
+        }
+
+        // 2026-11-30 model replacement: the Poly Skyscraper's textured
+        // material — its window grids live in the staged albedo PNG
+        // (URP Lit _BaseMap, like the vehicles). Lazy-loaded once and
+        // shared by every Poly tower; falls back to GlassBlue if the
+        // texture or the shader is missing, so the city still builds.
+        private static Material polyTowerMaterial;
+        public static Material PolyTower
+        {
+            get
+            {
+                if (polyTowerMaterial != null)
+                {
+                    return polyTowerMaterial;
+                }
+                Texture2D albedo = Resources.Load<Texture2D>("Buildings/PolySkyscraper/PolySkyscraper_tex0");
+                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+                if (shader == null)
+                {
+                    shader = Shader.Find("Universal Render Pipeline/Unlit");
+                }
+                if (shader == null)
+                {
+                    Debug.LogWarning("[WorldMaterials] No URP shader found; Poly tower falls back to glass.");
+                    return GlassBlue;
+                }
+                polyTowerMaterial = new Material(shader);
+                polyTowerMaterial.SetColor("_BaseColor", Color.white);
+                if (albedo != null)
+                {
+                    polyTowerMaterial.SetTexture("_BaseMap", albedo);
+                }
+                else
+                {
+                    Debug.LogWarning("[WorldMaterials] PolySkyscraper texture not found at Resources/Buildings/PolySkyscraper/PolySkyscraper_tex0 — towers will be white.");
+                }
+                polyTowerMaterial.SetFloat("_Metallic", 0f);
+                polyTowerMaterial.SetFloat("_Smoothness", 0.5f);
+                return polyTowerMaterial;
+            }
+        }
+
         public static Material RoadAsphalt
         {
             get { return Get(new Color(0.05f, 0.05f, 0.07f), 0.3f, 0.95f); }
@@ -1017,6 +1073,10 @@ namespace Groundfire
 
         // v5: neon accent per town — Dusthaven cyan, IronFlats violet,
         // Rustport amber.
+        // 2026-11-30 (Jesse: new towns in the five new regions): one
+        // distinct accent per new town — Timberfall leaf green,
+        // Goldfield gold, Canopy jade teal, Frostholm ice blue-white,
+        // Stonepeak magenta-rose.
         private static Color NeonColor(TownId town)
         {
             switch (town)
@@ -1024,8 +1084,108 @@ namespace Groundfire
                 case TownId.Dusthaven: return new Color(0.05f, 0.70f, 0.90f);
                 case TownId.IronFlats: return new Color(0.45f, 0.30f, 0.85f);
                 case TownId.Rustport: return new Color(0.90f, 0.50f, 0.15f);
+                case TownId.Timberfall: return new Color(0.15f, 0.75f, 0.30f);
+                case TownId.Goldfield: return new Color(0.95f, 0.80f, 0.15f);
+                case TownId.Canopy: return new Color(0.10f, 0.90f, 0.45f);
+                case TownId.Frostholm: return new Color(0.75f, 0.90f, 1.00f);
+                case TownId.Stonepeak: return new Color(0.90f, 0.25f, 0.60f);
                 default: return new Color(0.05f, 0.70f, 0.90f);
             }
+        }
+
+        // 2026-11-30 model replacement (Jesse: replace code-written
+        // primitive models with real downloaded 3D models): the ring
+        // towers, garage light poles and rooftop/terrace trees are real
+        // low-poly models staged under Resources/Buildings/ (unit cubes
+        // centred at the origin, so the existing tower matrix math —
+        // centre at y + h/2, scale (w, h, d) — works unchanged).
+        // One combined mesh per (model part, material) for ALL towns.
+        //
+        // Variants (taperIdx picks the model, not a taper):
+        //   0 = Apartment Block (vinish.dev, CC BY 4.0) — brick 6-floor
+        //       block, full footprint, so it keeps the full procedural
+        //       trim (belts/mullions/cap/neon/roof/base, taper 1.0).
+        //   1 = Office Tower (vinish.dev, CC BY 4.0) — glass tower with
+        //       its own lobby, white floor bands, rooftop plant, antenna
+        //       + red beacon; stepped shaft, so body-only (belts sized
+        //       to the full footprint would float around the set-back
+        //       shaft).
+        //   2 = Poly Skyscraper (Poly by Google, CC-BY 3.0) — textured
+        //       stepped tower with window grids + spire; body-only.
+        // The hero twisting tower stays procedural (no twisting-glass
+        // model match found) and keeps the tapered-box lists.
+        private sealed class ModelLists
+        {
+            public List<Matrix4x4>[,] Glass = new List<Matrix4x4>[3, 2];
+            public List<Matrix4x4>[] White = new List<Matrix4x4>[2];
+            public List<Matrix4x4>[] Accent = new List<Matrix4x4>[2];
+            public List<Matrix4x4> PolyTower = new List<Matrix4x4>();
+            public List<Matrix4x4> LampPole = new List<Matrix4x4>();
+            public List<Matrix4x4> LampGlow = new List<Matrix4x4>();
+            public List<Matrix4x4> TreeGreen = new List<Matrix4x4>();
+            public List<Matrix4x4> TreeTrunk = new List<Matrix4x4>();
+
+            public ModelLists()
+            {
+                for (int t = 0; t < 3; t++)
+                {
+                    for (int g = 0; g < 2; g++)
+                    {
+                        Glass[t, g] = new List<Matrix4x4>();
+                    }
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    White[i] = new List<Matrix4x4>();
+                    Accent[i] = new List<Matrix4x4>();
+                }
+            }
+        }
+
+        // Staged model meshes (loaded once in BuildAllTowns).
+        private static Mesh apartmentGlassMesh;
+        private static Mesh apartmentWhiteMesh;
+        private static Mesh apartmentBrickMesh;
+        private static Mesh officeGlassMesh;
+        private static Mesh officeWhiteMesh;
+        private static Mesh officeRedMesh;
+        private static Mesh polyTowerMesh;
+        private static Mesh streetLampPoleMesh;
+        private static Mesh streetLampGlowMesh;
+        private static Mesh parkTreeGreenMesh;
+        private static Mesh parkTreeTrunkMesh;
+
+        private static Mesh LoadBuildingMesh(string path)
+        {
+            Mesh mesh = Resources.Load<Mesh>(path);
+            if (mesh == null)
+            {
+                Debug.LogWarning("[TownBuilder] Building mesh not found at Resources/" + path + " — city falls back to procedural towers.");
+            }
+            return mesh;
+        }
+
+        // Loads every staged building/prop mesh. False if ANY is
+        // missing — the whole city then falls back to the old
+        // tapered-box towers / cylinder poles / cone trees, so a
+        // missing asset can never break the build.
+        private static bool LoadBuildingModels()
+        {
+            apartmentGlassMesh = LoadBuildingMesh("Buildings/ApartmentBlock/ApartmentBlock_Glass");
+            apartmentWhiteMesh = LoadBuildingMesh("Buildings/ApartmentBlock/ApartmentBlock_White");
+            apartmentBrickMesh = LoadBuildingMesh("Buildings/ApartmentBlock/ApartmentBlock_Brick");
+            officeGlassMesh = LoadBuildingMesh("Buildings/OfficeTower/OfficeTower_Glass");
+            officeWhiteMesh = LoadBuildingMesh("Buildings/OfficeTower/OfficeTower_White");
+            officeRedMesh = LoadBuildingMesh("Buildings/OfficeTower/OfficeTower_Red");
+            polyTowerMesh = LoadBuildingMesh("Buildings/PolySkyscraper/PolySkyscraper_Tower");
+            streetLampPoleMesh = LoadBuildingMesh("Buildings/StreetLamp/StreetLamp_Pole");
+            streetLampGlowMesh = LoadBuildingMesh("Buildings/StreetLamp/StreetLamp_Glow");
+            parkTreeGreenMesh = LoadBuildingMesh("Buildings/ParkTree/ParkTree_Green");
+            parkTreeTrunkMesh = LoadBuildingMesh("Buildings/ParkTree/ParkTree_Trunk");
+            return apartmentGlassMesh != null && apartmentWhiteMesh != null && apartmentBrickMesh != null
+                && officeGlassMesh != null && officeWhiteMesh != null && officeRedMesh != null
+                && polyTowerMesh != null && streetLampPoleMesh != null && streetLampGlowMesh != null
+                && parkTreeGreenMesh != null && parkTreeTrunkMesh != null;
         }
 
         private void Awake()
@@ -1074,21 +1234,49 @@ namespace Groundfire
             List<Matrix4x4> lamps = new List<Matrix4x4>();
             List<Matrix4x4> signs = new List<Matrix4x4>();
             // v5: neon trim per town (garage roof edge + door frame).
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[3];
+            // 2026-11-30 (Jesse: new towns): indexed by (int)TownId,
+            // so the array spans all 19 ids (towns 0-2 and 14-18) —
+            // the old length-3 array would index out of range for
+            // the new towns (BuildTown reads neonByTown[(int)town]).
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[19];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
             }
 
+            // 2026-11-30 model replacement: real-model part lists + load.
+            // useModels false -> the old tapered-box / cylinder / cone
+            // city (see LoadBuildingModels — any missing mesh falls the
+            // whole city back, never a half-modelled one).
+            ModelLists modelLists = new ModelLists();
+            bool useModels = LoadBuildingModels();
+
             BuildTown(TownId.Dusthaven, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
                 mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
             BuildTown(TownId.IronFlats, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
                 mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
             BuildTown(TownId.Rustport, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
                 mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            // 2026-11-30 (Jesse: new towns in the five new regions):
+            // same builder, same pattern as the desert three.
+            BuildTown(TownId.Timberfall, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            BuildTown(TownId.Goldfield, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            BuildTown(TownId.Canopy, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            BuildTown(TownId.Frostholm, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            BuildTown(TownId.Stonepeak, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
 
             // Glass bodies, one combined mesh per (taper, material).
             // Taper 0.72 keeps the original names (TempCityVerify looks
@@ -1101,6 +1289,38 @@ namespace Groundfire
                     PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 0], WorldMaterials.GlassBlue, true);
                 PropMeshUtil.CreateCombined("CityGlassBlueLight" + taperSuffix[t], transform,
                     PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 1], WorldMaterials.GlassBlueLight, true);
+            }
+            // 2026-11-30 model replacement: one combined mesh per
+            // (model part, material) for ALL towns. Glass bodies keep
+            // the two blue tints and the colliders (vehicles collide
+            // with towers); trim parts have no colliders. The hero
+            // tower + crown tiers still live in the glassByTaper
+            // meshes above, so "CityGlassBlue" keeps its ~120 m hero
+            // height for the headless verify script.
+            if (useModels)
+            {
+                PropMeshUtil.CreateCombined("CityApartmentGlass", transform,
+                    apartmentGlassMesh, modelLists.Glass[0, 0], WorldMaterials.GlassBlue, true);
+                PropMeshUtil.CreateCombined("CityApartmentGlassLight", transform,
+                    apartmentGlassMesh, modelLists.Glass[0, 1], WorldMaterials.GlassBlueLight, true);
+                PropMeshUtil.CreateCombined("CityApartmentWhite", transform,
+                    apartmentWhiteMesh, modelLists.White[0], WorldMaterials.FrameWhite, false);
+                PropMeshUtil.CreateCombined("CityApartmentBrick", transform,
+                    apartmentBrickMesh, modelLists.Accent[0], WorldMaterials.TowerBrick, false);
+                PropMeshUtil.CreateCombined("CityOfficeGlass", transform,
+                    officeGlassMesh, modelLists.Glass[1, 0], WorldMaterials.GlassBlue, true);
+                PropMeshUtil.CreateCombined("CityOfficeGlassLight", transform,
+                    officeGlassMesh, modelLists.Glass[1, 1], WorldMaterials.GlassBlueLight, true);
+                PropMeshUtil.CreateCombined("CityOfficeWhite", transform,
+                    officeWhiteMesh, modelLists.White[1], WorldMaterials.FrameWhite, false);
+                PropMeshUtil.CreateCombined("CityOfficeRed", transform,
+                    officeRedMesh, modelLists.Accent[1], WorldMaterials.BeaconRed, false);
+                PropMeshUtil.CreateCombined("CityPolyTower", transform,
+                    polyTowerMesh, modelLists.PolyTower, WorldMaterials.PolyTower, true);
+                PropMeshUtil.CreateCombined("CityStreetLampPole", transform,
+                    streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
+                PropMeshUtil.CreateCombined("CityStreetLampGlow", transform,
+                    streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColor), false);
             }
             PropMeshUtil.CreateCombined("CityWarmWindows", transform, PropMeshUtil.Cube,
                 warmWindows, WorldMaterials.WarmWindow, false);
@@ -1122,8 +1342,25 @@ namespace Groundfire
                 terraceSlabs, WorldMaterials.FrameWhite, false);
             PropMeshUtil.CreateCombined("CityNeonRings", transform, PropMeshUtil.Cylinder,
                 neonRings, WorldMaterials.NeonBlue, false);
-            PropMeshUtil.CreateCombined("CityTerraceGreen", transform, PropMeshUtil.Cone,
-                terraceGreen, WorldMaterials.TerraceGreen, false);
+            // 2026-11-30 model replacement: rooftop-garden + hero-terrace
+            // trees are real Park Trees (vinish.dev) when the models
+            // loaded — the terraceGreen matrices (roof caps + hero
+            // terraces) are reused for both parts; otherwise the old
+            // green cones.
+            if (useModels)
+            {
+                modelLists.TreeGreen.AddRange(terraceGreen);
+                modelLists.TreeTrunk.AddRange(terraceGreen);
+                PropMeshUtil.CreateCombined("CityTerraceTree", transform,
+                    parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreen, false);
+                PropMeshUtil.CreateCombined("CityTerraceTrunk", transform,
+                    parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunk, false);
+            }
+            else
+            {
+                PropMeshUtil.CreateCombined("CityTerraceGreen", transform, PropMeshUtil.Cone,
+                    terraceGreen, WorldMaterials.TerraceGreen, false);
+            }
             PropMeshUtil.CreateCombined("CityCrownFins", transform, PropMeshUtil.Cone,
                 crownFins, WorldMaterials.FrameWhite, false);
             // v5: windows are emissive cyan, not dark glass (garage door).
@@ -1133,16 +1370,23 @@ namespace Groundfire
                 roofs, WorldMaterials.Get(RoofColor), false);
             PropMeshUtil.CreateCombined("TownLightPoles", transform, PropMeshUtil.Cylinder,
                 poles, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
+            // 2026-11-30 model replacement: lamps is empty when
+            // useModels — the garage lamps are the StreetLamp model
+            // (CityStreetLampGlow above); the cube list is the
+            // procedural fallback and no-ops on empty.
             PropMeshUtil.CreateCombined("TownLamps", transform, PropMeshUtil.Cube,
                 lamps, WorldMaterials.GetEmissive(LampColor), false);
             PropMeshUtil.CreateCombined("TownSigns", transform, PropMeshUtil.Cube,
                 signs, WorldMaterials.Get(SignColor), false);
             // v5: one neon-trim mesh per town (town accent colour).
-            TownId[] towns = new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport };
+            // 2026-11-30 (Jesse: new towns): all 8 towns; indexed by
+            // (int)town, not by position in this array.
+            TownId[] towns = new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport,
+                TownId.Timberfall, TownId.Goldfield, TownId.Canopy, TownId.Frostholm, TownId.Stonepeak };
             for (int i = 0; i < towns.Length; i++)
             {
                 PropMeshUtil.CreateCombined("TownNeon_" + towns[i], transform, PropMeshUtil.Cube,
-                    neonByTown[i], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
+                    neonByTown[(int)towns[i]], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
             }
             BuildClouds(cloudLow, cloudMid, cloudHigh);
             PropMeshUtil.CreateCombined("SunsetCloudLow", transform, PropMeshUtil.Sphere,
@@ -1238,8 +1482,29 @@ namespace Groundfire
         // runs Dusthaven -> IronFlats -> Rustport -> Dusthaven, so each
         // town is entered from the previous town in that order).
         // Public: RoadBuilder needs it for the garage driveways.
+        // 2026-11-30 (Jesse: new towns): the new towns are entered
+        // along their connector's final leg, so ArriveDir is that
+        // leg's direction — the driveway branch (town centre -
+        // arriveDir * 55 m) must sit ON the road centreline, and a
+        // "from the previous town" direction would miss it (e.g.
+        // Timberfall from Rustport puts the branch ~16 m off the
+        // road). Legs:
+        //   Timberfall: ForestConnector runs west  (-1, 0)
+        //   Goldfield: SavannaConnector (300,50)->(2000,0): (1700,-50)
+        //   Canopy: JungleConnector runs north  (0, 1)
+        //   Frostholm: WinterConnector runs north  (0, 1)
+        //   Stonepeak: MountainsConnector final leg (2000,2000)->
+        //     (2070,2270): (70, 270)
         public static Vector2 ArriveDir(TownId town)
         {
+            switch (town)
+            {
+                case TownId.Timberfall: return new Vector2(-1f, 0f);
+                case TownId.Goldfield: return new Vector2(1700f, -50f).normalized;
+                case TownId.Canopy: return new Vector2(0f, 1f);
+                case TownId.Frostholm: return new Vector2(0f, 1f);
+                case TownId.Stonepeak: return new Vector2(70f, 270f).normalized;
+            }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
             switch (town)
@@ -1282,7 +1547,7 @@ namespace Groundfire
             List<Matrix4x4> crownFins,
             List<Matrix4x4> windows, List<Matrix4x4> roofs,
             List<Matrix4x4> poles, List<Matrix4x4> lamps, List<Matrix4x4> signs,
-            List<Matrix4x4>[] neonByTown)
+            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels)
         {
             Vector3 centre = WorldData.TownPos(town);
             float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
@@ -1390,19 +1655,55 @@ namespace Groundfire
                 int taperIdx = (i + (int)town) % 3;
                 float taper = 0.62f + 0.10f * taperIdx;
                 int glassIdx = rng.Next(2);
-                if (glassIdx == 0)
+                if (useModels)
                 {
-                    glassByTaper[taperIdx, 0].Add(towerMatrix);
+                    // 2026-11-30 model replacement: taperIdx picks the
+                    // real building model (see ModelLists). The glass
+                    // bodies keep the two blue tints. Trim is full on
+                    // the full-footprint Apartment Block (taper 1.0 =
+                    // straight sides); the stepped Office Tower and
+                    // Poly Skyscraper are body-only — belts/caps sized
+                    // to the full footprint would float around their
+                    // set-back shafts, and both carry their own roof
+                    // detail (antenna + red beacon / spire).
+                    if (taperIdx == 0)
+                    {
+                        modelLists.Glass[0, glassIdx].Add(towerMatrix);
+                        modelLists.White[0].Add(towerMatrix);
+                        modelLists.Accent[0].Add(towerMatrix);
+                        AddGlassTowerTrim(towerMatrix, w, h, d, 1.0f, i, town,
+                            warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
+                        AddTowerRoof(pos, y, w, h, d, 1.0f, i, town, rot, glassIdx,
+                            glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
+                        AddTowerBase(towerMatrix, w, h, d, 1.0f, i, town, frameWhite, warmGold);
+                    }
+                    else if (taperIdx == 1)
+                    {
+                        modelLists.Glass[1, glassIdx].Add(towerMatrix);
+                        modelLists.White[1].Add(towerMatrix);
+                        modelLists.Accent[1].Add(towerMatrix);
+                    }
+                    else
+                    {
+                        modelLists.PolyTower.Add(towerMatrix);
+                    }
                 }
                 else
                 {
-                    glassByTaper[taperIdx, 1].Add(towerMatrix);
+                    if (glassIdx == 0)
+                    {
+                        glassByTaper[taperIdx, 0].Add(towerMatrix);
+                    }
+                    else
+                    {
+                        glassByTaper[taperIdx, 1].Add(towerMatrix);
+                    }
+                    AddGlassTowerTrim(towerMatrix, w, h, d, taper, i, town,
+                        warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
+                    AddTowerRoof(pos, y, w, h, d, taper, i, town, rot, glassIdx,
+                        glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
+                    AddTowerBase(towerMatrix, w, h, d, taper, i, town, frameWhite, warmGold);
                 }
-                AddGlassTowerTrim(towerMatrix, w, h, d, taper, i, town,
-                    warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
-                AddTowerRoof(pos, y, w, h, d, taper, i, town, rot, glassIdx,
-                    glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
-                AddTowerBase(towerMatrix, w, h, d, taper, i, town, frameWhite, warmGold);
             }
 
             // 2026-11-29 cities rework: the hero tower (reference image 2)
@@ -1427,10 +1728,31 @@ namespace Groundfire
                     continue;
                 }
                 float py = TerrainGenerator.SampleHeight(p.x, p.z);
-                poles.Add(Matrix4x4.TRS(
-                    new Vector3(p.x, py + 2.5f, p.z), Quaternion.identity, new Vector3(0.3f, 5f, 0.3f)));
-                lamps.Add(Matrix4x4.TRS(
-                    new Vector3(p.x, py + 5.1f, p.z), Quaternion.identity, new Vector3(0.9f, 0.4f, 0.9f)));
+                if (useModels)
+                {
+                    // 2026-11-30 model replacement: a real street lamp
+                    // (vinish.dev) instead of a cylinder pole + lamp
+                    // cube. The staged model is a unit cube: pole with
+                    // a curved arm, glow head toward local -X (mirror-X
+                    // conversion), so yaw it to face the garage — the
+                    // head hangs over the garage forecourt. 5.5 m tall
+                    // puts the head where the old lamp cube sat (5.1 m).
+                    float dx = garagePos.x - p.x;
+                    float dz = garagePos.z - p.z;
+                    float lampYaw = Mathf.Atan2(dz, -dx) * Mathf.Rad2Deg;
+                    Matrix4x4 lampMatrix = Matrix4x4.TRS(
+                        new Vector3(p.x, py, p.z), Quaternion.Euler(0f, lampYaw, 0f),
+                        new Vector3(2f, 5.5f, 2f));
+                    modelLists.LampPole.Add(lampMatrix);
+                    modelLists.LampGlow.Add(lampMatrix);
+                }
+                else
+                {
+                    poles.Add(Matrix4x4.TRS(
+                        new Vector3(p.x, py + 2.5f, p.z), Quaternion.identity, new Vector3(0.3f, 5f, 0.3f)));
+                    lamps.Add(Matrix4x4.TRS(
+                        new Vector3(p.x, py + 5.1f, p.z), Quaternion.identity, new Vector3(0.9f, 0.4f, 0.9f)));
+                }
             }
 
             // Town sign at the road approach (on the side facing the spawn).

@@ -78,17 +78,25 @@ namespace Groundfire
         {
             get
             {
+                float damage;
                 if (IsPlayerControlled)
                 {
                     WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
                         WeaponLoadoutStore.KeyForCurrentVehicle());
                     if (fitted != null)
                     {
-                        return fitted.Damage;
+                        damage = fitted.Damage;
+                        // 2026-11-30 (garage equipment): a fitted weapon
+                        // mod trades gun damage for fire rate (or the
+                        // reverse) — Nirai Overdrive / Overcharge.
+                        return damage * EquipmentEffects.GunDamageMultiplier();
                     }
                 }
                 VehicleData data = controller != null ? controller.Data : null;
-                return data != null ? data.WeaponDamage : 8f;
+                damage = data != null ? data.WeaponDamage : 8f;
+                return IsPlayerControlled
+                    ? damage * EquipmentEffects.GunDamageMultiplier()
+                    : damage;
             }
         }
 
@@ -99,17 +107,25 @@ namespace Groundfire
         {
             get
             {
+                float rate;
                 if (IsPlayerControlled)
                 {
                     WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
                         WeaponLoadoutStore.KeyForCurrentVehicle());
                     if (fitted != null)
                     {
-                        return fitted.FireRate;
+                        rate = fitted.FireRate;
+                        // 2026-11-30 (garage equipment): a fitted weapon
+                        // mod trades fire rate for gun damage (or the
+                        // reverse) — Nirai Overdrive / Overcharge.
+                        return rate * EquipmentEffects.GunFireRateMultiplier();
                     }
                 }
                 VehicleData data = controller != null ? controller.Data : null;
-                return data != null && data.WeaponFireRate > 0f ? data.WeaponFireRate : 8f;
+                rate = data != null && data.WeaponFireRate > 0f ? data.WeaponFireRate : 8f;
+                return IsPlayerControlled
+                    ? rate * EquipmentEffects.GunFireRateMultiplier()
+                    : rate;
             }
         }
 
@@ -323,6 +339,16 @@ namespace Groundfire
         /// (TargetLockSystem), the ray bends onto the locked target
         /// when it is within 15° of the crosshair AND inside the
         /// gun's GoF2 range (CurrentRange).
+        /// 2026-11-30 (Jesse): primaries ALWAYS shoot in front of
+        /// the vehicle, never behind it. The camera can point
+        /// backward — free-look orbits it around the vehicle and
+        /// cockpit look swings ±120° — so a crosshair shot could
+        /// leave backward. The assist only bends within 15° of the
+        /// crosshair, so it cannot itself send a shot backward, but
+        /// the camera can: the assist is gated to targets in the
+        /// vehicle's forward hemisphere, and the final direction is
+        /// clamped to straight-ahead vehicle forward when it would
+        /// otherwise leave backward.
         /// </summary>
         public void FireShot()
         {
@@ -343,11 +369,20 @@ namespace Groundfire
                     Vector3 toTarget = aimPoint - ray.origin;
                     float dist = toTarget.magnitude;
                     if (dist > 0.001f && dist <= CurrentRange
-                        && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle)
+                        && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle
+                        && Vector3.Dot(toTarget, transform.forward) > 0f)
                     {
                         dir = toTarget / dist;
                     }
                 }
+            }
+            // 2026-11-30 (Jesse): never shoot backward — if the
+            // camera is looking behind the vehicle (free-look /
+            // cockpit look), fire straight ahead along the
+            // vehicle's forward instead.
+            if (Vector3.Dot(dir, transform.forward) <= 0f)
+            {
+                dir = transform.forward;
             }
             Shoot(ray.origin, dir);
         }

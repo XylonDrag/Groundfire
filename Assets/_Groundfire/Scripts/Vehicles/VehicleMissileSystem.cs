@@ -551,6 +551,18 @@ namespace Groundfire
             {
                 launchPos = weapon.Muzzle.position;
             }
+            // 2026-11-30 (Jesse): secondaries ALWAYS shoot in
+            // front of the vehicle, never behind it. The missile
+            // launches along vehicle forward, but a unified lock
+            // has no cone — the locked target can sit behind the
+            // player — and the homing would arc the missile around
+            // onto it. When the target is behind the vehicle's
+            // forward hemisphere, launch dumb-fire instead: a null
+            // target makes the missile fly straight ahead along its
+            // launch direction (vehicle forward) until it fizzles,
+            // never turning back. The lock itself is untouched.
+            Vector3 toTarget = lockedTarget.transform.position - transform.position;
+            bool targetAhead = Vector3.Dot(toTarget, transform.forward) > 0f;
             GameObject missileObj = new GameObject("Missile");
             missileObj.transform.position = launchPos;
             missileObj.transform.rotation =
@@ -560,7 +572,7 @@ namespace Groundfire
             // secondary's GoF2 speed and lifetime (Edo stock when
             // none is fitted) — the speed and life are what let it
             // cross its GoF2 lock range.
-            missile.Launch(lockedTarget, damage,
+            missile.Launch(targetAhead ? lockedTarget : null, damage,
                 CurrentMissileSpeed, CurrentMissileLifetime);
             AudioManager.PlayFire(0.5f);
 

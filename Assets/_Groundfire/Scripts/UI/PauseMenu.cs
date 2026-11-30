@@ -96,6 +96,12 @@ namespace Groundfire
                 {
                     return;
                 }
+                // Never pause over a photo session — BACK is the way
+                // out of that (2026-11-30).
+                if (PhotoMode.IsPhotoModeActive)
+                {
+                    return;
+                }
                 if (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
                 {
                     return;
@@ -230,6 +236,16 @@ namespace Groundfire
             Application.Quit();
         }
 
+        private void OnPhotoModeClicked()
+        {
+            // Leave the pause menu, then freeze: Hide() restores
+            // timeScale and the touch controls; PhotoMode.Enter()
+            // immediately re-freezes and hides them again for the
+            // photo session (2026-11-30, Jesse).
+            Hide();
+            PhotoMode.Instance.Enter();
+        }
+
         private static string InvertPitchLabel()
         {
             return "INVERT PITCH: " + (InvertPitch ? "ON" : "OFF");
@@ -296,7 +312,9 @@ namespace Groundfire
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             // 500 → 552 (2026-11-29): room for the day/night lock row
             // below INVERT PITCH without crowding the bottom status line.
-            panelRect.sizeDelta = new Vector2(420f, 552f);
+            // 552 → 604 (2026-11-30): room for the PHOTO MODE row below
+            // the day/night lock, same 48 px row + 4 px gap.
+            panelRect.sizeDelta = new Vector2(420f, 604f);
 
             Text title = CreateText(panel.transform, "Title", "PAUSED", 34,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
@@ -353,6 +371,19 @@ namespace Groundfire
             dayNightRect.offsetMax = new Vector2(-40f, -444f);
             dayNightLabel = dayNightButton.GetComponentInChildren<Text>();
             dayNightButton.onClick.AddListener(OnDayNightClicked);
+
+            // 2026-11-30: PHOTO MODE row, below DAY/NIGHT — same 48 px
+            // row, 4 px gap, same style (click SFX comes free from
+            // CreateButton). Leaves this menu and freezes the action
+            // for a photo session (GoF2-style action freeze).
+            Button photoButton = CreateButton(panel.transform, "ButtonPhotoMode",
+                "PHOTO MODE", 24);
+            RectTransform photoRect = photoButton.GetComponent<RectTransform>();
+            photoRect.anchorMin = new Vector2(0f, 1f);
+            photoRect.anchorMax = new Vector2(1f, 1f);
+            photoRect.offsetMin = new Vector2(40f, -544f);
+            photoRect.offsetMax = new Vector2(-40f, -496f);
+            photoButton.onClick.AddListener(OnPhotoModeClicked);
 
             statusText = CreateText(panel.transform, "Status", string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);

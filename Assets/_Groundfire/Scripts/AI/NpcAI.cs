@@ -44,6 +44,13 @@
 // transform-based like RaiderAI (no Rigidbody, no physics dependence).
 // The VehicleController is disabled in Setup so the AI is the only
 // driver; Health / ApplyDamage still work while it is disabled.
+//
+// MOON NPCs (2026-11-30, Jesse: moon rovers as NPCs): a moon rover
+// is an NpcAI in moon mode (Setup isMoon) — same 3-hit rule, same
+// hostile chase/attack, but it drives circular loops on
+// MoonSurfaceY, wraps at the limb like the player, and reports to
+// MoonNpcSpawner (no police, no raiders, no standing — see that
+// file for the per-rule statement).
 
 using System;
 using UnityEngine;
@@ -170,6 +177,16 @@ namespace Groundfire
         // is a closed triangle: corners 0, 1, 2, then back to 0).
         private int loopIndex;
         private int loopDirection = 1;
+        // Moon wander (2026-11-30): circular loop around the landing
+        // plain centre, same layout the ambient MoonTraffic rovers
+        // drove (radius 62–118 m). The loop angle advances at
+        // moonLoopSpeed / moonLoopRadius; the position is recomputed
+        // from the angle every frame on MoonSurfaceY.
+        private Vector3 moonLoopCentre;
+        private float moonLoopRadius = 80f;
+        private float moonLoopSpeed = 5f;
+        private float moonLoopAngle;
+        private float moonLoopDirection = 1f;
         // Air wander: orbit around a centre point.
         private Vector3 orbitCentre;
         private float orbitRadius = 80f;
@@ -218,6 +235,17 @@ namespace Groundfire
         public NpcState CurrentState { get; private set; }
         public bool IsFlyer { get; private set; }
         public bool IsPolice { get; private set; }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse: moon rovers as NPCs): true for a
+        /// lunar rover NPC (MoonNpcSpawner). A moon NPC drives the
+        /// moon's circular loops on the spherical surface
+        /// (MoonSurfaceY) instead of the ground road loop, wraps at
+        /// the limb like the player, and reports to MoonNpcSpawner
+        /// instead of NpcSpawner — no police, no raiders, no
+        /// faction standing on the moon (see MoonNpcSpawner).
+        /// </summary>
+        public bool IsMoonNpc { get; private set; }
         public bool IsHostile { get { return wasHostile || IsPolice; } }
         public int PlayerHitCount { get { return playerHitCount; } }
         public float CurrentHealth { get { return currentHealth; } }
@@ -312,13 +340,18 @@ namespace Groundfire
         /// (or the police build). Must be called before the first Update
         /// runs (Start guards this). maxHealth / damagePerShot are
         /// computed by the spawner from the player's weapon and max HP.
+        /// isMoon (2026-11-30): a lunar rover NPC — drives a circular
+        /// loop on the moon (moonLoopRadius / moonLoopSpeed) instead
+        /// of the road loop / town orbit; see IsMoonNpc.
         /// </summary>
         public void Setup(Vector3 spawn, bool isFlyer, bool isPolice,
-            VehicleId vehicle, float maxHealthValue, float damagePerShotValue)
+            VehicleId vehicle, float maxHealthValue, float damagePerShotValue,
+            bool isMoon = false, float moonLoopRadius = 80f, float moonLoopSpeed = 5f)
         {
             spawnPoint = spawn;
             IsFlyer = isFlyer;
             IsPolice = isPolice;
+            IsMoonNpc = isMoon;
             Vehicle = vehicle;
             maxHealth = Mathf.Max(1f, maxHealthValue);
             currentHealth = maxHealth;
@@ -333,7 +366,11 @@ namespace Groundfire
             cruiseSpeed = topSpeed * 0.45f;
             chaseSpeed = topSpeed * 0.85f;
 
-            if (isFlyer)
+            if (isMoon)
+            {
+                SetupMoonLoop(moonLoopRadius, moonLoopSpeed);
+            }
+            else if (isFlyer)
             {
                 SetupOrbit();
             }
@@ -552,7 +589,11 @@ namespace Groundfire
             switch (CurrentState)
             {
                 case NpcState.Wander:
-                    if (IsFlyer)
+                    if (IsMoonNpc)
+                    {
+                        UpdateMoonLoop(dt);
+                    }
+                    else if (IsFlyer)
                     {
                         UpdateOrbit(dt);
                     }
@@ -571,6 +612,42 @@ namespace Groundfire
                     UpdateStandDown(dt);
                     break;
             }
+
+            // 2026-11-30 (moon NPCs): the same limb wrap as the
+            // player (SpaceEnvironment.TryWrapMoonLimb) — a rover
+            // driven or chased past the limb (d >= 350 m) reappears
+            // on the landing plain at moon-local (0, -60), heading
+            // and speed unchanged. Wander loops never reach the
+            // limb (max 118 m), so this only ever fires for a
+            // hostile rover chasing the player; a wrapped wanderer
+            // recomputes its loop angle from the new position so
+            // the loop continues from where it landed.
+            if (IsMoonNpc)
+            {
+                ApplyMoonWrap();
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (moon NPCs): the player's limb-wrap rule,
+        /// applied to a moon NPC — see SpaceEnvironment.
+        /// TryWrapMoonLimb for the rule. Returns true when the
+        /// rover wrapped this frame.
+        /// </summary>
+        private bool ApplyMoonWrap()
+        {
+            Vector3 wrappedPos;
+            if (!SpaceEnvironment.TryWrapMoonLimb(transform.position, out wrappedPos))
+            {
+                return false;
+            }
+            transform.position = wrappedPos;
+            if (CurrentState == NpcState.Wander)
+            {
+                Vector3 offset = transform.position - moonLoopCentre;
+                moonLoopAngle = Mathf.Atan2(offset.z, offset.x);
+            }
+            return true;
         }
 
         private void UpdateFarTimer(float dt)
@@ -655,6 +732,56 @@ namespace Groundfire
                 }
             }
             loopDirection = UnityEngine.Random.value < 0.5f ? 1 : -1;
+        }
+
+        /// <summary>
+        /// 2026-11-30 (moon NPCs): the wander loop is a circle
+        /// around the landing plain centre (SpaceEnvironment's moon
+        /// layout — plain centre (8750, 350, 650)), at the radius
+        /// and speed the spawner picked (the ambient traffic's
+        /// layout: rovers 62–108 m at 3.5–6 m/s, haulers 66/118 m
+        /// at 2.5–3 m/s). The angle starts at the spawn position so
+        /// the rover never jumps on its first frame.
+        /// </summary>
+        private void SetupMoonLoop(float radius, float speed)
+        {
+            moonLoopCentre = new Vector3(
+                SpaceEnvironment.MoonCentre.x,
+                SpaceEnvironment.MoonTopY,
+                SpaceEnvironment.MoonCentre.z);
+            moonLoopRadius = Mathf.Max(10f, radius);
+            moonLoopSpeed = Mathf.Max(0.5f, speed);
+            moonLoopDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
+            Vector3 offset = transform.position - moonLoopCentre;
+            moonLoopAngle = Mathf.Atan2(offset.z, offset.x);
+        }
+
+        private void UpdateMoonLoop(float dt)
+        {
+            float speed = flinchTimer > 0f ? moonLoopSpeed * 0.5f : moonLoopSpeed;
+            moonLoopAngle += moonLoopDirection * (speed / moonLoopRadius) * dt;
+            float cos = Mathf.Cos(moonLoopAngle);
+            float sin = Mathf.Sin(moonLoopAngle);
+            Vector3 pos = new Vector3(
+                moonLoopCentre.x + cos * moonLoopRadius,
+                0f,
+                moonLoopCentre.z + sin * moonLoopRadius);
+            float height;
+            Vector3 normal;
+            SampleGround(pos.x, pos.z, out height, out normal);
+            pos.y = height;
+            transform.position = pos;
+            // Face the direction of travel: d/dAngle = (-sin, 0, cos)
+            // times the loop direction.
+            Vector3 tangent = new Vector3(-sin, 0f, cos) * moonLoopDirection;
+            float yaw = YawOf(tangent);
+            headingDeg = yaw;
+            // Pitch/roll from the sphere, like ApplyGroundFollow —
+            // the loop never leaves the plain, but crater rims tilt
+            // the rover, and a level hull would clip the rim.
+            Quaternion targetRotation = Quaternion.LookRotation(ForwardFromHeading(), normal);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
         }
 
         private void UpdateRoadLoop(float dt)
@@ -1183,18 +1310,34 @@ namespace Groundfire
 
             // No credits, no scrap, no mission credit, no toast about
             // the kill: Jesse asked for no rewards for killing NPCs.
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null)
+            // 2026-11-30 (moon NPCs): a moon rover reports to
+            // MoonNpcSpawner, never to NpcSpawner — it is not in
+            // the ground spawner's lists, and its death must NOT
+            // call the police, cost faction standing, or schedule
+            // a ground respawn (see MoonNpcSpawner for the rules).
+            if (IsMoonNpc)
             {
-                // A NEUTRAL NPC destroyed by the player calls the
-                // police (an already-hostile one does not: that was
-                // self-defence). The spawner applies the police-car
-                // exemption and the one-response-at-a-time rule.
-                if (!IsPolice && !wasHostile)
+                MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+                if (moonSpawner != null)
                 {
-                    spawner.OnNeutralNpcDestroyed(this);
+                    moonSpawner.OnMoonNpcDestroyed(this);
                 }
-                spawner.OnNpcDestroyed(this);
+            }
+            else
+            {
+                NpcSpawner spawner = NpcSpawner.Instance;
+                if (spawner != null)
+                {
+                    // A NEUTRAL NPC destroyed by the player calls the
+                    // police (an already-hostile one does not: that was
+                    // self-defence). The spawner applies the police-car
+                    // exemption and the one-response-at-a-time rule.
+                    if (!IsPolice && !wasHostile)
+                    {
+                        spawner.OnNeutralNpcDestroyed(this);
+                    }
+                    spawner.OnNpcDestroyed(this);
+                }
             }
 
             Destroy(gameObject);
@@ -1213,10 +1356,24 @@ namespace Groundfire
             }
 
             isDead = true;
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null)
+            // 2026-11-30 (moon NPCs): report to MoonNpcSpawner —
+            // a moon despawn never schedules a respawn (the moon
+            // population is presence-gated, not queue-gated).
+            if (IsMoonNpc)
             {
-                spawner.OnNpcDespawned(this);
+                MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+                if (moonSpawner != null)
+                {
+                    moonSpawner.OnMoonNpcDespawned(this);
+                }
+            }
+            else
+            {
+                NpcSpawner spawner = NpcSpawner.Instance;
+                if (spawner != null)
+                {
+                    spawner.OnNpcDespawned(this);
+                }
             }
 
             Destroy(gameObject);
@@ -1234,8 +1391,17 @@ namespace Groundfire
                 currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
                 Vector3 position = transform.position;
                 position += direction * currentSpeed * dt;
-                position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
-                position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                // 2026-11-30 (moon NPCs): no ground-world clamp —
+                // the moon sits at (8750, 650), far outside
+                // ±WorldHalfSize (980 m); clamping would teleport a
+                // moon rover back to the desert. The limb wrap
+                // (ApplyMoonWrap, end of Update) is the moon's
+                // boundary instead.
+                if (!IsMoonNpc)
+                {
+                    position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
+                    position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                }
                 transform.position = position;
 
                 if (faceMovement)
@@ -1306,6 +1472,24 @@ namespace Groundfire
 
         private void SampleGround(float x, float z, out float height, out Vector3 normal)
         {
+            // 2026-11-30 (moon NPCs): the ground is the sphere —
+            // MoonSurfaceY, the same single source of truth the
+            // player drives on — never TerrainGenerator, which
+            // would sample desert noise under the moon and drive
+            // the rover through the rock.
+            if (IsMoonNpc)
+            {
+                height = SpaceEnvironment.MoonSurfaceY(x, z);
+                float mStep = GroundSampleStep;
+                float mHeightRight = SpaceEnvironment.MoonSurfaceY(x + mStep, z);
+                float mHeightLeft = SpaceEnvironment.MoonSurfaceY(x - mStep, z);
+                float mHeightForward = SpaceEnvironment.MoonSurfaceY(x, z + mStep);
+                float mHeightBack = SpaceEnvironment.MoonSurfaceY(x, z - mStep);
+                float mSlopeX = (mHeightRight - mHeightLeft) / (2f * mStep);
+                float mSlopeZ = (mHeightForward - mHeightBack) / (2f * mStep);
+                normal = new Vector3(-mSlopeX, 1f, -mSlopeZ).normalized;
+                return;
+            }
             height = TerrainGenerator.SampleHeight(x, z);
             float step = GroundSampleStep;
             float heightRight = TerrainGenerator.SampleHeight(x + step, z);

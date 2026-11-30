@@ -29,12 +29,28 @@ namespace Groundfire
         private const float VexHealth = 300f;
 
         // DESIGN.md section 1 raider spawn points (x, z; y sampled from terrain).
+        // 2026-11-30 (Jesse: new regions): one point per new town area, on land
+        // and ~200 m off the town centre — off the connector-road centreline,
+        // like the desert points — so the five new regions carry the same
+        // hostile ground population as the desert instead of none at all.
+        // (WorldData.RaiderSpawnPoints in Core/Enums.cs holds the same 4 desert
+        // points but is read by nothing; this array is the live one.)
         public static readonly Vector3[] SpawnPoints = new Vector3[]
         {
             new Vector3(-200f, 0f, -200f),
             new Vector3(300f, 0f, 100f),
             new Vector3(-300f, 0f, 300f),
-            new Vector3(150f, 0f, -650f)
+            new Vector3(150f, 0f, -650f),
+            // Timberfall (Forest) — NW of the town centre.
+            new Vector3(-2150f, 0f, 180f),
+            // Goldfield (Savanna) — SE of the town centre.
+            new Vector3(2180f, 0f, -160f),
+            // Canopy (Jungle) — NE of the town centre.
+            new Vector3(170f, 0f, 2180f),
+            // Frostholm (Winter) — SW of the town centre.
+            new Vector3(-2180f, 0f, 1830f),
+            // Stonepeak (Mountains) — NE of the town centre.
+            new Vector3(2160f, 0f, 2170f)
         };
 
         private readonly List<RaiderAI> activeRaiders = new List<RaiderAI>();
@@ -48,6 +64,29 @@ namespace Groundfire
                 PruneActive();
                 return activeRaiders.Count;
             }
+        }
+
+        /// <summary>Live hostile ground raiders for the auto-turret
+        /// target scan (2026-11-30, Jesse: turrets didn't fire while
+        /// driving — the ground's hostile population lives here as
+        /// RaiderAI, not in NpcSpawner's NpcAI list, so the turret
+        /// never saw them). Dead raiders remove themselves via
+        /// OnRaiderDestroyed; the state check covers the frame
+        /// between death and removal. Returns a fresh list.</summary>
+        public List<RaiderAI> GetLiveRaiders()
+        {
+            PruneActive();
+            List<RaiderAI> live = new List<RaiderAI>();
+            for (int i = 0; i < activeRaiders.Count; i++)
+            {
+                RaiderAI raider = activeRaiders[i];
+                if (raider == null || raider.CurrentState == RaiderState.Dead)
+                {
+                    continue;
+                }
+                live.Add(raider);
+            }
+            return live;
         }
 
         /// <summary>v6: battle-music check — true if any live raider is

@@ -1,0 +1,455 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>GoF2 equipment categories (galaxyonfire.fandom.com equipment
+    /// tables, sections 7.4.1-7.4.21, plus Signatures from the Supernova DLC).
+    /// A vehicle fits one item per category — except Compressor and Cabin,
+    /// which stack in GoF2 (the wiki gallery marks them M). The category is
+    /// the fit-replacement group; EquipmentEffectKind is what the item DOES
+    /// in Groundfire.</summary>
+    public enum EquipmentCategory { Shield, Armour, Compressor, TractorBeam,
+        Booster, RepairBot, Thruster, Scanner, KhadorDrive, MiningLaser, Cabin,
+        Cloak, TimeExtender, EmergencySystem, WeaponMod, Signature, SpectralFilter,
+        GammaShield, RepairBeam, TransfusionBeam, ShieldInjector, Engine }
+
+    /// <summary>What an equipment item does in Groundfire. None = buyable
+    /// and fittable, but the GoF2 effect has no equivalent here — the reason
+    /// is in the def's Notes, never faked as a stat.</summary>
+    public enum EquipmentEffectKind { None, Shield, Armour, Compressor, Booster,
+        Thruster, Scanner, WeaponMod, Engine }
+
+    /// <summary>
+    /// One garage equipment item. Id is "gof2_&lt;items_42 index&gt;" — stable
+    /// across saves (the index is the item's position in items_42), the same
+    /// scheme as WeaponCatalogue. GoF1 rows use "gof1_&lt;items.txt index&gt;"
+    /// (the index is the record number in GoF1's items.txt, as in the GoF1
+    /// weapons block) and carry the GoF1 BUY price verbatim — the GoF1
+    /// weapons block does the same (Mercury 3700, Omega 25600), because the
+    /// garage-price clamp would flatten the whole GoF1 ladder to 20000.
+    /// EffectValue / EffectValue2 are GoF2 units, interpreted per Kind:
+    ///   Shield / Armour: flat capacity / rating — x10 into max hull
+    ///     (the same x10 the ship armour mapping uses in VehicleData).
+    ///   Compressor / Booster / Thruster: percent (cargo / boost speed / turn rate).
+    ///   Scanner: lock-range bonus in metres — a Groundfire adaptation (GoF2
+    ///     scanners cut lock TIME, and Groundfire locks instantly; the GoF2
+    ///     lock time is in Notes).
+    ///   WeaponMod: EffectValue = gun damage %, EffectValue2 = gun fire-rate %.
+    ///   Engine (Deep only): EffectValue = +% top speed. See the Deep note in
+    ///     the catalogue doc — Deep's engine stat is a +% movement value whose
+    ///     exact meaning (speed vs travel range) the report could not pin down;
+    ///     top speed is the mapping used here, flagged per item.
+    ///   Deep Shield / Armour: EffectValue = capacity pool HP (x10 into max
+    ///     hull, like GoF2 shields); EffectValue2 = the safe-depth limit in
+    ///     metres (MIN depth for shields, MAX depth for armours) — data for
+    ///     the crush-depth feature, not a stat today. Nothing reads
+    ///     EffectValue2 for these kinds yet; the crush agent will.
+    /// Price is the Groundfire garage price, same formula as the weapons:
+    /// clamp(round(minPrice / 50) to the nearest 10, [100, 20000]) — garage
+    /// vehicles run 2,500-21,000 cr; GoF2 prices run to 3,093,750.
+    /// EXCEPTIONS (same rule as the GoF1 weapons block): GoF1 rows carry the
+    /// GoF1 buy price verbatim, and Deep rows carry the Deep MID price
+    /// (dn.c — the report's canonical single figure; the full station price
+    /// range is in Notes). Clamping would flatten both ladders to 20000.
+    /// Gof2MinPrice is the items_42 min price (fid 7), kept so the mapping
+    /// stays auditable in-game. For GoF1 rows it holds the GoF1 buy price;
+    /// for Deep rows it holds the Deep mid price (see above).
+    /// </summary>
+    public class EquipmentDef
+    {
+        public string Id;
+        public int Gof2Index;
+        public string Name;
+        public EquipmentCategory Category;
+        public EquipmentEffectKind Kind;
+        public float EffectValue;
+        public float EffectValue2;
+        public int Price;
+        public int Gof2MinPrice;
+        public string Notes;
+
+        public EquipmentDef(string id, int gof2Index, string name,
+            EquipmentCategory category, EquipmentEffectKind kind,
+            float effectValue, float effectValue2,
+            int price, int gof2MinPrice, string notes = null)
+        {
+            Id = id;
+            Gof2Index = gof2Index;
+            Name = name;
+            Category = category;
+            Kind = kind;
+            EffectValue = effectValue;
+            EffectValue2 = effectValue2;
+            Price = price;
+            Gof2MinPrice = gof2MinPrice;
+            Notes = notes;
+        }
+    }
+
+    /// <summary>
+    /// The garage equipment catalogue: ALL of Galaxy on Fire 2's equipment
+    /// (2026-11-30, Jesse: "Add all equipment and commodities from Galaxy
+    /// on Fire 2").
+    ///
+    /// SOURCE (read, not invented):
+    ///   - items_42 baseline: ~/workspace/user/files/items_42_4eoj.bin
+    ///     (27,628 B, MD5 8629a4c0), parsed records at
+    ///     ~/workspace/indestructible_overhaul_100_wingmen/save_editor_v7_work/items42_recs.json
+    ///     (233 records; field labels in the Item Mod Builder v2.html
+    ///     FID_LABELS — fid 1 Type, 3 Tech level, 7 Min price, 8 Max price,
+    ///     18 Shield capacity, 19 Shield loading speed, 20 Armour rating,
+    ///     22 Compressor effect, 23 Tractor beam automatic, 24 Tractor beam
+    ///     lock time, 25 Boost effect, 26 Boost loading speed, 27 Boost
+    ///     duration, 28 Thruster effect, 29 Scanner lock time, 30 Scanner
+    ///     show class-A asteroids, 31 Scanner show cargo, 32 Mining handling,
+    ///     33 Mining yield, 34 Cabin size, 35 Cloak effect, 36 Cloak loading
+    ///     speed, 37 Khador drive loading speed, 38 Energy consumption,
+    ///     39 Weapon mod fire rate effect, 40 Weapon mod damage effect,
+    ///     41 Emergency system effect, 42 Time extender effect, 43 Time
+    ///     extender loading speed, 52 Gamma shield capacity, 53 Repair beam
+    ///     range, 54 Repair beam effect, 55 Repair beam count, 59 Shield
+    ///     injector consumption; TYPE_NAMES 0 Primary / 1 Secondary / 2 Turret
+    ///     / 3 Equipment / 4 Commodity; item names from the same file's NAMES
+    ///     array, which come from gb.lang, not items.bin).
+    ///   - 66 equipment items total in items_42 (Type 3): 6 shields, 5 armour,
+    ///     5 compressors, 4 tractor beams, 5 boosters, 2 repair bots,
+    ///     5 thrusters, 4 scanners, 1 Khador drive, 5 mining lasers, 3 cabins,
+    ///     3 cloaks, 1 time extender, 1 emergency system, 2 weapon mods,
+    ///     4 signatures, 3 spectral filters, 2 gamma shields, 2 repair beams,
+    ///     2 transfusion beams, 1 shield injector. Every one is listed below —
+    ///     no GoF2 equipment was dropped, none invented.
+    ///   - PLUS the 3 Galaxy on Fire 1 shields (items.txt type 5, records 6-8:
+    ///     Proton / Titan / Atlas), appended after the GoF2 block as
+    ///     gof1_006-008. Capacity + recharge are wiki-confirmed (Titan page:
+    ///     capacity 105, recharge 2100 ms, buy 66100 — exactly items.txt
+    ///     fields 8 / 9 / 6, so the field layout is proven, not inferred;
+    ///     the wiki also notes Titan has the highest capacity in GoF1, which
+    ///     settles the Atlas-80-vs-Titan-105 ordering). Prices are the GoF1
+    ///     buy prices verbatim, as in the GoF1 weapons block. GoF1 has no
+    ///     other equipment types — its type 6 records are commodities, and
+    ///     5 of the 7 already exist under GoF2 names (see CommodityData).
+    ///   - PLUS the 25 Deep Odyssey items (equipment.txt ids 18-41 + 43;
+    ///     id 42 is the Eclipse weapon and 15-17 are the harpoons — both
+    ///     are weapons, not equipment, so they live in WeaponCatalogue's
+    ///     remit, not here):
+    ///     4 shields, 4 armours, 3 cargo, 3 engines, 3 thrusters, 4 radars,
+    ///     3 boosters, ReBuddy Pro. Source: ~/workspace/deep_ref/
+    ///     DEEP_OCEAN_DESIGN.md §0.4 + §0.2 (every figure sourced there
+    ///     from equipment.txt / items.lang / classes bd, j, dn). Ids are
+    ///     "deep_&lt;equipment.txt id&gt;" (deep_018-041, deep_043). Prices are
+    ///     the Deep MID price (dn.c), the report's canonical single figure;
+    ///     the full station range is in Notes.
+    ///   - Deep mapping: shields / armours give max hull x10 from their
+    ///     capacity pool (Deep Defence = hull + shieldCap + armourCap, so
+    ///     this is faithful) AND carry their safe-depth limit in
+    ///     EffectValue2 (min depth for shields, max for armours) for the
+    ///     crush-depth feature — bare ship 22,000-23,000 m; Corona +
+    ///     Repulsor is the endgame set (15,000-30,000 m, the full ocean).
+    ///     Cargo % maps straight onto Compressor (stacks, as in Deep).
+    ///     Thruster % maps onto turn rate. Engines map onto top speed
+    ///     (caveat in Notes: the report could not pin down whether Deep's
+    ///     movement value is speed or travel range). Radars map onto the
+    ///     scanner tier ladder by level (Deep shows no radar stats — same
+    ///     Groundfire adaptation as the GoF2 scanners, flagged per item).
+    ///     Deep boosters have NO effect (speed 4/5/6 + length + recharge
+    ///     do not convert to a single boost %; inventing one would be a
+    ///     guess) and ReBuddy Pro has none (no repair-over-time here, and
+    ///     its rate was not established in Deep either).
+    ///   - TOTAL: 66 GoF2 + 3 GoF1 + 25 Deep = 94 entries.
+    ///   - Cross-checked against the GoF2 wiki (galaxyonfire.fandom.com) and
+    ///     the namu wiki equipment tables: every wiki number agrees with the
+    ///     bin except the mining-laser disputes flagged in Notes (stock GoF2 +
+    ///     wiki trusted over the items_42 rebalance for IMT Extract 2.7 and
+    ///     K'yuul; items_42 + wiki trusted for IMT Extract 4.0X handling).
+    ///   - Two GoF2 price bands exist: the stock iOS items.bin and items_42
+    ///     (Android HD / Overhaul pricing — they differ on most items). Prices
+    ///     here are items_42 min prices, the same source the weapons catalogue
+    ///     uses, so weapons and equipment stay on one scale.
+    ///
+    /// MAPPING (GoF2 -> Groundfire) — only where a real stat exists:
+    ///   Shield capacity / Armour rating -> max hull, x10 (ship armour maps
+    ///     x10 in VehicleData, so the equipment follows the same scale).
+    ///     Shield recharge does NOT transfer (Groundfire has no shield).
+    ///   Compressor % -> cargo capacity % (stacks, as in GoF2).
+    ///   Booster % -> top speed while BOOST is held (adds to the 1.75x boost
+    ///     multiplier in VehicleController; duration / recharge do not transfer
+    ///     — Groundfire boost is a 30 s charge with a 60 s lockout).
+    ///   Thruster (handling) % -> turn rate %.
+    ///   Scanner lock time -> target-lock RANGE (Groundfire locks instantly,
+    ///     so the effect becomes +300/+600/+1200/+1800 m by tier — a Groundfire
+    ///     adaptation, flagged per item, not a GoF2 number).
+    ///   Weapon mod % -> gun damage / fire rate (applied in VehicleWeapon,
+    ///     fitted gun or stock gun alike).
+    ///   No Groundfire equivalent (buyable, fittable, no stat effect — the
+    ///     reason is in Notes): tractor beams (no loot pickup), repair bots
+    ///     (no repair-over-time; rate is in neither the data nor the wiki),
+    ///     Khador drive (gates need no drive), mining lasers (no mining),
+    ///     cabins (no passenger missions), cloaks (no stealth), time extender
+    ///     (no time-slow), emergency system (no invulnerability), signatures
+    ///     (no disguise), spectral filters (no plasma clouds / radar), gamma
+    ///     shields (no radiation — fid 52 is a PERCENTAGE blocked, not a
+    ///     capacity, so it does not become hull), repair / transfusion beams
+    ///     (no friendly ships / beam mechanic), shield injector (no shield).
+    ///   Deep Odyssey hull gear (crush-depth protection) is a later addition:
+    ///     it plugs into this same store as a new EquipmentCategory +
+    ///     EquipmentEffectKind — the store, save shape and tab need no redesign.
+    /// </summary>
+    public static class EquipmentCatalogue
+    {
+        public static readonly EquipmentDef[] All = new EquipmentDef[]
+        {
+            new EquipmentDef("gof2_050", 50, "Targe Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 50, 0, 100, 3750, "GoF2 shield capacity 50, recharge 20 s. In Groundfire: +500 max hull (capacity x10, like ship armour; no separate shield or recharge)."),
+            new EquipmentDef("gof2_051", 51, "Riot Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 80, 0, 230, 11500, "GoF2 shield capacity 80, recharge 46 s. In Groundfire: +800 max hull."),
+            new EquipmentDef("gof2_052", 52, "H'Belam", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 120, 0, 620, 30750, "GoF2 shield capacity 120, recharge 58 s. In Groundfire: +1200 max hull."),
+            new EquipmentDef("gof2_053", 53, "Beamshield II", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 150, 0, 1790, 89500, "GoF2 shield capacity 150, recharge 45 s. In Groundfire: +1500 max hull."),
+            new EquipmentDef("gof2_054", 54, "Fluxed Matter Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 220, 0, 5280, 263825, "GoF2 shield capacity 220, recharge 60 s. In Groundfire: +2200 max hull."),
+            new EquipmentDef("gof2_055", 55, "E2 Exoclad", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 40, 0, 100, 2250, "GoF2 extra armour 40 (flat bonus hull). In Groundfire: +400 max hull (rating x10)."),
+            new EquipmentDef("gof2_056", 56, "E4 Ultra Lamina", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 80, 0, 190, 9500, "GoF2 extra armour 80. In Groundfire: +800 max hull."),
+            new EquipmentDef("gof2_057", 57, "E6 D-X Plating", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 110, 0, 820, 41000, "GoF2 extra armour 110. In Groundfire: +1100 max hull."),
+            new EquipmentDef("gof2_058", 58, "D'iol", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 160, 0, 2150, 107500, "GoF2 extra armour 160. In Groundfire: +1600 max hull."),
+            new EquipmentDef("gof2_059", 59, "T'yol", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 250, 0, 3390, 169484, "GoF2 extra armour 250. In Groundfire: +2500 max hull."),
+            new EquipmentDef("gof2_063", 63, "ZMI Optistore", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 15, 0, 100, 2100, "GoF2 cargo +15%. In Groundfire: +15% cargo capacity (stacks with other compressors)."),
+            new EquipmentDef("gof2_064", 64, "Autopacker 2", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 25, 0, 100, 4700, "GoF2 cargo +25%. In Groundfire: +25% cargo capacity (stacks)."),
+            new EquipmentDef("gof2_065", 65, "Ultracompact", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 40, 0, 260, 13000, "GoF2 cargo +40%. In Groundfire: +40% cargo capacity (stacks)."),
+            new EquipmentDef("gof2_066", 66, "Shrinker BT", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 75, 0, 500, 24800, "GoF2 cargo +75%. In Groundfire: +75% cargo capacity (stacks)."),
+            new EquipmentDef("gof2_067", 67, "Rhoda Blackhole", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 100, 0, 2090, 104550, "GoF2 cargo +100% (blueprint item). In Groundfire: +100% cargo capacity (stacks)."),
+            new EquipmentDef("gof2_068", 68, "AB-1 \"Retractor\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 3000, 150000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 4.0 s). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_069", 69, "AB-2 \"Glue Gun\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 9000, 450000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 1.8 s). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_070", 70, "AB-3 \"Kingfisher\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 1125000, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, front arc, instant lock). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_071", 71, "Linear Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 60, 0, 100, 4800, "GoF2 +60% speed for 3.0 s (recharge 8 s). In Groundfire: +60% top speed while BOOST is held."),
+            new EquipmentDef("gof2_072", 72, "Cyclotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 80, 0, 210, 10400, "GoF2 +80% speed for 4.4 s (recharge 10 s). In Groundfire: +80% top speed while BOOST is held."),
+            new EquipmentDef("gof2_073", 73, "Synchrotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 160, 0, 410, 20300, "GoF2 +160% speed for 5.6 s (recharge 12 s). In Groundfire: +160% top speed while BOOST is held."),
+            new EquipmentDef("gof2_074", 74, "Me'al", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 200, 0, 770, 38700, "GoF2 +200% speed for 6.0 s (recharge 16 s). In Groundfire: +200% top speed while BOOST is held."),
+            new EquipmentDef("gof2_075", 75, "Ketar Repair Bot", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 720, 36250, "GoF2 auto-repairs hull and armour in flight (repair rate is in neither the GoF2 data nor the wiki). No repair-over-time in Groundfire: no effect."),
+            new EquipmentDef("gof2_076", 76, "Static Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 20, 0, 100, 1200, "GoF2 handling +20%. In Groundfire: +20% turn rate."),
+            new EquipmentDef("gof2_077", 77, "Pendular Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 40, 0, 100, 2800, "GoF2 handling +40%. In Groundfire: +40% turn rate."),
+            new EquipmentDef("gof2_078", 78, "D'ozzt Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 70, 0, 100, 4700, "GoF2 handling +70%. In Groundfire: +70% turn rate."),
+            new EquipmentDef("gof2_079", 79, "Mp'zzzm Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 100, 0, 340, 16900, "GoF2 handling +100%. In Groundfire: +100% turn rate."),
+            new EquipmentDef("gof2_080", 80, "Pulsed Plasma Thrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 130, 0, 580, 28800, "GoF2 handling +130%. In Groundfire: +130% turn rate."),
+            new EquipmentDef("gof2_081", 81, "Telta Quickscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 300, 0, 100, 460, "GoF2 lock time 4.0 s. In Groundfire: +300 m target-lock range (lock is instant here, so the lock-time effect becomes range — Groundfire adaptation, not a GoF2 number)."),
+            new EquipmentDef("gof2_082", 82, "Telta Ecoscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 600, 0, 160, 7900, "GoF2 lock time 3.0 s, shows cargo. In Groundfire: +600 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
+            new EquipmentDef("gof2_083", 83, "Hiroto Proscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 670, 33500, "GoF2 lock time 1.8 s, shows cargo. In Groundfire: +1200 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
+            new EquipmentDef("gof2_084", 84, "Hiroto Ultrascan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 3500, 175200, "GoF2 lock time 1.8 s, shows cargo and class-A asteroids. In Groundfire: +1800 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
+            new EquipmentDef("gof2_085", 85, "Khador Drive", EquipmentCategory.KhadorDrive, EquipmentEffectKind.None, 0, 0, 12500, 624803, "GoF2 jump drive — instant travel between systems (1 Energy Cell per gate, 5 s spool-up). Groundfire jump gates need no drive: no effect."),
+            new EquipmentDef("gof2_086", 86, "IMT Extract 1.3", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 100, 480, "GoF2 mining laser — handling 30%, yield 60%. No mining or asteroids in Groundfire: no effect."),
+            new EquipmentDef("gof2_087", 87, "IMT Extract 2.7", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 410, 20280, "GoF2 mining laser — handling 50%, yield 50% (stock GoF2 + wiki; items_42 rebalanced it to 40/60). No mining in Groundfire: no effect."),
+            new EquipmentDef("gof2_088", 88, "K'yuul", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 820, 40820, "GoF2 mining laser — handling 80%, yield 40% (stock GoF2 + wiki; items_42 rebalanced it to 50/75). No mining in Groundfire: no effect."),
+            new EquipmentDef("gof2_089", 89, "IMT Extract 4.0X", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 1700, 85020, "GoF2 mining laser — handling 60% (items_42 + wiki; stock said 70%), yield 80%. No mining in Groundfire: no effect."),
+            new EquipmentDef("gof2_090", 90, "Gunant's Drill", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 4410, 220426, "GoF2 mining laser — handling 100%, yield 100%. No mining in Groundfire: no effect."),
+            new EquipmentDef("gof2_091", 91, "Small Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 100, 2600, "GoF2 +3 passengers (needed for passenger missions). No passenger missions in Groundfire: no effect."),
+            new EquipmentDef("gof2_092", 92, "Medium Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 120, 5900, "GoF2 +5 passengers. No passenger missions in Groundfire: no effect."),
+            new EquipmentDef("gof2_093", 93, "Large Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 260, 12800, "GoF2 +10 passengers. No passenger missions in Groundfire: no effect."),
+            new EquipmentDef("gof2_094", 94, "Sight Suppressor II", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 1240, 61750, "GoF2 invisibility 20 s (recharge 6.5 s, 2 Energy Cells per use). No stealth in Groundfire: no effect."),
+            new EquipmentDef("gof2_095", 95, "U'tool", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 1900, 95000, "GoF2 invisibility 10 s (recharge 2.0 s, 1 Energy Cell per use). No stealth in Groundfire: no effect."),
+            new EquipmentDef("gof2_096", 96, "Yin Co. Shadow Ninja", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 5460, 273204, "GoF2 invisibility 40 s (recharge 3.5 s, 5 Energy Cells per use). No stealth in Groundfire: no effect."),
+            new EquipmentDef("gof2_184", 184, "Rhoda Vortex", EquipmentCategory.TimeExtender, EquipmentEffectKind.None, 0, 0, 6240, 312000, "GoF2 slows time ~50% for 15 s (recharge 30 s). No time-slow in Groundfire: no effect."),
+            new EquipmentDef("gof2_185", 185, "Emergency System", EquipmentCategory.EmergencySystem, EquipmentEffectKind.None, 0, 0, 140, 7000, "GoF2: on lethal damage, a 10 s invulnerable shield — single use, consumed (Valkyrie DLC). No invulnerability mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_186", 186, "Nirai Overdrive", EquipmentCategory.WeaponMod, EquipmentEffectKind.WeaponMod, -10, 20, 500, 25000, "GoF2 weapon mod: fire rate +20%, damage -10% (cannot stack with Overcharge). In Groundfire: same trade on the fitted gun."),
+            new EquipmentDef("gof2_187", 187, "Nirai Overcharge", EquipmentCategory.WeaponMod, EquipmentEffectKind.WeaponMod, 20, -10, 500, 25000, "GoF2 weapon mod: damage +20%, fire rate -10% (cannot stack with Overdrive). In Groundfire: same trade on the fitted gun."),
+            new EquipmentDef("gof2_188", 188, "Ketar Repair Bot II", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 2360, 118000, "GoF2 auto-repairs hull and armour in flight, faster than the Ketar Repair Bot (rate not in the GoF2 data or wiki). No repair-over-time in Groundfire: no effect."),
+            new EquipmentDef("gof2_189", 189, "Signature: Terran", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_190", 190, "Signature: Vossk", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_191", 191, "Signature: Nivelian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_192", 192, "Signature: Midorian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_194", 194, "AB-4 \"Octopus\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 3093750, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, 360-degree, instant lock). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_195", 195, "Polytron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 300, 0, 1450, 72500, "GoF2 +300% speed for 6.0 s (recharge 16 s). In Groundfire: +300% top speed while BOOST is held."),
+            new EquipmentDef("gof2_196", 196, "Spectral Filter SA-1", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 100, 2300, "GoF2 shows plasma clouds. No plasma clouds or radar in Groundfire: no effect."),
+            new EquipmentDef("gof2_205", 205, "Gamma Shield I", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 0, 0, 500, 25000, "GoF2 blocks 40% of gamma radiation. No radiation mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_206", 206, "Gamma Shield II", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 0, 0, 10670, 533256, "GoF2 blocks 60% of gamma radiation. No radiation mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_207", 207, "Nirai SPP-C1", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 0, 0, 120, 6200, "GoF2 auto-repairs friendly ships, wingmen and sentry guns in range (1500 m, 60%, 1 target). No friendly ships in Groundfire: no effect."),
+            new EquipmentDef("gof2_208", 208, "Nirai SPP-M50", EquipmentCategory.RepairBeam, EquipmentEffectKind.None, 0, 0, 6800, 340000, "GoF2 auto-repairs friendly ships, wingmen and sentry guns in range (6000 m, 100%, 3 targets — stock GoF2 values; items_42 buffs it). No friendly ships in Groundfire: no effect."),
+            new EquipmentDef("gof2_219", 219, "Spectral Filter ST-X", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 9250, 462500, "GoF2 shows plasma clouds plus lock-on info in view. No plasma clouds or radar in Groundfire: no effect."),
+            new EquipmentDef("gof2_220", 220, "Spectral Filter Omega", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 18330, 916500, "GoF2 shows plasma clouds plus lock-on info and radar display. No plasma clouds or radar in Groundfire: no effect."),
+            new EquipmentDef("gof2_222", 222, "Crimson Drain", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 0, 0, 170, 8400, "GoF2 drains energy from a target into your own shield (2000 m, 50%, 1 target). No beam mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_223", 223, "Pandora Leech", EquipmentCategory.TransfusionBeam, EquipmentEffectKind.None, 0, 0, 10160, 508045, "GoF2 drains energy from a target into your own shield (1000 m, 100%, 3 targets). No beam mechanic in Groundfire: no effect."),
+            new EquipmentDef("gof2_225", 225, "Particle Shield", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 380, 0, 14760, 738210, "GoF2 shield capacity 380, recharge 55 s. In Groundfire: +3800 max hull."),
+            new EquipmentDef("gof2_227", 227, "Phoenix SIS", EquipmentCategory.ShieldInjector, EquipmentEffectKind.None, 0, 0, 17630, 881346, "GoF2 auto-recharges a depleted shield (30 t Blue Plasma per activation, needs a shield fitted). No shield mechanic in Groundfire: no effect."),
+            // --- Galaxy on Fire 1 shields (items.txt type 5, records 6-8) ---
+            // GoF1 has no other equipment: its type 6 records are commodities
+            // (see CommodityData). Capacity = items.txt field 8, recharge =
+            // field 9, buy price = field 6 — layout proven by the Titan wiki
+            // page (capacity 105, recharge 2100 ms, buy 66100). Prices are the
+            // GoF1 buy prices verbatim (see the class doc): clamping would put
+            // all three at 20000. Recharge does not transfer (no shield
+            // mechanic); capacity becomes max hull x10, like GoF2 shields.
+            new EquipmentDef("gof1_006", 6, "Proton", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 40, 0, 24800, 24800, "GoF1 light shield generator (items.txt 6; wiki: capacity 40, recharge 1500 ms). In Groundfire: +400 max hull."),
+            new EquipmentDef("gof1_007", 7, "Titan", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 105, 0, 66100, 66100, "GoF1 shield deflector (items.txt 7; wiki: capacity 105, recharge 2100 ms — highest capacity in GoF1). In Groundfire: +1050 max hull."),
+            new EquipmentDef("gof1_008", 8, "Atlas", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 80, 0, 91500, 91500, "GoF1 high-performance deflector (items.txt 8; wiki: capacity 80, recharge 900 ms — fastest recharge in GoF1). In Groundfire: +800 max hull."),
+            // --- Deep Odyssey (equipment.txt ids 18-43; harpoons 15-17 are ---
+            // --- weapons, see WeaponCatalogue). Source: DEEP_OCEAN_DESIGN.md ---
+            // --- §0.4 + §0.2. Ids are "deep_<equipment.txt id>". Prices are ---
+            // --- the Deep MID price (dn.c); the station range is in Notes. ---
+            // Shields: capacity -> max hull x10; min safe depth in EffectValue2.
+            new EquipmentDef("deep_018", 18, "Veto SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 100, 20000, 10426, 10426, "Deep shield (equipment.txt 18; capacity 100, no auto-regen, min safe depth 20,000 m; 9,375–11,477 cr). In Groundfire: +1000 max hull. Min depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_019", 19, "Cell SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 175, 18400, 16961, 16961, "Deep shield (equipment.txt 19; capacity 175, no auto-regen, min safe depth 18,400 m; 15,750–18,173 cr). In Groundfire: +1750 max hull. Min depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_020", 20, "Clamshell SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 220, 16800, 58258, 58258, "Deep shield (equipment.txt 20; capacity 220, slow auto-regen 1150 ms, min safe depth 16,800 m; 56,250–60,266 cr). In Groundfire: +2200 max hull. Min depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_021", 21, "Corona SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 310, 15000, 99799, 99799, "Deep shield (equipment.txt 21; capacity 310, fast auto-regen 650 ms, min safe depth 15,000 m; 93,750–105,849 cr). In Groundfire: +3100 max hull. Min depth stored for the crush-depth feature."),
+            // Armours: capacity -> max hull x10; max safe depth in EffectValue2.
+            new EquipmentDef("deep_022", 22, "Ballistic AMR", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 100, 25000, 9455, 9455, "Deep armour (equipment.txt 22; capacity 100, max safe depth 25,000 m; 9,375–9,535 cr). In Groundfire: +1000 max hull. Max depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_023", 23, "Crust AMR", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 155, 26800, 17741, 17741, "Deep armour (equipment.txt 23; capacity 155, max safe depth 26,800 m; 15,750–19,732 cr). In Groundfire: +1550 max hull. Max depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_024", 24, "Bunker AMR", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 195, 28400, 63998, 63998, "Deep armour (equipment.txt 24; capacity 195, max safe depth 28,400 m; 56,250–71,747 cr). In Groundfire: +1950 max hull. Max depth stored for the crush-depth feature."),
+            new EquipmentDef("deep_025", 25, "Repulsor AMR", EquipmentCategory.Armour, EquipmentEffectKind.Armour, 270, 30000, 106750, 106750, "Deep armour (equipment.txt 25; capacity 270, max safe depth 30,000 m — the ocean floor; 93,750–119,750 cr). In Groundfire: +2700 max hull. Max depth stored for the crush-depth feature."),
+            // Cargo compression: +% cargo, stacks (as in Deep).
+            new EquipmentDef("deep_026", 26, "Compacto Junior", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 30, 0, 12501, 12501, "Deep cargo compression (equipment.txt 26; +30% cargo; 11,625–13,378 cr). In Groundfire: +30% cargo capacity (stacks, as in Deep)."),
+            new EquipmentDef("deep_027", 27, "Tightpacker Economy", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 50, 0, 28671, 28671, "Deep cargo compression (equipment.txt 27; +50% cargo; 26,500–30,843 cr). In Groundfire: +50% cargo capacity."),
+            new EquipmentDef("deep_028", 28, "Super Crush XL", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 80, 0, 49198, 49198, "Deep cargo compression (equipment.txt 28; +80% cargo; 45,000–53,397 cr). In Groundfire: +80% cargo capacity."),
+            // Engines: +% movement value -> +% top speed (caveat in Notes).
+            new EquipmentDef("deep_029", 29, "EEL Steadydrive", EquipmentCategory.Engine, EquipmentEffectKind.Engine, 30, 0, 17206, 17206, "Deep engine (equipment.txt 29; +30% movement value; 15,000–19,413 cr). In Groundfire: +30% top speed — the report could not establish whether Deep's movement value is speed or travel range; top speed is the mapping used here."),
+            new EquipmentDef("deep_030", 30, "Shark Co. Pulsor", EquipmentCategory.Engine, EquipmentEffectKind.Engine, 60, 0, 49906, 49906, "Deep engine (equipment.txt 30; +60% movement value; 45,000–54,813 cr). In Groundfire: +60% top speed (same caveat as EEL Steadydrive)."),
+            new EquipmentDef("deep_031", 31, "Hydrolabs Ultraflow", EquipmentCategory.Engine, EquipmentEffectKind.Engine, 130, 0, 103208, 103208, "Deep engine (equipment.txt 31; +130% movement value; 90,000–116,416 cr). In Groundfire: +130% top speed (same caveat as EEL Steadydrive)."),
+            // Thrusters: +% handling -> +% turn rate.
+            new EquipmentDef("deep_032", 32, "EcoThrust Mod 6", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 15, 0, 16219, 16219, "Deep thruster (equipment.txt 32; +15% handling; 15,625–16,814 cr). In Groundfire: +15% turn rate."),
+            new EquipmentDef("deep_033", 33, "Counterforce CI10", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 26, 0, 47357, 47357, "Deep thruster (equipment.txt 33; +26% handling; 46,875–47,839 cr). In Groundfire: +26% turn rate."),
+            new EquipmentDef("deep_034", 34, "Deep Dive Hyperthrust", EquipmentCategory.Thruster, EquipmentEffectKind.Thruster, 56, 0, 99637, 99637, "Deep thruster (equipment.txt 34; +56% handling; 87,000–112,275 cr). In Groundfire: +56% turn rate."),
+            // Radars: level 1-4, no Deep stats -> scanner tier ladder (adaptation).
+            new EquipmentDef("deep_035", 35, "Nucom Passive Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 300, 0, 6323, 6323, "Deep radar level 1 (equipment.txt 35; shows enemy positions; 6,250–6,397 cr). Deep shows no stats for radars. In Groundfire: +300 m lock range — same tier adaptation as the GoF2 scanners, not a Deep number."),
+            new EquipmentDef("deep_036", 36, "Focused Beam Combat Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 600, 0, 20944, 20944, "Deep radar level 2 (equipment.txt 36; reveals armour status and cargo load; 18,500–23,389 cr). In Groundfire: +600 m lock range (same adaptation as Nucom)."),
+            new EquipmentDef("deep_037", 37, "EYE Proactive Fishing Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 20328, 20328, "Deep radar level 3 (equipment.txt 37; reveals the type of any fish nearby; 18,750–21,907 cr). In Groundfire: +1200 m lock range (same adaptation as Nucom)."),
+            new EquipmentDef("deep_038", 38, "Guru5X Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 43925, 43925, "Deep radar level 4 (equipment.txt 38; best synthesis of all radar technologies; 39,560–48,290 cr). In Groundfire: +1800 m lock range (same adaptation as Nucom)."),
+            // Boosters: speed / length / recharge do not convert to one %.
+            new EquipmentDef("deep_039", 39, "Pinch Pro", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 13295, 13295, "Deep booster (equipment.txt 39; speed 4, boost length 3000 ms, recharge 20000 ms; 12,300–14,290 cr). No stat effect in Groundfire: Deep's speed/length/recharge do not convert to a single boost % — inventing one would be a guess."),
+            new EquipmentDef("deep_040", 40, "SubSprint Mark IV", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 30217, 30217, "Deep booster (equipment.txt 40; speed 5, boost length 4100 ms, recharge 16300 ms; 29,000–31,434 cr). No stat effect in Groundfire (same reason as Pinch Pro)."),
+            new EquipmentDef("deep_041", 41, "Direct Inject DI 10", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 41760, 41760, "Deep booster (equipment.txt 41; speed 6, boost length 5200 ms, recharge 14500 ms; 41,500–42,020 cr). No stat effect in Groundfire (same reason as Pinch Pro)."),
+            // Special: auto-repair droid, no repair-over-time in Groundfire.
+            new EquipmentDef("deep_043", 43, "ReBuddy Pro", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 30185, 30185, "Deep auto-repair droid (equipment.txt 43; autonomously repairs the ship's hull; 27,000–33,370 cr). Repair rate was not established in the report, and Groundfire has no repair-over-time: no effect."),
+        };
+
+        private static Dictionary<string, EquipmentDef> byId;
+
+        public static EquipmentDef Find(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return null;
+            }
+            if (byId == null)
+            {
+                byId = new Dictionary<string, EquipmentDef>();
+                for (int i = 0; i < All.Length; i++)
+                {
+                    byId[All[i].Id] = All[i];
+                }
+            }
+            EquipmentDef def;
+            return byId.TryGetValue(id, out def) ? def : null;
+        }
+
+        public static List<EquipmentDef> ByCategory(EquipmentCategory category)
+        {
+            List<EquipmentDef> list = new List<EquipmentDef>();
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (All[i].Category == category)
+                {
+                    list.Add(All[i]);
+                }
+            }
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Aggregated fitted-equipment bonuses for one vehicle, read live from
+    /// EquipmentLoadoutStore (so a fit / unequip takes effect without a
+    /// reload). One fitted item per category, except Compressor and Cabin,
+    /// which stack — so every bonus below is a sum over the fitted items of
+    /// that kind. All values are 0 when nothing of that kind is fitted.
+    /// Applied by VehicleData.WithEquipment (hull / cargo / turn rate), by
+    /// VehicleController (boost speed), by TargetLockSystem (lock range) and
+    /// by VehicleWeapon (gun damage / fire rate). NPCs never read this —
+    /// every call site is player-only.
+    /// </summary>
+    public static class EquipmentEffects
+    {
+        public struct Effects
+        {
+            public float BonusMaxHealth;
+            public float CargoPct;
+            public float BoostPct;
+            public float TurnRatePct;
+            public float LockRangeBonusM;
+            public float GunDamageMult;
+            public float GunFireRateMult;
+            public float EnginePct;
+        }
+
+        public static Effects ForVehicle(string vehicleKey)
+        {
+            Effects e = new Effects();
+            e.GunDamageMult = 1f;
+            e.GunFireRateMult = 1f;
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(vehicleKey);
+            if (fitted == null)
+            {
+                return e;
+            }
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def == null)
+                {
+                    continue;
+                }
+                switch (def.Kind)
+                {
+                    case EquipmentEffectKind.Shield:
+                    case EquipmentEffectKind.Armour:
+                        e.BonusMaxHealth += def.EffectValue * 10f;
+                        break;
+                    case EquipmentEffectKind.Compressor:
+                        e.CargoPct += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.Booster:
+                        e.BoostPct += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.Thruster:
+                        e.TurnRatePct += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.Scanner:
+                        e.LockRangeBonusM += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.WeaponMod:
+                        e.GunDamageMult *= 1f + def.EffectValue / 100f;
+                        e.GunFireRateMult *= 1f + def.EffectValue2 / 100f;
+                        break;
+                    case EquipmentEffectKind.Engine:
+                        e.EnginePct += def.EffectValue;
+                        break;
+                }
+            }
+            return e;
+        }
+
+        /// <summary>Extra boost top-speed multiplier from the fitted booster
+        /// for the CURRENT vehicle (0 when none fitted). VehicleController
+        /// adds this to BoostTopSpeedMultiplier while boosting.</summary>
+        public static float BoostTopSpeedBonus()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).BoostPct / 100f;
+        }
+
+        /// <summary>Extra target-lock range in metres from the fitted scanner
+        /// for the CURRENT vehicle (0 when none fitted). TargetLockSystem
+        /// adds this to NpcLockRange.</summary>
+        public static float LockRangeBonusM()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).LockRangeBonusM;
+        }
+
+        /// <summary>Gun damage multiplier from the fitted weapon mod for the
+        /// CURRENT vehicle (1 when none fitted). VehicleWeapon applies it to
+        /// the fitted gun or the stock gun alike.</summary>
+        public static float GunDamageMultiplier()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).GunDamageMult;
+        }
+
+        /// <summary>Gun fire-rate multiplier from the fitted weapon mod for
+        /// the CURRENT vehicle (1 when none fitted). See GunDamageMultiplier.</summary>
+        public static float GunFireRateMultiplier()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).GunFireRateMult;
+        }
+    }
+}

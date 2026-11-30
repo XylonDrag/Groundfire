@@ -542,6 +542,45 @@ namespace Groundfire
                     // PROPOSED (agent-proposed, not Jesse's decision).
                     return new VehicleData(VehicleId.Skanarr, "S'Kanarr",
                         30000, 44f, 26f, 1.6f, 378f, 6, "Cannon", 40.0f, 1.2f);
+                case VehicleId.Zephyr:
+                    // 2026-11-30 missing-vehicles: GoF1 ship (ships.txt row 4)
+                    // Zephyr, Terran gunship. Price is the REAL GoF1 price
+                    // 220,000 Cr (ships.txt) — NOT the log-scale proposal the
+                    // other 17 GoF1 ships carry. Handling 110 is PROPOSED
+                    // (gb.lang: "moderate maneuverability"; no GoF2 handling
+                    // exists for a GoF1-only ship). Model: the GoF1 IPA's
+                    // vlad_01.aem — Vlad piloted a Zephyr (wiki); see
+                    // gof1ships_work/convert_zephyr.py.
+                    return new VehicleData(VehicleId.Zephyr, "Zephyr",
+                        220000, 48f, 28f, 1.8f, 324f, 4, "Cannon", 40.0f, 1.2f);
+                case VehicleId.VolNoor:
+                    // 2026-11-30 missing-vehicles: GoF1 ship (ships.txt row 9)
+                    // Vol Noor, Grey scout. Price is the REAL GoF1 price
+                    // 190,000 Cr (ships.txt). Handling 130 is PROPOSED
+                    // (gb.lang: "high maneuverability"; no GoF2 handling
+                    // exists for a GoF1-only ship). Model: the GoF2 Vol Noor
+                    // (ship_042_retro.aem) — the Vol Noor design; shared with
+                    // Gof1Fury, which uses the same GoF2 model.
+                    return new VehicleData(VehicleId.VolNoor, "Vol Noor",
+                        190000, 50f, 29f, 1.8f, 456f, 4, "Heavy MG", 14.0f, 6.0f);
+                case VehicleId.MoonRover:
+                    // 2026-11-30 moon-rovers: pressurised 6-wheel lunar
+                    // rover (3DAssets "Moon Base Colony and Lunar Rovers"
+                    // pack, CC0). Price + ALL stats are PROPOSED
+                    // (agent-proposed, not Jesse's decision) — a slow,
+                    // sturdy ground vehicle: lunar-traverse speed, high
+                    // hull, small cargo. Light MG like the buses
+                    // (ground-vehicle standard: 10 dmg @ 8.0/s).
+                    return new VehicleData(VehicleId.MoonRover, "Moon Rover",
+                        26000, 26f, 18f, 1.5f, 300f, 6, "Light MG", 10f, 8.0f);
+                case VehicleId.MoonHauler:
+                    // 2026-11-30 moon-rovers: six-wheel flatbed cargo
+                    // hauler (same CC0 pack). Price + ALL stats are
+                    // PROPOSED (agent-proposed, not Jesse's decision) —
+                    // the workhorse: slightly slower than the rover,
+                    // bigger flatbed cargo, same Light MG.
+                    return new VehicleData(VehicleId.MoonHauler, "Moon Hauler",
+                        22000, 24f, 16f, 1.4f, 280f, 10, "Light MG", 10f, 8.0f);
                 case VehicleId.VoidCarrierV2:
                     // 2026-11-29 driveships2: Void Carrier V2 (Drive folder 2).
                     // Price + stats are PROPOSED (agent-proposed, not Jesse's
@@ -1387,7 +1426,10 @@ namespace Groundfire
         /// Deep submarines are available ONLY at the underwater station).
         /// Default is ALL garages — every other vehicle returns true for
         /// every town, so the uniform roster rule is untouched. Only the
-        /// 11 Deep submarine ids are restricted, and only to TownId.WaterStation.
+        /// 11 Deep submarine ids are restricted, and only to the
+        /// underwater stations (2026-11-30: all nine — the south
+        /// WaterStation plus the eight new ocean stations — via
+        /// WorldData.IsUnderwaterStation).
         /// GarageUI.ShowVehiclesTab skips ids this returns false for.
         /// </summary>
         public static bool IsStockedAt(VehicleId id, TownId town)
@@ -1405,7 +1447,7 @@ namespace Groundfire
                 case VehicleId.SubPontos:
                 case VehicleId.SubLir:
                 case VehicleId.SubAquarius:
-                    return town == TownId.WaterStation;
+                    return WorldData.IsUnderwaterStation(town);
                 default:
                     return true;
             }
@@ -1444,6 +1486,38 @@ namespace Groundfire
             copy.TopSpeed = TopSpeed * (1f + 0.12f * engineLv);
             copy.MaxHealth = MaxHealth * (1f + 0.25f * armorLv);
             copy.CargoCapacity = CargoCapacity + 4 * cargoLv;
+            return copy;
+        }
+
+        /// <summary>
+        /// Returns a copy with the fitted GoF2 equipment baked in
+        /// (2026-11-30, garage equipment). Chain AFTER WithUpgrades:
+        ///   VehicleData.Get(id).WithUpgrades(save).WithEquipment(key)
+        /// Shield + Armour add flat max hull (capacity / rating x10, the
+        /// same x10 the ship armour mapping uses); Compressor adds its %
+        /// to the cargo capacity (including Cargo upgrades); Thruster adds
+        /// its % to the turn rate; Deep engines add their % to top speed.
+        /// Booster, Scanner and WeaponMod do NOT land here — they live in VehicleController (boost speed),
+        /// TargetLockSystem (lock range) and VehicleWeapon (gun damage /
+        /// fire rate), which read EquipmentEffects live. A null/empty key
+        /// or nothing fitted returns an unmodified copy. NPCs never call
+        /// this — every call site is the player's vehicle (built-in or mod).
+        /// </summary>
+        public VehicleData WithEquipment(string vehicleKey)
+        {
+            VehicleData copy = new VehicleData(Id, DisplayName, Price,
+                TopSpeed, Accel, TurnRate, MaxHealth, CargoCapacity,
+                WeaponName, WeaponDamage, WeaponFireRate);
+            if (string.IsNullOrEmpty(vehicleKey))
+            {
+                return copy;
+            }
+            EquipmentEffects.Effects e = EquipmentEffects.ForVehicle(vehicleKey);
+            copy.MaxHealth = MaxHealth + e.BonusMaxHealth;
+            copy.CargoCapacity = CargoCapacity
+                + Mathf.RoundToInt(CargoCapacity * e.CargoPct / 100f);
+            copy.TurnRate = TurnRate * (1f + e.TurnRatePct / 100f);
+            copy.TopSpeed = TopSpeed * (1f + e.EnginePct / 100f);
             return copy;
         }
     }

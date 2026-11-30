@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -20,12 +21,26 @@ namespace Groundfire
     /// the joystick on the left edge: LOCK cycles the NPC target lock,
     /// AUTO cycles the station lock and engages the autopilot; both
     /// recolor while their lock holds (same pattern as FLY / LOOK).
+    /// (2026-11-30) DEST — tap button at the top of the left column:
+    /// opens the GoF2-style destination picker popup (stations
+    /// nearest-first + Jumpgate); a row tap engages the autopilot
+    /// through TargetLockSystem, same as AUTO.
     /// (2026-11-30) DIVE + ASCEND — hold buttons stacked above AUTO
     /// on the same left column: straight vertical movement while
     /// diving, at the dive cruise speed (DIVE = down, ASCEND = up).
     /// Hidden unless the player vehicle is diving (polled in Update,
     /// same pattern as the FLY recolor) — on the ground or in the air
     /// they do not exist. Editor keys X / C live in InputProvider.
+    /// (2026-11-30) SPEED SLIDER — GoF2-style throttle, vertical on
+    /// the right edge (left of the STOP button): drag up to go faster,
+    /// down to slow down, bottom = stop. It sets the target speed as
+    /// a fraction of top speed in every mode — the cruise speed while
+    /// flying / diving, a cap on the forward stick throttle while
+    /// driving. One value per mode (fly 0.6, dive 0.4, ground 1.0 by
+    /// default), each remembered when you switch modes, so the slider
+    /// never resets. BRAKE / STOP override it while held (momentary);
+    /// BOOST still multiplies top speed on top of it. Editor keys
+    /// [ / ] nudge it ±0.05 (InputProvider).
     /// (2026-11-29) While flying, the joystick's vertical
     /// axis is pitch (push up = climb, pull down = descend, 2–400 m);
     /// the old left-edge pitch UP / DOWN buttons are gone.
@@ -108,6 +123,10 @@ namespace Groundfire
         /// <summary>InputProvider reads: BRAKE button held.</summary>
         public bool BrakeHeld { get; private set; }
 
+        /// <summary>2026-11-30 (Jesse): InputProvider reads: STOP
+        /// button held — full stop in every mode.</summary>
+        public bool StopHeld { get; private set; }
+
         /// <summary>v5: InputProvider reads: BOOST button held.</summary>
         public bool BoostHeld { get; private set; }
 
@@ -119,12 +138,53 @@ namespace Groundfire
         /// button held — straight up while diving.</summary>
         public bool AscendHeld { get; private set; }
 
+        /// <summary>2026-11-30 (Jesse): GoF2-style speed slider —
+        /// InputProvider reads: the throttle fraction (0..1 of top
+        /// speed) for the CURRENT mode. One value per mode, each
+        /// remembered across mode changes: fly 0.6, dive 0.4, ground
+        /// 1.0 (= uncapped) by default — the modes' current cruise
+        /// behaviour, so nothing changes until the player drags it.</summary>
+        public float SpeedSliderFraction
+        {
+            get
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                if (vehicle != null && vehicle.IsDiving)
+                {
+                    return speedSliderDive;
+                }
+                if (vehicle != null && vehicle.IsFlying)
+                {
+                    return speedSliderFly;
+                }
+                return speedSliderGround;
+            }
+        }
+
         public bool IsVisible { get; private set; }
 
         // Edge-triggered flags: set on tap, cleared when InputProvider
         // consumes them. Never read directly by gameplay code.
         private bool interactPressed;
         private bool pausePressed;
+        // 2026-11-30 (Jesse): speed slider state — one fraction per
+        // mode (see SpeedSliderFraction). Instance fields on this
+        // persistent singleton, so the settings survive vehicle swaps
+        // and mode changes; they are never reset by SetVisible.
+        private float speedSliderGround = 1f;
+        private float speedSliderFly = 0.6f;
+        private float speedSliderDive = 0.4f;
+        // 2026-11-30: speed slider visuals (track / fill / knob / %
+        // label) + the last fraction the visuals were drawn for
+        // (Update re-syncs when the mode changes under the knob).
+        private RectTransform speedSliderTrackRect;
+        private RectTransform speedSliderFillRect;
+        private RectTransform speedSliderKnobRect;
+        private Text speedSliderLabel;
+        private float lastSpeedSliderFraction = -1f;
+        private const float SpeedSliderHeight = 300f;
+        private const float SpeedSliderWidth = 40f;
         // v5: FLY tap edge (same pattern as INTERACT/PAUSE).
         private bool flyPressed;
         // 2026-11-29: MISSILE tap edge — lock-on missile fire
@@ -156,6 +216,18 @@ namespace Groundfire
         private bool lockButtonActive;
         private Button autoButton;
         private bool autoButtonActive;
+        // 2026-11-30 (Jesse): GoF2-style destination picker —
+        // DEST button + popup. The popup lists every autopilot
+        // destination from TargetLockSystem's live list (stations
+        // nearest-first + Jumpgate last); tapping one engages the
+        // autopilot through the same path AUTO uses. The picker
+        // root is a child of this canvas, so it hides with the
+        // rest of the touch controls (pause / garage / main menu /
+        // photo mode).
+        private Button destButton;
+        private GameObject destPickerObj;
+        private Transform destPickerContent;
+        private ScrollRect destPickerScroll;
         private static readonly Color LockIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LockActiveColor = new Color(0.85f, 0.20f, 0.12f, 0.90f);
         private static readonly Color AutoIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
@@ -291,6 +363,18 @@ namespace Groundfire
             {
                 UpdateBoostBar();
             }
+            // 2026-11-30: speed slider — the knob follows the current
+            // mode's fraction, so switching modes (fly ↔ dive ↔ ground)
+            // moves it to that mode's remembered setting instead of
+            // leaving the old mode's position on screen.
+            if (speedSliderTrackRect != null)
+            {
+                float fraction = SpeedSliderFraction;
+                if (Mathf.Abs(fraction - lastSpeedSliderFraction) > 0.001f)
+                {
+                    ApplySpeedSliderVisuals(fraction);
+                }
+            }
         }
 
         private void UpdateFlyButton()
@@ -421,6 +505,11 @@ namespace Groundfire
             if (!visible)
             {
                 ResetJoystick();
+                // 2026-11-30 (Jesse): the destination picker closes
+                // with the rest of the controls (pause / garage /
+                // main menu / photo mode) — it must never sit open
+                // over one of those screens, or reopen with them.
+                CloseDestPicker();
                 FireHeld = false;
                 BrakeHeld = false;
                 BoostHeld = false;
@@ -544,6 +633,10 @@ namespace Groundfire
         {
             autoPressed = true;
             AudioManager.PlayClick();
+            // 2026-11-30 (Jesse): AUTO engages the autopilot to the
+            // cycled station — a picker left open over that would
+            // offer a second, stale choice, so it closes.
+            CloseDestPicker();
         }
 
         private void OnPauseTapped()
@@ -662,6 +755,18 @@ namespace Groundfire
             }
         }
 
+        // 2026-11-30 (Jesse): STOP hold button — full stop in
+        // every mode (VehicleController reads StopHeld via
+        // InputProvider; same hold pattern as BRAKE).
+        internal void OnStopChanged(bool held)
+        {
+            StopHeld = held;
+            if (held)
+            {
+                AudioManager.PlayClick();
+            }
+        }
+
         // v5: BOOST hold button.
         internal void OnBoostChanged(bool held)
         {
@@ -691,6 +796,50 @@ namespace Groundfire
             if (held)
             {
                 AudioManager.PlayClick();
+            }
+        }
+
+        // 2026-11-30 (Jesse): speed slider drag — writes the fraction
+        // for the CURRENT mode (same resolution as the
+        // SpeedSliderFraction getter, so dragging while flying sets
+        // the fly value, while diving sets the dive value). The knob /
+        // fill / label follow at once; the Update poll only re-syncs
+        // when the mode changes under the knob.
+        internal void OnSpeedSliderChanged(float fraction)
+        {
+            fraction = Mathf.Clamp01(fraction);
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle != null && vehicle.IsDiving)
+            {
+                speedSliderDive = fraction;
+            }
+            else if (vehicle != null && vehicle.IsFlying)
+            {
+                speedSliderFly = fraction;
+            }
+            else
+            {
+                speedSliderGround = fraction;
+            }
+            ApplySpeedSliderVisuals(fraction);
+        }
+
+        private void ApplySpeedSliderVisuals(float fraction)
+        {
+            lastSpeedSliderFraction = fraction;
+            if (speedSliderFillRect != null)
+            {
+                speedSliderFillRect.sizeDelta = new Vector2(SpeedSliderWidth, SpeedSliderHeight * fraction);
+            }
+            if (speedSliderKnobRect != null)
+            {
+                speedSliderKnobRect.anchoredPosition = new Vector2(0f,
+                    -SpeedSliderHeight * 0.5f + SpeedSliderHeight * fraction);
+            }
+            if (speedSliderLabel != null)
+            {
+                speedSliderLabel.text = Mathf.RoundToInt(fraction * 100f) + "%";
             }
         }
 
@@ -797,6 +946,22 @@ namespace Groundfire
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
 
+            // 2026-11-30 (Jesse): DEST — GoF2-style destination
+            // picker, tap button 64 px at the top of the left
+            // column. ASCEND spans safeBottom+446..+510; DEST spans
+            // +520..+584 (10 px gap), clear of the top-left stats
+            // panel (bottom edge safeBottom+612). Tap = open the
+            // popup listing every place the autopilot can take you
+            // (stations nearest-first + Jumpgate, GoF2's popup);
+            // tap again = close it. The popup itself is built at
+            // the end of BuildUI (it needs the canvas first).
+            destButton = CreateTapButton("DestButton", "DEST", 64f);
+            RectTransform destRect = destButton.GetComponent<RectTransform>();
+            destRect.anchorMin = new Vector2(0f, 0f);
+            destRect.anchorMax = new Vector2(0f, 0f);
+            destRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 552f);
+            destButton.onClick.AddListener(OnDestTapped);
+
             // ---- FIRE (hold, ~90 px) + BRAKE (hold, ~80 px), bottom-right ----
             GameObject fireObj = CreateHoldButton("FireButton", "FIRE", 90f,
                 new Color(0.85f, 0.20f, 0.12f, 0.85f), 22);
@@ -815,6 +980,26 @@ namespace Groundfire
             brakeRect.anchoredPosition = new Vector2(-(safeRight + 180f), safeBottom + 95f);
             HoldButtonHandler brakeHold = brakeObj.AddComponent<HoldButtonHandler>();
             brakeHold.onHoldChanged = OnBrakeChanged;
+
+            // 2026-11-30 (Jesse): STOP — hold button, ~80 px, left
+            // of BRAKE in the same bottom-right row (x right 230–310,
+            // y 55–135 from the bottom): clear of FIRE (x right
+            // 25–115), BRAKE (140–220), BOOST / MISSILE above BRAKE,
+            // the right-edge column (x right 16–80, y 198+) and the
+            // joystick (bottom-left). Hold = full stop in every mode
+            // — standstill on the ground, hover in place in the air,
+            // hold still at depth diving, hover in place in space;
+            // release resumes normal control. Dark crimson so it
+            // reads apart from FIRE's bright red. Editor key B lives
+            // in InputProvider.
+            GameObject stopObj = CreateHoldButton("StopButton", "STOP", 80f,
+                new Color(0.70f, 0.12f, 0.18f, 0.85f), 20);
+            RectTransform stopRect = stopObj.GetComponent<RectTransform>();
+            stopRect.anchorMin = new Vector2(1f, 0f);
+            stopRect.anchorMax = new Vector2(1f, 0f);
+            stopRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 95f);
+            HoldButtonHandler stopHold = stopObj.AddComponent<HoldButtonHandler>();
+            stopHold.onHoldChanged = OnStopChanged;
 
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until
@@ -930,6 +1115,326 @@ namespace Groundfire
             pauseRect.anchorMax = new Vector2(1f, 1f);
             pauseRect.anchoredPosition = new Vector2(-(safeRight + 48f), -(safeTop + 48f));
             pauseButton.onClick.AddListener(OnPauseTapped);
+
+            // 2026-11-30 (Jesse): FREEZE — photo mode / action freeze,
+            // top-right left of PAUSE (same row, 16 px gap). 80 px wide
+            // so "FREEZE" fits at font 18. Tap = PhotoMode.Enter()
+            // (timeScale 0, camera live, free-look on).
+            Button freezeButton = CreateTapButton("FreezeButton", "FREEZE", 80f);
+            RectTransform freezeRect = freezeButton.GetComponent<RectTransform>();
+            freezeRect.anchorMin = new Vector2(1f, 1f);
+            freezeRect.anchorMax = new Vector2(1f, 1f);
+            freezeRect.anchoredPosition = new Vector2(-(safeRight + 128f), -(safeTop + 48f));
+            freezeButton.onClick.AddListener(OnFreezeTapped);
+
+            // 2026-11-30 (Jesse): SPEED SLIDER — GoF2-style throttle,
+            // vertical on the right edge, LEFT of the STOP button (STOP
+            // spans x right 230–310; the slider spans 330–370) and clear
+            // of the BOOST / MISSILE column (x right 140–220) and the
+            // right-edge button column (x right 16–80). Drag up = faster,
+            // down = slower, bottom = stop; tapping the track jumps the
+            // knob there. The track is 40x300, centred at
+            // safeBottom+210 (y 60–360); the % label sits above it.
+            GameObject sliderTrackObj = new GameObject("SpeedSliderTrack");
+            sliderTrackObj.transform.SetParent(canvasObj.transform, false);
+            Image sliderTrackImage = sliderTrackObj.AddComponent<Image>();
+            sliderTrackImage.color = new Color(0.08f, 0.08f, 0.10f, 0.85f);
+            sliderTrackImage.raycastTarget = true;
+            speedSliderTrackRect = sliderTrackObj.GetComponent<RectTransform>();
+            speedSliderTrackRect.anchorMin = new Vector2(1f, 0f);
+            speedSliderTrackRect.anchorMax = new Vector2(1f, 0f);
+            speedSliderTrackRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderTrackRect.anchoredPosition = new Vector2(-(safeRight + 350f), safeBottom + 210f);
+            speedSliderTrackRect.sizeDelta = new Vector2(SpeedSliderWidth, SpeedSliderHeight);
+            SpeedSliderHandler sliderHandler = sliderTrackObj.AddComponent<SpeedSliderHandler>();
+            sliderHandler.owner = this;
+            sliderHandler.trackRect = speedSliderTrackRect;
+
+            GameObject sliderFillObj = new GameObject("SpeedSliderFill");
+            sliderFillObj.transform.SetParent(sliderTrackObj.transform, false);
+            Image sliderFillImage = sliderFillObj.AddComponent<Image>();
+            sliderFillImage.color = new Color(0.05f, 0.55f, 0.75f, 0.95f);
+            sliderFillImage.raycastTarget = false;
+            speedSliderFillRect = sliderFillObj.GetComponent<RectTransform>();
+            speedSliderFillRect.anchorMin = new Vector2(0.5f, 0f);
+            speedSliderFillRect.anchorMax = new Vector2(0.5f, 0f);
+            speedSliderFillRect.pivot = new Vector2(0.5f, 0f);
+            speedSliderFillRect.anchoredPosition = Vector2.zero;
+            speedSliderFillRect.sizeDelta = new Vector2(SpeedSliderWidth, SpeedSliderHeight * SpeedSliderFraction);
+
+            GameObject sliderKnobObj = new GameObject("SpeedSliderKnob");
+            sliderKnobObj.transform.SetParent(sliderTrackObj.transform, false);
+            Image sliderKnobImage = sliderKnobObj.AddComponent<Image>();
+            sliderKnobImage.color = new Color(1f, 1f, 1f, 0.90f);
+            sliderKnobImage.raycastTarget = false;
+            speedSliderKnobRect = sliderKnobObj.GetComponent<RectTransform>();
+            speedSliderKnobRect.anchorMin = new Vector2(0.5f, 0.5f);
+            speedSliderKnobRect.anchorMax = new Vector2(0.5f, 0.5f);
+            speedSliderKnobRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderKnobRect.sizeDelta = new Vector2(56f, 20f);
+            speedSliderKnobRect.anchoredPosition = new Vector2(0f,
+                -SpeedSliderHeight * 0.5f + SpeedSliderHeight * SpeedSliderFraction);
+
+            GameObject sliderLabelObj = new GameObject("SpeedSliderLabel");
+            sliderLabelObj.transform.SetParent(canvasObj.transform, false);
+            Text sliderLabelText = sliderLabelObj.AddComponent<Text>();
+            sliderLabelText.font = UiFont();
+            sliderLabelText.fontSize = 16;
+            sliderLabelText.color = Color.white;
+            sliderLabelText.alignment = TextAnchor.MiddleCenter;
+            sliderLabelText.text = Mathf.RoundToInt(SpeedSliderFraction * 100f) + "%";
+            sliderLabelText.raycastTarget = false;
+            RectTransform sliderLabelRect = sliderLabelText.rectTransform;
+            sliderLabelRect.anchorMin = new Vector2(1f, 0f);
+            sliderLabelRect.anchorMax = new Vector2(1f, 0f);
+            sliderLabelRect.pivot = new Vector2(0.5f, 0.5f);
+            sliderLabelRect.anchoredPosition = new Vector2(-(safeRight + 350f), safeBottom + 378f);
+            sliderLabelRect.sizeDelta = new Vector2(64f, 24f);
+            speedSliderLabel = sliderLabelText;
+            lastSpeedSliderFraction = SpeedSliderFraction;
+
+            BuildDestPicker();
+        }
+
+        // 2026-11-30 (Jesse): GoF2-style destination picker popup
+        // (the "Asteroid field / Kaamo Station / Jumpgate" popup in
+        // Jesse's GoF2 screenshots). Layout (reference 1280x720):
+        // a dim fullscreen blocker (tap outside = close) with a
+        // centred 560x600 panel: title, X button, and a ScrollRect
+        // of destination rows (GarageUI's ScrollRect + RectMask2D
+        // pattern — the stencil Mask failed on Jesse's phone in
+        // fix2, so no Mask is used anywhere here either). Rows are
+        // built fresh on every open from TargetLockSystem's live
+        // list, so stations added while playing show up. Built
+        // hidden; OpenDestPicker shows it.
+        private void BuildDestPicker()
+        {
+            destPickerObj = new GameObject("DestPicker");
+            destPickerObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform pickerRect = destPickerObj.AddComponent<RectTransform>();
+            pickerRect.anchorMin = Vector2.zero;
+            pickerRect.anchorMax = Vector2.one;
+            pickerRect.offsetMin = Vector2.zero;
+            pickerRect.offsetMax = Vector2.zero;
+
+            // Dim blocker: taps outside the panel close the popup.
+            // It is a sibling UNDER the panel (added first), so
+            // taps on the panel never reach it.
+            GameObject blockerObj = new GameObject("DestPickerBlocker");
+            blockerObj.transform.SetParent(destPickerObj.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(CloseDestPicker);
+
+            // Centred panel.
+            GameObject panelObj = new GameObject("DestPickerPanel");
+            panelObj.transform.SetParent(destPickerObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(560f, 600f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            // Title.
+            Text titleText = CreateLabel(panelObj.transform, "SELECT DESTINATION", 22);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(0f, 36f);
+
+            // X button, top-right of the panel.
+            Button closeButton = CreateTapButton("DestPickerClose", "X", 44f);
+            closeButton.transform.SetParent(panelObj.transform, false);
+            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+            closeRect.anchorMin = new Vector2(1f, 1f);
+            closeRect.anchorMax = new Vector2(1f, 1f);
+            closeRect.pivot = new Vector2(1f, 1f);
+            closeRect.anchoredPosition = new Vector2(-10f, -10f);
+            closeButton.onClick.AddListener(CloseDestPicker);
+
+            // Scrollable row list (GarageUI pattern).
+            GameObject scrollObj = new GameObject("DestPickerScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollObj.transform.SetParent(panelObj.transform, false);
+            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
+            scrollRectT.anchorMin = new Vector2(0f, 0f);
+            scrollRectT.anchorMax = new Vector2(1f, 1f);
+            scrollRectT.offsetMin = new Vector2(10f, 10f);
+            scrollRectT.offsetMax = new Vector2(-10f, -58f);
+            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
+            GameObject viewportObj = new GameObject("DestPickerViewport",
+                typeof(RectTransform));
+            viewportObj.transform.SetParent(scrollObj.transform, false);
+            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportObj.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportObj.AddComponent<RectMask2D>();
+
+            GameObject contentObj = new GameObject("DestPickerContent",
+                typeof(RectTransform));
+            contentObj.transform.SetParent(viewportObj.transform, false);
+            RectTransform contentRect = contentObj.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            destPickerScroll = scroll;
+            destPickerContent = contentObj.transform;
+            destPickerObj.SetActive(false);
+        }
+
+        // DEST tap: toggle the picker (same tap pattern as the
+        // other tap buttons). No live player vehicle = a toast,
+        // no popup — there is nothing to fly.
+        private void OnDestTapped()
+        {
+            AudioManager.PlayClick();
+            if (destPickerObj != null && destPickerObj.activeSelf)
+            {
+                CloseDestPicker();
+                return;
+            }
+            OpenDestPicker();
+        }
+
+        private void OpenDestPicker()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || vehicle.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return;
+            }
+            if (destPickerObj == null || destPickerContent == null)
+            {
+                return;
+            }
+            RebuildDestPickerRows(vehicle.transform.position);
+            destPickerObj.SetActive(true);
+            if (destPickerScroll != null)
+            {
+                destPickerScroll.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void CloseDestPicker()
+        {
+            if (destPickerObj != null)
+            {
+                destPickerObj.SetActive(false);
+            }
+        }
+
+        /// <summary>Rebuilds the picker rows from the live
+        /// destination list (nearest-first + Jumpgate last). Each
+        /// row shows the name and the live distance; the row for
+        /// the destination the autopilot is already flying to is
+        /// tinted blue, like the AUTO button while engaged.</summary>
+        private void RebuildDestPickerRows(Vector3 fromPos)
+        {
+            for (int i = destPickerContent.childCount - 1; i >= 0; i--)
+            {
+                Destroy(destPickerContent.GetChild(i).gameObject);
+            }
+            List<TargetLockSystem.AutopilotDestination> destinations =
+                TargetLockSystem.GetAutopilotDestinations();
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            string activeName = lockSystem != null && lockSystem.HasStationLock
+                ? lockSystem.StationTargetName
+                : null;
+            for (int i = 0; i < destinations.Count; i++)
+            {
+                TargetLockSystem.AutopilotDestination dest = destinations[i];
+                float dist = Vector3.Distance(dest.Position, fromPos);
+                string label = dest.Name + " — "
+                    + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                GameObject rowObj = new GameObject("DestRow_" + dest.Name);
+                rowObj.transform.SetParent(destPickerContent, false);
+                Image rowImage = rowObj.AddComponent<Image>();
+                bool isActive = activeName != null && activeName == dest.Name;
+                rowImage.color = isActive
+                    ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
+                    : new Color(0.12f, 0.14f, 0.18f, 0.85f);
+                rowImage.raycastTarget = true;
+                Button rowButton = rowObj.AddComponent<Button>();
+                ColorBlock colors = rowButton.colors;
+                colors.normalColor = rowImage.color;
+                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+                rowButton.colors = colors;
+                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
+                layout.preferredHeight = 56f;
+                Text rowText = CreateLabel(rowObj.transform, label, 20);
+                RectTransform rowTextRect = rowText.rectTransform;
+                rowTextRect.anchorMin = Vector2.zero;
+                rowTextRect.anchorMax = Vector2.one;
+                rowTextRect.offsetMin = new Vector2(12f, 0f);
+                rowTextRect.offsetMax = new Vector2(-12f, 0f);
+                rowText.alignment = TextAnchor.MiddleLeft;
+                // Capture per-row (a loop-variable closure would
+                // send every row to the last destination).
+                TargetLockSystem.AutopilotDestination captured = dest;
+                rowButton.onClick.AddListener(delegate { OnDestRowTapped(captured); });
+            }
+        }
+
+        // A picker row was tapped: engage the autopilot to that
+        // destination (the same code path AUTO uses) and close the
+        // popup. The lock system owns the toast ("AUTOPILOT — …").
+        private void OnDestRowTapped(TargetLockSystem.AutopilotDestination dest)
+        {
+            AudioManager.PlayClick();
+            CloseDestPicker();
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.EngageDestination(dest);
+            }
+        }
+
+        // 2026-11-30 (Jesse): FREEZE tap — photo mode / action freeze
+        // (GoF2-style). PhotoMode guards the entry (not over the pause
+        // menu / garage / dialogue / main menu, needs a player vehicle).
+        private void OnFreezeTapped()
+        {
+            AudioManager.PlayClick();
+            PhotoMode.Instance.Enter();
         }
 
         private GameObject CreateHoldButton(string name, string label, float size,
@@ -993,6 +1498,20 @@ namespace Groundfire
             return text;
         }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse): touch-anywhere look — while free-look is
+        /// on, the camera claims every non-button touch, so the joystick
+        /// must not steer at the same time (it would fight the orbit).
+        /// </summary>
+        internal bool IsFreeLookOn()
+        {
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            return cachedCamera != null && cachedCamera.FreeLookEnabled;
+        }
+
         /// <summary>Joystick pointer handling (down / drag / up).</summary>
         private class JoystickHandler : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
         {
@@ -1001,11 +1520,19 @@ namespace Groundfire
 
             public void OnPointerDown(PointerEventData eventData)
             {
+                if (owner != null && owner.IsFreeLookOn())
+                {
+                    return;
+                }
                 OnDrag(eventData);
             }
 
             public void OnDrag(PointerEventData eventData)
             {
+                if (owner != null && owner.IsFreeLookOn())
+                {
+                    return;
+                }
                 if (owner == null || ringRect == null)
                 {
                     return;
@@ -1028,8 +1555,10 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Hold button: reports press/release (FIRE / BRAKE).</summary>
-        private class HoldButtonHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+        /// <summary>Hold button: reports press/release (FIRE / BRAKE).
+        /// Internal (not private) so ChaseCamera can tell hold buttons
+        /// apart from the rest of the UI for its touch-anywhere rule.</summary>
+        internal class HoldButtonHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
         {
             public System.Action<bool> onHoldChanged;
 
@@ -1055,6 +1584,47 @@ namespace Groundfire
                 {
                     onHoldChanged(false);
                 }
+            }
+        }
+
+        // 2026-11-30 (Jesse): GoF2-style speed slider drag handler.
+        // Attached to the slider track; a pointer down or drag anywhere
+        // on the track (or on the knob — the knob is a child of the
+        // track and does not raycast) maps the pointer's Y onto the
+        // 0..1 fraction and reports it to
+        // MobileControls.OnSpeedSliderChanged. Top of the track = 1.0
+        // (full speed), bottom = 0 (stop). Nothing here reads the value
+        // — the VehicleController polls it every frame via
+        // InputProvider.SpeedSliderFraction.
+        internal class SpeedSliderHandler : MonoBehaviour, IPointerDownHandler, IDragHandler
+        {
+            public MobileControls owner;
+            public RectTransform trackRect;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                UpdateFromPointer(eventData);
+            }
+
+            public void OnDrag(PointerEventData eventData)
+            {
+                UpdateFromPointer(eventData);
+            }
+
+            private void UpdateFromPointer(PointerEventData eventData)
+            {
+                if (owner == null || trackRect == null)
+                {
+                    return;
+                }
+                Vector2 localPoint;
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(trackRect, eventData.position, eventData.pressEventCamera, out localPoint))
+                {
+                    return;
+                }
+                float halfHeight = trackRect.rect.height * 0.5f;
+                float fraction = (localPoint.y + halfHeight) / trackRect.rect.height;
+                owner.OnSpeedSliderChanged(fraction);
             }
         }
     }

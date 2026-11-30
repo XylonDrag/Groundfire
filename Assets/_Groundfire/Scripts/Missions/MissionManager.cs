@@ -237,6 +237,13 @@ namespace Groundfire
                 // entry there, like town deliveries).
                 dest = (TownId)rng.Next(0, 6);
             }
+            // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.
+            // Delivery missions stay on the 8 legacy goods: delivery
+            // progress is the cargo held, and the reward is flat
+            // (150 + 20 x qty). Extending to all 96 goods would demand
+            // e.g. 8 x Chromo Plasma (775,000 cr each) for a ~310 cr
+            // reward. Jesse's call if the full list is ever wanted here
+            // (it would need reward scaling with the cargo's value).
             CommodityId commodity = (CommodityId)rng.Next(0, 8);
             int qty = rng.Next(3, 9);
             int reward = ApplyReputationMultiplier(150 + 20 * qty);

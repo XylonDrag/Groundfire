@@ -145,6 +145,17 @@ namespace Groundfire
             // return gate, dock zone) builds itself.
             SpaceEnvironment.Ensure();
 
+            // 2026-11-30 (Jesse): the moon — MoonStation (dockable
+            // garage on the landing plain), MoonLander (the parked
+            // lander, static scenery) and MoonNpcSpawner (the
+            // rover/hauler NPCs on the plain) build themselves the
+            // same way; the moon body itself is built by
+            // SpaceEnvironment. The old ambient MoonTraffic
+            // population is gone — the rovers are NPCs now.
+            MoonStation.Ensure();
+            MoonLander.Ensure();
+            MoonNpcSpawner.Ensure();
+
             if (GameManager.Instance != null)
             {
                 GameManager.OnApplySaveData += OnApplySaveData;

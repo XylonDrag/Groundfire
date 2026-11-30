@@ -9,6 +9,16 @@ namespace Groundfire
     /// <summary>
     /// One garage weapon. Id is "gof2_&lt;items_42 index&gt;" — stable
     /// across saves (the index is the item's position in items_42).
+    /// "gof1_&lt;items.txt index&gt;" entries use the same fields with
+    /// GoF1 values: the index field holds the GoF1 items.txt index,
+    /// Gof2MinPrice holds the GoF1 buy/min price, Gof2Load holds the
+    /// GoF1 loading speed in ms (see the GoF1 section below).
+    /// "deep_&lt;equipment.txt id&gt;" entries do the same with Deep
+    /// values: the index field holds the Deep equipment.txt id,
+    /// Gof2MinPrice holds the Deep min price, Gof2Load holds the
+    /// Deep charge ("Firing frequency") in ms (see the Deep section
+    /// below). Deep's Eclipse is the first weapon with
+    /// NotBuyable = true (quest reward, never a shop item).
     /// Damage / fire rate / price / range are mapped from the real
     /// GoF2 record (see WeaponCatalogue, below); Gof2MinPrice /
     /// Gof2Load are kept so the mapping stays auditable in-game.
@@ -32,11 +42,17 @@ namespace Groundfire
         public float ProjectileSpeedMs;
         public float ShotLifetimeSec;
         public string Notes;
+        /// <summary>True when the weapon must never appear as a shop
+        /// purchase (quest / story reward only). Deep's Eclipse is the
+        /// first such weapon — price 0 in Deep's own data, not sold.
+        /// GarageUI's shop list must skip NotBuyable entries.</summary>
+        public bool NotBuyable;
 
         public WeaponDef(string id, int gof2Index, string name, WeaponRole role,
             float damage, float fireRate, int price, int gof2MinPrice, int gof2Load,
             float range, string notes = null,
-            float projectileSpeedMs = 0f, float shotLifetimeSec = 0f)
+            float projectileSpeedMs = 0f, float shotLifetimeSec = 0f,
+            bool notBuyable = false)
         {
             Id = id;
             Gof2Index = gof2Index;
@@ -51,6 +67,7 @@ namespace Groundfire
             ProjectileSpeedMs = projectileSpeedMs;
             ShotLifetimeSec = shotLifetimeSec;
             Notes = notes;
+            NotBuyable = notBuyable;
         }
     }
 
@@ -137,6 +154,124 @@ namespace Groundfire
     ///     magnitude above primaries (Intelli Jet 100 vs Nirai 3),
     ///     so x4 would one-shot everything; see
     ///     VehicleMissileSystem.
+    ///
+    /// GALAXY ON FIRE 1 (2026-11-30, Jesse: "import all weapons
+    /// from Galaxy on Fire 1") — the 18 GoF1 weapons below, appended
+    /// after the 80 GoF2 entries (existing entries and ids untouched).
+    ///   SOURCE (read, not invented): the game itself —
+    ///   ~/workspace/user/files/Galaxy_On_Fire_3D_1.1.5_133_84jy.ipa
+    ///   (18,122,445 B, MD5 b1129d5f8ae72bb0758a2c6d0fa8412e), extracted
+    ///   to ~/workspace/gof1_weapons/; Info.plist verified
+    ///   (www.fishlabs.net.GalaxyOnFire, CFBundleVersion 1.1.5).
+    ///   Weapons data: data/txt/items.txt — 28 records, 11 fields:
+    ///   id, type, f2, f3, f4, minPrice, maxPrice, damage,
+    ///   loadingMs, lifetimeMs, speedFactor. Names + descriptions:
+    ///   gb.lang (length-prefixed string table, 648 entries; item
+    ///   names at entries 125–179, in items.txt order).
+    ///   Cross-check (galaxyonfire.fandom.com): Mercury + Omega
+    ///   infoboxes match items.txt EXACTLY (Mercury dmg 4 / 560 ms /
+    ///   3700 cr; Omega dmg 22 / 500 ms / 25600 cr); weapon classes
+    ///   confirmed (Laser / Plasma / Photon / Thermo / Missile); the
+    ///   wiki's 18-name GOF1 Weapons list = these 18 records.
+    ///   MAPPING (GoF1 → Groundfire, same rules as GoF2 above):
+    ///   - Type: 0 Laser / 1 Thermo / 2 Photon / 3 Missile /
+    ///     4 Plasma → Primary, except 3 Missile → Secondary.
+    ///     (GoF1's own UI: missiles fire from a separate button;
+    ///     GoF1 has no turrets.) Type 5 Shield (Proton / Titan /
+    ///     Atlas) and type 6 Cargo (7 commodities) are NOT weapons
+    ///     and are NOT in this file — they belong to the equipment /
+    ///     commodity imports; their records are items.txt 6–8 and
+    ///     15–21 (names + prices in gb.lang entries 137–141, 155–167).
+    ///   - Damage: items.txt field 8 (wiki-confirmed on Mercury
+    ///     and Omega). Fire rate: 1000 / field 9 (loading ms,
+    ///     wiki-confirmed on Mercury and Omega); primaries clamped
+    ///     to [1.5, 8]/s like the GoF2 slow guns (the three Photon
+    ///     cannons load at 900/1300/1900 ms — slow-charging by
+    ///     design, flagged in Notes); secondaries 1.50f nominal
+    ///     like ALL GoF2 secondaries (raw GoF1 missile reload is
+    ///     10000 ms; the 2 s missile cooldown governs).
+    ///   - Price: clamp(round(minPrice / 50) to the nearest 10,
+    ///     [100, 20000]) — the GoF2 rule above. Sell price is
+    ///     buy / 2 in GoF1 (wiki: Mercury 1850, Omega 12800).
+    ///   - Range / speed / lifetime: the GoF2 formula applied to
+    ///     GoF1 fields — Range = speedFactor x lifetimeMs / 14.4,
+    ///     ProjectileSpeedMs = speedFactor x 250 km/h, lifetime =
+    ///     lifetimeMs / 1000. GoF1 has NO published ranges, so
+    ///     this is the GoF2 formula on GoF1 fields, not a wiki
+    ///     cross-check (flagged in the report, not per weapon).
+    ///   - Unidentified fields (no Groundfire equivalent, kept
+    ///     out of the entries): f2 (0/1 — set on the top Terran
+    ///     weapon of each family: Omega, Thor, Atlas, Iridium,
+    ///     Anubis, Hydra; likely a top-tier / availability flag),
+    ///     f3 (10–100, falls as price rises within each family),
+    ///     f4 (1 for every weapon; 0/1/2 on commodities).
+    ///
+    /// DEEP ODYSSEY (2026-11-30, Jesse: "import all weapons from
+    /// Deep Odyssey") — the 16 Deep weapons below, appended after
+    /// the 18 GoF1 entries (existing entries and ids untouched;
+    /// catalogue is now 80 GoF2 + 18 GoF1 + 16 Deep = 114).
+    ///   SOURCE (read, not invented): the game itself — Fishlabs
+    ///   "Deep 3D Submarine Odyssey" J2ME JAR, extracted to
+    ///   ~/workspace/deep_ref/extracted/; weapons data:
+    ///   data/txt/equipment.txt rows 0–14 + 42 — 9 fields:
+    ///   id, type, f3, minPrice, maxPrice, damage, chargeMs,
+    ///   rangeRaw, speed. Names: data/lang/items.lang (index
+    ///   id×2). Stat labels / units: item screen class j
+    ///   (cls/j.txt). Every figure cross-checked against the
+    ///   research report ~/workspace/deep_ref/DEEP_OCEAN_DESIGN.md
+    ///   §0.3, which cites the same files.
+    ///   MAPPING (Deep → Groundfire, same rules as GoF2 above):
+    ///   - Type: 0 gun → Primary, 1 torpedo → Secondary.
+    ///     (Deep has no turret weapons.) Harpoons (ids 15–17)
+    ///     are fishing tools, NOT combat weapons — they are NOT
+    ///     in this file; they belong to a future fishing import.
+    ///   - Damage: equipment.txt field 6, as-is. Fire rate:
+    ///     1000 / field 7 (charge ms) — and, DELIBERATELY, the
+    ///     GoF2/GoF1 [1.5, 8]/s clamp is NOT applied to Deep
+    ///     primaries: the Coil Guns charge for 2.5–5.6 s by
+    ///     design (the sniper: highest damage per shot, longest
+    ///     charge), so their real rates are 0.40 / 0.29 /
+    ///     0.18 per second. NPC health is 8x gun DAMAGE
+    ///     (hit-count model), so a slow heavy gun still kills in
+    ///     8 hits — the unclamped rate only changes
+    ///     time-to-kill, never hits-to-kill. Secondaries use
+    ///     1.50f nominal like ALL GoF2/GoF1 secondaries (raw
+    ///     Deep torpedo charge is 4000–6800 ms; the 2 s missile
+    ///     cooldown governs).
+    ///   - Price: clamp(round(minPrice / 50) to the nearest 10,
+    ///     [100, 20000]) — the GoF2 rule above — on the Deep
+    ///     min price (field 4). Eclipse is price 0–0 in Deep
+    ///     (not sold): Price 0, NotBuyable = true.
+    ///   - Range: the DISPLAYED metres from the report — Deep's
+    ///     item screen shows raw range ÷ 3, rounded down to the
+    ///     nearest 10, in metres (cls/j.txt). Raw values are in
+    ///     the report's table; the displayed figure is what the
+    ///     player saw in Deep, so it is what goes here.
+    ///   - Speed / projectile flight: Deep's Speed (field 9) is
+    ///     a bare relative number (5–35; torpedo descriptions
+    ///     call Barracuda "slow" at 5 and Serpent "enormous
+    ///     velocity" at 12) — it is NOT m/s, so it is kept in
+    ///     Notes only. Deep stores no projectile speed and no
+    ///     shot lifetime, so ProjectileSpeedMs / ShotLifetimeSec
+    ///     are 0 and the missile system falls back to the Edo
+    ///     values (see VehicleMissileSystem).
+    ///   - HONEST CAVEAT (do not "fix" by buffing): Deep's
+    ///     weapons are much shorter-ranged (500–2,260 m) and
+    ///     much slower-firing (370–6,800 ms charge) than GoF2's
+    ///     (1,100–5,000 m, 100–1,500 ms). They are imported
+    ///     with their real Deep numbers anyway, exactly as Jesse
+    ///     asked — they will feel weak next to GoF2 weapons.
+    ///     That feel difference is for Jesse to judge in-game.
+    ///   - Eclipse (id 42): the Gamma-class station gun, damage
+    ///     40, charge 930 ms, range 500 m. In Deep it is NOT
+    ///     sold in shops (price 0–0); in the story it is bought
+    ///     on the black market from Fenko after killing the
+    ///     bounty hunter Raoul (dialogue 34). In Groundfire it
+    ///     is a mission/quest reward, NOT a shop item — it is in
+    ///     the catalogue with real stats and NotBuyable = true.
+    ///     GarageUI's shop list MUST skip NotBuyable entries
+    ///     (otherwise AddWeaponCatalogueRow shows "BUY 0 cr"
+    ///     and hands it out free — see the Weapons tab).
     /// </summary>
     public static class WeaponCatalogue
     {
@@ -222,6 +357,42 @@ namespace Groundfire
             new WeaponDef("gof2_230", 230, "Mass Driver MD 12", WeaponRole.Primary, 7, 8.00f, 8100, 405000, 100, 3100f, null, 2083.3f, 1.5f),
             new WeaponDef("gof2_231", 231, "Mimung Blaster", WeaponRole.Primary, 16, 4.35f, 7000, 350000, 230, 1300f, null, 1388.9f, 1f),
             new WeaponDef("gof2_232", 232, "Fireworks", WeaponRole.Secondary, 1, 1.50f, 20000, 1550000, 8000, 6600f, null, 833.3f, 8f),
+            // --- Galaxy on Fire 1 (18 weapons, items.txt order) ---
+            new WeaponDef("gof1_000", 0, "Mercury", WeaponRole.Primary, 4, 1.79f, 100, 3700, 560, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1; the first weapon in GoF1 (fitted on the Icarus)", 1944.4f, 1.5f),
+            new WeaponDef("gof1_001", 1, "Onyx", WeaponRole.Primary, 8, 2.08f, 250, 12600, 480, 2708f, "GoF1 Laser", 1805.6f, 1.5f),
+            new WeaponDef("gof1_002", 2, "Omega", WeaponRole.Primary, 22, 2.00f, 510, 25600, 500, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1944.4f, 1.5f),
+            new WeaponDef("gof1_003", 3, "Orca", WeaponRole.Secondary, 46, 1.50f, 340, 17000, 10000, 6944f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 694.4f, 10f),
+            new WeaponDef("gof1_004", 4, "Styx", WeaponRole.Secondary, 80, 1.50f, 570, 28500, 10000, 7639f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 763.9f, 10f),
+            new WeaponDef("gof1_005", 5, "Thor", WeaponRole.Secondary, 124, 1.50f, 1100, 54800, 10000, 8333f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
+            new WeaponDef("gof1_009", 9, "Xenon", WeaponRole.Primary, 28, 1.50f, 550, 27500, 900, 5000f, "GoF1 Photon — slow-charging by design (GoF1 loading 900 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1666.7f, 3f),
+            new WeaponDef("gof1_010", 10, "Argon", WeaponRole.Primary, 48, 1.50f, 720, 36200, 1300, 5417f, "GoF1 Photon — slow-charging by design (GoF1 loading 1300 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1805.6f, 3f),
+            new WeaponDef("gof1_011", 11, "Iridium", WeaponRole.Primary, 64, 1.50f, 840, 42000, 1900, 5000f, "GoF1 Photon — slow-charging by design (GoF1 loading 1900 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1666.7f, 3f),
+            new WeaponDef("gof1_012", 12, "Vulcan", WeaponRole.Primary, 8, 5.00f, 430, 21300, 200, 2083f, "GoF1 Plasma", 2083.3f, 1f),
+            new WeaponDef("gof1_013", 13, "Meteor", WeaponRole.Primary, 15, 3.85f, 560, 28000, 260, 2083f, "GoF1 Plasma", 2083.3f, 1f),
+            new WeaponDef("gof1_014", 14, "Anubis", WeaponRole.Primary, 20, 4.76f, 950, 47500, 210, 2083f, "GoF1 Plasma", 2083.3f, 1f),
+            new WeaponDef("gof1_022", 22, "Helios", WeaponRole.Primary, 4, 3.33f, 230, 11700, 300, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
+            new WeaponDef("gof1_023", 23, "Nemesis", WeaponRole.Primary, 8, 3.70f, 340, 16900, 270, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
+            new WeaponDef("gof1_024", 24, "Hydra", WeaponRole.Primary, 14, 5.00f, 540, 27000, 200, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
+            new WeaponDef("gof1_025", 25, "Noum'ssk", WeaponRole.Primary, 22, 4.76f, 880, 44000, 210, 4167f, "GoF1 Vossk weapon (plasma-class; GoF1 type 1 Thermo)", 2083.3f, 2f),
+            new WeaponDef("gof1_026", 26, "Ngook", WeaponRole.Primary, 28, 3.13f, 1150, 57600, 320, 4667f, "GoF1 Vossk weapon (laser-class)", 1944.4f, 2.4f),
+            new WeaponDef("gof1_027", 27, "Ghe'msk", WeaponRole.Secondary, 198, 1.50f, 1540, 76800, 10000, 8333f, "GoF1 Vossk missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
+            // --- Deep Odyssey (16 weapons, equipment.txt order) ---
+            new WeaponDef("deep_000", 0, "Railgun MK I", WeaponRole.Primary, 3, 1.79f, 110, 5625, 560, 630f, "Deep Railgun — Deep speed 12 (relative, not m/s); no projectile speed/lifetime in Deep data"),
+            new WeaponDef("deep_001", 1, "Railgun MK II", WeaponRole.Primary, 6, 2.08f, 230, 11375, 480, 660f, "Deep Railgun — Deep speed 13"),
+            new WeaponDef("deep_002", 2, "Railgun MKIII", WeaponRole.Primary, 9, 1.61f, 320, 16000, 620, 760f, "Deep Railgun — Deep speed 14"),
+            new WeaponDef("deep_003", 3, "Coil Gun MK I", WeaponRole.Primary, 15, 0.40f, 360, 18000, 2500, 830f, "Deep Coil Gun — the sniper: highest damage per shot, longest charge (2.5 s); rate is Deep's real 1000/2500, NOT clamped to the 1.5/s floor; Deep speed 35"),
+            new WeaponDef("deep_004", 4, "Coil Gun MK II", WeaponRole.Primary, 22, 0.29f, 520, 26000, 3400, 1130f, "Deep Coil Gun — 3.4 s charge, rate unclamped; Deep speed 26"),
+            new WeaponDef("deep_005", 5, "Coil Gun MK III", WeaponRole.Primary, 35, 0.18f, 800, 40000, 5600, 1530f, "Deep Coil Gun — 5.6 s charge, rate unclamped; Deep speed 30"),
+            new WeaponDef("deep_006", 6, "Fusion Cannon MK I", WeaponRole.Primary, 10, 1.96f, 460, 23000, 510, 660f, "Deep Fusion Cannon — Deep speed 8"),
+            new WeaponDef("deep_007", 7, "Fusion Cannon MK II", WeaponRole.Primary, 14, 2.70f, 540, 27000, 370, 800f, "Deep Fusion Cannon — Deep speed 9"),
+            new WeaponDef("deep_008", 8, "Fusion Cannon MK III", WeaponRole.Primary, 18, 2.50f, 680, 34000, 400, 730f, "Deep Fusion Cannon — Deep speed 10"),
+            new WeaponDef("deep_009", 9, "Mass Driver MK I", WeaponRole.Primary, 16, 1.67f, 760, 38000, 600, 500f, "Deep Mass Driver — Deep speed 13"),
+            new WeaponDef("deep_010", 10, "Mass Driver MK II", WeaponRole.Primary, 20, 2.50f, 840, 42000, 400, 660f, "Deep Mass Driver — Deep speed 14"),
+            new WeaponDef("deep_011", 11, "Mass Driver MK III", WeaponRole.Primary, 25, 1.96f, 1080, 54000, 510, 830f, "Deep Mass Driver — Deep speed 15"),
+            new WeaponDef("deep_012", 12, "Barracuda", WeaponRole.Secondary, 20, 1.50f, 290, 14375, 4300, 1430f, "Deep torpedo — guided, fire-and-forget; raw Deep charge 4300 ms, 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs; Deep speed 5 (slow); missile speed/lifetime fall back to Edo values (Deep stores none)"),
+            new WeaponDef("deep_013", 13, "Piranha", WeaponRole.Secondary, 30, 1.50f, 740, 36875, 4000, 1330f, "Deep torpedo — improved warhead, considerable speed; raw Deep charge 4000 ms; Deep speed 9"),
+            new WeaponDef("deep_014", 14, "Serpent", WeaponRole.Secondary, 50, 1.50f, 1250, 62500, 6800, 2260f, "Deep torpedo — high-explosive warhead, enormous velocity; raw Deep charge 6800 ms; Deep speed 12"),
+            new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 0, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 
         private static Dictionary<string, WeaponDef> byId;

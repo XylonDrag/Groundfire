@@ -32,6 +32,16 @@ namespace Groundfire
     /// Resources icon named after the mod id (e.g. Batwing-mod — the
     /// delivered zip carries no icons/ folder, so its GoF2 pack icon
     /// ships in Resources), then the generic ModDefault chip.
+    ///
+    /// 2026-11-30 (Jesse: icons missing for ALL ships): the .metas
+    /// were textureType 0 (Default) — Unity only imports a Sprite
+    /// when textureType is 8, so Load&lt;Sprite&gt; returned null for
+    /// every icon. Fixed: all VehicleIcons .metas are textureType 8,
+    /// and ForResource falls back to Texture2D + Sprite.Create.
+    /// Coverage is now all 215 vehicles: 20 garagevehicles staged,
+    /// GoF2 39 pending renders + 20 model-less faction-coloured
+    /// silhouettes, GoF1 17, Space Commander 26, VoidCarrierV2,
+    /// GoF3 79 in-pack icons, 11 submarine renders, 2 bus renders.
     /// </summary>
     public static class VehicleIcons
     {
@@ -69,6 +79,18 @@ namespace Groundfire
             return sprite;
         }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse: ship icons missing in the hangars):
+        /// the staged icons were imported as Default textures
+        /// (textureType 0) with spriteMode 1 — Unity only builds a
+        /// Sprite sub-asset when textureType is Sprite (8), so
+        /// Resources.Load&lt;Sprite&gt; returned null for EVERY icon
+        /// and every row showed the dark no-sprite rectangle. The
+        /// .metas are now fixed to textureType 8, and this method
+        /// ALSO falls back to loading the Texture2D and building the
+        /// Sprite at runtime, so a future .meta slip can never blank
+        /// the icons again.
+        /// </summary>
         private static Sprite ForResource(string key)
         {
             if (string.IsNullOrEmpty(key))
@@ -80,6 +102,19 @@ namespace Groundfire
                 return cached;
             }
             Sprite sprite = Resources.Load<Sprite>(ResourceFolder + key);
+            if (sprite == null)
+            {
+                Texture2D tex = Resources.Load<Texture2D>(ResourceFolder + key);
+                if (tex != null)
+                {
+                    sprite = Sprite.Create(tex,
+                        new Rect(0, 0, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f), 100f);
+                    Debug.LogWarning("[VehicleIcons] " + key
+                        + " loaded as Texture2D (import type is not Sprite) — "
+                        + "built the sprite at runtime; fix the .meta.");
+                }
+            }
             resourceCache[key] = sprite;
             return sprite;
         }

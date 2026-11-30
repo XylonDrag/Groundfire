@@ -21,13 +21,18 @@ namespace Groundfire
     /// both slots empty.
     ///
     /// BEHAVIOUR (numbers): each equipped turret auto-targets the
-    /// NEAREST live NPC within TurretRange (3000 m, the GoF2 lock-on
-    /// range) and fires automatically at its fitted weapon's rate
+    /// NEAREST live hostile within TurretRange (3000 m, the GoF2
+    /// lock-on range) — NPCs (NpcSpawner) AND the ground raiders
+    /// (RaiderSpawner, RaiderAI: hostile from spawn, the
+    /// population a driving player actually meets) — and fires
+    /// automatically at its fitted weapon's rate
     /// (GoF2 loading speed → fire rate, see WeaponCatalogue). Damage
     /// is the fitted weapon's GoF2 damage, dealt through
     /// VehicleHealth.ApplyDamage — so the NPC rules see a turret
     /// hit exactly like a gun hit: it counts toward the 3-hit
-    /// provoke rule and the police trigger.
+    /// provoke rule and the police trigger. RaiderAI raiders take
+    /// the same damage through VehicleHealth.ApplyDamage (their AI
+    /// polls the health delta, exactly as for a gun hit).
     ///
     /// TARGETING RULE (deviation, recorded): turrets fire ONLY at
     /// HOSTILE or POLICE NPCs — never at neutrals. The brief says
@@ -89,7 +94,7 @@ namespace Groundfire
             public float CooldownTimer;
             public float TracerTimer;
             public float FlashTimer;
-            public NpcAI Target;
+            public Transform Target;
         }
 
         private void Update()
@@ -139,7 +144,8 @@ namespace Groundfire
             {
                 return;
             }
-            for (int slot = 0; slot < 2 && slot < TurretMounts.Length; slot++)
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxTurretSlots
+                && slot < TurretMounts.Length; slot++)
             {
                 WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, slot + 1);
                 if (def == null)
@@ -308,7 +314,7 @@ namespace Groundfire
                 }
             }
 
-            NpcAI target = AcquireTarget(turret);
+            Transform target = AcquireTarget(turret);
             turret.Target = target;
             if (target == null || turret.Head == null)
             {
@@ -318,7 +324,7 @@ namespace Groundfire
             // track in yaw only; NPCs are engaged at any height
             // because the shot is hitscan by tracer, damage by
             // ApplyDamage, not by a ballistic arc).
-            Vector3 toTarget = target.transform.position - turret.Head.transform.position;
+            Vector3 toTarget = target.position - turret.Head.transform.position;
             toTarget.y = 0f;
             if (toTarget.sqrMagnitude > 0.001f)
             {
@@ -333,53 +339,87 @@ namespace Groundfire
             Fire(turret, target);
         }
 
-        /// <summary>Nearest live NPC in range that this turret may
+        /// <summary>Nearest live hostile in range that this turret may
         /// engage (hostile/police, or any NPC when TargetNeutrals).
+        /// Two populations, one rule set: NpcSpawner's NPCs (incl.
+        /// provoked neutrals, police and NpcAI raiders) AND
+        /// RaiderSpawner's ground raiders (RaiderAI, hostile from
+        /// spawn — the population a driving player meets; they are
+        /// NOT NpcAI, so the old NPC-only scan never saw them and the
+        /// turret sat silent while they attacked, 2026-11-30).
         /// Dead/destroyed targets are never returned. The player's
         /// NPC lock is deliberately IGNORED here (2026-11-30,
         /// Jesse): turrets fire at nearby targets, never at the
-        /// locked one.</summary>
-        private NpcAI AcquireTarget(Turret turret)
+        /// locked one. No environment gate anywhere in this scan:
+        /// distance is 3D, so the same code engages hostiles on the
+        /// ground, in the air, underwater and in space wherever a
+        /// live hostile exists.</summary>
+        private Transform AcquireTarget(Turret turret)
         {
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner == null)
-            {
-                return null;
-            }
-            List<NpcAI> npcs = spawner.GetLiveNpcs();
-            NpcAI best = null;
+            Transform best = null;
             float bestDist = float.MaxValue;
-            for (int i = 0; i < npcs.Count; i++)
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner != null)
             {
-                NpcAI npc = npcs[i];
-                if (npc == null || npc.CurrentState == NpcState.Dead)
+                List<NpcAI> npcs = spawner.GetLiveNpcs();
+                for (int i = 0; i < npcs.Count; i++)
                 {
-                    continue;
+                    NpcAI npc = npcs[i];
+                    if (npc == null || npc.CurrentState == NpcState.Dead)
+                    {
+                        continue;
+                    }
+                    if (!TargetNeutrals && !npc.IsHostile && !npc.IsPolice)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                    if (health != null && health.Destroyed)
+                    {
+                        continue;
+                    }
+                    float dist = Vector3.Distance(transform.position, npc.transform.position);
+                    if (dist > TurretRange || dist >= bestDist)
+                    {
+                        continue;
+                    }
+                    best = npc.transform;
+                    bestDist = dist;
                 }
-                if (!TargetNeutrals && !npc.IsHostile && !npc.IsPolice)
+            }
+            // Ground raiders (RaiderSpawner): hostile from spawn, the
+            // only hostiles a driving player meets at game start
+            // (NpcSpawner's road traffic is all neutral until
+            // provoked). Same rules — nearest live hostile, 3000 m.
+            RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
+            if (raiderSpawner != null)
+            {
+                List<RaiderAI> raiders = raiderSpawner.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
                 {
-                    continue;
-                }
-                VehicleHealth health = npc.GetComponent<VehicleHealth>();
-                if (health != null && health.Destroyed)
-                {
-                    continue;
-                }
-                float dist = Vector3.Distance(transform.position, npc.transform.position);
-                if (dist > TurretRange)
-                {
-                    continue;
-                }
-                if (dist < bestDist)
-                {
-                    best = npc;
+                    RaiderAI raider = raiders[i];
+                    if (raider == null || raider.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = raider.GetComponent<VehicleHealth>();
+                    if (health != null && health.Destroyed)
+                    {
+                        continue;
+                    }
+                    float dist = Vector3.Distance(transform.position, raider.transform.position);
+                    if (dist > TurretRange || dist >= bestDist)
+                    {
+                        continue;
+                    }
+                    best = raider.transform;
                     bestDist = dist;
                 }
             }
             return best;
         }
 
-        private void Fire(Turret turret, NpcAI target)
+        private void Fire(Turret turret, Transform target)
         {
             WeaponDef def = WeaponCatalogue.Find(turret.WeaponId);
             if (def == null)
@@ -387,6 +427,11 @@ namespace Groundfire
                 return;
             }
             turret.CooldownTimer = def.FireRate > 0f ? 1f / def.FireRate : 1f;
+            // Same call the gun makes (VehicleWeapon): for an NpcAI
+            // target it fires OnDamaged (3-hit provoke rule); for a
+            // RaiderAI raider the AI polls the VehicleHealth delta in
+            // SyncHealthFromController and dies at 0 — so a turret
+            // hit damages a raider exactly like a gun hit.
             VehicleHealth victim = target.GetComponent<VehicleHealth>();
             if (victim == null)
             {
@@ -395,7 +440,7 @@ namespace Groundfire
             Vector3 muzzlePos = turret.BarrelTip != null
                 ? turret.BarrelTip.position
                 : turret.Head.transform.position;
-            Vector3 aimPoint = target.transform.position + Vector3.up * 1.2f;
+            Vector3 aimPoint = target.position + Vector3.up * 1.2f;
             victim.ApplyDamage(def.Damage);
             if (turret.Tracer != null)
             {

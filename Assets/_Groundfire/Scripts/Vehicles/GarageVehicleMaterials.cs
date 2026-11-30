@@ -113,6 +113,10 @@ namespace Groundfire
                 case VehicleId.Gryphon:
                 case VehicleId.Nasrrk:
                 case VehicleId.Skanarr:
+                case VehicleId.Zephyr:
+                case VehicleId.VolNoor:
+                case VehicleId.MoonRover:
+                case VehicleId.MoonHauler:
                     return true;
                 default:
                     return false;
@@ -804,6 +808,89 @@ namespace Groundfire
                         {
                             // Hull_0
                             new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.5000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "Skanarr_tex0", null, "Skanarr_tex1_n", null),
+                        },
+                    };
+                case VehicleId.Zephyr:
+                    // GoF1 ship (ships.txt row 4) Zephyr — 4.56 W x 1.48 H x 6.00 L m, 558 tris, 1 material.
+                    // V2 AEM conversion of the GoF1 IPA's vlad_01.aem (see gof1ships_work/convert_zephyr.py).
+                    // No normal map exists in the IPA (diffuse only).
+                    return new GarageVehicleSpec
+                    {
+                        ResourcePath = "Gof1Zephyr",
+                        Width = 4.5611f, Height = 1.4765f, Length = 6.0000f,
+                        GroundOffset = 0.7382f, HoverLift = 0.1500f,
+                        Materials = new GarageVehicleMaterialSpec[]
+                        {
+                            // Hull_0
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.5000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "Zephyr_tex0", null, null, null),
+                        },
+                    };
+                case VehicleId.VolNoor:
+                    // GoF1 ship (ships.txt row 9) Vol Noor — 5.27 W x 0.90 H x 6.00 L m, 4444 tris, 1 material.
+                    // Model is the GoF2 Vol Noor (ship_042_retro.aem), staged as Gof1VolNoor; no texture
+                    // (grey hull, same as the GoF2 Vol Noor — see Gof2ShipSpecs VolNoor).
+                    return new GarageVehicleSpec
+                    {
+                        ResourcePath = "Gof1VolNoor",
+                        Width = 5.2670f, Height = 0.8990f, Length = 6.0000f,
+                        GroundOffset = 0.4500f, HoverLift = 0.1500f,
+                        Materials = new GarageVehicleMaterialSpec[]
+                        {
+                            // Hull_0
+                            new GarageVehicleMaterialSpec(0.6200f, 0.6200f, 0.6500f, 0.5000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                        },
+                    };
+                case VehicleId.MoonRover:
+                    // 2026-11-30 artist replacement: "Rover" by Quaternius (Poly Pizza,
+                    // CC0 1.0, https://poly.pizza/m/tzOLXetacM) replaces the AI
+                    // 3DAssets.dev pressurised rover. 6.0485 W x 6.4448 H x 6.81 L m,
+                    // 7,346 tris, 1 material, single 512x512 atlas texture
+                    // (MoonRover_tex0.png, opaque RGB) — see
+                    // artist_replacements/MoonRover/MANIFEST.md. Nose +Z (windshield +
+                    // orange markers at +Z, dish/mast at -Z, verified in three.js
+                    // previews). Ground offset = height/2 (wheel bottoms are the
+                    // lowest point). Metallic 0.40 -> 0.35 cap (standing graphics
+                    // rule — no reflection probes, high metallic reads black).
+                    // NOTE: 4 wheels (2 axles), not 6 like the outgoing model; the
+                    // model is also much wider/taller than the old one (6.05 x 6.44
+                    // vs 2.99 x 4.30 m) — its own proportions, scaled to the old
+                    // 6.81 m length. HoverLift 0: a wheeled ground vehicle.
+                    return new GarageVehicleSpec
+                    {
+                        ResourcePath = "MoonRover",
+                        Width = 6.0485f, Height = 6.4448f, Length = 6.8100f,
+                        GroundOffset = 3.2224f, HoverLift = 0.0000f,
+                        Materials = new GarageVehicleMaterialSpec[]
+                        {
+                            // Atlas_0 — single atlas texture carries all colours
+                            // (white body, black windshield, orange markers, grey wheels)
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MoonRover_tex0", null, null, null),
+                        },
+                    };
+                case VehicleId.MoonHauler:
+                    // 2026-11-30 artist replacement: "Space Truck" by Kay Lousberg
+                    // (Poly Pizza, CC0 1.0, https://poly.pizza/m/JjkaDreRBc) replaces
+                    // the AI 3DAssets.dev flatbed hauler. 4.1409 W x 4.7897 H x
+                    // 7.557 L m, 1,118 tris, 1 material, single 1024x1024 atlas
+                    // texture (MoonHauler_tex0.png, RGBA but alpha 255 throughout
+                    // — opaque) — see artist_replacements/MoonHauler/MANIFEST.md.
+                    // Nose +Z (cab/windshield/yellow bumper at +Z, open flatbed
+                    // at -Z, verified in three.js previews). Ground offset =
+                    // height/2 (wheel bottoms are the lowest point). Metallic
+                    // 0.40 -> 0.35 cap (standing graphics rule). NOTE: 4 wheels
+                    // (2 axles), not 6 like the outgoing model, and no separate
+                    // stores container / tail ramp — the bed is open and empty.
+                    // HoverLift 0: wheeled ground vehicle.
+                    return new GarageVehicleSpec
+                    {
+                        ResourcePath = "MoonHauler",
+                        Width = 4.1409f, Height = 4.7897f, Length = 7.5570f,
+                        GroundOffset = 2.3949f, HoverLift = 0.0000f,
+                        Materials = new GarageVehicleMaterialSpec[]
+                        {
+                            // spacebits_texture_0 — single atlas texture carries all
+                            // colours (white cab, dark glass, yellow bumper, grey bed/wheels)
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.6667f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MoonHauler_tex0", null, null, null),
                         },
                     };
                 default:

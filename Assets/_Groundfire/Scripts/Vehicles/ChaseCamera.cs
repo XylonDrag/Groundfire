@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -28,14 +29,15 @@ namespace Groundfire
     ///
     /// FREE-LOOK (2026-11-29, Jesse): the LOOK button in MobileControls
     /// toggles FreeLookEnabled. While on, the camera orbits the vehicle
-    /// — one-finger drag on empty screen orbits (yaw + pitch), pinch
-    /// zooms the distance between the existing near (6 m) and far (9 m)
-    /// limits — and keeps looking at the vehicle. Drags that start on
-    /// UI (joystick, buttons) are ignored via
-    /// EventSystem.IsPointerOverGameObject, so driving still works
-    /// while free-looking. Turning free-look off returns to the normal
-    /// chase camera in the near/far mode it was in before (free-look
-    /// never changes distanceIndex). While free-look is on,
+    /// — drag orbits (yaw + pitch), pinch zooms the distance between
+    /// the existing near (6 m) and far (9 m) limits — and keeps looking
+    /// at the vehicle. 2026-11-30 (Jesse): touch ANYWHERE in look mode
+    /// — a drag starting anywhere on screen orbits except when it began
+    /// on a real Button (tap/hold controls still work); the joystick
+    /// does not steer while free-look is on (MobileControls guards it),
+    /// so looking never fights driving. Turning free-look off returns
+    /// to the normal chase camera in the near/far mode it was in before
+    /// (free-look never changes distanceIndex). While free-look is on,
     /// NextCameraMode() is a no-op: CAM does nothing until LOOK
     /// is tapped off. Pitch is clamped 5°–80° on the ground and
     /// −80°–80° while flying (2026-11-29: Jesse asked to look UNDER
@@ -52,6 +54,11 @@ namespace Groundfire
     /// convenience while free-look is on: left-mouse drag orbits,
     /// scroll wheel zooms (left mouse is also Fire in the editor
     /// InputProvider path — editor-only overlap, harmless on device).
+    ///
+    /// PHOTO MODE (2026-11-30): PhotoMode freezes the action
+    /// (Time.timeScale = 0) and forces free-look on. LateUpdate runs
+    /// on unscaled time while a photo session is active, so the orbit
+    /// keeps working with the world frozen.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class ChaseCamera : MonoBehaviour
@@ -154,7 +161,9 @@ namespace Groundfire
                 return;
             }
 
-            float dt = Time.deltaTime;
+            float dt = PhotoMode.IsPhotoModeActive
+                ? Time.unscaledDeltaTime
+                : Time.deltaTime;
             if (dt <= 0f)
             {
                 return;
@@ -510,13 +519,16 @@ namespace Groundfire
 
         /// <summary>
         /// Device touch for free-look (New Input System, touch-only).
-        /// One finger on empty screen orbits; a second finger pinches
-        /// to zoom. A touch is only claimed if it BEGAN on empty screen
-        /// — IsPointerOverGameObject at Began — so joystick/button
-        /// touches never steer the camera and driving keeps working.
-        /// While pinching, orbit deltas are ignored; when the pinch
-        /// ends, the surviving finger resumes orbiting from its current
-        /// position (no jump).
+        /// One finger orbits; a second finger pinches to zoom.
+        /// 2026-11-30 (Jesse): touch ANYWHERE in look mode — a touch
+        /// is only refused if it BEGAN on a real Button (tap/hold
+        /// controls still work: LOOK, CAM, FLY, FIRE, ...). Drags
+        /// starting on the joystick, HUD panels or empty screen all
+        /// orbit the camera — no dead zones. (MobileControls ignores
+        /// joystick drags while free-look is on, so steering never
+        /// fights the orbit.) While pinching, orbit deltas are
+        /// ignored; when the pinch ends, the surviving finger resumes
+        /// orbiting from its current position (no jump).
         /// </summary>
         private void HandleFreeLookTouch()
         {
@@ -556,9 +568,9 @@ namespace Groundfire
                 }
                 if (phase == TouchPhase.Began)
                 {
-                    bool overUi = eventSystem != null
-                        && eventSystem.IsPointerOverGameObject(id);
-                    if (overUi)
+                    // Only real buttons keep their own behaviour; a
+                    // drag starting anywhere else orbits the camera.
+                    if (TouchBeganOnButton(eventSystem, touch.position.ReadValue()))
                     {
                         continue;
                     }
@@ -599,6 +611,49 @@ namespace Groundfire
                     lastOrbitPos = pos;
                 }
             }
+        }
+
+        /// <summary>
+        /// Touch-anywhere rule (2026-11-30): true when the touch began
+        /// on a tap Button, a hold button (MobileControls
+        /// .HoldButtonHandler) or the speed slider (MobileControls
+        /// .SpeedSliderHandler) — those keep their own behaviour in
+        /// look mode. Everything else (joystick ring, HUD panels,
+        /// empty screen) is free for the camera orbit. RaycastAll is
+        /// used instead of IsPointerOverGameObject so the check can
+        /// tell buttons apart from the rest of the UI.
+        /// </summary>
+        private static bool TouchBeganOnButton(EventSystem eventSystem, Vector2 screenPosition)
+        {
+            if (eventSystem == null)
+            {
+                return false;
+            }
+            PointerEventData data = new PointerEventData(eventSystem);
+            data.position = screenPosition;
+            List<RaycastResult> results = new List<RaycastResult>();
+            eventSystem.RaycastAll(data, results);
+            for (int i = 0; i < results.Count; i++)
+            {
+                GameObject go = results[i].gameObject;
+                if (go == null)
+                {
+                    continue;
+                }
+                if (go.GetComponent<UnityEngine.UI.Button>() != null)
+                {
+                    return true;
+                }
+                if (go.GetComponent<MobileControls.HoldButtonHandler>() != null)
+                {
+                    return true;
+                }
+                if (go.GetComponent<MobileControls.SpeedSliderHandler>() != null)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static Vector2 TouchPosition(Touchscreen touchscreen, int touchId)

@@ -330,6 +330,14 @@ namespace Groundfire
                 // The pause menu was hidden (but the world kept paused)
                 // when the slot screen opened — resume the game now.
                 Time.timeScale = 1f;
+                // 2026-11-30 (BTTF fix): the pause menu paused the
+                // music on Show, and this branch resumed time but
+                // never resumed the music — musicPaused stayed true
+                // and UpdateMusic early-returned forever, so no
+                // vehicle switch (e.g. to the DeLorean) could ever
+                // change the track. Resume it here, mirroring
+                // PauseMenu.Hide.
+                AudioManager.ResumeMusic();
                 if (MobileControls.IsCreated)
                 {
                     MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
@@ -378,6 +386,10 @@ namespace Groundfire
                 // The pause menu was hidden (but the world kept paused)
                 // when the slot screen opened — resume the game now.
                 Time.timeScale = 1f;
+                // 2026-11-30 (BTTF fix): same as LoadSlotWithLoading —
+                // resume the music the pause menu paused, or it stays
+                // paused and no vehicle switch can change the track.
+                AudioManager.ResumeMusic();
                 if (MobileControls.IsCreated)
                 {
                     MobileControls.Instance.SetVisible(InputProvider.UsingTouch);

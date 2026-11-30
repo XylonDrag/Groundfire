@@ -14,6 +14,7 @@
 //   which clamps to the 100 capacity. GameManager.Fuel reads the live
 //   vehicle, falling back to the saved value while no vehicle exists.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -135,6 +136,20 @@ namespace Groundfire
             // environment (station, planet, return gate). Idempotent;
             // creates its own GameObject when the scene has none.
             JumpGateSystem.Ensure();
+            // 2026-11-30 mine gateway: desert mine-shaft entrance +
+            // underground return gateway. Idempotent; creates its own
+            // GameObject when the scene has none.
+            MineGateway.Ensure();
+            // 2026-11-30 underground mine world: tunnel grid, rock,
+            // lights, railway, minerals. Idempotent; creates its own
+            // GameObject when the scene has none.
+            UndergroundMine.Ensure();
+            // 2026-11-30 mine stations: the three underground garages
+            // (Mine Central / West Drift / East Drift) on the tunnel
+            // junctions. Idempotent; creates its own GameObject when
+            // the scene has none. After the gateway — the stations
+            // sit under it and share its contract.
+            MineStations.Ensure();
             // W6 integration fix: nobody called this — without it no
             // raiders ever spawn, so bounty missions (story steps 2 and
             // 5 included) can never complete. Idempotent (SpawnInitial
@@ -237,9 +252,11 @@ namespace Groundfire
             ModVehicleDef modDef = ModManager.SelectedDef;
             if (modDef != null)
             {
-                return modDef.ToVehicleData();
+                return modDef.ToVehicleData()
+                    .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle());
             }
-            return VehicleData.Get(CurrentVehicle).WithUpgrades(OwnedEntryFor(CurrentVehicle));
+            return VehicleData.Get(CurrentVehicle).WithUpgrades(OwnedEntryFor(CurrentVehicle))
+                .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle());
         }
 
         public void SetCurrentVehicle(VehicleId vehicleId)
@@ -366,6 +383,31 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// Writes just the garage-equipment fields into the ACTIVE
+        /// slot's save file — the PersistWeapons pattern exactly.
+        /// Called by GarageUI after every equipment buy/fit/unequip.
+        /// </summary>
+        public void PersistEquipment()
+        {
+            try
+            {
+                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                if (data == null)
+                {
+                    return;
+                }
+                EquipmentLoadoutStore.WriteToSave(data);
+                SaveSystem.SaveToSlot(data, ActiveSlot);
+            }
+            catch (Exception e)
+            {
+                // An equipment change must never fail because a file
+                // write did.
+                Debug.LogWarning("[GameManager] Could not persist equipment: " + e.Message);
+            }
+        }
+
         // Additive helper for W4 MainMenuUI (New Game). Not in §10.
         public void StartNewGame()
         {
@@ -385,6 +427,9 @@ namespace Groundfire
             // (its free Hammerhead D1 turret, re-created on first
             // access — see WeaponLoadoutStore).
             WeaponLoadoutStore.ResetForNewGame();
+            // Garage equipment: nothing owned, nothing fitted on a
+            // new game (see EquipmentLoadoutStore).
+            EquipmentLoadoutStore.ResetForNewGame();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
         }
 
@@ -502,6 +547,8 @@ namespace Groundfire
             data.ownedModVehicles = new List<string>(ModManager.OwnedModIds);
             // Garage weapons: owned ids + per-vehicle fitted loadouts.
             WeaponLoadoutStore.WriteToSave(data);
+            // Garage equipment: owned ids + per-vehicle fitted loadouts.
+            EquipmentLoadoutStore.WriteToSave(data);
             if (PlayerVehicle != null)
             {
                 data.playerPosition = PlayerVehicle.transform.position;
@@ -607,6 +654,10 @@ namespace Groundfire
             // with the right turrets (the turret system reads the
             // store live; the gun/missiles read it per shot).
             WeaponLoadoutStore.LoadFromSave(data);
+            // Garage equipment: restore owned ids + fitted loadouts
+            // BEFORE the spawn, so the fresh player vehicle builds
+            // with its equipment bonuses (VehicleData.WithEquipment).
+            EquipmentLoadoutStore.LoadFromSave(data);
             if (MissionManager.Instance != null)
             {
                 MissionManager.Instance.RestoreFromSave(data.activeMissions, data.completedMissionIds);
@@ -629,10 +680,79 @@ namespace Groundfire
         // §7: destroyed -> respawn at the nearest garage, HP full (fresh
         // vehicle), fuel full (2026-11-29: fuel never runs out),
         // fee 100 cr (or all credits if fewer), cargo kept.
+        // 2026-11-30 (Jesse): when the player dies, automatically load
+        // the dock autosave instead — the player comes back at the last
+        // garage/station they docked at, with the vehicle, credits,
+        // cargo and story state as of that dock. The nearest-garage
+        // respawn is kept as the fallback when there is no autosave
+        // yet (never docked) or the autosave fails to load.
+        // Only call site: VehicleHealth.ApplyDamage, player vehicle.
         public void RespawnPlayer()
         {
             // v6: the player vehicle blew up — explosion SFX.
             AudioManager.PlayExplosion();
+            if (SaveSystem.HasAutosave())
+            {
+                // Brief destroyed beat (the wreck sits, input already
+                // blocked by VehicleHealth.Destroyed), then the autosave
+                // loads behind the loading screen — no prompt, no extra
+                // tap. Scaled wait: it pauses with the game if the pause
+                // menu opens mid-beat.
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage("Vehicle destroyed — loading autosave…", 2f);
+                }
+                StartCoroutine(ReloadAutosaveAfterBeat());
+                return;
+            }
+            RespawnAtNearestGarage();
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the death reload. Waits out the short
+        /// destroyed beat, then loads the dock autosave through the
+        /// same path the slot screen uses (LoadGameFromAutosave /
+        /// ApplySaveData), so the player respawns at the last dock
+        /// with that dock's vehicle, credits, cargo and story state.
+        /// Guard: if something else already brought the player back
+        /// meanwhile (e.g. a slot loaded from the pause menu during
+        /// the beat), the live vehicle is alive again and the reload
+        /// is skipped. If the autosave fails to load, falls back to
+        /// the nearest-garage respawn so death never soft-locks.
+        /// </summary>
+        private IEnumerator ReloadAutosaveAfterBeat()
+        {
+            yield return new WaitForSeconds(1.5f);
+            VehicleHealth health = PlayerVehicle != null
+                ? PlayerVehicle.GetComponent<VehicleHealth>()
+                : null;
+            if (health != null && !health.Destroyed)
+            {
+                // Already back (loaded elsewhere) — nothing to do.
+                yield break;
+            }
+            bool loaded = false;
+            yield return LoadingScreen.Run(() => { loaded = LoadGameFromAutosave(); }, "Loading autosave…");
+            if (loaded)
+            {
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage("Loaded autosave.", 2f);
+                }
+                yield break;
+            }
+            Debug.LogWarning("[GameManager] Autosave reload on death failed; falling back to nearest-garage respawn.");
+            RespawnAtNearestGarage();
+        }
+
+        /// <summary>
+        /// The pre-autosave death behaviour (§7): respawn at the
+        /// nearest garage, HP full, fuel full, fee 100 cr (or all
+        /// credits if fewer), cargo kept. Now the fallback when there
+        /// is no autosave yet or the autosave fails to load.
+        /// </summary>
+        private void RespawnAtNearestGarage()
+        {
             Vector3 from = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
             TownId nearest = WorldData.NearestTown(from);
             // 2026-11-29: fee is long now (credits is long; Mathf.Min has
@@ -726,7 +846,8 @@ namespace Groundfire
                     VehicleSaveData owned = OwnedEntryFor(CurrentVehicle);
                     if (owned != null)
                     {
-                        PlayerVehicle.SetData(VehicleData.Get(CurrentVehicle).WithUpgrades(owned));
+                        PlayerVehicle.SetData(VehicleData.Get(CurrentVehicle).WithUpgrades(owned)
+                            .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle()));
                     }
                 }
             }

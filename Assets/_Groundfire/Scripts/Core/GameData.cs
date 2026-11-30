@@ -41,14 +41,18 @@ namespace Groundfire
     }
 
     /// <summary>
-    /// Fitted weapons for one vehicle (2026-11-29, garage weapons).
-    /// vehicleKey is a built-in's VehicleId name ("Batmobile") or
-    /// "mod:&lt;mod id&gt;" for a mod vehicle. primary / secondary
-    /// are WeaponCatalogue ids ("gof2_011") or null/empty for the
-    /// stock gun / stock missiles. turrets is always 2 entries
-    /// (null = empty slot): slot 1 then slot 2. JsonUtility cannot
-    /// serialise a Dictionary, so the save carries a List of these
-    /// (same pattern as CargoEntry).
+    /// Fitted weapons for one vehicle (2026-11-29, garage weapons;
+    /// lists since 2026-11-30, Jesse: 10 primary / 4 secondary /
+    /// 2 turret slots per vehicle). vehicleKey is a built-in's
+    /// VehicleId name ("Batmobile") or "mod:&lt;mod id&gt;" for a
+    /// mod vehicle. primaries / secondaries are WeaponCatalogue ids
+    /// ("gof2_011"), in slot order; empty lists mean the stock gun /
+    /// stock missiles. primary / secondary are kept as slot 0 (old
+    /// saves carry only these — LoadFromSave migrates them into
+    /// slot 0). turrets is always 2 entries (null = empty slot):
+    /// slot 1 then slot 2. JsonUtility cannot serialise a
+    /// Dictionary, so the save carries a List of these (same
+    /// pattern as CargoEntry).
     /// </summary>
     [Serializable]
     public class WeaponLoadoutSave
@@ -56,7 +60,24 @@ namespace Groundfire
         public string vehicleKey;
         public string primary;
         public string secondary;
+        public List<string> primaries = new List<string>();
+        public List<string> secondaries = new List<string>();
         public List<string> turrets = new List<string>();
+    }
+
+    /// <summary>
+    /// Fitted equipment for one vehicle (2026-11-30, garage equipment).
+    /// vehicleKey is a built-in's VehicleId name ("Batmobile") or
+    /// "mod:&lt;mod id&gt;" for a mod vehicle. fitted is the list of
+    /// EquipmentCatalogue ids ("gof2_050", ...) fitted to this vehicle —
+    /// one per EquipmentCategory, except Compressor and Cabin, which stack
+    /// (see EquipmentCatalogue). Same pattern as WeaponLoadoutSave.
+    /// </summary>
+    [Serializable]
+    public class EquipmentLoadoutSave
+    {
+        public string vehicleKey;
+        public List<string> fitted = new List<string>();
     }
 
     [Serializable]
@@ -114,5 +135,14 @@ namespace Groundfire
         // fields are additive and old saves load.
         public List<string> ownedWeaponIds = new List<string>();
         public List<WeaponLoadoutSave> weaponLoadouts = new List<WeaponLoadoutSave>();
+
+        // Garage equipment (2026-11-30): owned catalogue ids
+        // ("gof2_050", ...) plus the fitted equipment per vehicle.
+        // Old saves have neither field — JsonUtility leaves them
+        // null, and EquipmentLoadoutStore treats that as "nothing
+        // owned, nothing fitted". Save version is NOT bumped: these
+        // fields are additive and old saves load.
+        public List<string> ownedEquipmentIds = new List<string>();
+        public List<EquipmentLoadoutSave> equipmentLoadouts = new List<EquipmentLoadoutSave>();
     }
 }

@@ -1,11 +1,28 @@
 // Groundfire — props (DESIGN.md §1). Deterministic scatter (seed 1337):
-// ~150 trees (cone + cylinder), ~80 rocks (scaled spheres), ~40 signs and
-// crates near roads/towns. Kept off roads, out of town centres, and away
-// from the player spawn.
+// ~150 trees (cone + cylinder, LAND ONLY — never below the waterline),
+// ~80 rocks (scaled spheres), ~40 signs and crates near roads/towns.
+// 2026-11-30 (Jesse): no trees in the ocean — the seabed gets coral
+// and kelp instead (~210 branching-coral clusters, ~145 tube-coral
+// clusters, ~80 brain corals, ~190 kelp, shelf + trench + station pad).
+// Kept off roads, out of town centres, and away from the player spawn.
 //
 // PERFORMANCE (§13): all props of one material are combined into a single
-// mesh (5 draw calls for every prop in the world). Only the rocks get a
+// mesh (20 draw calls for every prop in the world). Only the rocks get a
 // collider; trees have no collider by design (see DEVIATIONS.md).
+//
+// 2026-11-30 (Jesse): the primitives are replaced by real downloaded
+// 3D models (CC0/CC-BY, credited in CreditsUI — see
+// ~/workspace/replacements/<model>/MANIFEST.md), staged under
+// Resources/Props/. Each part's mesh fills its old primitive's frame
+// (cylinder ±0.5, cone base y 0 apex y 1, cube/sphere ±0.5), so the
+// scatter matrices are unchanged; cone-frame parts keep their natural
+// aspect (canopy ~0.94x the old cone width, pine ~0.76x, grass ~0.48x,
+// kelp ~0.52x). The imported meshes MUST be Read/Write enabled —
+// PropMeshUtil.Combine uses Mesh.CombineMeshes, which silently drops
+// non-readable instances — so every Props .obj.meta carries
+// isReadable: 1 in its meshes block; PropModel checks mesh.isReadable
+// at runtime and falls back to the primitive if it ever comes back
+// unreadable, so a bad import can never empty the world.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -16,6 +33,129 @@ namespace Groundfire
         public const int TreeCount = 150;
         public const int RockCount = 80;
         public const int SignCrateCount = 40;
+
+        // 2026-11-30 (Jesse): ocean-floor coral/kelp — shelf counts per
+        // form, plus denser clusters down the trench and around the
+        // water-station pad. Branch/tube counts are clusters (one real
+        // coral model each); brain/kelp counts are single specimens.
+        public const int ShelfBranchCoralCount = 140;
+        public const int ShelfTubeCoralCount = 90;
+        public const int ShelfBrainCoralCount = 70;
+        public const int ShelfKelpCount = 120;
+        public const int TrenchBranchCoralCount = 50;
+        public const int TrenchTubeCoralCount = 40;
+        public const int TrenchKelpCount = 50;
+        public const int PadBranchCoralCount = 20;
+        public const int PadTubeCoralCount = 15;
+        public const int PadBrainCoralCount = 10;
+        public const int PadKelpCount = 20;
+
+        // 2026-11-30 (Jesse: new ground regions): per-region
+        // vegetation, same primitive/combined-mesh style, no new art.
+        // Tree counts are relative to the desert's 150 trees per
+        // 2000x2000 m cell: Jungle 2.5x, Forest 1.5x, Winter 1x
+        // (snow trees), Savanna sparse trees + grass, Mountains
+        // sparse trees on the lower slopes only + boulders graded
+        // denser with altitude.
+        public const int JungleTreeCount = 375;
+        public const int ForestTreeCount = 225;
+        public const int WinterTreeCount = 150;
+        public const int WinterRockCount = 60;
+        public const int MountainTreeCount = 60;
+        public const int MountainRockCount = 180;
+        public const int SavannaTreeCount = 60;
+        public const int SavannaGrassCount = 400;
+        // New-side shelf coral: half the south-shelf counts per
+        // side, kept inside the 300 m terrain-covered shelf — the
+        // north/east/west seabed-extension meshes do not exist yet,
+        // so deeper coral would float over open water.
+        public const int SideShelfBranchCoralCount = 70;
+        public const int SideShelfTubeCoralCount = 45;
+        public const int SideShelfBrainCoralCount = 35;
+        public const int SideShelfKelpCount = 60;
+
+        // 2026-11-30 (Jesse): real-model loader. Resources.Load is
+        // cached by Unity, so repeated loads of one part return the
+        // same mesh. A missing or unreadable asset must never break
+        // the world — PropModel falls back to the old primitive and
+        // logs loudly (CombineMeshes would otherwise silently drop
+        // the instances and leave the part invisible).
+        private static Mesh PropModel(string part, Mesh fallback)
+        {
+            Mesh mesh = Resources.Load<Mesh>("Props/" + part + "/" + part);
+            if (mesh == null)
+            {
+                Debug.LogError("[PropPlacer] Model missing: Resources/Props/"
+                    + part + "/" + part + " — primitive fallback used.");
+                return fallback;
+            }
+            if (!mesh.isReadable)
+            {
+                Debug.LogError("[PropPlacer] Model not readable: Resources/Props/"
+                    + part + "/" + part + " — the .obj.meta needs isReadable: 1 "
+                    + "in its meshes block; primitive fallback used.");
+                return fallback;
+            }
+            return mesh;
+        }
+
+        // Textured / double-sided / alpha-cutout prop materials, cached
+        // like WorldMaterials.Get (same URP Lit, metallic 0, smoothness
+        // 0.5). `texturePath` is a Resources path without extension, or
+        // "" for a flat double-sided material (savanna grass).
+        private static readonly Dictionary<string, Material> _propMaterials =
+            new Dictionary<string, Material>();
+
+        private static Material PropTexturedMat(Color tint, string texturePath,
+            bool doubleSided, bool alphaCutout)
+        {
+            string key = texturePath + "|" + tint.r.ToString("F2") + ","
+                + tint.g.ToString("F2") + "," + tint.b.ToString("F2") + "|"
+                + doubleSided + "|" + alphaCutout;
+            Material mat;
+            if (_propMaterials.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", tint);
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            if (!string.IsNullOrEmpty(texturePath))
+            {
+                Texture2D albedo = Resources.Load<Texture2D>(texturePath);
+                if (albedo != null)
+                {
+                    mat.SetTexture("_BaseMap", albedo);
+                }
+                else
+                {
+                    Debug.LogWarning("[PropPlacer] Albedo texture not found at Resources/"
+                        + texturePath + " — flat colour used.");
+                }
+            }
+            if (doubleSided)
+            {
+                // URP Lit "Render Face: Both" — the grass blades and
+                // kelp ribbons are open geometry, single-sided would
+                // make half of them vanish from behind.
+                mat.SetFloat("_CullMode", 0f);
+            }
+            if (alphaCutout)
+            {
+                // Kelp texture alpha is binary (0/255): hard cutout,
+                // no sorting cost, no transparency.
+                mat.EnableKeyword("_ALPHATEST_ON");
+                mat.SetFloat("_Cutoff", 0.5f);
+            }
+            _propMaterials[key] = mat;
+            return mat;
+        }
 
         private void Awake()
         {
@@ -31,25 +171,114 @@ namespace Groundfire
             List<Matrix4x4> crates = new List<Matrix4x4>();
             List<Matrix4x4> signPosts = new List<Matrix4x4>();
             List<Matrix4x4> signBoards = new List<Matrix4x4>();
+            List<Matrix4x4> coralBranches = new List<Matrix4x4>();
+            List<Matrix4x4> coralTubes = new List<Matrix4x4>();
+            List<Matrix4x4> coralBrains = new List<Matrix4x4>();
+            List<Matrix4x4> kelp = new List<Matrix4x4>();
+            // 2026-11-30 (Jesse: new ground regions): per-region
+            // foliage — broadleaf trunks share the desert trunk list;
+            // pine trunks are their own list (winter + mountain);
+            // each region's foliage is its own combined mesh so the
+            // colours stay distinct.
+            List<Matrix4x4> jungleFoliage = new List<Matrix4x4>();
+            List<Matrix4x4> forestFoliage = new List<Matrix4x4>();
+            List<Matrix4x4> winterFoliage = new List<Matrix4x4>();
+            List<Matrix4x4> mountainFoliage = new List<Matrix4x4>();
+            List<Matrix4x4> pineTrunks = new List<Matrix4x4>();
+            List<Matrix4x4> savannaFoliage = new List<Matrix4x4>();
+            List<Matrix4x4> savannaGrass = new List<Matrix4x4>();
+            List<Matrix4x4> jungleVines = new List<Matrix4x4>();
+            List<Matrix4x4> mountainRocks = new List<Matrix4x4>();
+            List<Matrix4x4> winterRocks = new List<Matrix4x4>();
 
             ScatterTrees(rng, trunks, foliage);
             ScatterRocks(rng, rocks);
             ScatterSignsAndCrates(rng, crates, signPosts, signBoards);
+            ScatterCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+            // Region vegetation runs LAST so the shared rng sequence
+            // for the desert trees/rocks/signs/coral above is
+            // unchanged — the desert scatter is byte-identical.
+            ScatterRegionVegetation(rng, trunks, pineTrunks, jungleFoliage, forestFoliage,
+                winterFoliage, mountainFoliage, savannaFoliage, savannaGrass, jungleVines,
+                mountainRocks, winterRocks);
+            ScatterSideShelfCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
 
-            // v5 theme: alien flora — dark trunks, bioluminescent teal
-            // foliage; dark slate rocks; dark-metal crates; pale-cyan signs.
-            PropMeshUtil.CreateCombined("PropTrunks", transform, PropMeshUtil.Cylinder,
-                trunks, WorldMaterials.Get(new Color(0.14f, 0.12f, 0.14f)), false);
-            PropMeshUtil.CreateCombined("PropFoliage", transform, PropMeshUtil.Cone,
+            // v5 theme, real models (2026-11-30, Jesse): the
+            // primitives are replaced by downloaded models staged
+            // under Resources/Props/ — broadleaf tree (desert/jungle/
+            // forest/savanna), pine (winter/mountain), rock, grass,
+            // crate, sign, branch/tube coral, kelp. Flat region
+            // colours are unchanged; trunks are now the models' own
+            // bark brown, crates wood brown, sign boards light wood.
+            // Brain coral and jungle vines stay procedural (no good
+            // model found for either). 20 draw calls total.
+            PropMeshUtil.CreateCombined("PropTrunks", transform,
+                PropModel("TreeTrunk", PropMeshUtil.Cylinder),
+                trunks, WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
+            PropMeshUtil.CreateCombined("PropPineTrunks", transform,
+                PropModel("PineTrunk", PropMeshUtil.Cylinder),
+                pineTrunks, WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
+            PropMeshUtil.CreateCombined("PropFoliage", transform,
+                PropModel("TreeCanopy", PropMeshUtil.Cone),
                 foliage, WorldMaterials.Get(new Color(0.12f, 0.55f, 0.50f)), false);
-            PropMeshUtil.CreateCombined("PropRocks", transform, PropMeshUtil.Sphere,
-                rocks, WorldMaterials.Get(new Color(0.18f, 0.19f, 0.23f)), true);
-            PropMeshUtil.CreateCombined("PropCrates", transform, PropMeshUtil.Cube,
-                crates, WorldMaterials.Get(new Color(0.20f, 0.22f, 0.27f)), false);
-            PropMeshUtil.CreateCombined("PropSignPosts", transform, PropMeshUtil.Cylinder,
-                signPosts, WorldMaterials.Get(new Color(0.3f, 0.3f, 0.32f)), false);
-            PropMeshUtil.CreateCombined("PropSignBoards", transform, PropMeshUtil.Cube,
-                signBoards, WorldMaterials.Get(new Color(0.75f, 0.95f, 1.0f)), false);
+            PropMeshUtil.CreateCombined("PropRocks", transform,
+                PropModel("Rock", PropMeshUtil.Sphere),
+                rocks, PropTexturedMat(new Color(0.18f, 0.19f, 0.23f), "Props/Rock/Rock_tex0", false, false), true);
+            PropMeshUtil.CreateCombined("PropCrates", transform,
+                PropModel("Crate", PropMeshUtil.Cube),
+                crates, WorldMaterials.Get(new Color(0.58f, 0.44f, 0.24f)), false);
+            PropMeshUtil.CreateCombined("PropSignPosts", transform,
+                PropModel("SignPost", PropMeshUtil.Cylinder),
+                signPosts, WorldMaterials.Get(new Color(0.49f, 0.33f, 0.16f)), false);
+            PropMeshUtil.CreateCombined("PropSignBoards", transform,
+                PropModel("SignBoard", PropMeshUtil.Cube),
+                signBoards, WorldMaterials.Get(new Color(0.69f, 0.50f, 0.30f)), false);
+            // Ocean floor: branch/tube coral + kelp are real models
+            // (one per cluster/specimen); brain coral stays a
+            // procedural sphere (no good brain-coral model found).
+            PropMeshUtil.CreateCombined("CoralBranches", transform,
+                PropModel("CoralBranch", PropMeshUtil.Cylinder),
+                coralBranches, PropTexturedMat(Color.white, "Props/CoralBranch/CoralBranch_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralTubes", transform,
+                PropModel("CoralTube", PropMeshUtil.Cylinder),
+                coralTubes, PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralBrains", transform, PropMeshUtil.Sphere,
+                coralBrains, WorldMaterials.Get(new Color(0.62f, 0.52f, 0.30f)), false);
+            PropMeshUtil.CreateCombined("Kelp", transform,
+                PropModel("Kelp", PropMeshUtil.Cone),
+                kelp, PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
+            // Region vegetation: broadleaf canopy for jungle/forest/
+            // savanna, pine canopy for winter (snow white) and
+            // mountains (forest green). Vines stay procedural.
+            PropMeshUtil.CreateCombined("JungleFoliage", transform,
+                PropModel("TreeCanopy", PropMeshUtil.Cone),
+                jungleFoliage, WorldMaterials.Get(new Color(0.08f, 0.35f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("ForestFoliage", transform,
+                PropModel("TreeCanopy", PropMeshUtil.Cone),
+                forestFoliage, WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("WinterFoliage", transform,
+                PropModel("PineCanopy", PropMeshUtil.Cone),
+                winterFoliage, WorldMaterials.Get(new Color(0.85f, 0.90f, 0.95f)), false);
+            PropMeshUtil.CreateCombined("MountainFoliage", transform,
+                PropModel("PineCanopy", PropMeshUtil.Cone),
+                mountainFoliage, WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("SavannaFoliage", transform,
+                PropModel("TreeCanopy", PropMeshUtil.Cone),
+                savannaFoliage, WorldMaterials.Get(new Color(0.35f, 0.32f, 0.14f)), false);
+            PropMeshUtil.CreateCombined("SavannaGrass", transform,
+                PropModel("Grass", PropMeshUtil.Cone),
+                savannaGrass, PropTexturedMat(new Color(0.45f, 0.38f, 0.16f), "", true, false), false);
+            PropMeshUtil.CreateCombined("JungleVines", transform, PropMeshUtil.Cylinder,
+                jungleVines, WorldMaterials.Get(new Color(0.12f, 0.35f, 0.14f)), false);
+            // Mountain boulders have no colliders (unlike the 80
+            // desert rocks): they sit off-road at altitude, and
+            // ~180 extra rock colliders are not worth the cost.
+            PropMeshUtil.CreateCombined("MountainRocks", transform,
+                PropModel("Rock", PropMeshUtil.Sphere),
+                mountainRocks, PropTexturedMat(new Color(0.35f, 0.35f, 0.37f), "Props/Rock/Rock_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("WinterRocks", transform,
+                PropModel("Rock", PropMeshUtil.Sphere),
+                winterRocks, PropTexturedMat(new Color(0.75f, 0.78f, 0.82f), "Props/Rock/Rock_tex0", false, false), false);
         }
 
         private void ScatterTrees(System.Random rng, List<Matrix4x4> trunks, List<Matrix4x4> foliage)
@@ -65,6 +294,14 @@ namespace Groundfire
                     continue;
                 }
                 float y = TerrainGenerator.SampleHeight(p.x, p.y);
+                // 2026-11-30 (Jesse): no trees in the ocean — the scatter
+                // covers the whole map including the seabed, so skip any
+                // spot below the waterline. Land trees are untouched; the
+                // loop retries until 150 land trees are placed.
+                if (y < OceanBuilder.WaterY)
+                {
+                    continue;
+                }
                 float trunkH = 2f + (float)rng.NextDouble() * 1.5f;
                 float foliageR = 1.8f + (float)rng.NextDouble() * 1.2f;
                 float foliageH = 5f + (float)rng.NextDouble() * 3f;
@@ -81,6 +318,465 @@ namespace Groundfire
             {
                 Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + TreeCount + " trees.");
             }
+        }
+
+        // 2026-11-30 (Jesse: new ground regions): per-region
+        // vegetation, same primitive/combined-mesh style as the
+        // desert scatter. Every loop is gated on land (y > WaterY)
+        // and stays inside its region rect — no towns or roads exist
+        // outside the desert, so no town/road checks are needed
+        // here. Region rects match WorldData.RegionAt.
+        private void ScatterRegionVegetation(System.Random rng, List<Matrix4x4> trunks,
+            List<Matrix4x4> pineTrunks,
+            List<Matrix4x4> jungleFoliage, List<Matrix4x4> forestFoliage,
+            List<Matrix4x4> winterFoliage, List<Matrix4x4> mountainFoliage,
+            List<Matrix4x4> savannaFoliage,
+            List<Matrix4x4> savannaGrass, List<Matrix4x4> jungleVines,
+            List<Matrix4x4> mountainRocks, List<Matrix4x4> winterRocks)
+        {
+            // Jungle (x -1000..1000, z 1000..3000): dense trees,
+            // 2.5x desert density, taller/broader than desert trees,
+            // with 1-2 hanging vines under each canopy.
+            int placed = 0;
+            int attempts = 0;
+            while (placed < JungleTreeCount && attempts < JungleTreeCount * 20)
+            {
+                attempts++;
+                float treeX;
+                float treeZ;
+                float canopyY;
+                float canopyR;
+                if (!PlaceRegionTree(rng, -1000f, 1000f, 1000f, 3000f, trunks, jungleFoliage,
+                    3f, 5.5f, 2.2f, 3.6f, 6f, 9f,
+                    out treeX, out treeZ, out canopyY, out canopyR))
+                {
+                    continue;
+                }
+                int vines = 1 + rng.Next(2);
+                for (int i = 0; i < vines; i++)
+                {
+                    float len = 2f + (float)rng.NextDouble() * 1.5f;
+                    float a = (float)rng.NextDouble() * 360f;
+                    float rr = (float)rng.NextDouble() * canopyR * 0.7f;
+                    float vx = treeX + Mathf.Cos(a * Mathf.Deg2Rad) * rr;
+                    float vz = treeZ + Mathf.Sin(a * Mathf.Deg2Rad) * rr;
+                    // The vine hangs from inside the canopy: its top
+                    // sits ~2 m above the foliage base.
+                    jungleVines.Add(Matrix4x4.TRS(
+                        new Vector3(vx, canopyY + 2f - len * 0.5f, vz),
+                        Quaternion.Euler(0f, a, 0f), new Vector3(0.12f, len, 0.12f)));
+                }
+                placed++;
+            }
+            if (placed < JungleTreeCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + JungleTreeCount + " jungle trees.");
+            }
+            // Forest (x -3000..-1000, z -1000..1000): 1.5x desert density.
+            ScatterRegionTrees(rng, ForestTreeCount, -3000f, -1000f, -1000f, 1000f,
+                trunks, forestFoliage, 2f, 3.5f, 1.8f, 3f, 5f, 8f, "forest");
+            // Winter (x -3000..-1000, z 1000..3000): snow pines at
+            // desert density + snow-dusted rocks.
+            ScatterRegionTrees(rng, WinterTreeCount, -3000f, -1000f, 1000f, 3000f,
+                pineTrunks, winterFoliage, 2f, 3.5f, 1.8f, 3f, 5f, 8f, "winter");
+            ScatterRegionRocks(rng, WinterRockCount, -3000f, -1000f, 1000f, 3000f,
+                winterRocks, 1f, 3f, 0.7f, 1.5f, "winter");
+            // Mountains (x 1000..3000, z 1000..3000): sparse tall
+            // narrow pines on the lower slopes only (y < 60 m) +
+            // grey boulders, denser with altitude.
+            ScatterRegionTrees(rng, MountainTreeCount, 1000f, 3000f, 1000f, 3000f,
+                pineTrunks, mountainFoliage, 2f, 3f, 1.5f, 2.5f, 6f, 9f, "mountain", 60f);
+            ScatterMountainRocks(rng, mountainRocks);
+            // Savanna (x 1000..3000, z -1000..1000): sparse trees +
+            // tall dry grass tufts.
+            ScatterRegionTrees(rng, SavannaTreeCount, 1000f, 3000f, -1000f, 1000f,
+                trunks, savannaFoliage, 3f, 4.5f, 1.5f, 2.2f, 4f, 6f, "savanna");
+            ScatterSavannaGrass(rng, savannaGrass);
+        }
+
+        // One region-tree loop: `count` trees in the rect, desert
+        // tree math, land-gated. `maxHeight` caps placement by
+        // altitude (mountains: lower slopes only); pass
+        // float.MaxValue for no cap.
+        private void ScatterRegionTrees(System.Random rng, int count,
+            float xMin, float xMax, float zMin, float zMax,
+            List<Matrix4x4> trunks, List<Matrix4x4> foliage,
+            float trunkHMin, float trunkHMax, float foliageRMin, float foliageRMax,
+            float foliageHMin, float foliageHMax, string label, float maxHeight = float.MaxValue)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < count && attempts < count * 20)
+            {
+                attempts++;
+                float treeX;
+                float treeZ;
+                float canopyY;
+                float canopyR;
+                if (!PlaceRegionTree(rng, xMin, xMax, zMin, zMax, trunks, foliage,
+                    trunkHMin, trunkHMax, foliageRMin, foliageRMax,
+                    foliageHMin, foliageHMax,
+                    out treeX, out treeZ, out canopyY, out canopyR, maxHeight))
+                {
+                    continue;
+                }
+                placed++;
+            }
+            if (placed < count)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + count + " " + label + " trees.");
+            }
+        }
+
+        // Places one region tree at a uniform random point in the
+        // rect; returns false (no matrices added) when the spot is
+        // below the waterline or above maxHeight. On success, the
+        // tree position, foliage-base height and foliage radius are
+        // returned (for vines).
+        private bool PlaceRegionTree(System.Random rng,
+            float xMin, float xMax, float zMin, float zMax,
+            List<Matrix4x4> trunks, List<Matrix4x4> foliage,
+            float trunkHMin, float trunkHMax, float foliageRMin, float foliageRMax,
+            float foliageHMin, float foliageHMax,
+            out float treeX, out float treeZ, out float canopyY, out float canopyR,
+            float maxHeight = float.MaxValue)
+        {
+            treeX = 0f;
+            treeZ = 0f;
+            canopyY = 0f;
+            canopyR = 0f;
+            float x = xMin + (float)rng.NextDouble() * (xMax - xMin);
+            float z = zMin + (float)rng.NextDouble() * (zMax - zMin);
+            float y = TerrainGenerator.SampleHeight(x, z);
+            if (y < OceanBuilder.WaterY || y > maxHeight)
+            {
+                return false;
+            }
+            float trunkH = trunkHMin + (float)rng.NextDouble() * (trunkHMax - trunkHMin);
+            float foliageR = foliageRMin + (float)rng.NextDouble() * (foliageRMax - foliageRMin);
+            float foliageH = foliageHMin + (float)rng.NextDouble() * (foliageHMax - foliageHMin);
+            float yaw = (float)rng.NextDouble() * 360f;
+            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+            trunks.Add(Matrix4x4.TRS(
+                new Vector3(x, y + trunkH * 0.5f, z), rot, new Vector3(0.7f, trunkH, 0.7f)));
+            foliage.Add(Matrix4x4.TRS(
+                new Vector3(x, y + trunkH - 0.5f, z), rot,
+                new Vector3(foliageR * 2f, foliageH, foliageR * 2f)));
+            treeX = x;
+            treeZ = z;
+            canopyY = y + trunkH - 0.5f;
+            canopyR = foliageR;
+            return true;
+        }
+
+        // Region rocks: squashed spheres, land-gated, no colliders.
+        private void ScatterRegionRocks(System.Random rng, int count,
+            float xMin, float xMax, float zMin, float zMax,
+            List<Matrix4x4> rocks, float sMin, float sMax,
+            float syMin, float syMax, string label)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < count && attempts < count * 20)
+            {
+                attempts++;
+                float x = xMin + (float)rng.NextDouble() * (xMax - xMin);
+                float z = zMin + (float)rng.NextDouble() * (zMax - zMin);
+                float y = TerrainGenerator.SampleHeight(x, z);
+                if (y < OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                float sx = sMin + (float)rng.NextDouble() * (sMax - sMin);
+                float sy = syMin + (float)rng.NextDouble() * (syMax - syMin);
+                float sz = sMin + (float)rng.NextDouble() * (sMax - sMin);
+                Quaternion rot = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                rocks.Add(Matrix4x4.TRS(
+                    new Vector3(x, y + sy * 0.3f, z), rot, new Vector3(sx, sy, sz)));
+                placed++;
+            }
+            if (placed < count)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + count + " " + label + " rocks.");
+            }
+        }
+
+        // Mountain boulders: bigger than desert rocks, acceptance
+        // rises with altitude (15% at the valley floors, ~100% on
+        // the high ridges) so outcrops cluster up high.
+        private void ScatterMountainRocks(System.Random rng, List<Matrix4x4> rocks)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < MountainRockCount && attempts < MountainRockCount * 20)
+            {
+                attempts++;
+                float x = 1000f + (float)rng.NextDouble() * 2000f;
+                float z = 1000f + (float)rng.NextDouble() * 2000f;
+                float y = TerrainGenerator.SampleHeight(x, z);
+                if (y < OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                float p = 0.15f + 0.85f * Mathf.Clamp01((y - 20f) / 180f);
+                if ((float)rng.NextDouble() > p)
+                {
+                    continue;
+                }
+                float sx = 1.5f + (float)rng.NextDouble() * 2.5f;
+                float sy = 1f + (float)rng.NextDouble() * 1.5f;
+                float sz = 1.5f + (float)rng.NextDouble() * 2.5f;
+                Quaternion rot = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                rocks.Add(Matrix4x4.TRS(
+                    new Vector3(x, y + sy * 0.3f, z), rot, new Vector3(sx, sy, sz)));
+                placed++;
+            }
+            if (placed < MountainRockCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + MountainRockCount + " mountain rocks.");
+            }
+        }
+
+        // Savanna grass: tall thin dry tufts (thin cones, slight
+        // lean), land-gated.
+        private void ScatterSavannaGrass(System.Random rng, List<Matrix4x4> grass)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < SavannaGrassCount && attempts < SavannaGrassCount * 20)
+            {
+                attempts++;
+                float x = 1000f + (float)rng.NextDouble() * 2000f;
+                float z = -1000f + (float)rng.NextDouble() * 2000f;
+                float y = TerrainGenerator.SampleHeight(x, z);
+                if (y < OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                float h = 2f + (float)rng.NextDouble() * 1.5f;
+                float d = 0.4f + (float)rng.NextDouble() * 0.3f;
+                Quaternion rot = Quaternion.Euler(
+                    ((float)rng.NextDouble() - 0.5f) * 16f, (float)rng.NextDouble() * 360f,
+                    ((float)rng.NextDouble() - 0.5f) * 16f);
+                grass.Add(Matrix4x4.TRS(
+                    new Vector3(x, y, z), rot, new Vector3(d, h, d)));
+                placed++;
+            }
+            if (placed < SavannaGrassCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + SavannaGrassCount + " savanna grass tufts.");
+            }
+        }
+
+        // 2026-11-30 (Jesse): the ocean floor gets coral and kelp, not
+        // trees. Three zones: the shelf (uniform over the whole ocean,
+        // x +-950, z -710..-2650 — SampleHeight is ground truth for the
+        // seabed-extension mesh too), the trench (down the centreline
+        // x -150 to the -30000 m floor, marking the dive route), and a
+        // ring around the water-station pad (outside the 20 m pad, so
+        // nothing pokes through the deck). The pad ring does NOT sit
+        // on the seabed: the station floats at -1000 m (2026-11-30,
+        // Jesse), so the ring clusters just under the deck edge at
+        // pad depth, growing on the platform — see PlaceCoralAt.
+        // Branch/tube coral and kelp are real models (one per cluster
+        // / specimen — see PlaceBranchCoral / PlaceTubeCoral /
+        // PlaceKelp); brain coral stays procedural (no good model
+        // found). Counts are cluster/specimen counts, unchanged.
+        private void ScatterCoral(System.Random rng, List<Matrix4x4> branches,
+            List<Matrix4x4> tubes, List<Matrix4x4> brains, List<Matrix4x4> kelp)
+        {
+            ScatterCoralZone(rng, ShelfBranchCoralCount, ShelfTubeCoralCount,
+                ShelfBrainCoralCount, ShelfKelpCount, 1f, branches, tubes, brains, kelp);
+            ScatterCoralZone(rng, TrenchBranchCoralCount, TrenchTubeCoralCount,
+                0, TrenchKelpCount, 1f, branches, tubes, brains, kelp, true);
+            ScatterCoralZone(rng, PadBranchCoralCount, PadTubeCoralCount,
+                PadBrainCoralCount, PadKelpCount, 1.5f, branches, tubes, brains, kelp, false, true);
+        }
+
+        // 2026-11-30 (Jesse: new ground regions): shelf coral on the
+        // north/east/west shelves, mirroring the south shelf at half
+        // counts. Kept 30-290 m off each shore (inside the 300 m
+        // terrain-covered shelf — the north/east/west seabed-
+        // extension meshes do not exist yet, so deeper coral would
+        // float over open water). The south shelf / trench / pad
+        // ring above are untouched.
+        private void ScatterSideShelfCoral(System.Random rng, List<Matrix4x4> branches,
+            List<Matrix4x4> tubes, List<Matrix4x4> brains, List<Matrix4x4> kelp)
+        {
+            ScatterCoralZone(rng, SideShelfBranchCoralCount, SideShelfTubeCoralCount,
+                SideShelfBrainCoralCount, SideShelfKelpCount, 1f, branches, tubes, brains, kelp,
+                false, false, 1);
+            ScatterCoralZone(rng, SideShelfBranchCoralCount, SideShelfTubeCoralCount,
+                SideShelfBrainCoralCount, SideShelfKelpCount, 1f, branches, tubes, brains, kelp,
+                false, false, 2);
+            ScatterCoralZone(rng, SideShelfBranchCoralCount, SideShelfTubeCoralCount,
+                SideShelfBrainCoralCount, SideShelfKelpCount, 1f, branches, tubes, brains, kelp,
+                false, false, 3);
+        }
+
+        private void ScatterCoralZone(System.Random rng, int branchCount, int tubeCount,
+            int brainCount, int kelpCount, float scale, List<Matrix4x4> branches,
+            List<Matrix4x4> tubes, List<Matrix4x4> brains, List<Matrix4x4> kelp,
+            bool trench = false, bool padRing = false, int side = 0)
+        {
+            for (int i = 0; i < branchCount; i++)
+            {
+                Vector2 p = CoralPoint(rng, trench, padRing, side);
+                PlaceCoralAt(rng, p, scale, branches, tubes, brains, kelp, 0, padRing);
+            }
+            for (int i = 0; i < tubeCount; i++)
+            {
+                Vector2 p = CoralPoint(rng, trench, padRing, side);
+                PlaceCoralAt(rng, p, scale, branches, tubes, brains, kelp, 1, padRing);
+            }
+            for (int i = 0; i < brainCount; i++)
+            {
+                Vector2 p = CoralPoint(rng, trench, padRing, side);
+                PlaceCoralAt(rng, p, scale, branches, tubes, brains, kelp, 2, padRing);
+            }
+            for (int i = 0; i < kelpCount; i++)
+            {
+                Vector2 p = CoralPoint(rng, trench, padRing, side);
+                PlaceCoralAt(rng, p, scale, branches, tubes, brains, kelp, 3, padRing);
+            }
+        }
+
+        private void PlaceCoralAt(System.Random rng, Vector2 p, float scale,
+            List<Matrix4x4> branches, List<Matrix4x4> tubes, List<Matrix4x4> brains,
+            List<Matrix4x4> kelp, int form, bool padRing = false)
+        {
+            float y;
+            if (padRing)
+            {
+                // The station floats at -1000 m (2026-11-30, Jesse),
+                // so the ring cannot sit on the seabed — the trench
+                // wall under it is -3100..-29800 m. Cluster just
+                // under the deck edge at pad depth, as if growing on
+                // the platform's skirt; the ring is 22-40 m off the
+                // centreline, outside the 20 m pad, so nothing pokes
+                // through the deck.
+                y = OceanBuilder.WaterPadY - 2f - (float)rng.NextDouble() * 3f;
+            }
+            else
+            {
+                y = TerrainGenerator.SampleHeight(p.x, p.y);
+                if (y >= OceanBuilder.WaterY)
+                {
+                    return;
+                }
+            }
+            Vector3 basePos = new Vector3(p.x, y, p.y);
+            switch (form)
+            {
+                case 0: PlaceBranchCoral(rng, basePos, scale, branches); break;
+                case 1: PlaceTubeCoral(rng, basePos, scale, tubes); break;
+                case 2: PlaceBrainCoral(rng, basePos, scale, brains); break;
+                default: PlaceKelp(rng, basePos, scale, kelp); break;
+            }
+        }
+
+        private Vector2 CoralPoint(System.Random rng, bool trench, bool padRing, int side = 0)
+        {
+            if (padRing)
+            {
+                // Ring around the water-station pad (pad half-size 20 m,
+                // centreline x -150, z -930..-970): 22-40 m off the
+                // centreline so nothing sits under the deck.
+                float sideSign = rng.NextDouble() < 0.5 ? -1f : 1f;
+                float x = OceanBuilder.TrenchX + sideSign * (22f + (float)rng.NextDouble() * 18f);
+                float z = -930f - (float)rng.NextDouble() * 70f;
+                return new Vector2(x, z);
+            }
+            if (trench)
+            {
+                // Down the trench: within 30 m of the centreline (the
+                // floor is flat inside 20 m) from the mouth to the pad.
+                float x = OceanBuilder.TrenchX + ((float)rng.NextDouble() - 0.5f) * 60f;
+                float z = -730f - (float)rng.NextDouble() * 270f;
+                return new Vector2(x, z);
+            }
+            if (side == 1)
+            {
+                // North shelf: 30-290 m out from the north shore
+                // (z 3000), inside the terrain-covered shelf.
+                float sx = -2950f + (float)rng.NextDouble() * 5900f;
+                float sz = 3030f + (float)rng.NextDouble() * 260f;
+                return new Vector2(sx, sz);
+            }
+            if (side == 2)
+            {
+                // East shelf: 30-290 m out from the east shore (x 3000).
+                float sx = 3030f + (float)rng.NextDouble() * 260f;
+                float sz = -650f + (float)rng.NextDouble() * 3600f;
+                return new Vector2(sx, sz);
+            }
+            if (side == 3)
+            {
+                // West shelf: 30-290 m out from the west shore (x -3000).
+                float sx = -3290f + (float)rng.NextDouble() * 260f;
+                float sz = -650f + (float)rng.NextDouble() * 3600f;
+                return new Vector2(sx, sz);
+            }
+            float southX = (float)(rng.NextDouble() * 1900.0 - 950.0);
+            float southZ = -710f - (float)rng.NextDouble() * 1940f;
+            return new Vector2(southX, southZ);
+        }
+
+        // Branching coral: one real coral model per cluster (2026-11-30).
+        // The staged CoralBranch mesh fills a basebox frame 0.84 m wide
+        // (x), 1.02 m (z), 1 m tall — scale from those extents so a
+        // cluster is 1.5-2.5 m wide and 1.5-3 m tall, like the old
+        // 3-5 arm clusters.
+        private void PlaceBranchCoral(System.Random rng, Vector3 basePos, float scale,
+            List<Matrix4x4> branches)
+        {
+            float w = (1.5f + (float)rng.NextDouble() * 1f) * scale;
+            float h = (1.5f + (float)rng.NextDouble() * 1.5f) * scale;
+            float yaw = (float)rng.NextDouble() * 360f;
+            branches.Add(Matrix4x4.TRS(basePos,
+                Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(w / 0.84f, h, w / 1.02f)));
+        }
+
+        // Tube coral: one real fan per cluster (2026-11-30). The staged
+        // CoralTube mesh is a wide low fan — frame 2.48 m wide (x),
+        // 2.12 m (z), 1 m tall — so a 1.5-2.5 m wide, 0.6-1.2 m tall
+        // cluster needs the scale below.
+        private void PlaceTubeCoral(System.Random rng, Vector3 basePos, float scale,
+            List<Matrix4x4> tubes)
+        {
+            float w = (1.5f + (float)rng.NextDouble() * 1f) * scale;
+            float h = (0.6f + (float)rng.NextDouble() * 0.6f) * scale;
+            float yaw = (float)rng.NextDouble() * 360f;
+            tubes.Add(Matrix4x4.TRS(basePos,
+                Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(w / 2.48f, h, w / 2.12f)));
+        }
+
+        // Brain coral: one squashed sphere, half-buried in the seabed.
+        private void PlaceBrainCoral(System.Random rng, Vector3 basePos, float scale,
+            List<Matrix4x4> brains)
+        {
+            float r = (0.8f + (float)rng.NextDouble() * 1.2f) * scale;
+            float yaw = (float)rng.NextDouble() * 360f;
+            brains.Add(Matrix4x4.TRS(
+                new Vector3(basePos.x, basePos.y + r * 0.25f, basePos.z),
+                Quaternion.Euler(0f, yaw, 0f), new Vector3(r * 2f, r * 0.7f, r * 2f)));
+        }
+
+        // Kelp: one real kelp model per specimen (2026-11-30) — the
+        // staged mesh fills the cone frame (base y 0, apex y 1) at
+        // ~0.52x the old cone's width, so the matrix is unchanged.
+        // Slight lean, like the old cones.
+        private void PlaceKelp(System.Random rng, Vector3 basePos, float scale,
+            List<Matrix4x4> kelp)
+        {
+            float h = (3f + (float)rng.NextDouble() * 4f) * scale;
+            float d = (0.5f + (float)rng.NextDouble() * 0.4f) * scale;
+            Quaternion rot = Quaternion.Euler(
+                ((float)rng.NextDouble() - 0.5f) * 16f, (float)rng.NextDouble() * 360f,
+                ((float)rng.NextDouble() - 0.5f) * 16f);
+            kelp.Add(Matrix4x4.TRS(basePos, rot, new Vector3(d, h, d)));
         }
 
         private void ScatterRocks(System.Random rng, List<Matrix4x4> rocks)

@@ -257,24 +257,38 @@ namespace Groundfire
                 case TownId.OilRig: return "Oil Rig";
                 case TownId.SkyStation: return "Sky Station";
                 case TownId.WaterStation: return "Water Station";
+                case TownId.WaterStationNorth: return "North Water Station";
+                case TownId.WaterStationEast: return "East Water Station";
+                case TownId.WaterStationWest: return "West Water Station";
+                case TownId.DeepStationNorth: return "North Deep Station";
+                case TownId.DeepStationEast: return "East Deep Station";
+                case TownId.DeepStationWest: return "West Deep Station";
+                case TownId.DeepStationSouth: return "South Deep Station";
+                case TownId.DeepStationAbyss: return "Abyss Deep Station";
+                // 2026-11-30 (Jesse: new ground regions): the five
+                // new towns (single-word names, so the default
+                // ToString fallback would have spelled them right —
+                // explicit here like every other town, so the board
+                // and mission text never depend on the fallback).
+                case TownId.Timberfall: return "Timberfall";
+                case TownId.Goldfield: return "Goldfield";
+                case TownId.Canopy: return "Canopy";
+                case TownId.Frostholm: return "Frostholm";
+                case TownId.Stonepeak: return "Stonepeak";
+                case TownId.MineCentral: return "Mine Central";
+                case TownId.MineWestDrift: return "West Drift";
+                case TownId.MineEastDrift: return "East Drift";
                 default: return town.ToString();
             }
         }
 
+        // 2026-11-30: the display names live in CommodityData now (86 GoF2
+        // + 2 GoF1 goods + the 8 legacy ones = 96) — this used to be a switch
+        // over the 8 legacy names only, and would have returned raw enum
+        // names for every new good. The 8 legacy strings are identical.
         public static string CommodityName(CommodityId commodity)
         {
-            switch (commodity)
-            {
-                case CommodityId.Scrap: return "Scrap Metal";
-                case CommodityId.FuelCells: return "Fuel Cells";
-                case CommodityId.Rations: return "Food Rations";
-                case CommodityId.MedKits: return "Med Kits";
-                case CommodityId.MachineParts: return "Machine Parts";
-                case CommodityId.Water: return "Water";
-                case CommodityId.Electronics: return "Electronics";
-                case CommodityId.Luxuries: return "Luxuries";
-                default: return commodity.ToString();
-            }
+            return CommodityData.DisplayName(commodity);
         }
 
         public static string TypeName(MissionType type)

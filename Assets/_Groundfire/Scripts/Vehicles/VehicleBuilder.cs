@@ -388,6 +388,15 @@ namespace Groundfire
         /// </summary>
         public static GameObject BuildVehicle(VehicleId id, bool isRaider)
         {
+            return BuildVehicle(id, isRaider, false);
+        }
+
+        /// <summary>
+        /// Full build. displayOnly (hangar parked ships) skips
+        /// AttachCommonComponents — see BuildDisplayVehicle.
+        /// </summary>
+        public static GameObject BuildVehicle(VehicleId id, bool isRaider, bool displayOnly)
+        {
             VehicleData data = isRaider ? VehicleData.RaiderData() : VehicleData.Get(id);
             GameObject root = new GameObject(isRaider ? "Raider" : id.ToString());
             // 2026-11-29 hardpoints: gun muzzles, missile rails,
@@ -760,7 +769,13 @@ namespace Groundfire
             // their jets stay off — built here only so every vehicle
             // goes through the same path.
             flyExhaust = AddFlyExhaust(root, hp.ExhaustPorts);
-            AttachCommonComponents(root, data, thrusterMat, frontZ, !isRaider, flyExhaust, hp);
+            // Display models (hangar parked ships) skip the gameplay
+            // components entirely — see BuildDisplayVehicle. The
+            // exhaust handoff below is null-safe without a controller.
+            if (!displayOnly)
+            {
+                AttachCommonComponents(root, data, thrusterMat, frontZ, !isRaider, flyExhaust, hp);
+            }
             // 2026-11-29 rear-exhaust look: hand the turbine
             // flame (+ glow pool + per-vehicle anchor) to the
             // controller. Every vehicle has one now; the Batmobile
@@ -792,6 +807,39 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-11-30 (Jesse): hangar parked ships — a visual-only
+        /// build of a vehicle for display in the hangar (GoF2 style:
+        /// your other ships parked around the featured one). Same
+        /// mesh/material path as BuildVehicle, but NO gameplay
+        /// components: no VehicleHealth, VehicleController,
+        /// VehicleWeapon, missiles, turrets or target lock. This
+        /// matters — TargetLockSystem.Awake overwrites the static
+        /// Instance and builds scene-level markers, so adding one
+        /// to a display model would clobber the player vehicle's
+        /// lock (and destroying it afterwards would null the
+        /// Instance). Colliders are disabled (nothing in the hangar
+        /// moves, and a static collider must never snag the featured
+        /// vehicle on a switch); the exhaust flames stay off (they
+        /// are built inactive — only a controller ever shows them).
+        /// The caller parents/positions the returned root. It is
+        /// never saved, never an NPC, never drivable.
+        /// </summary>
+        public static GameObject BuildDisplayVehicle(VehicleId id)
+        {
+            GameObject root = BuildVehicle(id, false, true);
+            if (root == null)
+            {
+                return null;
+            }
+            root.name = "Display_" + id.ToString();
+            foreach (Collider collider in root.GetComponentsInChildren<Collider>())
+            {
+                collider.enabled = false;
+            }
+            return root;
+        }
+
+        /// <summary>
         /// 2026-11-29 twin guns (Jesse): the 1989 movie car carries a
         /// machine gun on each front fender. The imported mesh has no
         /// gun barrels — it is symmetric (measured from the OBJ: the
@@ -808,12 +856,10 @@ namespace Groundfire
         /// </summary>
         private static void AddBatmobileTwinGuns(GameObject root)
         {
+            // Display models (hangar parked ships) have no weapon to
+            // wire — the barrels are still built; only the muzzles
+            // are skipped below.
             VehicleWeapon weapon = root.GetComponent<VehicleWeapon>();
-            if (weapon == null)
-            {
-                Debug.LogWarning("[VehicleBuilder] Batmobile has no VehicleWeapon; twin guns skipped.");
-                return;
-            }
             Material gunmetal = MatMetal("batmobileGun", new Color(0.08f, 0.08f, 0.09f), 0.45f, 0.5f);
             // Unity cylinder: 2 m tall (local Y), 1 m diameter.
             // Scale (d, len/2, d) with euler (90, 0, 0) turns the axis
@@ -830,6 +876,11 @@ namespace Groundfire
             Part(root, "GunBaseL", PrimitiveType.Cylinder, new Vector3(-gunX, 0.875f, 1.38f), baseScale, gunmetal, barrelEuler);
             // Muzzles at the barrel tips; right = primary (keeps
             // FireShotAt behaviour), left = secondary (twin visuals).
+            // No weapon on a display model — barrels only.
+            if (weapon == null)
+            {
+                return;
+            }
             GameObject muzzleR = new GameObject("MuzzleR");
             muzzleR.transform.SetParent(root.transform, false);
             muzzleR.transform.localPosition = new Vector3(gunX, gunY, 2.12f);
@@ -946,20 +997,32 @@ namespace Groundfire
             }
         }
 
+        public static GameObject BuildModVehicle(ModVehicleDef def)
+        {
+            return BuildModVehicle(def, false);
+        }
+
         /// <summary>
         /// Builds a player mod vehicle from a ModVehicleDef (see Mods/).
         /// Mesh + textures are loaded from the mod folder on disk at
         /// build time (never from Resources). Returns null if the mesh
         /// cannot be loaded — the caller (GameManager) falls back to the
-        /// built-in current vehicle in that case.
+        /// built-in current vehicle in that case. displayOnly skips
+        /// the gameplay components (see BuildDisplayModVehicle).
         /// </summary>
-        public static GameObject BuildModVehicle(ModVehicleDef def)
+        public static GameObject BuildModVehicle(ModVehicleDef def, bool displayOnly)
         {
             if (def == null)
             {
                 return null;
             }
-            VehicleData data = def.ToVehicleData();
+            // 2026-11-30 (garage equipment): fitted GoF2 equipment applies
+            // to mod vehicles too (shield / armour hull, compressor cargo,
+            // thruster turn rate — see VehicleData.WithEquipment). Booster,
+            // scanner and weapon-mod effects read the store live, as for
+            // built-ins. BuildModVehicle runs only for the player spawn.
+            VehicleData data = def.ToVehicleData()
+                .WithEquipment(EquipmentLoadoutStore.KeyForMod(def.Id));
             GameObject root = new GameObject("Mod_" + def.Id);
 
             Mesh mesh = ModManager.LoadModMesh(def);
@@ -1018,16 +1081,47 @@ namespace Groundfire
             RearExhaustParts rearExhaust = AddRearExhaustFlame(root, engineMount,
                 flameDiameter, null, null, false);
             // Mod vehicles have no thruster bar: ThrusterGlow stays null.
-            AttachCommonComponents(root, data, null, frontZ, true, flyExhaust, hp);
-            VehicleController exhaustController = root.GetComponent<VehicleController>();
-            if (exhaustController != null && rearExhaust != null)
+            // Display models skip the gameplay components entirely —
+            // see BuildDisplayModVehicle. The exhaust flames are
+            // built inactive and only a controller ever shows them,
+            // so a display model never flames.
+            if (!displayOnly)
             {
-                exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
-                exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
-                exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
-                exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
-                exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
-                exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+                AttachCommonComponents(root, data, null, frontZ, true, flyExhaust, hp);
+                VehicleController exhaustController = root.GetComponent<VehicleController>();
+                if (exhaustController != null && rearExhaust != null)
+                {
+                    exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
+                    exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
+                    exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
+                    exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
+                    exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
+                    exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+                }
+            }
+            return root;
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): hangar preview — a visual-only build
+        /// of a MOD vehicle for the try-before-you-buy hangar
+        /// preview. Same rule as BuildDisplayVehicle: the
+        /// mesh/material path runs, but NO gameplay components
+        /// (AttachCommonComponents would add TargetLockSystem and
+        /// clobber the player vehicle's lock) and the colliders are
+        /// disabled. Never saved, never an NPC, never drivable.
+        /// </summary>
+        public static GameObject BuildDisplayModVehicle(ModVehicleDef def)
+        {
+            GameObject root = BuildModVehicle(def, true);
+            if (root == null)
+            {
+                return null;
+            }
+            root.name = "Display_Mod_" + def.Id;
+            foreach (Collider collider in root.GetComponentsInChildren<Collider>())
+            {
+                collider.enabled = false;
             }
             return root;
         }

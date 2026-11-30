@@ -1,5 +1,8 @@
 // Groundfire — runtime terrain (DESIGN.md §1, §13).
-// One terrain, 2000x2000 m, 257x257 heightmap, 2-layer splatmap (512x512),
+// One terrain, 6600x4300 m covering six 2000x2000 m regions in a
+// 3x2 grid (Desert + Forest + Savanna + Jungle + Winter +
+// Mountains, see WorldData.RegionAt) plus a 300 m shelf margin on
+// every side, 1025x1025 heightmap, 2-layer splatmap (1024x1024),
 // deterministic height function, seed 1337. No terrain holes, no tessellation.
 // Static SampleHeight(x, z) is a pure function: usable by the vehicle
 // controller / AI / builders before the Terrain component exists.
@@ -12,14 +15,16 @@
 // carved in OceanCarve (beach ramp, shelf, and a trench down to
 // -1000 m for the deep-water station), with a shore berm so the
 // shoreline sits above the waterline everywhere. 2026-11-30 (Jesse):
-// the trench deepens to -10000 m and the ocean grows to the ground's
-// 2000x2000 area. World heights live in [-10000, +50]; TerrainData
-// stores them normalised against TerrainHeight 10100 with a -10030
-// offset (terrain origin y = -10030). Land heights are unchanged by
-// the range change (the normalisation is exact: (h+10030)/10100 *
-// 10100 - 10030 = h); the 16-bit heightmap now resolves ~15 cm per
-// step at this range (was ~1.7 cm) — invisible at driving scale, and
-// the trench floor is the only place the extra range is spent.
+// the trench deepens to -30000 m and the ocean grows to the ground's
+// 2000x2000 area; then (Jesse: new regions) the ocean extends to all
+// four sides of a six-region landmass. World heights live in
+// [-30000, +270]; TerrainData stores them normalised against
+// TerrainHeight 30300 with a -30030 offset (terrain origin y =
+// -30030). Land heights are unchanged by the range change (the
+// normalisation is exact: (h+30030)/30300 * 30300 - 30030 = h); the
+// 16-bit heightmap now resolves ~46 cm per step at this range —
+// invisible at driving scale, and the trench floor is the only
+// place the extra range is spent.
 using UnityEngine;
 
 namespace Groundfire
@@ -28,16 +33,23 @@ namespace Groundfire
     {
         public static TerrainGenerator Instance { get; private set; }
 
-        public const int HeightmapResolution = 257;
-        public const float TerrainSize = 2000f;
-        // 2026-11-29: 80 -> 1100 / 30 -> 1030 so the heightmap can
-        // hold the ocean trench floor at -1000 m (see OceanCarve).
-        // 2026-11-30 (Jesse): 1100 -> 10100 / 1030 -> 10030 so it
-        // can hold the -10000 m trench floor. Heightmap step is now
-        // 10100/65535 = 0.154 m (was 0.0168 m).
-        public const float TerrainHeight = 10100f;
-        public const float HeightOffset = 10030f;
-        public const int SplatResolution = 512;
+        // 2026-11-30 (Jesse: new ground regions): one terrain, six
+        // 2000x2000 m regions in a 3x2 grid (see WorldData.RegionAt)
+        // plus a 300 m shelf margin on every side, so the beach
+        // ramp sits inside the terrain on all four shores exactly
+        // as the south shelf did before. Terrain rect: x -3300..3300
+        // (6600 m), z -1000..3300 (4300 m); origin (-3300, -30030,
+        // -1000). Heightmap 1025 (6.4 x 4.2 m/sample — finer than
+        // the old 7.8 m); splat 1024. TerrainHeight 30100 -> 30300
+        // so mountain peaks (up to ~+200 m) fit: max representable
+        // height is TerrainHeight - HeightOffset = 270 m; the
+        // normalisation stays exact, heightmap step 0.462 m.
+        public const int HeightmapResolution = 1025;
+        public const float TerrainWidth = 6600f;
+        public const float TerrainDepth = 4300f;
+        public const float TerrainHeight = 30300f;
+        public const float HeightOffset = 30030f;
+        public const int SplatResolution = 1024;
 
         private Terrain terrain;
 
@@ -80,77 +92,261 @@ namespace Groundfire
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h);
             h = ShoreBerm(x, z, h);
+            h = BiomeHeight(x, z, h);
             return h;
         }
 
-        // 2026-11-29: shore berm — in the 20 m band north of the
-        // shoreline (z -700..-680) the land is raised to at least
-        // +1.5 m, blended in over the band so there is no cliff at
-        // its north edge. Without it the raw hills dip below the
-        // waterline (-1 m) along ~40% of the shore (verified in
-        // Python: 202/485 shore-band samples below -1 m), which
-        // would put the waterline north of the shore and show the
-        // water plane's edge. With the berm the beach ramp crosses
-        // -1 m at about z -709..-713 everywhere, and the plane's
-        // north edge (-705) stays tucked under the beach slope.
-        private static float ShoreBerm(float x, float z, float h)
+        // 2026-11-30 (Jesse: new ground regions): per-region height
+        // character. Desert is identity — the existing hills, towns,
+        // roads and shore never move. Mountains add big ridged
+        // amplitude (peaks ~+150..+200 m, capped at +220 m — the
+        // terrain tops out at +270 m); Winter rolls gentler than the
+        // desert on a slightly higher base; Jungle keeps desert
+        // amplitude with extra roughness; Forest is desert-like at
+        // slightly lower amplitude; Savanna is flatter, with long
+        // low swells. The adjustment feathers to zero over ~100 m
+        // inside every shared edge (both sides feather to the desert
+        // character at the border, so no cliff where regions meet)
+        // and over the 20-80 m band inside each shore, so the bermed
+        // shoreline never moves. Ocean points return h unchanged
+        // (RegionAt defaults to Desert there, and the carve
+        // overwrites them anyway); town/road flattening already ran
+        // above, and all towns/roads are in the desert cell.
+        private static float BiomeHeight(float x, float z, float h)
         {
-            if (z < -700f || z > -680f)
+            RegionId region = WorldData.RegionAt(x, z);
+            if (region == RegionId.Desert)
             {
                 return h;
             }
-            // SmoothStep(-680, -700, z) is 1 at the shore (z -700,
-            // full berm) and 0 at the band's north edge (z -680).
-            float t = SmoothStep(-680f, -700f, z);
+            if (x < WorldData.LandMinX || x > WorldData.LandMaxX ||
+                z < WorldData.LandMinZ || z > WorldData.LandMaxZ)
+            {
+                return h;
+            }
+            float adjusted;
+            switch (region)
+            {
+                case RegionId.Mountains:
+                {
+                    // Ridged noise at two scales: broad ranges plus
+                    // sharper secondary ridges. Base +25 m so the
+                    // valleys sit above the desert floor; worst case
+                    // 25 + 120 + 55 + 0.3 * 30 = ~209 m.
+                    float r1 = RidgedNoise(x, z, 260f);
+                    float r2 = RidgedNoise(x, z, 90f);
+                    adjusted = 25f + 120f * r1 * r1 + 55f * r2 + 0.3f * h;
+                    break;
+                }
+                case RegionId.Winter:
+                    // Gentler than the desert (amplitude x0.55),
+                    // base ~8 m higher.
+                    adjusted = h * 0.55f + 8f;
+                    break;
+                case RegionId.Jungle:
+                    // Desert amplitude plus short-scale roughness.
+                    adjusted = h * 1.05f + (ValueNoise(x, z, 30f) - 0.5f) * 6f;
+                    break;
+                case RegionId.Forest:
+                    // Desert-like, slightly lower amplitude.
+                    adjusted = h * 0.85f;
+                    break;
+                default: // Savanna
+                    // Flatter than the desert, long low swells.
+                    adjusted = h * 0.4f
+                        + 4f * Mathf.Sin(x * 0.0011f + 1.3f) * Mathf.Cos(z * 0.0009f + 0.4f);
+                    break;
+            }
+            RegionRect(region, out float xMin, out float xMax, out float zMin, out float zMax);
+            float w = SmoothStep(0f, 100f, EdgeDistanceInside(x, z, xMin, xMax, zMin, zMax));
+            w *= SmoothStep(20f, 80f, ShoreDistance(x, z));
+            float result = h + (adjusted - h) * w;
+            if (region == RegionId.Mountains && result > 220f)
+            {
+                result = 220f;
+            }
+            return result;
+        }
+
+        // Ridged value noise: 0 at cell noise 0/1, 1 at noise 0.5 —
+        // sharp crests, broad valleys (mountain ranges).
+        private static float RidgedNoise(float x, float z, float cellSize)
+        {
+            float n = ValueNoise(x, z, cellSize);
+            return 1f - Mathf.Abs(2f * n - 1f);
+        }
+
+        // Region cell rect (xMin, xMax, zMin, zMax) — same rects as
+        // WorldData.RegionAt; Desert is the centre cell.
+        private static void RegionRect(RegionId region, out float xMin, out float xMax,
+            out float zMin, out float zMax)
+        {
+            switch (region)
+            {
+                case RegionId.Forest:
+                    xMin = -3000f; xMax = -1000f; zMin = -1000f; zMax = 1000f;
+                    return;
+                case RegionId.Savanna:
+                    xMin = 1000f; xMax = 3000f; zMin = -1000f; zMax = 1000f;
+                    return;
+                case RegionId.Jungle:
+                    xMin = -1000f; xMax = 1000f; zMin = 1000f; zMax = 3000f;
+                    return;
+                case RegionId.Winter:
+                    xMin = -3000f; xMax = -1000f; zMin = 1000f; zMax = 3000f;
+                    return;
+                case RegionId.Mountains:
+                    xMin = 1000f; xMax = 3000f; zMin = 1000f; zMax = 3000f;
+                    return;
+                default: // Desert
+                    xMin = -1000f; xMax = 1000f; zMin = -1000f; zMax = 1000f;
+                    return;
+            }
+        }
+
+        // Distance from a point to a rect (0 inside it).
+        private static float DistanceToRect(float x, float z, float xMin, float xMax,
+            float zMin, float zMax)
+        {
+            float dx = Mathf.Max(xMin - x, 0f, x - xMax);
+            float dz = Mathf.Max(zMin - z, 0f, z - zMax);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        // Distance from a point inside a rect to its nearest edge.
+        private static float EdgeDistanceInside(float x, float z, float xMin, float xMax,
+            float zMin, float zMax)
+        {
+            return Mathf.Min(Mathf.Min(x - xMin, xMax - x), Mathf.Min(z - zMin, zMax - z));
+        }
+
+        // Distance inside the land rect to the nearest shore (0 on
+        // the shoreline, negative outside the land rect).
+        private static float ShoreDistance(float x, float z)
+        {
+            float dx = Mathf.Min(x - WorldData.LandMinX, WorldData.LandMaxX - x);
+            float dz = Mathf.Min(z - WorldData.LandMinZ, WorldData.LandMaxZ - z);
+            return Mathf.Min(dx, dz);
+        }
+
+        // 2026-11-29: shore berm — in the 20 m band inside each
+        // shoreline the land is raised to at least +1.5 m, blended
+        // in over the band so there is no cliff at its inner edge.
+        // (2026-11-30: extended from the south shore only to all
+        // four shores — the land rect is WorldData LandMin/MaxX/Z.
+        // At corners the strongest shore wins. Without it the raw
+        // hills dip below the waterline along the shore, which
+        // would put the waterline inland of the shore and show the
+        // water plane's edge — the south shore proved this at
+        // ~40% of its length before the berm.)
+        private static float ShoreBerm(float x, float z, float h)
+        {
+            float t = 0f;
+            // South shore (z -700): band z -700..-680.
+            if (z >= -700f && z <= -680f)
+            {
+                t = Mathf.Max(t, SmoothStep(-680f, -700f, z));
+            }
+            // North shore (z 3000): band z 2980..3000.
+            if (z >= 2980f && z <= 3000f)
+            {
+                t = Mathf.Max(t, SmoothStep(2980f, 3000f, z));
+            }
+            // West shore (x -3000): band x -3000..-2980.
+            if (x >= -3000f && x <= -2980f)
+            {
+                t = Mathf.Max(t, SmoothStep(-2980f, -3000f, x));
+            }
+            // East shore (x 3000): band x 2980..3000.
+            if (x >= 2980f && x <= 3000f)
+            {
+                t = Mathf.Max(t, SmoothStep(2980f, 3000f, x));
+            }
+            if (t <= 0f)
+            {
+                return h;
+            }
             return Mathf.Lerp(h, Mathf.Max(h, 1.5f), t);
         }
 
-        // 2026-11-29: ocean carve (south of ShoreZ -700 only — land
-        // is untouched north of it). Beach ramp 0 -> -8 m over
-        // z -700..-730, gentle shelf -8 -> -25 m out to z -950,
-        // then a trench down the centreline x -150 to the -10000 m
-        // floor under the deep-water station (2026-11-30, Jesse:
-        // ocean depth 10000 m): full trench depth within 20 m of
-        // the centreline, blending out to the shelf at 45 m, fading
-        // in over z -720..-760 so there is no cliff at the trench
-        // mouth, and fading OUT over z -970..-1010 so the trench
-        // closes just south of the station pad (the seabed south of
-        // there is the -25 m shelf out to the ocean's -2700 edge).
-        // The trench is steep by design — a near-vertical 10 km
-        // shaft over a 230 m run (a marked descent route, not a
-        // drivable slope; the DIVE button drops straight down it).
-        // Verified in Python (ocean_work/verify_ocean.py): rig legs
-        // sit on -17.3 m, beacons on the trench floor from the
-        // shore mouth (+1 m) to -9133 m, pad ground -10000 m.
+        // 2026-11-30 (Jesse: ocean on ALL sides): the carve is now
+        // driven by distance outside the land rect (WorldData
+        // LandMin/MaxX/Z), not by z alone. Beach ramp 0 -> -8 m
+        // over the first 30 m out from any shore, gentle shelf
+        // -8 -> -25 m out to ~250 m, then flat -25 m shelf to the
+        // ocean edge on every side. The SOUTH side reproduces the
+        // old behaviour exactly (same ramp/shelf/trench numbers,
+        // same z values): the trench down the centreline x -150 to
+        // the -30000 m floor under the deep-water station is
+        // untouched, still closing just south of the pad (z
+        // -970..-1010). New: a bowl under each off-trench underwater
+        // station (DeepStationNorth/East/West) — a 60 m-radius
+        // depression down to 50 m below its pad, so the pad floats
+        // in open water instead of sitting on the -25 m shelf. The
+        // two trench-shaft stations (DeepStationSouth/Abyss) need
+        // no bowl: the trench floor is already -30000 m below them.
+        // The terrain mesh only covers 300 m of shelf, so the
+        // carve past that is realised by OceanBuilder's seabed
+        // extension meshes, which sample this same function.
         private static float OceanCarve(float x, float z, float h)
         {
-            if (z >= OceanBuilder.ShoreZ)
+            // Distance outside the land rect, per axis (0 inside).
+            float dx = Mathf.Max(WorldData.LandMinX - x, 0f, x - WorldData.LandMaxX);
+            float dz = Mathf.Max(WorldData.LandMinZ - z, 0f, z - WorldData.LandMaxZ);
+            float d = Mathf.Max(dx, dz);
+            if (d <= 0f)
             {
                 return h;
             }
-            // Beach ramp: from the BERMED shore height at (x, -700)
-            // down to -8 m over z -700..-730. (Starts from the shore
-            // height, not the local height — see LandHeight.)
-            float shoreH = LandHeight(x, OceanBuilder.ShoreZ);
-            float t = Mathf.Clamp01((OceanBuilder.ShoreZ - z) / 30f);
+            // Beach ramp: from the BERMED shore height at the
+            // nearest shore point down to -8 m over the first 30 m.
+            // (Starts from the shore height, not the local height —
+            // see LandHeight: the bermed shore keeps the waterline
+            // on the beach on every side.)
+            float sx = Mathf.Clamp(x, WorldData.LandMinX, WorldData.LandMaxX);
+            float sz = Mathf.Clamp(z, WorldData.LandMinZ, WorldData.LandMaxZ);
+            float shoreH = LandHeight(sx, sz);
+            float t = Mathf.Clamp01(d / 30f);
             float shelf = Mathf.Lerp(shoreH, -8f, SmoothStep(0f, 1f, t));
-            if (z <= -730f)
+            if (d >= 30f)
             {
-                float u = Mathf.Clamp01((-730f - z) / 220f);
+                float u = Mathf.Clamp01((d - 30f) / 220f);
                 shelf = -8f - 17f * u;
             }
-            float v = Mathf.Clamp01((-720f - z) / 230f);
-            float floor = -25f - 9975f * v;
-            float w = 1f - SmoothStep(20f, 45f, Mathf.Abs(x - OceanBuilder.TrenchX));
-            float zFade = SmoothStep(0f, 1f, Mathf.Clamp01((-720f - z) / 40f));
-            w *= zFade;
-            // 2026-11-30: the trench closes south of the station
-            // pad (pad spans z -930..-970) — full depth to -970,
-            // shelf by -1010, so the 10 km shaft does not run the
-            // whole ocean south.
-            float southFade = 1f - SmoothStep(970f, 1010f, -z);
-            w *= southFade;
-            return Mathf.Lerp(shelf, floor, w);
+            float result = shelf;
+            // South trench (unchanged from the south-only carve).
+            if (z < OceanBuilder.ShoreZ)
+            {
+                float v = Mathf.Clamp01((-720f - z) / 230f);
+                float floor = -25f - 29975f * v;
+                float w = 1f - SmoothStep(20f, 45f, Mathf.Abs(x - OceanBuilder.TrenchX));
+                float zFade = SmoothStep(0f, 1f, Mathf.Clamp01((-720f - z) / 40f));
+                w *= zFade;
+                float southFade = 1f - SmoothStep(970f, 1010f, -z);
+                w *= southFade;
+                result = Mathf.Lerp(shelf, floor, w);
+            }
+            // Station bowls (off-trench deep stations only).
+            result = ApplyStationBowl(x, z, result, WorldData.DeepStationNorthPos);
+            result = ApplyStationBowl(x, z, result, WorldData.DeepStationEastPos);
+            result = ApplyStationBowl(x, z, result, WorldData.DeepStationWestPos);
+            return result;
+        }
+
+        // A bowl under one underwater station: flat -25 m shelf
+        // outside 60 m, deepening to 50 m below the pad inside
+        // 30 m, blended between. The pad floats in the bowl.
+        private static float ApplyStationBowl(float x, float z, float h, Vector3 stationPos)
+        {
+            float dx = x - stationPos.x;
+            float dz = z - stationPos.z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            if (dist >= 60f)
+            {
+                return h;
+            }
+            float w = 1f - SmoothStep(30f, 60f, dist);
+            return Mathf.Lerp(h, stationPos.y - 50f, w);
         }
 
         private static float RawHeight(float x, float z)
@@ -167,6 +363,13 @@ namespace Groundfire
             h = FlattenNearTown(x, z, h, WorldData.DusthavenPos);
             h = FlattenNearTown(x, z, h, WorldData.IronFlatsPos);
             h = FlattenNearTown(x, z, h, WorldData.RustportPos);
+            // 2026-11-30 (Jesse: new towns in the five new regions):
+            // same TownFlattenRadius 130 as the desert towns.
+            h = FlattenNearTown(x, z, h, WorldData.TimberfallPos);
+            h = FlattenNearTown(x, z, h, WorldData.GoldfieldPos);
+            h = FlattenNearTown(x, z, h, WorldData.CanopyPos);
+            h = FlattenNearTown(x, z, h, WorldData.FrostholmPos);
+            h = FlattenNearTown(x, z, h, WorldData.StonepeakPos);
             return h;
         }
 
@@ -186,6 +389,18 @@ namespace Groundfire
 
         private static float FlattenNearRoads(float x, float z, float h)
         {
+            // 2026-11-30 (Jesse: new regions): roads used to exist
+            // only in the desert (loop + bridge approach + driveways,
+            // all inside x -750..750, z -750..750). The new-region
+            // connectors run the full land rect, so the early-out
+            // now covers the whole land rect instead of the desert
+            // rect — the 1025x1025 heightmap still skips the road
+            // scan entirely for ocean samples outside it.
+            if (x < WorldData.LandMinX || x > WorldData.LandMaxX ||
+                z < WorldData.LandMinZ || z > WorldData.LandMaxZ)
+            {
+                return h;
+            }
             float dist;
             Vector2 nearest = RoadBuilder.NearestRoadPoint(new Vector2(x, z), out dist);
             if (dist >= 12f)
@@ -239,7 +454,7 @@ namespace Groundfire
         {
             TerrainData data = new TerrainData();
             data.heightmapResolution = HeightmapResolution;
-            data.size = new Vector3(TerrainSize, TerrainHeight, TerrainSize);
+            data.size = new Vector3(TerrainWidth, TerrainHeight, TerrainDepth);
             data.baseMapResolution = SplatResolution;
             data.SetDetailResolution(SplatResolution, 8);
 
@@ -248,8 +463,8 @@ namespace Groundfire
             {
                 for (int x = 0; x < HeightmapResolution; x++)
                 {
-                    float worldX = (x / (float)(HeightmapResolution - 1)) * TerrainSize - TerrainSize * 0.5f;
-                    float worldZ = (z / (float)(HeightmapResolution - 1)) * TerrainSize - TerrainSize * 0.5f;
+                    float worldX = (x / (float)(HeightmapResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f;
+                    float worldZ = (z / (float)(HeightmapResolution - 1)) * TerrainDepth - 1000f;
                     float h = SampleHeight(worldX, worldZ);
                     heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
                 }
@@ -259,9 +474,10 @@ namespace Groundfire
 
             GameObject terrainObject = new GameObject("Terrain");
             terrainObject.transform.SetParent(transform, false);
-            // Terrain origin at (-1000, -30, -1000) so the terrain is centred
-            // on the world origin and heights match SampleHeight exactly.
-            terrainObject.transform.position = new Vector3(-TerrainSize * 0.5f, -HeightOffset, -TerrainSize * 0.5f);
+            // Terrain origin at (-3300, -30030, -1000) so the terrain
+            // covers x -3300..3300, z -1000..3300 and heights match
+            // SampleHeight exactly.
+            terrainObject.transform.position = new Vector3(-TerrainWidth * 0.5f, -HeightOffset, -1000f);
             terrain = terrainObject.AddComponent<Terrain>();
             terrain.terrainData = data;
             // v3 fix: force non-instanced rendering. The terrain is a single
@@ -311,9 +527,41 @@ namespace Groundfire
             return layer;
         }
 
+        /// <summary>Textured terrain layer: real diffuse texture from
+        /// Resources/GroundTextures, remap = identity (min black, max
+        /// white) so the texture passes through unchanged. The v4 remap
+        /// rule still applies: min MUST be black — min and max both set
+        /// to a colour zeroes the remap scale and the terrain renders
+        /// black (see MakeColorLayer). Falls back to the flat colour if
+        /// the texture fails to load, so a missing asset never breaks
+        /// the terrain. Textures are CC0 from ambientCG (see
+        /// ~/workspace/replacements/&lt;name&gt;/MANIFEST.md for source,
+        /// author and licence per texture).</summary>
+        private static TerrainLayer MakeTextureLayer(string resourceName, Color fallbackColor,
+            Vector2 tileSize)
+        {
+            Texture2D tex = Resources.Load<Texture2D>("GroundTextures/" + resourceName);
+            if (tex == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] Ground texture missing: GroundTextures/"
+                    + resourceName + " — keeping flat colour.");
+                return MakeColorLayer(fallbackColor);
+            }
+            TerrainLayer layer = new TerrainLayer();
+            layer.diffuseTexture = tex;
+            layer.diffuseRemapMin = new Vector4(0f, 0f, 0f, 0f);
+            layer.diffuseRemapMax = new Vector4(1f, 1f, 1f, 1f);
+            layer.tileSize = tileSize;
+            return layer;
+        }
+
         private void ApplySplatmap(TerrainData data)
         {
-            // Two layers, colour only (no textures shipped — §13 budget).
+            // Seven layers, real CC0 textures from ambientCG (2026-11-30,
+            // Jesse: search for ground textures online and credit those).
+            // Layer order and splat weights are unchanged — only the layer
+            // appearance changes. The flat colours survive as the fallback
+            // if a texture fails to load (see MakeTextureLayer).
             // Unity 6 has no TerrainLayer.diffuseColor: a flat colour is
             // done with a 1x1 white texture plus diffuseRemapMin=black /
             // diffuseRemapMax=target colour (white texture * remap scale
@@ -324,17 +572,28 @@ namespace Groundfire
             // to match the sunset sky (was cool slate). remapMin stays
             // black (v4 fix — both min and max set to the colour zeroes
             // the remap scale and the terrain renders black).
-            TerrainLayer dust = MakeColorLayer(new Color(0.20f, 0.17f, 0.16f));
-            TerrainLayer dirt = MakeColorLayer(new Color(0.12f, 0.10f, 0.10f));
-            data.terrainLayers = new TerrainLayer[] { dust, dirt };
+            // 2026-11-30 (Jesse: new ground regions): one ground layer
+            // per region (layer 0 stays the desert warm dust; the dirt
+            // / road layer stays layer 1 and keeps its road behaviour).
+            // Savanna tile is 200x100 m, not 200x200: its texture is
+            // 1024x512, so a 200x100 tile keeps square texels (~5 px/m,
+            // same as the 1024x1024 layers at 200 m).
+            TerrainLayer dust = MakeTextureLayer("DesertDust", new Color(0.20f, 0.17f, 0.16f), new Vector2(200f, 200f));
+            TerrainLayer dirt = MakeTextureLayer("Dirt", new Color(0.12f, 0.10f, 0.10f), new Vector2(200f, 200f));
+            TerrainLayer forest = MakeTextureLayer("ForestFloor", new Color(0.11f, 0.16f, 0.09f), new Vector2(200f, 200f));
+            TerrainLayer savanna = MakeTextureLayer("SavannaGround", new Color(0.32f, 0.26f, 0.12f), new Vector2(200f, 100f));
+            TerrainLayer jungle = MakeTextureLayer("JungleGrass", new Color(0.07f, 0.18f, 0.08f), new Vector2(200f, 200f));
+            TerrainLayer winter = MakeTextureLayer("Snow", new Color(0.85f, 0.87f, 0.90f), new Vector2(200f, 200f));
+            TerrainLayer mountains = MakeTextureLayer("MountainRock", new Color(0.32f, 0.32f, 0.34f), new Vector2(200f, 200f));
+            data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
 
-            float[,,] alphamap = new float[SplatResolution, SplatResolution, 2];
+            float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
             for (int z = 0; z < SplatResolution; z++)
             {
                 for (int x = 0; x < SplatResolution; x++)
                 {
-                    float worldX = (x / (float)(SplatResolution - 1)) * TerrainSize - TerrainSize * 0.5f;
-                    float worldZ = (z / (float)(SplatResolution - 1)) * TerrainSize - TerrainSize * 0.5f;
+                    float worldX = (x / (float)(SplatResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f;
+                    float worldZ = (z / (float)(SplatResolution - 1)) * TerrainDepth - 1000f;
                     float roadDist = RoadBuilder.DistanceToRoad(new Vector3(worldX, 0f, worldZ));
                     float dirtWeight = 0.12f + ValueNoise(worldX, worldZ, 90f) * 0.18f;
                     if (roadDist < 12f)
@@ -342,11 +601,44 @@ namespace Groundfire
                         dirtWeight = Mathf.Max(dirtWeight, 0.9f - roadDist * 0.05f);
                     }
                     dirtWeight = Mathf.Clamp01(dirtWeight);
-                    alphamap[z, x, 0] = 1f - dirtWeight;
+                    float ground = 1f - dirtWeight;
+                    // Region weights: 1 inside the region's rect,
+                    // feathering to 0 over 50 m outside it, then
+                    // normalised — two regions blend 50/50 across
+                    // their shared edge. Desert is layer 0.
+                    float wDesert = RegionWeight(worldX, worldZ, -1000f, 1000f, -1000f, 1000f);
+                    float wForest = RegionWeight(worldX, worldZ, -3000f, -1000f, -1000f, 1000f);
+                    float wSavanna = RegionWeight(worldX, worldZ, 1000f, 3000f, -1000f, 1000f);
+                    float wJungle = RegionWeight(worldX, worldZ, -1000f, 1000f, 1000f, 3000f);
+                    float wWinter = RegionWeight(worldX, worldZ, -3000f, -1000f, 1000f, 3000f);
+                    float wMountains = RegionWeight(worldX, worldZ, 1000f, 3000f, 1000f, 3000f);
+                    float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
+                    if (sum <= 0f)
+                    {
+                        // Far offshore (over 50 m from every rect):
+                        // desert dust under the dirt, as before.
+                        wDesert = 1f;
+                        sum = 1f;
+                    }
+                    float inv = 1f / sum;
+                    alphamap[z, x, 0] = wDesert * inv * ground;
                     alphamap[z, x, 1] = dirtWeight;
+                    alphamap[z, x, 2] = wForest * inv * ground;
+                    alphamap[z, x, 3] = wSavanna * inv * ground;
+                    alphamap[z, x, 4] = wJungle * inv * ground;
+                    alphamap[z, x, 5] = wWinter * inv * ground;
+                    alphamap[z, x, 6] = wMountains * inv * ground;
                 }
             }
             data.SetAlphamaps(0, 0, alphamap);
+        }
+
+        // Region splat weight: 1 inside the rect, feathering to 0
+        // over 50 m outside it.
+        private static float RegionWeight(float x, float z, float xMin, float xMax,
+            float zMin, float zMax)
+        {
+            return 1f - SmoothStep(0f, 50f, DistanceToRect(x, z, xMin, xMax, zMin, zMax));
         }
     }
 }

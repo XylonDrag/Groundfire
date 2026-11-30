@@ -12,23 +12,48 @@
 // wants them hostile it is a deliberate new system, not a flip.
 //
 // What lives where (all code-built from primitives, one combined mesh
-// + one material per kind, shared across instances — ~38 creatures,
-// ~38 draw calls, no per-frame allocation):
-//   Fish (12, 3 schools of 4): shallow water by the bridge, over the
+// + one material per kind, shared across instances — ~143 creatures,
+// ~143 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
+// neutral population in the ocean — fish/sharks/whales/submersibles
+// x5, sky kinds unchanged):
+//   Fish (60, 3 schools of 20): shallow water by the bridge, over the
 //     trench, open ocean east. Depths -5..-60 m.
-//   Sharks (3): patrolling the bridge line, -10..-18 m.
-//   Whales (2): deep water over the trench / south-east, -60..-120 m.
+//   Sharks (15, 5 per patrol home): patrolling the bridge line, -10..-18 m.
+//   Whales (10, 5 per deep centre): deep water over the trench / south-east, -60..-120 m.
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
 //   Pterodactyls (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
 //     animals outside the doors, as Jesse asked.
 //   Sky flyers (4): ships/vehicles circling the sky station at
 //     195-225 m — the sky-station hangar view's flying traffic.
-//   Submersibles (3): underwater craft circling the deep-water
-//     station pad, -9961..-9985 m (2026-11-30: was -960..-990 m —
-//     moved down with the pad to -9998 m; same 11-39 m above the
+//   Submersibles (15): underwater craft circling the underwater
+//     station pad, -963..-987 m (2026-11-30: was -29961..-29985 m —
+//     moved up with the pad to -1000 m; same 11-39 m above the
 //     pad as before) — the water-station hangar view's underwater
-//     traffic, next to the marine life.
+//     traffic, next to the marine life. 2026-11-30, Jesse: 5x
+//     neutral population — 15 subs, all inside the original
+//     11-39 m band above the pad (radius 25-45 m, heights
+//     -987/-975/-963 m, cycled by modulo).
+//   Land animals (2026-11-30, Jesse: land creatures, real 3D
+//     models): Deer (6), Wolf (4), Fox (6) — wandering the open
+//     mainland on circular paths, following the terrain height
+//     (grounded). Models by Quaternius, CC0.
+//   Sky birds (2026-11-30, Jesse: sky creatures, real 3D
+//     models): FlyingEagle (3) and FlyingGull (6) — soaring over
+//     the mainland + sky station like the pterodactyls. Eagle by
+//     Google Data Arts Team (CC-BY 3.0), gull by Poly by Google
+//     (CC-BY 3.0). See CreatureModelSpec below for sources;
+//     every model is credited in CreditsUI.cs.
+//   Mine creatures (2026-11-30, Jesse: giant rats + moles
+//     running around the tunnels): GiantRat (8) and GiantMole
+//     (6) — they exist ONLY while the player is underground
+//     (spawn on MineGateway.IsUnderground, despawn quietly when
+//     it goes false), follow closed waypoint loops along the
+//     tunnel-grid centrelines (never free wander — a circle
+//     would cut through solid rock between tunnels), and ground
+//     on MineGateway.UndergroundHeightAt every frame. Rat by
+//     jeremy (CC-BY 3.0, Poly Pizza), mole by Gobkit (CC0 1.0);
+//     both credited in CreditsUI.cs.
 //
 // Movement is cheap circular drift: each creature orbits a home
 // centre at its own radius/speed with a vertical bob. No AI, no
@@ -56,6 +81,17 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// The submersibles circling the underwater station pad
+        /// (2026-11-30, Jesse: bubbles like Deep Odyssey — they
+        /// leave bubble trails, so OceanBubbles needs their
+        /// transforms). Null before the spawner exists.
+        /// </summary>
+        public static IReadOnlyList<Transform> SubmersibleTransforms
+        {
+            get { return instance != null ? instance.submersibles : null; }
+        }
+
+        /// <summary>
         /// Creates the spawner GameObject when the scene has none (same
         /// pattern as NpcSpawner.Ensure). Called from
         /// TerrainGenerator.Awake, after OceanBuilder.Ensure(). Idempotent.
@@ -70,7 +106,236 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
-        private enum Kind { Fish, Shark, Whale, Bird, Pterodactyl, SkyFlyer, Submersible }
+        private enum Kind { Fish, Shark, Whale, Bird, Pterodactyl, SkyFlyer, Submersible,
+            Deer, Wolf, Fox, FlyingEagle, FlyingGull, GiantRat, GiantMole }
+
+        // ------------------------------------------------------------------
+        // Real-model creatures (2026-11-30, Jesse: land/sky/space creatures
+        // from downloaded 3D models, credited in CreditsUI.cs). The spec
+        // carries everything the spawners need; SpaceEnvironment's space
+        // creatures (SpaceWhale, VoidJellyfish) use the same loader, so a
+        // model is specified once here. Colours are the converter
+        // manifest's per-material sRGB base colours, in submesh order
+        // (== the OBJ group order Unity imports). Metallic is capped at
+        // 0.35 (no reflection probes — high metallic reads black) and
+        // smoothness floored at 0.5, same rule as the vehicles.
+        // YawOffset: degrees added to the travel yaw. Most models are
+        // nose +Z (verified by eye in the three.js previews); the gull
+        // is the exception — its head is at -X, tail +X, wings span Z
+        // (proven by side + front + top previews), so +90 deg.
+        // Height: bbox height in metres; grounded kinds stand on the
+        // terrain with the mesh centre at ground + Height/2.
+        // ------------------------------------------------------------------
+        public struct CreatureModelSpec
+        {
+            public string Name;          // mesh file name, e.g. "Deer"
+            public string Folder;        // Resources folder, e.g. "Creatures/Deer"
+            public Color[] Colors;       // per-submesh base colours, manifest order
+            public bool[] DoubleSided;   // per-submesh: disable backface culling
+            public string TexturePath;   // "" or Resources path of the albedo PNG
+            public int TextureIndex;     // submesh the texture belongs to (-1 = none)
+            public Color Emissive;       // Color.clear = none, else _EmissionColor
+            public float YawOffset;      // deg added to the travel yaw
+            public float Height;         // bbox height in metres
+        }
+
+        public static CreatureModelSpec GetCreatureModelSpec(string name)
+        {
+            CreatureModelSpec s = new CreatureModelSpec();
+            s.TexturePath = "";
+            s.TextureIndex = -1;
+            s.Emissive = Color.clear;
+            s.YawOffset = 0f;
+            switch (name)
+            {
+                case "Deer": // Quaternius, Ultimate Animated Animals, CC0 1.0
+                    s.Name = "Deer"; s.Folder = "Creatures/Deer"; s.Height = 1.94f;
+                    s.Colors = new Color[] {
+                        new Color(0.5804f, 0.3882f, 0.2667f), // Main (brown)
+                        new Color(0.3000f, 0.2550f, 0.2474f), // Hooves
+                        new Color(0.7200f, 0.6645f, 0.5760f), // Main_Light
+                        new Color(0.4533f, 0.3032f, 0.2083f), // Main_Dark (antlers)
+                        new Color(0.6867f, 0.4593f, 0.3155f), // Eye_Lighter
+                        new Color(0.0933f, 0.0933f, 0.0933f), // Eye_Black
+                        new Color(0.8667f, 0.8667f, 0.8667f), // Eye_White
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true, true, true, true };
+                    break;
+                case "Wolf": // Quaternius, Ultimate Animated Animals, CC0 1.0
+                    s.Name = "Wolf"; s.Folder = "Creatures/Wolf"; s.Height = 0.77f;
+                    s.Colors = new Color[] {
+                        new Color(0.4664f, 0.4733f, 0.4473f), // Main (grey)
+                        new Color(0.1800f, 0.1800f, 0.1800f), // Nose
+                        new Color(0.6377f, 0.6467f, 0.6110f), // Main_Light
+                        new Color(0.0933f, 0.0933f, 0.0933f), // Eyes_Black
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true };
+                    break;
+                case "Fox": // Quaternius, Ultimate Animated Animals, CC0 1.0
+                    s.Name = "Fox"; s.Folder = "Creatures/Fox"; s.Height = 0.46f;
+                    s.Colors = new Color[] {
+                        new Color(0.7133f, 0.4498f, 0.2623f), // Main (orange)
+                        new Color(0.1800f, 0.1800f, 0.1800f), // Black (nose)
+                        new Color(0.1800f, 0.1800f, 0.1800f), // Eyes
+                        new Color(0.6377f, 0.6467f, 0.6110f), // Main_Light
+                        new Color(0.3467f, 0.3467f, 0.3467f), // Grey
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true, true };
+                    break;
+                case "FlyingEagle": // Google Data Arts Team, CC-BY 3.0
+                    s.Name = "FlyingEagle"; s.Folder = "Creatures/FlyingEagle"; s.Height = 1.37f;
+                    // The model carries its brown/white pattern in vertex
+                    // colours (COLOR_0), which Unity's OBJ import ignores;
+                    // the material factor is white, so the in-game colour
+                    // is eagle brown sampled from those vertex colours.
+                    s.Colors = new Color[] { new Color(0.48f, 0.24f, 0.05f) };
+                    s.DoubleSided = new bool[] { false };
+                    break;
+                case "FlyingGull": // Poly by Google, CC-BY 3.0
+                    s.Name = "FlyingGull"; s.Folder = "Creatures/FlyingGull"; s.Height = 0.80f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/FlyingGull/FlyingGull_tex0";
+                    s.TextureIndex = 0;
+                    s.YawOffset = 90f; // head at -X, tail +X (previews)
+                    break;
+                case "GiantRat": // jeremy, Poly Pizza, CC-BY 3.0
+                    // Manifest (~/workspace/mine_work/GiantRat/MANIFEST.md):
+                    // 610 tris, rearing pose, nose +Z (pre-rotated
+                    // -90 deg about Y, preview-verified), base
+                    // 0.445 x 0.783 x 1.000 m. Colours are the
+                    // manifest's per-material sRGB base colours, in
+                    // OBJ group order (verified in the .obj:
+                    // 455A64, 1A1A1A, BA68C8, CFD8DC). No texture —
+                    // flat colours only. YawOffset 0: nose is +Z,
+                    // unlike the gull (head -X, +90 deg).
+                    s.Name = "GiantRat"; s.Folder = "Creatures/GiantRat"; s.Height = 0.783f;
+                    s.Colors = new Color[] {
+                        new Color(0.2706f, 0.3529f, 0.3922f), // 455A64 grey body
+                        new Color(0.1020f, 0.1020f, 0.1020f), // 1A1A1A black eyes
+                        new Color(0.7294f, 0.4078f, 0.7843f), // BA68C8 pink ears/nose
+                        new Color(0.8118f, 0.8471f, 0.8627f), // CFD8DC pale feet/tail
+                    };
+                    s.DoubleSided = new bool[] { false, false, false, false };
+                    break;
+                case "GiantMole": // Gobkit, free animal pack Vol.5, CC0 1.0
+                    // Manifest (~/workspace/mine_work/GiantMole/MANIFEST.md):
+                    // 576 tris, one material (lambert1) with a baked
+                    // atlas texture, nose +Z (authored facing +Z,
+                    // preview-verified: pink nose + digging claw at
+                    // +Z, tail at -Z), base 0.538 x 0.353 x 0.500 m.
+                    // Converted in bind pose — the GLB's 4 animation
+                    // clips were NOT carried into the OBJ, so the
+                    // mole scurries as a static pose like the rest.
+                    // YawOffset 0: nose is +Z.
+                    s.Name = "GiantMole"; s.Folder = "Creatures/GiantMole"; s.Height = 0.353f;
+                    s.Colors = new Color[] { Color.white }; // texture carries the colour
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/GiantMole/GiantMole_tex0";
+                    s.TextureIndex = 0;
+                    break;
+                case "SpaceWhale": // Quaternius, CC0 1.0
+                    s.Name = "SpaceWhale"; s.Folder = "Creatures/SpaceWhale"; s.Height = 9.37f;
+                    s.Colors = new Color[] {
+                        new Color(0.4230f, 0.4270f, 0.5904f), // Top (blue-grey)
+                        new Color(0.7119f, 0.5729f, 0.2848f), // Bottom (tan belly)
+                    };
+                    s.DoubleSided = new bool[] { false, false };
+                    break;
+                case "VoidJellyfish": // Poly by Google, CC-BY 3.0
+                    s.Name = "VoidJellyfish"; s.Folder = "Creatures/VoidJellyfish"; s.Height = 11.03f;
+                    s.Colors = new Color[] {
+                        new Color(0.8735f, 0.0000f, 0.5788f), // Mat.1 (magenta dome)
+                        new Color(0.9888f, 0.5721f, 0.7748f), // Mat (pink)
+                        new Color(1.0000f, 0.9396f, 0.9644f), // Mat.2 (pale tentacles)
+                    };
+                    s.DoubleSided = new bool[] { false, false, false };
+                    // Slight self-glow so it reads in dark space (not
+                    // glow-registered — the day/night cycle must not
+                    // rescale it; space has no day/night).
+                    s.Emissive = new Color(0.30f, 0.00f, 0.20f);
+                    break;
+                default:
+                    Debug.LogError("[CreatureSpawner] Unknown creature model: " + name);
+                    break;
+            }
+            return s;
+        }
+
+        public static Mesh LoadCreatureMesh(CreatureModelSpec spec)
+        {
+            Mesh mesh = Resources.Load<Mesh>(spec.Folder + "/" + spec.Name);
+            if (mesh == null)
+            {
+                Debug.LogError("[CreatureSpawner] Model mesh not found at Resources/"
+                    + spec.Folder + "/" + spec.Name + " — creature skipped.");
+            }
+            return mesh;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one real-model creature, in the
+        /// manifest's material order (== submesh order). Fresh URP Lit
+        /// materials (NOT the WorldMaterials cache — double-sided and
+        /// emissive flags are per-kind, and cached materials must never
+        /// be mutated). If the imported mesh has a different submesh
+        /// count than the spec (import surprise), the array is sized to
+        /// the mesh and colours repeat from the start.
+        /// </summary>
+        public static Material[] BuildCreatureMaterials(CreatureModelSpec spec, Mesh mesh)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                Debug.LogError("[CreatureSpawner] No usable shader found for " + spec.Name + ".");
+                return new Material[0];
+            }
+            int count = mesh != null ? mesh.subMeshCount : spec.Colors.Length;
+            if (count <= 0)
+            {
+                count = spec.Colors.Length;
+            }
+            Material[] mats = new Material[count];
+            Texture2D albedo = null;
+            if (!string.IsNullOrEmpty(spec.TexturePath))
+            {
+                albedo = Resources.Load<Texture2D>(spec.TexturePath);
+                if (albedo == null)
+                {
+                    Debug.LogWarning("[CreatureSpawner] Albedo texture not found at Resources/"
+                        + spec.TexturePath + " for " + spec.Name + " — flat colour used.");
+                }
+            }
+            for (int i = 0; i < count; i++)
+            {
+                int ci = spec.Colors.Length > 0 ? i % spec.Colors.Length : 0;
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", spec.Colors[ci]);
+                mat.SetFloat("_Metallic", 0f);
+                mat.SetFloat("_Smoothness", 0.5f);
+                if (albedo != null && i == spec.TextureIndex)
+                {
+                    mat.SetTexture("_BaseMap", albedo);
+                }
+                if (spec.DoubleSided != null && ci < spec.DoubleSided.Length && spec.DoubleSided[ci])
+                {
+                    // URP Lit "Render Face: Both" — the Quaternius
+                    // animals are flagged double-sided in the manifest.
+                    mat.SetFloat("_CullMode", 0f);
+                }
+                if (spec.Emissive != Color.clear)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", spec.Emissive);
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
 
         private struct Creature
         {
@@ -82,9 +347,29 @@ namespace Groundfire
             public float baseY;
             public float bobAmp;
             public float bobFreq;
+            public float yawOffset;
+            public bool grounded;
+            public float height;
+            public float scale;      // model scale (1 = surface creatures)
+            // Tunnel-loop mode (mine creatures only — path == null
+            // means the circular-orbit mode above). The loop is a
+            // closed polyline of tunnel-centreline waypoints; the
+            // creature walks it at pathSpeed m/s, pathDist metres
+            // along, wrapping at pathLength.
+            public Vector3[] path;
+            public float pathSpeed;
+            public float pathDist;
+            public float pathLength;
         }
 
         private readonly List<Creature> creatures = new List<Creature>();
+        private readonly List<Transform> submersibles = new List<Transform>();
+        // Mine creatures live in their own list: they are spawned
+        // when the player goes underground and destroyed when he
+        // leaves (never in the surface list, never counted in
+        // CreatureCount while on the surface).
+        private readonly List<Creature> mineCreatures = new List<Creature>();
+        private bool mineCreaturesActive;
         private float elapsed;
 
         private void Awake()
@@ -100,6 +385,8 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private readonly Dictionary<Kind, Mesh> meshes = new Dictionary<Kind, Mesh>();
         private readonly Dictionary<Kind, Material> materials = new Dictionary<Kind, Material>();
+        // Real-model kinds: one mesh + one material PER SUBMESH.
+        private readonly Dictionary<Kind, Material[]> multiMaterials = new Dictionary<Kind, Material[]>();
 
         private void BuildPrototypes()
         {
@@ -172,6 +459,30 @@ namespace Groundfire
                     Matrix4x4.TRS(new Vector3(0f, 0f, -3.4f), Quaternion.Euler(90f, 0f, 0f), new Vector3(1.4f, 0.6f, 1.4f)),
                 }, PropMeshUtil.Cylinder);
             materials[Kind.Submersible] = WorldMaterials.Get(new Color(0.85f, 0.65f, 0.15f), 0.3f, 0.6f); // 2026-11-29 graphics pass: metallic 0.5 -> 0.3 (no probes)
+
+            // Real-model creatures (2026-11-30, Jesse): the mesh + the
+            // material array come from CreatureModelSpec (see above).
+            // A missing mesh logs once in LoadCreatureMesh and the kind
+            // is skipped — the game never crashes on a bad model.
+            LoadModelKind(Kind.Deer, "Deer");
+            LoadModelKind(Kind.Wolf, "Wolf");
+            LoadModelKind(Kind.Fox, "Fox");
+            LoadModelKind(Kind.FlyingEagle, "FlyingEagle");
+            LoadModelKind(Kind.FlyingGull, "FlyingGull");
+            LoadModelKind(Kind.GiantRat, "GiantRat");
+            LoadModelKind(Kind.GiantMole, "GiantMole");
+        }
+
+        private void LoadModelKind(Kind kind, string modelName)
+        {
+            CreatureModelSpec spec = GetCreatureModelSpec(modelName);
+            Mesh mesh = LoadCreatureMesh(spec);
+            if (mesh == null)
+            {
+                return;
+            }
+            meshes[kind] = mesh;
+            multiMaterials[kind] = BuildCreatureMaterials(spec, mesh);
         }
 
         private static Mesh Combine(Matrix4x4[] matrices, Mesh source)
@@ -194,7 +505,8 @@ namespace Groundfire
             };
             foreach (Vector3 school in schools)
             {
-                for (int i = 0; i < 4; i++)
+                // 2026-11-30, Jesse: 5x neutral population — 20 per school.
+                for (int i = 0; i < 20; i++)
                 {
                     Spawn(Kind.Fish, school,
                         12f + (float)rng.NextDouble() * 12f,
@@ -203,7 +515,8 @@ namespace Groundfire
                         1.5f, 0.5f, rng);
                 }
             }
-            // Sharks patrolling the bridge line.
+            // Sharks patrolling the bridge line — 5 per home
+            // (2026-11-30, Jesse: 5x neutral population).
             Vector3[] sharkHomes = new Vector3[]
             {
                 new Vector3(0f, -12f, -780f),
@@ -212,17 +525,33 @@ namespace Groundfire
             };
             foreach (Vector3 home in sharkHomes)
             {
-                Spawn(Kind.Shark, home,
-                    30f + (float)rng.NextDouble() * 20f,
-                    0.06f + (float)rng.NextDouble() * 0.03f,
-                    home.y - 3f + (float)rng.NextDouble() * 6f,
-                    1f, 0.3f, rng);
+                for (int s = 0; s < 5; s++)
+                {
+                    Spawn(Kind.Shark, home,
+                        30f + (float)rng.NextDouble() * 20f,
+                        0.06f + (float)rng.NextDouble() * 0.03f,
+                        home.y - 3f + (float)rng.NextDouble() * 6f,
+                        1f, 0.3f, rng);
+                }
             }
-            // Whales, deep.
-            Spawn(Kind.Whale, new Vector3(-150f, -80f, -850f),
-                60f, 0.03f, -80f, 4f, 0.15f, rng);
-            Spawn(Kind.Whale, new Vector3(200f, -100f, -900f),
-                60f, 0.025f, -100f, 5f, 0.12f, rng);
+            // Whales, deep — 5 per centre (2026-11-30, Jesse:
+            // 5x neutral population). Speed/bob jitter covers the
+            // two original whales' values (0.03/4/0.15, 0.025/5/0.12).
+            Vector3[] whaleHomes = new Vector3[]
+            {
+                new Vector3(-150f, -80f, -850f),
+                new Vector3(200f, -100f, -900f),
+            };
+            foreach (Vector3 home in whaleHomes)
+            {
+                for (int w = 0; w < 5; w++)
+                {
+                    Spawn(Kind.Whale, home,
+                        60f, 0.025f + (float)rng.NextDouble() * 0.005f,
+                        home.y, 4f + (float)rng.NextDouble() * 1f,
+                        0.12f + (float)rng.NextDouble() * 0.03f, rng);
+                }
+            }
             // Birds over the mainland towns + world centre.
             Vector3[] birdHomes = new Vector3[]
             {
@@ -258,26 +587,129 @@ namespace Groundfire
                     195f + i * 10f,
                     2f, 0.4f, rng);
             }
-            // Submersibles circling the deep-water station pad.
-            for (int i = 0; i < 3; i++)
+            // Submersibles circling the underwater station pad
+            // (2026-11-30, Jesse: station at 1000 m — same 11-39 m
+            // above the pad as before, now -963..-987 m).
+            // 2026-11-30, Jesse: 5x neutral population — 15 subs.
+            // Radius/speed/height cycle by modulo so every sub stays
+            // inside the original band (radius 25-45 m, heights
+            // -987/-975/-963 m, i.e. 13-37 m above the pad).
+            for (int i = 0; i < 15; i++)
             {
-                Spawn(Kind.Submersible, new Vector3(-150f, -9975f, -950f),
-                    25f + i * 5f,
-                    0.10f + i * 0.02f,
-                    -9985f + i * 12f,
+                Spawn(Kind.Submersible, new Vector3(-150f, -977f, -950f),
+                    25f + (i % 5) * 5f,
+                    0.10f + (i % 5) * 0.02f,
+                    -987f + (i % 3) * 12f,
                     2f, 0.3f, rng);
+            }
+            // Land animals (2026-11-30, Jesse: real 3D models — deer,
+            // wolf, fox by Quaternius, CC0). Wandering the open
+            // mainland on circular paths; grounded, so Update samples
+            // the terrain height under each animal every frame. Centres
+            // sit in open ground away from the three towns.
+            Vector3[] deerHomes = new Vector3[]
+            {
+                new Vector3(-350f, 0f, 250f),
+                new Vector3(350f, 0f, -300f),
+                new Vector3(0f, 0f, 350f),
+                new Vector3(-500f, 0f, 100f),
+                new Vector3(500f, 0f, 200f),
+                new Vector3(-150f, 0f, -500f),
+            };
+            foreach (Vector3 home in deerHomes)
+            {
+                Spawn(Kind.Deer, home,
+                    40f + (float)rng.NextDouble() * 40f,
+                    0.05f + (float)rng.NextDouble() * 0.03f,
+                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.97f,
+                    0f, 0f, rng, 0f, true, 1.94f);
+            }
+            Vector3[] wolfHomes = new Vector3[]
+            {
+                new Vector3(-400f, 0f, -400f),
+                new Vector3(400f, 0f, 400f),
+                new Vector3(200f, 0f, 650f),
+                new Vector3(-650f, 0f, -100f),
+            };
+            foreach (Vector3 home in wolfHomes)
+            {
+                Spawn(Kind.Wolf, home,
+                    50f + (float)rng.NextDouble() * 40f,
+                    0.06f + (float)rng.NextDouble() * 0.03f,
+                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.39f,
+                    0f, 0f, rng, 0f, true, 0.77f);
+            }
+            Vector3[] foxHomes = new Vector3[]
+            {
+                new Vector3(-200f, 0f, 100f),
+                new Vector3(250f, 0f, 550f),
+                new Vector3(550f, 0f, -150f),
+                new Vector3(-550f, 0f, 550f),
+                new Vector3(100f, 0f, -600f),
+                new Vector3(700f, 0f, 300f),
+            };
+            foreach (Vector3 home in foxHomes)
+            {
+                Spawn(Kind.Fox, home,
+                    30f + (float)rng.NextDouble() * 30f,
+                    0.07f + (float)rng.NextDouble() * 0.03f,
+                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.23f,
+                    0f, 0f, rng, 0f, true, 0.46f);
+            }
+            // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
+            // Google Data Arts Team, gull by Poly by Google, both
+            // CC-BY 3.0). Soaring over the mainland + sky station like
+            // the pterodactyls. The gull's model is nose -X, so its
+            // yaw offset (+90 deg, from the spec) turns it to face
+            // its travel direction.
+            Spawn(Kind.FlyingEagle, new Vector3(0f, 120f, 0f),
+                100f, 0.05f, 120f, 6f, 0.25f, rng);
+            Spawn(Kind.FlyingEagle, new Vector3(0f, 210f, 0f),
+                25f, 0.08f, 210f, 4f, 0.3f, rng);
+            Spawn(Kind.FlyingEagle, new Vector3(-600f, 100f, -600f),
+                90f, 0.05f, 100f, 5f, 0.25f, rng);
+            Vector3[] gullHomes = new Vector3[]
+            {
+                new Vector3(-600f, 40f, -600f),
+                new Vector3(600f, 50f, -500f),
+                new Vector3(0f, 45f, 600f),
+                new Vector3(0f, 60f, 0f),
+            };
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 home = gullHomes[i % gullHomes.Length];
+                Spawn(Kind.FlyingGull, home,
+                    60f + (float)rng.NextDouble() * 40f,
+                    0.12f + (float)rng.NextDouble() * 0.08f,
+                    home.y - 10f + (float)rng.NextDouble() * 20f,
+                    3f, 0.6f, rng, 90f, false, 0.80f);
             }
         }
 
         private void Spawn(Kind kind, Vector3 centre, float radius, float angularSpeed,
-            float baseY, float bobAmp, float bobFreq, System.Random rng)
+            float baseY, float bobAmp, float bobFreq, System.Random rng,
+            float yawOffset = 0f, bool grounded = false, float height = 0f)
         {
+            if (!meshes.ContainsKey(kind))
+            {
+                // Real-model kind whose mesh failed to load — already
+                // logged in LoadCreatureMesh; skip silently.
+                return;
+            }
             GameObject go = new GameObject("Creature_" + kind + "_" + creatures.Count);
             go.transform.SetParent(transform, false);
             MeshFilter filter = go.AddComponent<MeshFilter>();
             filter.sharedMesh = meshes[kind];
             MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = materials[kind];
+            Material[] multi;
+            if (multiMaterials.TryGetValue(kind, out multi))
+            {
+                renderer.sharedMaterials = multi;
+            }
+            else
+            {
+                renderer.sharedMaterial = materials[kind];
+            }
             // No collider, no health, no AI — ambient by construction.
             Creature c = new Creature();
             c.transform = go.transform;
@@ -288,7 +720,15 @@ namespace Groundfire
             c.baseY = baseY;
             c.bobAmp = bobAmp;
             c.bobFreq = bobFreq;
+            c.yawOffset = yawOffset;
+            c.grounded = grounded;
+            c.height = height;
+            c.scale = 1f;
             creatures.Add(c);
+            if (kind == Kind.Submersible)
+            {
+                submersibles.Add(go.transform);
+            }
         }
 
         private void Update()
@@ -304,11 +744,226 @@ namespace Groundfire
                     c.centre.x + cos * c.radius,
                     c.baseY + Mathf.Sin(elapsed * c.bobFreq + c.phase) * c.bobAmp,
                     c.centre.z + sin * c.radius);
+                if (c.grounded)
+                {
+                    // Land animals walk on the terrain (the orbit
+                    // crosses slopes, so a fixed baseY would float or
+                    // sink them); the mesh is bbox-centred, so the
+                    // centre rides at ground + height/2 (scaled).
+                    pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + c.height * c.scale * 0.5f;
+                }
                 c.transform.position = pos;
                 // Face the direction of travel: d/dAngle = (-sin, 0, cos).
-                float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg;
+                // yawOffset turns models whose nose is not +Z (the
+                // gull's head is at -X: +90 deg).
+                float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg + c.yawOffset;
                 c.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
+            UpdateMineCreatures();
+        }
+
+        // ------------------------------------------------------------------
+        // Mine creatures (2026-11-30, Jesse: giant rats + moles
+        // running around the tunnels). Ambient system, same reason
+        // as the surface animals: they are neutral creatures, not
+        // lockable/combat NPCs — no colliders, no VehicleHealth, no
+        // NpcAI, never in GetLiveNpcs(), so guns cannot hit them and
+        // missiles cannot lock them. Neutral is structural.
+        //
+        // LOOPS — closed rectangles on the tunnel-grid centrelines
+        // (N-S x = -750/-375/0/375/750, E-W z = -750/-375/0/375/750;
+        // each creature runs down one tunnel, turns at a junction,
+        // and comes back along another). Quadrant loops are 3000 m
+        // round, the inner loop 3000 m, the outer loop 6000 m.
+        //   Rats x8 (scale 3x — 1.34 x 2.35 x 3.00 m): 2 per
+        //     quadrant loop, 4.5 / 5.5 m/s, starting on opposite
+        //     sides (0 / 1500 m along).
+        //   Moles x6 (scale 4x — 2.15 x 1.41 x 2.00 m): 3 on the
+        //     inner loop, 3 on the outer loop, 2.5 / 3.0 / 3.5 m/s.
+        // Spawn/despawn follows the moon-NPC precedent: the whole
+        // population is created when MineGateway.IsUnderground goes
+        // true and destroyed quietly (no explosion, no queue) when
+        // it goes false. A save loaded underground restores the
+        // flag, so the next Update spawns them.
+        // ------------------------------------------------------------------
+        private void UpdateMineCreatures()
+        {
+            bool underground = MineGateway.IsUnderground;
+            if (underground && !mineCreaturesActive)
+            {
+                SpawnMineCreatures();
+                mineCreaturesActive = true;
+            }
+            else if (!underground && mineCreaturesActive)
+            {
+                DespawnMineCreatures();
+                mineCreaturesActive = false;
+            }
+            if (!mineCreaturesActive)
+            {
+                return;
+            }
+            for (int i = 0; i < mineCreatures.Count; i++)
+            {
+                Creature c = mineCreatures[i];
+                c.pathDist += c.pathSpeed * Time.deltaTime;
+                if (c.pathDist >= c.pathLength)
+                {
+                    c.pathDist -= c.pathLength;
+                }
+                Vector3 pos;
+                Vector3 dir;
+                LoopPoint(c.path, c.pathDist, out pos, out dir);
+                // Ground on the tunnel floor wherever the world
+                // worker puts it (UndergroundHeightAt is the tunnel
+                // -grid height); the mesh is bbox-centred, so the
+                // centre rides at floor + height/2 (scaled).
+                pos.y = MineGateway.UndergroundHeightAt(pos.x, pos.z)
+                    + c.height * c.scale * 0.5f;
+                c.transform.position = pos;
+                // Face the direction of travel. Both mine models are
+                // nose +Z (rat pre-rotated, preview-verified; mole
+                // authored facing +Z, preview-verified), so no yaw
+                // offset — unlike the gull, whose head is at -X and
+                // needs +90 deg.
+                float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg + c.yawOffset;
+                c.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                mineCreatures[i] = c;
+            }
+        }
+
+        private void SpawnMineCreatures()
+        {
+            // Quadrant loops: each runs down one tunnel, turns at a
+            // junction, and comes back along another. Y is a dummy
+            // here — UpdateMineCreatures grounds every step on
+            // UndergroundHeightAt.
+            Vector3[] loopNW = new Vector3[]
+            {
+                new Vector3(-750f, 0f, -750f), new Vector3(0f, 0f, -750f),
+                new Vector3(0f, 0f, 0f), new Vector3(-750f, 0f, 0f),
+            };
+            Vector3[] loopNE = new Vector3[]
+            {
+                new Vector3(0f, 0f, -750f), new Vector3(750f, 0f, -750f),
+                new Vector3(750f, 0f, 0f), new Vector3(0f, 0f, 0f),
+            };
+            Vector3[] loopSW = new Vector3[]
+            {
+                new Vector3(-750f, 0f, 0f), new Vector3(0f, 0f, 0f),
+                new Vector3(0f, 0f, 750f), new Vector3(-750f, 0f, 750f),
+            };
+            Vector3[] loopSE = new Vector3[]
+            {
+                new Vector3(0f, 0f, 0f), new Vector3(750f, 0f, 0f),
+                new Vector3(750f, 0f, 750f), new Vector3(0f, 0f, 750f),
+            };
+            Vector3[] loopInner = new Vector3[]
+            {
+                new Vector3(-375f, 0f, -375f), new Vector3(375f, 0f, -375f),
+                new Vector3(375f, 0f, 375f), new Vector3(-375f, 0f, 375f),
+            };
+            Vector3[] loopOuter = new Vector3[]
+            {
+                new Vector3(-750f, 0f, -750f), new Vector3(750f, 0f, -750f),
+                new Vector3(750f, 0f, 750f), new Vector3(-750f, 0f, 750f),
+            };
+            // Rats x8: 2 per quadrant loop, opposite sides.
+            SpawnMineCreature(Kind.GiantRat, loopNW, 4.5f, 0f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopNW, 5.5f, 1500f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopNE, 4.5f, 0f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopNE, 5.5f, 1500f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopSW, 4.5f, 0f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopSW, 5.5f, 1500f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopSE, 4.5f, 0f, 3f, 0.783f);
+            SpawnMineCreature(Kind.GiantRat, loopSE, 5.5f, 1500f, 3f, 0.783f);
+            // Moles x6: 3 inner, 3 outer.
+            SpawnMineCreature(Kind.GiantMole, loopInner, 2.5f, 0f, 4f, 0.353f);
+            SpawnMineCreature(Kind.GiantMole, loopInner, 3.0f, 1000f, 4f, 0.353f);
+            SpawnMineCreature(Kind.GiantMole, loopInner, 3.5f, 2000f, 4f, 0.353f);
+            SpawnMineCreature(Kind.GiantMole, loopOuter, 2.5f, 0f, 4f, 0.353f);
+            SpawnMineCreature(Kind.GiantMole, loopOuter, 3.0f, 2000f, 4f, 0.353f);
+            SpawnMineCreature(Kind.GiantMole, loopOuter, 3.5f, 4000f, 4f, 0.353f);
+        }
+
+        private void SpawnMineCreature(Kind kind, Vector3[] loop, float speed,
+            float startDist, float scale, float height)
+        {
+            if (!meshes.ContainsKey(kind))
+            {
+                // Real-model kind whose mesh failed to load — already
+                // logged in LoadCreatureMesh; skip silently.
+                return;
+            }
+            GameObject go = new GameObject("MineCreature_" + kind + "_" + mineCreatures.Count);
+            go.transform.SetParent(transform, false);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = meshes[kind];
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            Material[] multi;
+            if (multiMaterials.TryGetValue(kind, out multi))
+            {
+                renderer.sharedMaterials = multi;
+            }
+            else
+            {
+                renderer.sharedMaterial = materials[kind];
+            }
+            // No collider, no health, no AI — ambient by construction.
+            go.transform.localScale = Vector3.one * scale;
+            Creature c = new Creature();
+            c.transform = go.transform;
+            c.path = loop;
+            c.pathSpeed = speed;
+            c.pathDist = startDist;
+            c.pathLength = LoopLength(loop);
+            c.scale = scale;
+            c.height = height;
+            c.yawOffset = 0f; // both mine models are nose +Z
+            mineCreatures.Add(c);
+        }
+
+        private void DespawnMineCreatures()
+        {
+            for (int i = 0; i < mineCreatures.Count; i++)
+            {
+                if (mineCreatures[i].transform != null)
+                {
+                    Destroy(mineCreatures[i].transform.gameObject);
+                }
+            }
+            mineCreatures.Clear();
+        }
+
+        private static float LoopLength(Vector3[] loop)
+        {
+            float total = 0f;
+            for (int i = 0; i < loop.Length; i++)
+            {
+                total += Vector3.Distance(loop[i], loop[(i + 1) % loop.Length]);
+            }
+            return total;
+        }
+
+        private static void LoopPoint(Vector3[] loop, float dist, out Vector3 pos, out Vector3 dir)
+        {
+            float d = dist;
+            for (int i = 0; i < loop.Length; i++)
+            {
+                Vector3 a = loop[i];
+                Vector3 b = loop[(i + 1) % loop.Length];
+                float seg = Vector3.Distance(a, b);
+                if (d <= seg || i == loop.Length - 1)
+                {
+                    float t = seg > 0f ? Mathf.Clamp01(d / seg) : 0f;
+                    pos = Vector3.Lerp(a, b, t);
+                    dir = (b - a).normalized;
+                    return;
+                }
+                d -= seg;
+            }
+            pos = loop[0];
+            dir = Vector3.forward;
         }
     }
 }

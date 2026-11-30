@@ -63,11 +63,20 @@ namespace Groundfire
         private Text toastText;
         private Text lockText;
         private Text diveText;
+        private Text crushText;
         private Text altText;
         private Text targetText;
         private Text garagePromptText;
         private Text boundsText;
         private Image flashImage;
+        // 2026-11-30 (Jesse): centre crosshair — the gun fires along
+        // the camera-centre ray, so this marks the aim point. Kept as
+        // a field so Update() can tint it on lock and hide it while
+        // paused / destroyed; the two bools cache the last applied
+        // state so the colour / active flag are only touched on change.
+        private Text crosshairText;
+        private bool crosshairVisible = true;
+        private bool crosshairLocked;
         private GameObject destroyedPanel;
         private Text destroyedText;
 
@@ -86,6 +95,30 @@ namespace Groundfire
         private Button[] trackerAbandonButtons = new Button[3];
         private GameObject[] trackerRows = new GameObject[3];
 
+        // Station markers (GoF2-style, 2026-11-30, Jesse): every
+        // station gets a name label near it while on screen, and
+        // clamps to the screen edge (with a direction arrow) when
+        // it goes out of view — the way Galaxy on Fire 2 does it.
+        // Pooled like the compass labels: a fixed set of Text
+        // objects, repositioned per frame, never allocated per
+        // frame. The list itself comes from the LIVE autopilot
+        // list (TargetLockSystem.GetAutopilotDestinations — the
+        // same source as the DEST picker), refreshed once a
+        // second; the jump gate is skipped (not a station).
+        private const int MaxStationMarkers = 32;
+        private const float StationMarkerRefreshInterval = 1f;
+        private const float StationMarkerTextInterval = 0.25f;
+        private const float StationMarkerEdgeMargin = 64f;
+        private const float StationMarkerHideDistance = 100f;
+        private Canvas hudCanvas;
+        private Camera markerCamera;
+        private GameObject[] markerObjs = new GameObject[MaxStationMarkers];
+        private Text[] markerTexts = new Text[MaxStationMarkers];
+        private string[] markerLastText = new string[MaxStationMarkers];
+        private System.Collections.Generic.List<TargetLockSystem.AutopilotDestination> markerStations;
+        private float markerRefreshTimer;
+        private float markerTextTimer;
+
         private float refreshTimer;
         private float toastTimer;
         private float flashAlpha;
@@ -98,6 +131,8 @@ namespace Groundfire
         private static readonly Color HullYellowColor = new Color(1f, 0.85f, 0.15f, 1f);
         private static readonly Color HullRedColor = new Color(1f, 0.20f, 0.15f, 1f);
         private static readonly Color FuelColor = new Color(0.20f, 0.60f, 1f, 1f);
+        private static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.95f);
+        private static readonly Color CrosshairLockedColor = new Color(1f, 0.25f, 0.15f, 1f);
 
         private void Awake()
         {
@@ -111,6 +146,9 @@ namespace Groundfire
             // PauseMenu is hidden UI with no auto-show; make sure it exists
             // so InputProvider.PausePressed has a reader from boot.
             PauseMenu.EnsureExists();
+            // PhotoMode is the same shape (hidden UI, no auto-show);
+            // make sure it exists so the FREEZE button has a target.
+            PhotoMode.EnsureExists();
         }
 
         private void Update()
@@ -142,6 +180,8 @@ namespace Groundfire
             }
 
             UpdateCompass();
+            UpdateCrosshair();
+            UpdateStationMarkers();
 
             refreshTimer += Time.unscaledDeltaTime;
             if (refreshTimer >= 0.2f)
@@ -149,6 +189,340 @@ namespace Groundfire
                 refreshTimer = 0f;
                 RefreshReadouts();
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the centre crosshair. It lives on the
+        /// HUD canvas, so the garage / main menu / photo mode hide it
+        /// with the rest of the HUD (SetHUDVisible / SetHudVisible
+        /// deactivate the canvas, and Update() early-returns while it
+        /// is inactive). The pause menu leaves the canvas up, so the
+        /// crosshair is hidden explicitly while paused — and while
+        /// there is no live player vehicle (destroyed / not yet
+        /// spawned) there is nothing to aim at. Red while an NPC is
+        /// locked (TargetLockSystem.HasNpcLock), white otherwise.
+        /// Colour / active flag are only touched when the state
+        /// changes, so this costs nothing on a steady frame.
+        /// </summary>
+        private void UpdateCrosshair()
+        {
+            if (crosshairText == null)
+            {
+                return;
+            }
+            bool visible = true;
+            if (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+            {
+                visible = false;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                visible = false;
+            }
+            if (visible != crosshairVisible)
+            {
+                crosshairVisible = visible;
+                crosshairText.gameObject.SetActive(visible);
+            }
+            if (!visible)
+            {
+                return;
+            }
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            bool locked = lockSystem != null && lockSystem.HasNpcLock;
+            if (locked != crosshairLocked)
+            {
+                crosshairLocked = locked;
+                crosshairText.color = locked ? CrosshairLockedColor : CrosshairColor;
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): GoF2-style station markers. Every
+        /// station from the live autopilot list gets a coloured
+        /// name label: while it is on screen the label floats
+        /// just above the station's projected position; when it
+        /// goes out of view the label clamps to the screen edge
+        /// in the station's direction, with a direction arrow, so
+        /// the player can always find every station. Same
+        /// visibility rules as the crosshair — the markers are
+        /// children of the HUD canvas, so garage / main menu /
+        /// photo mode hide them with the rest of the HUD, and
+        /// they are hidden explicitly while paused or with no
+        /// live player vehicle. No mode gating: they show while
+        /// driving, flying, diving (the deep stations are dive
+        /// targets) and in space (Space Station + Moon Station).
+        /// Positions update every frame (no allocation — only
+        /// anchoredPosition writes); the name/distance text
+        /// refreshes at 4 Hz and is only written when it changes.
+        /// Markers closer than StationMarkerHideDistance are
+        /// hidden — at that range the station itself (and the
+        /// garage prompt) is what the player looks at.
+        /// </summary>
+        private void UpdateStationMarkers()
+        {
+            bool show = true;
+            if (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+            {
+                show = false;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                show = false;
+            }
+            if (markerCamera == null)
+            {
+                markerCamera = Camera.main;
+            }
+            if (markerCamera == null)
+            {
+                show = false;
+            }
+            if (!show)
+            {
+                HideAllStationMarkers();
+                return;
+            }
+
+            markerRefreshTimer += Time.unscaledDeltaTime;
+            if (markerRefreshTimer >= StationMarkerRefreshInterval
+                || markerStations == null)
+            {
+                markerRefreshTimer = 0f;
+                RefreshStationMarkerList();
+            }
+            if (markerStations == null || markerStations.Count == 0)
+            {
+                HideAllStationMarkers();
+                return;
+            }
+
+            markerTextTimer += Time.unscaledDeltaTime;
+            bool refreshText = false;
+            if (markerTextTimer >= StationMarkerTextInterval)
+            {
+                markerTextTimer = 0f;
+                refreshText = true;
+            }
+
+            Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
+            float scale = hudCanvas != null ? hudCanvas.scaleFactor : 1f;
+            if (scale <= 0f)
+            {
+                scale = 1f;
+            }
+            float halfW = Screen.width * 0.5f;
+            float halfH = Screen.height * 0.5f;
+            float margin = StationMarkerEdgeMargin;
+            float minX = -halfW + margin;
+            float maxX = halfW - margin;
+            float minY = -halfH + margin;
+            float maxY = halfH - margin;
+
+            int count = Mathf.Min(markerStations.Count, MaxStationMarkers);
+            for (int i = 0; i < count; i++)
+            {
+                TargetLockSystem.AutopilotDestination dest = markerStations[i];
+                float dist = Vector3.Distance(playerPos, dest.Position);
+                if (dist < StationMarkerHideDistance)
+                {
+                    markerObjs[i].SetActive(false);
+                    continue;
+                }
+                Vector3 sp = markerCamera.WorldToScreenPoint(dest.Position);
+                bool behind = sp.z < 0f;
+                if (behind)
+                {
+                    // Behind the camera: WorldToScreenPoint mirrors
+                    // the point, so flip it to the true direction.
+                    sp.x = Screen.width - sp.x;
+                    sp.y = Screen.height - sp.y;
+                }
+                float dx = sp.x - halfW;
+                float dy = sp.y - halfH;
+                bool onScreen = !behind
+                    && sp.x >= margin && sp.x <= Screen.width - margin
+                    && sp.y >= margin && sp.y <= Screen.height - margin;
+                float cx = Mathf.Clamp(dx, minX, maxX);
+                float cy = Mathf.Clamp(dy, minY, maxY);
+                string glyph;
+                if (onScreen)
+                {
+                    glyph = "◆";
+                    // Float the label just above the station point
+                    // so it never covers the station itself; keep
+                    // the raised label inside the screen.
+                    cy = Mathf.Min(cy + 36f, maxY);
+                }
+                else if (Mathf.Abs(dx) > Mathf.Abs(dy))
+                {
+                    glyph = dx > 0f ? "▶" : "◀";
+                }
+                else
+                {
+                    glyph = dy > 0f ? "▲" : "▼";
+                }
+                bool firstShow = !markerObjs[i].activeSelf;
+                markerObjs[i].SetActive(true);
+                RectTransform rect = markerTexts[i].rectTransform;
+                rect.anchoredPosition = new Vector2(cx / scale, cy / scale);
+                if (refreshText || firstShow)
+                {
+                    string text = glyph + " " + dest.Name + "\n"
+                        + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                    if (text != markerLastText[i])
+                    {
+                        markerLastText[i] = text;
+                        markerTexts[i].text = text;
+                    }
+                    // Colour follows the station kind (fixed per
+                    // station, so it only needs setting with the
+                    // text, not every frame).
+                    markerTexts[i].color =
+                        StationMarkerColor(dest.Name, dest.Position);
+                }
+            }
+            for (int i = count; i < MaxStationMarkers; i++)
+            {
+                markerObjs[i].SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the cached marker list from the live autopilot
+        /// list (same source as the DEST picker). The jump gate is
+        /// not a station and is skipped; everything else — towns,
+        /// rig, sky station, water stations, deep stations, space
+        /// dock, moon station, mine stations, and any garage a later
+        /// change adds — shows up with no code change.
+        ///
+        /// 2026-11-30 mine: a marker must never point down through
+        /// 500 m of rock with no explanation. While the player is
+        /// underground the mine stations mark their real pads; on
+        /// the surface the marker for a mine station points at the
+        /// mine mouth instead (same name, distance to the mouth) —
+        /// the way in is what the player needs to find. Identified
+        /// by position (y = -500 m inside the underground area),
+        /// not by name, so it survives a rename.
+        /// </summary>
+        private void RefreshStationMarkerList()
+        {
+            System.Collections.Generic.List<TargetLockSystem.AutopilotDestination> all =
+                TargetLockSystem.GetAutopilotDestinations();
+            if (markerStations == null)
+            {
+                markerStations = new System.Collections.Generic.List<TargetLockSystem.AutopilotDestination>();
+            }
+            markerStations.Clear();
+            if (all == null)
+            {
+                return;
+            }
+            // On the surface all three mine stations are reached
+            // through the one mouth, so they would stack three
+            // labels on the same point — keep just the first (Mine
+            // Central, nearest-first in the live list) and skip the
+            // other two until the player is underground, where all
+            // three mark their own pads.
+            bool mineMarkerAdded = false;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].IsJumpgate)
+                {
+                    continue;
+                }
+                if (IsMineStation(all[i].Position) && !MineGateway.IsUnderground)
+                {
+                    if (mineMarkerAdded)
+                    {
+                        continue;
+                    }
+                    mineMarkerAdded = true;
+                    float groundY = TerrainGenerator.SampleHeight(
+                        MineGateway.SurfaceEntranceXZ.x, MineGateway.SurfaceEntranceXZ.y);
+                    markerStations.Add(new TargetLockSystem.AutopilotDestination
+                    {
+                        Name = all[i].Name,
+                        Position = new Vector3(MineGateway.SurfaceEntranceXZ.x, groundY,
+                            MineGateway.SurfaceEntranceXZ.y),
+                        IsJumpgate = false
+                    });
+                    continue;
+                }
+                markerStations.Add(all[i]);
+            }
+        }
+
+        /// <summary>
+        /// True for a mine-station pad: on the underground floor
+        /// (-500 m) inside the underground area. No other station
+        /// sits at exactly that height in that rect (the water
+        /// station is at -1000 m, the deep stations deeper still,
+        /// the towns at -7 m and up).
+        /// </summary>
+        private static bool IsMineStation(Vector3 position)
+        {
+            return position.y == MineGateway.UndergroundFloorY
+                && MineGateway.IsInsideUndergroundArea(position.x, position.z);
+        }
+
+        private void HideAllStationMarkers()
+        {
+            for (int i = 0; i < MaxStationMarkers; i++)
+            {
+                if (markerObjs[i] != null)
+                {
+                    markerObjs[i].SetActive(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Colour per station kind. Classified here (by name, with
+        /// a position fallback) rather than in TargetLockSystem so
+        /// the autopilot code is untouched — the names are assigned
+        /// in BuildStationList, and new towns fall through to
+        /// Ground while new underwater stations land on Water/Deep
+        /// by name. Red is deliberately NOT used (NPC lock red);
+        /// amber is the HUD accent (towns), cyan is the dive line
+        /// (water), violet reads as deep water, green is the space
+        /// dock, moonlight grey is the moon.
+        /// </summary>
+        private static Color StationMarkerColor(string name, Vector3 position)
+        {
+            if (name == "Moon Station")
+            {
+                return new Color(0.92f, 0.93f, 0.96f, 1f);
+            }
+            if (name == "Space Station")
+            {
+                return new Color(0.55f, 1f, 0.60f, 1f);
+            }
+            if (name == "Sky Station")
+            {
+                return new Color(0.55f, 0.85f, 1f, 1f);
+            }
+            // 2026-11-30 mine: gateway amber — deeper orange than
+            // the towns' accent amber, so a mine marker reads as
+            // the mine at a glance. Checked before the water
+            // fallback below (position.y < -1), or the underground
+            // pads would come out cyan like the dive stations.
+            if (name == "Mine Central" || name == "West Drift" || name == "East Drift")
+            {
+                return new Color(1f, 0.55f, 0.15f, 1f);
+            }
+            if (name.IndexOf("Deep", System.StringComparison.Ordinal) >= 0)
+            {
+                return new Color(0.72f, 0.55f, 1f, 1f);
+            }
+            if (name.IndexOf("Water", System.StringComparison.Ordinal) >= 0
+                || position.y < -1f)
+            {
+                return new Color(0.35f, 0.80f, 1f, 1f);
+            }
+            return AccentColor;
         }
 
         // ---------- §10 API ----------
@@ -163,6 +537,20 @@ namespace Groundfire
             toastText.text = message ?? string.Empty;
             toastText.gameObject.SetActive(true);
             toastTimer = Mathf.Max(0.5f, seconds);
+        }
+
+        /// <summary>
+        /// 2026-11-30 (photo mode): hide/show the whole HUD canvas —
+        /// photo mode hides it for clean screenshots, then restores
+        /// it. Update() already early-returns while the canvas is
+        /// inactive, so hiding is safe mid-frame.
+        /// </summary>
+        public void SetHudVisible(bool visible)
+        {
+            if (canvasObj != null)
+            {
+                canvasObj.SetActive(visible);
+            }
         }
 
         /// <summary>
@@ -210,6 +598,32 @@ namespace Groundfire
             }
             diveText.text = status;
             diveText.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the crush-depth warning line, written
+        /// every frame by CrushDepth while diving outside the safe
+        /// depth band ("PRESSURE! 12,400 m past safe depth — ASCEND!",
+        /// red; "RADIATION! …", orange). Mirrors SetDiveStatus: pass
+        /// null or empty to hide the line. Never a toast — it updates
+        /// live while the player is out of band.
+        /// </summary>
+        public void SetCrushStatus(string status, bool isPressure)
+        {
+            if (crushText == null)
+            {
+                return;
+            }
+            if (string.IsNullOrEmpty(status))
+            {
+                crushText.gameObject.SetActive(false);
+                return;
+            }
+            crushText.text = status;
+            crushText.color = isPressure
+                ? new Color(1f, 0.20f, 0.15f, 1f)
+                : new Color(1f, 0.60f, 0.15f, 1f);
+            crushText.gameObject.SetActive(true);
         }
 
         /// <summary>
@@ -526,6 +940,7 @@ namespace Groundfire
             Canvas canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 10;
+            hudCanvas = canvas;
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
@@ -544,13 +959,22 @@ namespace Groundfire
             flashRect.offsetMin = Vector2.zero;
             flashRect.offsetMax = Vector2.zero;
 
-            // Crosshair (centre).
-            Text crosshair = CreateText(canvasObj.transform, "Crosshair", "+", 36,
-                new Color(1f, 1f, 1f, 0.85f), TextAnchor.MiddleCenter);
-            RectTransform crossRect = crosshair.rectTransform;
+            // Crosshair (centre) — 2026-11-30 (Jesse): the gun fires
+            // along the camera-centre ray (VehicleWeapon.FireShot:
+            // cam.ViewportPointToRay(0.5, 0.5)), so the crosshair sits
+            // at screen centre. The old "+" was a thin white glyph at
+            // 36 pt with no outline — unreadable against bright sky /
+            // desert — so it is bigger now with a black outline, and
+            // turns red while an NPC is locked (see UpdateCrosshair).
+            crosshairText = CreateText(canvasObj.transform, "Crosshair", "+", 48,
+                CrosshairColor, TextAnchor.MiddleCenter);
+            Outline crossOutline = crosshairText.gameObject.AddComponent<Outline>();
+            crossOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            crossOutline.effectDistance = new Vector2(2f, -2f);
+            RectTransform crossRect = crosshairText.rectTransform;
             crossRect.anchorMin = new Vector2(0.5f, 0.5f);
             crossRect.anchorMax = new Vector2(0.5f, 0.5f);
-            crossRect.sizeDelta = new Vector2(40f, 40f);
+            crossRect.sizeDelta = new Vector2(56f, 56f);
 
             // Top-left: credits / reputation / cargo.
             GameObject statsPanel = CreatePanel(canvasObj.transform, "StatsPanel", PanelColor);
@@ -651,6 +1075,18 @@ namespace Groundfire
             targetRect.anchoredPosition = new Vector2(0f, -236f);
             targetRect.sizeDelta = new Vector2(800f, 30f);
             targetText.gameObject.SetActive(false);
+
+            // 2026-11-30 (Jesse): crush-depth warning line, under the
+            // target line (target is -236..-266, so -268..-298 clears
+            // it). Shows only while diving outside the safe depth band.
+            crushText = CreateText(canvasObj.transform, "CrushStatus", string.Empty, 20,
+                new Color(1f, 0.20f, 0.15f, 1f), TextAnchor.MiddleCenter);
+            RectTransform crushRect = crushText.rectTransform;
+            crushRect.anchorMin = new Vector2(0.5f, 1f);
+            crushRect.anchorMax = new Vector2(0.5f, 1f);
+            crushRect.anchoredPosition = new Vector2(0f, -268f);
+            crushRect.sizeDelta = new Vector2(800f, 30f);
+            crushText.gameObject.SetActive(false);
 
             // World-bounds warning, centre screen.
             boundsText = CreateText(canvasObj.transform, "BoundsWarning",
@@ -754,6 +1190,34 @@ namespace Groundfire
             destroyedTextRect.offsetMin = new Vector2(16f, 16f);
             destroyedTextRect.offsetMax = new Vector2(-16f, -16f);
             destroyedPanel.SetActive(false);
+
+            // Station markers (GoF2-style, 2026-11-30, Jesse):
+            // pooled name labels, one per station, built last so
+            // they render above the other HUD panels. Two lines
+            // ("◆ Name" / "1,240 m"), black outline like the
+            // crosshair, centred on the station point (raised
+            // 36 px while on screen — see UpdateStationMarkers).
+            // raycastTarget is already false (CreateText); the
+            // markers never intercept touches.
+            for (int i = 0; i < MaxStationMarkers; i++)
+            {
+                Text marker = CreateText(canvasObj.transform,
+                    "StationMarker" + i, string.Empty, 20,
+                    TextColor, TextAnchor.MiddleCenter);
+                Outline markerOutline =
+                    marker.gameObject.AddComponent<Outline>();
+                markerOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                markerOutline.effectDistance = new Vector2(2f, -2f);
+                RectTransform markerRect = marker.rectTransform;
+                markerRect.anchorMin = new Vector2(0.5f, 0.5f);
+                markerRect.anchorMax = new Vector2(0.5f, 0.5f);
+                markerRect.sizeDelta = new Vector2(300f, 56f);
+                marker.horizontalOverflow = HorizontalWrapMode.Overflow;
+                marker.gameObject.SetActive(false);
+                markerObjs[i] = marker.gameObject;
+                markerTexts[i] = marker;
+                markerLastText[i] = null;
+            }
         }
 
         private Image CreateBar(Transform parent, string name, Color fillColor,

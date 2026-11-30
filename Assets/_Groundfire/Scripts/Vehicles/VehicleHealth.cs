@@ -97,11 +97,12 @@ namespace Groundfire
                 {
                     OnDestroyed();
                 }
-                // Player destruction: respawn at the nearest garage (§7).
-                // GameManager.RespawnPlayer owns the respawn (position,
-                // HP full, fuel full, fee) — see DEVIATIONS.md: it must
-                // re-arm this component (RestoreFull) or rebuild the
-                // vehicle, or the vehicle would stay destroyed.
+                // Player destruction: load the dock autosave (§7).
+                // GameManager.RespawnPlayer owns the death path — it
+                // loads the autosave, or respawns at the nearest garage
+                // when there is no autosave yet (see DEVIATIONS.md: it
+                // must re-arm this component (RestoreFull) or rebuild
+                // the vehicle, or the vehicle would stay destroyed.
                 if (IsPlayer && GameManager.Instance != null)
                 {
                     GameManager.Instance.RespawnPlayer();

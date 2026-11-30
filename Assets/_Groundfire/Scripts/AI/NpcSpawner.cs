@@ -1,5 +1,5 @@
 // NpcSpawner.cs — Groundfire (Android-only vertical slice)
-// Spawns and tracks neutral NPC traffic (4 ground + 4 air) and the
+// Spawns and tracks neutral NPC traffic (20 ground + 20 air) and the
 // police response squad (up to 3 DeLorean police cars).
 //
 // ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
@@ -44,9 +44,14 @@ namespace Groundfire
     {
         public static NpcSpawner Instance { get; private set; }
 
-        public const int MaxActiveNpcs = 8;
-        public const int GroundNpcCount = 4;
-        public const int AirNpcCount = 4;
+        // 2026-11-30 (Jesse): 5x neutral NPCs — 8 at a time (4 ground
+        // + 4 air) became 40 (20 ground + 20 air). MaxActiveNpcs is
+        // the hard cap enforced by SpawnOne / SpawnHostileRaider and
+        // the respawn queue; it must stay equal to Ground + Air or
+        // the cap silently defeats the counts.
+        public const int MaxActiveNpcs = 40;
+        public const int GroundNpcCount = 20;
+        public const int AirNpcCount = 20;
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
         public const float NeutralDespawnDistance = 300f;
@@ -114,6 +119,12 @@ namespace Groundfire
         /// and dead entries; a fresh list each call, so callers may
         /// iterate it freely. Despawned/destroyed NPCs are already
         /// removed from both lists by OnNpcDestroyed/OnNpcDespawned.
+        /// 2026-11-30 (moon NPCs): the lunar rovers are included too
+        /// (MoonNpcSpawner.GetLiveMoonNpcs) — target lock, turrets
+        /// and missiles can lock and fire on a moon rover exactly
+        /// like a ground NPC. They are NOT counted in ActiveNpcs /
+        /// MaxActiveNpcs (40): the moon population (7) is separate
+        /// and presence-gated, and never consumes a ground slot.
         /// </summary>
         public List<NpcAI> GetLiveNpcs()
         {
@@ -133,6 +144,15 @@ namespace Groundfire
                 if (npc != null && npc.CurrentState != NpcState.Dead)
                 {
                     live.Add(npc);
+                }
+            }
+            MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+            if (moonSpawner != null)
+            {
+                List<NpcAI> moonLive = moonSpawner.GetLiveMoonNpcs();
+                for (int i = 0; i < moonLive.Count; i++)
+                {
+                    live.Add(moonLive[i]);
                 }
             }
             return live;
@@ -218,6 +238,16 @@ namespace Groundfire
                 // because the Sub members live only in the staged
                 // submarine patches, not in the tree yet.
                 if ((int)id >= 204 && (int)id <= 214)
+                {
+                    continue;
+                }
+                // 2026-11-30 moon-rovers: traffic NPCs never use the
+                // moon rovers. MoonRover = 219, MoonHauler = 220 are
+                // lunar-surface vehicles — they would spawn on desert
+                // roads / in the air. Moon NPC traffic spawns them
+                // explicitly on the moon (separate work); this only
+                // stops the ground spawner picking them.
+                if (id == VehicleId.MoonRover || id == VehicleId.MoonHauler)
                 {
                     continue;
                 }
@@ -324,7 +354,7 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Spawns the opening population: 4 ground + 4 air NPCs. Safe
+        /// Spawns the opening population: 20 ground + 20 air NPCs. Safe
         /// to call once; repeat calls are ignored.
         ///
         /// 2026-11-29: a failed pick used to abort the batch — a
@@ -396,7 +426,7 @@ namespace Groundfire
 
         /// <summary>
         /// Spawns one neutral NPC with a random garage vehicle, at least
-        /// 150 m from the player. Returns null at the cap of 8 or when
+        /// 150 m from the player. Returns null at the cap of 40 or when
         /// the vehicle could not be built.
         /// </summary>
         public GameObject SpawnOne(bool isFlyer)
@@ -458,7 +488,7 @@ namespace Groundfire
         /// police) and never calls the police when destroyed. Voids
         /// always fly; Pirates and Black Guard take the rolled side.
         /// Same health / damage as a hostile NPC (8 hits to kill).
-        /// Returns null at the cap of 8 or when the vehicle could not
+        /// Returns null at the cap of 40 or when the vehicle could not
         /// be built.
         /// </summary>
         public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer)
@@ -681,7 +711,12 @@ namespace Groundfire
                 }
 
                 policeObject.name = "Police_" + i;
-                Vector3 spawnPosition = PickAirPoint();
+                // 2026-11-30 (new regions): spawn at the NEAREST
+                // town's orbit, not a random one — with 8 towns
+                // spread over 6000 m, a random town could put the
+                // response kilometres away from a player in Winter
+                // or the Mountains. The ≥150 m rule still applies.
+                Vector3 spawnPosition = PickAirPoint(nearestTown: true);
                 policeObject.transform.position = spawnPosition;
                 policeObject.transform.rotation = Quaternion.Euler(
                     0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -998,17 +1033,22 @@ namespace Groundfire
             pendingRespawns.Add(pending);
         }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse: new regions): picks a point on ANY road
+        /// polyline (desert loop + spur + bridge approach + the
+        /// new-region connector roads in RoadBuilder.AllRoadPolylines),
+        /// weighted by segment length so NPCs spread across the whole
+        /// road network instead of clustering in the desert. The
+        /// ≥150 m player-distance rule, the 8 retries and the
+        /// push-away fallback are unchanged.
+        /// </summary>
         private Vector3 PickRoadPoint()
         {
             Vector3 playerPosition = PlayerPosition();
             Vector2 point = RoadBuilder.LoopPoints[0];
             for (int attempt = 0; attempt < 8; attempt++)
             {
-                int segment = UnityEngine.Random.Range(0, 3);
-                float t = UnityEngine.Random.value;
-                Vector2 a = RoadBuilder.LoopPoints[segment];
-                Vector2 b = RoadBuilder.LoopPoints[segment + 1];
-                Vector2 p = a + (b - a) * t;
+                Vector2 p = PickLengthWeightedRoadPoint();
                 p += new Vector2(
                     UnityEngine.Random.Range(-2f, 2f),
                     UnityEngine.Random.Range(-2f, 2f));
@@ -1042,13 +1082,80 @@ namespace Groundfire
             return spawn;
         }
 
-        private Vector3 PickAirPoint()
+        // One length-weighted random point on the full road network:
+        // pick a random distance along the total length of every
+        // polyline, then walk the segments until that distance is
+        // reached. A long road gets proportionally more NPCs; a
+        // short spur gets few. Falls back to the desert loop start
+        // if the network is ever empty.
+        private static Vector2 PickLengthWeightedRoadPoint()
+        {
+            Vector2[][] polylines = RoadBuilder.AllRoadPolylines;
+            float totalLength = 0f;
+            for (int p = 0; p < polylines.Length; p++)
+            {
+                Vector2[] poly = polylines[p];
+                for (int i = 0; i < poly.Length - 1; i++)
+                {
+                    totalLength += Vector2.Distance(poly[i], poly[i + 1]);
+                }
+            }
+            if (totalLength <= 0f)
+            {
+                return RoadBuilder.LoopPoints[0];
+            }
+
+            float target = UnityEngine.Random.value * totalLength;
+            for (int p = 0; p < polylines.Length; p++)
+            {
+                Vector2[] poly = polylines[p];
+                for (int i = 0; i < poly.Length - 1; i++)
+                {
+                    float segLen = Vector2.Distance(poly[i], poly[i + 1]);
+                    if (target <= segLen)
+                    {
+                        float t = segLen > 0.0001f ? target / segLen : 0f;
+                        return poly[i] + (poly[i + 1] - poly[i]) * t;
+                    }
+                    target -= segLen;
+                }
+            }
+            return RoadBuilder.LoopPoints[0];
+        }
+
+        // 2026-11-30 (Jesse: new regions): flyers orbit all 8 towns.
+        // Centres are the live WorldData positions — Stonepeak sits
+        // at (2070, 2270), not the spec (2000, 2000), so these must
+        // read WorldData, not local spec coordinates.
+        private Vector3 PickAirPoint(bool nearestTown = false)
         {
             Vector3 playerPosition = PlayerPosition();
             Vector3[] towns = new Vector3[]
             {
-                WorldData.DusthavenPos, WorldData.IronFlatsPos, WorldData.RustportPos
+                WorldData.DusthavenPos, WorldData.IronFlatsPos, WorldData.RustportPos,
+                WorldData.TimberfallPos, WorldData.GoldfieldPos, WorldData.CanopyPos,
+                WorldData.FrostholmPos, WorldData.StonepeakPos
             };
+
+            // Police only: orbit the nearest town so the response
+            // arrives from close by wherever the player is.
+            if (nearestTown)
+            {
+                Vector3 nearest = towns[0];
+                float best = float.MaxValue;
+                for (int i = 0; i < towns.Length; i++)
+                {
+                    float dx = towns[i].x - playerPosition.x;
+                    float dz = towns[i].z - playerPosition.z;
+                    float d = dx * dx + dz * dz;
+                    if (d < best)
+                    {
+                        best = d;
+                        nearest = towns[i];
+                    }
+                }
+                towns = new Vector3[] { nearest };
+            }
 
             Vector3 point = towns[UnityEngine.Random.Range(0, towns.Length)];
             for (int attempt = 0; attempt < 8; attempt++)
