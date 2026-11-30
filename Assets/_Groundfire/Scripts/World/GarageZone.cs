@@ -1,7 +1,18 @@
 // Groundfire — garage trigger zone (DESIGN.md §1, §3).
 // Created at runtime by TownBuilder, one per town, beside the road
-// (right of the arriving road since the 2026-11-29 cities rework).
-// Driving in shows the prompt; INTERACT (touch) opens the garage and saves.
+// (right of the arriving road since the 2026-11-29 cities rework),
+// and by OceanBuilder / JumpGateSystem for the stations.
+// Driving in shows the prompt; INTERACT (touch) opens the garage
+// and autosaves.
+//
+// 2026-11-30 (Jesse): docking autosaves to the DEDICATED autosave
+// file (groundfire_save_autosave.json) via
+// GameManager.AutosaveGame() — never to slots 1–15. This Update is
+// the ONE hook for all 7 garages/stations (3 towns + oil rig + sky
+// station + water station + space dock): every zone runs this same
+// code, so no per-station hook is needed — and autopilot arrival
+// is covered too, because arrival only disengages the autopilot
+// inside the zone and the player still taps INTERACT to dock.
 //
 // Wiring note: a trigger needs a Rigidbody on one side of the pair, and the
 // driving controller (W2) is transform-based with no Rigidbody. This zone
@@ -124,7 +135,9 @@ namespace Groundfire
                 }
                 if (GameManager.Instance != null)
                 {
-                    GameManager.Instance.SaveGame();
+                    // Dock: autosave to the dedicated autosave file
+                    // ONLY — this must never write to slots 1–15.
+                    GameManager.Instance.AutosaveGame();
                 }
             }
         }

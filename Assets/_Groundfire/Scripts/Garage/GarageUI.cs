@@ -28,7 +28,8 @@ namespace Groundfire
     /// from reaching the controls underneath.
     ///
     /// Garage entry saving is NOT done here: GarageZone (W1) calls
-    /// GameManager.SaveGame() on entry, per the brief. This UI only calls
+    /// GameManager.AutosaveGame() on entry — the dedicated autosave
+    /// file only, never slots 1–15. This UI only calls
     /// EconomyManager.RerollPrices(town) once per OpenGarage.
     ///
     /// No Update loop and no per-frame allocations: content is rebuilt

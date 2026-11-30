@@ -12,7 +12,8 @@ namespace Groundfire
     /// All code-built (no external assets), in the same scene, 8 km
     /// east of the ground world (see JumpGateSystem for why):
     ///   - Star shell: ~700 code-built quad stars on a 3500 m shell
-    ///     around the station (3 brightness tiers).
+    ///     around the station (3 brightness tiers) — still covers
+    ///     the bigger 2000x2000 box, whose far corner is 1414 m out.
     ///   - Planet: UV-sphere radius 2200 m centred at
     ///     (8000, -2600, 0) — surface 400 m below the station — with
     ///     a procedural ocean/continent/cloud texture and a faint
@@ -27,7 +28,7 @@ namespace Groundfire
     ///   - Return jump gate: (8250, 250, -180), yaw -54 deg (faces
     ///     the station), built by JumpGateSystem.BuildGate.
     ///   - Traffic: 8 code-built ships on straight passes through
-    ///     a 700 m box around the station (see SpaceTraffic) — the
+    ///     a 2000 m box around the station (see SpaceTraffic) — the
     ///     ships the player sees flying by outside the hangar.
     ///
     /// HANGAR (Jesse 2026-11-29 ~14:26): the station garage uses the
@@ -427,12 +428,14 @@ namespace Groundfire
 
     /// <summary>
     /// Traffic in the space zone (2026-11-29): 8 code-built ships
-    /// flying straight passes through a 700 m box around the
-    /// station, altitudes 180–330 m, speeds 20–45 m/s. When a ship
-    /// leaves the box it respawns on the opposite side with a new
-    /// random path. These are the ships the player sees flying by
-    /// outside the station hangar (Jesse: "if you're in space you
-    /// should see ships flying by outside").
+    /// flying straight passes through a 2000 m box around the
+    /// station (2026-11-30: was 700 m — widened with the play box
+    /// to the ground's 2000x2000 area), altitudes 180–330 m,
+    /// speeds 20–45 m/s. When a ship leaves the box it respawns
+    /// on the opposite side with a new random path. These are the
+    /// ships the player sees flying by outside the station hangar
+    /// (Jesse: "if you're in space you should see ships flying by
+    /// outside").
     ///
     /// Generic code-built hulls for now — when the GoF2 / Space
     /// Commander ship roster lands (separate agents), these hulls
@@ -476,7 +479,7 @@ namespace Groundfire
                 }
                 ships[i].transform.position += directions[i] * speeds[i] * Time.deltaTime;
                 Vector3 p = ships[i].transform.position;
-                if (Mathf.Abs(p.x - centre.x) > 350f || Mathf.Abs(p.z) > 350f || p.y < 150f || p.y > 360f)
+                if (Mathf.Abs(p.x - centre.x) > 1000f || Mathf.Abs(p.z) > 1000f || p.y < 150f || p.y > 360f)
                 {
                     RespawnShip(i, new System.Random((int)(Time.time * 1000f) + i * 97), false);
                 }
@@ -492,7 +495,7 @@ namespace Groundfire
             speeds[i] = 20f + (float)rng.NextDouble() * 25f;
             // Start on the opposite side of the box from the
             // heading, so the ship crosses the station area.
-            Vector3 start = centre - directions[i] * 350f;
+            Vector3 start = centre - directions[i] * 1000f;
             start.x += (float)(rng.NextDouble() * 200.0 - 100.0);
             start.z += (float)(rng.NextDouble() * 200.0 - 100.0);
             start.y = 180f + (float)rng.NextDouble() * 150f;
@@ -501,9 +504,9 @@ namespace Groundfire
                 // Initial population: scatter ships through the box
                 // so some are already near the station.
                 start = centre + new Vector3(
-                    (float)(rng.NextDouble() * 600.0 - 300.0),
+                    (float)(rng.NextDouble() * 2000.0 - 1000.0),
                     180f + (float)rng.NextDouble() * 150f,
-                    (float)(rng.NextDouble() * 600.0 - 300.0));
+                    (float)(rng.NextDouble() * 2000.0 - 1000.0));
             }
             ships[i].transform.position = start;
             ships[i].transform.rotation = Quaternion.LookRotation(directions[i], Vector3.up);

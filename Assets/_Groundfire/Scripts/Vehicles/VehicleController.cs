@@ -300,6 +300,13 @@ namespace Groundfire
         private bool autopilotGateExpectSpace;
         private float autopilotGateWaitTimer;
         private float autopilotArriveRadius;
+        // 2026-11-30 (Jesse): DIVE / ASCEND — straight vertical
+        // movement while diving. Set by UpdateAutopilot when the
+        // final waypoint is (nearly) straight below (the water
+        // station's pad); read by Update's movement step, which
+        // then replaces the pitched forward move with a vertical
+        // drop at the dive cruise speed. Cleared on disengage.
+        private bool autopilotVerticalDescent;
         private readonly Collider[] overlapBuffer = new Collider[16];
         // 2026-11-29 exhaust animation: cached transforms for the
         // rear-exhaust disc scale pulse ("Thruster" + white centre
@@ -494,6 +501,7 @@ namespace Groundfire
         public void DisengageAutopilot()
         {
             autopilotActive = false;
+            autopilotVerticalDescent = false;
             autopilotWaypoints = null;
             autopilotWaypointIndex = 0;
             autopilotGateIndex = -1;
@@ -615,6 +623,30 @@ namespace Groundfire
             // mapping) — negate here so the autopilot climbs and
             // descends correctly either way.
             throttle = PauseMenu.InvertPitch ? -pitchInput : pitchInput;
+            // 2026-11-30 (Jesse): DIVE button, autopilot form —
+            // vertical descent. When diving and the final waypoint
+            // is (nearly) straight below (horizontal < 40 m, more
+            // than 100 m down), stop flying forward and drop
+            // straight down at the dive cruise speed instead of
+            // yo-yoing at the 30° pitch cap. This is the water
+            // station leg: the route puts a column waypoint over
+            // the pad first (-150, -20, -950), then the pad itself
+            // is the final waypoint below it — so from the column
+            // the descent is a straight 10 km shaft. The flag is
+            // read by Update's movement step; steer/throttle/brake
+            // are zeroed here so the vehicle holds its heading and
+            // level pitch while it drops. It only ever fires for
+            // the water pad — every other final waypoint is above
+            // the water or above the seabed, never 100 m below a
+            // diving vehicle.
+            autopilotVerticalDescent = false;
+            if (IsDiving && isFinal && horizDist < 40f && toWp.y < -100f)
+            {
+                autopilotVerticalDescent = true;
+                steer = 0f;
+                throttle = 0f;
+                brake = false;
+            }
         }
 
         /// <summary>
@@ -719,7 +751,8 @@ namespace Groundfire
                     DisengageAutopilot();
                 }
                 else if (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f || brake
-                    || InputProvider.ClimbHeld || InputProvider.DescendHeld)
+                    || InputProvider.ClimbHeld || InputProvider.DescendHeld
+                    || InputProvider.DiveHeld || InputProvider.AscendHeld)
                 {
                     DisengageAutopilot();
                     if (HUD.IsCreated)
@@ -758,6 +791,42 @@ namespace Groundfire
             // Diving behaves like flying for speed, pitch and exhaust
             // (auto-forward, stick = pitch, no off-road penalty).
             bool airborne = flying || diving;
+
+            // 2026-11-30 (Jesse): DIVE / ASCEND — straight vertical
+            // movement while diving, at the dive cruise speed (40%
+            // of top speed, same rate the pitch dive cruises at).
+            // +1 = ascend, -1 = dive, 0 = normal pitch dive.
+            // Manual: the touch DIVE / ASCEND buttons (editor: X /
+            // C, via InputProvider). Autopilot: the vertical-descent
+            // leg UpdateAutopilot flags (water-station route).
+            // Dive-only — on the ground or in the air the buttons
+            // do nothing. The vehicle holds its heading and levels
+            // its pitch while moving vertically (the pitch block
+            // below sees no throttle input, so flyPitch eases to 0);
+            // steering still turns the vehicle in place, so the
+            // descent column can be aimed. The limits are the same
+            // as the pitch dive — DiveFloorY below, the surface
+            // above — enforced by FollowDive's clamp, and the dive
+            // exit is the existing FollowDive seabed check (driving
+            // up the beach): no second exit path. Ascending to the
+            // surface in open water holds at the ceiling, still
+            // diving, until the seabed rises under the vehicle.
+            float verticalDive = 0f;
+            if (IsPlayerVehicle && diving && !inputBlocked)
+            {
+                if (InputProvider.DiveHeld)
+                {
+                    verticalDive = -1f;
+                }
+                else if (InputProvider.AscendHeld)
+                {
+                    verticalDive = 1f;
+                }
+                else if (autopilotActive && autopilotVerticalDescent)
+                {
+                    verticalDive = -1f;
+                }
+            }
 
             // 2026-11-29 (Jesse): fly pitch changes the VEHICLE'S
             // ANGLE — the move stick's vertical axis sets a target
@@ -1030,6 +1099,20 @@ namespace Groundfire
                 moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
             }
             Vector3 pos = transform.position + moveDir * Speed * dt;
+            // 2026-11-30 DIVE / ASCEND (Jesse): straight vertical
+            // movement replaces the pitched forward move while
+            // diving — no horizontal drift, so the 10 km shaft is
+            // a straight line down (at ±30° pitch the same drop
+            // would need ~17 km of horizontal run and could never
+            // fit the 2 km ocean). The vertical rate is the same
+            // Speed the controller already computed (dive cruise
+            // 40% of top speed, BRAKE creep 10%, 0 when input is
+            // blocked) — so the speedometer, the exhaust drive and
+            // the descent rate all agree.
+            if (verticalDive != 0f)
+            {
+                pos = transform.position + new Vector3(0f, verticalDive, 0f) * Speed * dt;
+            }
 
             // 2026-11-29 jump gate: in space the ground-world clamp
             // does not apply — the player flies in a box around the
@@ -1048,7 +1131,20 @@ namespace Groundfire
             {
                 float halfSize = WorldData.WorldHalfSize;
                 pos.x = Mathf.Clamp(pos.x, -halfSize, halfSize);
-                pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
+                // 2026-11-30 (Jesse): ocean area = ground area —
+                // the player may use the expanded ocean south to
+                // -2680 m (20 m inside the -2700 plane/mesh edge,
+                // the same margin as the ground's ±980 clamp inside
+                // the ±1000 terrain). NPCs/raiders keep the ±980
+                // ground clamp — they never dive that far south.
+                if (IsPlayerVehicle && pos.z < OceanBuilder.ShoreZ)
+                {
+                    pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimit, halfSize);
+                }
+                else
+                {
+                    pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
+                }
             }
             transform.position = pos;
 
@@ -1237,9 +1333,9 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-29: dive floor — the seabed, except the water
-        /// station pad, whose deck (-998 m) is below the surface and
+        /// station pad, whose deck (-9998 m) is below the surface and
         /// must catch the vehicle instead of the trench floor
-        /// (-1000 m) under it. Decks ABOVE the water (bridge, rig,
+        /// (-10000 m) under it. Decks ABOVE the water (bridge, rig,
         /// sky pad) never count: a diving vehicle under the bridge
         /// must not teleport up onto its deck.
         /// </summary>

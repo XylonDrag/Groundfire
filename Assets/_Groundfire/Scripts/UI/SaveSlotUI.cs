@@ -11,6 +11,16 @@ namespace Groundfire
     /// Slot 1 is the original groundfire_save.json; slots 2–15 are
     /// groundfire_save_slot02.json … slot15.json (see SaveSystem).
     ///
+    /// 2026-11-30 (Jesse): a dedicated AUTOSAVE row sits above the
+    /// slots in Load mode only. It shows the dock autosave
+    /// (groundfire_save_autosave.json) and loads it like a slot —
+    /// but it is NEVER a manual-save target: New Game mode does not
+    /// build the row at all, so no new game can start in (or
+    /// overwrite) the autosave file, and manual saves go to slots
+    /// 1–15 only. Loading the autosave restores the slot it was
+    /// written from as the active slot (see
+    /// GameManager.LoadGameFromAutosave).
+    ///
     /// Two modes: Load (main menu CONTINUE / pause LOAD) and New Game
     /// (main menu NEW GAME). Occupied rows show the vehicle, credits,
     /// town, story progress and last-saved time; empty rows say so.
@@ -19,7 +29,8 @@ namespace Groundfire
     /// there; tap an occupied row and an overwrite confirmation
     /// appears first — nothing is overwritten without that confirm.
     /// The loaded/started slot becomes the active slot, so every later
-    /// save (garage entry, story step, pause SAVE) writes to it.
+    /// save (story step, pause SAVE) writes to it. Garage entry
+    /// writes the autosave file instead (see SaveSystem).
     ///
     /// UI: legacy UnityEngine.UI only, built in code (same pattern as
     /// CreditsUI). Arial via GetBuiltinResource, like the rest of the
@@ -69,6 +80,7 @@ namespace Groundfire
         private static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
         private static readonly Color rowColor = new Color(0.16f, 0.17f, 0.20f, 1.0f);
         private static readonly Color emptyRowColor = new Color(0.12f, 0.12f, 0.14f, 1.0f);
+        private static readonly Color autosaveRowColor = new Color(0.13f, 0.20f, 0.28f, 1.0f);
         private static readonly Color overwriteColor = new Color(0.75f, 0.20f, 0.12f, 1.0f);
 
         private void Awake()
@@ -148,11 +160,71 @@ namespace Groundfire
             {
                 Destroy(contentObj.transform.GetChild(i).gameObject);
             }
+            // Load mode only: the autosave row sits above the slots.
+            // New Game mode never builds it — no new game can start
+            // in (or overwrite) the autosave file.
+            if (currentMode == Mode.Load)
+            {
+                BuildAutosaveRow(SaveSystem.PeekAutosave());
+            }
             for (int slot = 1; slot <= SaveSystem.SlotCount; slot++)
             {
                 SaveData data = SaveSystem.PeekSlot(slot);
                 BuildRow(slot, data);
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the distinct AUTOSAVE row — same shape
+        /// as a slot row, blue-tinted so it cannot be mistaken for a
+        /// slot, loadable in Load mode, never a save target.
+        /// </summary>
+        private void BuildAutosaveRow(SaveData data)
+        {
+            bool occupied = data != null;
+            GameObject rowGO = new GameObject("AutosaveRow", typeof(RectTransform));
+            rowGO.transform.SetParent(contentObj.transform, false);
+            Image rowImage = rowGO.AddComponent<Image>();
+            rowImage.color = autosaveRowColor;
+            Button button = rowGO.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = autosaveRowColor;
+            colors.highlightedColor = new Color(0.22f, 0.30f, 0.42f, 1.0f);
+            colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
+            button.colors = colors;
+            button.onClick.AddListener(AudioManager.PlayClick);
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 64f;
+            rowSize.flexibleWidth = 1f;
+
+            Text titleText = CreateText(rowGO.transform, "AUTOSAVE", 22, goldColor, TextAnchor.MiddleLeft);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 0.5f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.offsetMin = new Vector2(14f, 0f);
+            titleRect.offsetMax = new Vector2(-14f, -2f);
+
+            string detail = occupied
+                ? SlotDetailLine(data) + "  •  Dock autosave"
+                : "Empty — dock at a garage or station to create one";
+            Text detailText = CreateText(rowGO.transform, detail, 17, textColor, TextAnchor.MiddleLeft);
+            RectTransform detailRect = detailText.rectTransform;
+            detailRect.anchorMin = new Vector2(0f, 0f);
+            detailRect.anchorMax = new Vector2(1f, 0.5f);
+            detailRect.offsetMin = new Vector2(14f, 2f);
+            detailRect.offsetMax = new Vector2(-14f, 0f);
+
+            button.onClick.AddListener(() => OnAutosaveClicked(occupied));
+        }
+
+        private void OnAutosaveClicked(bool occupied)
+        {
+            if (!occupied)
+            {
+                statusText.text = "No autosave yet — dock at a garage or station.";
+                return;
+            }
+            LoadAutosave();
         }
 
         private void BuildRow(int slot, SaveData data)
@@ -270,6 +342,54 @@ namespace Groundfire
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Loaded save — Slot " + slot + ".", 3f);
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): loads the dock autosave behind the
+        /// loading screen (same pattern as LoadSlotWithLoading). The
+        /// active slot is restored to the slot the autosave was
+        /// written from, so later manual saves go back there.
+        /// </summary>
+        private void LoadAutosave()
+        {
+            StartCoroutine(LoadAutosaveWithLoading());
+        }
+
+        private IEnumerator LoadAutosaveWithLoading()
+        {
+            bool loaded = false;
+            yield return LoadingScreen.Run(() =>
+            {
+                GameManager gameManager = GameManager.Instance;
+                loaded = gameManager != null && gameManager.LoadGameFromAutosave();
+            }, "Loading autosave…");
+            if (!loaded)
+            {
+                statusText.text = "The autosave could not be loaded — it may be corrupt.";
+                yield break;
+            }
+            bool wasPause = returnToPause;
+            returnToPause = false;
+            IsShowing = false;
+            SetVisible(false);
+            if (wasPause)
+            {
+                // The pause menu was hidden (but the world kept paused)
+                // when the slot screen opened — resume the game now.
+                Time.timeScale = 1f;
+                if (MobileControls.IsCreated)
+                {
+                    MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
+                }
+            }
+            else if (MainMenuUI.IsCreated)
+            {
+                MainMenuUI.Instance.Hide();
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Loaded autosave.", 3f);
             }
         }
 

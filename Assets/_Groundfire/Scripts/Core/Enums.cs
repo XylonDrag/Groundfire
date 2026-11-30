@@ -120,10 +120,10 @@ namespace Groundfire
 
         // 2026-11-29: station positions (OceanBuilder layout).
         // Oil rig deck (0, 6, -850); sky station pad (0, 200, 0);
-        // deep-water station pad (-150, -998, -950) on the trench floor.
+        // deep-water station pad (-150, -9998, -950) on the trench floor.
         public static readonly Vector3 OilRigPos = new Vector3(0f, 6f, -850f);
         public static readonly Vector3 SkyStationPos = new Vector3(0f, 200f, 0f);
-        public static readonly Vector3 WaterStationPos = new Vector3(-150f, -998f, -950f);
+        public static readonly Vector3 WaterStationPos = new Vector3(-150f, -9998f, -950f);
 
         // Invisible world clamp (|x|,|z| <= 980); HUD warning past 950.
         public const float WorldHalfSize = 980f;
@@ -176,7 +176,7 @@ namespace Groundfire
                 case TownId.Rustport: return 8f;
                 case TownId.OilRig: return 6f;
                 case TownId.SkyStation: return 200f;
-                case TownId.WaterStation: return -998f;
+                case TownId.WaterStation: return -9998f;
                 default: return 12f;
             }
         }

@@ -36,7 +36,10 @@ namespace Groundfire
     ///                     ground to the ring (visible from anywhere
     ///                     in the world) + the ring itself.
     ///   Space zone ...... centre (8000, 250, 0); play box
-    ///                     X 7400..8600, Z -600..+600, Y 60..500.
+    ///                     X 7000..9000, Z -1000..+1000, Y 60..500.
+    ///                     (2026-11-30, Jesse: space area = ground
+    ///                     area — 2000x2000 m, the same 4 km² as the
+    ///                     2000x2000 ground; same centre, same Y band.)
     ///   Arrival ......... (8000, 260, 280), yaw 180 deg — facing
     ///                     -Z, straight at the station.
     ///   Station ......... (8000, 250, 0); dock pad at (8000, 262, 0).
@@ -69,7 +72,10 @@ namespace Groundfire
 
         public const float SpaceCenterX = 8000f;
         public const float SpaceCenterY = 250f;
-        public const float SpaceHalfExtent = 600f;
+        // 2026-11-30 (Jesse): space area = ground area — 600 -> 1000
+        // (play box X 7000..9000, Z ±1000: 2000x2000 m, the same 4 km²
+        // as the 2000x2000 ground). Same centre, same Y band 60..500.
+        public const float SpaceHalfExtent = 1000f;
         public const float SpaceMinY = 60f;
         public const float SpaceMaxY = 500f;
 

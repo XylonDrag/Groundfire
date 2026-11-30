@@ -394,6 +394,22 @@ namespace Groundfire
             SaveSystem.Save(data);
         }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse): dock autosave. Writes the full current
+        /// state to the dedicated autosave file ONLY — never to slots
+        /// 1–15, and never changes the active slot (the player keeps
+        /// playing on their own slot). Called by GarageZone when the
+        /// player docks at any garage or station. Shows a short toast.
+        /// </summary>
+        public void AutosaveGame()
+        {
+            SaveData data = BuildSaveData();
+            if (SaveSystem.SaveAutosave(data) && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Autosaved", 2f);
+            }
+        }
+
         public bool LoadGame()
         {
             if (!SaveSystem.HasSave())
@@ -418,12 +434,41 @@ namespace Groundfire
 
         /// <summary>
         /// Loads a slot and makes it the active slot, so every later
-        /// save (garage entry, story step, pause SAVE) writes to it.
+        /// save (story step, pause SAVE) writes to it. Garage entry
+        /// does NOT save to the slot any more — it writes the
+        /// dedicated autosave file instead (see AutosaveGame).
         /// </summary>
         public bool LoadGameFromSlot(int slot)
         {
             SaveSystem.SetActiveSlot(slot);
             return LoadGame();
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): loads the dock autosave. The active
+        /// slot is restored to the slot the autosave was written
+        /// from, so later manual saves go back to that slot — the
+        /// autosave file itself is never a save target. Returns
+        /// false when there is no valid autosave.
+        /// </summary>
+        public bool LoadGameFromAutosave()
+        {
+            if (!SaveSystem.HasAutosave())
+            {
+                return false;
+            }
+            SaveData data = SaveSystem.PeekAutosave();
+            if (data == null)
+            {
+                return false;
+            }
+            int sourceSlot = SaveSystem.AutosaveSourceSlot;
+            if (sourceSlot >= 1 && sourceSlot <= SaveSystem.SlotCount)
+            {
+                SaveSystem.SetActiveSlot(sourceSlot);
+            }
+            ApplySaveData(data);
+            return true;
         }
 
         /// <summary>

@@ -483,7 +483,8 @@ namespace Groundfire
                 return;
             }
             bool startInSpace = JumpGateSystem.IsInSpace;
-            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving);
+            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
+                controller.transform.position.y);
             int gateIndex = -1;
             bool gateExpectSpace = true;
             if (station.Kind == StationKind.Space && !startInSpace)
@@ -516,17 +517,21 @@ namespace Groundfire
         /// hero towers) then 14 m over it to descend; the sky
         /// station climbs to 15 m over its 200 m pad then onto it;
         /// the water station flies to the surface at the trench
-        /// mouth (-150, 5, -710) then dives to the -998 m pad (the
-        /// dive engages when the vehicle enters the water over the
-        /// trench; see VehicleController) — unless the player is
-        /// already diving, in which case the route goes straight to
-        /// the pad; the space station goes via the ground gate, or
-        /// straight to the dock when already in space. A ground
-        /// station picked while in space is prefixed with the return
-        /// gate. The final waypoint is always the station's own
-        /// garage-zone centre.
+        /// mouth (-150, 5, -710), swims south at shallow depth to a
+        /// column waypoint over the pad (-150, -20, -950), then
+        /// drops straight down the 10 km shaft to the -9998 m pad
+        /// (the dive engages when the vehicle enters the water over
+        /// the trench; the vertical drop is the DIVE button's
+        /// autopilot form — see VehicleController UpdateAutopilot).
+        /// Already diving, the route goes to a column waypoint over
+        /// the pad at the player's current depth (clamped to
+        /// -9990..-20 m) and then straight down. The space station
+        /// goes via the ground gate, or straight to the dock when
+        /// already in space. A ground station picked while in space
+        /// is prefixed with the return gate. The final waypoint is
+        /// always the station's own garage-zone centre.
         /// </summary>
-        private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving)
+        private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, float currentY)
         {
             List<Vector3> points = new List<Vector3>();
             if (station.Kind != StationKind.Space && startInSpace)
@@ -543,9 +548,25 @@ namespace Groundfire
                     points.Add(station.Position + new Vector3(0f, 15f, 0f));
                     break;
                 case StationKind.Water:
+                    // 2026-11-30 (Jesse): DIVE button, autopilot
+                    // form — the route puts a column waypoint over
+                    // the pad first, then the pad itself: from the
+                    // column the autopilot drops straight down the
+                    // 10 km shaft (see VehicleController
+                    // UpdateAutopilot) instead of yo-yoing at the
+                    // 30° pitch cap. From the surface the column is
+                    // at -20 m (entered via the trench mouth);
+                    // already diving, it is at the player's current
+                    // depth (clamped to -9990..-20 m).
                     if (!startDiving)
                     {
                         points.Add(new Vector3(-150f, 5f, -710f));
+                        points.Add(new Vector3(-150f, -20f, -950f));
+                    }
+                    else
+                    {
+                        float columnY = Mathf.Clamp(currentY, -9990f, -20f);
+                        points.Add(new Vector3(-150f, columnY, -950f));
                     }
                     break;
                 default: // Space

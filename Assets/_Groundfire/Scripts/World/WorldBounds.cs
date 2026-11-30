@@ -24,8 +24,22 @@ namespace Groundfire
                 return;
             }
             Vector3 p = target.position;
-            float d = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z));
-            if (d <= WorldData.WarningDistance)
+            // 2026-11-30 ocean expansion: the ground edge warning
+            // (|x|,|z| past 950 m) does not apply in the expanded
+            // ocean (z < ShoreZ) — there the edge is the ocean's
+            // south limit, warned 30 m before it, and |x| alone
+            // never warns down there (the ocean is 2000 m wide).
+            bool pastEdge;
+            if (p.z < OceanBuilder.ShoreZ)
+            {
+                pastEdge = p.z < OceanBuilder.OceanSouthLimit + 30f;
+            }
+            else
+            {
+                pastEdge = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z))
+                    > WorldData.WarningDistance;
+            }
+            if (!pastEdge)
             {
                 return;
             }

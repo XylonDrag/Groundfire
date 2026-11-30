@@ -19,7 +19,14 @@ namespace Groundfire
     /// top-right. (2026-11-30) LOCK + AUTO — tap toggles stacked above
     /// the joystick on the left edge: LOCK cycles the NPC target lock,
     /// AUTO cycles the station lock and engages the autopilot; both
-    /// recolor while their lock holds (same pattern as FLY / LOOK). (2026-11-29) While flying, the joystick's vertical
+    /// recolor while their lock holds (same pattern as FLY / LOOK).
+    /// (2026-11-30) DIVE + ASCEND — hold buttons stacked above AUTO
+    /// on the same left column: straight vertical movement while
+    /// diving, at the dive cruise speed (DIVE = down, ASCEND = up).
+    /// Hidden unless the player vehicle is diving (polled in Update,
+    /// same pattern as the FLY recolor) — on the ground or in the air
+    /// they do not exist. Editor keys X / C live in InputProvider.
+    /// (2026-11-29) While flying, the joystick's vertical
     /// axis is pitch (push up = climb, pull down = descend, 2–400 m);
     /// the old left-edge pitch UP / DOWN buttons are gone.
     /// (2026-11-29) LOOK — tap toggle, right-edge column above USE:
@@ -104,6 +111,14 @@ namespace Groundfire
         /// <summary>v5: InputProvider reads: BOOST button held.</summary>
         public bool BoostHeld { get; private set; }
 
+        /// <summary>2026-11-30 (Jesse): InputProvider reads: DIVE
+        /// button held — straight down while diving.</summary>
+        public bool DiveHeld { get; private set; }
+
+        /// <summary>2026-11-30 (Jesse): InputProvider reads: ASCEND
+        /// button held — straight up while diving.</summary>
+        public bool AscendHeld { get; private set; }
+
         public bool IsVisible { get; private set; }
 
         // Edge-triggered flags: set on tap, cleared when InputProvider
@@ -145,6 +160,11 @@ namespace Groundfire
         private static readonly Color LockActiveColor = new Color(0.85f, 0.20f, 0.12f, 0.90f);
         private static readonly Color AutoIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color AutoActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
+        // 2026-11-30: DIVE / ASCEND buttons (hold, dive-only) —
+        // hidden unless the player vehicle is diving (Update poll).
+        private GameObject diveButtonObj;
+        private GameObject ascendButtonObj;
+        private bool diveButtonsVisible;
         private static readonly Color LookIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LookActiveColor = new Color(0.05f, 0.65f, 0.45f, 0.90f);
         // 2026-11-29: BOOST charge bar (VehicleController meter) —
@@ -242,6 +262,29 @@ namespace Groundfire
                 if (autoActive != autoButtonActive)
                 {
                     UpdateAutoButton(autoActive);
+                }
+            }
+            // 2026-11-30: DIVE / ASCEND are dive-only — show them
+            // while the player vehicle is diving, hide them
+            // otherwise (same poll pattern as the FLY recolor). A
+            // hold left stuck by hiding mid-press is cleared here
+            // (and in SetVisible), so a later dive never starts
+            // descending on its own.
+            if (diveButtonObj != null && ascendButtonObj != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool diving = vehicle != null && vehicle.IsDiving;
+                if (diving != diveButtonsVisible)
+                {
+                    diveButtonsVisible = diving;
+                    diveButtonObj.SetActive(diving);
+                    ascendButtonObj.SetActive(diving);
+                    if (!diving)
+                    {
+                        DiveHeld = false;
+                        AscendHeld = false;
+                    }
                 }
             }
             if (boostBarObj != null)
@@ -381,6 +424,11 @@ namespace Groundfire
                 FireHeld = false;
                 BrakeHeld = false;
                 BoostHeld = false;
+                // 2026-11-30: DIVE / ASCEND hold state resets with
+                // the rest (see the Update poll — a hidden button
+                // must never leave a stuck hold behind).
+                DiveHeld = false;
+                AscendHeld = false;
                 flyButtonFlying = false;
                 if (flyButton != null)
                 {
@@ -624,6 +672,28 @@ namespace Groundfire
             }
         }
 
+        // 2026-11-30 (Jesse): DIVE / ASCEND hold buttons — straight
+        // vertical movement while diving (VehicleController reads
+        // DiveHeld / AscendHeld via InputProvider; the buttons only
+        // exist while diving, see the Update poll).
+        internal void OnDiveChanged(bool held)
+        {
+            DiveHeld = held;
+            if (held)
+            {
+                AudioManager.PlayClick();
+            }
+        }
+
+        internal void OnAscendChanged(bool held)
+        {
+            AscendHeld = held;
+            if (held)
+            {
+                AudioManager.PlayClick();
+            }
+        }
+
         // ---------- code-built UI (legacy UnityEngine.UI only) ----------
 
         private void BuildUI()
@@ -696,6 +766,36 @@ namespace Groundfire
             autoRect.anchorMax = new Vector2(0f, 0f);
             autoRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 330f);
             autoButton.onClick.AddListener(OnAutoTapped);
+
+            // 2026-11-30 (Jesse): DIVE + ASCEND (hold, 64 px),
+            // stacked above AUTO on the same left column — the left
+            // thumb owns them, same as the stick. AUTO spans
+            // safeBottom+298..+362; DIVE spans +372..+436, ASCEND
+            // +446..+510 (10 px gaps), clear of the top-left stats
+            // panel (bottom edge safeBottom+612). DIVE = straight
+            // down, ASCEND = straight up, both at the dive cruise
+            // speed, both dive-only: they start hidden and the
+            // Update poll shows them only while the player vehicle
+            // is diving. Editor keys X / C live in InputProvider.
+            diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
+                new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
+            RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
+            diveRect.anchorMin = new Vector2(0f, 0f);
+            diveRect.anchorMax = new Vector2(0f, 0f);
+            diveRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 404f);
+            HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
+            diveHold.onHoldChanged = OnDiveChanged;
+            diveButtonObj.SetActive(false);
+
+            ascendButtonObj = CreateHoldButton("AscendButton", "ASCEND", 64f,
+                new Color(0.05f, 0.65f, 0.55f, 0.85f), 16);
+            RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
+            ascendRect.anchorMin = new Vector2(0f, 0f);
+            ascendRect.anchorMax = new Vector2(0f, 0f);
+            ascendRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 478f);
+            HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
+            ascendHold.onHoldChanged = OnAscendChanged;
+            ascendButtonObj.SetActive(false);
 
             // ---- FIRE (hold, ~90 px) + BRAKE (hold, ~80 px), bottom-right ----
             GameObject fireObj = CreateHoldButton("FireButton", "FIRE", 90f,

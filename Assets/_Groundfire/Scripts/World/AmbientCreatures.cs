@@ -25,8 +25,10 @@
 //   Sky flyers (4): ships/vehicles circling the sky station at
 //     195-225 m — the sky-station hangar view's flying traffic.
 //   Submersibles (3): underwater craft circling the deep-water
-//     station pad, -960..-990 m — the water-station hangar view's
-//     underwater traffic, next to the marine life.
+//     station pad, -9961..-9985 m (2026-11-30: was -960..-990 m —
+//     moved down with the pad to -9998 m; same 11-39 m above the
+//     pad as before) — the water-station hangar view's underwater
+//     traffic, next to the marine life.
 //
 // Movement is cheap circular drift: each creature orbits a home
 // centre at its own radius/speed with a vertical bob. No AI, no
@@ -259,10 +261,10 @@ namespace Groundfire
             // Submersibles circling the deep-water station pad.
             for (int i = 0; i < 3; i++)
             {
-                Spawn(Kind.Submersible, new Vector3(-150f, -975f, -950f),
+                Spawn(Kind.Submersible, new Vector3(-150f, -9975f, -950f),
                     25f + i * 5f,
                     0.10f + i * 0.02f,
-                    -985f + i * 12f,
+                    -9985f + i * 12f,
                     2f, 0.3f, rng);
             }
         }

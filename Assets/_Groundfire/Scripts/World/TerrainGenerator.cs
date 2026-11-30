@@ -11,12 +11,15 @@
 // 2026-11-29 (Jesse): the south of the world is ocean — the seabed is
 // carved in OceanCarve (beach ramp, shelf, and a trench down to
 // -1000 m for the deep-water station), with a shore berm so the
-// shoreline sits above the waterline everywhere. World heights live
-// in [-1000, +50]; TerrainData stores them normalised against
-// TerrainHeight 1100 with a -1030 offset (terrain origin y = -1030).
-// Land heights are unchanged by the range change (the normalisation
-// is exact: (h+1030)/1100 * 1100 - 1030 = h); the 16-bit heightmap
-// still resolves ~1.7 cm per step at this range.
+// shoreline sits above the waterline everywhere. 2026-11-30 (Jesse):
+// the trench deepens to -10000 m and the ocean grows to the ground's
+// 2000x2000 area. World heights live in [-10000, +50]; TerrainData
+// stores them normalised against TerrainHeight 10100 with a -10030
+// offset (terrain origin y = -10030). Land heights are unchanged by
+// the range change (the normalisation is exact: (h+10030)/10100 *
+// 10100 - 10030 = h); the 16-bit heightmap now resolves ~15 cm per
+// step at this range (was ~1.7 cm) — invisible at driving scale, and
+// the trench floor is the only place the extra range is spent.
 using UnityEngine;
 
 namespace Groundfire
@@ -29,8 +32,11 @@ namespace Groundfire
         public const float TerrainSize = 2000f;
         // 2026-11-29: 80 -> 1100 / 30 -> 1030 so the heightmap can
         // hold the ocean trench floor at -1000 m (see OceanCarve).
-        public const float TerrainHeight = 1100f;
-        public const float HeightOffset = 1030f;
+        // 2026-11-30 (Jesse): 1100 -> 10100 / 1030 -> 10030 so it
+        // can hold the -10000 m trench floor. Heightmap step is now
+        // 10100/65535 = 0.154 m (was 0.0168 m).
+        public const float TerrainHeight = 10100f;
+        public const float HeightOffset = 10030f;
         public const int SplatResolution = 512;
 
         private Terrain terrain;
@@ -102,15 +108,20 @@ namespace Groundfire
         // 2026-11-29: ocean carve (south of ShoreZ -700 only — land
         // is untouched north of it). Beach ramp 0 -> -8 m over
         // z -700..-730, gentle shelf -8 -> -25 m out to z -950,
-        // then a trench down the centreline x -150 to the -1000 m
-        // floor under the deep-water station: full trench depth
-        // within 20 m of the centreline, blending out to the shelf
-        // at 45 m, fading in over z -720..-760 so there is no cliff
-        // at the trench mouth. The trench is steep by design (a
-        // marked descent route, not a drivable slope — the player
-        // dives it following the guide beacons). Verified in
-        // Python (ocean_work/verify_ocean.py): rig legs sit on
-        // -17.3 m, beacons on -130..-915 m, pad ground -1000 m.
+        // then a trench down the centreline x -150 to the -10000 m
+        // floor under the deep-water station (2026-11-30, Jesse:
+        // ocean depth 10000 m): full trench depth within 20 m of
+        // the centreline, blending out to the shelf at 45 m, fading
+        // in over z -720..-760 so there is no cliff at the trench
+        // mouth, and fading OUT over z -970..-1010 so the trench
+        // closes just south of the station pad (the seabed south of
+        // there is the -25 m shelf out to the ocean's -2700 edge).
+        // The trench is steep by design — a near-vertical 10 km
+        // shaft over a 230 m run (a marked descent route, not a
+        // drivable slope; the DIVE button drops straight down it).
+        // Verified in Python (ocean_work/verify_ocean.py): rig legs
+        // sit on -17.3 m, beacons on the trench floor from the
+        // shore mouth (+1 m) to -9133 m, pad ground -10000 m.
         private static float OceanCarve(float x, float z, float h)
         {
             if (z >= OceanBuilder.ShoreZ)
@@ -129,10 +140,16 @@ namespace Groundfire
                 shelf = -8f - 17f * u;
             }
             float v = Mathf.Clamp01((-720f - z) / 230f);
-            float floor = -25f - 975f * v;
+            float floor = -25f - 9975f * v;
             float w = 1f - SmoothStep(20f, 45f, Mathf.Abs(x - OceanBuilder.TrenchX));
             float zFade = SmoothStep(0f, 1f, Mathf.Clamp01((-720f - z) / 40f));
             w *= zFade;
+            // 2026-11-30: the trench closes south of the station
+            // pad (pad spans z -930..-970) — full depth to -970,
+            // shelf by -1010, so the 10 km shaft does not run the
+            // whole ocean south.
+            float southFade = 1f - SmoothStep(970f, 1010f, -z);
+            w *= southFade;
             return Mathf.Lerp(shelf, floor, w);
         }
 

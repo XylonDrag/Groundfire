@@ -26,6 +26,8 @@
 //   (v5) MobileControls.Instance.BoostHeld           (BOOST button held)
 //   (v5) MobileControls.Instance.ConsumeFlyPressed() (edge: FLY tapped,
 //                                             cleared on read)
+//   (2026-11-30) MobileControls.Instance.DiveHeld / AscendHeld
+//                                             (DIVE / ASCEND buttons held)
 // The IsCreated guard matters: MobileControls.Instance auto-creates its
 // GameObject when missing, so InputProvider must not touch .Instance until
 // the scene's MobileControls has run Awake (IsCreated is true from then on).
@@ -269,6 +271,51 @@ namespace Groundfire
 #if UNITY_EDITOR
                 Keyboard keyboard = Keyboard.current;
                 return keyboard != null && keyboard.pageDownKey.isPressed;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): True while the DIVE button
+        /// is held. Dive-only: drives the vehicle straight down at
+        /// the dive cruise speed (VehicleController). Editor-only
+        /// convenience: X — free, no other key in this file uses it.</summary>
+        public static bool DiveHeld
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.DiveHeld;
+                }
+#if UNITY_EDITOR
+                Keyboard keyboard = Keyboard.current;
+                return keyboard != null && keyboard.xKey.isPressed;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): True while the ASCEND
+        /// button is held. Dive-only: drives the vehicle straight
+        /// up at the dive cruise speed, stopping at the surface
+        /// (VehicleController). Editor-only convenience: C — free,
+        /// no other key in this file uses it.</summary>
+        public static bool AscendHeld
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.AscendHeld;
+                }
+#if UNITY_EDITOR
+                Keyboard keyboard = Keyboard.current;
+                return keyboard != null && keyboard.cKey.isPressed;
 #else
                 return false;
 #endif

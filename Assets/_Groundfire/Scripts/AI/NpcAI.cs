@@ -1,6 +1,16 @@
 // NpcAI.cs — Groundfire (Android-only vertical slice)
 // Neutral NPC vehicle AI + police NPC variant.
 //
+// ATTACK PASSES (2026-11-30, Jesse): flying hostiles do NOT park
+// directly above the player — they make Galaxy on Fire 2-style
+// attack passes (approach, fire through the pass, break away,
+// circle back and line up the next run). See UpdateAttackAir.
+// Ground-driving hostiles keep the road chase / strafe attack:
+// they cannot fly passes. Raiders that fly (Voids always, Pirates /
+// Black Guard when spawned as flyers) and police hover cars all use
+// the pass machine; the standalone ground raiders in RaiderAI.cs
+// (Duster / Mammoth Vex) do not.
+//
 // NEUTRAL NPC (Jesse, 2026-11-29): roams the world — ground NPCs drive
 // the road triangle loop, air NPCs orbit a town at 12–25 m. Neutral by
 // default: it never attacks, never damages the player, and keeps
@@ -93,6 +103,27 @@ namespace Groundfire
         private const float ShotInterval = 0.25f; // 4 shots/s in a burst
         private const float StrafeFlipInterval = 2.5f;
         private const float WaypointReachDistance = 8f;
+
+        // Attack passes (2026-11-30, Jesse): flying hostiles make
+        // GoF2-style runs instead of parking above the player.
+        // The pass line aims at a point near the player offset
+        // laterally 15–30 m (never the player's exact position, never
+        // a vertical hover) and runs ~120 m past them before the
+        // break; the reposition loiter sits 150–250 m out — inside
+        // the 300 m despawn range, and hostiles get 30 s of grace
+        // beyond it (NpcSpawner.HostileFarDespawnTime), so a pass
+        // cycle can never despawn the attacker. Fire only while
+        // running in and roughly pointed at the player (30° cone).
+        private const float PassOvershootDistance = 120f;
+        private const float PassBreakAlongDistance = 40f;
+        private const float PassBreakDistance = 180f;
+        private const float PassLateralOffsetMin = 15f;
+        private const float PassLateralOffsetMax = 30f;
+        private const float PassFireConeDeg = 30f;
+        private const float PassCommitDistance = 120f;
+        private const float RepositionDistanceMin = 150f;
+        private const float RepositionDistanceMax = 250f;
+        private const float RepositionReachDistance = 25f;
         private const float WorldHalfSize = 980f;
         private const float GroundSampleStep = 1f;
         private const float MarkerBobAmplitude = 0.15f;
@@ -166,6 +197,19 @@ namespace Groundfire
         private bool wasHostile;
         private bool isDead;
         private bool isSetup;
+
+        // Attack-pass state (flying hostiles only). The pass line is
+        // fixed at BeginPass (direction + lateral offset) but the aim
+        // point slides with the player each frame, so a moving player
+        // is still tracked while the run keeps its offset and never
+        // becomes a hover above them.
+        private enum PassPhase { Approach, Pass, Break, Reposition }
+        private bool passActive;
+        private PassPhase passPhase;
+        private Vector3 passDirection;
+        private Vector3 passPerp;
+        private float passLateral;
+        private Vector3 repositionPoint;
 
         // Seconds continuously spent farther than DespawnDistance()
         // from the player; the spawner reads this for its despawn rules.
@@ -573,6 +617,7 @@ namespace Groundfire
                 CurrentState = NpcState.StandDown;
                 standDownPosition = transform.position;
                 standDownBobPhase = 0f;
+                passActive = false;
             }
             else if (!stoodDown && CurrentState == NpcState.StandDown)
             {
@@ -679,6 +724,12 @@ namespace Groundfire
                 CurrentState = NpcState.Attack;
                 burstTimer = 0f;
                 shotTimer = 0f;
+                // Flyers line up a GoF2 attack pass instead of closing
+                // in to hover above the player (see UpdateAttackAir).
+                if (IsFlyer)
+                {
+                    BeginPass();
+                }
                 return;
             }
 
@@ -706,6 +757,15 @@ namespace Groundfire
             if (playerTransform == null)
             {
                 CurrentState = NpcState.Wander;
+                return;
+            }
+
+            // 2026-11-30 (Jesse): flying hostiles make GoF2 attack
+            // passes instead of parking above the player. Ground
+            // NPCs keep the strafe attack below.
+            if (IsFlyer)
+            {
+                UpdateAttackAir(dt, playerDistance);
                 return;
             }
 
@@ -752,20 +812,239 @@ namespace Groundfire
             }
 
             Vector3 moveDir = strafeDir + flatToPlayer.normalized * radial * 0.6f;
-            if (IsFlyer)
+            // Ground NPCs only now — flyers take the pass machine in
+            // UpdateAttackAir (the old flyer strafe here is what
+            // parked them just above the player).
+            MoveInDirection(moveDir, chaseSpeed * 0.6f, dt, false);
+
+            UpdateFiring(dt, hasSight);
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): GoF2-style attack passes for FLYING
+        /// hostiles. The old behaviour held the flyer at player + 6 m
+        /// strafing slowly inside the 3–40 m band — effectively
+        /// parked directly above the player while shooting. Now the
+        /// flyer runs a pass line that crosses near the player
+        /// (15–30 m lateral offset, near the player's height), fires
+        /// on the way in, breaks away past them, circles out to a
+        /// 150–250 m loiter point, and lines up the next run. It is
+        /// always moving and never hovers overhead.
+        /// </summary>
+        private void UpdateAttackAir(float dt, float playerDistance)
+        {
+            if (playerTransform == null)
             {
-                // Hold altitude just above the player while strafing.
-                float targetAlt = playerTransform.position.y + 6f;
-                Vector3 target = transform.position + moveDir.normalized * chaseSpeed * 0.6f * dt;
-                target.y = Mathf.Lerp(transform.position.y, targetAlt, Mathf.Clamp01(2f * dt));
-                transform.position = target;
+                CurrentState = NpcState.Wander;
+                passActive = false;
+                return;
+            }
+
+            if (!passActive)
+            {
+                BeginPass();
+            }
+
+            bool hasSight = HasLineOfSight();
+            if (hasSight)
+            {
+                loseSightTimer = 0f;
             }
             else
             {
-                MoveInDirection(moveDir, chaseSpeed * 0.6f, dt, false);
+                loseSightTimer += dt;
             }
 
-            UpdateFiring(dt, hasSight);
+            // Hostile NPCs never give up and never flee: they stay
+            // hostile until destroyed (the spawner despawns one only
+            // after it has been far away for a long time).
+            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            {
+                CurrentState = NpcState.Chase;
+                passActive = false;
+                return;
+            }
+
+            Vector3 playerPos = playerTransform.position;
+            Vector3 flatToPlayer = new Vector3(
+                playerPos.x - transform.position.x, 0f,
+                playerPos.z - transform.position.z);
+            float flatDist = flatToPlayer.magnitude;
+
+            switch (passPhase)
+            {
+                case PassPhase.Approach:
+                    MoveAirToPoint(PassAimPoint(), chaseSpeed, dt);
+                    // Inside 120 m the run is committed: it is a pass.
+                    if (flatDist <= PassCommitDistance)
+                    {
+                        passPhase = PassPhase.Pass;
+                    }
+                    break;
+                case PassPhase.Pass:
+                    MoveAirToPoint(PassAimPoint(), chaseSpeed, dt);
+                    // 40 m past the player along the line: break away.
+                    if (flatDist > 0.01f)
+                    {
+                        float along = Vector3.Dot(
+                            new Vector3(transform.position.x - playerPos.x, 0f,
+                                transform.position.z - playerPos.z),
+                            passDirection);
+                        if (along > PassBreakAlongDistance)
+                        {
+                            passPhase = PassPhase.Break;
+                        }
+                    }
+                    break;
+                case PassPhase.Break:
+                    // Keep running along the same line, then come around.
+                    MoveAirToPoint(BreakAimPoint(), chaseSpeed, dt);
+                    if (flatDist > PassBreakDistance * 0.8f
+                        || FlatDistance(transform.position, BreakAimPoint()) < 30f)
+                    {
+                        PickRepositionPoint();
+                        passPhase = PassPhase.Reposition;
+                    }
+                    break;
+                case PassPhase.Reposition:
+                    MoveAirToPoint(repositionPoint, chaseSpeed * 0.75f, dt);
+                    if (FlatDistance(transform.position, repositionPoint) < RepositionReachDistance)
+                    {
+                        BeginPass();
+                    }
+                    break;
+            }
+
+            // Fire only while running in on the pass line and roughly
+            // pointed at the player — never while breaking away or
+            // repositioning for the next run. Burst timing and damage
+            // are unchanged (UpdateFiring).
+            bool canFire = false;
+            if ((passPhase == PassPhase.Approach || passPhase == PassPhase.Pass) && hasSight
+                && playerDistance <= WeaponRange && flatDist > 0.01f)
+            {
+                Vector3 toPlayerDir = flatToPlayer / flatDist;
+                float angle = Vector3.Angle(ForwardFromHeading(), toPlayerDir);
+                canFire = angle <= PassFireConeDeg;
+            }
+            UpdateFiring(dt, canFire);
+        }
+
+        /// <summary>
+        /// Picks a fresh pass line: a fixed direction (toward the
+        /// player at setup) and a fixed lateral offset (15–30 m to
+        /// one side), so the run crosses near the player but never
+        /// through their exact position. The aim point slides with
+        /// the player each frame (PassAimPoint) so a moving player is
+        /// still tracked while the offset is preserved.
+        /// </summary>
+        private void BeginPass()
+        {
+            passActive = false;
+            if (playerTransform == null)
+            {
+                return;
+            }
+
+            Vector3 playerPos = playerTransform.position;
+            Vector3 toPlayerFlat = new Vector3(
+                playerPos.x - transform.position.x, 0f,
+                playerPos.z - transform.position.z);
+            if (toPlayerFlat.sqrMagnitude < 0.01f)
+            {
+                toPlayerFlat = ForwardFromHeading();
+            }
+            toPlayerFlat.Normalize();
+
+            passDirection = toPlayerFlat;
+            passPerp = new Vector3(toPlayerFlat.z, 0f, -toPlayerFlat.x);
+            passLateral = UnityEngine.Random.Range(PassLateralOffsetMin, PassLateralOffsetMax)
+                * (UnityEngine.Random.value < 0.5f ? 1f : -1f);
+            passPhase = PassPhase.Approach;
+            passActive = true;
+        }
+
+        /// <summary>
+        /// Current aim point of the pass line: the player's position
+        /// shifted laterally by the fixed offset, then extended ~120 m
+        /// past them along the fixed pass direction. Altitude stays
+        /// near the player's height (a strafing run, not a hover
+        /// above) and never below terrain + 6 m at the crossing.
+        /// </summary>
+        private Vector3 PassAimPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            Vector3 nearPoint = playerPos + passPerp * passLateral;
+            Vector3 aim = nearPoint + passDirection * PassOvershootDistance;
+            aim.y = Mathf.Max(playerPos.y + 3f,
+                TerrainGenerator.SampleHeight(nearPoint.x, nearPoint.z) + 6f);
+            aim.x = Mathf.Clamp(aim.x, -WorldHalfSize, WorldHalfSize);
+            aim.z = Mathf.Clamp(aim.z, -WorldHalfSize, WorldHalfSize);
+            return aim;
+        }
+
+        /// <summary>Break-away point: ~180 m past the player along the pass line.</summary>
+        private Vector3 BreakAimPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            Vector3 aim = playerPos + passDirection * PassBreakDistance;
+            aim.y = Mathf.Max(playerPos.y + 3f,
+                TerrainGenerator.SampleHeight(aim.x, aim.z) + 6f);
+            aim.x = Mathf.Clamp(aim.x, -WorldHalfSize, WorldHalfSize);
+            aim.z = Mathf.Clamp(aim.z, -WorldHalfSize, WorldHalfSize);
+            return aim;
+        }
+
+        /// <summary>
+        /// Loiter point for the next run: 150–250 m from the player at
+        /// a random bearing, 10–25 m above their height. Far enough
+        /// out to line up a fresh pass, close enough to stay inside
+        /// the 300 m despawn range — and the NPC keeps moving through
+        /// it into the next run, so it never hovers overhead.
+        /// </summary>
+        private void PickRepositionPoint()
+        {
+            Vector3 playerPos = playerTransform.position;
+            float bearing = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float distance = UnityEngine.Random.Range(RepositionDistanceMin, RepositionDistanceMax);
+            Vector3 point = playerPos + new Vector3(
+                Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;
+            point.x = Mathf.Clamp(point.x, -WorldHalfSize, WorldHalfSize);
+            point.z = Mathf.Clamp(point.z, -WorldHalfSize, WorldHalfSize);
+            point.y = Mathf.Max(playerPos.y + UnityEngine.Random.Range(10f, 25f),
+                TerrainGenerator.SampleHeight(point.x, point.z) + 8f);
+            repositionPoint = point;
+        }
+
+        /// <summary>
+        /// Flyer steering toward an arbitrary 3D point: yaw toward it
+        /// at the turn rate, hold the point's altitude, level hull.
+        /// Mirrors MoveAirTowards but takes a target point instead of
+        /// always chasing the player's position.
+        /// </summary>
+        private void MoveAirToPoint(Vector3 target, float targetSpeed, float dt)
+        {
+            Vector3 toTarget = target - transform.position;
+            Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
+            if (flat.sqrMagnitude > 0.01f)
+            {
+                Vector3 direction = flat.normalized;
+                currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
+                Vector3 position = transform.position;
+                position += direction * currentSpeed * dt;
+                position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
+                position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                transform.position = position;
+                TurnHeadingTowards(YawOf(direction), dt);
+            }
+
+            Vector3 pos = transform.position;
+            pos.y = Mathf.Lerp(pos.y, target.y, Mathf.Clamp01(2f * dt));
+            transform.position = pos;
+
+            Quaternion targetRotation = Quaternion.Euler(0f, headingDeg, 0f);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
         }
 
         private void UpdateFiring(float dt, bool hasSight)

@@ -20,6 +20,17 @@ namespace Groundfire
     /// different slot. PeekSlot reads any slot without changing the
     /// active one (for the slot-select screen).
     ///
+    /// 2026-11-30 (Jesse): a dedicated AUTOSAVE slot. Every dock at
+    /// any garage or station writes the full game state to
+    /// "groundfire_save_autosave.json" — and ONLY there. The autosave
+    /// is deliberately NOT a slot: it never passes through
+    /// FileNameForSlot / SaveToSlot / SavePathForSlot (all of which
+    /// clamp to 1–15), so no autosave can ever overwrite slots 1–15,
+    /// and loading it never changes which slot later manual saves
+    /// go to except through the recorded source slot (see
+    /// AutosaveSourceSlot). Manual saves still go to slots 1–15
+    /// only (pause SAVE, story step, New Game overwrite).
+    ///
     /// SaveData itself lives in GameData.cs (W1). This class is deliberately
     /// shape-agnostic: it serialises whatever SaveData holds, except for
     /// two fields it reads for validation — see DEVIATIONS.md for the
@@ -33,8 +44,15 @@ namespace Groundfire
     {
         public const int SlotCount = 15;
 
+        // 2026-11-30 (Jesse): the autosave is a separate file, NOT a
+        // slot. Nothing in this class routes it through the
+        // slot-clamped helpers below — that separation is the whole
+        // guarantee that docking can never overwrite slots 1–15.
+        public const string AutosaveFileName = "groundfire_save_autosave.json";
+
         private const string HasSaveKey = "hasSave";
         private const string ActiveSlotKey = "activeSaveSlot";
+        private const string AutosaveSourceSlotKey = "autosaveSourceSlot";
         private const int CurrentSaveVersion = 1;
 
         private static int activeSlot = -1;
@@ -111,6 +129,88 @@ namespace Groundfire
             }
         }
 
+        // ---------- autosave (2026-11-30, Jesse) ----------
+        //
+        // The autosave is NOT a slot and never touches the slot
+        // helpers: it writes straight to its own file, so it can
+        // never overwrite slots 1–15, and it never changes
+        // ActiveSlot. The slot the player was on when the autosave
+        // was written is recorded in PlayerPrefs so loading the
+        // autosave can put later manual saves back on that slot.
+
+        public static string AutosavePath
+        {
+            get { return Application.persistentDataPath + "/" + AutosaveFileName; }
+        }
+
+        /// <summary>
+        /// The slot the player was on when the autosave was last
+        /// written, or -1 when no autosave has been written yet.
+        /// </summary>
+        public static int AutosaveSourceSlot
+        {
+            get
+            {
+                int slot = PlayerPrefs.GetInt(AutosaveSourceSlotKey, -1);
+                return (slot >= 1 && slot <= SlotCount) ? slot : -1;
+            }
+        }
+
+        /// <summary>
+        /// Writes the full game state to the autosave file ONLY.
+        /// Returns true on success. Never calls SaveToSlot/Save, so
+        /// it cannot write to slots 1–15. Does not change ActiveSlot.
+        /// </summary>
+        public static bool SaveAutosave(SaveData data)
+        {
+            if (data == null)
+            {
+                Debug.LogWarning("[SaveSystem] SaveAutosave called with null data; nothing written.");
+                return false;
+            }
+            try
+            {
+                data.version = CurrentSaveVersion;
+                string json = JsonUtility.ToJson(data, true);
+                File.WriteAllText(AutosavePath, json);
+                PlayerPrefs.SetInt(AutosaveSourceSlotKey, ActiveSlot);
+                PlayerPrefs.Save();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Autosave failed: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reads the autosave WITHOUT changing the active slot.
+        /// Returns null when there is no autosave or it is corrupt.
+        /// </summary>
+        public static SaveData PeekAutosave()
+        {
+            SaveData data;
+            if (!TryLoadFromPath(AutosavePath, out data))
+            {
+                return null;
+            }
+            return data;
+        }
+
+        /// <summary>True when the autosave file holds a valid save.</summary>
+        public static bool HasAutosave()
+        {
+            if (!File.Exists(AutosavePath))
+            {
+                return false;
+            }
+            SaveData data;
+            return TryLoadFromPath(AutosavePath, out data) && data != null;
+        }
+
+        // ---------- load ----------
+
         public static SaveData Load()
         {
             SaveData data;
@@ -135,9 +235,17 @@ namespace Groundfire
             return data;
         }
 
-        /// <summary>True when any slot 1–15 holds a valid save.</summary>
+        /// <summary>
+        /// True when any slot 1–15 holds a valid save, or the
+        /// autosave file holds one (so CONTINUE is offered to a
+        /// player whose only save is the autosave).
+        /// </summary>
         public static bool AnySave()
         {
+            if (HasAutosave())
+            {
+                return true;
+            }
             for (int slot = 1; slot <= SlotCount; slot++)
             {
                 if (HasSaveInSlot(slot))

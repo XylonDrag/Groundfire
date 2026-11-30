@@ -23,12 +23,22 @@
 //     above open ground at the world centre, 600 m from the nearest
 //     town (Rustport), clear of the ~120 m hero towers and of the
 //     town NPC air orbits (12-25 m).
-//   Deep-water station: pad 40 x 40 m centred (-150, -998, -950),
+//   Deep-water station: pad 40 x 40 m centred (-150, -9998, -950),
 //     on the floor of a trench that descends from the shore at
 //     x = -150 (west of the bridge, so no bridge pier has to reach
-//     a 1000 m trench floor). Guide beacons mark the trench route.
+//     a 10000 m trench floor). Guide beacons mark the trench route.
 //   Trench: centreline x = -150, z -720 -> -950, half-width 45 m,
-//     floor from -25 m down to -1000 m.
+//     floor from -25 m down to -10000 m (2026-11-30, Jesse: ocean
+//     depth 10000 m; the trench closes just south of the pad, over
+//     z -970..-1010, and the seabed south of there is the -25 m
+//     shelf out to the ocean's -2700 edge).
+//   Ocean area = ground area (2026-11-30, Jesse): the ocean
+//     covers x -1000..+1000, z -700..-2700 — 2000x2000 m, the
+//     same 4 km² as the 2000x2000 ground (the water plane itself
+//     is 2000x1995, its north edge tucked 5 m under the beach as
+//     before; the seabed covers the full 2000 m). The playable
+//     south edge is -2680 m (20 m inside the plane edge, the same
+//     margin as the ground's ±980 clamp inside the ±1000 terrain).
 //
 // How the water works (2026-11-29: Jesse reversed the first brief —
 // the ocean is ENTERABLE, the player can dive in it):
@@ -36,9 +46,12 @@
 //     function): a shore berm (land raised to >= +1.5 m at the
 //     shoreline, so the waterline sits south of it everywhere),
 //     beach ramp at the shore, gentle seabed (-8 to -25 m),
-//     and the trench to -1000 m. The terrain itself had to grow:
-//     TerrainHeight 80 -> 1100, HeightOffset 30 -> 1030, so the
-//     heightmap can hold -1000 m (normalised (h+1030)/1100).
+//     and the trench to -10000 m. The terrain itself had to grow:
+//     TerrainHeight 80 -> 10100, HeightOffset 30 -> 10030, so the
+//     heightmap can hold -10000 m (normalised (h+10030)/10100).
+//     The terrain mesh only covers z >= -1000, so the seabed south
+//     of there (z -1000..-2700) is a separate mesh built here from
+//     the same SampleHeight function (BuildSeabedExtension).
 //   * The vehicle dives (VehicleController dive mode): driving into
 //     water deep enough to submerge switches from ground-follow to
 //     free movement through the water column (same stick-pitch
@@ -53,7 +66,7 @@
 //     after DayNightCycle's Update, so it wins while submerged and
 //     the cycle's values stand again on exit). The water plane is
 //     double-sided so it reads as the surface from below.
-//   * The water plane is one quad, 2400 x 495 m at y -1, URP Lit
+//   * The water plane is one quad, 2000 x 1995 m at y -1, URP Lit
 //     deep blue, low metallic, high smoothness (sun glints for free),
 //     with a subtle scrolling noise base map. 1 draw call. Its north
 //     edge sits at z -705, tucked under the beach slope (the berm
@@ -140,10 +153,19 @@ namespace Groundfire
         public static readonly Vector3 SkyStationCentre = new Vector3(0f, 200f, 0f);
         public const float SkyPadRadius = 18f;
 
-        public static readonly Vector3 WaterStationCentre = new Vector3(-150f, -1000f, -950f);
+        public static readonly Vector3 WaterStationCentre = new Vector3(-150f, -10000f, -950f);
         public static readonly Vector2 WaterPadCentre = new Vector2(-150f, -950f);
         public const float WaterPadHalfSize = 20f;
-        public const float WaterPadY = -998f;
+        public const float WaterPadY = -9998f;
+
+        // 2026-11-30 (Jesse): ocean area = ground area — the water
+        // plane and seabed run to z -2700 (2000 m south of the -700
+        // shore, matching the 2000 m ground). The playable south
+        // edge is 20 m inside that (same margin as the ground's
+        // ±980 clamp inside the ±1000 terrain); VehicleController
+        // clamps the player there, WorldBounds warns 30 m before it.
+        public const float OceanSouthEdge = -2700f;
+        public const float OceanSouthLimit = -2680f;
 
         // Trench: centreline x, z range, half-width, floor depths.
         public const float TrenchX = -150f;
@@ -189,6 +211,7 @@ namespace Groundfire
             deckStartHeight = TerrainGenerator.SampleHeight(BridgeNorthEnd.x, BridgeNorthEnd.y);
             deckStartSampled = true;
             BuildWater();
+            BuildSeabedExtension();
             BuildBridge();
             BuildRig();
             BuildSkyStation();
@@ -301,22 +324,23 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildWater()
         {
-            // One quad, 2400 x 495 m at y -1: z -705 (tucked 5 m
+            // One quad, 2000 x 1995 m at y -1: z -705 (tucked 5 m
             // under the beach slope — the bermed beach at -705 sits
             // at +0.8 m or higher everywhere, verified in Python,
-            // so the plane's edge never shows) to z -1200 (past the
-            // world edge, so the horizon over the sea reads as
-            // endless). x -1200 to +1200.
+            // so the plane's edge never shows) to z -2700 (the
+            // ocean's south edge, 2000 m south of the -700 shore —
+            // the same 4 km² as the 2000x2000 ground, 2026-11-30).
+            // x -1000 to +1000.
             // (Was -650: the raw hills dip below -1 m along ~40%
             // of the shore, so a -650 edge showed ponds on land.)
             Mesh mesh = new Mesh();
             mesh.name = "Ocean";
             Vector3[] verts = new Vector3[]
             {
-                new Vector3(-1200f, WaterY, -705f),
-                new Vector3(1200f, WaterY, -705f),
-                new Vector3(-1200f, WaterY, -1200f),
-                new Vector3(1200f, WaterY, -1200f),
+                new Vector3(-1000f, WaterY, -705f),
+                new Vector3(1000f, WaterY, -705f),
+                new Vector3(-1000f, WaterY, OceanSouthEdge),
+                new Vector3(1000f, WaterY, OceanSouthEdge),
             };
             mesh.SetVertices(verts);
             mesh.SetTriangles(new int[] { 0, 2, 1, 1, 2, 3 }, 0);
@@ -339,12 +363,81 @@ namespace Groundfire
             waterMaterial.SetTexture("_BaseMap", noise);
             // Subtle tiling: each noise tile ~50 m, so the shimmer
             // reads as water texture, not a repeating pattern.
-            waterMaterial.mainTextureScale = new Vector2(48f, 11f);
+            waterMaterial.mainTextureScale = new Vector2(40f, 40f);
 
             GameObject go = new GameObject("Ocean");
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = waterMaterial;
+        }
+
+        // 2026-11-30 (Jesse): ocean area = ground area. The terrain
+        // mesh only covers z >= -1000, so the seabed south of there
+        // (z -1000..-2700) is built here as a second mesh from the
+        // same TerrainGenerator.SampleHeight pure function — the
+        // trench closing over z -970..-1010 and the -25 m shelf
+        // south of it come along for free. Grid at terrain density
+        // (~7.8 m: 257 x 218 = ~56k verts, one draw call, the same
+        // order as the terrain itself), so the trench walls read
+        // correctly and the north edge meets the terrain's south
+        // edge (the only seam is the heightmap's 0.15 m quantisation
+        // at z -1000, invisible 10 km down in 55 m fog). Dark
+        // blue-grey, near-black at depth — it is a floor to catch
+        // the dive, not a vista.
+        private void BuildSeabedExtension()
+        {
+            const int cols = 257;
+            const int rows = 218;
+            float stepX = 2000f / (cols - 1);
+            float stepZ = (OceanSouthEdge - -1000f) / (rows - 1);
+            Vector3[] verts = new Vector3[cols * rows];
+            Vector2[] uvs = new Vector2[cols * rows];
+            for (int r = 0; r < rows; r++)
+            {
+                float z = -1000f + stepZ * r;
+                for (int c = 0; c < cols; c++)
+                {
+                    float x = -1000f + stepX * c;
+                    int i = r * cols + c;
+                    verts[i] = new Vector3(x, TerrainGenerator.SampleHeight(x, z), z);
+                    uvs[i] = new Vector2((x + 1000f) / 2000f, (z + 2700f) / 1700f);
+                }
+            }
+            int[] tris = new int[(cols - 1) * (rows - 1) * 6];
+            int t = 0;
+            for (int r = 0; r < rows - 1; r++)
+            {
+                for (int c = 0; c < cols - 1; c++)
+                {
+                    int a = r * cols + c;
+                    int b = a + 1;
+                    int d = a + cols;
+                    int e = d + 1;
+                    // Winding faces +Y (up): z decreases as r grows,
+                    // so (a, b, d) / (b, e, d) is the up-facing pair
+                    // (the water quad above is double-sided and does
+                    // not care; this mesh is single-sided).
+                    tris[t++] = a;
+                    tris[t++] = b;
+                    tris[t++] = d;
+                    tris[t++] = b;
+                    tris[t++] = e;
+                    tris[t++] = d;
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "OceanSeabedExtension";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject go = new GameObject("OceanSeabedExtension");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial =
+                WorldMaterials.Get(new Color(0.08f, 0.10f, 0.13f), 0.05f, 0.4f);
         }
 
         private static Texture2D BuildNoiseTexture(int size, int seed)
@@ -843,7 +936,7 @@ namespace Groundfire
         }
 
         // ------------------------------------------------------------------
-        // Deep-water station (~1000 m down, on the trench floor)
+        // Deep-water station (~10000 m down, on the trench floor)
         // ------------------------------------------------------------------
         private void BuildWaterStation()
         {
@@ -851,7 +944,7 @@ namespace Groundfire
             waterRoot.transform.SetParent(transform, false);
             Vector2 pc = WaterPadCentre;
 
-            // Pad slab 40 x 40 m, top at -998 m.
+            // Pad slab 40 x 40 m, top at -9998 m.
             List<Matrix4x4> pad = new List<Matrix4x4>();
             pad.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY - 1f, pc.y),
                 Quaternion.identity, new Vector3(40f, 2f, 40f)));
@@ -906,9 +999,23 @@ namespace Groundfire
         }
 
         // Guide beacons down the trench: emissive cyan spheres on
-        // short posts along the centreline, ~45 m apart — inside the
-        // 55 m underwater fog range, so the next beacon is always
-        // visible from the last. Plus one at the shore mouth.
+        // short posts along the centreline, from the shore mouth
+        // (+1 m) to -9133 m — they follow the new 10 km floor via
+        // SampleHeight, so no positions changed, only the depths.
+        // HONEST LIMIT (2026-11-30): at 1000 m the beacons were
+        // ~45 m apart, inside the 55 m underwater fog range, so the
+        // next one was always visible from the last. At 10000 m
+        // they are ~1100-2000 m apart vertically — far beyond fog
+        // range — so they mark the trench LINE (waypoints on the
+        // descent), not a visible chain. The kilometre markers
+        // below are the descent reference instead: one glowing
+        // sphere every 1000 m down the shaft at the station end
+        // (x -138, z -950, 12 m east of the DIVE column so the
+        // descending vehicle never passes through one), -1000 to
+        // -9000 m. From any marker the next is 1000 m away — also
+        // beyond fog range — so the descent is by the dive gauge
+        // ("DIVING — N m") and the markers are confirmation when
+        // they drift past, not a lit path.
         private void BuildGuideBeacons()
         {
             List<Matrix4x4> posts = new List<Matrix4x4>();
@@ -923,6 +1030,12 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(0.4f, 3f, 0.4f)));
                 lights.Add(Matrix4x4.TRS(new Vector3(x, floor + 3.4f, z),
                     Quaternion.identity, new Vector3(1.6f, 1.6f, 1.6f)));
+            }
+            // Kilometre markers down the station-end shaft.
+            for (int km = 1; km <= 9; km++)
+            {
+                lights.Add(Matrix4x4.TRS(new Vector3(TrenchX + 12f, -1000f * km, TrenchZSouth),
+                    Quaternion.identity, new Vector3(2f, 2f, 2f)));
             }
             PropMeshUtil.CreateCombined("TrenchBeaconPosts", transform, PropMeshUtil.Cylinder,
                 posts, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
