@@ -11,9 +11,17 @@
 // aims at the camera-forward crosshair point and fires from
 // InputProvider.Fire, and section 10 defines NO AI fire method for it.
 // It therefore does NOT support AI use as specified, so this script uses
-// a small AI fire path with the SAME hitscan parameters (range 120 m,
-// damage falloff x0.6 beyond 80 m, Light MG 6 dmg, 8 shots/s during a
-// burst; Vex uses Mammoth Cannon numbers, 40 dmg, ~1.2 shots/s).
+// a small AI fire path with the SAME hitscan parameters (GoF2 range
+// 3000 m, damage falloff x0.6 beyond 3000 m — falloff never binds,
+// since the raycast stops at the range — Light MG 6 dmg, 8 shots/s
+// during a burst; Vex uses Mammoth Cannon numbers, 40 dmg,
+// ~1.2 shots/s). Ranges are the GoF2 defaults (2026-11-30, Jesse):
+// enemies lock on and open fire at ~3 km, so detection, attack and
+// weapon range are all 3000 m (exit/lose at 3300 m, +10% hysteresis).
+// DesiredMin/DesiredMax are NOT weapon ranges — they are the
+// close-quarters dogfight band held while strafing (GoF2 publishes
+// no equivalent), so they stay 25 m / 40 m: the raider opens fire
+// at 3000 m and closes to the band while firing.
 // If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
 // in FireOnce() is the single place to switch over to it.
 //
@@ -55,10 +63,10 @@ namespace Groundfire
         private const float VexDamagePerShot = 40f; // Mammoth Cannon
         private const float VexShotInterval = 0.8f; // ~1.2 shots/s
 
-        private const float DetectionRange = 120f;
-        private const float ChaseLoseRange = 150f;
-        private const float AttackRange = 60f;
-        private const float AttackExitRange = 70f;
+        private const float DetectionRange = 3000f;
+        private const float ChaseLoseRange = 3300f;
+        private const float AttackRange = 3000f;
+        private const float AttackExitRange = 3300f;
         private const float DesiredMinRange = 25f;
         private const float DesiredMaxRange = 40f;
         private const float FleeHealthFraction = 0.2f;
@@ -66,8 +74,8 @@ namespace Groundfire
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
-        private const float WeaponRange = 120f;
-        private const float FalloffDistance = 80f;
+        private const float WeaponRange = 3000f;
+        private const float FalloffDistance = 3000f;
         private const float FalloffMultiplier = 0.6f;
         private const float StrafeFlipInterval = 2.5f;
         private const float WaypointRadius = 40f;

@@ -10,19 +10,15 @@ namespace Groundfire
     ///
     /// 2026-11-29 (splash screens): the menu background is the
     /// main-menu splash art (Resources/Splash/groundfire_splash_
-    /// mainmenu, portrait 1152x2048, GROUNDFIRE title baked in).
-    /// The game is landscape (defaultScreenOrientation =
-    /// LandscapeLeft), so the art is shown fit — full height,
-    /// centred, 405x720 in reference pixels — over the dark
-    /// backdrop, NOT stretched to cover (cover would crop a
-    /// portrait image to a thin middle band and cut off the baked
-    /// title and the dark lower third). When the art loads, the
+    /// mainmenu, GROUNDFIRE title baked in). 2026-11-30 (Jesse:
+    /// "splash page to be full screen"): the art was re-rendered
+    /// in LANDSCAPE 2048x1152 and is now shown full-screen cover
+    /// (16:9, exactly the 1280x720 reference aspect — no pillars,
+    /// no letterboxing, no stretch). When the art loads, the
     /// code-drawn title is hidden (it would duplicate the baked
     /// one); if the art is missing, the title stays as fallback.
     /// A subtle dark scrim sits behind the button column so the
-    /// buttons stay readable where they cross the art's busy
-    /// middle band (CONTINUE / NEW GAME sit above the art's dark
-    /// lower third; QUIT / MODS / CREDITS sit on it).
+    /// buttons stay readable over the art.
     ///
     /// 2026-11-29 (save slots): CONTINUE and NEW GAME no longer act
     /// directly — both open the SaveSlotUI slot-select screen (15
@@ -229,9 +225,10 @@ namespace Groundfire
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
 
-            // 2026-11-29 (splash): portrait art, fit — full height
-            // (720), width from the art's aspect (1152/2048 -> 405),
-            // centred over the dark backdrop. RawImage + Texture2D,
+            // 2026-11-30 (Jesse: full-screen splash): landscape art
+            // 2048x1152, shown full-screen cover — stretched to the
+            // whole canvas (16:9, exactly the reference aspect, so
+            // no distortion and no pillars). RawImage + Texture2D,
             // the project's established pattern (no Sprite imports
             // exist in the tree). If the texture is missing the
             // RawImage shows nothing and the menu falls back to the
@@ -243,10 +240,10 @@ namespace Groundfire
             splashImage.texture = splashArt;
             splashImage.color = Color.white;
             RectTransform splashRect = splashGO.GetComponent<RectTransform>();
-            splashRect.anchorMin = new Vector2(0.5f, 0.5f);
-            splashRect.anchorMax = new Vector2(0.5f, 0.5f);
-            splashRect.anchoredPosition = Vector2.zero;
-            splashRect.sizeDelta = new Vector2(405f, 720f);
+            splashRect.anchorMin = Vector2.zero;
+            splashRect.anchorMax = Vector2.one;
+            splashRect.offsetMin = Vector2.zero;
+            splashRect.offsetMax = Vector2.zero;
 
             titleText = CreateText(canvasObj.transform, "Title", "GROUNDFIRE", 84,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
@@ -272,10 +269,8 @@ namespace Groundfire
             subtitleRect.sizeDelta = new Vector2(900f, 32f);
 
             // 2026-11-29 (splash): subtle dark scrim behind the
-            // button column — CONTINUE / NEW GAME sit on the art's
-            // busy middle band (Batmobile + neon road), so the
-            // buttons get a quiet backdrop of their own. Drawn
-            // before the buttons, so it sits under them.
+            // button column so the buttons stay readable over the
+            // art. Drawn before the buttons, so it sits under them.
             GameObject scrimGO = new GameObject("ButtonScrim");
             scrimGO.transform.SetParent(canvasObj.transform, false);
             Image scrimImage = scrimGO.AddComponent<Image>();
@@ -284,31 +279,39 @@ namespace Groundfire
             RectTransform scrimRect = scrimGO.GetComponent<RectTransform>();
             scrimRect.anchorMin = new Vector2(0.5f, 0.5f);
             scrimRect.anchorMax = new Vector2(0.5f, 0.5f);
-            scrimRect.anchoredPosition = new Vector2(0f, -130f);
-            scrimRect.sizeDelta = new Vector2(440f, 420f);
+            scrimRect.anchoredPosition = new Vector2(0f, -88f);
+            scrimRect.sizeDelta = new Vector2(440f, 360f);
 
+            // 2026-11-30 (Jesse, screenshot): the button stack
+            // used to run to y -290 with 64-tall buttons — on wide
+            // phones (19.5:9) the canvas is only ~652 reference
+            // units tall, so the CREDITS button sat on the bottom
+            // hint text. Stack is now 56-tall buttons on a 68 px
+            // pitch, shifted up: CREDITS bottom clears the footer
+            // on 16:9, 19.5:9 and 21:9, and CONTINUE top clears
+            // the subtitle.
             continueButton = CreateButton(canvasObj.transform, "ContinueButton", "CONTINUE", 26);
             RectTransform continueRect = continueButton.GetComponent<RectTransform>();
             continueRect.anchorMin = new Vector2(0.5f, 0.5f);
             continueRect.anchorMax = new Vector2(0.5f, 0.5f);
-            continueRect.anchoredPosition = new Vector2(0f, 30f);
-            continueRect.sizeDelta = new Vector2(340f, 64f);
+            continueRect.anchoredPosition = new Vector2(0f, 48f);
+            continueRect.sizeDelta = new Vector2(340f, 56f);
             continueButton.onClick.AddListener(OnContinueClicked);
 
             Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 26);
             RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
             newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
             newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
-            newGameRect.anchoredPosition = new Vector2(0f, -50f);
-            newGameRect.sizeDelta = new Vector2(340f, 64f);
+            newGameRect.anchoredPosition = new Vector2(0f, -20f);
+            newGameRect.sizeDelta = new Vector2(340f, 56f);
             newGameButton.onClick.AddListener(OnNewGameClicked);
 
             Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 26);
             RectTransform quitRect = quitButton.GetComponent<RectTransform>();
             quitRect.anchorMin = new Vector2(0.5f, 0.5f);
             quitRect.anchorMax = new Vector2(0.5f, 0.5f);
-            quitRect.anchoredPosition = new Vector2(0f, -130f);
-            quitRect.sizeDelta = new Vector2(340f, 64f);
+            quitRect.anchoredPosition = new Vector2(0f, -88f);
+            quitRect.sizeDelta = new Vector2(340f, 56f);
             quitButton.onClick.AddListener(OnQuitClicked);
 
             // 2026-11-28: mod browser (mod system) — below QUIT.
@@ -316,8 +319,8 @@ namespace Groundfire
             RectTransform modsRect = modsButton.GetComponent<RectTransform>();
             modsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modsRect.anchoredPosition = new Vector2(0f, -210f);
-            modsRect.sizeDelta = new Vector2(340f, 64f);
+            modsRect.anchoredPosition = new Vector2(0f, -156f);
+            modsRect.sizeDelta = new Vector2(340f, 56f);
             modsButton.onClick.AddListener(OnModsClicked);
 
             // 2026-11-29: credits (authors of every downloaded asset +
@@ -326,8 +329,8 @@ namespace Groundfire
             RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
             creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
             creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            creditsRect.anchoredPosition = new Vector2(0f, -290f);
-            creditsRect.sizeDelta = new Vector2(340f, 64f);
+            creditsRect.anchoredPosition = new Vector2(0f, -224f);
+            creditsRect.sizeDelta = new Vector2(340f, 56f);
             creditsButton.onClick.AddListener(OnCreditsClicked);
 
             Text footer = CreateText(canvasObj.transform, "Footer",

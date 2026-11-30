@@ -21,14 +21,20 @@ namespace Groundfire
     /// </summary>
     public class Missile : MonoBehaviour
     {
-        // 2026-11-29 (Jesse): lock-on missiles, the long-range answer
-        // now that guns are 3 m. Speed 60 m/s crosses the 200 m lock
-        // range in ~3.3 s, inside the 5 s lifetime; the 150 deg/s turn
-        // rate out-turns any NPC (ground ~25 m/s, flyers ~8 m/s).
-        public const float DefaultSpeed = 60f;
+        // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
+        // defaults. The missile flies at the fitted secondary's
+        // GoF2 speed and lifetime (VehicleMissileSystem passes
+        // them in Launch); the defaults below are the Edo stock
+        // missile — 2000 km/h (555.6 m/s) and 6 s life — so a bare
+        // Launch still flies a GoF2 missile. The 150 deg/s turn
+        // rate is unchanged (GoF2 publishes no turn rate): at GoF2
+        // speeds the turn radius is wide (~212 m at 555 m/s), so
+        // the missile flies big arcs onto targets behind the
+        // player instead of snapping around.
+        public const float DefaultSpeed = 555.6f;
         public const float DefaultTurnRateDeg = 150f;
         public const float DefaultProximityFuse = 2f;
-        public const float DefaultLifetime = 5f;
+        public const float DefaultLifetime = 6f;
         private const float ExplosionDuration = 0.4f;
 
         private NpcAI target;
@@ -48,17 +54,23 @@ namespace Groundfire
 
         /// <summary>
         /// Arms the missile: target to chase, damage to deal on a
-        /// proximity detonation. Call right after creating the
-        /// GameObject; the missile takes its launch direction from its
-        /// own transform (set by the caller before Launch).
+        /// proximity detonation, and the GoF2 flight values for the
+        /// fitted secondary (speed in m/s, lifetime in s — the
+        /// VehicleMissileSystem passes them; the Edo defaults apply
+        /// when omitted). Call right after creating the GameObject;
+        /// the missile takes its launch direction from its own
+        /// transform (set by the caller before Launch).
         /// </summary>
-        public void Launch(NpcAI lockedTarget, float damageAmount)
+        public void Launch(NpcAI lockedTarget, float damageAmount,
+            float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime)
         {
             target = lockedTarget;
             targetHealth = lockedTarget != null
                 ? lockedTarget.GetComponent<VehicleHealth>()
                 : null;
             damage = Mathf.Max(0f, damageAmount);
+            speed = speedValue > 0f ? speedValue : DefaultSpeed;
+            lifetime = lifetimeValue > 0f ? lifetimeValue : DefaultLifetime;
             direction = transform.forward;
             BuildVisuals();
         }
@@ -211,9 +223,15 @@ namespace Groundfire
                     transform.rotation = Quaternion.LookRotation(direction);
                 }
                 // Proximity fuse: detonate on arrival, before the
-                // move step (at 60 m/s the missile covers 1 m/frame,
-                // so the 2 m fuse always catches it).
-                if (Vector3.Distance(transform.position, aim) <= fuse)
+                // move step. At GoF2 speeds the missile covers up
+                // to ~21 m per frame (1250 m/s), so the fuse check
+                // must include one frame of travel or the missile
+                // tunnels straight past the target — it detonates
+                // when it will reach within fuse distance this
+                // frame. Damage is applied to the locked target
+                // directly on detonation, so firing a few metres
+                // early changes nothing.
+                if (Vector3.Distance(transform.position, aim) <= fuse + speed * dt)
                 {
                     Detonate();
                     return;

@@ -9,9 +9,11 @@ namespace Groundfire
     /// user can use against the hostile NPCs or any other NPC").
     /// Attached by VehicleBuilder only to the PLAYER vehicle
     /// (AttachCommonComponents, isPlayer = true); NPC/raider builds
-    /// never get one. The gun is 3 m now, so the missiles are the
-    /// long-range answer: they lock on to any NPC (neutral, hostile
-    /// or police) out to 200 m and chase it in 3D.
+    /// never get one. The gun is a GoF2-range weapon now, and the
+    /// missiles are the long-range answer: they lock on to any NPC
+    /// (neutral, hostile or police) out to the FITTED secondary's
+    /// GoF2 range (Edo 3300 m stock; Intelli Jet 10000 m) and chase
+    /// it in 3D at the fitted missile's GoF2 speed and lifetime.
     ///
     /// Lock-on: the nearest NPC inside the camera's forward cone
     /// near the crosshair is the candidate; holding it in the cone
@@ -32,18 +34,74 @@ namespace Groundfire
     /// hits 1–2), and destroying a neutral NPC still calls the
     /// police. The lock is kept after firing, so the next missile
     /// (after the cooldown) goes to the same target.
+    ///
+    /// (2026-11-30) UNIFIED LOCK: TargetLockSystem's player-held NPC
+    /// lock (LOCK / T) is used as-is — no cone, no 0.8 s re-acquire,
+    /// and the lock does NOT break when the target leaves the camera
+    /// cone (only dead / despawned / out of the missile's range
+    /// breaks it). The cone acquire below is only the fallback when
+    /// no lock is held. While the unified lock holds, this system's
+    /// own marker hides (TargetLockSystem's lock marker already rides
+    /// the target).
     /// </summary>
     public class VehicleMissileSystem : MonoBehaviour
     {
-        // 2026-11-29: lock range 200 m — long enough to matter
-        // against spawns at 150 m+, inside the 300 m despawn, and the
-        // missile (60 m/s, 5 s life) can cross it in ~3.3 s.
-        public const float LockRange = 200f;
+        // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
+        // defaults — the 200 m lock range is gone. The lock range,
+        // missile speed and missile lifetime all follow the FITTED
+        // secondary's GoF2 values (WeaponDef.Range /
+        // ProjectileSpeedMs / ShotLifetimeSec, wiki values). With NO
+        // secondary fitted the stock missile is the Edo, GoF2's
+        // basic missile: 3300 m lock, 2000 km/h (555.6 m/s),
+        // 6 s life — the speed and life are what let the missile
+        // actually cross its lock range (at the old 60 m/s it could
+        // never reach a 3300 m lock). The 2 s cooldown is unchanged.
+        public const float EdoLockRange = 3300f;
+        public const float EdoMissileSpeed = 555.6f;
+        public const float EdoMissileLifetime = 6f;
         public const float LockConeHalfAngle = 20f;
         public const float LockBreakAngle = 25f;
         public const float LockAcquireTime = 0.8f;
         public const float MissileCooldown = 2f;
         public const float DamageMultiplier = 4f;
+
+        /// <summary>Live missile lock range — the fitted
+        /// secondary's GoF2 range, else the Edo stock range.</summary>
+        public float CurrentLockRange
+        {
+            get
+            {
+                WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(
+                    WeaponLoadoutStore.KeyForCurrentVehicle());
+                return fitted != null && fitted.Range > 0f ? fitted.Range : EdoLockRange;
+            }
+        }
+
+        /// <summary>Live missile speed — the fitted secondary's
+        /// GoF2 projectile speed, else the Edo stock speed.</summary>
+        public float CurrentMissileSpeed
+        {
+            get
+            {
+                WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(
+                    WeaponLoadoutStore.KeyForCurrentVehicle());
+                return fitted != null && fitted.ProjectileSpeedMs > 0f
+                    ? fitted.ProjectileSpeedMs : EdoMissileSpeed;
+            }
+        }
+
+        /// <summary>Live missile lifetime — the fitted secondary's
+        /// GoF2 shot lifetime, else the Edo stock lifetime.</summary>
+        public float CurrentMissileLifetime
+        {
+            get
+            {
+                WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(
+                    WeaponLoadoutStore.KeyForCurrentVehicle());
+                return fitted != null && fitted.ShotLifetimeSec > 0f
+                    ? fitted.ShotLifetimeSec : EdoMissileLifetime;
+            }
+        }
 
         /// <summary>
         /// 2026-11-29 hardpoints: missile launch rails — the
@@ -62,6 +120,12 @@ namespace Groundfire
         private NpcAI acquiringTarget;
         private float acquireTimer;
         private NpcAI lockedTarget;
+        // 2026-11-30: true while lockedTarget came from
+        // TargetLockSystem's player-held lock (not the cone acquire).
+        // A unified lock ignores the camera cone entirely — it only
+        // breaks on dead / despawned / out of the missile's range — so the missile
+        // validation below must not re-impose the cone on it.
+        private bool lockedFromUnified;
         private GameObject lockMarker;
         private Material lockMarkerMaterial;
         private float lockMarkerHeight = 3f;
@@ -142,6 +206,35 @@ namespace Groundfire
 
         private void UpdateLock(Camera cam, float dt)
         {
+            // 2026-11-30: unified lock first. A player-held NPC lock
+            // (LOCK / T, TargetLockSystem) is the missile target
+            // as-is — no cone, no 0.8 s re-acquire — and it stays
+            // locked even when the target leaves the camera cone.
+            // TargetLockSystem itself owns the break rules (dead /
+            // despawned / out of the missile's range); this system
+            // only mirrors the lock and re-validates alive + in range.
+            TargetLockSystem targetLock = TargetLockSystem.Instance;
+            if (targetLock != null && targetLock.HasNpcLock)
+            {
+                NpcAI unified = targetLock.LockedNpc;
+                if (unified != null && IsTargetAliveAndInRange(unified))
+                {
+                    lockedTarget = unified;
+                    acquiringTarget = null;
+                    acquireTimer = 0f;
+                    lockedFromUnified = true;
+                    return;
+                }
+            }
+            if (lockedFromUnified)
+            {
+                // The unified lock went away (broke or was cycled
+                // off) — drop the mirror and fall back to the cone.
+                lockedTarget = null;
+                acquiringTarget = null;
+                acquireTimer = 0f;
+                lockedFromUnified = false;
+            }
             NpcAI candidate = FindLockCandidate(cam);
             if (candidate != acquiringTarget)
             {
@@ -199,7 +292,7 @@ namespace Groundfire
                 }
                 Vector3 toNpc = npc.transform.position - camPos;
                 float distance = toNpc.magnitude;
-                if (distance > LockRange || distance < 0.001f)
+                if (distance > CurrentLockRange || distance < 0.001f)
                 {
                     continue;
                 }
@@ -232,7 +325,7 @@ namespace Groundfire
             }
             Vector3 toNpc = npc.transform.position - cam.transform.position;
             float distance = toNpc.magnitude;
-            if (distance > LockRange || distance < 0.001f)
+            if (distance > CurrentLockRange || distance < 0.001f)
             {
                 return false;
             }
@@ -242,8 +335,45 @@ namespace Groundfire
             return angle <= LockBreakAngle;
         }
 
+        /// <summary>
+        /// 2026-11-30: the unified-lock validity check — alive and
+        /// inside the missile's GoF2 lock range, NO cone. A
+        /// TargetLockSystem lock never requires the target to be in
+        /// front of the camera, so the missile mirror must not
+        /// re-impose the cone here.
+        /// </summary>
+        private bool IsTargetAliveAndInRange(NpcAI npc)
+        {
+            if (npc == null || npc.CurrentState == NpcState.Dead)
+            {
+                return false;
+            }
+            VehicleHealth health = npc.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                return false;
+            }
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner != null && !spawner.GetLiveNpcs().Contains(npc))
+            {
+                return false;
+            }
+            return Vector3.Distance(transform.position, npc.transform.position) <= CurrentLockRange;
+        }
+
         private void UpdateLockMarker()
         {
+            // 2026-11-30: while the unified lock holds, this
+            // system's own marker hides — TargetLockSystem's lock
+            // marker already rides the target.
+            if (lockedFromUnified && lockedTarget != null)
+            {
+                if (lockMarker != null)
+                {
+                    lockMarker.SetActive(false);
+                }
+                return;
+            }
             NpcAI target = lockedTarget != null ? lockedTarget : acquiringTarget;
             if (target == null || lockMarker == null)
             {
@@ -332,6 +462,7 @@ namespace Groundfire
         {
             acquiringTarget = null;
             lockedTarget = null;
+            lockedFromUnified = false;
             acquireTimer = 0f;
             if (lockMarker != null)
             {
@@ -355,7 +486,14 @@ namespace Groundfire
             {
                 return;
             }
-            if (!IsTargetStillValid(Camera.main, lockedTarget))
+            // 2026-11-30: a unified lock fires on alive + in range
+            // only — no cone check, since the lock itself never
+            // required the target to be in front of the camera.
+            // A cone-acquired lock keeps the cone check.
+            bool stillValid = lockedFromUnified
+                ? IsTargetAliveAndInRange(lockedTarget)
+                : IsTargetStillValid(Camera.main, lockedTarget);
+            if (!stillValid)
             {
                 return;
             }
@@ -418,7 +556,12 @@ namespace Groundfire
             missileObj.transform.rotation =
                 Quaternion.LookRotation(transform.forward, Vector3.up);
             Missile missile = missileObj.AddComponent<Missile>();
-            missile.Launch(lockedTarget, damage);
+            // 2026-11-30: the missile flies at the fitted
+            // secondary's GoF2 speed and lifetime (Edo stock when
+            // none is fitted) — the speed and life are what let it
+            // cross its GoF2 lock range.
+            missile.Launch(lockedTarget, damage,
+                CurrentMissileSpeed, CurrentMissileLifetime);
             AudioManager.PlayFire(0.5f);
 
             cooldownTimer = MissileCooldown;

@@ -94,6 +94,19 @@ public static class GroundfireBuild
         PlayerSettings.Android.bundleVersionCode = 6;
         PlayerSettings.bundleVersion = "1.2.0";
         PlayerSettings.productName = "Groundfire";
+        // 2026-11-30 (Jesse: "the apk icon didn't change") — the
+        // G-emblem icon was never wired in, so cloud build #1
+        // shipped Unity's default icon. The 512 icon now lives in
+        // the project; set it explicitly so the cloud build carries it.
+        Texture2D appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Groundfire/AppIcon/groundfire-icon-512.png");
+        if (appIcon == null)
+        {
+            Debug.LogError("[GroundfireBuild] App icon missing: Assets/_Groundfire/AppIcon/groundfire-icon-512.png");
+        }
+        else
+        {
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android, new Texture2D[] { appIcon });
+        }
         EditorBuildSettings.scenes = new[]
         {
             new EditorBuildSettingsScene("Assets/_Groundfire/Scenes/MainScene.unity", true)

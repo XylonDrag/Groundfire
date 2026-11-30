@@ -21,10 +21,10 @@ namespace Groundfire
     /// both slots empty.
     ///
     /// BEHAVIOUR (numbers): each equipped turret auto-targets the
-    /// NEAREST live NPC within TurretRange (60 m) and fires
-    /// automatically at its fitted weapon's rate (GoF2 loading
-    /// speed → fire rate, see WeaponCatalogue). Damage is the
-    /// fitted weapon's GoF2 damage, dealt through
+    /// NEAREST live NPC within TurretRange (3000 m, the GoF2 lock-on
+    /// range) and fires automatically at its fitted weapon's rate
+    /// (GoF2 loading speed → fire rate, see WeaponCatalogue). Damage
+    /// is the fitted weapon's GoF2 damage, dealt through
     /// VehicleHealth.ApplyDamage — so the NPC rules see a turret
     /// hit exactly like a gun hit: it counts toward the 3-hit
     /// provoke rule and the police trigger.
@@ -33,12 +33,15 @@ namespace Groundfire
     /// HOSTILE or POLICE NPCs — never at neutrals. The brief says
     /// "auto-targets the nearest NPC", but an always-on turret
     /// shooting neutral traffic would provoke it (3-hit rule) and
-    /// summon the police every time a neutral drove within 60 m of
+    /// summon the police every time a neutral drove within range of
     /// the starter car — the default-equipped Batmobile turret
     /// would grief the player from the first drive. GoF2 turrets
     /// likewise only engage enemies. Flip the one flag below
     /// (TargetNeutrals) to change it; missiles/guns still hit any
-    /// NPC on the player's explicit aim.
+    /// NPC on the player's explicit aim. Turrets NEVER follow the
+    /// player's NPC lock (2026-11-30, Jesse: "don't have the
+    /// turrets auto lock, keep them firing at nearby targets") —
+    /// the lock is for the gun's aim assist and the missiles only.
     ///
     /// VISUALS: a small code-built turret at each equipped mount —
     /// a base cylinder + a barrel cylinder that yaws to track the
@@ -50,10 +53,14 @@ namespace Groundfire
     /// </summary>
     public class VehicleTurretSystem : MonoBehaviour
     {
-        /// <summary>Engagement range: between the gun (3 m) and the
-        /// missile lock (200 m); NPCs spawn 150 m away, so a turret
-        /// engages once they close in.</summary>
-        public const float TurretRange = 60f;
+        /// <summary>Engagement range — the GoF2 lock-on range
+        /// (2026-11-30, Jesse: all ranges to GoF2 defaults). GoF2
+        /// turret bullets fly 3800–6600 m, but turrets only acquire
+        /// (lock on to) targets at ~3 km, so 3000 m is the effective
+        /// range; the fitted turret's own range (WeaponDef.Range)
+        /// never binds. NPCs spawn 150 m away, so a turret engages
+        /// as soon as a hostile exists.</summary>
+        public const float TurretRange = 3000f;
 
         /// <summary>False: hostile + police only (see the class
         /// doc). True would let turrets provoke neutrals.</summary>
@@ -328,7 +335,10 @@ namespace Groundfire
 
         /// <summary>Nearest live NPC in range that this turret may
         /// engage (hostile/police, or any NPC when TargetNeutrals).
-        /// Dead/destroyed targets are never returned.</summary>
+        /// Dead/destroyed targets are never returned. The player's
+        /// NPC lock is deliberately IGNORED here (2026-11-30,
+        /// Jesse): turrets fire at nearby targets, never at the
+        /// locked one.</summary>
         private NpcAI AcquireTarget(Turret turret)
         {
             NpcSpawner spawner = NpcSpawner.Instance;

@@ -178,6 +178,27 @@ namespace Groundfire
         /// button greys while this is true.</summary>
         public bool BoostLockedOut { get; private set; }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse): GoF2-style autopilot, engaged by
+        /// TargetLockSystem (AUTO/Y cycles stations). True while the
+        /// controller is steering itself toward the waypoint list.
+        /// Any player input disengages it (see Update).
+        /// </summary>
+        public bool IsAutopilotActive { get { return autopilotActive; } }
+
+        /// <summary>2026-11-30: the autopilot's final waypoint (the
+        /// garage / pad / dock itself). TargetLockSystem reads the
+        /// same point for the distance gauge.</summary>
+        public Vector3 AutopilotTarget
+        {
+            get
+            {
+                return autopilotWaypoints != null && autopilotWaypoints.Length > 0
+                    ? autopilotWaypoints[autopilotWaypoints.Length - 1]
+                    : Vector3.zero;
+            }
+        }
+
         /// <summary>v5: rear thruster glow material (per-vehicle instance,
         /// set by VehicleBuilder). Its emission is bright while boosting,
         /// medium while flying, dim otherwise.</summary>
@@ -266,6 +287,19 @@ namespace Groundfire
         private float externalSteer;
         private float externalThrottle;
         private bool externalBrake;
+        // 2026-11-30 autopilot (Jesse): the waypoint list from
+        // TargetLockSystem, the index being steered toward, and the
+        // jump-gate leg state (a gate waypoint advances only when
+        // the jump flips the space flag — never on proximity, so a
+        // jump on cooldown cannot strand the vehicle steering at
+        // a dock 8 km away). Player-only; NPCs never engage it.
+        private bool autopilotActive;
+        private Vector3[] autopilotWaypoints;
+        private int autopilotWaypointIndex;
+        private int autopilotGateIndex = -1;
+        private bool autopilotGateExpectSpace;
+        private float autopilotGateWaitTimer;
+        private float autopilotArriveRadius;
         private readonly Collider[] overlapBuffer = new Collider[16];
         // 2026-11-29 exhaust animation: cached transforms for the
         // rear-exhaust disc scale pulse ("Thruster" + white centre
@@ -415,6 +449,195 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse): GoF2-style autopilot. Called by
+        /// TargetLockSystem when the player locks a station (AUTO).
+        /// Player-only; takes off first if grounded. The list is
+        /// flown waypoint by waypoint (see UpdateAutopilot); a gate
+        /// waypoint at <paramref name="gateIndex"/> (-1 when the
+        /// route has none) advances only when the jump flips the
+        /// space flag — <paramref name="gateExpectSpace"/> true
+        /// means the outbound jump (expect IsInSpace), false the
+        /// return jump (expect ground). Arrival lands the vehicle
+        /// unless it is in space or diving. Any player input
+        /// disengages it (see Update) — the player stays in charge.
+        /// </summary>
+        public void EngageAutopilot(Vector3[] waypoints, float arriveRadius,
+            int gateIndex, bool gateExpectSpace)
+        {
+            if (!IsPlayerVehicle || waypoints == null || waypoints.Length == 0)
+            {
+                return;
+            }
+            autopilotWaypoints = waypoints;
+            autopilotWaypointIndex = 0;
+            autopilotGateIndex = gateIndex;
+            autopilotGateExpectSpace = gateExpectSpace;
+            autopilotGateWaitTimer = 0f;
+            autopilotArriveRadius = Mathf.Max(5f, arriveRadius);
+            autopilotActive = true;
+            // Take off now if grounded (takeoff assist lifts to the
+            // 14 m hover; the steering below takes over from there).
+            // Diving stays diving — the route's waypoints steer the
+            // dive; a ground route exits the water at the beach and
+            // the Update hook below re-takes off then.
+            if (!IsFlying && !IsDiving)
+            {
+                ToggleFly();
+            }
+        }
+
+        /// <summary>2026-11-30: drops the autopilot (player input,
+        /// arrival, FLY tap, TargetLockSystem cycling off). The
+        /// vehicle keeps its current speed and heading — it never
+        /// brakes or snaps on disengage.</summary>
+        public void DisengageAutopilot()
+        {
+            autopilotActive = false;
+            autopilotWaypoints = null;
+            autopilotWaypointIndex = 0;
+            autopilotGateIndex = -1;
+            autopilotGateWaitTimer = 0f;
+        }
+
+        /// <summary>
+        /// 2026-11-30 autopilot steering (one frame): takes off if
+        /// grounded, waits out a jump-gate leg, advances waypoints,
+        /// and writes the steer / pitch / brake overrides. While
+        /// airborne the stick's vertical axis IS pitch, so the pitch
+        /// command rides the <paramref name="throttle"/> variable
+        /// into the pitch block below; on the ground (takeoff assist
+        /// running) it is ignored and the vehicle just lifts. The
+        /// speed itself is the normal auto-forward cruise (60%
+        /// flying, 40% diving) — the autopilot never touches BOOST.
+        /// </summary>
+        private void UpdateAutopilot(float dt, ref float steer, ref float throttle, ref bool brake)
+        {
+            if (autopilotWaypoints == null || autopilotWaypoints.Length == 0)
+            {
+                DisengageAutopilot();
+                return;
+            }
+            // Grounded (or just exited a dive at the beach): take
+            // off again — the takeoff assist lifts to the 14 m
+            // hover, then the steering below takes over.
+            if (!IsFlying && !IsDiving)
+            {
+                ToggleFly();
+            }
+            // Gate leg: the waypoint advances ONLY when the jump
+            // flips the space flag. Flying through the ring fires
+            // the jump (RequestJump); the teleport flips the flag
+            // and the next waypoint is the dock / cruise point.
+            // If the vehicle sits within 40 m of the gate for 5 s
+            // without a jump (e.g. the 5 s jump cooldown), give up
+            // rather than circling the gate forever.
+            if (autopilotGateIndex >= 0 && autopilotWaypointIndex == autopilotGateIndex)
+            {
+                if (JumpGateSystem.IsInSpace == autopilotGateExpectSpace)
+                {
+                    autopilotWaypointIndex++;
+                    autopilotGateIndex = -1;
+                    autopilotGateWaitTimer = 0f;
+                    if (autopilotWaypointIndex >= autopilotWaypoints.Length)
+                    {
+                        ArriveAutopilot();
+                        return;
+                    }
+                }
+                else
+                {
+                    Vector3 gate = autopilotWaypoints[autopilotWaypointIndex];
+                    if (Vector3.Distance(transform.position, gate) < 40f)
+                    {
+                        autopilotGateWaitTimer += dt;
+                        if (autopilotGateWaitTimer > 5f)
+                        {
+                            DisengageAutopilot();
+                            if (HUD.IsCreated)
+                            {
+                                HUD.Instance.ShowMessage(
+                                    "Autopilot off — jump gate did not fire", 2.5f);
+                            }
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        autopilotGateWaitTimer = 0f;
+                    }
+                }
+            }
+            Vector3 wp = autopilotWaypoints[autopilotWaypointIndex];
+            Vector3 toWp = wp - transform.position;
+            float horizDist = new Vector2(toWp.x, toWp.z).magnitude;
+            float dist3D = toWp.magnitude;
+            bool isFinal = autopilotWaypointIndex == autopilotWaypoints.Length - 1;
+            // Advance past intermediate waypoints: close in 3D, or
+            // underneath a cruise point (horizontal < 30 m, height
+            // within 60 m) — the vehicle never spirals trying to hit
+            // a point directly overhead.
+            if (!isFinal)
+            {
+                if (dist3D < 40f || (horizDist < 30f && Mathf.Abs(toWp.y) < 60f))
+                {
+                    autopilotWaypointIndex++;
+                    wp = autopilotWaypoints[autopilotWaypointIndex];
+                    toWp = wp - transform.position;
+                    horizDist = new Vector2(toWp.x, toWp.z).magnitude;
+                    dist3D = toWp.magnitude;
+                    isFinal = autopilotWaypointIndex == autopilotWaypoints.Length - 1;
+                }
+            }
+            // Arrival: inside the final waypoint's radius.
+            if (isFinal && dist3D <= autopilotArriveRadius)
+            {
+                ArriveAutopilot();
+                return;
+            }
+            // Steer: heading toward the waypoint (proportional turn),
+            // pitch from the elevation angle (clamped to the 30° fly
+            // limit, so a climb is a steady spiral, never a stall).
+            // Diving steers the same way in 3D — the dive pitch
+            // block below reads the same throttle variable.
+            float desiredHeading = Mathf.Atan2(toWp.x, toWp.z) * Mathf.Rad2Deg;
+            float headingDiff = Mathf.DeltaAngle(heading, desiredHeading);
+            steer = Mathf.Clamp(headingDiff / 25f, -1f, 1f);
+            float elevation = Mathf.Atan2(toWp.y, Mathf.Max(0.001f, horizDist)) * Mathf.Rad2Deg;
+            float pitchInput = Mathf.Clamp(elevation / FlyMaxPitchAngle, -1f, 1f);
+            // Creep in close to the destination (BRAKE = 10% creep
+            // in the air, the same as holding BRAKE by hand) — final
+            // waypoint only, so a gate approach never slows down
+            // and loiters inside the ring.
+            brake = isFinal && dist3D < 80f;
+            // The controller flips the pitch input when
+            // PauseMenu.InvertPitch is on (the player's stick
+            // mapping) — negate here so the autopilot climbs and
+            // descends correctly either way.
+            throttle = PauseMenu.InvertPitch ? -pitchInput : pitchInput;
+        }
+
+        /// <summary>
+        /// 2026-11-30: autopilot arrival. Lands the vehicle when it
+        /// flew here on the ground (towns, rig, sky pad — the garage
+        /// prompt is already showing, the zone trigger fired on
+        /// entry); stays put when diving (water pad) or in space
+        /// (dock), where there is no landing.
+        /// </summary>
+        private void ArriveAutopilot()
+        {
+            bool wasFlying = IsFlying;
+            DisengageAutopilot();
+            if (wasFlying && !JumpGateSystem.IsInSpace)
+            {
+                ToggleFly();
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Arrived — autopilot off", 2f);
+            }
+        }
+
         public void SetExternalInput(float steer, float throttle, bool brake)
         {
             useExternalInput = true;
@@ -472,7 +695,42 @@ namespace Groundfire
             // v5: FLY toggle (edge, player only, not while input is blocked).
             if (IsPlayerVehicle && !inputBlocked && InputProvider.FlyPressed)
             {
+                // 2026-11-30 autopilot: a FLY tap is the player
+                // taking over — drop the autopilot, then toggle.
+                DisengageAutopilot();
                 ToggleFly();
+            }
+
+            // 2026-11-30 autopilot (Jesse): GoF2-style auto-flight
+            // to a locked station. The override runs here, right
+            // after input is read and blocked, so every consumer
+            // below (pitch, boost, speed, heading) sees the
+            // autopilot's steer / pitch / brake as if the player
+            // had given them — nothing downstream knows the
+            // difference. ANY player input disengages it at once:
+            // stick steer / throttle past the dead zone, BRAKE, or
+            // a blocked frame (dialogue / garage / destroyed).
+            // Disengage never brakes or snaps — the vehicle keeps
+            // its speed and heading, and the player just drives.
+            if (autopilotActive)
+            {
+                if (inputBlocked)
+                {
+                    DisengageAutopilot();
+                }
+                else if (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f || brake
+                    || InputProvider.ClimbHeld || InputProvider.DescendHeld)
+                {
+                    DisengageAutopilot();
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+                    }
+                }
+                else
+                {
+                    UpdateAutopilot(dt, ref steer, ref throttle, ref brake);
+                }
             }
 
             // 2026-11-29: dive entry + fly-to-dive conversion (player

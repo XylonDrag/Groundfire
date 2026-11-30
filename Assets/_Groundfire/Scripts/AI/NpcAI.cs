@@ -69,18 +69,24 @@ namespace Groundfire
         // Police damage: double the regular hostile NPC (4%/shot).
         public const float PoliceDamageFraction = 0.04f;
 
-        // 2026-11-29 (Jesse): firing range is 3 m for NPCs and police
-        // (same as the player). Attack starts/ends at 3 m so NPCs close
-        // to 3 m and then fire; DesiredMinRange is 3 m too, otherwise
-        // the NPC backs off below 25 m and can never reach firing
-        // range. Falloff starts at the range, so damage is full
-        // within 3 m. Detection/chase untouched.
-        private const float AttackRange = 3f;
-        private const float AttackExitRange = 3f;
+        // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
+        // defaults — the 3 m firing range is gone. GoF2 enemies lock
+        // on and open fire at ~3 km (the GoF2 lock-on range — the
+        // wiki's combat-opening range and the same range the
+        // player's target lock uses), so Attack / Weapon / Falloff
+        // are 3000 m, with a 10% exit hysteresis (3300 m, the same
+        // pattern as the target lock's break range). DesiredMin /
+        // DesiredMax are NOT weapon ranges — they are the
+        // close-quarters dogfight band the NPC holds while strafing
+        // (GoF2 publishes no equivalent), so they stay 3 m / 40 m:
+        // the NPC opens fire at 3000 m and closes to the band while
+        // firing. Detection/chase untouched.
+        private const float AttackRange = 3000f;
+        private const float AttackExitRange = 3300f;
         private const float DesiredMinRange = 3f;
         private const float DesiredMaxRange = 40f;
-        private const float WeaponRange = 3f;
-        private const float FalloffDistance = 3f;
+        private const float WeaponRange = 3000f;
+        private const float FalloffDistance = 3000f;
         private const float FalloffMultiplier = 0.6f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;

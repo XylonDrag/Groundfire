@@ -937,6 +937,12 @@ namespace Groundfire
                 turrets.TurretMounts = hardpoints != null && hardpoints.TurretMounts != null
                     ? hardpoints.TurretMounts
                     : new Vector3[0];
+                // 2026-11-30 target lock + autopilot (Jesse): the
+                // one player-held lock the missiles, turrets and gun
+                // aim assist all read (LOCK / T cycles NPCs, AUTO /
+                // Y cycles stations and engages the autopilot).
+                // Player-only, like the missiles and turrets above.
+                root.AddComponent<TargetLockSystem>();
             }
         }
 

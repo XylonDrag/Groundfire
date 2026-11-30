@@ -57,6 +57,9 @@ namespace Groundfire
         private static int flyConsumedFrame = -1;
         // 2026-11-29: MISSILE tap edge frame guard (same pattern).
         private static int missileConsumedFrame = -1;
+        // 2026-11-30: LOCK / AUTO tap edge frame guards (same pattern).
+        private static int lockConsumedFrame = -1;
+        private static int autoConsumedFrame = -1;
 
         private static MobileControls TouchControls
         {
@@ -358,6 +361,79 @@ namespace Groundfire
                 if (pressed)
                 {
                     missileConsumedFrame = Time.frameCount;
+                }
+                return pressed;
+            }
+        }
+
+        /// <summary>2026-11-30: True once in the frame the LOCK
+        /// button was tapped (edge, single-consume — same pattern as
+        /// MissilePressed). Editor-only convenience: T. Read by
+        /// TargetLockSystem; cycles the NPC lock nearest-first.</summary>
+        public static bool LockPressed
+        {
+            get
+            {
+                if (Time.frameCount == lockConsumedFrame)
+                {
+                    return false;
+                }
+                bool pressed = false;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        pressed = controls.ConsumeLockPressed();
+                    }
+                }
+#if UNITY_EDITOR
+                if (!pressed)
+                {
+                    Keyboard keyboard = Keyboard.current;
+                    pressed = keyboard != null && keyboard.tKey.wasPressedThisFrame;
+                }
+#endif
+                if (pressed)
+                {
+                    lockConsumedFrame = Time.frameCount;
+                }
+                return pressed;
+            }
+        }
+
+        /// <summary>2026-11-30: True once in the frame the AUTO
+        /// button was tapped (edge, single-consume — same pattern as
+        /// LockPressed). Editor-only convenience: Y. Read by
+        /// TargetLockSystem; cycles the station lock and engages
+        /// the autopilot.</summary>
+        public static bool AutoPressed
+        {
+            get
+            {
+                if (Time.frameCount == autoConsumedFrame)
+                {
+                    return false;
+                }
+                bool pressed = false;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        pressed = controls.ConsumeAutoPressed();
+                    }
+                }
+#if UNITY_EDITOR
+                if (!pressed)
+                {
+                    Keyboard keyboard = Keyboard.current;
+                    pressed = keyboard != null && keyboard.yKey.wasPressedThisFrame;
+                }
+#endif
+                if (pressed)
+                {
+                    autoConsumedFrame = Time.frameCount;
                 }
                 return pressed;
             }

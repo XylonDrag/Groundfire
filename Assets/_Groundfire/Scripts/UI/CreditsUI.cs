@@ -42,8 +42,8 @@ namespace Groundfire
     /// notes (both OBJs say only "converted by Batman's Model
     /// Converter"), so they are "Author unknown". The Batman 1989
     /// Battle Medley is Jesse's own work (medley by Jesse; original
-    /// 1989 score by Danny Elfman). Game created by Jesse — a
-    /// non-commercial fan project.
+    /// 1989 score by Danny Elfman). Game created by Jesse Middleton
+    /// A.K.A. Batman — a non-commercial fan project.
     ///
     /// Warthog note: the GLB was still downloading when this list was
     /// written — its entry comes from the Sketchfab page (author
@@ -90,7 +90,12 @@ namespace Groundfire
         {
             new CreditEntry("THE GAME",
                 "Groundfire", "Jesse", "Non-commercial fan project", "",
-                "Game created by Jesse"),
+                "Game created by Jesse Middleton A.K.A. Batman"),
+            // 2026-11-30 (Jesse, his wording): "Made using Muse,
+            // used by my AI known as Jewel".
+            new CreditEntry("THE GAME",
+                "Made using Muse", "Jewel", "Non-commercial fan project", "",
+                "Made using Muse, used by Jesse's AI known as Jewel"),
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),

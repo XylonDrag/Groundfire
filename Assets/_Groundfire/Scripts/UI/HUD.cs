@@ -64,6 +64,7 @@ namespace Groundfire
         private Text lockText;
         private Text diveText;
         private Text altText;
+        private Text targetText;
         private Text garagePromptText;
         private Text boundsText;
         private Image flashImage;
@@ -231,6 +232,29 @@ namespace Groundfire
             }
             altText.text = status;
             altText.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the target-distance gauge, written
+        /// every frame by TargetLockSystem while a target is locked
+        /// ("TARGET — Dusthaven 1,240 m", metres to the locked NPC
+        /// or station). Mirrors SetAltitudeStatus: pass null or
+        /// empty to hide the line. Never a toast — it updates live
+        /// while the lock holds.
+        /// </summary>
+        public void SetTargetStatus(string status)
+        {
+            if (targetText == null)
+            {
+                return;
+            }
+            if (string.IsNullOrEmpty(status))
+            {
+                targetText.gameObject.SetActive(false);
+                return;
+            }
+            targetText.text = status;
+            targetText.gameObject.SetActive(true);
         }
 
         /// <summary>
@@ -615,6 +639,18 @@ namespace Groundfire
             altRect.anchoredPosition = new Vector2(0f, -204f);
             altRect.sizeDelta = new Vector2(800f, 30f);
             altText.gameObject.SetActive(false);
+
+            // 2026-11-30 (Jesse): target-distance gauge, under the
+            // altimeter line (alt is -204..-234, so -236..-266
+            // clears it). Shows only while a target is locked.
+            targetText = CreateText(canvasObj.transform, "TargetStatus", string.Empty, 20,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
+            RectTransform targetRect = targetText.rectTransform;
+            targetRect.anchorMin = new Vector2(0.5f, 1f);
+            targetRect.anchorMax = new Vector2(0.5f, 1f);
+            targetRect.anchoredPosition = new Vector2(0f, -236f);
+            targetRect.sizeDelta = new Vector2(800f, 30f);
+            targetText.gameObject.SetActive(false);
 
             // World-bounds warning, centre screen.
             boundsText = CreateText(canvasObj.transform, "BoundsWarning",

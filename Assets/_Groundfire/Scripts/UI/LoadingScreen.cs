@@ -23,16 +23,16 @@ namespace Groundfire
     /// GraphicRaycaster + backdrop) and hides cleanly — nothing is
     /// left active afterwards.
     ///
-    /// The art is portrait (1152x2048) and the game is landscape
+    /// The art is landscape 2048x1152 (2026-11-30: re-rendered
+    /// from the portrait original at Jesse's "full screen"
+    /// request) and the game is landscape
     /// (defaultScreenOrientation = LandscapeLeft, reference
-    /// 1280x720), so the art is shown fit — full height, centred,
-    /// 405x720 in reference pixels — over the dark backdrop, NOT
-    /// stretched to cover (cover would crop a portrait image to a
-    /// thin middle band and cut off the baked title and the dark
-    /// lower third entirely). RawImage + Texture2D, the project's
-    /// established pattern (no Sprite imports exist in the tree).
-    /// If the texture is missing, the screen still works: dark
-    /// backdrop + bar + LOADING text, no crash.
+    /// 1280x720), so the art is shown full-screen cover — 16:9,
+    /// exactly the reference aspect, no pillars, no distortion.
+    /// RawImage + Texture2D, the project's established pattern
+    /// (no Sprite imports exist in the tree). If the texture is
+    /// missing, the screen still works: dark backdrop + bar +
+    /// LOADING text, no crash.
     /// </summary>
     public class LoadingScreen : MonoBehaviour
     {
@@ -146,8 +146,8 @@ namespace Groundfire
             scaler.matchWidthOrHeight = 0.5f;
             canvasObj.AddComponent<GraphicRaycaster>();
 
-            // Dark backdrop — fills the side pillars around the
-            // portrait art on a landscape screen.
+            // Dark backdrop — behind the art; only visible if
+            // the art texture is missing.
             GameObject backdrop = new GameObject("Backdrop");
             backdrop.transform.SetParent(canvasObj.transform, false);
             Image backdropImage = backdrop.AddComponent<Image>();
@@ -158,8 +158,8 @@ namespace Groundfire
             backdropRect.offsetMin = Vector2.zero;
             backdropRect.offsetMax = Vector2.zero;
 
-            // Portrait art, fit: full height (720), width from the
-            // art's aspect (1152/2048 -> 405), centred.
+            // 2026-11-30 (Jesse: full-screen splash): landscape
+            // art 2048x1152, full-screen cover.
             Texture2D art = Resources.Load<Texture2D>(LoadingArtPath);
             GameObject artGO = new GameObject("SplashImage");
             artGO.transform.SetParent(canvasObj.transform, false);
@@ -167,10 +167,10 @@ namespace Groundfire
             artImage.texture = art;
             artImage.color = Color.white;
             RectTransform artRect = artGO.GetComponent<RectTransform>();
-            artRect.anchorMin = new Vector2(0.5f, 0.5f);
-            artRect.anchorMax = new Vector2(0.5f, 0.5f);
-            artRect.anchoredPosition = Vector2.zero;
-            artRect.sizeDelta = new Vector2(405f, 720f);
+            artRect.anchorMin = Vector2.zero;
+            artRect.anchorMax = Vector2.one;
+            artRect.offsetMin = Vector2.zero;
+            artRect.offsetMax = Vector2.zero;
 
             // LOADING + bar + status sit in the art's dark lower
             // third (bottom 240 of the 720-tall image -> anchored

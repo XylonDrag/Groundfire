@@ -5,8 +5,9 @@ namespace Groundfire
 {
     /// <summary>
     /// Mounted hitscan gun (DESIGN.md §2). Aims at the camera-centre
-    /// crosshair point, range 3 m, no damage falloff within range,
-    /// tracer LineRenderer fading in 0.08 s, muzzle-flash quad.
+    /// crosshair point, range = the fitted primary's GoF2 range
+    /// (1100–5000 m, see WeaponCatalogue), no damage falloff within
+    /// range, tracer LineRenderer fading in 0.08 s, muzzle-flash quad.
     /// Twin guns (2026-11-29, Batmobile only): when VehicleBuilder
     /// sets Muzzle2, each shot ALSO draws a tracer + flash from the
     /// second muzzle — one raycast, one damage application; the second
@@ -19,13 +20,28 @@ namespace Groundfire
     /// Tracer + flash materials are URP Unlit
     /// ("Universal Render Pipeline/Unlit", transparent surface) — never
     /// a Built-in particle/additive shader (URP retarget, 2026-11-27).
+    /// (2026-11-30) AIM ASSIST: with a player-held NPC lock
+    /// (TargetLockSystem, LOCK / T), a player shot bends toward the
+    /// locked target when it is within 15° of the crosshair AND
+    /// inside the gun's GoF2 range (CurrentRange) — with GoF2
+    /// ranges the lock now genuinely helps the gun (2026-11-30,
+    /// Jesse: all ranges to GoF2 defaults). Turrets ignore the
+    /// lock (nearest hostile only); missiles fire at it out to
+    /// the fitted secondary's range.
     /// </summary>
     public class VehicleWeapon : MonoBehaviour
     {
-        // 2026-11-29 (Jesse): firing range 3 m, same as the NPCs.
-        // Falloff starts at the range, so damage is full within 3 m.
-        public const float Range = 3f;
-        public const float FalloffStart = 3f;
+        // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
+        // defaults — the 3 m gun range is gone. The gun's range is
+        // the FITTED primary's GoF2 range (wiki values, 1100–5000 m;
+        // see WeaponCatalogue); with no primary fitted it is the
+        // GoF2 starter gun, Nirai Impulse EX 1 (2700 m). Falloff
+        // starts at the range, so damage is full within range.
+        public const float DefaultRange = 2700f;
+        // 2026-11-30: aim-assist cone — a locked target within this
+        // angle of the crosshair bends the shot onto it (range is
+        // NOT extended; see the class doc).
+        public const float AimAssistMaxAngle = 15f;
         public const float FalloffFactor = 0.6f;
         public const float TracerLifetime = 0.08f;
         public const float FlashLifetime = 0.05f;
@@ -94,6 +110,28 @@ namespace Groundfire
                 }
                 VehicleData data = controller != null ? controller.Data : null;
                 return data != null && data.WeaponFireRate > 0f ? data.WeaponFireRate : 8f;
+            }
+        }
+
+        /// <summary>Live gun range — fitted primary's GoF2 range
+        /// when one is fitted (player only), else the GoF2 starter
+        /// gun's range (2700 m, Nirai Impulse EX 1). The raycast,
+        /// the aim assist and the falloff all read this. See
+        /// CurrentDamage.</summary>
+        public float CurrentRange
+        {
+            get
+            {
+                if (IsPlayerControlled)
+                {
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                        WeaponLoadoutStore.KeyForCurrentVehicle());
+                    if (fitted != null)
+                    {
+                        return fitted.Range;
+                    }
+                }
+                return DefaultRange;
             }
         }
 
@@ -281,6 +319,10 @@ namespace Groundfire
         /// <summary>
         /// Player shot: raycast from the camera-centre crosshair (§2).
         /// Respects the fire-rate cooldown; no-ops while cooling down.
+        /// 2026-11-30 aim assist: with a player-held NPC lock
+        /// (TargetLockSystem), the ray bends onto the locked target
+        /// when it is within 15° of the crosshair AND inside the
+        /// gun's GoF2 range (CurrentRange).
         /// </summary>
         public void FireShot()
         {
@@ -290,7 +332,24 @@ namespace Groundfire
                 return;
             }
             Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            Shoot(ray.origin, ray.direction);
+            Vector3 dir = ray.direction;
+            TargetLockSystem targetLock = TargetLockSystem.Instance;
+            if (targetLock != null && targetLock.HasNpcLock)
+            {
+                NpcAI locked = targetLock.LockedNpc;
+                if (locked != null)
+                {
+                    Vector3 aimPoint = locked.transform.position + Vector3.up * 1.2f;
+                    Vector3 toTarget = aimPoint - ray.origin;
+                    float dist = toTarget.magnitude;
+                    if (dist > 0.001f && dist <= CurrentRange
+                        && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle)
+                    {
+                        dir = toTarget / dist;
+                    }
+                }
+            }
+            Shoot(ray.origin, dir);
         }
 
         /// <summary>
@@ -331,8 +390,8 @@ namespace Groundfire
             }
 
             Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;
-            Vector3 endPoint = rayOrigin + rayDir * Range;
-            int count = Physics.RaycastNonAlloc(rayOrigin, rayDir, hitBuffer, Range);
+            Vector3 endPoint = rayOrigin + rayDir * CurrentRange;
+            int count = Physics.RaycastNonAlloc(rayOrigin, rayDir, hitBuffer, CurrentRange);
             float nearest = float.MaxValue;
             RaycastHit nearestHit = default(RaycastHit);
             bool found = false;
@@ -354,7 +413,7 @@ namespace Groundfire
             if (found)
             {
                 endPoint = nearestHit.point;
-                float applied = nearest > FalloffStart ? damage * FalloffFactor : damage;
+                float applied = nearest > CurrentRange ? damage * FalloffFactor : damage;
                 VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
                 if (victim != null && victim != ownHealth)
                 {

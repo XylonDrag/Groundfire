@@ -16,7 +16,10 @@ namespace Groundfire
     /// because that spot overlapped the FLY button on Jesse's phone) +
     /// MISSILE (tap, ~80 px, above BOOST — 2026-11-29, lock-on
     /// missiles), right-edge INTERACT / CAM / MISSIONS / FLY (tap, v5), PAUSE
-    /// top-right. (2026-11-29) While flying, the joystick's vertical
+    /// top-right. (2026-11-30) LOCK + AUTO — tap toggles stacked above
+    /// the joystick on the left edge: LOCK cycles the NPC target lock,
+    /// AUTO cycles the station lock and engages the autopilot; both
+    /// recolor while their lock holds (same pattern as FLY / LOOK). (2026-11-29) While flying, the joystick's vertical
     /// axis is pitch (push up = climb, pull down = descend, 2–400 m);
     /// the old left-edge pitch UP / DOWN buttons are gone.
     /// (2026-11-29) LOOK — tap toggle, right-edge column above USE:
@@ -112,6 +115,11 @@ namespace Groundfire
         // 2026-11-29: MISSILE tap edge — lock-on missile fire
         // (VehicleMissileSystem reads it via InputProvider).
         private bool missilePressed;
+        // 2026-11-30: LOCK / AUTO tap edges — target lock cycle
+        // (LOCK) and station lock + autopilot (AUTO), both read by
+        // TargetLockSystem via InputProvider.
+        private bool lockPressed;
+        private bool autoPressed;
 
         private GameObject canvasObj;
         private RectTransform joystickRingRect;
@@ -126,6 +134,17 @@ namespace Groundfire
         // free-look is on (polled from the camera, same pattern as FLY).
         private Button lookButton;
         private bool lookButtonActive;
+        // 2026-11-30: LOCK / AUTO buttons, recolored while their
+        // lock holds (polled from TargetLockSystem, same pattern
+        // as FLY / LOOK).
+        private Button lockButton;
+        private bool lockButtonActive;
+        private Button autoButton;
+        private bool autoButtonActive;
+        private static readonly Color LockIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color LockActiveColor = new Color(0.85f, 0.20f, 0.12f, 0.90f);
+        private static readonly Color AutoIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color AutoActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
         private static readonly Color LookIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LookActiveColor = new Color(0.05f, 0.65f, 0.45f, 0.90f);
         // 2026-11-29: BOOST charge bar (VehicleController meter) —
@@ -182,6 +201,9 @@ namespace Groundfire
         // 2026-11-29: also polls ChaseCamera.FreeLookEnabled and
         // recolors the LOOK button with it, and polls the boost meter
         // for the charge bar under the BOOST button.
+        // 2026-11-30: also polls TargetLockSystem and recolors the
+        // LOCK button while an NPC is locked and the AUTO button
+        // while the autopilot is engaged.
         private void Update()
         {
             if (!IsVisible)
@@ -202,6 +224,24 @@ namespace Groundfire
                 if (freeLook != lookButtonActive)
                 {
                     UpdateLookButton(freeLook);
+                }
+            }
+            if (lockButton != null)
+            {
+                bool locked = TargetLockSystem.Instance != null
+                    && TargetLockSystem.Instance.HasNpcLock;
+                if (locked != lockButtonActive)
+                {
+                    UpdateLockButton(locked);
+                }
+            }
+            if (autoButton != null)
+            {
+                bool autoActive = TargetLockSystem.Instance != null
+                    && TargetLockSystem.Instance.HasStationLock;
+                if (autoActive != autoButtonActive)
+                {
+                    UpdateAutoButton(autoActive);
                 }
             }
             if (boostBarObj != null)
@@ -289,6 +329,44 @@ namespace Groundfire
             lookButton.colors = colors;
         }
 
+        // 2026-11-30: same recolor pattern as LOOK — red while an
+        // NPC is locked, blue while the autopilot is engaged.
+        private void UpdateLockButton(bool active)
+        {
+            lockButtonActive = active;
+            if (lockButton == null)
+            {
+                return;
+            }
+            Color color = active ? LockActiveColor : LockIdleColor;
+            Image image = lockButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = lockButton.colors;
+            colors.normalColor = color;
+            lockButton.colors = colors;
+        }
+
+        private void UpdateAutoButton(bool active)
+        {
+            autoButtonActive = active;
+            if (autoButton == null)
+            {
+                return;
+            }
+            Color color = active ? AutoActiveColor : AutoIdleColor;
+            Image image = autoButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = autoButton.colors;
+            colors.normalColor = color;
+            autoButton.colors = colors;
+        }
+
         /// <summary>§10 API. Called by GameManager on start.</summary>
         public void SetVisible(bool visible)
         {
@@ -319,6 +397,11 @@ namespace Groundfire
                 // keeps its state; the button re-syncs from the camera
                 // in Update when the controls show again.
                 UpdateLookButton(false);
+                // 2026-11-30: LOCK / AUTO buttons re-sync from
+                // TargetLockSystem in Update when the controls show
+                // again (same as LOOK above).
+                UpdateLockButton(false);
+                UpdateAutoButton(false);
                 // 2026-11-29: boost bar state resets so the next show
                 // re-syncs from the vehicle meter.
                 lastBoostCharge = -1f;
@@ -354,6 +437,22 @@ namespace Groundfire
             return value;
         }
 
+        /// <summary>2026-11-30: InputProvider reads + clears: LOCK was tapped.</summary>
+        public bool ConsumeLockPressed()
+        {
+            bool value = lockPressed;
+            lockPressed = false;
+            return value;
+        }
+
+        /// <summary>2026-11-30: InputProvider reads + clears: AUTO was tapped.</summary>
+        public bool ConsumeAutoPressed()
+        {
+            bool value = autoPressed;
+            autoPressed = false;
+            return value;
+        }
+
         /// <summary>InputProvider reads + clears: PAUSE was tapped.</summary>
         public bool ConsumePausePressed()
         {
@@ -379,6 +478,23 @@ namespace Groundfire
         private void OnMissileTapped()
         {
             missilePressed = true;
+            AudioManager.PlayClick();
+        }
+
+        // 2026-11-30: LOCK tap — cycles the NPC target lock
+        // (TargetLockSystem; nearest first, past the last clears).
+        private void OnLockTapped()
+        {
+            lockPressed = true;
+            AudioManager.PlayClick();
+        }
+
+        // 2026-11-30: AUTO tap — cycles the station lock and
+        // engages the autopilot (TargetLockSystem; past the last
+        // station disengages).
+        private void OnAutoTapped()
+        {
+            autoPressed = true;
             AudioManager.PlayClick();
         }
 
@@ -557,6 +673,29 @@ namespace Groundfire
             joystickKnobRect.anchorMax = new Vector2(0.5f, 0.5f);
             joystickKnobRect.sizeDelta = new Vector2(60f, 60f);
             joystickKnobRect.anchoredPosition = Vector2.zero;
+
+            // 2026-11-30: LOCK + AUTO (tap, 64 px), stacked above
+            // the joystick on the left edge — the left thumb owns
+            // them, same as the stick. Joystick top edge is
+            // safeBottom+180; LOCK spans +218..+282, AUTO +298..+362,
+            // clear of the stick and of the top-left stats panel.
+            // LOCK cycles the NPC target lock (nearest first, past
+            // the last clears — red while a lock holds); AUTO cycles
+            // the station lock and engages the autopilot (blue while
+            // engaged). Editor keys T / Y live in InputProvider.
+            lockButton = CreateTapButton("LockButton", "LOCK", 64f);
+            RectTransform lockRect = lockButton.GetComponent<RectTransform>();
+            lockRect.anchorMin = new Vector2(0f, 0f);
+            lockRect.anchorMax = new Vector2(0f, 0f);
+            lockRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 250f);
+            lockButton.onClick.AddListener(OnLockTapped);
+
+            autoButton = CreateTapButton("AutoButton", "AUTO", 64f);
+            RectTransform autoRect = autoButton.GetComponent<RectTransform>();
+            autoRect.anchorMin = new Vector2(0f, 0f);
+            autoRect.anchorMax = new Vector2(0f, 0f);
+            autoRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 330f);
+            autoButton.onClick.AddListener(OnAutoTapped);
 
             // ---- FIRE (hold, ~90 px) + BRAKE (hold, ~80 px), bottom-right ----
             GameObject fireObj = CreateHoldButton("FireButton", "FIRE", 90f,

@@ -878,7 +878,7 @@ namespace Groundfire
             {
                 AddWeaponCatalogueRow(def, key, gameManager);
             }
-            AddInfoRow("— TURRETS (auto-fire at hostile NPCs within 60 m; two slots per vehicle) —");
+            AddInfoRow("— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —");
             foreach (WeaponDef def in WeaponCatalogue.ByRole(WeaponRole.Turret))
             {
                 AddWeaponCatalogueRow(def, key, gameManager);
