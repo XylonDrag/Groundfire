@@ -1,0 +1,637 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Mission manager (W4, DESIGN.md §5 + §10).
+    /// Board generation, accept/abandon, bounty/scan/delivery progress and
+    /// completion, rewards (DESIGN.md §5 formulas + reputation multiplier
+    /// 1 + rep/100, §4). Max 3 active missions.
+    ///
+    /// Wiring notes for integration (W6):
+    /// - Scan is SELF-DRIVEN: Update() calls OnScanProgress(playerPos, dt)
+    ///   every frame. Do NOT also call OnScanProgress from GameManager or
+    ///   anywhere else per frame or scan time will double-count.
+    /// - Garage entry is SELF-DETECTED: Update() watches the
+    ///   GarageUI.IsOpen rising edge and calls OnEnteredGarage(town)
+    ///   itself, because no other worker calls it (GarageUI.OpenGarage
+    ///   re-rolls prices and GarageZone saves, but neither settles
+    ///   deliveries nor regenerates the board). OnEnteredGarage is
+    ///   idempotent per visit, so a direct call added later is safe.
+    /// - OnEnteredGarage(town) both settles deliveries AND regenerates the
+    ///   board for that town (visit count +1). MissionBoardUI.Refresh()
+    ///   reads the cached board and does not re-roll it.
+    /// - Rewards use GameManager.AddReputation(int) (W1 provides it) and
+    ///   delivery cargo is consumed with EconomyManager.AddCargo(c, -qty)
+    ///   (W3 accepts a negative delta — both verified against the
+    ///   on-disk W1/W3 files, see DEVIATIONS.md).
+    /// - Save/load is wired by GameManager itself: BuildSaveData calls
+    ///   GetSaveData()/CompletedMissionIds and ApplySaveData calls
+    ///   RestoreFromSave(...). No event subscription needed from here.
+    /// </summary>
+    public class MissionManager : MonoBehaviour
+    {
+        public const int MaxActiveMissions = 3;
+        public const float ScanRadius = 15f;
+        public const float ScanDuration = 3f;
+
+        // DESIGN.md §1 scan points.
+        public static readonly Vector3[] ScanPoints = new Vector3[]
+        {
+            // 2026-11-29: (-100, -700) sat exactly on the shoreline
+            // (ShoreZ -700) — moved to (-100, -640) to stay on land.
+            new Vector3(-100f, 0f, -640f),
+            new Vector3(700f, 0f, 200f),
+            new Vector3(-700f, 0f, 100f),
+            new Vector3(250f, 0f, 750f),
+            new Vector3(0f, 0f, 0f),
+        };
+
+        // DESIGN.md §1 raider spawn points (bounty hunt areas).
+        public static readonly Vector3[] RaiderSpawns = new Vector3[]
+        {
+            new Vector3(-200f, 0f, -200f),
+            new Vector3(300f, 0f, 100f),
+            new Vector3(-300f, 0f, 300f),
+            new Vector3(150f, 0f, -650f),
+        };
+
+        private static MissionManager instance;
+        public static MissionManager Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("MissionManager");
+                    instance = go.AddComponent<MissionManager>();
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        private List<MissionInstance> activeMissions = new List<MissionInstance>();
+        private List<string> completedMissionIds = new List<string>();
+        private Dictionary<TownId, List<MissionTemplate>> boards =
+            new Dictionary<TownId, List<MissionTemplate>>();
+        private Dictionary<TownId, int> visitCounts = new Dictionary<TownId, int>();
+        private int trackedIndex;
+        private float deliveryRefreshTimer;
+        private bool wasGarageOpen;
+        private bool garageEntryDone;
+        private TownId garageEntryTown;
+
+        /// <summary>§10 API: live list of accepted missions (max 3).</summary>
+        public List<MissionInstance> ActiveMissions { get { return activeMissions; } }
+
+        public List<string> CompletedMissionIds { get { return completedMissionIds; } }
+
+        public int TrackedIndex { get { return trackedIndex; } }
+
+        public MissionInstance TrackedMission
+        {
+            get
+            {
+                if (activeMissions.Count == 0)
+                {
+                    return null;
+                }
+                trackedIndex = Mathf.Clamp(trackedIndex, 0, activeMissions.Count - 1);
+                return activeMissions[trackedIndex];
+            }
+        }
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+        }
+
+        private void Update()
+        {
+            // Garage-entry detection (runs before the guards below): no
+            // other worker calls OnEnteredGarage — GarageUI.OpenGarage
+            // re-rolls prices and GarageZone saves, but neither settles
+            // deliveries nor regenerates the board. So this manager watches
+            // the GarageUI.IsOpen rising edge itself. The per-visit guard
+            // in OnEnteredGarage makes a later direct call from W1/W6
+            // (if one is ever added) a harmless no-op instead of a
+            // double board re-roll.
+            bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
+            if (garageOpen && !wasGarageOpen)
+            {
+                GameManager entryManager = GameManager.Instance;
+                if (entryManager != null)
+                {
+                    OnEnteredGarage(entryManager.CurrentTown);
+                }
+            }
+            if (!garageOpen)
+            {
+                garageEntryDone = false;
+            }
+            wasGarageOpen = garageOpen;
+
+            // Do not advance missions while a blocking UI is open or paused.
+            if (Time.timeScale <= 0f)
+            {
+                return;
+            }
+            if (DialogueUI.Instance != null && DialogueUI.Instance.IsShowing)
+            {
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
+
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return;
+            }
+
+            // Self-driven scan progress (see class notes).
+            OnScanProgress(gameManager.PlayerVehicle.transform.position, Time.deltaTime);
+
+            // Delivery progress = cargo currently held, refreshed at 2 Hz.
+            deliveryRefreshTimer += Time.deltaTime;
+            if (deliveryRefreshTimer >= 0.5f)
+            {
+                deliveryRefreshTimer = 0f;
+                RefreshDeliveryProgress();
+            }
+        }
+
+        // ---------- rewards ----------
+
+        /// <summary>§4/§5: credit reward multiplier from reputation.</summary>
+        public static int ApplyReputationMultiplier(int baseReward)
+        {
+            GameManager gameManager = GameManager.Instance;
+            int reputation = gameManager != null ? gameManager.Reputation : 10;
+            return Mathf.RoundToInt(baseReward * (1f + reputation / 100f));
+        }
+
+        // ---------- board ----------
+
+        /// <summary>
+        /// §10 API. Regenerates this town's board: exactly 3 missions —
+        /// 1 Delivery, 1 Bounty, 1 Scan, shuffled — seeded by town + visit
+        /// count so the board is stable within a visit.
+        /// </summary>
+        public void GenerateBoard(TownId town)
+        {
+            int visits = 0;
+            visitCounts.TryGetValue(town, out visits);
+            visits += 1;
+            visitCounts[town] = visits;
+
+            int seed = ((int)town * 1000003) ^ (visits * 7919) ^ 1337;
+            System.Random rng = new System.Random(seed);
+
+            List<MissionTemplate> board = new List<MissionTemplate>(3);
+            board.Add(MakeDelivery(town, rng, visits, 0));
+            board.Add(MakeBounty(town, rng, visits, 1));
+            board.Add(MakeScan(town, rng, visits, 2));
+
+            // Fisher-Yates shuffle with the same seeded RNG.
+            for (int i = board.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                MissionTemplate tmp = board[i];
+                board[i] = board[j];
+                board[j] = tmp;
+            }
+
+            boards[town] = board;
+        }
+
+        /// <summary>§10 API. Returns the cached board, generating it on first access.</summary>
+        public List<MissionTemplate> BoardMissions(TownId town)
+        {
+            List<MissionTemplate> board;
+            if (!boards.TryGetValue(town, out board) || board == null)
+            {
+                GenerateBoard(town);
+                boards.TryGetValue(town, out board);
+            }
+            return board;
+        }
+
+        private MissionTemplate MakeDelivery(TownId town, System.Random rng, int visits, int slot)
+        {
+            TownId dest = town;
+            while (dest == town)
+            {
+                // 2026-11-29: 0..6, not 0..3 — deliveries can now
+                // target the stations too (they complete on garage
+                // entry there, like town deliveries).
+                dest = (TownId)rng.Next(0, 6);
+            }
+            CommodityId commodity = (CommodityId)rng.Next(0, 8);
+            int qty = rng.Next(3, 9);
+            int reward = ApplyReputationMultiplier(150 + 20 * qty);
+            string id = "board_" + (int)town + "_" + visits + "_" + slot + "_delivery";
+            return new MissionTemplate(id, MissionType.Delivery, town, dest,
+                commodity, qty, reward, WorldData.TownPos(dest), false, 0);
+        }
+
+        private MissionTemplate MakeBounty(TownId town, System.Random rng, int visits, int slot)
+        {
+            int count = rng.Next(2, 6);
+            int reward = ApplyReputationMultiplier(200 + 150 * count);
+            Vector3 huntArea = RaiderSpawns[rng.Next(RaiderSpawns.Length)];
+            string id = "board_" + (int)town + "_" + visits + "_" + slot + "_bounty";
+            MissionTemplate template = new MissionTemplate(id, MissionType.Bounty, town, town,
+                CommodityId.Scrap, count, reward, huntArea, false, 0);
+            // For bounties, qty doubles as the kill count (see TemplateTarget).
+            template.qty = count;
+            template.title = MissionText.BuildTitle(MissionType.Bounty, town, town,
+                CommodityId.Scrap, count, false, 0);
+            template.description = MissionText.BuildDescription(MissionType.Bounty, town, town,
+                CommodityId.Scrap, count, huntArea, false, 0);
+            return template;
+        }
+
+        private MissionTemplate MakeScan(TownId town, System.Random rng, int visits, int slot)
+        {
+            Vector3 point = ScanPoints[rng.Next(ScanPoints.Length)];
+            int reward = ApplyReputationMultiplier(250);
+            string id = "board_" + (int)town + "_" + visits + "_" + slot + "_scan";
+            return new MissionTemplate(id, MissionType.Scan, town, town,
+                CommodityId.Scrap, 1, reward, point, false, 0);
+        }
+
+        // ---------- accept / abandon ----------
+
+        /// <summary>§10 API. False when full (3 active) or already accepted.</summary>
+        public bool AcceptMission(MissionTemplate template)
+        {
+            if (template == null)
+            {
+                return false;
+            }
+            if (activeMissions.Count >= MaxActiveMissions)
+            {
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage("Mission log full — finish or abandon one first.", 3f);
+                }
+                return false;
+            }
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                if (activeMissions[i].id == template.id)
+                {
+                    return false;
+                }
+            }
+
+            MissionInstance instance = MissionInstance.FromTemplate(template);
+            activeMissions.Add(instance);
+            trackedIndex = activeMissions.Count - 1;
+            RefreshObjectives();
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Mission accepted: " + instance.title, 3f);
+            }
+            return true;
+        }
+
+        /// <summary>§10 API.</summary>
+        public void AbandonMission(string missionId)
+        {
+            if (string.IsNullOrEmpty(missionId))
+            {
+                return;
+            }
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                if (activeMissions[i].id == missionId)
+                {
+                    string title = activeMissions[i].title;
+                    activeMissions.RemoveAt(i);
+                    trackedIndex = Mathf.Clamp(trackedIndex, 0, Mathf.Max(0, activeMissions.Count - 1));
+                    RefreshObjectives();
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage("Mission abandoned: " + title, 3f);
+                    }
+                    // A freed slot may unblock a story step that failed
+                    // to start while the log was full (pre-flight P1-7).
+                    if (StoryManager.Instance != null)
+                    {
+                        StoryManager.Instance.RetryPendingStep();
+                    }
+                    return;
+                }
+            }
+        }
+
+        public void CycleTrackedMission()
+        {
+            if (activeMissions.Count == 0)
+            {
+                return;
+            }
+            trackedIndex = (trackedIndex + 1) % activeMissions.Count;
+            RefreshObjectives();
+        }
+
+        public void SetTrackedMission(int index)
+        {
+            if (activeMissions.Count == 0)
+            {
+                return;
+            }
+            trackedIndex = Mathf.Clamp(index, 0, activeMissions.Count - 1);
+            RefreshObjectives();
+        }
+
+        // ---------- progress events (§10) ----------
+
+        /// <summary>§10 API. Called by RaiderAI / VehicleHealth when a raider dies.</summary>
+        public void OnRaiderKilled()
+        {
+            for (int i = activeMissions.Count - 1; i >= 0; i--)
+            {
+                MissionInstance mission = activeMissions[i];
+                if (mission.hasSecondPhase && mission.secondPhaseActive)
+                {
+                    mission.secondProgress += 1;
+                    RefreshObjectives();
+                    if (mission.secondProgress >= mission.secondTarget)
+                    {
+                        CompleteMission(mission);
+                    }
+                    continue;
+                }
+                if (mission.type != MissionType.Bounty)
+                {
+                    continue;
+                }
+                mission.progress += 1;
+                // §6 step 2: Vex taunts Rook over the radio after the first kill.
+                if (mission.isStory && mission.storyStep == 2 && mission.progress == 1
+                    && StoryManager.Instance != null)
+                {
+                    StoryManager.Instance.OnBountyFirstKill(2);
+                }
+                RefreshObjectives();
+                if (mission.progress >= mission.target)
+                {
+                    CompleteMission(mission);
+                }
+            }
+        }
+
+        /// <summary>
+        /// §10 API. Delivery auto-complete on garage entry, with the cargo
+        /// consumed; then the board for this town is regenerated (§5).
+        /// Idempotent per garage visit: if this visit was already handled
+        /// (self-detected in Update, or called directly by W1/W6), a
+        /// second call for the same town is a no-op.
+        /// </summary>
+        public void OnEnteredGarage(TownId town)
+        {
+            if (garageEntryDone && garageEntryTown == town)
+            {
+                return;
+            }
+            garageEntryDone = true;
+            garageEntryTown = town;
+
+            EconomyManager economy = EconomyManager.Instance;
+            for (int i = activeMissions.Count - 1; i >= 0; i--)
+            {
+                MissionInstance mission = activeMissions[i];
+                if (mission.type != MissionType.Delivery || mission.to != town)
+                {
+                    continue;
+                }
+                if (mission.hasSecondPhase && mission.secondPhaseActive)
+                {
+                    continue;
+                }
+                if (economy == null || economy.GetCargo(mission.commodity) < mission.qty)
+                {
+                    continue;
+                }
+                economy.AddCargo(mission.commodity, -mission.qty);
+                if (mission.hasSecondPhase)
+                {
+                    // §6 step 6: delivery done, the ambush phase begins.
+                    mission.progress = mission.target;
+                    mission.secondPhaseActive = true;
+                    mission.secondProgress = 0;
+                    RefreshObjectives();
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage("Delivery done — something is wrong. Ambush!", 4f);
+                    }
+                    if (StoryManager.Instance != null)
+                    {
+                        StoryManager.Instance.OnStepSixAmbush();
+                    }
+                    continue;
+                }
+                CompleteMission(mission);
+            }
+
+            GenerateBoard(town);
+            RefreshObjectives();
+        }
+
+        /// <summary>
+        /// §10 API. Drive to the point and stay within ScanRadius for
+        /// ScanDuration seconds. Self-driven from Update(); see class notes.
+        /// </summary>
+        public void OnScanProgress(Vector3 point, float dt)
+        {
+            if (dt <= 0f)
+            {
+                return;
+            }
+            for (int i = activeMissions.Count - 1; i >= 0; i--)
+            {
+                MissionInstance mission = activeMissions[i];
+                if (mission.type != MissionType.Scan)
+                {
+                    continue;
+                }
+                float dx = point.x - mission.targetPos.x;
+                float dz = point.z - mission.targetPos.z;
+                if (dx * dx + dz * dz > ScanRadius * ScanRadius)
+                {
+                    // Leaving the radius resets the scan.
+                    if (mission.scanTimer > 0f)
+                    {
+                        mission.scanTimer = 0f;
+                        mission.progress = 0;
+                        mission.lastScanSecond = -1;
+                        RefreshObjectives();
+                    }
+                    continue;
+                }
+                mission.scanTimer += dt;
+                int whole = (int)mission.scanTimer;
+                mission.progress = Mathf.Min(whole, mission.target);
+                if (whole != mission.lastScanSecond)
+                {
+                    mission.lastScanSecond = whole;
+                    RefreshObjectives();
+                    if (HUD.Instance != null && mission.scanTimer < ScanDuration)
+                    {
+                        HUD.Instance.ShowMessage("Scanning… " + whole + "/" + (int)ScanDuration + "s", 1f);
+                    }
+                }
+                if (mission.scanTimer >= ScanDuration)
+                {
+                    CompleteMission(mission);
+                }
+            }
+        }
+
+        // ---------- completion / rewards ----------
+
+        private void RefreshDeliveryProgress()
+        {
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null)
+            {
+                return;
+            }
+            bool changed = false;
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                MissionInstance mission = activeMissions[i];
+                if (mission.type != MissionType.Delivery)
+                {
+                    continue;
+                }
+                if (mission.hasSecondPhase && mission.secondPhaseActive)
+                {
+                    continue;
+                }
+                int held = Mathf.Min(economy.GetCargo(mission.commodity), mission.qty);
+                if (held != mission.progress)
+                {
+                    mission.progress = held;
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                RefreshObjectives();
+            }
+        }
+
+        private void CompleteMission(MissionInstance mission)
+        {
+            activeMissions.Remove(mission);
+            completedMissionIds.Add(mission.id);
+            trackedIndex = Mathf.Clamp(trackedIndex, 0, Mathf.Max(0, activeMissions.Count - 1));
+
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.AddCredits(mission.reward);
+                gameManager.AddReputation(mission.isStory ? 2 : 1);
+            }
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Mission complete: " + mission.title
+                    + "  +" + mission.reward + " cr", 4f);
+            }
+            RefreshObjectives();
+
+            if (mission.isStory && StoryManager.Instance != null)
+            {
+                StoryManager.Instance.OnStoryMissionComplete(mission.storyStep);
+            }
+
+            // A freed slot may unblock a story step that failed to start
+            // while the log was full (pre-flight fix P1-7).
+            if (StoryManager.Instance != null)
+            {
+                StoryManager.Instance.RetryPendingStep();
+            }
+        }
+
+        private void RefreshObjectives()
+        {
+            if (ObjectiveMarker.Instance != null)
+            {
+                ObjectiveMarker.Instance.RefreshFromMissions();
+            }
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.RefreshTracker();
+            }
+        }
+
+        // ---------- save / load ----------
+
+        /// <summary>
+        /// Save payload for W3 SaveSystem: active missions + completed ids.
+        /// Board missions are NOT saved — boards regenerate on garage entry.
+        /// </summary>
+        public List<MissionSaveData> GetSaveData()
+        {
+            List<MissionSaveData> saves = new List<MissionSaveData>(activeMissions.Count);
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                saves.Add(activeMissions[i].ToSaveData());
+            }
+            return saves;
+        }
+
+        public void RestoreFromSave(List<MissionSaveData> saves, List<string> completedIds)
+        {
+            activeMissions.Clear();
+            completedMissionIds.Clear();
+            if (saves != null)
+            {
+                for (int i = 0; i < saves.Count; i++)
+                {
+                    if (saves[i] == null)
+                    {
+                        continue;
+                    }
+                    activeMissions.Add(MissionInstance.FromSaveData(saves[i]));
+                }
+            }
+            if (completedIds != null)
+            {
+                completedMissionIds.AddRange(completedIds);
+            }
+            trackedIndex = 0;
+            RefreshObjectives();
+        }
+
+        /// <summary>
+        /// New Game reset (called by MainMenuUI). GameManager.StartNewGame
+        /// resets credits/reputation/vehicles only, so missions, boards
+        /// and visit counts are cleared here.
+        /// </summary>
+        public void ResetForNewGame()
+        {
+            activeMissions.Clear();
+            completedMissionIds.Clear();
+            boards.Clear();
+            visitCounts.Clear();
+            trackedIndex = 0;
+            garageEntryDone = false;
+            RefreshObjectives();
+        }
+    }
+}

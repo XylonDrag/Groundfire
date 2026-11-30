@@ -1,0 +1,2179 @@
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// One vehicle's hardpoints (2026-11-29, Jesse: shipbuilder +
+    /// turrets + garage weapons). All five arrays are in VEHICLE-ROOT
+    /// space: origin at ground level under the model centre, y = 0
+    /// at the ground, +Z forward, +Y up — the SAME space as
+    /// ModJson.colliderCenter (the Shipbuilder writes x = scale·x_L,
+    /// y = groundOffset + scale·y_L, z = scale·z_L, with the Body at
+    /// (0, groundOffset, 0)). A model-centre origin here would float
+    /// every gun / turret / exhaust one groundOffset too high: the
+    /// Batwing's collider (0,0.6,0)/(4.17,1.18,6.0) matches the mesh
+    /// world bounds [0.01, 1.19] in Y only in root space.
+    /// Groundfire Shipbuilder into mod.json ("primaryMounts",
+    /// "secondaryMounts", "turretMounts", "engineMounts",
+    /// "exhaustPorts", each an array of {"x","y","z"}); read here.
+    ///
+    /// turretMounts ALWAYS carries exactly 2 entries per vehicle
+    /// (Jesse 2026-11-29: "Add two turret slots to each vehicle but
+    /// the user can equip up to 2" — the count is FIXED; what varies
+    /// is how many are EQUIPPED: 0, 1 or 2). A source with fewer than
+    /// 2 (e.g. the Batwing pack's ships.json lists one slotType-3
+    /// mount) is padded by PadTurretMounts: the second slot mirrors
+    /// the first across X, or — when the first is on the centreline
+    /// — sits 1 m behind it.
+    ///
+    /// Roles: primaryMounts = gun muzzles (VehicleWeapon fires from
+    /// them); secondaryMounts = missile launch rails
+    /// (VehicleMissileSystem launches from them); turretMounts =
+    /// turret bases (VehicleTurretSystem); engineMounts = rear
+    /// engine/thruster positions (recorded for the Shipbuilder; the
+    /// rear thruster visuals are built per-vehicle in code);
+    /// exhaustPorts = underside fly-exhaust jets (VehicleBuilder
+    /// builds one blue jet per port, flying-only).
+    /// </summary>
+    public class HardpointSet
+    {
+        public Vector3[] PrimaryMounts;
+        public Vector3[] SecondaryMounts;
+        public Vector3[] TurretMounts;
+        public Vector3[] EngineMounts;
+        public Vector3[] ExhaustPorts;
+
+        public static Vector3[] Empty()
+        {
+            return new Vector3[0];
+        }
+
+        public static Vector3[] Copy(Vector3[] source)
+        {
+            if (source == null || source.Length == 0)
+            {
+                return new Vector3[0];
+            }
+            Vector3[] copy = new Vector3[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                copy[i] = source[i];
+            }
+            return copy;
+        }
+
+        /// <summary>
+        /// Pads a turret-mount list to exactly 2 entries. 0 mounts:
+        /// two roof slots derived from the collider (front / rear of
+        /// the roofline). 1 mount: the second mirrors it across X,
+        /// or sits 1 m behind it when the first is on the centreline.
+        /// 2+: the first two are kept.
+        /// </summary>
+        public static Vector3[] PadTurretMounts(Vector3[] mounts,
+            Vector3 colliderCenter, Vector3 colliderSize)
+        {
+            float roofY = colliderCenter.y + colliderSize.y * 0.5f + 0.03f;
+            float halfLen = colliderSize.z * 0.5f;
+            if (mounts == null || mounts.Length == 0)
+            {
+                return new Vector3[]
+                {
+                    new Vector3(0f, roofY, halfLen * 0.3f),
+                    new Vector3(0f, roofY, -halfLen * 0.4f),
+                };
+            }
+            if (mounts.Length == 1)
+            {
+                Vector3 first = mounts[0];
+                Vector3 second;
+                if (Mathf.Abs(first.x) > 0.05f)
+                {
+                    second = new Vector3(-first.x, first.y, first.z);
+                }
+                else
+                {
+                    second = new Vector3(first.x, first.y, first.z - 1f);
+                }
+                return new Vector3[] { first, second };
+            }
+            return new Vector3[] { mounts[0], mounts[1] };
+        }
+    }
+
+    /// <summary>
+    /// Hardpoint defaults. Built-ins get measured per-vehicle
+    /// defaults in code (below); mod vehicles read mod.json when the
+    /// fields are present and fall back to these derivations.
+    ///
+    /// MEASURED POSITIONS (Unity root space, metres):
+    /// - Batmobile primaries are the twin-gun muzzles
+    ///   (±0.55, 0.89, 2.12); the barrels sit on the front fenders
+    ///   at y 0.89, tips z 2.12 (VehicleBuilder.AddBatmobileTwinGuns).
+    ///   Roof measured from the Batmobile OBJ (scale 0.002853,
+    ///   offset +0.6695): canopy peak y 1.34 at z +1.0, rear deck
+    ///   y 0.86 at z -1.0..-2.0 — so turret slot 1 sits on the
+    ///   canopy peak (0, 1.38, 1.0) and slot 2 on the rear deck
+    ///   (0, 0.90, -1.5). Fly jets are the four measured underside
+    ///   corners (floor 0.089 front / 0.128 rear, jets at y 0.06).
+    /// - DeLorean roof y ≈ 1.22 (mesh 1.219 m tall): turrets at
+    ///   (0, 1.24, 0.3) / (0, 1.24, -0.8) — estimates from the mesh
+    ///   height, NOT slice-measured; the Shipbuilder can refine.
+    /// - Duster canopy top 1.55 at z -0.3 (Part calls in
+    ///   VehicleBuilder), rear deck top 1.0 at z -1.5.
+    /// - Bulwark roof 2.11 at z 1.6, cargo-bed top 1.45 at z -1.2.
+    /// - Mammoth cab/container top 2.5 (cab z 2.2, container z -1.4).
+    /// </summary>
+    public static class Hardpoints
+    {
+        public static HardpointSet ForVehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.Batmobile:
+                    return new HardpointSet
+                    {
+                        // Twin-gun muzzles (barrel tips).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.89f, 2.12f),
+                            new Vector3(-0.55f, 0.89f, 2.12f),
+                        },
+                        // Missile rails above the guns.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 1.02f, 1.70f),
+                            new Vector3(-0.55f, 1.02f, 1.70f),
+                        },
+                        // Slot 1 = canopy peak (EQUIPPED by default);
+                        // slot 2 = rear deck (empty by default).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.38f, 1.0f),
+                            new Vector3(0f, 0.90f, -1.5f),
+                        },
+                        // Rear turbine housing (the blue exhaust disc
+                        // sits at (0, 0.35, -2.70)).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.35f, -2.70f),
+                        },
+                        // Measured underside corners (jet centres).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.85f, 0.06f, 2.2f),
+                            new Vector3(0.85f, 0.06f, 2.2f),
+                            new Vector3(-0.85f, 0.06f, -2.2f),
+                            new Vector3(0.85f, 0.06f, -2.2f),
+                        },
+                    };
+                case VehicleId.DeLorean:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.45f, 0.75f, 2.1f),
+                            new Vector3(-0.45f, 0.75f, 2.1f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.45f, 0.95f, 1.6f),
+                            new Vector3(-0.45f, 0.95f, 1.6f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.24f, 0.3f),
+                            new Vector3(0f, 1.24f, -0.8f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.6f, -2.1f),
+                        },
+                        // Measured from the DeLorean OBJ (floor 0.116
+                        // front / 0.212 rear; jets at y 0.06 / 0.142).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.65f, 0.06f, 1.6f),
+                            new Vector3(0.65f, 0.06f, 1.6f),
+                            new Vector3(-0.65f, 0.142f, -1.6f),
+                            new Vector3(0.65f, 0.142f, -1.6f),
+                        },
+                    };
+                case VehicleId.Duster:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5f, 0.9f, 2.25f),
+                            new Vector3(-0.5f, 0.9f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5f, 1.1f, 1.6f),
+                            new Vector3(-0.5f, 1.1f, 1.6f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.58f, -0.3f),
+                            new Vector3(0f, 1.03f, -1.5f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.9f, -2.15f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.60f, 0.32f, 1.35f),
+                            new Vector3(0.60f, 0.32f, 1.35f),
+                            new Vector3(-0.60f, 0.32f, -1.35f),
+                            new Vector3(0.60f, 0.32f, -1.35f),
+                        },
+                    };
+                case VehicleId.Bulwark:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6f, 1.1f, 3.15f),
+                            new Vector3(-0.6f, 1.1f, 3.15f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6f, 1.35f, 2.2f),
+                            new Vector3(-0.6f, 1.35f, 2.2f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 2.14f, 1.6f),
+                            new Vector3(0f, 1.48f, -1.2f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.9f, -2.75f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.70f, 0.40f, 1.8f),
+                            new Vector3(0.70f, 0.40f, 1.8f),
+                            new Vector3(-0.70f, 0.40f, -1.8f),
+                            new Vector3(0.70f, 0.40f, -1.8f),
+                        },
+                    };
+                case VehicleId.VoidCarrierV2:
+                    return new HardpointSet
+                    {
+                        // Twin-gun muzzles at the bow beak (measured:
+                        // body-local (+/-0.30, -0.20, 3.15)).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.30f, 1.58f, 3.15f),
+                            new Vector3(-0.30f, 1.58f, 3.15f),
+                        },
+                        // Missile rails above the guns, slightly back.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.30f, 1.90f, 2.70f),
+                            new Vector3(-0.30f, 1.90f, 2.70f),
+                        },
+                        // Slot 1 = bridge top (body-local (0, 1.78, 2.08));
+                        // slot 2 = dorsal spine mid-ship (body-local (0, 0.45, 0)).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 3.55f, 2.08f),
+                            new Vector3(0f, 2.23f, 0f),
+                        },
+                        // Stern engine mount (body-local (0, -0.40, -3.25)).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.38f, -3.25f),
+                        },
+                        // Underside jets under the broad stern hull
+                        // (underside there spans X +/-1.10, body-local
+                        // Y -1.42..-1.21, i.e. root Y 0.35..0.56).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.85f, 0.30f, -1.0f),
+                            new Vector3(0.85f, 0.30f, -1.0f),
+                            new Vector3(-0.85f, 0.30f, -1.5f),
+                            new Vector3(0.85f, 0.30f, -1.5f),
+                        },
+                    };
+                case VehicleId.SCVulture:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.5400f, 1.9900f),
+                            new Vector3(0.2600f, 0.5000f, 1.3100f),
+                            new Vector3(-0.2900f, 0.5000f, 1.3100f),
+                            new Vector3(0.2600f, 0.4300f, 1.3100f),
+                            new Vector3(-0.2900f, 0.4300f, 1.3100f),
+                            new Vector3(2.7600f, 0.9900f, 0.6100f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2000f, 0.0000f),
+                            new Vector3(0.0000f, 2.0500f, -1.3800f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.2800f, 1.0000f, -2.2200f),
+                            new Vector3(0.6100f, 1.0100f, -2.3200f),
+                            new Vector3(-0.6000f, 1.0100f, -2.3200f),
+                            new Vector3(0.2800f, 1.0000f, -2.2200f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.2800f, 0.0600f, -2.2200f),
+                            new Vector3(0.6100f, 0.0600f, -2.3200f),
+                            new Vector3(-0.6000f, 0.0600f, -2.3200f),
+                            new Vector3(0.2800f, 0.0600f, -2.2200f),
+                        },
+                    };
+                case VehicleId.SCEagle:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.2800f, 1.7400f, 1.9700f),
+                            new Vector3(0.3100f, 1.7400f, 1.9700f),
+                            new Vector3(-0.0000f, 1.7900f, 1.7700f),
+                            new Vector3(-0.0000f, 0.7200f, 1.1600f),
+                            new Vector3(2.1700f, 0.8600f, 0.9200f),
+                            new Vector3(-2.1700f, 0.8600f, 0.9200f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.4700f, 0.0000f),
+                            new Vector3(0.0000f, 2.2900f, -1.3800f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.3700f, 1.2600f, -2.7700f),
+                            new Vector3(0.9000f, 1.4400f, -1.9600f),
+                            new Vector3(0.9100f, 1.0600f, -1.9600f),
+                            new Vector3(0.3700f, 1.2600f, -2.7700f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.3700f, 0.0600f, -2.7700f),
+                            new Vector3(0.9000f, 0.0600f, -1.9600f),
+                            new Vector3(0.9100f, 0.0600f, -1.9600f),
+                            new Vector3(0.3700f, 0.0600f, -2.7700f),
+                        },
+                    };
+                case VehicleId.SCCobra:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.4900f, 0.7100f, 3.4800f),
+                            new Vector3(0.4800f, 0.7100f, 3.4800f),
+                            new Vector3(0.0000f, 0.9300f, 3.4400f),
+                            new Vector3(-1.7300f, 0.9200f, 2.5000f),
+                            new Vector3(1.7300f, 0.9200f, 2.5000f),
+                            new Vector3(-6.1900f, 0.8200f, 0.0300f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3500f, 0.3100f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2000f, 0.0000f),
+                            new Vector3(0.0000f, 2.0500f, -1.5000f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.5100f, 1.6100f, -3.0400f),
+                            new Vector3(2.9000f, 0.6100f, -2.0500f),
+                            new Vector3(-2.8800f, 0.6100f, -2.0500f),
+                            new Vector3(-0.5200f, 1.5900f, -3.0400f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.5100f, 0.0600f, -3.0400f),
+                            new Vector3(2.9000f, 0.0600f, -2.0500f),
+                            new Vector3(-2.8800f, 0.0600f, -2.0500f),
+                            new Vector3(-0.5200f, 0.0600f, -3.0400f),
+                        },
+                    };
+                case VehicleId.SCManta:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.5700f, 2.4000f),
+                            new Vector3(-0.3600f, 1.3000f, 2.1000f),
+                            new Vector3(0.4000f, 1.3000f, 2.1000f),
+                            new Vector3(-2.5600f, 1.1100f, 0.6300f),
+                            new Vector3(2.5600f, 1.1100f, 0.6300f),
+                            new Vector3(3.0000f, 1.0900f, 0.3900f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2500f, 0.0000f),
+                            new Vector3(0.0000f, 2.1000f, -1.5000f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.7000f, 1.0900f, -2.7100f),
+                            new Vector3(1.6500f, 1.3700f, -2.4400f),
+                            new Vector3(-1.6500f, 1.3800f, -2.4400f),
+                            new Vector3(-0.7100f, 1.1200f, -2.7100f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.7000f, 0.0600f, -2.7100f),
+                            new Vector3(1.6500f, 0.0600f, -2.4400f),
+                            new Vector3(-1.6500f, 0.0600f, -2.4400f),
+                            new Vector3(-0.7100f, 0.0600f, -2.7100f),
+                        },
+                    };
+                case VehicleId.SCBlackSwan:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.2700f, 0.2200f, 3.0700f),
+                            new Vector3(0.2400f, 0.2200f, 3.0700f),
+                            new Vector3(-0.7500f, 0.9500f, 2.7500f),
+                            new Vector3(-0.7500f, 0.4400f, 2.7500f),
+                            new Vector3(0.7500f, 0.4100f, 2.7500f),
+                            new Vector3(0.7500f, 0.9200f, 2.7500f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.3100f, 0.0100f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.4600f, 0.0000f),
+                            new Vector3(0.0000f, 2.2900f, -1.5000f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3100f, -2.8500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.5100f, 0.0600f, -2.1000f),
+                            new Vector3(1.5100f, 0.0600f, -2.1000f),
+                        },
+                    };
+                case VehicleId.SCViper:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2500f, 0.2000f, 3.5000f),
+                            new Vector3(-0.2800f, 0.2000f, 3.5000f),
+                            new Vector3(-2.6700f, 0.7500f, 1.6000f),
+                            new Vector3(2.6500f, 0.7500f, 1.6000f),
+                            new Vector3(2.3500f, 0.5500f, 1.3100f),
+                            new Vector3(-2.3500f, 0.5500f, 1.3100f),
+                        },
+                        // 3 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 0.8300f, 0.4400f),
+                            new Vector3(1.8800f, 0.4900f, -0.1500f),
+                            new Vector3(-1.8800f, 0.4900f, -0.1500f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.4300f, 0.0000f),
+                            new Vector3(0.0000f, 1.3300f, -1.5000f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.4900f, 1.1500f, -2.9600f),
+                            new Vector3(-0.8400f, 0.6300f, -1.3000f),
+                            new Vector3(0.0100f, 0.6900f, -2.7800f),
+                            new Vector3(0.4900f, 1.1500f, -2.9600f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.4900f, 0.0600f, -2.9600f),
+                            new Vector3(-0.8400f, 0.0600f, -1.3000f),
+                            new Vector3(0.0100f, 0.0600f, -2.7800f),
+                            new Vector3(0.4900f, 0.0600f, -2.9600f),
+                        },
+                    };
+                case VehicleId.SCPretorian:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0100f, 0.9400f, 4.3300f),
+                            new Vector3(-0.0000f, 2.1900f, 2.6900f),
+                            new Vector3(1.1300f, 1.6600f, 1.8800f),
+                            new Vector3(-1.1300f, 1.6600f, 1.8800f),
+                            new Vector3(-1.8200f, 0.8400f, 1.2400f),
+                            new Vector3(1.8200f, 0.8400f, 1.2400f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.1800f, 0.0000f),
+                            new Vector3(0.0000f, 2.0300f, -1.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.1700f, -3.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.4000f, 0.0600f, -2.4500f),
+                            new Vector3(1.4000f, 0.0600f, -2.4500f),
+                        },
+                    };
+                case VehicleId.SCCaesar:
+                    return new HardpointSet
+                    {
+                        // 4 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3600f, 0.3900f, 4.2700f),
+                            new Vector3(-0.4000f, 0.4100f, 4.2700f),
+                            new Vector3(1.9700f, 1.0800f, 1.4600f),
+                            new Vector3(-1.9700f, 1.0800f, 1.4500f),
+                        },
+                        // 3 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.8500f, -0.0000f),
+                            new Vector3(3.0900f, 1.0500f, -0.5700f),
+                            new Vector3(-3.0900f, 1.0500f, -0.5700f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2200f, 0.0000f),
+                            new Vector3(0.0000f, 2.0600f, -1.7500f),
+                        },
+                        // 2 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.8000f, 1.0800f, -3.2600f),
+                            new Vector3(-1.7900f, 1.0600f, -3.2600f),
+                        },
+                        // 2 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.8000f, 0.0600f, -3.2600f),
+                            new Vector3(-1.7900f, 0.0600f, -3.2600f),
+                        },
+                    };
+                case VehicleId.SCTriad:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5400f, 1.5500f, 5.0200f),
+                            new Vector3(-0.6000f, 1.5500f, 5.0200f),
+                            new Vector3(0.5400f, 1.5500f, 4.8300f),
+                            new Vector3(-0.6000f, 1.5500f, 4.8300f),
+                            new Vector3(-0.0000f, 1.3600f, 4.5300f),
+                            new Vector3(-3.1900f, 4.2200f, 2.1600f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 3.6300f, 1.6900f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 5.9900f, 0.0000f),
+                            new Vector3(0.0000f, 5.5600f, -1.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.0700f, -3.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.6400f, 0.0600f, -2.4500f),
+                            new Vector3(2.6400f, 0.0600f, -2.4500f),
+                        },
+                    };
+                case VehicleId.SCQuad:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6000f, 1.4500f, 4.8100f),
+                            new Vector3(-0.6200f, 1.4500f, 4.8100f),
+                            new Vector3(0.0200f, 4.7300f, 4.4700f),
+                            new Vector3(0.7400f, 2.4200f, 3.9300f),
+                            new Vector3(-0.8100f, 2.4300f, 3.8100f),
+                            new Vector3(-3.1300f, 0.9400f, 1.3200f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.5400f, 2.0600f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 7.7300f, 0.0000f),
+                            new Vector3(0.0000f, 7.1600f, -1.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.5100f, 0.0600f, -2.4500f),
+                            new Vector3(2.5100f, 0.0600f, -2.4500f),
+                        },
+                    };
+                case VehicleId.SCApocalypse:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-1.5300f, 0.9400f, 0.9300f),
+                            new Vector3(1.4600f, 0.9400f, 0.9300f),
+                            new Vector3(2.0700f, 0.8400f, -0.3600f),
+                            new Vector3(-2.0700f, 0.8400f, -0.3600f),
+                            new Vector3(-2.3200f, 0.8400f, -0.4800f),
+                            new Vector3(2.3200f, 0.8400f, -0.5000f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.3300f, -0.9700f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.3200f, -2.1800f),
+                            new Vector3(0.0000f, 1.6000f, -2.0000f),
+                        },
+                        // 2 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.4900f, 0.7600f, -3.5000f),
+                            new Vector3(-1.4800f, 0.7600f, -3.5000f),
+                        },
+                        // 2 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.4900f, 0.0600f, -3.5000f),
+                            new Vector3(-1.4800f, 0.0600f, -3.5000f),
+                        },
+                    };
+                case VehicleId.SCGodzilla:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.2200f, 0.4400f, 4.7000f),
+                            new Vector3(0.2200f, 0.4400f, 4.7000f),
+                            new Vector3(-1.1500f, 0.8400f, 3.8300f),
+                            new Vector3(1.1500f, 0.8400f, 3.8300f),
+                            new Vector3(3.1700f, 0.4000f, 2.3800f),
+                            new Vector3(-3.1700f, 0.4000f, 2.3800f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.9700f, 1.7900f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (game's Turret GOs).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.6500f, 3.6600f),
+                            new Vector3(-1.6000f, 1.1900f, 1.1800f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.4100f, -4.1000f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.6200f, 0.0600f, -2.9700f),
+                            new Vector3(1.6200f, 0.0600f, -2.9700f),
+                        },
+                    };
+                case VehicleId.SCRodan:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-2.5000f, 1.2200f, 2.4200f),
+                            new Vector3(2.5700f, 1.4500f, 2.3300f),
+                            new Vector3(2.5700f, 0.8600f, 2.3300f),
+                            new Vector3(2.5500f, 1.4500f, 2.0500f),
+                            new Vector3(2.5500f, 0.8600f, 2.0500f),
+                            new Vector3(0.3100f, 0.2000f, -1.9700f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.7500f, 2.1600f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.2000f, -0.5900f),
+                            new Vector3(0.0000f, 2.5600f, -2.1200f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.4500f, -4.1000f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.6400f, 0.0600f, -2.9700f),
+                            new Vector3(1.6400f, 0.0600f, -2.9700f),
+                        },
+                    };
+                case VehicleId.SCGidorah:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0100f, 0.2500f, 4.1300f),
+                            new Vector3(3.2600f, 0.9100f, 2.4500f),
+                            new Vector3(-3.4600f, 0.8800f, 2.3900f),
+                            new Vector3(-3.4800f, 0.8700f, 2.3800f),
+                            new Vector3(3.2600f, 0.8800f, 2.3600f),
+                            new Vector3(2.9800f, 0.9300f, 2.2200f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 0.9000f, 2.6400f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.5400f, 0.6100f),
+                            new Vector3(0.0000f, 2.3200f, -2.1200f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3200f, -4.1000f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.4600f, 0.0600f, -2.9700f),
+                            new Vector3(1.4600f, 0.0600f, -2.9700f),
+                        },
+                    };
+                case VehicleId.SCRhino:
+                    return new HardpointSet
+                    {
+                        // 2 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 2.0900f, 0.9700f),
+                            new Vector3(-0.0000f, 2.0200f, -4.1100f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.0200f, 0.0000f),
+                            new Vector3(0.0000f, 1.8800f, -2.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.0900f, -5.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.1200f, 0.0600f, -3.8500f),
+                            new Vector3(2.1200f, 0.0600f, -3.8500f),
+                        },
+                    };
+                case VehicleId.SCBronto:
+                    return new HardpointSet
+                    {
+                        // 4 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0300f, 1.8600f, 2.6700f),
+                            new Vector3(-3.7300f, 0.6900f, 1.2700f),
+                            new Vector3(3.7300f, 0.6900f, 1.2700f),
+                            new Vector3(-0.0300f, 1.7800f, -3.9100f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.8300f, 0.0000f),
+                            new Vector3(0.0000f, 1.7000f, -3.2500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.9900f, -6.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.8200f, 0.0600f, -4.5500f),
+                            new Vector3(1.8200f, 0.0600f, -4.5500f),
+                        },
+                    };
+                case VehicleId.SCMule:
+                    return new HardpointSet
+                    {
+                        // 1 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0300f, 2.4400f, -5.1700f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.4100f, 0.0000f),
+                            new Vector3(0.0000f, 2.2400f, -3.2500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.2800f, -6.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.7900f, 0.0600f, -4.5500f),
+                            new Vector3(1.7900f, 0.0600f, -4.5500f),
+                        },
+                    };
+                case VehicleId.Gof3Inouac600:
+                    // 2026-11-29 driveships (GoF3): Nunam — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Inouac600);
+                case VehicleId.Gof3Inouac601:
+                    // 2026-11-29 driveships (GoF3): Kinac — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Inouac601);
+                case VehicleId.Gof3Nivelian201:
+                    // 2026-11-29 driveships (GoF3): Atauno Rheep — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian201);
+                case VehicleId.Gof3Nivelian201Blackred:
+                    // 2026-11-29 driveships (GoF3): Atauno Rheep Black Red (blackred) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian201Blackred);
+                case VehicleId.Gof3Nivelian201Gold:
+                    // 2026-11-29 driveships (GoF3): Atauno Rheep Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian201Gold);
+                case VehicleId.Gof3Nivelian201Grgath:
+                    // 2026-11-29 driveships (GoF3): Atauno Rheep Gr'Gath (grgath) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian201Grgath);
+                case VehicleId.Gof3Nivelian205:
+                    // 2026-11-29 driveships (GoF3): Shotér Paah — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian205);
+                case VehicleId.Gof3Nivelian205Gold:
+                    // 2026-11-29 driveships (GoF3): Shotér Paah Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian205Gold);
+                case VehicleId.Gof3Nivelian206:
+                    // 2026-11-29 driveships (GoF3): Moornta — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian206);
+                case VehicleId.Gof3Nivelian206Gold:
+                    // 2026-11-29 driveships (GoF3): Moornta Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian206Gold);
+                case VehicleId.Gof3Nivelian206Moornta2:
+                    // 2026-11-29 driveships (GoF3): Moornta II (moornta2) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian206Moornta2);
+                case VehicleId.Gof3Nivelian207:
+                    // 2026-11-29 driveships (GoF3): Nestaar — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian207);
+                case VehicleId.Gof3Nivelian207Gold:
+                    // 2026-11-29 driveships (GoF3): Nestaar Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian207Gold);
+                case VehicleId.Gof3Nivelian208:
+                    // 2026-11-29 driveships (GoF3): Sutoé-Shii — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian208);
+                case VehicleId.Gof3Nivelian208Gold:
+                    // 2026-11-29 driveships (GoF3): Sutoé-Shii Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian208Gold);
+                case VehicleId.Gof3Nivelian208Mkktbkkt:
+                    // 2026-11-29 driveships (GoF3): Sutoé-Shii Mkkt Bkkt (mkktbkkt) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian208Mkktbkkt);
+                case VehicleId.Gof3Nivelian208Sutoeshii:
+                    // 2026-11-29 driveships (GoF3): Sutoé-Shii Event (sutoeshii) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian208Sutoeshii);
+                case VehicleId.Gof3Nivelian209:
+                    // 2026-11-29 driveships (GoF3): Soná-The — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian209);
+                case VehicleId.Gof3Nivelian209Gold:
+                    // 2026-11-29 driveships (GoF3): Soná-The Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian209Gold);
+                case VehicleId.Gof3Nivelian210:
+                    // 2026-11-29 driveships (GoF3): Aegir — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian210);
+                case VehicleId.Gof3Nivelian210Gold:
+                    // 2026-11-29 driveships (GoF3): Aegir Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian210Gold);
+                case VehicleId.Gof3Nivelian220:
+                    // 2026-11-29 driveships (GoF3): Khador Boss — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian220);
+                case VehicleId.Gof3Nivelian221:
+                    // 2026-11-29 driveships (GoF3): Krotac — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian221);
+                case VehicleId.Gof3Nivelian222:
+                    // 2026-11-29 driveships (GoF3): Khador — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian222);
+                case VehicleId.Gof3Nivelian222Gold:
+                    // 2026-11-29 driveships (GoF3): Khador Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian222Gold);
+                case VehicleId.Gof3Nivelian222KhadorE2017s03:
+                    // 2026-11-29 driveships (GoF3): Khador Season 3 (khador_e2017s03) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Nivelian222KhadorE2017s03);
+                case VehicleId.Gof3Retro000:
+                    // 2026-11-29 driveships (GoF3): Groza Gr'Gath Retro — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Retro000);
+                case VehicleId.Gof3Retro002:
+                    // 2026-11-29 driveships (GoF3): Veteran — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Retro002);
+                case VehicleId.Gof3Terran000:
+                    // 2026-11-29 driveships (GoF3): Groza — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran000);
+                case VehicleId.Gof3Terran000Gold:
+                    // 2026-11-29 driveships (GoF3): Groza Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran000Gold);
+                case VehicleId.Gof3Terran000Grgath:
+                    // 2026-11-29 driveships (GoF3): Groza Gr'Gath (grgath) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran000Grgath);
+                case VehicleId.Gof3Terran000Red:
+                    // 2026-11-29 driveships (GoF3): Groza R.E.D. (red) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran000Red);
+                case VehicleId.Gof3Terran001:
+                    // 2026-11-29 driveships (GoF3): Argus — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran001);
+                case VehicleId.Gof3Terran001Gold:
+                    // 2026-11-29 driveships (GoF3): Argus Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran001Gold);
+                case VehicleId.Gof3Terran001Grgath:
+                    // 2026-11-29 driveships (GoF3): Argus Gr'Gath (grgath) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran001Grgath);
+                case VehicleId.Gof3Terran003:
+                    // 2026-11-29 driveships (GoF3): Atlas — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran003);
+                case VehicleId.Gof3Terran003Atlas2:
+                    // 2026-11-29 driveships (GoF3): Atlas II (atlas2) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran003Atlas2);
+                case VehicleId.Gof3Terran003Gold:
+                    // 2026-11-29 driveships (GoF3): Atlas Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran003Gold);
+                case VehicleId.Gof3Terran004:
+                    // 2026-11-29 driveships (GoF3): Acheron — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran004);
+                case VehicleId.Gof3Terran004Acheron2:
+                    // 2026-11-29 driveships (GoF3): Acheron II (acheron2) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran004Acheron2);
+                case VehicleId.Gof3Terran004Gold:
+                    // 2026-11-29 driveships (GoF3): Acheron Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran004Gold);
+                case VehicleId.Gof3Terran005:
+                    // 2026-11-29 driveships (GoF3): Nereus — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran005);
+                case VehicleId.Gof3Terran005Gold:
+                    // 2026-11-29 driveships (GoF3): Nereus Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran005Gold);
+                case VehicleId.Gof3Terran006:
+                    // 2026-11-29 driveships (GoF3): Styx — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran006);
+                case VehicleId.Gof3Terran006Gold:
+                    // 2026-11-29 driveships (GoF3): Styx Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran006Gold);
+                case VehicleId.Gof3Terran008:
+                    // 2026-11-29 driveships (GoF3): Gorgon — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran008);
+                case VehicleId.Gof3Terran008Goldgorgon:
+                    // 2026-11-29 driveships (GoF3): Golden Gorgon (goldgorgon) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran008Goldgorgon);
+                case VehicleId.Gof3Terran009:
+                    // 2026-11-29 driveships (GoF3): Albatross — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran009);
+                case VehicleId.Gof3Terran009Gold:
+                    // 2026-11-29 driveships (GoF3): Albatross Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran009Gold);
+                case VehicleId.Gof3Terran020:
+                    // 2026-11-29 driveships (GoF3): Cronus — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran020);
+                case VehicleId.Gof3Terran020Dragon:
+                    // 2026-11-29 driveships (GoF3): Cronus Dragon — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran020Dragon);
+                case VehicleId.Gof3Terran021:
+                    // 2026-11-29 driveships (GoF3): Snotch — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran021);
+                case VehicleId.Gof3Terran022:
+                    // 2026-11-29 driveships (GoF3): Ti-Nung — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran022);
+                case VehicleId.Gof3Terran022Gold:
+                    // 2026-11-29 driveships (GoF3): Ti-Nung Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran022Gold);
+                case VehicleId.Gof3Terran031:
+                    // 2026-11-29 driveships (GoF3): Bloodstar — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran031);
+                case VehicleId.Gof3Terran031Gold:
+                    // 2026-11-29 driveships (GoF3): Bloodstar Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Terran031Gold);
+                case VehicleId.Gof3Vossk100:
+                    // 2026-11-29 driveships (GoF3): H'Soc — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk100);
+                case VehicleId.Gof3Vossk100Gold:
+                    // 2026-11-29 driveships (GoF3): H'Soc Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk100Gold);
+                case VehicleId.Gof3Vossk101:
+                    // 2026-11-29 driveships (GoF3): Gl'Ka Mesh — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk101);
+                case VehicleId.Gof3Vossk101Gold:
+                    // 2026-11-29 driveships (GoF3): Gl'Ka Mesh Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk101Gold);
+                case VehicleId.Gof3Vossk102:
+                    // 2026-11-29 driveships (GoF3): Na'Takath — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk102);
+                case VehicleId.Gof3Vossk102Greyshadow:
+                    // 2026-11-29 driveships (GoF3): Na'Takath Grey Shadow (greyshadow) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk102Greyshadow);
+                case VehicleId.Gof3Vossk103:
+                    // 2026-11-29 driveships (GoF3): Shaan'Ra-Grth — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk103);
+                case VehicleId.Gof3Vossk103Gold:
+                    // 2026-11-29 driveships (GoF3): Shaan'Ra-Grth Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk103Gold);
+                case VehicleId.Gof3Vossk103Greyshadow:
+                    // 2026-11-29 driveships (GoF3): Shaan'Ra Grey Shadow (greyshadow) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk103Greyshadow);
+                case VehicleId.Gof3Vossk107:
+                    // 2026-11-29 driveships (GoF3): Shamash — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk107);
+                case VehicleId.Gof3Vossk107Gold:
+                    // 2026-11-29 driveships (GoF3): Shamash Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk107Gold);
+                case VehicleId.Gof3Vossk108:
+                    // 2026-11-29 driveships (GoF3): Mar'Dk — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk108);
+                case VehicleId.Gof3Vossk108Gold:
+                    // 2026-11-29 driveships (GoF3): Mar'Dk Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk108Gold);
+                case VehicleId.Gof3Vossk108Mardk2:
+                    // 2026-11-29 driveships (GoF3): Mar'Dk II (mardk2) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk108Mardk2);
+                case VehicleId.Gof3Vossk109:
+                    // 2026-11-29 driveships (GoF3): K'Ssshar Ka — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk109);
+                case VehicleId.Gof3Vossk109Gold:
+                    // 2026-11-29 driveships (GoF3): K'Ssshar Ka Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk109Gold);
+                case VehicleId.Gof3Vossk110:
+                    // 2026-11-29 driveships (GoF3): Chu'Koth — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk110);
+                case VehicleId.Gof3Vossk110Gold:
+                    // 2026-11-29 driveships (GoF3): Chu'Koth Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk110Gold);
+                case VehicleId.Gof3Vossk120:
+                    // 2026-11-29 driveships (GoF3): Sh'Gaal — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk120);
+                case VehicleId.Gof3Vossk121:
+                    // 2026-11-29 driveships (GoF3): Bl'Arek — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk121);
+                case VehicleId.Gof3Vossk122:
+                    // 2026-11-29 driveships (GoF3): Shamash II — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk122);
+                case VehicleId.Gof3Vossk122Gold:
+                    // 2026-11-29 driveships (GoF3): Shamash II Gold — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk122Gold);
+                case VehicleId.Gof3Vossk122Shamash2:
+                    // 2026-11-29 driveships (GoF3): Shamash II Black Red (shamash2) — hardpoints
+                    // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).
+                    return Gof3ShipSpecs.Hardpoints(VehicleId.Gof3Vossk122Shamash2);
+                case VehicleId.SubIno:
+                    // 2026-11-29 submarine: Ino (Deep u0) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 3.28 x H 1.63 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.82f, 0.90f, 2.25f),
+                            new Vector3(-0.82f, 0.90f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.66f, 1.06f, 1.25f),
+                            new Vector3(-0.66f, 1.06f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.30f, 0.75f),
+                            new Vector3(0.00f, 1.30f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.73f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.98f, 0.06f, 1.25f),
+                            new Vector3(-0.98f, 0.06f, 1.25f),
+                            new Vector3(0.98f, 0.06f, -1.25f),
+                            new Vector3(-0.98f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubOkeanos:
+                    // 2026-11-29 submarine: Okeanos (Deep u1) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 3.40 x H 1.69 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.85f, 0.93f, 2.25f),
+                            new Vector3(-0.85f, 0.93f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.68f, 1.10f, 1.25f),
+                            new Vector3(-0.68f, 1.10f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.35f, 0.75f),
+                            new Vector3(0.00f, 1.35f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.76f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.02f, 0.06f, 1.25f),
+                            new Vector3(-1.02f, 0.06f, 1.25f),
+                            new Vector3(1.02f, 0.06f, -1.25f),
+                            new Vector3(-1.02f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubTriops:
+                    // 2026-11-29 submarine: Triops (Deep u2) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 3.38 x H 1.68 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.84f, 0.92f, 2.25f),
+                            new Vector3(-0.84f, 0.92f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.68f, 1.09f, 1.25f),
+                            new Vector3(-0.68f, 1.09f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.34f, 0.75f),
+                            new Vector3(0.00f, 1.34f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.76f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.01f, 0.06f, 1.25f),
+                            new Vector3(-1.01f, 0.06f, 1.25f),
+                            new Vector3(1.01f, 0.06f, -1.25f),
+                            new Vector3(-1.01f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubDagon:
+                    // 2026-11-29 submarine: Dagon (Deep u3) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 2.60 x H 1.54 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.65f, 0.85f, 2.25f),
+                            new Vector3(-0.65f, 0.85f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.52f, 1.00f, 1.25f),
+                            new Vector3(-0.52f, 1.00f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.23f, 0.75f),
+                            new Vector3(0.00f, 1.23f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.69f, -2.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.78f, 0.06f, -1.25f),
+                            new Vector3(-0.78f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubDerketo:
+                    // 2026-11-29 submarine: Derketo (Deep u4) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 1.59 x H 3.19 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.40f, 1.75f, 2.25f),
+                            new Vector3(-0.40f, 1.75f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.32f, 2.07f, 1.25f),
+                            new Vector3(-0.32f, 2.07f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.55f, 0.75f),
+                            new Vector3(0.00f, 2.55f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.44f, -2.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.48f, 0.06f, -1.25f),
+                            new Vector3(-0.48f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubNymphe:
+                    // 2026-11-29 submarine: Nymphe (Deep u5) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 3.93 x H 1.08 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.98f, 0.59f, 2.25f),
+                            new Vector3(-0.98f, 0.59f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.79f, 0.70f, 1.25f),
+                            new Vector3(-0.79f, 0.70f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.86f, 0.75f),
+                            new Vector3(0.00f, 0.86f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.49f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.18f, 0.06f, 1.25f),
+                            new Vector3(-1.18f, 0.06f, 1.25f),
+                            new Vector3(1.18f, 0.06f, -1.25f),
+                            new Vector3(-1.18f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubTitan:
+                    // 2026-11-29 submarine: Titan (Deep u6) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 2.66 x H 2.12 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.67f, 1.17f, 2.25f),
+                            new Vector3(-0.67f, 1.17f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.53f, 1.38f, 1.25f),
+                            new Vector3(-0.53f, 1.38f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.70f, 0.75f),
+                            new Vector3(0.00f, 1.70f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.95f, -2.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.80f, 0.06f, -1.25f),
+                            new Vector3(-0.80f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubHyperion:
+                    // 2026-11-29 submarine: Hyperion (Deep u7) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 4.67 x H 1.03 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.17f, 0.57f, 2.25f),
+                            new Vector3(-1.17f, 0.57f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.93f, 0.67f, 1.25f),
+                            new Vector3(-0.93f, 0.67f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.82f, 0.75f),
+                            new Vector3(0.00f, 0.82f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.46f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.40f, 0.06f, 1.25f),
+                            new Vector3(-1.40f, 0.06f, 1.25f),
+                            new Vector3(1.40f, 0.06f, -1.25f),
+                            new Vector3(-1.40f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubPontos:
+                    // 2026-11-29 submarine: Pontos (Deep u8) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 2.46 x H 2.59 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.61f, 1.42f, 2.25f),
+                            new Vector3(-0.61f, 1.42f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.49f, 1.68f, 1.25f),
+                            new Vector3(-0.49f, 1.68f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.07f, 0.75f),
+                            new Vector3(0.00f, 2.07f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.17f, -2.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.74f, 0.06f, -1.25f),
+                            new Vector3(-0.74f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubLir:
+                    // 2026-11-29 submarine: Lir (Deep u9) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 3.64 x H 1.18 x L 5.00 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.91f, 0.65f, 2.25f),
+                            new Vector3(-0.91f, 0.65f, 2.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.73f, 0.77f, 1.25f),
+                            new Vector3(-0.73f, 0.77f, 1.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.94f, 0.75f),
+                            new Vector3(0.00f, 0.94f, -1.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.53f, -2.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.09f, 0.06f, 1.25f),
+                            new Vector3(-1.09f, 0.06f, 1.25f),
+                            new Vector3(1.09f, 0.06f, -1.25f),
+                            new Vector3(-1.09f, 0.06f, -1.25f),
+                        },
+                    };
+                case VehicleId.SubAquarius:
+                    // 2026-11-29 submarine: Aquarius (Deep u10) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 4.27 x H 2.12 x L 6.50 m, nose +Z).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.07f, 1.17f, 2.93f),
+                            new Vector3(-1.07f, 1.17f, 2.93f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.85f, 1.38f, 1.62f),
+                            new Vector3(-0.85f, 1.38f, 1.62f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.70f, 0.97f),
+                            new Vector3(0.00f, 1.70f, -1.62f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.95f, -3.25f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.28f, 0.06f, 1.62f),
+                            new Vector3(-1.28f, 0.06f, 1.62f),
+                            new Vector3(1.28f, 0.06f, -1.62f),
+                            new Vector3(-1.28f, 0.06f, -1.62f),
+                        },
+                    };
+                case VehicleId.SCHawk:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2400f, 0.2000f, 2.7600f),
+                            new Vector3(-0.2700f, 0.2000f, 2.7600f),
+                            new Vector3(-0.0000f, 1.2100f, 1.6600f),
+                            new Vector3(-0.0000f, 1.2400f, 1.4600f),
+                            new Vector3(0.8900f, 0.2000f, 0.3300f),
+                            new Vector3(1.3600f, 0.2000f, 0.3200f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.6100f, 0.0000f),
+                            new Vector3(0.0000f, 1.5000f, -1.3800f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.7200f, 0.8000f, -2.7700f),
+                            new Vector3(0.2200f, 0.5400f, -2.7000f),
+                            new Vector3(0.0700f, 0.5400f, -2.7000f),
+                            new Vector3(0.7000f, 0.8000f, -2.7700f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.7200f, 0.0600f, -2.7700f),
+                            new Vector3(0.2200f, 0.0600f, -2.7000f),
+                            new Vector3(0.0700f, 0.0600f, -2.7000f),
+                            new Vector3(0.7000f, 0.0600f, -2.7700f),
+                        },
+                    };
+                case VehicleId.SCHornet:
+                    return new HardpointSet
+                    {
+                        // 3 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0700f, 1.5500f, 1.2700f),
+                            new Vector3(3.3200f, 0.9300f, 0.2400f),
+                            new Vector3(-3.3200f, 0.9200f, 0.1700f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.9800f, 0.0000f),
+                            new Vector3(0.0000f, 1.8400f, -1.3800f),
+                        },
+                        // 2 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0700f, 0.9600f, -2.7700f),
+                            new Vector3(0.1100f, 1.3700f, -1.9700f),
+                        },
+                        // 2 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.0700f, 0.0600f, -2.7700f),
+                            new Vector3(0.1100f, 0.0600f, -1.9700f),
+                        },
+                    };
+                case VehicleId.SCMamba:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2200f, 0.3200f, 3.2000f),
+                            new Vector3(-0.2400f, 0.3200f, 3.1900f),
+                            new Vector3(-0.2200f, 1.4800f, 1.6700f),
+                            new Vector3(0.2400f, 1.4800f, 1.6600f),
+                            new Vector3(-3.1300f, 0.4500f, 0.9400f),
+                            new Vector3(3.1800f, 0.8600f, 0.9400f),
+                        },
+                        // 3 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 0.9300f, -0.0100f),
+                            new Vector3(1.0000f, 0.6500f, -0.0400f),
+                            new Vector3(-1.0900f, 0.6500f, -0.0400f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.6200f, 0.0800f),
+                            new Vector3(0.0000f, 1.5300f, -1.5000f),
+                        },
+                        // 7 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.4400f, 0.7700f, -2.6400f),
+                            new Vector3(0.1800f, 1.0900f, -3.0200f),
+                            new Vector3(-0.0000f, 0.7900f, -3.0200f),
+                            new Vector3(0.4400f, 0.7700f, -2.6400f),
+                            new Vector3(-1.5800f, 0.9500f, -2.3300f),
+                            new Vector3(-0.1800f, 1.0900f, -3.0200f),
+                            new Vector3(1.5800f, 0.9500f, -2.3300f),
+                        },
+                        // 7 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.4400f, 0.0600f, -2.6400f),
+                            new Vector3(0.1800f, 0.0600f, -3.0200f),
+                            new Vector3(-0.0000f, 0.0600f, -3.0200f),
+                            new Vector3(0.4400f, 0.0600f, -2.6400f),
+                            new Vector3(-1.5800f, 0.0600f, -2.3300f),
+                            new Vector3(-0.1800f, 0.0600f, -3.0200f),
+                            new Vector3(1.5800f, 0.0600f, -2.3300f),
+                        },
+                    };
+                case VehicleId.SCBrutus:
+                    return new HardpointSet
+                    {
+                        // 3 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.9000f, 0.8100f, 1.7800f),
+                            new Vector3(1.2000f, 0.8100f, 1.7800f),
+                            new Vector3(-1.2800f, 1.1500f, 0.7300f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.6900f, 0.0000f),
+                            new Vector3(0.0000f, 2.5000f, -1.7500f),
+                        },
+                        // 3 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.0600f, -3.5600f),
+                            new Vector3(0.9700f, 0.7200f, -3.2900f),
+                            new Vector3(-0.9700f, 0.7200f, -3.2900f),
+                        },
+                        // 3 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 0.0600f, -3.5600f),
+                            new Vector3(0.9700f, 0.0600f, -3.2900f),
+                            new Vector3(-0.9700f, 0.0600f, -3.2900f),
+                        },
+                    };
+                case VehicleId.SCDoomRider:
+                    return new HardpointSet
+                    {
+                        // 4 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.9400f, 1.0200f, 2.9000f),
+                            new Vector3(-0.9300f, 1.0200f, 2.9000f),
+                            new Vector3(0.3600f, 2.0800f, 1.8900f),
+                            new Vector3(-0.3200f, 2.0900f, 1.8900f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.9100f, 0.0300f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2400f, 0.0000f),
+                            new Vector3(0.0000f, 2.0900f, -2.0000f),
+                        },
+                        // 4 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.4300f, 1.2200f, -3.5300f),
+                            new Vector3(0.4300f, 1.2200f, -3.5300f),
+                            new Vector3(0.9000f, 1.2400f, -3.5300f),
+                            new Vector3(-0.8900f, 1.2200f, -3.5300f),
+                        },
+                        // 4 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.4300f, 0.0600f, -3.5300f),
+                            new Vector3(0.4300f, 0.0600f, -3.5300f),
+                            new Vector3(0.9000f, 0.0600f, -3.5300f),
+                            new Vector3(-0.8900f, 0.0600f, -3.5300f),
+                        },
+                    };
+                case VehicleId.SCExecutor:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2500f, 0.2000f, 3.5100f),
+                            new Vector3(-0.3000f, 0.2000f, 3.5100f),
+                            new Vector3(0.2700f, 1.9500f, 2.3900f),
+                            new Vector3(-0.3000f, 1.9500f, 2.3900f),
+                            new Vector3(0.8200f, 1.7100f, 2.2700f),
+                            new Vector3(-0.8300f, 1.7100f, 2.2700f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 1.4100f, 1.3000f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.6000f, 0.0000f),
+                            new Vector3(0.0000f, 3.3400f, -2.0000f),
+                        },
+                        // 6 engine mounts.
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.5800f, 1.1300f, -2.7500f),
+                            new Vector3(0.9700f, 0.9000f, -2.7500f),
+                            new Vector3(2.0100f, 0.7200f, -0.2100f),
+                            new Vector3(-2.0300f, 0.6300f, -0.2100f),
+                            new Vector3(0.5800f, 1.1300f, -2.7500f),
+                            new Vector3(-0.9700f, 0.9000f, -2.7500f),
+                        },
+                        // 6 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.5800f, 0.0600f, -2.7500f),
+                            new Vector3(0.9700f, 0.0600f, -2.7500f),
+                            new Vector3(2.0100f, 0.0600f, -0.2100f),
+                            new Vector3(-2.0300f, 0.0600f, -0.2100f),
+                            new Vector3(0.5800f, 0.0600f, -2.7500f),
+                            new Vector3(-0.9700f, 0.0600f, -2.7500f),
+                        },
+                    };
+                case VehicleId.SCGorilla:
+                    return new HardpointSet
+                    {
+                        // 1 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 3.1000f, -0.3000f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.9400f, 0.0000f),
+                            new Vector3(0.0000f, 2.7300f, -2.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.2700f, 0.0600f, -3.8500f),
+                            new Vector3(2.2700f, 0.0600f, -3.8500f),
+                        },
+                    };
+                case VehicleId.SCHippo:
+                    return new HardpointSet
+                    {
+                        // 3 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.7900f, 2.1700f, 1.5100f),
+                            new Vector3(-0.8000f, 2.1700f, 1.5100f),
+                            new Vector3(0.0000f, 2.1200f, -4.6500f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.5400f, 0.0000f),
+                            new Vector3(0.0000f, 2.3600f, -2.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3400f, -5.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.0900f, 0.0600f, -3.8500f),
+                            new Vector3(2.0900f, 0.0600f, -3.8500f),
+                        },
+                    };
+                case VehicleId.SCRex:
+                    return new HardpointSet
+                    {
+                        // 3 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0300f, 2.4400f, -0.7100f),
+                            new Vector3(-0.9400f, 2.2000f, -5.1700f),
+                            new Vector3(0.9300f, 2.2000f, -5.1700f),
+                        },
+                        // 0 missile mounts (none found — empty array; missiles fall back to the muzzle).
+                        SecondaryMounts = new Vector3[]
+                        {
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.4200f, 0.0000f),
+                            new Vector3(0.0000f, 2.2500f, -3.2500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.2800f, -6.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.1000f, 0.0600f, -4.5500f),
+                            new Vector3(2.1000f, 0.0600f, -4.5500f),
+                        },
+                    };
+                default: // Mammoth
+                    // 2026-11-29 gof2ships: converted GoF2 stock ships derive
+                    // their hardpoints from the REAL GoF2 mounts (weapons_hd.bin,
+                    // see Gof2ShipSpecs.Hardpoints) — the Mammoth defaults would
+                    // float the guns/turrets/exhaust off a 6 m ship. (The
+                    // garagevehicles ids 5..19 still fall through to the Mammoth
+                    // defaults here — that is their agent's gap to close, not this patch's.)
+                    if (Gof2ShipSpecs.IsImported(id))
+                    {
+                        return Gof2ShipSpecs.Hardpoints(id);
+                    }
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.7f, 1.2f, 3.85f),
+                            new Vector3(-0.7f, 1.2f, 3.85f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.7f, 1.5f, 2.6f),
+                            new Vector3(-0.7f, 1.5f, 2.6f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 2.53f, 2.2f),
+                            new Vector3(0f, 2.53f, -1.4f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.0f, -3.55f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.75f, 0.45f, 2.2f),
+                            new Vector3(0.75f, 0.45f, 2.2f),
+                            new Vector3(-0.75f, 0.45f, -2.2f),
+                            new Vector3(0.75f, 0.45f, -2.2f),
+                        },
+                    };
+            }
+        }
+
+        /// <summary>
+        /// Hardpoints for a mod vehicle: mod.json fields when present,
+        /// else derivations. Turret mounts are ALWAYS padded to
+        /// exactly 2 (see HardpointSet.PadTurretMounts). Primary /
+        /// secondary default to a single centre mount at the nose.
+        /// Exhaust: mod.json exhaustPorts when present, else derived
+        /// from the mesh itself (DeriveExhaustFromMesh — the mesh's
+        /// own underside, never the collider corners), else the old
+        /// collider-corner fallback.
+        /// </summary>
+        public static HardpointSet ForMod(ModVehicleDef def, Mesh mesh)
+        {
+            HardpointSet set = new HardpointSet();
+            float frontZ = def.FrontZ > 0f ? def.FrontZ : 2.1f;
+            set.PrimaryMounts = def.PrimaryMounts != null && def.PrimaryMounts.Length > 0
+                ? HardpointSet.Copy(def.PrimaryMounts)
+                : new Vector3[] { new Vector3(0f, 1.3f, frontZ + 0.3f) };
+            set.SecondaryMounts = def.SecondaryMounts != null && def.SecondaryMounts.Length > 0
+                ? HardpointSet.Copy(def.SecondaryMounts)
+                : new Vector3[] { new Vector3(0f, 1.5f, frontZ * 0.6f) };
+            set.TurretMounts = HardpointSet.PadTurretMounts(
+                def.TurretMounts, def.ColliderCenter, def.ColliderSize);
+            set.EngineMounts = def.EngineMounts != null && def.EngineMounts.Length > 0
+                ? HardpointSet.Copy(def.EngineMounts)
+                : new Vector3[] { new Vector3(0f, 0.9f, -frontZ) };
+            if (def.ExhaustPorts != null && def.ExhaustPorts.Length > 0)
+            {
+                set.ExhaustPorts = HardpointSet.Copy(def.ExhaustPorts);
+            }
+            else if (mesh != null)
+            {
+                set.ExhaustPorts = DeriveExhaustFromMesh(mesh, def.Scale, def.GroundOffset);
+            }
+            else
+            {
+                set.ExhaustPorts = DefaultExhaustFromCollider(
+                    def.ColliderCenter, def.ColliderSize);
+            }
+            return set;
+        }
+
+        /// <summary>
+        /// The pre-hardpoint fallback: four corner jets from the
+        /// collider footprint (0.15 m inboard of the half-width,
+        /// 0.4 m inboard of the half-length, floor = collider bottom).
+        /// Kept only for meshes that cannot be read (and for the
+        /// raider, whose corners were measured). Mod meshes go
+        /// through DeriveExhaustFromMesh instead — the collider
+        /// corners are what put the Batwing's jets OUTSIDE its wings
+        /// (collider 4.17 m wide, but the wing planform at z ±2.6 is
+        /// only ~±1.4 m wide).
+        /// </summary>
+        public static Vector3[] DefaultExhaustFromCollider(
+            Vector3 colliderCenter, Vector3 colliderSize)
+        {
+            float halfWidth = colliderSize.x * 0.5f - 0.15f;
+            float halfLength = colliderSize.z * 0.5f - 0.4f;
+            float floorY = Mathf.Max(colliderCenter.y - colliderSize.y * 0.5f - 0.07f, 0.06f);
+            return new Vector3[]
+            {
+                new Vector3(-halfWidth, floorY, halfLength),
+                new Vector3(halfWidth, floorY, halfLength),
+                new Vector3(-halfWidth, floorY, -halfLength),
+                new Vector3(halfWidth, floorY, -halfLength),
+            };
+        }
+
+        /// <summary>
+        /// Derives fly-exhaust jets from the mesh's OWN underside
+        /// (2026-11-29, Jesse: "those four underside engine exhaust
+        /// ports should be based on the actual geometry of the model
+        /// itself" / "don't always use four underside exhaust for
+        /// each model"). The mesh vertices are in Unity model space
+        /// (RuntimeGlbLoader already negated Z; .obj/.aem are loaded
+        /// nose-forward), pre-scale — they are scaled by def.Scale
+        /// and lifted by def.GroundOffset into root space here.
+        ///
+        /// Method: take the vertices in the lowest 15% of the
+        /// model's height, bucket them into 0.5 m x/z cells, and
+        /// keep the densest cells (up to 4, at least 0.8 m apart) —
+        /// the jets sit where the underside actually has surface,
+        /// at each cell's lowest y (jet centre = floor - 0.07,
+        /// clamped to &gt;= 0.06 so a jet never dips below the ground).
+        /// A flat wide underside yields 4 mid-body jets; a narrow
+        /// keel yields fewer.
+        ///
+        /// PROVEN on the re-issued Batwing GLB
+        /// (~/workspace/batwing_mod_work/Batwing/batwing.glb, scale
+        /// 0.06017, groundOffset 0.6): underside band y &lt; 0.185,
+        /// 29,310 verts. Densest cells: (-1.5, 1.5), (1.5, 1.5),
+        /// (-1.5, 0.5), (1.5, 0.5) — all under solid wing (the wing
+        /// spans |x| &lt;= 2.0 at those z, verified against the mesh).
+        /// Result: 4 jets at (±1.5, 0.06, 1.5) and (±1.5, 0.06, 0.5).
+        /// The OLD collider-corner jets were at (±1.94, 0.06, ±2.6)
+        /// — outside the wing planform at z ±2.6 (wing only ±1.4
+        /// wide there), which is exactly the floating-jets bug in
+        /// Jesse's screenshots. The model's very lowest structure
+        /// is a centreline keel (x ≈ 0, z 0..1.8, y ≈ 0.01) — too
+        /// few verts to win a density cell, so the jets sit under
+        /// the wings, not on the keel; the Shipbuilder (or a
+        /// mod.json exhaustPorts entry) can place keel jets instead.
+        /// </summary>
+        public static Vector3[] DeriveExhaustFromMesh(Mesh mesh, float scale, float groundOffset)
+        {
+            Vector3[] verts = mesh.vertices;
+            if (verts == null || verts.Length == 0 || scale <= 0f)
+            {
+                return new Vector3[0];
+            }
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                float y = verts[i].y * scale + groundOffset;
+                if (y < minY)
+                {
+                    minY = y;
+                }
+                if (y > maxY)
+                {
+                    maxY = y;
+                }
+            }
+            float bandTop = minY + (maxY - minY) * 0.15f;
+            // 0.5 m cells, keyed by packed ints (x,z in half-metres).
+            // A Dictionary avoids a fixed grid over an unknown span.
+            System.Collections.Generic.Dictionary<long, CellAcc> cells =
+                new System.Collections.Generic.Dictionary<long, CellAcc>();
+            for (int i = 0; i < verts.Length; i++)
+            {
+                float x = verts[i].x * scale;
+                float y = verts[i].y * scale + groundOffset;
+                float z = verts[i].z * scale;
+                if (y >= bandTop)
+                {
+                    continue;
+                }
+                int cx = Mathf.RoundToInt(x * 2f);
+                int cz = Mathf.RoundToInt(z * 2f);
+                long key = ((long)cx << 32) | (uint)cz;
+                CellAcc acc;
+                if (!cells.TryGetValue(key, out acc))
+                {
+                    acc = new CellAcc();
+                    acc.x = cx * 0.5f;
+                    acc.z = cz * 0.5f;
+                    acc.minY = y;
+                    cells[key] = acc;
+                }
+                acc.count++;
+                if (y < acc.minY)
+                {
+                    acc.minY = y;
+                }
+            }
+            if (cells.Count == 0)
+            {
+                return new Vector3[0];
+            }
+            System.Collections.Generic.List<CellAcc> ranked =
+                new System.Collections.Generic.List<CellAcc>(cells.Values);
+            ranked.Sort(delegate (CellAcc a, CellAcc b) { return b.count.CompareTo(a.count); });
+            System.Collections.Generic.List<Vector3> ports =
+                new System.Collections.Generic.List<Vector3>();
+            for (int i = 0; i < ranked.Count && ports.Count < 4; i++)
+            {
+                CellAcc cell = ranked[i];
+                bool tooClose = false;
+                for (int j = 0; j < ports.Count; j++)
+                {
+                    float dx = cell.x - ports[j].x;
+                    float dz = cell.z - ports[j].z;
+                    if (dx * dx + dz * dz < 0.8f * 0.8f)
+                    {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose)
+                {
+                    continue;
+                }
+                float jetY = Mathf.Max(cell.minY - 0.07f, 0.06f);
+                ports.Add(new Vector3(cell.x, jetY, cell.z));
+            }
+            return ports.ToArray();
+        }
+
+        private sealed class CellAcc
+        {
+            public float x;
+            public float z;
+            public float minY;
+            public int count;
+        }
+    }
+}

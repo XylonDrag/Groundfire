@@ -1,0 +1,706 @@
+// Groundfire — GameManager (DESIGN.md §10). Core singleton every worker uses.
+// Owns credits, reputation, owned vehicles, the player vehicle, and save/load.
+//
+// Cross-worker notes:
+// - Save/Load delegate to SaveSystem (W3, static) exactly as §10 specifies.
+// - Cargo is gathered on save through EconomyManager (W3, §10 API).
+// - Missions/story are saved/restored directly through the §10-adjacent
+//   methods W4 provided for this: MissionManager.GetSaveData() /
+//   RestoreFromSave(...) and StoryManager.SetStoryStepForLoad(int).
+//   (The OnBuildSaveData / OnApplySaveData events remain for anything else;
+//   EconomyManager already subscribes to OnApplySaveData for cargo.)
+// - MobileControls visibility is set on start per §13.
+// - Fuel: restored on load/respawn through VehicleController.SetFuel (W2),
+//   which clamps to the 100 capacity. GameManager.Fuel reads the live
+//   vehicle, falling back to the saved value while no vehicle exists.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+
+namespace Groundfire
+{
+    public class GameManager : MonoBehaviour
+    {
+        public static GameManager Instance { get; private set; }
+
+        // DESIGN.md does not state a starting credit amount; 500 is a W1
+        // choice (see DEVIATIONS.md). Reputation starts at 10 per §4.
+        // 2026-11-29: long, not int — the balance must hold 10,000,000,000
+        // (int32 max is 2,147,483,647; 10B overflowed to -1 / 0). Value 500
+        // unchanged; only the type moved.
+        public const long StartingCredits = 500;
+        public const int StartingReputation = 10;
+        public const float StartingFuel = 100f;
+        // RespawnFuel (50f) was here until 2026-11-29: fuel never
+        // runs out now, so a respawn restores a FULL tank
+        // (VehicleController.FuelCapacity) instead of half a tank.
+        public const int RespawnFee = 100;
+
+        [SerializeField] private long credits = StartingCredits;
+        [SerializeField] private int reputation = StartingReputation;
+
+        public long Credits
+        {
+            get { return credits; }
+            private set { credits = Math.Max(0L, value); }
+        }
+
+        public int Reputation
+        {
+            get { return reputation; }
+            private set { reputation = Mathf.Clamp(value, 0, 100); }
+        }
+
+        public VehicleId CurrentVehicle { get; private set; }
+        public List<VehicleSaveData> OwnedVehicles { get; private set; }
+        public VehicleController PlayerVehicle { get; private set; }
+        public TownId CurrentTown { get; private set; }
+        public float PlaytimeSeconds { get; private set; }
+
+        // Fuel of the live vehicle; the saved value while no vehicle exists.
+        public float Fuel
+        {
+            get { return PlayerVehicle != null ? PlayerVehicle.Fuel : savedFuel; }
+        }
+
+        // Hook points for W3/W4: fill/apply the SaveData parts GameManager
+        // does not own (cargo is read via EconomyManager here; missions and
+        // story progress are filled/applied by their owners via these events).
+        public static event Action<SaveData> OnBuildSaveData;
+        public static event Action<SaveData> OnApplySaveData;
+
+        private float savedFuel = StartingFuel;
+        private bool started;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+            EnsureEventSystem();
+            // Mods: scan once at startup so the Mods folder exists and
+            // any installed mod vehicles are known before first use.
+            ModManager.Scan();
+            // 2026-11-29: the 1989 Batmobile is the starter (owned from
+            // the start); the DeLorean is a garage-shop vehicle now.
+            CurrentVehicle = VehicleId.Batmobile;
+            CurrentTown = TownId.Dusthaven;
+            OwnedVehicles = new List<VehicleSaveData>();
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
+        }
+
+        // UI under the New Input System needs an EventSystem with an
+        // InputSystemUIInputModule, or no Button/pointer handler works.
+        // The scene carries an "EventSystem" GameObject (W1, MainScene);
+        // its two components cannot be referenced from scene YAML without
+        // the input-system package script GUIDs, which could not be
+        // verified without Unity — so they are attached here in code if
+        // missing. This is a no-op when the scene already has them.
+        private static void EnsureEventSystem()
+        {
+            if (UnityEngine.Object.FindFirstObjectByType<EventSystem>() != null)
+            {
+                return;
+            }
+            GameObject go = GameObject.Find("EventSystem");
+            if (go == null)
+            {
+                go = new GameObject("EventSystem");
+            }
+            if (go.GetComponent<EventSystem>() == null)
+            {
+                go.AddComponent<EventSystem>();
+            }
+            if (go.GetComponent<InputSystemUIInputModule>() == null)
+            {
+                go.AddComponent<InputSystemUIInputModule>();
+            }
+        }
+
+        private void Start()
+        {
+            if (started)
+            {
+                return;
+            }
+            started = true;
+            SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
+            // 2026-11-29 jump gate: build the sky gate + space
+            // environment (station, planet, return gate). Idempotent;
+            // creates its own GameObject when the scene has none.
+            JumpGateSystem.Ensure();
+            // W6 integration fix: nobody called this — without it no
+            // raiders ever spawn, so bounty missions (story steps 2 and
+            // 5 included) can never complete. Idempotent (SpawnInitial
+            // ignores repeat calls), so New Game / Load are safe.
+            if (RaiderSpawner.Instance != null)
+            {
+                RaiderSpawner.Instance.SpawnInitial();
+            }
+            // 2026-11-29 NPCs: neutral traffic (4 ground + 4 air, random
+            // garage vehicles) + the police response squad. Ensure
+            // creates the spawner GameObject when the scene has none
+            // (the scene ships without one); idempotent SpawnInitial
+            // ignores repeat calls, so New Game / Load are safe.
+            NpcSpawner.Ensure();
+            if (NpcSpawner.Instance != null)
+            {
+                try
+                {
+                    NpcSpawner.Instance.SpawnInitial();
+                }
+                catch (Exception e)
+                {
+                    // 2026-11-29: a spawn failure must never abort
+                    // Start — the MobileControls visibility below
+                    // still has to run.
+                    Debug.LogWarning("[GameManager] NpcSpawner.SpawnInitial failed: " + e.Message);
+                }
+            }
+            if (MobileControls.Instance != null)
+            {
+                MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
+            }
+        }
+
+        private void Update()
+        {
+            PlaytimeSeconds += Time.deltaTime;
+            if (PlayerVehicle == null)
+            {
+                return;
+            }
+            // CurrentTown tracks the nearest town while the player is near one;
+            // otherwise it keeps the last garage town (set on garage entry).
+            TownId nearest = WorldData.NearestTown(PlayerVehicle.transform.position);
+            Vector3 townPos = WorldData.TownPos(nearest);
+            float dx = PlayerVehicle.transform.position.x - townPos.x;
+            float dz = PlayerVehicle.transform.position.z - townPos.z;
+            if (dx * dx + dz * dz < 200f * 200f)
+            {
+                CurrentTown = nearest;
+            }
+        }
+
+        public void AddCredits(int amount)
+        {
+            if (amount <= 0)
+            {
+                return;
+            }
+            Credits += amount;
+            // v6: credits chime (mission rewards, raider kills, sales —
+            // every credit gain; AudioManager rate-limits it).
+            AudioManager.PlayChime();
+        }
+
+        public bool SpendCredits(int amount)
+        {
+            if (amount <= 0)
+            {
+                return true;
+            }
+            if (amount > credits)
+            {
+                return false;
+            }
+            Credits -= amount;
+            return true;
+        }
+
+        // Additive helper for W4 (mission/story rewards). Not in §10.
+        public void AddReputation(int amount)
+        {
+            if (amount <= 0)
+            {
+                return;
+            }
+            Reputation += amount;
+        }
+
+        /// <summary>
+        /// Effective stats of the vehicle the player is currently
+        /// driving, upgrades baked in: the selected mod vehicle's
+        /// stats when a mod is selected, otherwise the built-in
+        /// current vehicle's data with its owned upgrades.
+        /// Used by the garage (repair/upgrades) and the economy
+        /// (cargo capacity) so mod vehicles report real numbers.
+        /// </summary>
+        public VehicleData EffectiveVehicleData()
+        {
+            ModVehicleDef modDef = ModManager.SelectedDef;
+            if (modDef != null)
+            {
+                return modDef.ToVehicleData();
+            }
+            return VehicleData.Get(CurrentVehicle).WithUpgrades(OwnedEntryFor(CurrentVehicle));
+        }
+
+        public void SetCurrentVehicle(VehicleId vehicleId)
+        {
+            bool owned = false;
+            foreach (VehicleSaveData entry in OwnedVehicles)
+            {
+                if (entry.id == vehicleId)
+                {
+                    owned = true;
+                    break;
+                }
+            }
+            if (!owned)
+            {
+                Debug.LogWarning("[GameManager] SetCurrentVehicle: vehicle not owned: " + vehicleId);
+                return;
+            }
+            // Switching to a built-in clears any mod selection: the
+            // player drives exactly one vehicle at a time.
+            ModManager.ClearSelection();
+            CurrentVehicle = vehicleId;
+            Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
+            float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
+            SpawnPlayerVehicle(pos, false, yaw);
+            PersistModSelection();
+        }
+
+        /// <summary>
+        /// Equips a mod vehicle (2026-11-28): the mod must already be
+        /// owned (ModManager.MarkOwned). Clears nothing else — the
+        /// built-in CurrentVehicle is kept as the fallback if the mod
+        /// folder later disappears.
+        /// </summary>
+        public void SetCurrentModVehicle(string modId)
+        {
+            ModVehicleDef def = ModManager.FindDef(modId);
+            if (def == null)
+            {
+                Debug.LogWarning("[GameManager] SetCurrentModVehicle: unknown mod: " + modId);
+                return;
+            }
+            if (!ModManager.IsOwned(modId))
+            {
+                Debug.LogWarning("[GameManager] SetCurrentModVehicle: mod not owned: " + modId);
+                return;
+            }
+            ModManager.SelectMod(modId);
+            Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
+            float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
+            SpawnPlayerVehicle(pos, false, yaw);
+            // Persist AFTER the spawn: if the mod failed to build,
+            // SpawnPlayerVehicle already ClearSelection()d, so the
+            // save records "no mod" instead of a broken selection.
+            PersistModSelection();
+        }
+
+        /// <summary>
+        /// Writes just the mod selection/ownership into the ACTIVE
+        /// slot's save file, touching no other field (2026-11-29 bug:
+        /// a mod equipped on the main menu was lost on CONTINUE).
+        ///
+        /// Root cause: equipping only changed live memory. CONTINUE
+        /// loads the active slot's save — written before the mod was
+        /// owned, so selectedModVehicle is empty and ownedModVehicles
+        /// is [] — and ApplySaveData's RestoreFromSave replaces the
+        /// live selection/ownership with the save's (stale) values,
+        /// then SpawnPlayerVehicle builds the Batmobile. Patching the
+        /// two mod fields into the slot file at equip time makes the
+        /// save agree with the live choice, so CONTINUE restores it
+        /// through the existing (correct) load path. A full SaveGame
+        /// would clobber progress if called from the menu (the live
+        /// state there is stale/default), so only the mod fields move.
+        /// No save file yet (fresh profile): nothing to patch — the
+        /// next full save carries the live state.
+        /// </summary>
+        public void PersistModSelection()
+        {
+            try
+            {
+                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                if (data == null)
+                {
+                    return;
+                }
+                data.selectedModVehicle = ModManager.SelectedModId;
+                data.ownedModVehicles = new List<string>(ModManager.OwnedModIds);
+                SaveSystem.SaveToSlot(data, ActiveSlot);
+            }
+            catch (Exception e)
+            {
+                // An equip must never fail because a file write did.
+                Debug.LogWarning("[GameManager] Could not persist mod selection: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Writes just the garage-weapon fields into the ACTIVE
+        /// slot's save file, touching no other field — the same
+        /// pattern as PersistModSelection (a buy/fit in the garage
+        /// must survive CONTINUE without a full SaveGame, which
+        /// would clobber progress if called from the menu). Called
+        /// by GarageUI after every weapon buy/fit/unequip. No save
+        /// file yet (fresh profile): nothing to patch — the next
+        /// full save carries the live state.
+        /// </summary>
+        public void PersistWeapons()
+        {
+            try
+            {
+                SaveData data = SaveSystem.PeekSlot(ActiveSlot);
+                if (data == null)
+                {
+                    return;
+                }
+                WeaponLoadoutStore.WriteToSave(data);
+                SaveSystem.SaveToSlot(data, ActiveSlot);
+            }
+            catch (Exception e)
+            {
+                // A weapon change must never fail because a file
+                // write did.
+                Debug.LogWarning("[GameManager] Could not persist weapons: " + e.Message);
+            }
+        }
+
+        // Additive helper for W4 MainMenuUI (New Game). Not in §10.
+        public void StartNewGame()
+        {
+            Credits = StartingCredits;
+            Reputation = StartingReputation;
+            PlaytimeSeconds = 0f;
+            savedFuel = StartingFuel;
+            CurrentVehicle = VehicleId.Batmobile;
+            CurrentTown = TownId.Dusthaven;
+            OwnedVehicles = new List<VehicleSaveData>();
+            OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
+            // New Game also resets mod ownership/selection (same rule
+            // as built-in vehicles above: only the Batmobile is kept).
+            ModManager.ClearSelection();
+            ModManager.OwnedModIds.Clear();
+            // Garage weapons: only the Batmobile's default survives
+            // (its free Hammerhead D1 turret, re-created on first
+            // access — see WeaponLoadoutStore).
+            WeaponLoadoutStore.ResetForNewGame();
+            SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
+        }
+
+        public void SaveGame()
+        {
+            SaveData data = BuildSaveData();
+            SaveSystem.Save(data);
+        }
+
+        public bool LoadGame()
+        {
+            if (!SaveSystem.HasSave())
+            {
+                return false;
+            }
+            SaveData data = SaveSystem.Load();
+            if (data == null)
+            {
+                return false;
+            }
+            ApplySaveData(data);
+            return true;
+        }
+
+        // 2026-11-29 (save slots): the active slot — every save goes
+        // to it (SaveSystem.ActiveSlot, persisted in PlayerPrefs).
+        public int ActiveSlot
+        {
+            get { return SaveSystem.ActiveSlot; }
+        }
+
+        /// <summary>
+        /// Loads a slot and makes it the active slot, so every later
+        /// save (garage entry, story step, pause SAVE) writes to it.
+        /// </summary>
+        public bool LoadGameFromSlot(int slot)
+        {
+            SaveSystem.SetActiveSlot(slot);
+            return LoadGame();
+        }
+
+        /// <summary>
+        /// Starts a fresh game in the given slot and makes it active.
+        /// The caller (MainMenuUI) resets missions/story and saves
+        /// immediately, so the slot shows occupied right away.
+        /// </summary>
+        public void StartNewGameInSlot(int slot)
+        {
+            SaveSystem.SetActiveSlot(slot);
+            StartNewGame();
+        }
+
+        public SaveData BuildSaveData()
+        {
+            SaveData data = new SaveData();
+            data.version = 1;
+            data.credits = credits;
+            data.reputation = reputation;
+            data.fuel = Fuel;
+            data.ownedVehicles = new List<VehicleSaveData>(OwnedVehicles);
+            data.currentVehicle = CurrentVehicle;
+            data.currentTown = CurrentTown;
+            data.playtimeSeconds = PlaytimeSeconds;
+            // 2026-11-29 (save slots): stamp the save time so the
+            // slot-select screen can show when each slot was saved.
+            data.lastSavedUtc = DateTime.UtcNow.ToString("o");
+            // Mod selection/ownership (null-safe: ModManager lists are
+            // never null, but old code paths may not have scanned yet).
+            data.selectedModVehicle = ModManager.SelectedModId;
+            data.ownedModVehicles = new List<string>(ModManager.OwnedModIds);
+            // Garage weapons: owned ids + per-vehicle fitted loadouts.
+            WeaponLoadoutStore.WriteToSave(data);
+            if (PlayerVehicle != null)
+            {
+                data.playerPosition = PlayerVehicle.transform.position;
+                data.playerRotationY = PlayerVehicle.transform.eulerAngles.y;
+            }
+            else
+            {
+                data.playerPosition = WorldData.PlayerSpawn;
+                data.playerRotationY = 0f;
+            }
+            if (EconomyManager.Instance != null)
+            {
+                data.cargo = new List<CargoEntry>();
+                foreach (CommodityId commodity in Enum.GetValues(typeof(CommodityId)))
+                {
+                    int qty = EconomyManager.Instance.GetCargo(commodity);
+                    if (qty > 0)
+                    {
+                        data.cargo.Add(new CargoEntry { commodity = commodity, qty = qty });
+                    }
+                }
+            }
+            if (MissionManager.Instance != null)
+            {
+                data.activeMissions = MissionManager.Instance.GetSaveData();
+                data.completedMissionIds = new List<string>(MissionManager.Instance.CompletedMissionIds);
+            }
+            if (StoryManager.Instance != null)
+            {
+                data.storyStep = StoryManager.Instance.StoryStep;
+            }
+            if (OnBuildSaveData != null)
+            {
+                OnBuildSaveData.Invoke(data);
+            }
+            return data;
+        }
+
+        public void ApplySaveData(SaveData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            Credits = data.credits;
+            Reputation = data.reputation;
+            // 2026-11-29 (Jesse): fuel never runs out — an old save's
+            // stored fuel value is ignored and fuel is always full.
+            // (data.fuel is still saved, format unchanged.)
+            savedFuel = VehicleController.FuelCapacity;
+            CurrentTown = data.currentTown;
+            PlaytimeSeconds = data.playtimeSeconds;
+            if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
+            {
+                // 2026-11-29 fix1: a save can carry null entries in
+                // ownedVehicles (JsonUtility round-trips a null list
+                // element verbatim, so one bad save stays bad forever).
+                // A null entry used to survive into the live list and
+                // NRE GarageUI.OwnedIndex, blanking the whole Vehicles
+                // tab. Drop nulls on load so a bad save heals itself
+                // here and never re-saves the bad entry.
+                OwnedVehicles = new List<VehicleSaveData>();
+                foreach (VehicleSaveData entry in data.ownedVehicles)
+                {
+                    if (entry != null)
+                    {
+                        OwnedVehicles.Add(entry);
+                    }
+                }
+                if (OwnedVehicles.Count == 0)
+                {
+                    Debug.LogWarning("[GameManager] Loaded save had no usable vehicles — restoring the Batmobile starter.");
+                    OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
+                }
+            }
+            CurrentVehicle = data.currentVehicle;
+            // 2026-11-29: the Batmobile is the starter. If the save names
+            // a vehicle that is not owned (e.g. a save with no vehicle
+            // selected), fall back to the Batmobile when owned, otherwise
+            // to the first owned vehicle. An old save that owns the
+            // DeLorean keeps it — this only fires when the current
+            // vehicle is not owned at all.
+            if (OwnedEntryFor(CurrentVehicle) == null)
+            {
+                if (OwnedEntryFor(VehicleId.Batmobile) != null)
+                {
+                    CurrentVehicle = VehicleId.Batmobile;
+                }
+                else if (OwnedVehicles != null && OwnedVehicles.Count > 0 && OwnedVehicles[0] != null)
+                {
+                    CurrentVehicle = OwnedVehicles[0].id;
+                }
+            }
+            // Mods: scan the folder first (definitions must exist
+            // before selection is restored), then restore selection /
+            // ownership. Unknown ids are dropped; a null selectedMod
+            // (old save) means "no mod selected". If the selected mod
+            // is gone, SpawnPlayerVehicle falls back to CurrentVehicle.
+            ModManager.Scan();
+            ModManager.RestoreFromSave(data.selectedModVehicle, data.ownedModVehicles);
+            // Garage weapons: restore owned ids + fitted loadouts
+            // BEFORE the spawn, so the fresh player vehicle builds
+            // with the right turrets (the turret system reads the
+            // store live; the gun/missiles read it per shot).
+            WeaponLoadoutStore.LoadFromSave(data);
+            if (MissionManager.Instance != null)
+            {
+                MissionManager.Instance.RestoreFromSave(data.activeMissions, data.completedMissionIds);
+            }
+            if (StoryManager.Instance != null)
+            {
+                StoryManager.Instance.SetStoryStepForLoad(data.storyStep);
+            }
+            if (OnApplySaveData != null)
+            {
+                OnApplySaveData.Invoke(data);
+            }
+            SpawnPlayerVehicle(data.playerPosition, false, data.playerRotationY);
+            if (PlayerVehicle != null)
+            {
+                PlayerVehicle.SetFuel(savedFuel);
+            }
+        }
+
+        // §7: destroyed -> respawn at the nearest garage, HP full (fresh
+        // vehicle), fuel full (2026-11-29: fuel never runs out),
+        // fee 100 cr (or all credits if fewer), cargo kept.
+        public void RespawnPlayer()
+        {
+            // v6: the player vehicle blew up — explosion SFX.
+            AudioManager.PlayExplosion();
+            Vector3 from = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
+            TownId nearest = WorldData.NearestTown(from);
+            // 2026-11-29: fee is long now (credits is long; Mathf.Min has
+            // no (int, long) overload). RespawnFee stays int 100.
+            long fee = Math.Min(RespawnFee, credits);
+            Credits -= fee;
+            CurrentTown = nearest;
+            savedFuel = VehicleController.FuelCapacity;
+            SpawnPlayerVehicle(WorldData.TownPos(nearest), false);
+            if (PlayerVehicle != null)
+            {
+                PlayerVehicle.SetFuel(VehicleController.FuelCapacity);
+            }
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Vehicle destroyed — respawned at " + nearest + " (-" + fee + " cr)", 4f);
+            }
+        }
+
+        private void SpawnPlayerVehicle(Vector3 position, bool faceGarage, float yaw = 0f)
+        {
+            if (PlayerVehicle != null)
+            {
+                Destroy(PlayerVehicle.gameObject);
+                PlayerVehicle = null;
+            }
+            GameObject go = null;
+            ModVehicleDef selectedMod = ModManager.SelectedDef;
+            if (selectedMod != null)
+            {
+                go = VehicleBuilder.BuildModVehicle(selectedMod);
+                if (go == null)
+                {
+                    // Mod mesh failed to load: fall back to the built-in
+                    // current vehicle instead of leaving no player.
+                    Debug.LogWarning("[GameManager] Mod vehicle '" + selectedMod.Id
+                        + "' failed to build; falling back to " + CurrentVehicle + ".");
+                    ModManager.ClearSelection();
+                }
+            }
+            if (go == null)
+            {
+                go = VehicleBuilder.BuildVehicle(CurrentVehicle, false);
+                go.name = "PlayerVehicle_" + CurrentVehicle;
+            }
+            else
+            {
+                go.name = "PlayerVehicle_Mod_" + selectedMod.Id;
+            }
+            Vector3 ground = position;
+            ground.y = TerrainGenerator.SampleHeight(position.x, position.z);
+            go.transform.position = ground;
+            Quaternion rotation;
+            if (faceGarage)
+            {
+                Vector3 dir = WorldData.TownPos(TownId.Dusthaven) - ground;
+                dir.y = 0f;
+                rotation = dir.sqrMagnitude > 0.01f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : Quaternion.identity;
+            }
+            else
+            {
+                rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            go.transform.rotation = rotation;
+            PlayerVehicle = go.GetComponent<VehicleController>();
+            if (PlayerVehicle == null)
+            {
+                Debug.LogError("[GameManager] VehicleBuilder did not attach a VehicleController.");
+            }
+            // Pre-flight fix (P1-3): Awake captured heading from the
+            // identity rotation at Instantiate time. Re-sync it now that
+            // the real spawn rotation is set, or the player snaps to +Z.
+            if (PlayerVehicle != null)
+            {
+                PlayerVehicle.SyncHeading();
+                // W6 integration fix (DESIGN.md §3): the builder only applies
+                // BASE data — bought upgrades must be baked in here, or they
+                // persist in the save but never change the live vehicle.
+                // SetData keeps HP at the same fraction of the new max, so a
+                // fresh spawn (fraction 1) starts full at the upgraded max.
+                // This also re-arms the vehicle on respawn (fresh components
+                // start full) — RespawnPlayer then only has to set fuel 50.
+                // v4 fix: this used to sit in the `else` of the null check
+                // above, so it never ran on a successful spawn (and would
+                // have NPE'd on the null path). Upgrades now apply here.
+                // Mod vehicles have no upgrade entries: their base stats
+                // were already applied by BuildModVehicle, so skip this
+                // (it would overwrite them with the Duster's data).
+                if (ModManager.SelectedDef == null)
+                {
+                    VehicleSaveData owned = OwnedEntryFor(CurrentVehicle);
+                    if (owned != null)
+                    {
+                        PlayerVehicle.SetData(VehicleData.Get(CurrentVehicle).WithUpgrades(owned));
+                    }
+                }
+            }
+        }
+
+        private VehicleSaveData OwnedEntryFor(VehicleId vehicleId)
+        {
+            if (OwnedVehicles == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < OwnedVehicles.Count; i++)
+            {
+                if (OwnedVehicles[i] != null && OwnedVehicles[i].id == vehicleId)
+                {
+                    return OwnedVehicles[i];
+                }
+            }
+            return null;
+        }
+    }
+}

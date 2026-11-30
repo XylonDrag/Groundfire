@@ -1,0 +1,1026 @@
+// RaiderAI.cs — Groundfire (Android-only vertical slice)
+// Enemy AI for a raider vehicle built by VehicleBuilder (isRaider = true).
+// State machine: Patrol -> Chase -> Attack -> Flee -> Dead.
+// Android scope (DESIGN.md, scope change 2026-11-27): this script reads NO
+// input (AI only), contains NO platform checks, NO desktop key hints and
+// NO #if UNITY_ANDROID / #if UNITY_EDITOR branches. Touch controls are the
+// primary input path and live entirely in MobileControls + InputProvider;
+// the AI is input-agnostic by design.
+//
+// Weapon note: VehicleWeapon (DESIGN.md section 2) is a player weapon — it
+// aims at the camera-forward crosshair point and fires from
+// InputProvider.Fire, and section 10 defines NO AI fire method for it.
+// It therefore does NOT support AI use as specified, so this script uses
+// a small AI fire path with the SAME hitscan parameters (range 120 m,
+// damage falloff x0.6 beyond 80 m, Light MG 6 dmg, 8 shots/s during a
+// burst; Vex uses Mammoth Cannon numbers, 40 dmg, ~1.2 shots/s).
+// If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
+// in FireOnce() is the single place to switch over to it.
+//
+// Health note: section 10 defines VehicleController.Health (via
+// VehicleHealth) but NO API to set a raider's max HP, and Vex needs
+// 300 HP while the Mammoth table value is 350. RaiderAI therefore owns
+// the raider's tracked HP (60 normal / 300 Vex) and syncs damage dealt
+// through the controller by polling the delta of VehicleController.Health
+// each frame. Direct damage must use ONE path only: either the player's
+// weapon calls VehicleController.ApplyDamage on the raider (polled here)
+// OR it calls RaiderAI.ApplyDamage directly — never both for the same
+// hit, or the damage is counted twice. See DEVIATIONS.md.
+
+using System;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public enum RaiderState
+    {
+        Patrol,
+        Chase,
+        Attack,
+        Flee,
+        Dead
+    }
+
+    public class RaiderAI : MonoBehaviour
+    {
+        // Raider config (DESIGN.md section 7).
+        private const float NormalTopSpeed = 30f;
+        private const float NormalTurnRateRad = 1.6f;
+        private const float NormalMaxHealth = 60f;
+        private const float NormalDamagePerShot = 6f;
+        private const float NormalShotInterval = 0.125f; // 8 shots/s
+        private const float PatrolSpeed = 15f;
+        private const float VexTopSpeed = 22f; // Mammoth table top speed
+        private const float VexTurnRateRad = 0.9f; // Mammoth table turn rate
+        private const float VexDamagePerShot = 40f; // Mammoth Cannon
+        private const float VexShotInterval = 0.8f; // ~1.2 shots/s
+
+        private const float DetectionRange = 120f;
+        private const float ChaseLoseRange = 150f;
+        private const float AttackRange = 60f;
+        private const float AttackExitRange = 70f;
+        private const float DesiredMinRange = 25f;
+        private const float DesiredMaxRange = 40f;
+        private const float FleeHealthFraction = 0.2f;
+        private const float FleeDuration = 5f;
+        private const float DespawnDistance = 300f;
+        private const float BurstOnTime = 0.5f;
+        private const float BurstOffTime = 1.0f;
+        private const float WeaponRange = 120f;
+        private const float FalloffDistance = 80f;
+        private const float FalloffMultiplier = 0.6f;
+        private const float StrafeFlipInterval = 2.5f;
+        private const float WaypointRadius = 40f;
+        private const float WaypointReachDistance = 6f;
+        private const float WorldHalfSize = 980f;
+        private const float GroundSampleStep = 1f;
+
+        private const int KillRewardCredits = 150;
+        private const float ScrapDropChance = 0.25f;
+        private const int ScrapDropMin = 2;
+        private const int ScrapDropMax = 4; // Random.Range int max is exclusive
+        private const int ScrapFallbackCredits = 20;
+
+        [SerializeField] private float topSpeed = NormalTopSpeed;
+        [SerializeField] private float turnRateDeg = NormalTurnRateRad * Mathf.Rad2Deg;
+        [SerializeField] private float damagePerShot = NormalDamagePerShot;
+        [SerializeField] private float shotInterval = NormalShotInterval;
+
+        private VehicleController vehicleController;
+        private VehicleController playerController;
+        private Transform playerTransform;
+        private Transform muzzleTransform;
+        private LineRenderer tracer;
+        private Material tracerMaterial;
+        private Renderer muzzleFlashRenderer;
+        private GameObject muzzleFlashObject;
+
+        private Vector3 spawnPoint;
+        private Vector3[] patrolWaypoints = new Vector3[4];
+        private int currentWaypointIndex;
+        private Vector3 groundNormal = Vector3.up;
+
+        private float headingDeg;
+        private float currentSpeed;
+        private float currentHealth = NormalMaxHealth;
+        private float lastControllerHealth = -1f;
+        private float burstTimer;
+        private float shotTimer;
+        private float strafeTimer;
+        private float strafeDirection = 1f;
+        private float loseSightTimer;
+        private float fleeTimer;
+        private float reacquireTimer;
+        private float tracerTimer;
+        private float flashTimer;
+        private bool hasFled;
+        private bool isDead;
+        private bool isSetup;
+
+        // Reused per-frame state — no allocations in Update (mobile budget).
+        private RaycastHit losHit;
+        private RaycastHit shotHit;
+
+        public RaiderState CurrentState { get; private set; }
+        public float CurrentHealth { get { return currentHealth; } }
+        public float MaxHealth { get; private set; }
+        public bool IsVex { get; private set; }
+        public int SpawnPointIndex { get; private set; }
+
+        private void Awake()
+        {
+            vehicleController = GetComponent<VehicleController>();
+            MaxHealth = NormalMaxHealth;
+            SpawnPointIndex = -1;
+            CurrentState = RaiderState.Patrol;
+            FindMuzzle();
+            BuildTracer();
+            BuildMuzzleFlash();
+        }
+
+        private void Start()
+        {
+            if (!isSetup)
+            {
+                Setup(transform.position, -1, false, NormalMaxHealth);
+            }
+
+            headingDeg = transform.eulerAngles.y;
+            AcquirePlayer();
+            if (vehicleController != null)
+            {
+                lastControllerHealth = vehicleController.Health;
+            }
+        }
+
+        /// <summary>
+        /// Called by RaiderSpawner right after VehicleBuilder.BuildVehicle.
+        /// Must be called before the first Update runs (Start guards this).
+        /// </summary>
+        public void Setup(Vector3 spawn, int spawnPointIndex, bool isVex, float maxHealth)
+        {
+            spawnPoint = spawn;
+            SpawnPointIndex = spawnPointIndex;
+            IsVex = isVex;
+            MaxHealth = maxHealth > 0f ? maxHealth : NormalMaxHealth;
+            currentHealth = MaxHealth;
+            isSetup = true;
+
+            if (isVex)
+            {
+                topSpeed = VexTopSpeed;
+                turnRateDeg = VexTurnRateRad * Mathf.Rad2Deg;
+                damagePerShot = VexDamagePerShot;
+                shotInterval = VexShotInterval;
+            }
+            else
+            {
+                topSpeed = NormalTopSpeed;
+                turnRateDeg = NormalTurnRateRad * Mathf.Rad2Deg;
+                damagePerShot = NormalDamagePerShot;
+                shotInterval = NormalShotInterval;
+            }
+
+            GeneratePatrolWaypoints();
+            headingDeg = transform.eulerAngles.y;
+            CurrentState = RaiderState.Patrol;
+
+            // W6 integration fix — Vex HP + double-drive (both found in
+            // the integration review, both would break story mission 6):
+            // 1) VehicleBuilder always builds raiders on RaiderData
+            // (max HP 60), so Vex's tracked 300 HP could never be reached:
+            // VehicleHealth hit 0 after 60 damage, set Destroyed, and
+            // ignored all further damage while RaiderAI still tracked
+            // 240 HP — Vex became immobile and unkillable. Sync the
+            // health component AND the controller data to this raider's
+            // real max HP (normal raiders: 60, unchanged).
+            // 2) RaiderAI moves the transform directly (MoveInDirection)
+            // while VehicleController.Update would ALSO drive it from the
+            // player's InputProvider input — disable the controller so
+            // the AI is the only driver. Health / ApplyDamage still work
+            // while the component is disabled (they are plain methods),
+            // and a disabled controller's Start never runs, so nothing
+            // can clobber the max HP set here.
+            if (vehicleController != null)
+            {
+                VehicleData baseData = vehicleController.Data ?? VehicleData.RaiderData();
+                VehicleData tuned = new VehicleData(baseData.Id, baseData.DisplayName,
+                    baseData.Price, topSpeed, baseData.Accel,
+                    turnRateDeg * Mathf.Deg2Rad, MaxHealth, baseData.CargoCapacity,
+                    baseData.WeaponName, baseData.WeaponDamage, baseData.WeaponFireRate);
+                vehicleController.SetData(tuned);
+                VehicleHealth health = vehicleController.GetComponent<VehicleHealth>();
+                if (health != null)
+                {
+                    health.SetMaxHealth(MaxHealth, true);
+                }
+                vehicleController.enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// Direct damage path. Use this OR VehicleController.ApplyDamage on
+        /// the raider for a given hit — never both (see header note).
+        /// </summary>
+        public void ApplyDamage(float amount)
+        {
+            if (isDead || amount <= 0f)
+            {
+                return;
+            }
+
+            currentHealth -= amount;
+            CheckHealthThresholds();
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (isDead || dt <= 0f)
+            {
+                return;
+            }
+
+            if (playerTransform == null)
+            {
+                reacquireTimer -= dt;
+                if (reacquireTimer <= 0f)
+                {
+                    reacquireTimer = 1f;
+                    AcquirePlayer();
+                }
+            }
+
+            SyncHealthFromController();
+            if (isDead)
+            {
+                return;
+            }
+
+            DecayEffects(dt);
+
+            float playerDistance = playerTransform != null
+                ? FlatDistance(transform.position, playerTransform.position)
+                : float.MaxValue;
+
+            switch (CurrentState)
+            {
+                case RaiderState.Patrol:
+                    UpdatePatrol(dt, playerDistance);
+                    break;
+                case RaiderState.Chase:
+                    UpdateChase(dt, playerDistance);
+                    break;
+                case RaiderState.Attack:
+                    UpdateAttack(dt, playerDistance);
+                    break;
+                case RaiderState.Flee:
+                    UpdateFlee(dt, playerDistance);
+                    break;
+            }
+        }
+
+        private void UpdatePatrol(float dt, float playerDistance)
+        {
+            if (playerTransform != null && playerDistance <= DetectionRange)
+            {
+                CurrentState = RaiderState.Chase;
+                return;
+            }
+
+            Vector3 waypoint = patrolWaypoints[currentWaypointIndex];
+            if (FlatDistance(transform.position, waypoint) <= WaypointReachDistance)
+            {
+                currentWaypointIndex = (currentWaypointIndex + 1) % patrolWaypoints.Length;
+                waypoint = patrolWaypoints[currentWaypointIndex];
+            }
+
+            Vector3 toWaypoint = waypoint - transform.position;
+            toWaypoint.y = 0f;
+            MoveInDirection(toWaypoint, PatrolSpeed, dt, true);
+        }
+
+        private void UpdateChase(float dt, float playerDistance)
+        {
+            if (playerTransform == null)
+            {
+                CurrentState = RaiderState.Patrol;
+                return;
+            }
+
+            if (playerDistance > ChaseLoseRange)
+            {
+                CurrentState = RaiderState.Patrol;
+                return;
+            }
+
+            if (playerDistance <= AttackRange && HasLineOfSight())
+            {
+                CurrentState = RaiderState.Attack;
+                burstTimer = 0f;
+                shotTimer = 0f;
+                return;
+            }
+
+            Vector3 toPlayer = playerTransform.position - transform.position;
+            toPlayer.y = 0f;
+            if (playerDistance < DesiredMinRange)
+            {
+                // Too close: back off instead of ramming the player.
+                MoveInDirection(-toPlayer, topSpeed * 0.5f, dt, true);
+            }
+            else
+            {
+                MoveInDirection(toPlayer, topSpeed, dt, true);
+            }
+        }
+
+        private void UpdateAttack(float dt, float playerDistance)
+        {
+            if (playerTransform == null)
+            {
+                CurrentState = RaiderState.Patrol;
+                return;
+            }
+
+            // Face the player while strafing; movement is perpendicular.
+            Vector3 toPlayer = playerTransform.position - transform.position;
+            toPlayer.y = 0f;
+            float targetYaw = YawOf(toPlayer);
+            TurnHeadingTowards(targetYaw, dt);
+
+            bool hasSight = HasLineOfSight();
+            if (hasSight)
+            {
+                loseSightTimer = 0f;
+            }
+            else
+            {
+                loseSightTimer += dt;
+            }
+
+            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            {
+                CurrentState = playerDistance > ChaseLoseRange
+                    ? RaiderState.Patrol
+                    : RaiderState.Chase;
+                return;
+            }
+
+            strafeTimer += dt;
+            if (strafeTimer >= StrafeFlipInterval)
+            {
+                strafeTimer = 0f;
+                strafeDirection = -strafeDirection;
+            }
+
+            Vector3 strafeDir = new Vector3(toPlayer.z, 0f, -toPlayer.x).normalized * strafeDirection;
+            float radial = 0f;
+            if (playerDistance < DesiredMinRange)
+            {
+                radial = -1f;
+            }
+            else if (playerDistance > DesiredMaxRange)
+            {
+                radial = 1f;
+            }
+
+            Vector3 moveDir = strafeDir + toPlayer.normalized * radial * 0.6f;
+            MoveInDirection(moveDir, topSpeed * 0.6f, dt, false);
+            UpdateFiring(dt, hasSight);
+        }
+
+        private void UpdateFlee(float dt, float playerDistance)
+        {
+            fleeTimer -= dt;
+
+            if (!IsVex && playerTransform != null && playerDistance >= DespawnDistance)
+            {
+                Despawn();
+                return;
+            }
+
+            if (fleeTimer <= 0f)
+            {
+                // Flee only once per raider: HP stays below 20% after this,
+                // so re-entering Flee immediately would loop forever.
+                hasFled = true;
+                CurrentState = playerTransform != null && playerDistance <= DetectionRange
+                    ? RaiderState.Chase
+                    : RaiderState.Patrol;
+                return;
+            }
+
+            if (playerTransform != null)
+            {
+                Vector3 away = transform.position - playerTransform.position;
+                away.y = 0f;
+                MoveInDirection(away, topSpeed, dt, true);
+            }
+        }
+
+        private void UpdateFiring(float dt, bool hasSight)
+        {
+            burstTimer += dt;
+            float cycle = BurstOnTime + BurstOffTime;
+            if (burstTimer >= cycle)
+            {
+                burstTimer -= cycle;
+            }
+
+            bool burstOn = burstTimer < BurstOnTime;
+            if (!burstOn || !hasSight)
+            {
+                return;
+            }
+
+            shotTimer -= dt;
+            if (shotTimer <= 0f)
+            {
+                shotTimer = shotInterval;
+                FireOnce();
+            }
+        }
+
+        private void FireOnce()
+        {
+            if (playerTransform == null || playerController == null)
+            {
+                return;
+            }
+
+            Vector3 muzzlePos = MuzzlePosition();
+            Vector3 aimPoint = playerTransform.position + Vector3.up * 1f;
+            Vector3 spread = new Vector3(
+                UnityEngine.Random.Range(-0.5f, 0.5f),
+                UnityEngine.Random.Range(-0.3f, 0.3f),
+                UnityEngine.Random.Range(-0.5f, 0.5f));
+            Vector3 direction = (aimPoint + spread - muzzlePos).normalized;
+
+            Vector3 endPoint;
+            bool hitSomething = Physics.Raycast(muzzlePos, direction, out shotHit, WeaponRange);
+            if (hitSomething)
+            {
+                endPoint = shotHit.point;
+            }
+            else
+            {
+                endPoint = muzzlePos + direction * WeaponRange;
+            }
+
+            ShowTracer(muzzlePos, endPoint);
+            ShowMuzzleFlash();
+
+            if (!hitSomething || shotHit.collider == null)
+            {
+                return;
+            }
+
+            // Blocked by terrain, a building, or another raider: no damage.
+            if (!IsPlayerHit(shotHit.transform))
+            {
+                return;
+            }
+
+            float damage = damagePerShot;
+            if (shotHit.distance > FalloffDistance)
+            {
+                damage *= FalloffMultiplier;
+            }
+
+            playerController.ApplyDamage(damage);
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.DamageFlash();
+            }
+        }
+
+        private bool HasLineOfSight()
+        {
+            if (playerTransform == null)
+            {
+                return false;
+            }
+
+            Vector3 eye = transform.position + Vector3.up * 2f;
+            Vector3 target = playerTransform.position + Vector3.up * 1f;
+            Vector3 toTarget = target - eye;
+            float distance = toTarget.magnitude;
+            if (distance < 0.01f)
+            {
+                return true;
+            }
+
+            if (!Physics.Raycast(eye, toTarget / distance, out losHit, distance))
+            {
+                return true;
+            }
+
+            // Our own vehicle is not cover.
+            if (losHit.transform == transform || losHit.transform.IsChildOf(transform))
+            {
+                return true;
+            }
+
+            return IsPlayerHit(losHit.transform);
+        }
+
+        private bool IsPlayerHit(Transform hitTransform)
+        {
+            if (playerTransform == null || hitTransform == null)
+            {
+                return false;
+            }
+
+            return hitTransform == playerTransform || hitTransform.IsChildOf(playerTransform);
+        }
+
+        // Damage arriving through VehicleController.ApplyDamage (the
+        // section 10 path) is observed here as a drop in Health, so the
+        // raider's tracked HP follows it without needing a setter API.
+        private void SyncHealthFromController()
+        {
+            if (vehicleController == null)
+            {
+                return;
+            }
+
+            float controllerHealth = vehicleController.Health;
+            if (lastControllerHealth <= 0f)
+            {
+                lastControllerHealth = controllerHealth;
+                return;
+            }
+
+            float delta = lastControllerHealth - controllerHealth;
+            if (delta > 0.01f)
+            {
+                lastControllerHealth = controllerHealth;
+                currentHealth -= delta;
+                CheckHealthThresholds();
+            }
+            else if (controllerHealth > lastControllerHealth)
+            {
+                lastControllerHealth = controllerHealth;
+            }
+        }
+
+        private void CheckHealthThresholds()
+        {
+            if (isDead)
+            {
+                return;
+            }
+
+            if (currentHealth <= 0f)
+            {
+                Die();
+                return;
+            }
+
+            if (!hasFled && CurrentState != RaiderState.Flee
+                && currentHealth < MaxHealth * FleeHealthFraction)
+            {
+                CurrentState = RaiderState.Flee;
+                fleeTimer = FleeDuration;
+            }
+        }
+
+        private void Die()
+        {
+            if (isDead)
+            {
+                return;
+            }
+
+            isDead = true;
+            CurrentState = RaiderState.Dead;
+
+            // Code-driven explosion burst + light flash (DESIGN.md section 7).
+            // No Particle System assets, no heavy modules (section 13).
+            RaiderExplosionFX.Spawn(transform.position + Vector3.up * 1f);
+
+            // v6: explosion SFX.
+            AudioManager.PlayExplosion();
+
+            MissionManager missionManager = MissionManager.Instance;
+            if (missionManager != null)
+            {
+                missionManager.OnRaiderKilled();
+            }
+
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.AddCredits(KillRewardCredits);
+            }
+
+            GrantScrapDrop();
+
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage("+150 cr — Raider destroyed", 3f);
+            }
+
+            RaiderSpawner spawner = RaiderSpawner.Instance;
+            if (spawner != null)
+            {
+                spawner.OnRaiderDestroyed(this);
+            }
+
+            Destroy(gameObject);
+        }
+
+        private void GrantScrapDrop()
+        {
+            if (UnityEngine.Random.value >= ScrapDropChance)
+            {
+                return;
+            }
+
+            int qty = UnityEngine.Random.Range(ScrapDropMin, ScrapDropMax + 1);
+            EconomyManager economy = EconomyManager.Instance;
+            GameManager gameManager = GameManager.Instance;
+            HUD hud = HUD.Instance;
+
+            // AddCargo returns void (section 10), so capacity is pre-checked
+            // here via CargoUsed / CargoCapacity.
+            if (economy != null && economy.CargoUsed + qty <= economy.CargoCapacity)
+            {
+                economy.AddCargo(CommodityId.Scrap, qty);
+                if (hud != null)
+                {
+                    hud.ShowMessage("Salvaged " + qty + " Scrap Metal", 3f);
+                }
+            }
+            else if (gameManager != null)
+            {
+                gameManager.AddCredits(ScrapFallbackCredits);
+                if (hud != null)
+                {
+                    hud.ShowMessage("Cargo full — salvaged +20 cr instead", 3f);
+                }
+            }
+        }
+
+        private void Despawn()
+        {
+            RaiderSpawner spawner = RaiderSpawner.Instance;
+            if (spawner != null)
+            {
+                spawner.OnRaiderDespawned(this);
+            }
+
+            Destroy(gameObject);
+        }
+
+        private void MoveInDirection(Vector3 flatDirection, float targetSpeed, float dt, bool faceMovement)
+        {
+            if (flatDirection.sqrMagnitude < 0.001f)
+            {
+                currentSpeed = Mathf.MoveTowards(currentSpeed, 0f, 20f * dt);
+            }
+            else
+            {
+                Vector3 direction = flatDirection.normalized;
+                currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
+                Vector3 position = transform.position;
+                position += direction * currentSpeed * dt;
+                position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
+                position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                transform.position = position;
+
+                if (faceMovement)
+                {
+                    TurnHeadingTowards(YawOf(direction), dt);
+                }
+            }
+
+            ApplyGroundFollow(dt);
+        }
+
+        private void TurnHeadingTowards(float targetYawDeg, float dt)
+        {
+            headingDeg = Mathf.MoveTowardsAngle(headingDeg, targetYawDeg, turnRateDeg * dt);
+        }
+
+        // Same transform-based ground follow as the player controller:
+        // sample TerrainGenerator.SampleHeight, smooth pitch/roll from the
+        // terrain normal (finite differences), never snappy.
+        private void ApplyGroundFollow(float dt)
+        {
+            Vector3 position = transform.position;
+            float height;
+            Vector3 normal;
+            SampleGround(position.x, position.z, out height, out normal);
+            groundNormal = normal;
+            position.y = height;
+            transform.position = position;
+
+            Quaternion targetRotation = Quaternion.LookRotation(ForwardFromHeading(), groundNormal);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
+        }
+
+        private void SampleGround(float x, float z, out float height, out Vector3 normal)
+        {
+            height = TerrainGenerator.SampleHeight(x, z);
+            float step = GroundSampleStep;
+            float heightRight = TerrainGenerator.SampleHeight(x + step, z);
+            float heightLeft = TerrainGenerator.SampleHeight(x - step, z);
+            float heightForward = TerrainGenerator.SampleHeight(x, z + step);
+            float heightBack = TerrainGenerator.SampleHeight(x, z - step);
+            float slopeX = (heightRight - heightLeft) / (2f * step);
+            float slopeZ = (heightForward - heightBack) / (2f * step);
+            normal = new Vector3(-slopeX, 1f, -slopeZ).normalized;
+        }
+
+        private Vector3 ForwardFromHeading()
+        {
+            float radians = headingDeg * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Sin(radians), 0f, Mathf.Cos(radians));
+        }
+
+        private static float YawOf(Vector3 flatDirection)
+        {
+            return Mathf.Atan2(flatDirection.x, flatDirection.z) * Mathf.Rad2Deg;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private void GeneratePatrolWaypoints()
+        {
+            for (int i = 0; i < patrolWaypoints.Length; i++)
+            {
+                float angle = (i * 90f + UnityEngine.Random.Range(-15f, 15f)) * Mathf.Deg2Rad;
+                Vector3 waypoint = spawnPoint + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * WaypointRadius;
+                waypoint.x = Mathf.Clamp(waypoint.x, -WorldHalfSize, WorldHalfSize);
+                waypoint.z = Mathf.Clamp(waypoint.z, -WorldHalfSize, WorldHalfSize);
+                waypoint.y = TerrainGenerator.SampleHeight(waypoint.x, waypoint.z);
+                patrolWaypoints[i] = waypoint;
+            }
+
+            currentWaypointIndex = 0;
+        }
+
+        private void AcquirePlayer()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                playerController = gameManager.PlayerVehicle;
+                playerTransform = playerController.transform;
+            }
+            else
+            {
+                playerController = null;
+                playerTransform = null;
+            }
+        }
+
+        private void FindMuzzle()
+        {
+            // VehicleBuilder's muzzle child name is not fixed in section 10;
+            // try the likely names, otherwise fall back to a computed offset.
+            Transform muzzle = transform.Find("Muzzle");
+            if (muzzle == null)
+            {
+                muzzle = transform.Find("MuzzlePoint");
+            }
+
+            if (muzzle == null)
+            {
+                muzzle = transform.Find("Gun");
+            }
+
+            muzzleTransform = muzzle;
+        }
+
+        private Vector3 MuzzlePosition()
+        {
+            if (muzzleTransform != null)
+            {
+                return muzzleTransform.position;
+            }
+
+            return transform.position + transform.forward * 2.2f + Vector3.up * 1.2f;
+        }
+
+        // URP effect materials (retarget 2026-11-27: Unity 6 LTS + URP).
+        // Effect shaders are URP/Unlit first (flat, unlit, cheapest on
+        // mobile), URP/Lit as fallback. NEVER a Built-in shader — the old
+        // "Unlit/Color" / "Standard" lookups were removed in the retarget.
+        internal static Shader FindEffectShader()
+        {
+            Shader effectShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (effectShader == null)
+            {
+                effectShader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+
+            return effectShader;
+        }
+
+        // URP shaders carry their colour in _BaseColor, not _Color
+        // (Material.color only touches _Color). Set whichever the shader has.
+        internal static void SetFlatColor(Material material, Color color)
+        {
+            if (material == null)
+            {
+                return;
+            }
+
+            if (material.HasProperty("_BaseColor"))
+            {
+                material.SetColor("_BaseColor", color);
+            }
+
+            if (material.HasProperty("_Color"))
+            {
+                material.SetColor("_Color", color);
+            }
+        }
+
+        private void BuildTracer()
+        {
+            GameObject tracerObject = new GameObject("RaiderTracer");
+            tracerObject.transform.SetParent(transform, false);
+            tracer = tracerObject.AddComponent<LineRenderer>();
+            tracer.positionCount = 2;
+            tracer.startWidth = 0.08f;
+            tracer.endWidth = 0.08f;
+            tracer.useWorldSpace = true;
+            tracer.enabled = false;
+
+            Shader tracerShader = FindEffectShader();
+            if (tracerShader != null)
+            {
+                tracerMaterial = new Material(tracerShader);
+                SetFlatColor(tracerMaterial, new Color(1f, 0.75f, 0.2f));
+                tracer.material = tracerMaterial;
+            }
+        }
+
+        private void BuildMuzzleFlash()
+        {
+            muzzleFlashObject = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            muzzleFlashObject.name = "MuzzleFlash";
+            Collider flashCollider = muzzleFlashObject.GetComponent<Collider>();
+            if (flashCollider != null)
+            {
+                Destroy(flashCollider);
+            }
+
+            muzzleFlashObject.transform.SetParent(
+                muzzleTransform != null ? muzzleTransform : transform, false);
+            if (muzzleTransform != null)
+            {
+                muzzleFlashObject.transform.localPosition = Vector3.zero;
+            }
+            else
+            {
+                muzzleFlashObject.transform.localPosition = new Vector3(0f, 1.2f, 2.2f);
+            }
+
+            muzzleFlashObject.transform.localScale = new Vector3(0.6f, 0.6f, 0.6f);
+            muzzleFlashRenderer = muzzleFlashObject.GetComponent<Renderer>();
+
+            Shader flashShader = FindEffectShader();
+            if (flashShader != null && muzzleFlashRenderer != null)
+            {
+                Material flashMaterial = new Material(flashShader);
+                SetFlatColor(flashMaterial, new Color(1f, 0.85f, 0.3f));
+                muzzleFlashRenderer.material = flashMaterial;
+            }
+
+            muzzleFlashObject.SetActive(false);
+        }
+
+        private void ShowTracer(Vector3 from, Vector3 to)
+        {
+            if (tracer == null)
+            {
+                return;
+            }
+
+            tracer.SetPosition(0, from);
+            tracer.SetPosition(1, to);
+            tracer.enabled = true;
+            tracerTimer = 0.08f; // Same fade as the player weapon (section 2).
+        }
+
+        private void ShowMuzzleFlash()
+        {
+            if (muzzleFlashObject == null)
+            {
+                return;
+            }
+
+            muzzleFlashObject.SetActive(true);
+            flashTimer = 0.05f;
+        }
+
+        private void DecayEffects(float dt)
+        {
+            if (tracerTimer > 0f)
+            {
+                tracerTimer -= dt;
+                if (tracerTimer <= 0f && tracer != null)
+                {
+                    tracer.enabled = false;
+                }
+            }
+
+            if (flashTimer > 0f)
+            {
+                flashTimer -= dt;
+                if (flashTimer <= 0f && muzzleFlashObject != null)
+                {
+                    muzzleFlashObject.SetActive(false);
+                }
+            }
+        }
+    }
+
+    // Code-driven explosion burst + light flash (DESIGN.md sections 7, 13).
+    // One expanding sphere + one transient Point Light, self-destructing
+    // after 0.9 s. No Particle System assets. The light is a short-lived
+    // effect, not a scene light — it exists only for the flash duration.
+    internal sealed class RaiderExplosionFX : MonoBehaviour
+    {
+        private const float Duration = 0.9f;
+
+        private Transform sphereTransform;
+        private Light flashLight;
+        private float elapsed;
+
+        public static void Spawn(Vector3 position)
+        {
+            GameObject explosionObject = new GameObject("RaiderExplosion");
+            explosionObject.transform.position = position;
+            explosionObject.AddComponent<RaiderExplosionFX>();
+        }
+
+        private void Start()
+        {
+            GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.name = "Blast";
+            Collider sphereCollider = sphere.GetComponent<Collider>();
+            if (sphereCollider != null)
+            {
+                Destroy(sphereCollider);
+            }
+
+            sphere.transform.SetParent(transform, false);
+            sphere.transform.localPosition = Vector3.zero;
+            sphere.transform.localScale = Vector3.one * 1.5f;
+            sphereTransform = sphere.transform;
+
+            Shader sphereShader = RaiderAI.FindEffectShader();
+            if (sphereShader != null)
+            {
+                Renderer sphereRenderer = sphere.GetComponent<Renderer>();
+                if (sphereRenderer != null)
+                {
+                    Material sphereMaterial = new Material(sphereShader);
+                    RaiderAI.SetFlatColor(sphereMaterial, new Color(1f, 0.55f, 0.1f));
+                    sphereRenderer.material = sphereMaterial;
+                }
+            }
+
+            flashLight = gameObject.AddComponent<Light>();
+            flashLight.type = LightType.Point;
+            flashLight.color = new Color(1f, 0.6f, 0.2f);
+            flashLight.range = 25f;
+            flashLight.intensity = 8f;
+        }
+
+        private void Update()
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / Duration);
+
+            if (sphereTransform != null)
+            {
+                sphereTransform.localScale = Vector3.one * (1.5f + t * 8f);
+            }
+
+            if (flashLight != null)
+            {
+                flashLight.intensity = 8f * (1f - t);
+            }
+
+            if (elapsed >= Duration)
+            {
+                Destroy(gameObject);
+            }
+        }
+    }
+}

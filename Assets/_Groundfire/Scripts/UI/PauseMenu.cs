@@ -1,0 +1,412 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Pause menu (W4, DESIGN.md §8). Singleton, builds its menu IN CODE:
+    /// Resume / Save / Load / Mods / Main Menu / Quit, plus (2026-11-29) an
+    /// "Invert pitch" toggle for the fly controls.
+    ///
+    /// 2026-11-29 (save slots): LOAD opens the SaveSlotUI slot-select
+    /// screen (15 slots) instead of loading the active slot directly;
+    /// SAVE still saves to the active slot (GameManager.SaveGame).
+    ///
+    /// 2026-11-29 (Jesse: "Let the user activate different mods at
+    /// anytime in the game"): MODS opens the ModBrowserUI over this
+    /// menu — the game stays paused and CLOSE reveals this menu again.
+    /// Equipping a mod switches the vehicle in place (GameManager
+    /// .SetCurrentModVehicle respawns at the current position/yaw —
+    /// no teleport to a garage), and it works repeatedly.
+    ///
+    /// Opens on InputProvider.PausePressed — the single flag fed by the
+    /// touch PAUSE button and, in the editor only, Esc (DESIGN.md §11:
+    /// the keyboard path in InputProvider is #if UNITY_EDITOR). This class
+    /// never reads Input directly. While open, Time.timeScale = 0 (world
+    /// paused, UI live). Save/Load delegate to GameManager.
+    /// MobileControls is hidden while paused and restored on resume.
+    /// </summary>
+    public class PauseMenu : MonoBehaviour
+    {
+        private static PauseMenu instance;
+        public static PauseMenu Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("PauseMenu");
+                    instance = go.AddComponent<PauseMenu>();
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        /// <summary>Creates the singleton if the scene did not (HUD calls this at boot).</summary>
+        public static void EnsureExists()
+        {
+            PauseMenu menu = Instance;
+        }
+
+        public bool IsOpen { get; private set; }
+
+        // 2026-11-29 (Jesse): "Invert pitch" option — when on, push
+        // stick up = descend, pull down = climb while flying. No
+        // options screen exists in the game, so the toggle lives here
+        // in the pause menu. Persisted in PlayerPrefs (the game's
+        // settings pattern — SaveSystem uses PlayerPrefs for its
+        // hasSave flag). Default off. Read by VehicleController's
+        // fly-pitch mapping; ground driving is untouched.
+        public const string InvertPitchKey = "invertPitch";
+        public static bool InvertPitch
+        {
+            get { return PlayerPrefs.GetInt(InvertPitchKey, 0) == 1; }
+        }
+        public static void SetInvertPitch(bool inverted)
+        {
+            PlayerPrefs.SetInt(InvertPitchKey, inverted ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        private GameObject canvasObj;
+        private Text statusText;
+        private Text invertPitchLabel;
+        private Text dayNightLabel;
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            BuildUI();
+            SetVisible(false);
+        }
+
+        private void Update()
+        {
+            if (InputProvider.PausePressed)
+            {
+                // Never pause over a dialogue or the main menu.
+                if (DialogueUI.IsDialogueOpen)
+                {
+                    return;
+                }
+                if (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
+                {
+                    return;
+                }
+                // While the mod browser is open over this menu, the
+                // pause key must not unpause underneath it — CLOSE is
+                // the way back to this menu.
+                if (ModBrowserUI.IsCreated && ModBrowserUI.Instance.IsShowing)
+                {
+                    return;
+                }
+                Toggle();
+            }
+        }
+
+        public void Toggle()
+        {
+            if (IsOpen)
+            {
+                Hide();
+            }
+            else
+            {
+                Show();
+            }
+        }
+
+        public void Show()
+        {
+            if (IsOpen)
+            {
+                return;
+            }
+            IsOpen = true;
+            Time.timeScale = 0f;
+            // v6: pausing pauses the battle music.
+            AudioManager.PauseMusic();
+            SetVisible(true);
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(false);
+            }
+        }
+
+        public void Hide()
+        {
+            if (!IsOpen)
+            {
+                return;
+            }
+            IsOpen = false;
+            Time.timeScale = 1f;
+            // v6: resuming resumes the battle music.
+            AudioManager.ResumeMusic();
+            SetVisible(false);
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
+            }
+        }
+
+        private void SetVisible(bool visible)
+        {
+            if (canvasObj != null)
+            {
+                canvasObj.SetActive(visible);
+            }
+        }
+
+        private void OnResumeClicked()
+        {
+            Hide();
+        }
+
+        private void OnSaveClicked()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.SaveGame();
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Game saved.", 2f);
+            }
+            if (statusText != null)
+            {
+                statusText.text = "Saved.";
+            }
+        }
+
+        private void OnLoadClicked()
+        {
+            // 2026-11-29 (save slots): LOAD opens the slot-select
+            // screen in Load mode. The pause panel hides but the world
+            // stays paused (timeScale left at 0) while the player
+            // picks a slot; SaveSlotUI re-shows this menu on close, or
+            // resumes the game (timeScale 1) on a successful load.
+            IsOpen = false;
+            SetVisible(false);
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(false);
+            }
+            SaveSlotUI.Instance.ShowForLoad(true);
+        }
+
+        private void OnModsClicked()
+        {
+            // 2026-11-29 (Jesse): "Let the user activate different
+            // mods at anytime in the game." The browser (sortingOrder
+            // 110) opens over this menu (40); the game stays paused
+            // (IsOpen stays true, timeScale stays 0) and CLOSE reveals
+            // this menu again. Equipping a mod switches the vehicle in
+            // place — SetCurrentModVehicle respawns at the current
+            // position/yaw, no teleport to a garage — and it works
+            // repeatedly (mod A now, pause -> MODS -> mod B later).
+            ModBrowserUI.Instance.Show();
+        }
+
+        private void OnMainMenuClicked()
+        {
+            // Leave time running again before handing over to the menu.
+            IsOpen = false;
+            Time.timeScale = 1f;
+            SetVisible(false);
+            MainMenuUI.Instance.Show();
+        }
+
+        private void OnQuitClicked()
+        {
+            Application.Quit();
+        }
+
+        private static string InvertPitchLabel()
+        {
+            return "INVERT PITCH: " + (InvertPitch ? "ON" : "OFF");
+        }
+
+        private void OnInvertPitchClicked()
+        {
+            SetInvertPitch(!InvertPitch);
+            if (invertPitchLabel != null)
+            {
+                invertPitchLabel.text = InvertPitchLabel();
+            }
+        }
+
+        // 2026-11-29 (Jesse): day/night lock — cycles AUTO → DAY →
+        // NIGHT on each tap; applies immediately via DayNightCycle
+        // (snaps the frozen time to the segment middle) and persists
+        // in PlayerPrefs under DayNightCycle.DayNightLockKey.
+        private void OnDayNightClicked()
+        {
+            int next = DayNightCycle.LockMode + 1;
+            if (next > DayNightCycle.LockNight)
+            {
+                next = DayNightCycle.LockAuto;
+            }
+            DayNightCycle.SetLockMode(next);
+            if (dayNightLabel != null)
+            {
+                dayNightLabel.text = DayNightCycle.LockLabel();
+            }
+        }
+
+        // ---------- code-built UI (legacy UnityEngine.UI only) ----------
+
+        private void BuildUI()
+        {
+            canvasObj = new GameObject("PauseCanvas");
+            canvasObj.transform.SetParent(transform, false);
+            Canvas canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 40;
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            GameObject dim = new GameObject("Dim");
+            dim.transform.SetParent(canvasObj.transform, false);
+            Image dimImage = dim.AddComponent<Image>();
+            dimImage.color = new Color(0f, 0f, 0f, 0.55f);
+            RectTransform dimRect = dim.GetComponent<RectTransform>();
+            dimRect.anchorMin = Vector2.zero;
+            dimRect.anchorMax = Vector2.one;
+            dimRect.offsetMin = Vector2.zero;
+            dimRect.offsetMax = Vector2.zero;
+
+            GameObject panel = new GameObject("PausePanel");
+            panel.transform.SetParent(canvasObj.transform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = new Color(0.07f, 0.08f, 0.10f, 0.97f);
+            RectTransform panelRect = panel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            // 500 → 552 (2026-11-29): room for the day/night lock row
+            // below INVERT PITCH without crowding the bottom status line.
+            panelRect.sizeDelta = new Vector2(420f, 552f);
+
+            Text title = CreateText(panel.transform, "Title", "PAUSED", 34,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
+            RectTransform titleRect = title.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.offsetMin = new Vector2(16f, -64f);
+            titleRect.offsetMax = new Vector2(-16f, -12f);
+
+            string[] labels = new string[] { "RESUME", "SAVE", "LOAD", "MODS", "MAIN MENU", "QUIT" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                Button button = CreateButton(panel.transform, "Button" + labels[i],
+                    labels[i], 24);
+                RectTransform buttonRect = button.GetComponent<RectTransform>();
+                buttonRect.anchorMin = new Vector2(0f, 1f);
+                buttonRect.anchorMax = new Vector2(1f, 1f);
+                buttonRect.offsetMin = new Vector2(40f, -128f - i * 52f);
+                buttonRect.offsetMax = new Vector2(-40f, -80f - i * 52f);
+                switch (i)
+                {
+                    case 0: button.onClick.AddListener(OnResumeClicked); break;
+                    case 1: button.onClick.AddListener(OnSaveClicked); break;
+                    case 2: button.onClick.AddListener(OnLoadClicked); break;
+                    case 3: button.onClick.AddListener(OnModsClicked); break;
+                    case 4: button.onClick.AddListener(OnMainMenuClicked); break;
+                    case 5: button.onClick.AddListener(OnQuitClicked); break;
+                    default: break;
+                }
+            }
+
+            // 2026-11-29: "Invert pitch" toggle row, below QUIT — a
+            // state-label button in the same style as the menu
+            // buttons (click SFX comes free from CreateButton).
+            Button invertButton = CreateButton(panel.transform, "ButtonInvertPitch",
+                InvertPitchLabel(), 24);
+            RectTransform invertRect = invertButton.GetComponent<RectTransform>();
+            invertRect.anchorMin = new Vector2(0f, 1f);
+            invertRect.anchorMax = new Vector2(1f, 1f);
+            invertRect.offsetMin = new Vector2(40f, -440f);
+            invertRect.offsetMax = new Vector2(-40f, -392f);
+            invertPitchLabel = invertButton.GetComponentInChildren<Text>();
+            invertButton.onClick.AddListener(OnInvertPitchClicked);
+
+            // 2026-11-29: day/night lock toggle row, below INVERT PITCH —
+            // same 48 px row, 4 px gap, same style (click SFX comes free
+            // from CreateButton). Cycles AUTO → DAY → NIGHT.
+            Button dayNightButton = CreateButton(panel.transform, "ButtonDayNight",
+                DayNightCycle.LockLabel(), 24);
+            RectTransform dayNightRect = dayNightButton.GetComponent<RectTransform>();
+            dayNightRect.anchorMin = new Vector2(0f, 1f);
+            dayNightRect.anchorMax = new Vector2(1f, 1f);
+            dayNightRect.offsetMin = new Vector2(40f, -492f);
+            dayNightRect.offsetMax = new Vector2(-40f, -444f);
+            dayNightLabel = dayNightButton.GetComponentInChildren<Text>();
+            dayNightButton.onClick.AddListener(OnDayNightClicked);
+
+            statusText = CreateText(panel.transform, "Status", string.Empty, 18,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
+            RectTransform statusRect = statusText.rectTransform;
+            statusRect.anchorMin = new Vector2(0f, 0f);
+            statusRect.anchorMax = new Vector2(1f, 0f);
+            statusRect.offsetMin = new Vector2(16f, 8f);
+            statusRect.offsetMax = new Vector2(-16f, 36f);
+        }
+
+        private static Font UiFont()
+        {
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        private static Text CreateText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Text text = go.AddComponent<Text>();
+            text.font = UiFont();
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = anchor;
+            text.text = content;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private static Button CreateButton(Transform parent, string name, string label, int fontSize)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = new Color(0.85f, 0.55f, 0.10f, 1f);
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.85f, 0.55f, 0.10f, 1f);
+            colors.highlightedColor = new Color(1f, 0.68f, 0.20f, 1f);
+            colors.pressedColor = new Color(0.65f, 0.42f, 0.08f, 1f);
+            button.colors = colors;
+            // v6: button click SFX (covers Resume / Save / Load / Mods /
+            // Menu / Quit).
+            button.onClick.AddListener(AudioManager.PlayClick);
+
+            Text labelText = CreateText(go.transform, "Label", label, fontSize,
+                Color.white, TextAnchor.MiddleCenter);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
+        }
+    }
+}

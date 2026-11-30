@@ -1,0 +1,769 @@
+// Groundfire — roads (DESIGN.md §1). One ribbon mesh, 8 m wide, 0.15 m above
+// the terrain, along the town triangle (Dusthaven -> IronFlats -> Rustport ->
+// Dusthaven) plus a spur from Dusthaven to the player spawn, plus a 6 m
+// curved driveway ribbon from the road to each garage door (2026-11-29
+// garage approach road: quadratic Bezier fillet, branch 55 m before the
+// town centre, door face at the end). Static IsOnRoad / DistanceToRoad
+// (and IsOnDriveway / DistanceToDriveway) are the off-road check for the
+// vehicle controller and the terrain flattening; they need no scene instance.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public class RoadBuilder : MonoBehaviour
+    {
+        public const float RoadWidth = 8f;
+        public const float DrivewayWidth = 6f;
+        public const float RoadLift = 0.15f;
+        private const float SampleStep = 10f;
+        // Driveway curve sampling: 20 segments (~1.9 m each) so the
+        // ribbon follows the Bezier closely and the distance polyline
+        // matches the visible mesh.
+        private const int DrivewaySegments = 20;
+
+        // Waypoints are static data: TerrainGenerator flattens along them
+        // before any RoadBuilder instance exists.
+        public static readonly Vector2[] LoopPoints = new Vector2[]
+        {
+            new Vector2(-600f, -600f),
+            new Vector2(600f, -500f),
+            new Vector2(0f, 600f),
+            new Vector2(-600f, -600f)
+        };
+
+        public static readonly Vector2[] SpurPoints = new Vector2[]
+        {
+            new Vector2(-600f, -600f),
+            new Vector2(-580f, -580f)
+        };
+
+        // 2026-11-29 (Jesse): bridge approach road — from the road
+        // loop south to the bridge deck at (0, -680). The join point
+        // (0, -550) sits exactly ON the southern loop leg
+        // (Dusthaven (-600,-600) -> IronFlats (600,-500): at x 0 the
+        // leg is at z -600 + (600/1200)*100 = -550), so the approach
+        // is a T-junction off the existing road, not a new road.
+        // 8 m wide like the loop; the bridge deck itself is 6 m.
+        public static readonly Vector2[] BridgeApproachPoints = new Vector2[]
+        {
+            new Vector2(0f, -550f),
+            new Vector2(0f, -680f)
+        };
+
+        // Every road polyline (loop + spur + bridge approach): the
+        // ribbon, glow, dashes, arches, guardrails and planters all
+        // walk this list, so the approach gets the full road
+        // treatment; NearestRoadPoint (terrain flattening, off-road
+        // check, splatmap) sees it too.
+        private static readonly Vector2[][] RoadPolylines = new Vector2[][]
+        {
+            LoopPoints, SpurPoints, BridgeApproachPoints
+        };
+
+        private void Awake()
+        {
+            BuildRoads();
+        }
+
+        public static bool IsOnRoad(Vector3 pos)
+        {
+            return DistanceToRoad(pos) <= RoadWidth * 0.5f;
+        }
+
+        public static float DistanceToRoad(Vector3 pos)
+        {
+            float dist;
+            NearestRoadPoint(new Vector2(pos.x, pos.z), out dist);
+            return dist;
+        }
+
+        // 2026-11-29 garage approach road: one curved driveway per town,
+        // a quadratic Bezier fillet from the road to the garage door.
+        //   P0 (branch)  = town centre - arriveDir * 55 m: on the road
+        //                  centreline, leaves along the direction of travel
+        //   P1 (control) = town centre - arriveDir * 25 m: the corner
+        //                  25 m before the centre
+        //   P2 (end)     = garage door face centre, arriving along the
+        //                  door axis (door faces the road)
+        // The curve is 37.3 m long; min turn radius 10.7 m near the door
+        // (t = 0.8), ~70 m at the branch — the best achievable while
+        // ending aligned with the door (15 m lateral budget). Garage
+        // positions, yaw, distToRoad 22.0 m and door facing are unchanged.
+        public static Vector2[] DrivewayPoints(TownId town)
+        {
+            Vector3 centre = WorldData.TownPos(town);
+            Vector2 arriveDir = TownBuilder.ArriveDir(town);
+            Vector2 p0 = new Vector2(centre.x, centre.z) - arriveDir * 55f;
+            Vector2 p1 = new Vector2(centre.x, centre.z) - arriveDir * 25f;
+            Vector2 p2 = TownBuilder.GarageDoorFace2D(town);
+            Vector2[] points = new Vector2[DrivewaySegments + 1];
+            for (int i = 0; i <= DrivewaySegments; i++)
+            {
+                float t = i / (float)DrivewaySegments;
+                float u = (1f - t) * (1f - t);
+                float v = 2f * (1f - t) * t;
+                float w = t * t;
+                points[i] = p0 * u + p1 * v + p2 * w;
+            }
+            return points;
+        }
+
+        // Cached polylines (built once — DistanceToDriveway runs every
+        // frame from the vehicle controller, so it must not allocate).
+        private static readonly Vector2[][] DrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.Dusthaven),
+            DrivewayPoints(TownId.IronFlats),
+            DrivewayPoints(TownId.Rustport),
+        };
+
+        public static bool IsOnDriveway(Vector3 pos)
+        {
+            return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
+        }
+
+        public static float DistanceToDriveway(Vector3 pos)
+        {
+            Vector2 p = new Vector2(pos.x, pos.z);
+            float bestDist = float.MaxValue;
+            Vector2 best = DrivewayPolylines[0][0];
+            foreach (Vector2[] poly in DrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            return bestDist;
+        }
+
+        // Nearest point on any road polyline (2D) and its distance.
+        public static Vector2 NearestRoadPoint(Vector2 p, out float distance)
+        {
+            Vector2 best = LoopPoints[0];
+            float bestDist = float.MaxValue;
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            distance = bestDist;
+            return best;
+        }
+
+        private static void NearestOnPolyline(Vector2 p, Vector2[] points, ref Vector2 best, ref float bestDist)
+        {
+            for (int i = 0; i < points.Length - 1; i++)
+            {
+                Vector2 a = points[i];
+                Vector2 b = points[i + 1];
+                Vector2 ab = b - a;
+                float lenSq = ab.x * ab.x + ab.y * ab.y;
+                float t = lenSq > 0.0001f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq) : 0f;
+                Vector2 q = a + ab * t;
+                float d = Vector2.Distance(p, q);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = q;
+                }
+            }
+        }
+
+        private void BuildRoads()
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            List<Vector2> uvs = new List<Vector2>();
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                AddStrip(poly, verts, tris, uvs);
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "Roads";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject roadObject = new GameObject("Roads");
+            roadObject.transform.SetParent(transform, false);
+            MeshFilter filter = roadObject.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = roadObject.AddComponent<MeshRenderer>();
+            // 2026-11-29 cities rework: dark glossy asphalt (wet look)
+            // like reference image 3 — the low warm sun gives it the
+            // golden reflections from the image.
+            renderer.sharedMaterial = WorldMaterials.RoadAsphalt;
+
+            // v5: glowing cyan edge lines (futuristic planet). Two narrow
+            // emissive ribbons flanking the ribbon, 0.03 m above it so
+            // they never z-fight. Same polylines, one extra draw call.
+            BuildGlowStrips();
+            // 2026-11-29 garage approach road: driveway ribbons + glow.
+            BuildDriveways();
+            // 2026-11-29 cities rework (reference image 3): dashed centre
+            // markings, silver arches with neon, guardrails with neon,
+            // planters with greenery. Routes/layout unchanged.
+            BuildCenterDashes();
+            BuildArches();
+            BuildGuardrails();
+            BuildPlanters();
+        }
+
+        // 2026-11-29 garage approach road: one 6 m asphalt ribbon per
+        // town along the driveway Bezier, plus NeonBlue edge glow (same
+        // double-line recipe as the road, scaled to the driveway width).
+        // Same lift as the road (0.15 m) and the same terrain-following
+        // sampling, so the driveway reads as part of the road. The
+        // terrain is fully flat within 60 m of each town centre and the
+        // branch is at 55 m, so the whole driveway sits on flat ground.
+        // One combined mesh per material for all three driveways.
+        private void BuildDriveways()
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<Vector3> glowVerts = new List<Vector3>();
+            List<int> glowTris = new List<int>();
+            List<Vector2> glowUvs = new List<Vector2>();
+            foreach (TownId town in new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport })
+            {
+                Vector2[] points = DrivewayPoints(town);
+                AddStrip(points, DrivewayWidth, verts, tris, uvs);
+                AddGlowStrip(points, DrivewayWidth, glowVerts, glowTris, glowUvs);
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "Driveways";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            GameObject drivewayObject = new GameObject("Driveways");
+            drivewayObject.transform.SetParent(transform, false);
+            drivewayObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            drivewayObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.RoadAsphalt;
+
+            Mesh glowMesh = new Mesh();
+            glowMesh.name = "DrivewayGlow";
+            glowMesh.SetVertices(glowVerts);
+            glowMesh.SetTriangles(glowTris, 0);
+            glowMesh.SetUVs(0, glowUvs);
+            glowMesh.RecalculateNormals();
+            glowMesh.RecalculateBounds();
+            GameObject glowObject = new GameObject("DrivewayGlow");
+            glowObject.transform.SetParent(transform, false);
+            glowObject.AddComponent<MeshFilter>().sharedMesh = glowMesh;
+            glowObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+        }
+
+        private void BuildGlowStrips()
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            List<Vector2> uvs = new List<Vector2>();
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                AddGlowStrip(poly, verts, tris, uvs);
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.name = "RoadGlow";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject glowObject = new GameObject("RoadGlow");
+            glowObject.transform.SetParent(transform, false);
+            MeshFilter filter = glowObject.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = glowObject.AddComponent<MeshRenderer>();
+            // 2026-11-29 cities rework: neon blue edge lines, same blue
+            // family as the tower neon (was cyan).
+            renderer.sharedMaterial = WorldMaterials.NeonBlue;
+        }
+
+        // 2026-11-29 cities rework (reference image 3): glowing
+        // blue-white dashed centre markings. Walked at 1 m steps along
+        // both polylines; a dash is 3.5 m on, 4.5 m off (8 m period).
+        // One combined mesh, 0.03 m above the road surface.
+        private void BuildCenterDashes()
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            List<Vector2> uvs = new List<Vector2>();
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                float dist = 0f;
+                for (int i = 0; i < poly.Length - 1; i++)
+                {
+                    Vector2 a = poly[i];
+                    Vector2 b = poly[i + 1];
+                    float len = Vector2.Distance(a, b);
+                    Vector2 dir = (b - a) / Mathf.Max(len, 0.001f);
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    int steps = Mathf.Max(1, Mathf.RoundToInt(len));
+                    for (int s = 0; s < steps; s++)
+                    {
+                        float d0 = dist + s;
+                        float d1 = dist + s + 1f;
+                        if (d0 % 8f >= 3.5f)
+                        {
+                            continue;
+                        }
+                        Vector2 p0 = a + dir * s;
+                        Vector2 p1 = a + dir * (s + 1f);
+                        float y0 = TerrainGenerator.SampleHeight(p0.x, p0.y) + RoadLift + 0.03f;
+                        float y1 = TerrainGenerator.SampleHeight(p1.x, p1.y) + RoadLift + 0.03f;
+                        int baseIndex = verts.Count;
+                        verts.Add(new Vector3(p0.x - perp.x * 0.15f, y0, p0.y - perp.y * 0.15f));
+                        verts.Add(new Vector3(p0.x + perp.x * 0.15f, y0, p0.y + perp.y * 0.15f));
+                        verts.Add(new Vector3(p1.x - perp.x * 0.15f, y1, p1.y - perp.y * 0.15f));
+                        verts.Add(new Vector3(p1.x + perp.x * 0.15f, y1, p1.y + perp.y * 0.15f));
+                        uvs.Add(new Vector2(0f, 0f));
+                        uvs.Add(new Vector2(1f, 0f));
+                        uvs.Add(new Vector2(0f, 1f));
+                        uvs.Add(new Vector2(1f, 1f));
+                        tris.Add(baseIndex);
+                        tris.Add(baseIndex + 1);
+                        tris.Add(baseIndex + 2);
+                        tris.Add(baseIndex + 1);
+                        tris.Add(baseIndex + 3);
+                        tris.Add(baseIndex + 2);
+                    }
+                    dist += len;
+                }
+            }
+            if (verts.Count == 0)
+            {
+                return;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "RoadDashes";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            GameObject dashObject = new GameObject("RoadDashes");
+            dashObject.transform.SetParent(transform, false);
+            dashObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            dashObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.DashWhite;
+        }
+
+        // 2026-11-29 cities rework (reference image 3): silver arches
+        // spanning the road every ~120 m, each with a blue neon strip on
+        // its inner arc. Skipped within 60 m of a town centre so the
+        // garage plazas stay open. Posts stand just outside the road
+        // edge; the arc apex is ~9.5 m up — well clear of any vehicle.
+        private void BuildArches()
+        {
+            List<Matrix4x4> silver = new List<Matrix4x4>();
+            List<Matrix4x4> neon = new List<Matrix4x4>();
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                List<Vector2> samples = SamplePolyline(poly);
+                float dist = 0f;
+                for (int i = 0; i < samples.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        dist += Vector2.Distance(samples[i], samples[i - 1]);
+                    }
+                    if (dist % 120f > 10f)
+                    {
+                        continue;
+                    }
+                    Vector2 p = samples[i];
+                    if (NearTown(p, 60f))
+                    {
+                        continue;
+                    }
+                    Vector2 next = samples[Mathf.Min(i + 1, samples.Count - 1)];
+                    Vector2 prev = samples[Mathf.Max(i - 1, 0)];
+                    Vector2 dir = next - prev;
+                    if (dir.sqrMagnitude < 0.0001f)
+                    {
+                        dir = Vector2.right;
+                    }
+                    dir.Normalize();
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    Vector3 centre = new Vector3(p.x, TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift, p.y);
+                    Vector3 perp3 = new Vector3(perp.x, 0f, perp.y);
+                    // Posts at +-4.6 m, 6 m tall.
+                    foreach (float side in new float[] { -4.6f, 4.6f })
+                    {
+                        Vector3 postPos = centre + perp3 * side;
+                        silver.Add(Matrix4x4.TRS(
+                            new Vector3(postPos.x, postPos.y + 3f, postPos.z),
+                            Quaternion.Euler(0f, Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg, 0f),
+                            new Vector3(0.6f, 6f, 0.6f)));
+                    }
+                    // Arc: semi-ellipse, centre at road level + 6 m,
+                    // radiusX 4.6 m, radiusY 3.5 m. 5 chords, 6 samples.
+                    // Neon inner arc: radiusX 4.2 m, radiusY 3.1 m.
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        float rx = pass == 0 ? 4.6f : 4.2f;
+                        float ry = pass == 0 ? 3.5f : 3.1f;
+                        Vector3 prevPoint = Vector3.zero;
+                        for (int k = 0; k <= 5; k++)
+                        {
+                            float theta = k * Mathf.PI / 5f;
+                            Vector3 pt = centre + perp3 * (Mathf.Cos(theta) * rx)
+                                + new Vector3(0f, 6f + Mathf.Sin(theta) * ry, 0f);
+                            if (k > 0)
+                            {
+                                if (pass == 0)
+                                {
+                                    silver.Add(PropMeshUtil.BeamMatrix(prevPoint, pt, 0.6f, 0.6f));
+                                }
+                                else
+                                {
+                                    neon.Add(PropMeshUtil.BeamMatrix(prevPoint, pt, 0.3f, 0.25f));
+                                }
+                            }
+                            prevPoint = pt;
+                        }
+                    }
+                }
+            }
+            PropMeshUtil.CreateCombined("RoadArches", transform, PropMeshUtil.Cube,
+                silver, WorldMaterials.ArchSilver, false);
+            PropMeshUtil.CreateCombined("RoadArchNeon", transform, PropMeshUtil.Cube,
+                neon, WorldMaterials.NeonBlue, false);
+        }
+
+        // 2026-11-29 cities rework (reference image 3): metallic
+        // guardrails along both road edges (vertical ribbons, 0.9 m tall)
+        // with a blue neon strip on each, plus posts every 20 m.
+        // Skipped within 40 m of a town centre so the garage plazas stay
+        // open. Both windings are emitted so the rails read from either
+        // side of the road.
+        private void BuildGuardrails()
+        {
+            List<Vector3> railVerts = new List<Vector3>();
+            List<int> railTris = new List<int>();
+            List<Vector2> railUvs = new List<Vector2>();
+            List<Vector3> neonVerts = new List<Vector3>();
+            List<int> neonTris = new List<int>();
+            List<Vector2> neonUvs = new List<Vector2>();
+            List<Matrix4x4> posts = new List<Matrix4x4>();
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                List<Vector2> samples = SamplePolyline(poly);
+                foreach (float side in new float[] { -4.2f, 4.2f })
+                {
+                    Vector2 prevPoint = Vector2.zero;
+                    bool hasPrev = false;
+                    for (int i = 0; i < samples.Count; i++)
+                    {
+                        Vector2 p = samples[i];
+                        bool ok = !NearTown(p, 40f);
+                        if (ok && hasPrev)
+                        {
+                            Vector2 prev = prevPoint;
+                            float y0 = TerrainGenerator.SampleHeight(prev.x, prev.y) + RoadLift;
+                            float y1 = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                            Vector2 perp = PerpOf(samples, i);
+                            Vector3 a0 = new Vector3(prev.x + perp.x * side, y0 + 0.3f, prev.y + perp.y * side);
+                            Vector3 a1 = new Vector3(prev.x + perp.x * side, y0 + 1.1f, prev.y + perp.y * side);
+                            Vector3 b0 = new Vector3(p.x + perp.x * side, y1 + 0.3f, p.y + perp.y * side);
+                            Vector3 b1 = new Vector3(p.x + perp.x * side, y1 + 1.1f, p.y + perp.y * side);
+                            AddWallQuad(railVerts, railTris, railUvs, a0, a1, b0, b1);
+                            // Neon strip on the INNER face of the rail
+                            // (toward the road) so drivers see it.
+                            float nSide = side + (side > 0f ? -0.12f : 0.12f);
+                            Vector3 na0 = new Vector3(prev.x + perp.x * nSide, y0 + 0.55f, prev.y + perp.y * nSide);
+                            Vector3 na1 = new Vector3(prev.x + perp.x * nSide, y0 + 0.7f, prev.y + perp.y * nSide);
+                            Vector3 nb0 = new Vector3(p.x + perp.x * nSide, y1 + 0.55f, p.y + perp.y * nSide);
+                            Vector3 nb1 = new Vector3(p.x + perp.x * nSide, y1 + 0.7f, p.y + perp.y * nSide);
+                            AddWallQuad(neonVerts, neonTris, neonUvs, na0, na1, nb0, nb1);
+                        }
+                        if (ok && i % 2 == 0)
+                        {
+                            Vector2 perp = PerpOf(samples, i);
+                            float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                            posts.Add(Matrix4x4.TRS(
+                                new Vector3(p.x + perp.x * side, y + 0.7f, p.y + perp.y * side),
+                                Quaternion.identity, new Vector3(0.25f, 1.1f, 0.25f)));
+                        }
+                        prevPoint = p;
+                        hasPrev = ok;
+                    }
+                }
+            }
+            Mesh railMesh = new Mesh();
+            railMesh.name = "RoadRails";
+            railMesh.SetVertices(railVerts);
+            railMesh.SetTriangles(railTris, 0);
+            railMesh.SetUVs(0, railUvs);
+            railMesh.RecalculateNormals();
+            railMesh.RecalculateBounds();
+            GameObject railObject = new GameObject("RoadRails");
+            railObject.transform.SetParent(transform, false);
+            railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
+            railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilver;
+            Mesh neonMesh = new Mesh();
+            neonMesh.name = "RoadRailNeon";
+            neonMesh.SetVertices(neonVerts);
+            neonMesh.SetTriangles(neonTris, 0);
+            neonMesh.SetUVs(0, neonUvs);
+            neonMesh.RecalculateNormals();
+            neonMesh.RecalculateBounds();
+            GameObject neonObject = new GameObject("RoadRailNeon");
+            neonObject.transform.SetParent(transform, false);
+            neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
+            neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+            PropMeshUtil.CreateCombined("RoadRailPosts", transform, PropMeshUtil.Cube,
+                posts, WorldMaterials.ArchSilver, false);
+        }
+
+        // 2026-11-29 cities rework (reference image 3): planters with
+        // greenery at intervals along the road edges, alternating sides,
+        // outside the town plazas.
+        private void BuildPlanters()
+        {
+            List<Matrix4x4> boxes = new List<Matrix4x4>();
+            List<Matrix4x4> bushes = new List<Matrix4x4>();
+            List<Matrix4x4> trees = new List<Matrix4x4>();
+            int counter = 0;
+            foreach (Vector2[] poly in RoadPolylines)
+            {
+                List<Vector2> samples = SamplePolyline(poly);
+                for (int i = 0; i < samples.Count; i += 6)
+                {
+                    Vector2 p = samples[i];
+                    if (NearTown(p, 40f))
+                    {
+                        continue;
+                    }
+                    float side = (counter % 2 == 0) ? -5.4f : 5.4f;
+                    counter++;
+                    Vector2 perp = PerpOf(samples, i);
+                    float y = TerrainGenerator.SampleHeight(p.x, p.y);
+                    Vector3 basePos = new Vector3(p.x + perp.x * side, y, p.y + perp.y * side);
+                    float yaw = Mathf.Atan2(perp.x, perp.y) * Mathf.Rad2Deg;
+                    boxes.Add(Matrix4x4.TRS(
+                        new Vector3(basePos.x, y + 0.4f, basePos.z),
+                        Quaternion.Euler(0f, yaw, 0f), new Vector3(2.5f, 0.8f, 1.2f)));
+                    bushes.Add(Matrix4x4.TRS(
+                        new Vector3(basePos.x, y + 1.25f, basePos.z),
+                        Quaternion.identity, new Vector3(1.3f, 0.9f, 1.1f)));
+                    trees.Add(Matrix4x4.TRS(
+                        new Vector3(basePos.x, y + 0.8f, basePos.z),
+                        Quaternion.identity, new Vector3(0.9f, 1.6f, 0.9f)));
+                }
+            }
+            PropMeshUtil.CreateCombined("RoadPlanterBoxes", transform, PropMeshUtil.Cube,
+                boxes, WorldMaterials.FrameWhite, false);
+            PropMeshUtil.CreateCombined("RoadPlanterBushes", transform, PropMeshUtil.Sphere,
+                bushes, WorldMaterials.TerraceGreen, false);
+            PropMeshUtil.CreateCombined("RoadPlanterTrees", transform, PropMeshUtil.Cone,
+                trees, WorldMaterials.TerraceGreen, false);
+        }
+
+        // Samples a polyline every ~10 m (same step as the road ribbon).
+        private static List<Vector2> SamplePolyline(Vector2[] points)
+        {
+            List<Vector2> samples = new List<Vector2>();
+            for (int i = 0; i < points.Length - 1; i++)
+            {
+                Vector2 a = points[i];
+                Vector2 b = points[i + 1];
+                float len = Vector2.Distance(a, b);
+                int steps = Mathf.Max(1, Mathf.RoundToInt(len / SampleStep));
+                for (int s = 0; s < steps; s++)
+                {
+                    samples.Add(Vector2.Lerp(a, b, s / (float)steps));
+                }
+            }
+            samples.Add(points[points.Length - 1]);
+            return samples;
+        }
+
+        // Horizontal perpendicular of the road direction at sample i.
+        private static Vector2 PerpOf(List<Vector2> samples, int i)
+        {
+            Vector2 next = samples[Mathf.Min(i + 1, samples.Count - 1)];
+            Vector2 prev = samples[Mathf.Max(i - 1, 0)];
+            Vector2 dir = next - prev;
+            if (dir.sqrMagnitude < 0.0001f)
+            {
+                dir = Vector2.right;
+            }
+            dir.Normalize();
+            return new Vector2(-dir.y, dir.x);
+        }
+
+        // One vertical quad (a0-a1-b1-b0) with both windings so a wall
+        // reads from either side.
+        private static void AddWallQuad(List<Vector3> verts, List<int> tris, List<Vector2> uvs,
+            Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1)
+        {
+            int baseIndex = verts.Count;
+            verts.Add(a0);
+            verts.Add(a1);
+            verts.Add(b0);
+            verts.Add(b1);
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(0f, 1f));
+            uvs.Add(new Vector2(1f, 0f));
+            uvs.Add(new Vector2(1f, 1f));
+            tris.Add(baseIndex);
+            tris.Add(baseIndex + 1);
+            tris.Add(baseIndex + 2);
+            tris.Add(baseIndex + 1);
+            tris.Add(baseIndex + 3);
+            tris.Add(baseIndex + 2);
+            tris.Add(baseIndex);
+            tris.Add(baseIndex + 2);
+            tris.Add(baseIndex + 1);
+            tris.Add(baseIndex + 1);
+            tris.Add(baseIndex + 2);
+            tris.Add(baseIndex + 3);
+        }
+
+        private static bool NearTown(Vector2 p, float radius)
+        {
+            return Vector2.Distance(p, new Vector2(WorldData.DusthavenPos.x, WorldData.DusthavenPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.IronFlatsPos.x, WorldData.IronFlatsPos.z)) < radius
+                || Vector2.Distance(p, new Vector2(WorldData.RustportPos.x, WorldData.RustportPos.z)) < radius;
+        }
+
+        // Two 0.5 m emissive ribbons at ±(half width − 0.35 m) along a
+        // polyline, following the terrain like the road ribbon.
+        private void AddGlowStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        {
+            AddGlowStrip(points, RoadWidth, verts, tris, uvs);
+        }
+
+        private void AddGlowStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        {
+            List<Vector2> samples = new List<Vector2>();
+            for (int i = 0; i < points.Length - 1; i++)
+            {
+                Vector2 a = points[i];
+                Vector2 b = points[i + 1];
+                float len = Vector2.Distance(a, b);
+                int steps = Mathf.Max(1, Mathf.RoundToInt(len / SampleStep));
+                for (int s = 0; s < steps; s++)
+                {
+                    samples.Add(Vector2.Lerp(a, b, s / (float)steps));
+                }
+            }
+            samples.Add(points[points.Length - 1]);
+
+            // 2026-11-29 cities rework (reference image 3): DOUBLE neon
+            // edge lines per side — an outer line at the road edge and an
+            // inner line 0.55 m in, like the image.
+            float[] offsets = new float[]
+            {
+                -(width * 0.5f - 0.35f), -(width * 0.5f - 0.9f),
+                width * 0.5f - 0.9f, width * 0.5f - 0.35f
+            };
+            foreach (float offset in offsets)
+            {
+                float v = 0f;
+                for (int i = 0; i < samples.Count; i++)
+                {
+                    Vector2 p = samples[i];
+                    Vector2 next = samples[Mathf.Min(i + 1, samples.Count - 1)];
+                    Vector2 prev = samples[Mathf.Max(i - 1, 0)];
+                    Vector2 dir = next - prev;
+                    if (dir.sqrMagnitude < 0.0001f)
+                    {
+                        dir = Vector2.right;
+                    }
+                    dir.Normalize();
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift + 0.03f;
+                    Vector3 left = new Vector3(p.x + perp.x * (offset - 0.125f), y, p.y + perp.y * (offset - 0.125f));
+                    Vector3 right = new Vector3(p.x + perp.x * (offset + 0.125f), y, p.y + perp.y * (offset + 0.125f));
+                    if (i > 0)
+                    {
+                        v += Vector2.Distance(samples[i], samples[i - 1]) / width;
+                    }
+                    int baseIndex = verts.Count;
+                    verts.Add(left);
+                    verts.Add(right);
+                    uvs.Add(new Vector2(0f, v));
+                    uvs.Add(new Vector2(1f, v));
+                    if (i > 0)
+                    {
+                        int prevBase = baseIndex - 2;
+                        tris.Add(prevBase);
+                        tris.Add(prevBase + 1);
+                        tris.Add(baseIndex);
+                        tris.Add(prevBase + 1);
+                        tris.Add(baseIndex + 1);
+                        tris.Add(baseIndex);
+                    }
+                }
+            }
+        }
+
+        // Samples a polyline every ~10 m and emits a triangle strip ribbon.
+        private void AddStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        {
+            AddStrip(points, RoadWidth, verts, tris, uvs);
+        }
+
+        private void AddStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        {
+            List<Vector2> samples = new List<Vector2>();
+            for (int i = 0; i < points.Length - 1; i++)
+            {
+                Vector2 a = points[i];
+                Vector2 b = points[i + 1];
+                float len = Vector2.Distance(a, b);
+                int steps = Mathf.Max(1, Mathf.RoundToInt(len / SampleStep));
+                for (int s = 0; s < steps; s++)
+                {
+                    samples.Add(Vector2.Lerp(a, b, s / (float)steps));
+                }
+            }
+            samples.Add(points[points.Length - 1]);
+
+            float v = 0f;
+            for (int i = 0; i < samples.Count; i++)
+            {
+                Vector2 p = samples[i];
+                Vector2 next = samples[Mathf.Min(i + 1, samples.Count - 1)];
+                Vector2 prev = samples[Mathf.Max(i - 1, 0)];
+                Vector2 dir = next - prev;
+                if (dir.sqrMagnitude < 0.0001f)
+                {
+                    dir = Vector2.right;
+                }
+                dir.Normalize();
+                Vector2 perp = new Vector2(-dir.y, dir.x) * (width * 0.5f);
+                float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                Vector3 left = new Vector3(p.x - perp.x, y, p.y - perp.y);
+                Vector3 right = new Vector3(p.x + perp.x, y, p.y + perp.y);
+                if (i > 0)
+                {
+                    v += Vector2.Distance(samples[i], samples[i - 1]) / width;
+                }
+                int baseIndex = verts.Count;
+                verts.Add(left);
+                verts.Add(right);
+                uvs.Add(new Vector2(0f, v));
+                uvs.Add(new Vector2(1f, v));
+                if (i > 0)
+                {
+                    int prevBase = baseIndex - 2;
+                    tris.Add(prevBase);
+                    tris.Add(prevBase + 1);
+                    tris.Add(baseIndex);
+                    tris.Add(prevBase + 1);
+                    tris.Add(baseIndex + 1);
+                    tris.Add(baseIndex);
+                }
+            }
+        }
+    }
+}

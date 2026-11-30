@@ -1,0 +1,2033 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Assembles a vehicle at runtime from primitives (DESIGN.md §0/§2).
+    /// No vehicle prefabs: body/cabin from boxes, wheels from cylinders,
+    /// flat-color URP Lit materials created in code
+    /// (Shader.Find("Universal Render Pipeline/Lit") — never the Built-in
+    /// "Standard" shader; retarget 2026-11-27, Unity 6 LTS + URP).
+    /// Every vehicle stays well under the §13 limit of 40 meshes
+    /// (v5: Duster 13, Bulwark 14, Mammoth 14, Raider 13, tracer +
+    /// muzzle-flash quads excluded — those belong to VehicleWeapon and
+    /// are created there).
+    /// v5 theme: sleek alloy hulls, glass canopies, cyan neon trim,
+    /// thruster bars and underglow (raiders: red neon). Same footprints
+    /// and colliders as v4 — only materials and trim changed.
+    /// No Rigidbody: the controller is transform-based (§2). One
+    /// BoxCollider on the root is used by the controller's push-out
+    /// collision. Android is the sole target — no desktop-only visuals.
+    /// </summary>
+    public static class VehicleBuilder
+    {
+        private static readonly Dictionary<string, Material> materialCache =
+            new Dictionary<string, Material>();
+
+        private static Material Mat(string key, Color color)
+        {
+            Material mat;
+            if (materialCache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+
+            // URP Lit (Unity 6 LTS + URP retarget, 2026-11-27). Never the
+            // Built-in "Standard" shader. URP Lit uses _BaseColor (not
+            // .color / _Color) and _Smoothness (not _Glossiness).
+            // Pre-flight fix (P1-2): Shader.Find can return null in a
+            // build if the shader was stripped (nothing references it).
+            // Never pass null to new Material — it throws and kills the
+            // vehicle spawn in GameManager.Start. Fall back to the
+            // always-present error shader, and to null (renders pink,
+            // does not throw) only if even that is missing.
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                shader = Shader.Find("Hidden/InternalErrorShader");
+            }
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found (URP Lit/Unlit missing — check Always Included Shaders).");
+                return null;
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Metallic", 0.15f);
+            mat.SetFloat("_Smoothness", 0.3f);
+            materialCache[key] = mat;
+            return mat;
+        }
+
+        // 2026-11-29 GRAPHICS PASS: no reflection probes exist at
+        // runtime, so a high metallic reads almost BLACK (metal
+        // reflects the environment, and there is none) — the Batmobile
+        // at 0.9 rendered as a flat black silhouette until its
+        // material was cut to 0.35 (see BatmobileMaterial). Painted
+        // built-in bodies therefore use 0.35 metallic and get their
+        // shine from the sun's specular on a smooth surface instead.
+        // Do NOT raise any metallic here without a preview check.
+        private static Material MatMetal(string key, Color color, float metallic, float smoothness)
+        {
+            Material mat;
+            if (materialCache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                shader = Shader.Find("Hidden/InternalErrorShader");
+            }
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found (URP Lit/Unlit missing — check Always Included Shaders).");
+                return null;
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            materialCache[key] = mat;
+            return mat;
+        }
+
+        /// <summary>v5: cached emissive strip material (cyan neon trim,
+        /// underglow). _EMISSION is in the ShaderVariantCollection.</summary>
+        private static Material MatGlow(string key, Color color)
+        {
+            return WorldMaterials.GetEmissive(color);
+        }
+
+        /// <summary>v5: fresh per-vehicle thruster material (NOT cached —
+        /// VehicleController drives its _EmissionColor every frame for the
+        /// boost/fly glow, and a shared material would light every
+        /// vehicle at once).</summary>
+        private static Material MatFreshGlow(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", color);
+            return mat;
+        }
+
+        private static GameObject Part(GameObject parent, string name, PrimitiveType type,
+            Vector3 localPos, Vector3 localScale, Material mat, Vector3 euler)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            go.transform.localEulerAngles = euler;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static GameObject Part(GameObject parent, string name, PrimitiveType type,
+            Vector3 localPos, Vector3 localScale, Material mat)
+        {
+            return Part(parent, name, type, localPos, localScale, mat, Vector3.zero);
+        }
+
+        /// <summary>
+        /// Wheel: a cylinder rotated so its axis lies along local X.
+        /// localScale (2R, W/2, 2R) gives radius R and width W, because the
+        /// stock cylinder has radius 0.5 and height 2.
+        /// </summary>
+        private static void Wheel(GameObject parent, string name, Vector3 localPos,
+            float radius, float width, Material tireMat)
+        {
+            Part(parent, name, PrimitiveType.Cylinder, localPos,
+                new Vector3(radius * 2f, width * 0.5f, radius * 2f),
+                tireMat, new Vector3(0f, 0f, 90f));
+        }
+
+        private static void Wheels(GameObject parent, float halfTrack, float y,
+            float frontZ, float rearZ, float radius, float width, Material tireMat)
+        {
+            Wheel(parent, "WheelFL", new Vector3(-halfTrack, y, frontZ), radius, width, tireMat);
+            Wheel(parent, "WheelFR", new Vector3(halfTrack, y, frontZ), radius, width, tireMat);
+            Wheel(parent, "WheelRL", new Vector3(-halfTrack, y, rearZ), radius, width, tireMat);
+            Wheel(parent, "WheelRR", new Vector3(halfTrack, y, rearZ), radius, width, tireMat);
+        }
+
+        /// <summary>
+        /// 2026-11-29: underside FLIGHT exhaust — small blue emissive
+        /// jets under the vehicle, visible ONLY while flying
+        /// (VehicleController toggles the group on the IsFlying edge).
+        /// The jets come from the vehicle's exhaustPorts hardpoints
+        /// (HardpointSet.ExhaustPorts) — one jet per port, at the
+        /// port's root-space position — NOT always four collider
+        /// corners (Jesse, twice: "those four underside engine
+        /// exhaust ports should be based on the actual geometry of
+        /// the model itself" / "don't always use four underside
+        /// exhaust for each model use however many makes sense for
+        /// that model"). Built-ins carry measured per-vehicle ports
+        /// (Hardpoints.ForVehicle); mod vehicles use mod.json
+        /// exhaustPorts when present, else ports derived from the
+        /// mesh's own underside (Hardpoints.DeriveExhaustFromMesh).
+        /// Each jet is a short vertical cylinder, 0.2 m across x
+        /// 0.12 m tall (stock cylinder is 1 m diameter x 2 m tall,
+        /// axis along Y — no rotation, so the circular faces point
+        /// down/up at the ground), in the same blue as the Batmobile
+        /// rear exhaust (#3067C1 = 0.19, 0.40, 0.76, MatFreshGlow).
+        /// The port y IS the jet centre (the port author already
+        /// accounts for the floor: jet tops embed into the floor,
+        /// bottoms hang 0.12 m below it). Returns the "FlyExhaust"
+        /// group, built INACTIVE — the controller owns the on/off
+        /// state from the first frame. Null ports (or none) means
+        /// no flight exhaust; the controller is null-safe.
+        /// </summary>
+        private static GameObject AddFlyExhaust(GameObject root, Vector3[] ports)
+        {
+            if (ports == null || ports.Length == 0)
+            {
+                return null;
+            }
+            Material flyMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
+            GameObject group = new GameObject("FlyExhaust");
+            group.transform.SetParent(root.transform, false);
+            // Stock cylinder: 1 m diameter, 2 m tall. Scale
+            // (0.2, 0.06, 0.2) = 0.2 m across, 0.12 m tall.
+            Vector3 size = new Vector3(0.2f, 0.06f, 0.2f);
+            for (int i = 0; i < ports.Length; i++)
+            {
+                Part(group, "FlyJet" + i, PrimitiveType.Cylinder, ports[i], size, flyMat);
+            }
+            group.SetActive(false);
+            return group;
+        }
+
+        /// <summary>
+        /// Rear turbine exhaust parts (see AddRearExhaustFlame).
+        /// </summary>
+        public sealed class RearExhaustParts
+        {
+            public Transform FlameBlue;
+            public Transform FlameCore;
+            public GameObject GlowSpill;
+            public Material BlueMat;
+            public Material WhiteMat;
+            public float AnchorZ;
+            public bool IsMainThruster;
+        }
+
+        /// <summary>
+        /// Rear engine exhaust, loading-splash look (2026-11-29,
+        /// Jesse: "make the engine exhaust of every vehicle look
+        /// more like the exhaust in this picture" — the loading
+        /// splash: a big bright blue-white turbine flame jetting
+        /// from a round rear engine nozzle, white-hot core, blue
+        /// outer flame, glow spilling onto the road). EVERY vehicle
+        /// gets one now; the long trailing flame was Batmobile-only
+        /// before.
+        ///
+        /// Assembly, all rear-facing (cylinder axis on Z):
+        ///   - "ExhaustNozzle": dark housing bezel, 1.35x the flame
+        ///     diameter, just behind the disc — reads as the round
+        ///     turbine nozzle ring in the splash.
+        ///   - glowing blue disc (the turbine face) + smaller white
+        ///     core disc proud of it (white-hot centre, blue ring).
+        ///   - "FlameBlue": blue outer flame, flameDiameter across,
+        ///     base length 0.27 m (the 70%-shortened baseline —
+        ///     this change is about APPEARANCE, not restoring the
+        ///     old 0.9 m length); "FlameCore": white-hot core,
+        ///     0.55x across, base 0.195 m. Both built INACTIVE —
+        ///     the controller shows them only while the engine
+        ///     works (moving / flying / boosting), never parked in
+        ///     the hangar, never while destroyed — and animates
+        ///     their length (grow/flare on BOOST) from the anchor
+        ///     (the disc's rear face + 0.02, so the flame fronts
+        ///     embed into the disc with no z-fight).
+        ///   - "ExhaustGlowSpill": a flat additive blue quad on the
+        ///     road under the nozzle — the splash's glow pooling
+        ///     on the wet road — toggled with the flame.
+        /// flameDiameter scales to the vehicle (Batmobile 0.45,
+        /// Mammoth 0.50, Duster/DeLorean/Raider 0.40, Bulwark
+        /// 0.45, mods from the collider width, clamped 0.30–0.50).
+        /// The nozzle position comes from the vehicle's
+        /// engineMounts hardpoint where present, else the rear
+        /// centre from the vehicle's bounds/collider (see the call
+        /// sites). isMainThruster = true only for the Batmobile:
+        /// its disc/core keep the names "Thruster"/"ThrusterCore"
+        /// (the controller's Start() pulse finds them by name)
+        /// and share the caller's disc materials; every other
+        /// vehicle gets fresh flame materials, handed to the
+        /// controller as FlameBlueGlow/FlameCoreGlow (driven 2x
+        /// the bar level in UpdateThrusterGlow). Returns the parts
+        /// for the controller handoff (the controller is added by
+        /// AttachCommonComponents, after the branches run).
+        /// </summary>
+        public static RearExhaustParts AddRearExhaustFlame(GameObject root,
+            Vector3 nozzlePos, float flameDiameter,
+            Material blueMat, Material whiteMat, bool isMainThruster)
+        {
+            if (blueMat == null)
+            {
+                blueMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
+            }
+            if (whiteMat == null)
+            {
+                whiteMat = MatFreshGlow(Color.white);
+            }
+            Material housingMat = MatMetal("rearExhaustHousing",
+                new Color(0.05f, 0.05f, 0.06f), 0.45f, 0.4f); // 2026-11-29 graphics pass: metallic 0.9 -> 0.45 (no probes — the bezel read as a void)
+            Vector3 eulerZ = new Vector3(90f, 0f, 0f);
+            // Nozzle bezel: dark ring behind the glowing disc.
+            Part(root, "ExhaustNozzle", PrimitiveType.Cylinder,
+                new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z + 0.05f),
+                new Vector3(flameDiameter * 1.35f, 0.03f, flameDiameter * 1.35f),
+                housingMat, eulerZ);
+            // Turbine face (blue) + white-hot centre disc.
+            string discName = isMainThruster ? "Thruster" : "ExhaustDisc";
+            string coreName = isMainThruster ? "ThrusterCore" : "ExhaustCore";
+            Part(root, discName, PrimitiveType.Cylinder, nozzlePos,
+                new Vector3(flameDiameter * 0.9f, 0.04f, flameDiameter * 0.9f),
+                blueMat, eulerZ);
+            Part(root, coreName, PrimitiveType.Cylinder,
+                new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z - 0.055f),
+                new Vector3(flameDiameter * 0.5f, 0.01f, flameDiameter * 0.5f),
+                whiteMat, eulerZ);
+            // Flames, built INACTIVE (controller-owned visibility).
+            float anchorZ = nozzlePos.z - 0.02f;
+            GameObject flameBlue = Part(root, "FlameBlue", PrimitiveType.Cylinder,
+                new Vector3(nozzlePos.x, nozzlePos.y,
+                    anchorZ - VehicleController.ThrusterFlameBaseLength * 0.5f),
+                new Vector3(flameDiameter,
+                    VehicleController.ThrusterFlameBaseLength * 0.5f, flameDiameter),
+                blueMat, eulerZ);
+            GameObject flameCore = Part(root, "FlameCore", PrimitiveType.Cylinder,
+                new Vector3(nozzlePos.x, nozzlePos.y,
+                    anchorZ - VehicleController.ThrusterFlameCoreBaseLength * 0.5f),
+                new Vector3(flameDiameter * 0.55f,
+                    VehicleController.ThrusterFlameCoreBaseLength * 0.5f,
+                    flameDiameter * 0.55f),
+                whiteMat, eulerZ);
+            flameBlue.SetActive(false);
+            flameCore.SetActive(false);
+            // Glow pool on the road under the nozzle (splash look):
+            // a flat additive blue quad, 1.6 m across, 0.05 m above
+            // the ground so it cannot z-fight the terrain; the
+            // controller toggles it with the flame and drives its
+            // alpha from the throttle.
+            GameObject spill = new GameObject("ExhaustGlowSpill");
+            spill.transform.SetParent(root.transform, false);
+            spill.transform.localPosition = new Vector3(nozzlePos.x, 0.05f, nozzlePos.z - 0.5f);
+            spill.transform.localEulerAngles = new Vector3(-90f, 0f, 0f);
+            spill.transform.localScale = new Vector3(1.6f, 1.6f, 1f);
+            GameObject spillQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            spillQuad.name = "SpillQuad";
+            spillQuad.transform.SetParent(spill.transform, false);
+            spillQuad.transform.localPosition = Vector3.zero;
+            spillQuad.transform.localRotation = Quaternion.identity;
+            spillQuad.transform.localScale = Vector3.one;
+            Collider spillCollider = spillQuad.GetComponent<Collider>();
+            if (spillCollider != null)
+            {
+                UnityEngine.Object.Destroy(spillCollider);
+            }
+            Shader spillShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (spillShader == null)
+            {
+                spillShader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (spillShader != null)
+            {
+                Material spillMat = new Material(spillShader);
+                spillMat.SetColor("_BaseColor", new Color(0.19f, 0.40f, 0.76f, 0.3f));
+                spillMat.SetFloat("_Surface", 1f);
+                spillMat.SetFloat("_Blend", 2f);
+                spillMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                spillMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                spillMat.SetInt("_ZWrite", 0);
+                spillMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                spillMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                spillQuad.GetComponent<Renderer>().material = spillMat;
+            }
+            spill.SetActive(false);
+            RearExhaustParts parts = new RearExhaustParts();
+            parts.FlameBlue = flameBlue.transform;
+            parts.FlameCore = flameCore.transform;
+            parts.GlowSpill = spill;
+            parts.BlueMat = blueMat;
+            parts.WhiteMat = whiteMat;
+            parts.AnchorZ = anchorZ;
+            parts.IsMainThruster = isMainThruster;
+            return parts;
+        }
+
+        /// <summary>
+        /// Builds a vehicle and returns its root GameObject, named after the
+        /// vehicle ("Duster" / "Bulwark" / "Mammoth" / "DeLorean" /
+        /// "Batmobile", or "Raider" for a raider). isRaider builds the buggy-class raider (DESIGN.md §7:
+        /// top speed 30, HP 60, Light MG 6 dmg, dark/red scheme).
+        /// The returned root sits at the origin facing +Z; the caller
+        /// (GameManager / RaiderSpawner) positions it. Player vehicles use
+        /// base data here — the caller applies owned upgrades afterwards
+        /// via VehicleController.SetData(data.WithUpgrades(save)).
+        /// </summary>
+        public static GameObject BuildVehicle(VehicleId id, bool isRaider)
+        {
+            VehicleData data = isRaider ? VehicleData.RaiderData() : VehicleData.Get(id);
+            GameObject root = new GameObject(isRaider ? "Raider" : id.ToString());
+            // 2026-11-29 hardpoints: gun muzzles, missile rails,
+            // turret slots and fly-exhaust ports for this vehicle
+            // (measured per-vehicle defaults; see Hardpoints).
+            HardpointSet hp = Hardpoints.ForVehicle(id);
+
+            Material tire = Mat("tire", new Color(0.08f, 0.08f, 0.08f));
+            Material dark = Mat("dark", new Color(0.12f, 0.12f, 0.13f));
+            // v5: sleek canopy glass (dark, glossy) shared by all vehicles.
+            Material canopyGlass = MatMetal("canopyGlass", new Color(0.08f, 0.14f, 0.22f), 0.1f, 0.85f);
+            // v5: neon trim (cached emissive). Cyan for player vehicles,
+            // red for raiders.
+            Material cyanGlow = MatGlow("cyanGlow", new Color(0.10f, 0.85f, 1.0f));
+            Material redGlow = MatGlow("redGlow", new Color(0.9f, 0.1f, 0.1f));
+            // v5: per-vehicle thruster material (fresh instance — the
+            // controller drives its emission for the boost/fly glow).
+            Material thrusterMat = null;
+            // 2026-11-29 exhaust: the rear turbine flame (built
+            // per branch below — every vehicle gets one now, splash
+            // look) — handed to the controller after
+            // AttachCommonComponents.
+            Material thrusterCoreMat = null;
+            RearExhaustParts rearExhaust = null;
+            // 2026-11-29: underside flight-exhaust group (four blue
+            // corner jets, flying-only) — built per branch below,
+            // handed to the controller in AttachCommonComponents.
+            GameObject flyExhaust = null;
+
+            float frontZ;
+            if (isRaider)
+            {
+                frontZ = 2.1f;
+                Material body = MatMetal("raiderBody", new Color(0.35f, 0.05f, 0.05f), 0.35f, 0.55f);
+                Material trim = Mat("raiderTrim", new Color(0.05f, 0.05f, 0.05f));
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.7f, 0f),
+                    new Vector3(1.9f, 0.45f, 4.0f), body);
+                Part(root, "Nose", PrimitiveType.Cube, new Vector3(0f, 0.65f, 1.9f),
+                    new Vector3(1.5f, 0.3f, 0.7f), body);
+                Part(root, "Seat", PrimitiveType.Cube, new Vector3(0f, 1.05f, -0.2f),
+                    new Vector3(1.3f, 0.5f, 1.0f), trim);
+                Part(root, "RollBarL", PrimitiveType.Cube, new Vector3(-0.75f, 1.45f, -0.4f),
+                    new Vector3(0.1f, 0.7f, 0.1f), trim);
+                Part(root, "RollBarR", PrimitiveType.Cube, new Vector3(0.75f, 1.45f, -0.4f),
+                    new Vector3(0.1f, 0.7f, 0.1f), trim);
+                Part(root, "RollBarTop", PrimitiveType.Cube, new Vector3(0f, 1.8f, -0.4f),
+                    new Vector3(1.6f, 0.1f, 0.1f), trim);
+                Part(root, "Bumper", PrimitiveType.Cube, new Vector3(0f, 0.5f, 2.1f),
+                    new Vector3(1.9f, 0.22f, 0.22f), trim);
+                // v5: red neon side strips + underglow.
+                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-0.97f, 0.8f, 0f),
+                    new Vector3(0.06f, 0.1f, 3.4f), redGlow);
+                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(0.97f, 0.8f, 0f),
+                    new Vector3(0.06f, 0.1f, 3.4f), redGlow);
+                Part(root, "Underglow", PrimitiveType.Cube, new Vector3(0f, 0.42f, 0f),
+                    new Vector3(1.5f, 0.06f, 3.4f), redGlow);
+                thrusterMat = MatFreshGlow(new Color(0.9f, 0.1f, 0.1f));
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.8f, -2.05f),
+                    new Vector3(1.5f, 0.18f, 0.15f), thrusterMat);
+                // 2026-11-29 splash look: rear turbine flame at the
+                // bar (blue-white like every vehicle; the red trim
+                // still marks it as a raider).
+                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.8f, -2.05f),
+                    0.40f, null, null, false);
+                Wheels(root, 0.9f, 0.45f, 1.3f, -1.3f, 0.45f, 0.35f, tire);
+                AddCollider(root, new Vector3(0f, 0.9f, 0f), new Vector3(2.0f, 1.6f, 4.3f));
+            }
+            else if (id == VehicleId.Duster)
+            {
+                frontZ = 2.25f;
+                // v5: silver-cyan alloy hull, glass canopy (replaces the
+                // open seat + roll bars), cyan neon trim, thruster bar,
+                // underglow. Same footprint and collider as before.
+                Material body = MatMetal("dusterBody", new Color(0.72f, 0.78f, 0.85f), 0.35f, 0.65f);
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(2.0f, 0.5f, 4.2f), body);
+                Part(root, "Nose", PrimitiveType.Cube, new Vector3(0f, 0.7f, 2.0f),
+                    new Vector3(1.6f, 0.35f, 0.8f), body);
+                Part(root, "Canopy", PrimitiveType.Cube, new Vector3(0f, 1.3f, -0.3f),
+                    new Vector3(1.4f, 0.5f, 1.6f), canopyGlass);
+                Part(root, "Bumper", PrimitiveType.Cube, new Vector3(0f, 0.55f, 2.25f),
+                    new Vector3(2.0f, 0.25f, 0.25f), dark);
+                Part(root, "Spoiler", PrimitiveType.Cube, new Vector3(0f, 1.35f, -2.0f),
+                    new Vector3(1.8f, 0.08f, 0.5f), body);
+                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-1.02f, 0.85f, 0f),
+                    new Vector3(0.06f, 0.1f, 3.6f), cyanGlow);
+                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(1.02f, 0.85f, 0f),
+                    new Vector3(0.06f, 0.1f, 3.6f), cyanGlow);
+                Part(root, "Underglow", PrimitiveType.Cube, new Vector3(0f, 0.42f, 0f),
+                    new Vector3(1.6f, 0.06f, 3.6f), cyanGlow);
+                thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.9f, -2.15f),
+                    new Vector3(1.6f, 0.18f, 0.15f), thrusterMat);
+                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.9f, -2.15f),
+                    0.40f, null, null, false);
+                Wheels(root, 0.95f, 0.45f, 1.35f, -1.35f, 0.45f, 0.35f, tire);
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+            }
+            else if (id == VehicleId.Bulwark)
+            {
+                frontZ = 3.15f;
+                // v5: gunmetal hull, glass windshield, cyan neon trim on
+                // the cargo bed, thruster bar, underglow.
+                Material body = MatMetal("bulwarkBody", new Color(0.28f, 0.30f, 0.34f), 0.35f, 0.6f);
+                Part(root, "CargoBed", PrimitiveType.Cube, new Vector3(0f, 1.0f, -1.2f),
+                    new Vector3(2.2f, 0.9f, 3.0f), body);
+                Part(root, "Cab", PrimitiveType.Cube, new Vector3(0f, 1.35f, 1.6f),
+                    new Vector3(2.2f, 1.3f, 1.6f), body);
+                Part(root, "Hood", PrimitiveType.Cube, new Vector3(0f, 0.95f, 2.6f),
+                    new Vector3(2.0f, 0.6f, 1.0f), body);
+                Part(root, "Windshield", PrimitiveType.Cube, new Vector3(0f, 1.7f, 2.35f),
+                    new Vector3(2.0f, 0.7f, 0.1f), canopyGlass);
+                Part(root, "Roof", PrimitiveType.Cube, new Vector3(0f, 2.05f, 1.6f),
+                    new Vector3(2.2f, 0.12f, 1.6f), body);
+                Part(root, "Bumper", PrimitiveType.Cube, new Vector3(0f, 0.6f, 3.15f),
+                    new Vector3(2.3f, 0.3f, 0.3f), dark);
+                Part(root, "Exhaust", PrimitiveType.Cylinder, new Vector3(1.0f, 1.6f, -2.6f),
+                    new Vector3(0.3f, 0.9f, 0.3f), dark);
+                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-1.12f, 1.15f, -1.2f),
+                    new Vector3(0.06f, 0.1f, 2.8f), cyanGlow);
+                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(1.12f, 1.15f, -1.2f),
+                    new Vector3(0.06f, 0.1f, 2.8f), cyanGlow);
+                Part(root, "Underglow", PrimitiveType.Cube, new Vector3(0f, 0.5f, 0f),
+                    new Vector3(1.8f, 0.06f, 5.0f), cyanGlow);
+                thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.9f, -2.75f),
+                    new Vector3(1.8f, 0.18f, 0.15f), thrusterMat);
+                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.9f, -2.75f),
+                    0.45f, null, null, false);
+                Wheels(root, 1.05f, 0.55f, 1.8f, -1.8f, 0.55f, 0.4f, tire);
+                AddCollider(root, new Vector3(0f, 1.1f, 0f), new Vector3(2.3f, 1.9f, 5.9f));
+            }
+            else if (id == VehicleId.DeLorean)
+            {
+                frontZ = 2.1f;
+                // 2026-11-28: 1985 DeLorean DMC-12 Time Machine (BTTF 1).
+                // Imported mesh: 376,069 verts / 461,595 tris (NOT decimated —
+                // heavy for a phone; Jesse judges by phone test). Nose +Z,
+                // up +Y, centred at origin; bounds X 891.06 x Y 578.72 x
+                // Z 1994.44 in source units. Scale 0.00210585 makes it
+                // 4.2 m long (1.876 m wide x 1.219 m high); child offset
+                // +0.6093 m puts the lowest point (tyre contact patches,
+                // -289.36 source units) on y = 0. No thruster bar on the
+                // mesh — ThrusterGlow stays null (VehicleController is
+                // null-safe there). No separate wheel objects in the
+                // source mesh, so no WheelFL/FR/RL/RR children.
+                Mesh deloreanMesh = Resources.Load<Mesh>("DeLorean/DeLorean");
+                if (deloreanMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.6093f, 0f);
+                    body.transform.localScale = new Vector3(0.00210585f, 0.00210585f, 0.00210585f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = deloreanMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = DeLoreanMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] DeLorean mesh not found at Resources/DeLorean/DeLorean — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                        new Vector3(1.9f, 0.5f, 4.2f),
+                        MatMetal("deloreanFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 1.876 m wide x 4.2 m long,
+                // 1.219 m tall; collider centre y 0.65 covers body + roof.
+                AddCollider(root, new Vector3(0f, 0.65f, 0f), new Vector3(1.9f, 1.3f, 4.3f));
+                // 2026-11-29 splash look: rear turbine flame — the
+                // DeLorean has no thruster bar, so this IS its rear
+                // exhaust now (nozzle at the rear centre, engine
+                // hardpoint (0, 0.6, -2.1)).
+                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.6f, -2.1f),
+                    0.40f, null, null, false);
+            }
+            else if (id == VehicleId.Batmobile)
+            {
+                frontZ = 2.845f;
+                // 2026-11-29: 1989 Batmobile — the starter vehicle.
+                // Imported mesh: 195,259 verts / 356,908 tris (NOT
+                // decimated — heavy for a phone; Jesse judges by phone
+                // test). Nose +Z, up +Y, centred at origin; bounds
+                // X 800.96 x Y 469.33 x Z 1994.44 in source units.
+                // Scale 0.002853 makes it 5.690 m long (2.285 m wide x
+                // 1.339 m high — the car's real ~5.7 m length); child
+                // offset +0.6695 m puts the lowest point (tyre contact
+                // patches, -234.665 source units) on y = 0. No separate
+                // wheel objects in the source mesh, so no
+                // WheelFL/FR/RL/RR children.
+                // 2026-11-29 fix2: BLUE engine exhaust as a DISC, in
+                // Jesse's exact blue from his screenshot (#3067C1) —
+                // a rear-facing disc on the round central turbine
+                // housing at the rear centre, below where the fix1
+                // bar was. The housing face was measured from the
+                // Batmobile OBJ: rearmost z -2.677 m, y 0.18..0.52 m
+                // (centre y 0.35 m), so the disc sits ON it: centre
+                // (0, 0.35, -2.70), diameter 0.4 m, thickness 0.1 m,
+                // protruding 0.07 m behind the housing face. Cylinder
+                // rotated 90 deg about X so its circular faces point
+                // along Z (rear-facing). MatFreshGlow #3067C1
+                // (0.19, 0.40, 0.76). Passed to AttachCommonComponents
+                // so VehicleController drives its brightness (bright
+                // on boost, medium otherwise).
+                Mesh batmobileMesh = Resources.Load<Mesh>("Batmobile/Batmobile");
+                if (batmobileMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.6695f, 0f);
+                    body.transform.localScale = new Vector3(0.002853f, 0.002853f, 0.002853f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = batmobileMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = BatmobileMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] Batmobile mesh not found at Resources/Batmobile/Batmobile — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                        new Vector3(2.29f, 0.5f, 5.7f),
+                        MatMetal("batmobileFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 2.285 m wide x 5.690 m
+                // long, 1.339 m tall; collider centre y 0.67 covers
+                // body + roof.
+                AddCollider(root, new Vector3(0f, 0.67f, 0f), new Vector3(2.29f, 1.34f, 5.7f));
+                thrusterMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
+                thrusterCoreMat = MatFreshGlow(Color.white);
+                // 2026-11-29 splash look: the round rear turbine
+                // nozzle on the central housing (rearmost z -2.677 m,
+                // centre y 0.35 m, measured from the Batmobile OBJ)
+                // — dark bezel + glowing blue disc + white-hot core
+                // + bigger flames (0.45 m outer / 0.25 m core, up
+                // from 0.30 / 0.15) + a glow pool on the road. The
+                // disc keeps the name "Thruster" (and the core
+                // "ThrusterCore") so the controller's Start() pulse
+                // still finds them, and the flames share the disc
+                // materials as before. Lengths unchanged (0.27 /
+                // 0.195 m bases — the splash change is appearance,
+                // not length).
+                rearExhaust = AddRearExhaustFlame(root,
+                    new Vector3(0f, 0.35f, -2.70f), 0.45f,
+                    thrusterMat, thrusterCoreMat, true);
+            }
+            else if (Gof2ShipSpecs.IsImported(id))
+            {
+                // 2026-11-29 gof2ships: converted GoF2 stock ship (OBJ in
+                // Resources/<Name>/, one mesh, one material). See
+                // BuildGof2ShipVehicle. The rear turbine flame is built here
+                // (splash look, Mammoth pattern — null mats, not a main
+                // thruster); the fly-exhaust jets come from hp.ExhaustPorts
+                // (the ship's real engine mounts) via the central
+                // AddFlyExhaust call below. No thruster bar on GoF2 ships.
+                frontZ = BuildGof2ShipVehicle(root, id);
+                Gof2ShipSpec gof2Spec = Gof2ShipSpecs.Get(id);
+                if (gof2Spec != null)
+                {
+                    rearExhaust = AddRearExhaustFlame(root,
+                        new Vector3(0f, gof2Spec.GroundOffset, -gof2Spec.FrontZ),
+                        0.45f, null, null, false);
+                }
+            }
+            else if (GarageVehicleSpecs.IsImported(id))
+            {
+                // 2026-11-29 garagevehicles: converted GLB vehicle
+                // (OBJ + MTL + PNGs in Resources/<Name>/, one mesh with
+                // one submesh per material group). See BuildImportedVehicle.
+                frontZ = BuildImportedVehicle(root, id, out flyExhaust);
+            }
+            else if (Driveships2VehicleSpecs.IsImported(id))
+            {
+                // 2026-11-29 driveships2: Void Carrier V2 (AEM conversion,
+                // OBJ + PNG in Resources/VoidCarrierV2/). See
+                // BuildDriveships2Vehicle. The underside flight exhaust
+                // comes from hp.ExhaustPorts via the common code below
+                // (Hardpoints.ForVehicle has the VoidCarrierV2 case).
+                frontZ = BuildDriveships2Vehicle(root, id, out rearExhaust);
+            }
+            else if (SpaceCommanderVehicleSpecs.IsImported(id))
+            {
+                // 2026-11-29 spacecommander: Space Commander War and Trade ship
+                // (OBJ + MTL + PNG in Resources/<Name>/, one mesh, one submesh).
+                // See BuildSpaceCommanderVehicle. The underside flight exhaust
+                // comes from hp.ExhaustPorts via the common code below
+                // (Hardpoints.ForVehicle has the SpaceCommander cases).
+                frontZ = BuildSpaceCommanderVehicle(root, id, out rearExhaust);
+            }
+            else if (Gof3ShipSpecs.IsImported(id))
+            {
+                // 2026-11-29 driveships (GoF3): converted Galaxy on Fire 3
+                // ships. The rear turbine flame is built here (splash look,
+                // Mammoth pattern — null mats, not a main thruster); the
+                // fly-exhaust jets come from hp.ExhaustPorts (the ship's real
+                // _engine_ helpers at y 0.06) via the central AddFlyExhaust
+                // call below. No thruster bar on GoF3 ships. Ships with no
+                // engine helpers get no rear flame (HasEngines = false).
+                frontZ = BuildGof3ShipVehicle(root, id);
+                Gof3ShipSpec gof3Spec = Gof3ShipSpecs.Get(id);
+                if (gof3Spec != null && gof3Spec.HasEngines)
+                {
+                    rearExhaust = AddRearExhaustFlame(root,
+                        new Vector3(0f, gof3Spec.GroundOffset, -gof3Spec.FrontZ),
+                        0.45f, null, null, false);
+                }
+            }
+            else if (SubmarineSpecs.IsImported(id))
+            {
+                // 2026-11-29 submarine: Deep submarine (OBJ in
+                // Resources/<enum>/, e.g. SubIno — one mesh, one
+                // recovered deep.png atlas). See BuildSubmarineVehicle.
+                // The rear turbine flame is built here (splash look,
+                // Mammoth pattern — null mats, not a main thruster);
+                // the fly-exhaust jets come from hp.ExhaustPorts via
+                // the central AddFlyExhaust call below. No thruster bar.
+                frontZ = BuildSubmarineVehicle(root, id);
+                SubmarineSpec subSpec = SubmarineSpecs.Get(id);
+                if (subSpec != null)
+                {
+                    rearExhaust = AddRearExhaustFlame(root,
+                        new Vector3(0f, subSpec.GroundOffset, -subSpec.FrontZ),
+                        0.45f, null, null, false);
+                }
+            }
+            else // Mammoth
+            {
+                frontZ = 3.85f;
+                // v5: graphite hull, dark cab, cyan neon trim on the
+                // container, thruster bar, underglow.
+                Material body = MatMetal("mammothBody", new Color(0.18f, 0.18f, 0.22f), 0.35f, 0.55f);
+                Material cabMat = MatMetal("mammothCab", new Color(0.12f, 0.13f, 0.16f), 0.35f, 0.55f);
+                Part(root, "Container", PrimitiveType.Cube, new Vector3(0f, 1.6f, -1.4f),
+                    new Vector3(2.4f, 1.8f, 4.2f), body);
+                Part(root, "Cab", PrimitiveType.Cube, new Vector3(0f, 1.6f, 2.2f),
+                    new Vector3(2.4f, 1.8f, 2.0f), cabMat);
+                Part(root, "Hood", PrimitiveType.Cube, new Vector3(0f, 1.0f, 3.4f),
+                    new Vector3(2.2f, 0.7f, 0.8f), cabMat);
+                Part(root, "Windshield", PrimitiveType.Cube, new Vector3(0f, 2.0f, 3.15f),
+                    new Vector3(2.2f, 0.8f, 0.1f), canopyGlass);
+                Part(root, "Bumper", PrimitiveType.Cube, new Vector3(0f, 0.65f, 3.85f),
+                    new Vector3(2.5f, 0.35f, 0.35f), dark);
+                Part(root, "SideTank", PrimitiveType.Cylinder, new Vector3(1.28f, 0.85f, 1.0f),
+                    new Vector3(0.9f, 0.8f, 0.9f), dark, new Vector3(90f, 0f, 0f));
+                Part(root, "Exhaust", PrimitiveType.Cylinder, new Vector3(1.1f, 2.0f, 3.0f),
+                    new Vector3(0.3f, 0.9f, 0.3f), dark);
+                Part(root, "GlowStripL", PrimitiveType.Cube, new Vector3(-1.22f, 1.7f, -1.4f),
+                    new Vector3(0.06f, 0.1f, 4.0f), cyanGlow);
+                Part(root, "GlowStripR", PrimitiveType.Cube, new Vector3(1.22f, 1.7f, -1.4f),
+                    new Vector3(0.06f, 0.1f, 4.0f), cyanGlow);
+                Part(root, "Underglow", PrimitiveType.Cube, new Vector3(0f, 0.55f, 0f),
+                    new Vector3(2.0f, 0.06f, 6.4f), cyanGlow);
+                thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
+                Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 1.0f, -3.55f),
+                    new Vector3(2.0f, 0.18f, 0.15f), thrusterMat);
+                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 1.0f, -3.55f),
+                    0.50f, null, null, false);
+                Wheels(root, 1.15f, 0.7f, 2.2f, -2.2f, 0.7f, 0.5f, tire);
+                AddCollider(root, new Vector3(0f, 1.3f, 0f), new Vector3(2.5f, 2.3f, 7.5f));
+            }
+
+            // 2026-11-29 hardpoints: the fly-exhaust jets come
+            // from the vehicle's exhaustPorts (measured per-vehicle
+            // defaults in Hardpoints.ForVehicle) — one jet per port,
+            // never the old four-corner rule. Raiders never fly, so
+            // their jets stay off — built here only so every vehicle
+            // goes through the same path.
+            flyExhaust = AddFlyExhaust(root, hp.ExhaustPorts);
+            AttachCommonComponents(root, data, thrusterMat, frontZ, !isRaider, flyExhaust, hp);
+            // 2026-11-29 rear-exhaust look: hand the turbine
+            // flame (+ glow pool + per-vehicle anchor) to the
+            // controller. Every vehicle has one now; the Batmobile
+            // keeps its disc materials (shared with the flames),
+            // every other vehicle hands its fresh flame materials
+            // over for the 2x-bright splash drive.
+            VehicleController exhaustController = root.GetComponent<VehicleController>();
+            if (exhaustController != null)
+            {
+                exhaustController.ThrusterCoreGlow = thrusterCoreMat;
+                if (rearExhaust != null)
+                {
+                    exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
+                    exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
+                    exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
+                    exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
+                    if (!rearExhaust.IsMainThruster)
+                    {
+                        exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
+                        exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+                    }
+                }
+            }
+            if (id == VehicleId.Batmobile)
+            {
+                AddBatmobileTwinGuns(root);
+            }
+            return root;
+        }
+
+        /// <summary>
+        /// 2026-11-29 twin guns (Jesse): the 1989 movie car carries a
+        /// machine gun on each front fender. The imported mesh has no
+        /// gun barrels — it is symmetric (measured from the OBJ: the
+        /// front-fender vertex bins mirror exactly left/right) — and
+        /// the shared weapon muzzle is a single centre point, so the
+        /// only in-game weapon visual was one centred flash/tracer.
+        /// Add a visible barrel + mount on EACH front fender and a
+        /// matching muzzle, and wire both to VehicleWeapon (Muzzle =
+        /// right gun, Muzzle2 = left gun) so shots draw twin tracers
+        /// and flashes. One raycast, one damage application — the
+        /// second gun is visual only. Fender top measured from the
+        /// OBJ: y 0.84 m at x +-0.55 m, z 1.4..1.9 m; barrels sit on
+        /// the fenders at y 0.89 m, tips at z 2.12 m. Batmobile only.
+        /// </summary>
+        private static void AddBatmobileTwinGuns(GameObject root)
+        {
+            VehicleWeapon weapon = root.GetComponent<VehicleWeapon>();
+            if (weapon == null)
+            {
+                Debug.LogWarning("[VehicleBuilder] Batmobile has no VehicleWeapon; twin guns skipped.");
+                return;
+            }
+            Material gunmetal = MatMetal("batmobileGun", new Color(0.08f, 0.08f, 0.09f), 0.45f, 0.5f);
+            // Unity cylinder: 2 m tall (local Y), 1 m diameter.
+            // Scale (d, len/2, d) with euler (90, 0, 0) turns the axis
+            // onto Z (forward). Barrel 0.09 m dia x 0.8 m long; mount
+            // 0.14 m dia x 0.25 m long, sunk into the fender.
+            float gunX = 0.55f;
+            float gunY = 0.89f;
+            Vector3 barrelScale = new Vector3(0.09f, 0.40f, 0.09f);
+            Vector3 baseScale = new Vector3(0.14f, 0.125f, 0.14f);
+            Vector3 barrelEuler = new Vector3(90f, 0f, 0f);
+            Part(root, "GunBarrelR", PrimitiveType.Cylinder, new Vector3(gunX, gunY, 1.70f), barrelScale, gunmetal, barrelEuler);
+            Part(root, "GunBarrelL", PrimitiveType.Cylinder, new Vector3(-gunX, gunY, 1.70f), barrelScale, gunmetal, barrelEuler);
+            Part(root, "GunBaseR", PrimitiveType.Cylinder, new Vector3(gunX, 0.875f, 1.38f), baseScale, gunmetal, barrelEuler);
+            Part(root, "GunBaseL", PrimitiveType.Cylinder, new Vector3(-gunX, 0.875f, 1.38f), baseScale, gunmetal, barrelEuler);
+            // Muzzles at the barrel tips; right = primary (keeps
+            // FireShotAt behaviour), left = secondary (twin visuals).
+            GameObject muzzleR = new GameObject("MuzzleR");
+            muzzleR.transform.SetParent(root.transform, false);
+            muzzleR.transform.localPosition = new Vector3(gunX, gunY, 2.12f);
+            GameObject muzzleL = new GameObject("MuzzleL");
+            muzzleL.transform.SetParent(root.transform, false);
+            muzzleL.transform.localPosition = new Vector3(-gunX, gunY, 2.12f);
+            weapon.Muzzle = muzzleR.transform;
+            weapon.Muzzle2 = muzzleL.transform;
+            // The shared centre muzzle is unused on the Batmobile now.
+            Transform centreMuzzle = root.transform.Find("Muzzle");
+            if (centreMuzzle != null)
+            {
+                UnityEngine.Object.Destroy(centreMuzzle.gameObject);
+            }
+        }
+
+        /// <summary>
+        /// The tail shared by every vehicle build: health, controller,
+        /// weapon and the muzzle children. Kept in one place so
+        /// BuildVehicle and BuildModVehicle cannot drift apart.
+        /// Hardpoints (2026-11-29): the gun fires from the PRIMARY
+        /// mounts (Muzzle = first, Muzzle2 = second when there are
+        /// two — the twin-barrel converge behaviour is unchanged:
+        /// one raycast, one damage application, the second muzzle
+        /// draws a second tracer + flash); the missile system gets
+        /// the SECONDARY mounts as its launch rails; the player
+        /// vehicle also gets the turret system on the TURRET mounts.
+        /// A null hardpoint set (raiders built without one) falls
+        /// back to the old single centre muzzle.
+        /// </summary>
+        private static void AttachCommonComponents(GameObject root, VehicleData data,
+            Material thrusterMat, float frontZ, bool isPlayer, GameObject flyExhaust,
+            HardpointSet hardpoints)
+        {
+            VehicleHealth health = root.AddComponent<VehicleHealth>();
+            health.IsPlayer = isPlayer;
+
+            VehicleController controller = root.AddComponent<VehicleController>();
+            controller.IsPlayerVehicle = isPlayer;
+            controller.SetData(data);
+            // v5: the controller drives the thruster glow (boost/fly).
+            // Null-safe: the DeLorean and mod meshes have no thruster bar.
+            controller.ThrusterGlow = thrusterMat;
+            // 2026-11-29: the controller toggles the underside flight
+            // exhaust (flying-only). Null-safe: anything built without
+            // it simply has no flight exhaust.
+            controller.FlyExhaust = flyExhaust;
+
+            VehicleWeapon weapon = root.AddComponent<VehicleWeapon>();
+            weapon.IsPlayerControlled = isPlayer;
+            // Gun muzzles from the primary hardpoints (Batmobile:
+            // the twin-gun muzzles at ±0.55, 0.89, 2.12 — the
+            // barrels are built by AddBatmobileTwinGuns after this
+            // and overwrite both muzzles with the same positions).
+            if (hardpoints != null && hardpoints.PrimaryMounts != null
+                && hardpoints.PrimaryMounts.Length > 0)
+            {
+                GameObject muzzle = new GameObject("Muzzle");
+                muzzle.transform.SetParent(root.transform, false);
+                muzzle.transform.localPosition = hardpoints.PrimaryMounts[0];
+                weapon.Muzzle = muzzle.transform;
+                if (hardpoints.PrimaryMounts.Length > 1)
+                {
+                    GameObject muzzle2 = new GameObject("Muzzle2");
+                    muzzle2.transform.SetParent(root.transform, false);
+                    muzzle2.transform.localPosition = hardpoints.PrimaryMounts[1];
+                    weapon.Muzzle2 = muzzle2.transform;
+                }
+            }
+            else
+            {
+                GameObject muzzle = new GameObject("Muzzle");
+                muzzle.transform.SetParent(root.transform, false);
+                muzzle.transform.localPosition = new Vector3(0f, 1.3f, frontZ + 0.3f);
+                weapon.Muzzle = muzzle.transform;
+            }
+
+            // 2026-11-29: lock-on missiles (secondary weapon) — the
+            // PLAYER vehicle only. NPC/raider builds (isPlayer =
+            // false) never get one; the system reads the player's
+            // input and the NPC spawner, and only exists here.
+            // Missiles launch from the SECONDARY mounts (falling back
+            // to the gun muzzle when a vehicle has none).
+            if (isPlayer)
+            {
+                VehicleMissileSystem missiles = root.AddComponent<VehicleMissileSystem>();
+                if (hardpoints != null && hardpoints.SecondaryMounts != null
+                    && hardpoints.SecondaryMounts.Length > 0)
+                {
+                    Transform[] rails = new Transform[hardpoints.SecondaryMounts.Length];
+                    for (int i = 0; i < rails.Length; i++)
+                    {
+                        GameObject rail = new GameObject("SecondaryMount" + i);
+                        rail.transform.SetParent(root.transform, false);
+                        rail.transform.localPosition = hardpoints.SecondaryMounts[i];
+                        rails[i] = rail.transform;
+                    }
+                    missiles.LaunchPoints = rails;
+                }
+                // 2026-11-29 turrets: auto-targeting turret system
+                // on the vehicle's 2 turret mounts (always length 2;
+                // the fitted/owned state comes from the loadout
+                // store, so an empty slot builds no turret).
+                VehicleTurretSystem turrets = root.AddComponent<VehicleTurretSystem>();
+                turrets.TurretMounts = hardpoints != null && hardpoints.TurretMounts != null
+                    ? hardpoints.TurretMounts
+                    : new Vector3[0];
+            }
+        }
+
+        /// <summary>
+        /// Builds a player mod vehicle from a ModVehicleDef (see Mods/).
+        /// Mesh + textures are loaded from the mod folder on disk at
+        /// build time (never from Resources). Returns null if the mesh
+        /// cannot be loaded — the caller (GameManager) falls back to the
+        /// built-in current vehicle in that case.
+        /// </summary>
+        public static GameObject BuildModVehicle(ModVehicleDef def)
+        {
+            if (def == null)
+            {
+                return null;
+            }
+            VehicleData data = def.ToVehicleData();
+            GameObject root = new GameObject("Mod_" + def.Id);
+
+            Mesh mesh = ModManager.LoadModMesh(def);
+            if (mesh == null)
+            {
+                Debug.LogError("[VehicleBuilder] Mod vehicle '" + def.Id + "' has no loadable mesh; not building.");
+                UnityEngine.Object.Destroy(root);
+                return null;
+            }
+            GameObject body = new GameObject("Body");
+            body.transform.SetParent(root.transform, false);
+            body.transform.localPosition = new Vector3(0f, def.GroundOffset, 0f);
+            body.transform.localScale = new Vector3(def.Scale, def.Scale, def.Scale);
+            MeshFilter filter = body.AddComponent<MeshFilter>();
+            filter.mesh = mesh;
+            MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+            Material material = ModManager.LoadModMaterial(def);
+            if (material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+            else
+            {
+                renderer.sharedMaterial = MatMetal("modFallbackBody",
+                    new Color(0.72f, 0.78f, 0.85f), 0.35f, 0.5f); // 2026-11-29 graphics pass: metallic 0.6 -> 0.35 (no probes)
+            }
+
+            float frontZ = def.FrontZ > 0f ? def.FrontZ : 2.1f;
+            Vector3 colliderCenter = def.ColliderCenter;
+            Vector3 colliderSize = def.ColliderSize;
+            if (colliderSize.sqrMagnitude <= 0f)
+            {
+                colliderCenter = new Vector3(0f, 0.65f, 0f);
+                colliderSize = new Vector3(1.9f, 1.3f, 4.3f);
+            }
+            AddCollider(root, colliderCenter, colliderSize);
+            // 2026-11-29 hardpoints: mod.json fields when present,
+            // else derivations — the fly jets come from the mesh's
+            // own underside (DeriveExhaustFromMesh), never the
+            // collider corners (the old rule put the Batwing's jets
+            // outside its wings). The rear turbine flame sits at
+            // the engineMounts hardpoint where present, else the
+            // rear centre from the collider; its diameter scales
+            // with the collider width (0.30–0.50 m).
+            HardpointSet hp = Hardpoints.ForMod(def, mesh);
+            Vector3[] exhaustPorts = hp.ExhaustPorts;
+            if (exhaustPorts == null || exhaustPorts.Length == 0)
+            {
+                exhaustPorts = Hardpoints.DefaultExhaustFromCollider(colliderCenter, colliderSize);
+            }
+            GameObject flyExhaust = AddFlyExhaust(root, exhaustPorts);
+            Vector3 engineMount = hp.EngineMounts != null && hp.EngineMounts.Length > 0
+                ? hp.EngineMounts[0]
+                : new Vector3(0f, colliderCenter.y, -colliderSize.z * 0.5f - 0.05f);
+            float flameDiameter = Mathf.Clamp(colliderSize.x * 0.2f, 0.30f, 0.50f);
+            RearExhaustParts rearExhaust = AddRearExhaustFlame(root, engineMount,
+                flameDiameter, null, null, false);
+            // Mod vehicles have no thruster bar: ThrusterGlow stays null.
+            AttachCommonComponents(root, data, null, frontZ, true, flyExhaust, hp);
+            VehicleController exhaustController = root.GetComponent<VehicleController>();
+            if (exhaustController != null && rearExhaust != null)
+            {
+                exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
+                exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
+                exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
+                exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
+                exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
+                exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+            }
+            return root;
+        }
+
+        /// <summary>URP Lit shader lookup with the same fallback chain as
+        /// Mat()/MatMetal() (Lit → Unlit → InternalErrorShader).</summary>
+        internal static Shader FindLitShader()
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                shader = Shader.Find("Hidden/InternalErrorShader");
+            }
+            return shader;
+        }
+
+        /// <summary>
+        /// DeLorean material, built in code from the imported textures
+        /// (Resources/DeLorean/): diffuse as Base Map, normal_specular
+        /// as Normal Map, metallic + roughness composed at runtime into
+        /// a MetallicGlossMap (R = metallic, A = 1 - roughness), ao as
+        /// Occlusion Map. ORM is NOT used (metallic/roughness already
+        /// carry the same data); edge/height are not URP Lit inputs.
+        /// If the compose step fails, scalar _Metallic 0.9 /
+        /// _Smoothness 0.6 are used instead — EXCEPT that DeLoreanMaterial
+        /// now overrides that fallback to 0.35/0.45 when no
+        /// MetallicGlossMap was composed (same proven fix as the
+        /// Batmobile): the metallic map is imported non-readable, so
+        /// the compose always fails for this car and 0.9 would render
+        /// it as a black silhouette with no reflection probe. The
+        /// override only fires when no map exists, so a readable
+        /// metallic map still drives the material. The material is cached —
+        /// the DeLorean is a single built-in vehicle, not per-instance.
+        /// </summary>
+        private static Material DeLoreanMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("deloreanBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the DeLorean material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("DeLorean/diffuse");
+            Texture2D normal = Resources.Load<Texture2D>("DeLorean/normal_specular");
+            Texture2D metallic = Resources.Load<Texture2D>("DeLorean/metallic");
+            Texture2D roughness = Resources.Load<Texture2D>("DeLorean/roughness");
+            Texture2D ao = Resources.Load<Texture2D>("DeLorean/ao");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, normal, metallic, roughness, ao, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            // 2026-11-29 graphics pass: override the loader's 0.9/0.6
+            // metallic fallback when no MetallicGlossMap was composed
+            // (the metallic map is non-readable, so the compose fails
+            // for this car) — satin stainless paint, matching the
+            // Batmobile's proven 0.35/0.45. A readable metallic map
+            // still drives the material untouched.
+            if (mat.GetTexture("_MetallicGlossMap") == null)
+            {
+                mat.SetFloat("_Metallic", 0.35f);
+                mat.SetFloat("_Smoothness", 0.45f);
+            }
+            materialCache["deloreanBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Batmobile material, built in code from the single imported
+        /// texture (Resources/Batmobile/): diffuse as Base Map only.
+        /// There are NO normal / metallic / roughness / AO maps, so
+        /// RuntimeTextureLoader.BuildVehicleMaterial falls through to
+        /// its scalar fallback: _Metallic 0.9 / _Smoothness 0.6.
+        /// 2026-11-29 texture fix (Jesse: "looks like it's missing
+        /// it's textures" — fix2 phone test, 3 screenshots): that
+        /// fallback is WRONG for this car and is the whole bug. The
+        /// texture is 98.7% pure black (mean RGB 1.6,1.2,1.0; the
+        /// only content is a 46-row strip at V 0.005-0.027 with
+        /// grey/cream/red blocks, and all UVs live in that strip),
+        /// so a metallic-0.9 material has almost no diffuse term
+        /// (x0.1) and its specular reflects only the dark purple
+        /// sunset sky — there is no reflection probe / envmap on the
+        /// phone — so the car renders as a flat black silhouette
+        /// (only the flat wheel hubs catch a warm sun glint, hence
+        /// the bronze hubs in the screenshots). The texture IS in
+        /// the APK and IS applied (proven in fix2's
+        /// global-metadata.dat + the transcoded texture asset);
+        /// nothing is missing, the material just hides it. The
+        /// three.js preview viewer renders this same mesh+texture
+        /// correctly with metalness 0.35 / roughness 0.55, so the
+        /// fix matches it exactly: _Metallic 0.35 / _Smoothness
+        /// 0.45. The diffuse term then dominates, the warm sun +
+        /// trilight ambient shade the body, and the texture's
+        /// grey/cream/red details show. The car stays black (it IS
+        /// a black car on a black texture) but with visible form
+        /// and detail, like the preview. A brighter / more detailed
+        /// look would need the texture itself repainted (separate
+        /// asset job — the UVs only use a 46-row strip of it).
+        /// The material is cached — the Batmobile is a single
+        /// built-in vehicle, not per-instance.
+        /// </summary>
+        private static Material BatmobileMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("batmobileBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Batmobile material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Batmobile/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            // 2026-11-29: override the loader's 0.9/0.6 metallic
+            // fallback (see the doc comment above) — satin black
+            // paint, matching the preview viewer's proven
+            // metalness 0.35 / roughness 0.55.
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["batmobileBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// 2026-11-29 driveships2: builds the Void Carrier V2 (converted
+        /// AEM vehicle). The OBJ is centred at the origin, nose +Z, up +Y,
+        /// in metres (converter: V5 flip, recentered, scaled to 6.5 m).
+        /// The Body child sits at GroundOffset + HoverLift so the lowest
+        /// point is at y = HoverLift (0). The mesh has one submesh (one
+        /// material group) — the Material[] below MUST match that order
+        /// (verify with the headless Editor import test: subMeshCount +
+        /// per-submesh triangle counts vs the OBJ group counts). Returns
+        /// frontZ (half the length). The underside flight exhaust is NOT
+        /// built here — the common code below builds it from
+        /// hp.ExhaustPorts (Hardpoints.ForVehicle has the VoidCarrierV2
+        /// case). The rear turbine flame IS built here, at the stern
+        /// engine mount, and returned via the out parameter. No thruster
+        /// bar on imported vehicles (ThrusterGlow null, like the
+        /// DeLorean).
+        /// </summary>
+        private static float BuildDriveships2Vehicle(GameObject root, VehicleId id, out RearExhaustParts rearExhaust)
+        {
+            rearExhaust = null;
+            Driveships2VehicleSpec spec = Driveships2VehicleSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No driveships2 import spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildDriveships2Materials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Imported mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            // Rear turbine flame at the stern engine mount (measured:
+            // body-local (0, -0.40, -3.25) + groundOffset 1.7751).
+            rearExhaust = AddRearExhaustFlame(root,
+                new Vector3(0f, 1.38f, -3.25f), 0.50f, null, null, false);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one driveships2 vehicle, in the
+        /// manifest's material order (== submesh order). URP Lit.
+        /// Base colour + Base Map from the converter; Normal Map when
+        /// present; the pre-composed MetallicGlossMap (R = metallic,
+        /// A = smoothness) when present, otherwise the scalar metallic /
+        /// smoothness. Emissive colour is the factor times
+        /// emissiveStrength (HDR — not clamped), with the emissive
+        /// texture as the Emission Map when present. Transparent
+        /// materials use the VehicleWeapon transparent pattern.
+        /// METALLIC CAP: the runtime world has NO reflection probes,
+        /// so a high metallic reads almost BLACK (TownBuilder note;
+        /// the Batmobile's 0.9 metallic reads as a flat black
+        /// silhouette on the phone, 2026-11-29 — its fix overrides
+        /// to 0.35 / 0.45 in fix3). Metallic is capped at 0.6 (the
+        /// primitive vehicles' working range) and the shine comes
+        /// from the sun's specular on a smooth surface instead.
+        /// Materials are NOT cached: each vehicle instance gets its
+        /// own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildDriveships2Materials(VehicleId id, Driveships2VehicleSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for driveships2 vehicle " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                Driveships2VehicleMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.NormalTexture))
+                {
+                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.MetalGlossTexture))
+                {
+                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    if (metalGloss != null)
+                    {
+                        mat.SetTexture("_MetallicGlossMap", metalGloss);
+                        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        mat.SetFloat("_Metallic", 0.6f);
+                        mat.SetFloat("_Smoothness", 1f);
+                    }
+                    else
+                    {
+                        mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                        mat.SetFloat("_Smoothness", s.Smoothness);
+                    }
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                    mat.SetFloat("_Smoothness", s.Smoothness);
+                }
+                if (s.HasEmissive)
+                {
+                    Color emission = new Color(s.ER * s.EmissiveStrength, s.EG * s.EmissiveStrength, s.EB * s.EmissiveStrength);
+                    mat.SetColor("_EmissionColor", emission);
+                    if (!string.IsNullOrEmpty(s.EmissiveTexture))
+                    {
+                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        if (emissive != null)
+                        {
+                            mat.SetTexture("_EmissionMap", emissive);
+                        }
+                    }
+                    mat.EnableKeyword("_EMISSION");
+                }
+                if (s.Transparent)
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 0f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+
+        /// <summary>
+        /// 2026-11-29 driveships (GoF3): builds one converted Galaxy on Fire 3
+        /// ship. The OBJ is centred at the origin, nose +Z, up +Y, in metres
+        /// (proportional scale: length = modelLength / 53.5 * 0.2 m). The Body
+        /// child sits at GroundOffset + HoverLift so the lowest point is at
+        /// y = HoverLift (0.15 for every ship — spaceships hover). The mesh has
+        /// one submesh per material group, in the manifest's material order —
+        /// the Material[] below MUST match that order (verify with the headless
+        /// Editor import test: subMeshCount + per-submesh triangle counts vs
+        /// the OBJ group counts). Returns frontZ (half the length). The
+        /// underside flight exhaust is NOT built here — it comes from
+        /// hp.ExhaustPorts (Gof3ShipSpecs.Hardpoints) via BuildVehicle's
+        /// central AddFlyExhaust call. No thruster bar (ThrusterGlow null,
+        /// like the DeLorean).
+        /// </summary>
+        private static float BuildGof3ShipVehicle(GameObject root, VehicleId id)
+        {
+            Gof3ShipSpec spec = Gof3ShipSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No GoF3 ship spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("gof3FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildGof3ShipMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] GoF3 ship mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("gof3FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one converted GoF3 ship, in the
+        /// manifest's material order (== submesh order). URP Lit.
+        /// Base colour + Base Map from the converter; Normal Map when
+        /// present; the converter's pre-composed MetallicGlossMap
+        /// (R = metallic, A = smoothness) when present, otherwise the
+        /// scalar metallic / smoothness. Emissive colour is the glTF
+        /// factor times emissiveStrength (HDR — not clamped), with the
+        /// emissive texture as the Emission Map when present (the
+        /// factor is only a multiplier for the texture). Transparent
+        /// materials use the VehicleWeapon transparent pattern.
+        /// METALLIC CAP: the runtime world has NO reflection probes,
+        /// so a high metallic reads almost BLACK (TownBuilder note;
+        /// the Batmobile's 0.9 metallic reads as a flat black
+        /// silhouette on the phone, 2026-11-29 — its fix overrides
+        /// to 0.35 / 0.45 in fix3). Metallic is capped at 0.6 (the
+        /// primitive vehicles' working range) and the shine comes
+        /// from the sun's specular on a smooth surface instead.
+        /// Lower to 0.35 if the phone test still reads too dark.
+        /// Materials are NOT cached: each vehicle instance gets its
+        /// own set (the count is small — one vehicle at a time).
+        /// TEXTURES ARE SHARED: unlike the garagevehicles builder,
+        /// the spec's texture fields hold FULL Resources paths
+        /// ("Gof3Shared/<file>") into the deduplicated shared folder,
+        /// and are loaded by that path directly.
+        /// </summary>
+        private static Material[] BuildGof3ShipMaterials(VehicleId id, Gof3ShipSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for GoF3 ship " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                Gof3ShipMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
+                if (!string.IsNullOrEmpty(s.BaseTexturePath))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(s.BaseTexturePath);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.NormalTexturePath))
+                {
+                    Texture2D normal = Resources.Load<Texture2D>(s.NormalTexturePath);
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.MetalGlossTexturePath))
+                {
+                    Texture2D metalGloss = Resources.Load<Texture2D>(s.MetalGlossTexturePath);
+                    if (metalGloss != null)
+                    {
+                        mat.SetTexture("_MetallicGlossMap", metalGloss);
+                        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        mat.SetFloat("_Metallic", 0.6f);
+                        mat.SetFloat("_Smoothness", 1f);
+                    }
+                    else
+                    {
+                        mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                        mat.SetFloat("_Smoothness", s.Smoothness);
+                    }
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                    mat.SetFloat("_Smoothness", s.Smoothness);
+                }
+                if (s.HasEmissive)
+                {
+                    Color emission = new Color(s.ER * s.EmissiveStrength, s.EG * s.EmissiveStrength, s.EB * s.EmissiveStrength);
+                    mat.SetColor("_EmissionColor", emission);
+                    if (!string.IsNullOrEmpty(s.EmissiveTexturePath))
+                    {
+                        Texture2D emissive = Resources.Load<Texture2D>(s.EmissiveTexturePath);
+                        if (emissive != null)
+                        {
+                            mat.SetTexture("_EmissionMap", emissive);
+                        }
+                    }
+                    mat.EnableKeyword("_EMISSION");
+                }
+                if (s.Transparent)
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 0f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+        /// <summary>
+        /// 2026-11-29 submarine: builds one Deep submarine. The OBJ is
+        /// centred at the origin, nose +Z, up +Y, in metres (5.0 m, 6.5 m
+        /// for the SubAquarius flagship; M3G->OBJ via the submarine converter).
+        /// The Body child sits at GroundOffset so the lowest point is at
+        /// y = 0. The mesh is ONE mesh with ONE submesh (the M3G carries
+        /// one material), so the Material[] is the spec's single material
+        /// (the recovered deep.png atlas). Returns frontZ (half the
+        /// length). The underside flight exhaust is NOT built here — it
+        /// comes from hp.ExhaustPorts (Hardpoints.ForVehicle has the
+        /// submarine cases) via BuildVehicle's central AddFlyExhaust call.
+        /// No thruster bar (ThrusterGlow null, like the DeLorean).
+        /// </summary>
+        private static float BuildSubmarineVehicle(GameObject root, VehicleId id)
+        {
+            SubmarineSpec spec = SubmarineSpecs.Get(id);
+            if (spec == null || !spec.HasModel)
+            {
+                Debug.LogError("[VehicleBuilder] No submarine model for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("subFallbackBody", new Color(0.35f, 0.45f, 0.55f), 0.5f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildSubmarineMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Submarine mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("subFallbackBody", new Color(0.35f, 0.45f, 0.55f), 0.5f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one Deep submarine: exactly one material
+        /// (the recovered deep.png atlas, white base so the atlas shows true;
+        /// metallic 0.5 / smoothness 0.5). Mirrors BuildGof2ShipMaterials.
+        /// </summary>
+        private static Material[] BuildSubmarineMaterials(VehicleId id, SubmarineSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for submarine " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                SubmarineMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                mat.SetFloat("_Metallic", s.Metallic);
+                mat.SetFloat("_Smoothness", s.Smoothness);
+                mats[i] = mat;
+            }
+            return mats;
+        }
+
+        private static void AddCollider(GameObject root, Vector3 center, Vector3 size)
+        {
+            BoxCollider box = root.AddComponent<BoxCollider>();
+            box.center = center;
+            box.size = size;
+        }
+        /// <summary>
+        /// 2026-11-29 spacecommander: builds one Space Commander War and Trade
+        /// ship. The OBJ is centred at the origin, nose +Z, up +Y, in metres
+        /// (converter: mirror-X, winding reversed, UV v flipped, scaled to the
+        /// class target length). The Body child sits at GroundOffset +
+        /// HoverLift so the lowest point is at y = HoverLift (0.15 for all
+        /// ships — they hover). The mesh has one submesh (one material
+        /// group) — the Material[] below MUST match that order (verify with
+        /// the headless Editor import test: subMeshCount + per-submesh
+        /// triangle counts vs the OBJ group counts). Returns frontZ (half
+        /// the length). The underside flight exhaust is NOT built here —
+        /// the common code below builds it from hp.ExhaustPorts
+        /// (Hardpoints.ForVehicle has the SpaceCommander cases, one jet per
+        /// engine mount — never the four-corner rule). The rear turbine
+        /// flame IS built here, at the stern engine mount (spec.EngineMount,
+        /// measured from the ship's _OnMission/_Engines + _Booster mounts,
+        /// or the stern-centre default where the prefab has no engine GOs),
+        /// and returned via the out parameter. No thruster bar on imported
+        /// vehicles (ThrusterGlow null, like the DeLorean).
+        /// </summary>
+        private static float BuildSpaceCommanderVehicle(GameObject root, VehicleId id, out RearExhaustParts rearExhaust)
+        {
+            rearExhaust = null;
+            SpaceCommanderVehicleSpec spec = SpaceCommanderVehicleSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No spacecommander import spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildSpaceCommanderMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Imported mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            // Rear turbine flame at the stern engine mount (spec.EngineMount).
+            rearExhaust = AddRearExhaustFlame(root,
+                new Vector3(spec.EngineMount.x, spec.EngineMount.y, spec.EngineMount.z),
+                0.50f, null, null, false);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one spacecommander vehicle, in the
+        /// manifest's material order (== submesh order). URP Lit.
+        /// Base colour + Base Map from the converter; Normal Map when
+        /// present; the pre-composed MetallicGlossMap (R = metallic,
+        /// A = smoothness) when present, otherwise the scalar metallic /
+        /// smoothness. Emissive colour is the factor times
+        /// emissiveStrength (HDR — not clamped), with the emissive
+        /// texture as the Emission Map when present. Transparent
+        /// materials use the VehicleWeapon transparent pattern.
+        /// METALLIC CAP: the runtime world has NO reflection probes,
+        /// so a high metallic reads almost BLACK (TownBuilder note;
+        /// the Batmobile's 0.9 metallic reads as a flat black
+        /// silhouette on the phone, 2026-11-29 — its fix overrides
+        /// to 0.35 / 0.45 in fix3). Metallic is capped at 0.6 (the
+        /// primitive vehicles' working range) and the shine comes
+        /// from the sun's specular on a smooth surface instead.
+        /// Materials are NOT cached: each vehicle instance gets its
+        /// own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildSpaceCommanderMaterials(VehicleId id, SpaceCommanderVehicleSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for spacecommander vehicle " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                SpaceCommanderVehicleMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.NormalTexture))
+                {
+                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.MetalGlossTexture))
+                {
+                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    if (metalGloss != null)
+                    {
+                        mat.SetTexture("_MetallicGlossMap", metalGloss);
+                        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        mat.SetFloat("_Metallic", 0.6f);
+                        mat.SetFloat("_Smoothness", 1f);
+                    }
+                    else
+                    {
+                        mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                        mat.SetFloat("_Smoothness", s.Smoothness);
+                    }
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                    mat.SetFloat("_Smoothness", s.Smoothness);
+                }
+                if (s.HasEmissive)
+                {
+                    Color emission = new Color(s.ER * s.EmissiveStrength, s.EG * s.EmissiveStrength, s.EB * s.EmissiveStrength);
+                    mat.SetColor("_EmissionColor", emission);
+                    if (!string.IsNullOrEmpty(s.EmissiveTexture))
+                    {
+                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        if (emissive != null)
+                        {
+                            mat.SetTexture("_EmissionMap", emissive);
+                        }
+                    }
+                    mat.EnableKeyword("_EMISSION");
+                }
+                if (s.Transparent)
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 0f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+        /// <summary>
+        /// 2026-11-29 garagevehicles: builds one converted GLB vehicle.
+        /// The OBJ is centred at the origin, nose +Z, up +Y, in metres
+        /// (converter: mirror-X, winding reversed, UV v flipped). The
+        /// Body child sits at GroundOffset + HoverLift so the lowest
+        /// point is at y = HoverLift (0 for ground cars, 0.15 for
+        /// hovercars). The mesh has one submesh per material group, in
+        /// the manifest's material order — the Material[] below MUST
+        /// match that order (verify with the headless Editor import
+        /// test: subMeshCount + per-submesh triangle counts vs the OBJ
+        /// group counts). Returns frontZ (half the length). The
+        /// underside flight exhaust is built here and returned via the
+        /// out parameter so BuildVehicle hands it to
+        /// AttachCommonComponents. No thruster bar on imported
+        /// vehicles (ThrusterGlow null, like the DeLorean) — the
+        /// cyberpunk hovercar's orange thruster material is an
+        /// emissive body material, NOT a ThrusterGlow (the controller
+        /// would recolour it cyan).
+        /// Exhaust: when the spec carries ExhaustPorts (derived from
+        /// the model's OWN underside — both Magic School Buses so
+        /// far, 2026-11-29), they are used through the CURRENT
+        /// ports-form AddFlyExhaust. Otherwise the four-corner
+        /// fallback below runs, also in ports form (translated
+        /// 2026-11-29 from the old 6-arg call — same four jets,
+        /// jet y = max(floorY-0.07, 0.06), as the old form built;
+        /// the 2x CS1501 staleness is fixed).
+        /// </summary>
+        private static float BuildImportedVehicle(GameObject root, VehicleId id, out GameObject flyExhaust)
+        {
+            flyExhaust = null;
+            GarageVehicleSpec spec = GarageVehicleSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No import spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                // 2026-11-29 staleness fix: old 6-arg call
+                // (0.60, 1.35, -1.35, floor 0.39) translated — jet
+                // y = max(0.39-0.07, 0.06) = 0.32, the same four
+                // jets the old form built.
+                flyExhaust = AddFlyExhaust(root, new Vector3[]
+                {
+                    new Vector3(-0.60f, 0.32f, 1.35f),
+                    new Vector3(0.60f, 0.32f, 1.35f),
+                    new Vector3(-0.60f, 0.32f, -1.35f),
+                    new Vector3(0.60f, 0.32f, -1.35f),
+                });
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildImportedMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Imported mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            float floorY = spec.HoverLift;
+            if (spec.ExhaustPorts != null && spec.ExhaustPorts.Length > 0)
+            {
+                // 2026-11-29 MagicSchoolBus: jets from the model's OWN
+                // underside (spec.ExhaustPorts, root space) — current
+                // ports-form AddFlyExhaust. The bus's lowest structure
+                // is its rear ventral keel, so all four jets sit under
+                // the keel at the rear; there are NO front jets (the
+                // front underside has no low surface).
+                flyExhaust = AddFlyExhaust(root, spec.ExhaustPorts);
+            }
+            else
+            {
+                // 2026-11-29 staleness fix: old 6-arg four-corner
+                // call translated to the ports form — same four
+                // jets (jet y = max(floorY-0.07, 0.06), as the old
+                // form computed it; HoverLift 0 -> 0.06, 0.15 -> 0.08).
+                float exhaustY = Mathf.Max(floorY - 0.07f, 0.06f);
+                float halfW = spec.Width * 0.5f - 0.15f;
+                float halfL = spec.Length * 0.5f - 0.4f;
+                flyExhaust = AddFlyExhaust(root, new Vector3[]
+                {
+                    new Vector3(-halfW, exhaustY, halfL),
+                    new Vector3(halfW, exhaustY, halfL),
+                    new Vector3(-halfW, exhaustY, -halfL),
+                    new Vector3(halfW, exhaustY, -halfL),
+                });
+            }
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one converted vehicle, in the
+        /// manifest's material order (== submesh order). URP Lit.
+        /// Base colour + Base Map from the converter; Normal Map when
+        /// present; the converter's pre-composed MetallicGlossMap
+        /// (R = metallic, A = smoothness) when present, otherwise the
+        /// scalar metallic / smoothness. Emissive colour is the glTF
+        /// factor times emissiveStrength (HDR — not clamped), with the
+        /// emissive texture as the Emission Map when present (the
+        /// factor is only a multiplier for the texture). Transparent
+        /// materials use the VehicleWeapon transparent pattern.
+        /// METALLIC CAP: the runtime world has NO reflection probes,
+        /// so a high metallic reads almost BLACK (TownBuilder note;
+        /// the Batmobile's 0.9 metallic reads as a flat black
+        /// silhouette on the phone, 2026-11-29 — its fix overrides
+        /// to 0.35 / 0.45 in fix3). Metallic is capped at 0.6 (the
+        /// primitive vehicles' working range) and the shine comes
+        /// from the sun's specular on a smooth surface instead.
+        /// Lower to 0.35 if the phone test still reads too dark.
+        /// Materials are NOT cached: each vehicle instance gets its
+        /// own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildImportedMaterials(VehicleId id, GarageVehicleSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for imported vehicle " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                GarageVehicleMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.NormalTexture))
+                {
+                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.MetalGlossTexture))
+                {
+                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    if (metalGloss != null)
+                    {
+                        mat.SetTexture("_MetallicGlossMap", metalGloss);
+                        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        mat.SetFloat("_Metallic", 0.6f);
+                        mat.SetFloat("_Smoothness", 1f);
+                    }
+                    else
+                    {
+                        mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                        mat.SetFloat("_Smoothness", s.Smoothness);
+                    }
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                    mat.SetFloat("_Smoothness", s.Smoothness);
+                }
+                if (s.HasEmissive)
+                {
+                    Color emission = new Color(s.ER * s.EmissiveStrength, s.EG * s.EmissiveStrength, s.EB * s.EmissiveStrength);
+                    mat.SetColor("_EmissionColor", emission);
+                    if (!string.IsNullOrEmpty(s.EmissiveTexture))
+                    {
+                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        if (emissive != null)
+                        {
+                            mat.SetTexture("_EmissionMap", emissive);
+                        }
+                    }
+                    mat.EnableKeyword("_EMISSION");
+                }
+                if (s.Transparent)
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 0f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+        /// <summary>
+        /// 2026-11-29 gof2ships: builds one converted GoF2 stock ship.
+        /// The OBJ is centred at the origin, nose +Z, up +Y, in metres
+        /// (largest horizontal axis 6.0 m; AEM->OBJ via the Model Converter
+        /// v4.4.20's parseAEMRaw, positions unchanged, UVs unchanged). The
+        /// Body child sits at GroundOffset so the lowest point is at y = 0.
+        /// The mesh is ONE mesh with ONE submesh (the AEM carries one material),
+        /// so the Material[] is the spec's single material. Ships with no
+        /// model yet (HasModel=false — 20 ships) get the fallback body so the
+        /// garage row still works. Returns frontZ (half the length). The
+        /// underside flight exhaust is NOT built here — it comes from
+        /// hp.ExhaustPorts (Gof2ShipSpecs.Hardpoints) via BuildVehicle's
+        /// central AddFlyExhaust call. No thruster bar (ThrusterGlow null,
+        /// like the DeLorean).
+        /// </summary>
+        private static float BuildGof2ShipVehicle(GameObject root, VehicleId id)
+        {
+            Gof2ShipSpec spec = Gof2ShipSpecs.Get(id);
+            if (spec == null || !spec.HasModel)
+            {
+                Debug.LogError("[VehicleBuilder] No GoF2 ship model for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("gof2FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildGof2ShipMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] GoF2 ship mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("gof2FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one GoF2 ship: exactly one material (the AEM
+        /// carries one). URP Lit. The 4 ships with a real GoF2 diffuse .aei get
+        /// it as the Base Map over a white base colour; the other 55 get their
+        /// solid faction colour. Metallic 0.5 / smoothness 0.5 — inside the 0.6
+        /// metallic cap (the runtime world has NO reflection probes, so a high
+        /// metallic reads almost BLACK; the Batmobile's 0.9 reads as a flat black
+        /// silhouette on the phone). Materials are NOT cached: each vehicle
+        /// instance gets its own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildGof2ShipMaterials(VehicleId id, Gof2ShipSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for GoF2 ship " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                Gof2ShipMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                mat.SetFloat("_Metallic", s.Metallic);
+                mat.SetFloat("_Smoothness", s.Smoothness);
+                mats[i] = mat;
+            }
+            return mats;
+        }
+    }
+}

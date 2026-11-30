@@ -1,0 +1,1451 @@
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Transform-based arcade driving controller (DESIGN.md §2).
+    /// No Rigidbody, no WheelColliders, no physics dependence.
+    /// ALL driving input comes from InputProvider (touch joystick on
+    /// Android — the primary path — or the editor-only keyboard path);
+    /// this script never reads Input directly. Raiders are driven by
+    /// RaiderAI through SetExternalInput (see DEVIATIONS.md).
+    /// Speed is signed: positive forward, negative reversing.
+    /// </summary>
+    [RequireComponent(typeof(VehicleHealth))]
+    public class VehicleController : MonoBehaviour
+    {
+        public const float FuelCapacity = 100f;
+        // 2026-11-29 (Jesse): fuel never runs out — there is no fuel
+        // consumption at all. The old drain constants
+        // (FuelDrainFullThrottle / FuelDrainCruising /
+        // EmptyFuelTopSpeed) and the boost/fly drain multipliers are
+        // gone; Fuel stays at FuelCapacity, the HUD gauge stays full,
+        // and the garage Refuel tab is a no-op.
+        public const float OffRoadFactor = 0.75f;
+        // v5: reverse is as fast as forward (was 0.4). Brake-then-reverse
+        // (stick-down brakes while moving, reverses once stopped) is kept.
+        public const float ReverseFactor = 1.0f;
+        public const float BrakeDecel = 40f;
+        // v5: turning is 50% sharper — single point (all vehicles, and
+        // raiders too, drive through this Update). Displayed TurnRate
+        // values are unchanged; the actual heading rate is x1.5.
+        public const float TurnSharpness = 1.5f;
+        // v5: BOOST (hold) — top speed x1.75, accel x1.5. (Fuel drain
+        // x3 was here until 2026-11-29: fuel never runs out now, so
+        // there is no drain at all — see the FuelCapacity note above.)
+        public const float BoostTopSpeedMultiplier = 1.75f;
+        public const float BoostAccelMultiplier = 1.5f;
+        // 2026-11-29 (Jesse): boost is a CHARGE meter, not unlimited.
+        // Holding BOOST drains a full charge in 30 s. 2026-11-29
+        // ~10:57 EST (Jesse, "60 second lockout"): HARD 60 s lockout
+        // after ANY boost use — the moment BOOST is released, or the
+        // 30 s charge runs out, BOOST is unavailable for a full 60 s,
+        // then the charge is full again. A 2 s tap costs the same
+        // 60 s as a full 30 s burn. Supersedes the proportional-refill
+        // version (partial use used to refill proportionally and stay
+        // usable while any charge remained).
+        public const float BoostDurationSeconds = 30f;
+        public const float BoostLockoutSeconds = 60f;
+        // v5: FLY (toggle) — hover 14 m above the terrain. Tallest
+        // building is 12 m, tallest tree ~11 m, so the 2.4 m collision
+        // sphere (centre 1 m above the vehicle, bottom 12.6 m up) clears
+        // everything while airborne; building collision still applies if
+        // you descend into one. (Fuel used to drain x2 while flying —
+        // gone 2026-11-29: fuel never runs out.)
+        // 2026-11-29 (Jesse): pitch changes the VEHICLE'S ANGLE while
+        // flying — push the stick up and the nose points up, pull down
+        // and the nose points down. The stick sets a target pitch
+        // angle (max 30°, proportional to deflection); the vehicle
+        // visibly tilts and climb/descent follows from the pitch:
+        // vertical speed = forward speed x sin(pitch). At cruise
+        // (60% of top speed) full pitch climbs ~14 m/s for the
+        // Batmobile — about the old 12 m/s adjust rate, so 14→400 m
+        // takes ~27 s. Altitude stays clamped 2–400 m above the
+        // terrain: at the ceiling/floor the vehicle levels off
+        // instead of pushing through. Stick centred eases back to
+        // level. Takeoff still rises to the 14 m hover on its own
+        // (takeoff assist) until the player gives pitch input.
+        // The old target-altitude mechanism (FlyAltitudeAdjustSpeed)
+        // is gone with the level-flight climb.
+        public const float FlyDefaultAltitude = 14f;
+        public const float FlyMinAltitude = 2f;
+        public const float FlyMaxAltitude = 400f;
+        public const float FlyMaxPitchAngle = 30f;
+        public const float FlyPitchSlewRate = 90f;
+        // 2026-11-29 (Jesse): flight banking — while flying, turning
+        // left/right rolls the vehicle into the turn (aircraft-style
+        // bank). The bank target is proportional to the actual yaw
+        // rate (steer x speedRatio), so the vehicle stays level while
+        // hovering or with no turn input and banks hardest at speed;
+        // it clamps at FlyMaxBankAngle (reached at full steer with
+        // speedRatio 1, e.g. boosting — ~15° at normal cruise).
+        // FollowAir / FollowDive ease `roll` toward the target with
+        // the same exponential level-out already used there, so the
+        // bank eases in and out and returns to level when the turn
+        // stops. Sign: steer + = right, and Euler +Z raises the
+        // vehicle's right side (same convention as the ground roll
+        // in FollowGround), so a right bank is negative — hence the
+        // negation below. Player vehicle only (see flyBankTarget).
+        public const float FlyMaxBankAngle = 25f;
+        public const float FlyTakeoffRiseSpeed = 10f;
+        // 2026-11-29 (Jesse): GoF2-style auto-forward while flying —
+        // the vehicle cruises at this fraction of top speed with no
+        // stick input; holding BRAKE dials it down to
+        // FlyBrakeMinFraction (a slow hover-creep, not a stop).
+        public const float FlyCruiseFraction = 0.6f;
+        public const float FlyBrakeMinFraction = 0.1f;
+        // 2026-11-29 (Jesse): DIVE — the ocean is enterable. Driving
+        // into water deep enough to submerge switches from
+        // ground-follow to free movement through the water column
+        // (same stick-pitch controls as flying, 40% top speed).
+        // Driving back up the beach exits dive to ground mode. FLY
+        // is disabled while submerged; flying into the water
+        // converts to dive. Raiders/NPCs share this controller, so
+        // they dive too — but they have no pitch input, so they
+        // cruise at their entry depth and chase in 2D (recorded,
+        // not a bug).
+        public const float DiveCruiseFraction = 0.4f;
+        public const float DiveBrakeMinFraction = 0.1f;
+        // Seabed this far below the surface counts as submerged.
+        public const float DiveSubmergeDepth = 2f;
+        // Dive floor/ceiling clearances (m): above the seabed/deck,
+        // below the surface.
+        public const float DiveFloorClearance = 0.5f;
+        public const float DiveCeilingClearance = 0.5f;
+        // 2026-11-29 (Jesse): exhaust animation — the Batmobile's
+        // long trailing flame (GoF2 style). Rest lengths are the
+        // visible length from the disc's rear face: blue outer flame
+        // 0.27 m, white-hot core 0.195 m (shorter, so the flame reads
+        // tapered: white core, blue tip). Shortened 2026-11-29 at
+        // Jesse's request ("reduce the exhaust flame length by 70%"):
+        // both bases are 0.3x the original 0.9 / 0.65 m. The flame
+        // fronts embed 0.02 m into the disc (anchor z -2.73, the
+        // Batmobile disc's rear face -2.75) so there is no coplanar
+        // z-fight.
+        public const float ThrusterFlameBaseLength = 0.27f;
+        public const float ThrusterFlameCoreBaseLength = 0.195f;
+        /// <summary>
+        /// 2026-11-29 rear-exhaust look (Jesse: every vehicle's
+        /// exhaust like the loading-splash turbine flame): the flame
+        /// anchor is PER-VEHICLE now — it was a hardcoded const at
+        /// the Batmobile disc's rear face (-2.73). VehicleBuilder
+        /// sets it to the vehicle's own nozzle rear face + 0.02, so
+        /// the flame fronts embed into that vehicle's disc instead
+        /// of floating at the Batmobile's z on every other car.
+        /// Default is the Batmobile value, so an unset vehicle
+        /// behaves exactly as before.
+        /// </summary>
+        public float ThrusterFlameAnchorZ { get; set; } = -2.73f;
+
+        public VehicleData Data { get; private set; }
+
+        /// <summary>Signed speed in m/s (positive forward).</summary>
+        public float Speed { get; private set; }
+
+        public float Fuel { get; private set; }
+
+        /// <summary>v5: true while the FLY toggle is on (player only).</summary>
+        public bool IsFlying { get; private set; }
+
+        /// <summary>2026-11-29: true while diving (submerged, free
+        /// movement through the water column).</summary>
+        public bool IsDiving { get; private set; }
+
+        /// <summary>2026-11-29: depth below the surface in m while
+        /// diving (0 otherwise). HUD readout, via SetDiveStatus.</summary>
+        public float DiveDepth { get; private set; }
+
+        /// <summary>Current fly altitude (m above the terrain), 2–400 m.
+        /// Live readout, updated by FollowAir while flying; 0 on the
+        /// ground. (Used to be the pitch buttons' target altitude —
+        // 2026-11-29 pitch now angles the vehicle instead.)</summary>
+        public float FlyTargetAltitude { get; private set; }
+
+        /// <summary>v5: true while the BOOST button is held (player only).</summary>
+        public bool IsBoosting { get; private set; }
+
+        /// <summary>2026-11-29: boost charge 0..1 (1 = full). Drains
+        /// over 30 s while boosting. During the 60 s lockout it is
+        /// the refill progress (0→1 over the lockout), so the
+        /// MobileControls charge bar shows the lockout counting down.
+        /// The MobileControls charge bar reads this.</summary>
+        public float BoostCharge { get; private set; }
+
+        /// <summary>2026-11-29: true during the hard 60 s lockout
+        /// that starts the moment BOOST is released or the charge
+        /// runs out — BOOST stays unavailable until the lockout ends
+        /// and the charge is full again. The MobileControls BOOST
+        /// button greys while this is true.</summary>
+        public bool BoostLockedOut { get; private set; }
+
+        /// <summary>v5: rear thruster glow material (per-vehicle instance,
+        /// set by VehicleBuilder). Its emission is bright while boosting,
+        /// medium while flying, dim otherwise.</summary>
+        public Material ThrusterGlow { get; set; }
+
+        /// <summary>2026-11-29: underside flight-exhaust group
+        /// ("FlyExhaust" — four blue corner jets), set by
+        /// VehicleBuilder. The controller shows it only while flying;
+        /// null-safe (anything built without it simply has no flight
+        /// exhaust). Raiders never fly, so theirs stays off.</summary>
+        public GameObject FlyExhaust { get; set; }
+
+        /// <summary>2026-11-29 exhaust animation: white-hot core
+        /// material (Batmobile rear-disc centre + core flame), set
+        /// by VehicleBuilder. Null for every other vehicle.</summary>
+        public Material ThrusterCoreGlow { get; set; }
+
+        /// <summary>2026-11-29 exhaust animation: the Batmobile's
+        /// long trailing flame cylinders (blue outer + white-hot
+        /// core), set by VehicleBuilder. Null for every other
+        /// vehicle.</summary>
+        public Transform ThrusterFlameBlue { get; set; }
+        public Transform ThrusterFlameCore { get; set; }
+
+        /// <summary>
+        /// 2026-11-29 rear-exhaust look (Jesse: every vehicle's
+        /// exhaust like the loading-splash turbine flame): the
+        /// flame materials for vehicles whose rear flame does NOT
+        /// share the thruster-bar material (every vehicle except
+        /// the Batmobile, whose flames share the disc materials
+        /// driven via ThrusterGlow / ThrusterCoreGlow). Set by
+        /// VehicleBuilder alongside ThrusterFlameBlue/Core; driven
+        /// in UpdateThrusterGlow with the splash colours — bright
+        /// blue #3067C1 outer, white-hot core — at 2x the bar's
+        /// emission level so the flame reads hotter than the bar.
+        /// Null when the vehicle has no rear flame.
+        /// </summary>
+        public Material FlameBlueGlow { get; set; }
+        public Material FlameCoreGlow { get; set; }
+
+        /// <summary>
+        /// 2026-11-29 rear-exhaust look: the glow pool on the road
+        /// under the rear nozzle (the splash's blue light spilling
+        /// onto the wet road) — a flat additive quad built by
+        /// VehicleBuilder, toggled here with the flame. Null when
+        /// the vehicle has no rear flame.
+        /// </summary>
+        public GameObject ThrusterGlowSpill { get; set; }
+
+        /// <summary>Current HP, via VehicleHealth (DESIGN.md §10).</summary>
+        public float Health
+        {
+            get { return health != null ? health.Health : (Data != null ? Data.MaxHealth : 100f); }
+        }
+
+        /// <summary>True for the player vehicle; false for raiders.</summary>
+        public bool IsPlayerVehicle { get; set; }
+
+        private VehicleHealth health;
+        private float heading;
+        private float pitch;
+        private float roll;
+        private bool groundSnapped;
+        private bool flyExhaustOn;
+        // 2026-11-29 rear-exhaust look: the glow-spill quad's
+        // material, resolved lazily (see UpdateExhaustFlame).
+        private Material glowSpillMaterial;
+        // 2026-11-29 fly pitch: current smoothed pitch angle in
+        // degrees, positive = nose up (the transform's Euler X is
+        // the negation — Unity +X pitches the nose down). Target is
+        // stick deflection x FlyMaxPitchAngle; slews at
+        // FlyPitchSlewRate so the tilt eases in and out, never snaps.
+        private float flyPitch;
+        // 2026-11-29 flight banking: target roll (deg) for this
+        // frame, computed in Update from the turn input and applied
+        // by FollowAir / FollowDive. 0 when not flying/diving, not
+        // the player vehicle, or input is blocked — NPC flyers keep
+        // the old level-out (roll -> 0).
+        private float flyBankTarget;
+        // 2026-11-29 takeoff assist: true right after takeoff until
+        // the vehicle reaches the 14 m hover or the player gives
+        // pitch input — takeoff still lifts off on its own.
+        private bool flyTakeoffAssist;
+        private float boostLockoutTimer;
+        private bool useExternalInput;
+        private float externalSteer;
+        private float externalThrottle;
+        private bool externalBrake;
+        private readonly Collider[] overlapBuffer = new Collider[16];
+        // 2026-11-29 exhaust animation: cached transforms for the
+        // rear-exhaust disc scale pulse ("Thruster" + white centre
+        // "ThrusterCore", direct children of the root), the lazily
+        // resolved fly-jet material + jet transforms (bottom-fixed
+        // length pulse), and the trailing-flame lengths.
+        private Transform thrusterTransform;
+        private Vector3 thrusterBaseScale;
+        private Transform thrusterCoreTransform;
+        private Vector3 thrusterCoreBaseScale;
+        private Material flyExhaustMat;
+        private Transform[] flyJetTransforms;
+        private float[] flyJetBaseBottom;
+        private float[] flyJetBaseScaleY;
+        private bool flyJetsResolved;
+        private float flameLength;
+        private float flameCoreLength;
+        private bool flameVisible;
+
+        private void Awake()
+        {
+            Fuel = FuelCapacity;
+            BoostCharge = 1f;
+            FlyTargetAltitude = FlyDefaultAltitude;
+            health = GetComponent<VehicleHealth>();
+            if (health == null)
+            {
+                health = gameObject.AddComponent<VehicleHealth>();
+            }
+            heading = transform.eulerAngles.y;
+            if (Data == null)
+            {
+                Data = VehicleData.Get(VehicleId.Duster);
+            }
+        }
+
+        /// <summary>Re-reads heading from the live transform rotation.
+        /// Call after spawn positioning: Awake runs at Instantiate time
+        /// with identity rotation, so the heading captured there is stale
+        /// (pre-flight P1-3) and the player would always snap to +Z.</summary>
+        public void SyncHeading()
+        {
+            heading = transform.eulerAngles.y;
+        }
+
+        private void Start()
+        {
+            // Safety net for the Awake staleness (see SyncHeading):
+            // Start runs after the spawn frame's positioning in the
+            // normal flow, so this picks up the real yaw.
+            SyncHeading();
+            if (Data == null)
+            {
+                Data = VehicleData.Get(VehicleId.Duster);
+            }
+            health.SetMaxHealth(Data.MaxHealth);
+            // 2026-11-29 exhaust animation: cache the rear-exhaust
+            // disc (+ white centre) transforms for the scale pulse.
+            // Direct children of the root; the DeLorean and mod
+            // vehicles have none — null-safe.
+            thrusterTransform = transform.Find("Thruster");
+            if (thrusterTransform != null)
+            {
+                thrusterBaseScale = thrusterTransform.localScale;
+            }
+            thrusterCoreTransform = transform.Find("ThrusterCore");
+            if (thrusterCoreTransform != null)
+            {
+                thrusterCoreBaseScale = thrusterCoreTransform.localScale;
+            }
+        }
+
+        /// <summary>
+        /// Applies a (possibly upgrade-adjusted) data set. HP is kept at
+        /// the same fraction of the new max, so an Armor upgrade does not
+        /// silently full-heal and a fresh spawn (fraction 1) stays full.
+        /// </summary>
+        public void SetData(VehicleData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            Data = data;
+            if (health != null)
+            {
+                health.SetMaxHealth(data.MaxHealth);
+            }
+        }
+
+        public void ApplyDamage(float amount)
+        {
+            if (health != null)
+            {
+                health.ApplyDamage(amount);
+            }
+        }
+
+        public void SetFuel(float value)
+        {
+            Fuel = Mathf.Clamp(value, 0f, FuelCapacity);
+        }
+
+        public void AddFuel(float amount)
+        {
+            SetFuel(Fuel + amount);
+        }
+
+        /// <summary>v5: FLY toggle (player only). Tap to rise to the hover
+        /// altitude, tap again to descend and resume driving. Blocked by
+        /// the caller when input is blocked (dialogue / garage / destroyed).
+        /// Landing is anywhere — FollowGround resumes on the next frame and
+        /// ResolveCollisions still pushes out of buildings.</summary>
+        public void ToggleFly()
+        {
+            if (!IsPlayerVehicle)
+            {
+                return;
+            }
+            // 2026-11-29: FLY is disabled while submerged — the
+            // vehicle dives instead (see Update).
+            if (IsDiving)
+            {
+                return;
+            }
+            // 2026-11-29 jump gate: no landing in space — there is
+            // no ground to land on; the only way back is the return
+            // gate.
+            if (IsFlying && JumpGateSystem.IsInSpace)
+            {
+                return;
+            }
+            IsFlying = !IsFlying;
+            // Landing resets the fly state: level, no takeoff assist,
+            // altitude readout back to 0 (ground). Takeoff arms the
+            // assist, so the vehicle rises to the 14 m hover on its
+            // own until the player gives pitch input.
+            if (!IsFlying)
+            {
+                FlyTargetAltitude = 0f;
+                flyPitch = 0f;
+                flyTakeoffAssist = false;
+            }
+            else
+            {
+                flyTakeoffAssist = true;
+            }
+        }
+
+        public void SetExternalInput(float steer, float throttle, bool brake)
+        {
+            useExternalInput = true;
+            externalSteer = Mathf.Clamp(steer, -1f, 1f);
+            externalThrottle = Mathf.Clamp(throttle, -1f, 1f);
+            externalBrake = brake;
+        }
+
+        public void ClearExternalInput()
+        {
+            useExternalInput = false;
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f || Data == null)
+            {
+                return;
+            }
+
+            float steer;
+            float throttle;
+            bool brake;
+            if (useExternalInput)
+            {
+                steer = externalSteer;
+                throttle = externalThrottle;
+                brake = externalBrake;
+            }
+            else
+            {
+                steer = InputProvider.Steer;
+                throttle = InputProvider.Throttle;
+                brake = InputProvider.Brake;
+            }
+
+            // Garage UI open pauses driving input only (§3); destroyed
+            // vehicles do not drive. (Time.timeScale == 0 in the pause
+            // menu already yields dt == 0 above.)
+            // W6 integration fix (DESIGN.md §6): driving input is also
+            // zeroed while a story dialogue is showing, same pattern as
+            // the garage-open guard — the joystick must not drive the
+            // vehicle while the player is reading/advancing dialogue.
+            bool inputBlocked = (health != null && health.Destroyed) ||
+                (GarageUI.Instance != null && GarageUI.Instance.IsOpen) ||
+                DialogueUI.IsDialogueOpen;
+            if (inputBlocked)
+            {
+                steer = 0f;
+                throttle = 0f;
+                brake = true;
+            }
+
+            // v5: FLY toggle (edge, player only, not while input is blocked).
+            if (IsPlayerVehicle && !inputBlocked && InputProvider.FlyPressed)
+            {
+                ToggleFly();
+            }
+
+            // 2026-11-29: dive entry + fly-to-dive conversion (player
+            // and NPCs/raiders alike — they share this controller).
+            // Flying into the water converts to dive; driving into
+            // water deep enough to submerge switches to dive mode.
+            if (IsFlying && OceanBuilder.IsInOcean(transform.position))
+            {
+                IsFlying = false;
+                IsDiving = true;
+                flyPitch = 0f;
+                flyTakeoffAssist = false;
+            }
+            else if (!IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position))
+            {
+                float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z);
+                if (seabed < OceanBuilder.WaterY - DiveSubmergeDepth)
+                {
+                    IsDiving = true;
+                    flyPitch = 0f;
+                }
+            }
+            bool flying = IsFlying;
+            bool diving = IsDiving;
+            // Diving behaves like flying for speed, pitch and exhaust
+            // (auto-forward, stick = pitch, no off-road penalty).
+            bool airborne = flying || diving;
+
+            // 2026-11-29 (Jesse): fly pitch changes the VEHICLE'S
+            // ANGLE — the move stick's vertical axis sets a target
+            // pitch angle while flying (push up = nose up, pull down
+            // = nose down, proportional to deflection, max 30°); the
+            // vehicle visibly tilts and climb/descent follows from
+            // the pitch (vertical speed = forward speed x sin(pitch),
+            // applied in the movement step below). Editor-only
+            // PageUp/PageDown still work as climb/descend (full
+            // pitch up/down). The pause menu's "Invert pitch" option
+            // flips the mapping. Stick centred eases back to level.
+            // Input blocked (dialogue / garage / destroyed) also
+            // eases level — the vehicle hovers instead of cruising.
+            if (IsPlayerVehicle && airborne)
+            {
+                float pitchInput = 0f;
+                if (!inputBlocked)
+                {
+                    pitchInput = throttle;
+                    if (InputProvider.ClimbHeld)
+                    {
+                        pitchInput = 1f;
+                    }
+                    else if (InputProvider.DescendHeld)
+                    {
+                        pitchInput = -1f;
+                    }
+                    if (PauseMenu.InvertPitch)
+                    {
+                        pitchInput = -pitchInput;
+                    }
+                }
+                // Any real stick / key input takes over from the
+                // takeoff assist — checked on the raw input, before
+                // the ceiling/floor suppression below (at takeoff the
+                // vehicle sits under the 2 m floor, where a pull-down
+                // is suppressed to 0 but must still cancel the rise).
+                if (Mathf.Abs(pitchInput) > 0.05f)
+                {
+                    flyTakeoffAssist = false;
+                }
+                // At the ceiling/floor the stick can't push further
+                // out: level off instead of fighting the clamp in
+                // FollowAir / FollowDive.
+                if (diving)
+                {
+                    // Dive limits: the surface above, the seabed/deck
+                    // below (DiveFloorY — decks above the water never
+                    // count as a dive floor).
+                    float floorY = DiveFloorY(transform.position);
+                    if (transform.position.y >= OceanBuilder.WaterY - DiveCeilingClearance - 0.05f && pitchInput > 0f)
+                    {
+                        pitchInput = 0f;
+                    }
+                    else if (transform.position.y <= floorY + 0.05f && pitchInput < 0f)
+                    {
+                        pitchInput = 0f;
+                    }
+                }
+                else
+                {
+                    // 2026-11-29 jump gate: in space the ceiling/floor
+                    // are the space band (60–500 m absolute), not 2–400 m
+                    // above the terrain — there is no terrain out there.
+                    bool inSpace = IsPlayerVehicle && JumpGateSystem.IsInSpace;
+                    float altitude;
+                    float altMax;
+                    float altMin;
+                    if (inSpace)
+                    {
+                        altitude = transform.position.y;
+                        altMax = JumpGateSystem.SpaceMaxY;
+                        altMin = JumpGateSystem.SpaceMinY;
+                    }
+                    else
+                    {
+                        altitude = transform.position.y
+                            - GroundHeight.At(
+                                transform.position.x, transform.position.z);
+                        altMax = FlyMaxAltitude;
+                        altMin = FlyMinAltitude;
+                    }
+                    if (altitude >= altMax - 0.05f && pitchInput > 0f)
+                    {
+                        pitchInput = 0f;
+                    }
+                    else if (altitude <= altMin + 0.05f && pitchInput < 0f)
+                    {
+                        pitchInput = 0f;
+                    }
+                }
+                float targetPitch = pitchInput * FlyMaxPitchAngle;
+                flyPitch = Mathf.MoveTowards(
+                    flyPitch, targetPitch, FlyPitchSlewRate * dt);
+            }
+
+            // v5: BOOST (hold, player only). While boosting the
+            // top speed is x1.75 and acceleration x1.5. (2026-11-29:
+            // BOOST used to need fuel and drain it x3 — fuel never
+            // runs out now, so there is no fuel gate and no drain.)
+            // 2026-11-29 (Jesse, "60 second lockout"): HARD 60 s lockout
+            // after ANY boost use. Holding BOOST drains a full charge
+            // in 30 s; the moment BOOST is released — or the charge
+            // runs out — a 60 s lockout starts, during which BOOST
+            // cannot be used at all. After the 60 s the charge is full
+            // again. A 2 s tap costs the same 60 s as a full 30 s burn.
+            // Supersedes the proportional-refill version (partial use
+            // used to refill proportionally and stay usable while any
+            // charge remained). During the lockout BoostCharge is the
+            // refill progress (0→1 over the 60 s), so the MobileControls
+            // bar shows the lockout counting down. The AudioManager
+            // whoosh (rising edge of IsBoosting) and the thruster glow
+            // follow automatically.
+            bool wantBoost = IsPlayerVehicle && InputProvider.BoostHeld;
+            if (BoostLockedOut)
+            {
+                IsBoosting = false;
+                boostLockoutTimer += dt;
+                BoostCharge = Mathf.Min(1f, boostLockoutTimer / BoostLockoutSeconds);
+                if (boostLockoutTimer >= BoostLockoutSeconds)
+                {
+                    BoostLockedOut = false;
+                    BoostCharge = 1f;
+                }
+            }
+            else if (wantBoost && BoostCharge > 0f)
+            {
+                IsBoosting = true;
+                BoostCharge = Mathf.Max(0f, BoostCharge - dt / BoostDurationSeconds);
+                if (BoostCharge <= 0f)
+                {
+                    // Charge spent: the lockout starts now.
+                    BoostLockedOut = true;
+                    boostLockoutTimer = 0f;
+                }
+            }
+            else
+            {
+                // BOOST not held: if we were boosting, the
+                // release starts the lockout. If we never boosted,
+                // nothing changes.
+                if (IsBoosting)
+                {
+                    BoostLockedOut = true;
+                    boostLockoutTimer = 0f;
+                    BoostCharge = 0f;
+                }
+                IsBoosting = false;
+            }
+
+            // 2026-11-29 garage approach road: the driveway to each
+            // garage door counts as road — no x0.75 penalty on the
+            // approach (the garage sits 22 m off the road centreline,
+            // so without this the whole driveway would be off-road).
+            // 2026-11-29: the bridge deck, rig deck and station pads
+            // count as road too (IsOnStructureDeck).
+            bool onRoad = RoadBuilder.IsOnRoad(transform.position)
+                || RoadBuilder.IsOnDriveway(transform.position)
+                || OceanBuilder.IsOnStructureDeck(transform.position);
+            // v5: flying ignores the off-road penalty (no terrain under
+            // the wheels); driving keeps it. Diving ignores it too.
+            // 2026-11-29 (Jesse): hull damage does NOT affect speed —
+            // top speed and acceleration come only from the vehicle
+            // data, the road/off-road factor, and BOOST. There is no
+            // limp mode and no health multiplier anywhere in the speed
+            // path (verified by grep: the only health uses here are
+            // the Destroyed stop and SetMaxHealth).
+            // 2026-11-29 (Jesse): fuel never runs out — the old
+            // empty-fuel 5 m/s cap is gone with the fuel drain, so
+            // there is no fuel term in the speed path at all.
+            float topSpeed = airborne ? Data.TopSpeed : Data.TopSpeed * (onRoad ? 1f : OffRoadFactor);
+            if (IsBoosting)
+            {
+                topSpeed *= BoostTopSpeedMultiplier;
+            }
+
+            // 2026-11-29 (Jesse): GoF2-style auto-forward while flying.
+            // The stick's vertical axis is pitch (climb/descend) in the
+            // air, so forward speed no longer comes from it: the vehicle
+            // cruises at 60% of top speed on its own. Holding BRAKE
+            // dials the speed down to a slow 10% hover-creep; release
+            // returns to cruise. BOOST still multiplies topSpeed (above).
+            // Diving is the same, at 40% top speed instead of 60%.
+            // Input blocked (dialogue / garage / destroyed) hovers in
+            // place instead of cruising. On the ground everything below
+            // is unchanged: stick vertical = throttle/brake-reverse.
+            float targetSpeed;
+            float rate;
+            if (airborne && IsPlayerVehicle)
+            {
+                if (inputBlocked)
+                {
+                    targetSpeed = 0f;
+                    rate = BrakeDecel;
+                }
+                else if (brake)
+                {
+                    targetSpeed = topSpeed * (diving ? DiveBrakeMinFraction : FlyBrakeMinFraction);
+                    rate = BrakeDecel;
+                }
+                else
+                {
+                    targetSpeed = topSpeed * (diving ? DiveCruiseFraction : FlyCruiseFraction);
+                    rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
+                }
+            }
+            else
+            {
+                targetSpeed = throttle >= 0f
+                    ? throttle * topSpeed
+                    : throttle * topSpeed * ReverseFactor;
+
+                // v4 fix (reverse): stick-down is brake-then-reverse. While
+                // the vehicle is moving forward, stick-down brakes it to a
+                // stop; once it is stopped (or nearly), stick-down reverses.
+                // Previously the joystick-down brake fed InputProvider.Brake
+                // and this block zeroed targetSpeed whenever the stick passed
+                // -0.5, so reverse was unreachable and the stick felt dead
+                // in both directions. The BRAKE button (brake) still stops
+                // the vehicle from any direction.
+                bool stickBraking = throttle < 0f && Speed > 0.5f;
+                if (brake || stickBraking)
+                {
+                    targetSpeed = 0f;
+                    rate = BrakeDecel;
+                }
+                else if (Mathf.Abs(targetSpeed) > Mathf.Abs(Speed))
+                {
+                    rate = Data.Accel * (IsBoosting ? BoostAccelMultiplier : 1f);
+                }
+                else
+                {
+                    rate = Data.Accel * 1.5f * (IsBoosting ? BoostAccelMultiplier : 1f);
+                }
+            }
+            Speed = Mathf.MoveTowards(Speed, targetSpeed, rate * dt);
+
+            // Heading integrates steer * turnRate * (speed / topSpeed) (§2).
+            // v5: TurnSharpness x1.5 — turning is 50% sharper.
+            float speedRatio = topSpeed > 0.001f
+                ? Mathf.Clamp(Speed / topSpeed, -1f, 1f)
+                : 0f;
+            heading += steer * Data.TurnRate * TurnSharpness * speedRatio * dt * Mathf.Rad2Deg;
+            heading = Mathf.Repeat(heading, 360f);
+
+            // 2026-11-29 flight banking (Jesse): while flying or
+            // diving, roll into the turn — left turn rolls left,
+            // right turn rolls right. The target follows the actual
+            // yaw rate (steer x speedRatio), so there is no bank
+            // while hovering in place or with no turn input, and the
+            // bank is strongest at speed. Player only: NPC flyers
+            // keep the old level-out (their target stays 0).
+            flyBankTarget = 0f;
+            if (IsPlayerVehicle && airborne && !inputBlocked)
+            {
+                flyBankTarget = -steer * speedRatio * FlyMaxBankAngle;
+            }
+
+            float yawRad = heading * Mathf.Deg2Rad;
+            Vector3 forward = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+            // 2026-11-29 fly pitch: while flying, advance along the
+            // pitched nose direction (flyPitch + = nose up; Unity
+            // Euler +X pitches the nose down, hence the negation),
+            // so vertical speed = forward speed x sin(pitch) — nose
+            // up climbs, nose down descends. On the ground the move
+            // direction stays flat, as before.
+            Vector3 moveDir = forward;
+            if (airborne)
+            {
+                moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
+            }
+            Vector3 pos = transform.position + moveDir * Speed * dt;
+
+            // 2026-11-29 jump gate: in space the ground-world clamp
+            // does not apply — the player flies in a box around the
+            // space station instead (player only; NPCs/raiders always
+            // use the ground clamp).
+            if (IsPlayerVehicle && JumpGateSystem.IsInSpace)
+            {
+                pos.x = Mathf.Clamp(pos.x,
+                    JumpGateSystem.SpaceCenterX - JumpGateSystem.SpaceHalfExtent,
+                    JumpGateSystem.SpaceCenterX + JumpGateSystem.SpaceHalfExtent);
+                pos.z = Mathf.Clamp(pos.z,
+                    -JumpGateSystem.SpaceHalfExtent,
+                    JumpGateSystem.SpaceHalfExtent);
+            }
+            else
+            {
+                float halfSize = WorldData.WorldHalfSize;
+                pos.x = Mathf.Clamp(pos.x, -halfSize, halfSize);
+                pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
+            }
+            transform.position = pos;
+
+            ResolveCollisions(forward);
+            if (flying)
+            {
+                FollowAir(forward, dt);
+            }
+            else if (diving)
+            {
+                FollowDive(forward, dt);
+            }
+            else
+            {
+                FollowGround(forward, dt);
+            }
+            // 2026-11-29 exhaust animation: how hard the engine is
+            // working (0 = idling, 1 = full throttle / boost). On the
+            // ground it is the stick throttle; in the air the stick
+            // is pitch, so it is the auto-forward fraction (cruise
+            // 0.6 flying / 0.4 diving, BRAKE creep 0.1); BOOST is full.
+            // Input blocked (dialogue / garage / destroyed) reads as idling.
+            float exhaustDrive = 0f;
+            if (!inputBlocked)
+            {
+                if (IsBoosting)
+                {
+                    exhaustDrive = 1f;
+                }
+                else if (IsFlying || IsDiving)
+                {
+                    exhaustDrive = brake
+                        ? (IsDiving ? DiveBrakeMinFraction : FlyBrakeMinFraction)
+                        : (IsDiving ? DiveCruiseFraction : FlyCruiseFraction);
+                }
+                else
+                {
+                    exhaustDrive = Mathf.Clamp01(Mathf.Abs(throttle));
+                }
+            }
+            UpdateThrusterGlow(exhaustDrive);
+            UpdateFlyExhaust(exhaustDrive);
+            UpdateExhaustFlame(exhaustDrive);
+
+            // 2026-11-29: dive depth readout (mirrors the missile
+            // lock line: live, never a toast; written every frame).
+            if (IsPlayerVehicle && HUD.IsCreated)
+            {
+                if (IsDiving)
+                {
+                    HUD.Instance.SetDiveStatus("DIVING — " + Mathf.RoundToInt(DiveDepth) + " m");
+                }
+                else
+                {
+                    HUD.Instance.SetDiveStatus(null);
+                }
+
+                // 2026-11-29 (Jesse): altimeter readout — same
+                // pattern as the dive line. Shows while flying
+                // ("ALT — 127 m", metres above the terrain; in
+                // space it is the absolute height); hidden on the
+                // ground, and the dive line takes over under water.
+                if (IsFlying && !IsDiving)
+                {
+                    HUD.Instance.SetAltitudeStatus("ALT — " + Mathf.RoundToInt(FlyTargetAltitude) + " m");
+                }
+                else
+                {
+                    HUD.Instance.SetAltitudeStatus(null);
+                }
+            }
+
+            // 2026-11-29 (Jesse): fuel never runs out — there is no
+            // fuel drain in any mode (driving, boosting, or flying).
+            // This used to drain Fuel here (cruising/full-throttle
+            // rates, x2 while flying, x3 while boosting, driven by the
+            // stick throttle on the ground and the auto-forward
+            // fraction in the air) and cap speed at 5 m/s when empty.
+            // Fuel stays at FuelCapacity; the HUD gauge stays full
+            // and the garage Refuel tab is a no-op.
+        }
+
+        /// <summary>
+        /// v5: airborne follow — the vehicle flies along its pitched
+        /// nose direction (see Update: vertical speed = forward speed
+        /// x sin(pitch)), so Y is held only by the 2–400 m clamp, not
+        /// by a target-altitude lerp. At the ceiling/floor the pitch
+        /// eases back to level (no snap, no pushing through the
+        /// limit). Right after takeoff the vehicle rises to the 14 m
+        /// hover on its own (takeoff assist) until the player gives
+        /// pitch input. Landing is just IsFlying = false: FollowGround
+        /// resumes and lerps Y back to the terrain.
+        /// </summary>
+        private void FollowAir(Vector3 forward, float dt)
+        {
+            Vector3 pos = transform.position;
+
+            // 2026-11-29 jump gate: in space there is no terrain to
+            // follow — the vehicle flies in a fixed band around the
+            // station (Y 60–500), the takeoff assist is cancelled
+            // (it would chase a terrain height that does not exist
+            // here), and the altitude readout is the absolute height.
+            if (IsPlayerVehicle && JumpGateSystem.IsInSpace)
+            {
+                flyTakeoffAssist = false;
+                if (pos.y >= JumpGateSystem.SpaceMaxY && flyPitch > 0f)
+                {
+                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                }
+                else if (pos.y <= JumpGateSystem.SpaceMinY && flyPitch < 0f)
+                {
+                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                }
+                pos.y = Mathf.Clamp(pos.y, JumpGateSystem.SpaceMinY, JumpGateSystem.SpaceMaxY);
+                transform.position = pos;
+                FlyTargetAltitude = pos.y;
+                float spaceLevelK = 1f - Mathf.Exp(-4f * dt);
+                // 2026-11-29 flight banking: ease toward the bank
+                // target (0 when not turning) instead of level.
+                roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
+                pitch = -flyPitch;
+                transform.rotation = Quaternion.Euler(pitch, heading, roll);
+                return;
+            }
+
+            // Decks win over terrain (GroundHeight.At): flying low
+            // over the bridge/rig/sky pad holds above the deck, not
+            // the seabed/terrain far below it.
+            float groundY = GroundHeight.At(pos.x, pos.z);
+
+            // Takeoff assist: rise to the 14 m hover at 10 m/s until
+            // the player takes over with the stick (or PageUp /
+            // PageDown). While it runs, the 2 m floor clamp below is
+            // skipped — the vehicle starts on the ground, 2 m under
+            // the floor, and snapping it up would pop on takeoff.
+            if (flyTakeoffAssist)
+            {
+                float hoverY = groundY + FlyDefaultAltitude;
+                if (pos.y < hoverY)
+                {
+                    pos.y = Mathf.Min(hoverY, pos.y + FlyTakeoffRiseSpeed * dt);
+                }
+                else
+                {
+                    flyTakeoffAssist = false;
+                }
+                pos.y = Mathf.Min(pos.y, groundY + FlyMaxAltitude);
+            }
+            else
+            {
+                // Altitude clamp (2–400 m above terrain). If the clamp
+                // bites while still pitched, ease the pitch back to
+                // level at the same slew rate — level off, don't snap.
+                // (Edge case, documented: if the player cancels the
+                // takeoff assist with a pull-down in the first frames
+                // after takeoff, while still under the 2 m floor, the
+                // hard clamp steps the vehicle up to the floor once —
+                // at most 2 m, one frame, mid-takeoff. Every other
+                // arrival at the floor comes from above, where the
+                // clamp only trims a centimetre-scale overshoot.)
+                float minY = groundY + FlyMinAltitude;
+                float maxY = groundY + FlyMaxAltitude;
+                if (pos.y >= maxY && flyPitch > 0f)
+                {
+                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                }
+                else if (pos.y <= minY && flyPitch < 0f)
+                {
+                    flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                }
+                pos.y = Mathf.Clamp(pos.y, minY, maxY);
+            }
+            transform.position = pos;
+
+            // Live altitude readout (m above terrain).
+            FlyTargetAltitude = pos.y - groundY;
+
+            float levelK = 1f - Mathf.Exp(-4f * dt);
+            // 2026-11-29 flight banking: ease toward the bank target
+            // (0 when not turning) instead of level.
+            roll = Mathf.Lerp(roll, flyBankTarget, levelK);
+            // flyPitch + = nose up; Unity Euler +X pitches the nose down.
+            pitch = -flyPitch;
+            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+        }
+
+        /// <summary>
+        /// 2026-11-29: dive floor — the seabed, except the water
+        /// station pad, whose deck (-998 m) is below the surface and
+        /// must catch the vehicle instead of the trench floor
+        /// (-1000 m) under it. Decks ABOVE the water (bridge, rig,
+        /// sky pad) never count: a diving vehicle under the bridge
+        /// must not teleport up onto its deck.
+        /// </summary>
+        private static float DiveFloorY(Vector3 pos)
+        {
+            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z);
+            float deckY;
+            if (OceanBuilder.TryDeckHeight(pos.x, pos.z, out deckY)
+                && deckY < OceanBuilder.WaterY)
+            {
+                return Mathf.Max(seabed, deckY) + DiveFloorClearance;
+            }
+            return seabed + DiveFloorClearance;
+        }
+
+        /// <summary>
+        /// 2026-11-29: dive follow — free movement through the water
+        /// column, mirroring FollowAir: Y is held only by the floor
+        /// (seabed/deck + 0.5 m) and ceiling (0.5 m under the
+        /// surface) clamps, pitch eases level at the limits. Exits
+        /// to ground mode when the seabed rises shallow enough to
+        /// stand on (driving back up the beach) — the vehicle can
+        /// only surface that way; the ceiling keeps it submerged in
+        /// open water. NPCs/raiders have no pitch input, so they
+        /// cruise at their entry depth and chase in 2D (recorded,
+        /// not a bug).
+        /// </summary>
+        private void FollowDive(Vector3 forward, float dt)
+        {
+            Vector3 pos = transform.position;
+            float floorY = DiveFloorY(pos);
+            float ceilingY = OceanBuilder.WaterY - DiveCeilingClearance;
+            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z);
+            if (seabed > OceanBuilder.WaterY - DiveSubmergeDepth)
+            {
+                IsDiving = false;
+                DiveDepth = 0f;
+                flyPitch = 0f;
+                FollowGround(forward, dt);
+                return;
+            }
+            if (pos.y >= ceilingY && flyPitch > 0f)
+            {
+                flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+            }
+            else if (pos.y <= floorY && flyPitch < 0f)
+            {
+                flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+            }
+            pos.y = Mathf.Clamp(pos.y, floorY, ceilingY);
+            transform.position = pos;
+            DiveDepth = OceanBuilder.WaterY - pos.y;
+            float levelK = 1f - Mathf.Exp(-4f * dt);
+            // 2026-11-29 flight banking: diving shares the flight
+            // path, so it banks the same way (0 when not turning).
+            roll = Mathf.Lerp(roll, flyBankTarget, levelK);
+            pitch = -flyPitch;
+            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+        }
+
+        /// <summary>
+        /// v5: thruster glow brightness — bright while boosting, medium
+        /// while flying, dim otherwise. The material is a per-vehicle
+        /// instance (VehicleBuilder), so raiders are unaffected.
+        /// 2026-11-29 exhaust animation: the brightness is now a live
+        /// pulse — the base colour is the old three-level rule, scaled
+        /// by a level (idle ~0.55, full throttle ~1.0) times a
+        /// 2026-11-29 rear-exhaust look (Jesse: every vehicle's
+        /// exhaust like the loading-splash turbine flame): the bar
+        /// drive below is unchanged, but the function no longer
+        /// early-returns when the vehicle has no thruster bar — the
+        /// DeLorean and mod vehicles have no bar, yet they DO have
+        /// a rear flame now, and its materials (FlameBlueGlow /
+        /// FlameCoreGlow, set by VehicleBuilder) need the same
+        /// drive. The flame is driven in the splash colours at 2x
+        /// the bar's emission level: bright blue #3067C1 outer
+        /// (0.19, 0.40, 0.76) with a white-hot core, hotter on
+        /// BOOST — the Batmobile's flames share its disc materials
+        /// instead, so they are driven by the disc path as before.
+        /// </summary>
+        private void UpdateThrusterGlow(float drive)
+        {
+            float t = Time.time;
+            float flicker = 0.6f * Mathf.Sin(t * 23.7f) + 0.4f * Mathf.Sin(t * 41.3f + 1.7f);
+            float amp = 0.08f + 0.22f * drive;
+            float level = (0.55f + 0.45f * drive) * (1f + amp * flicker);
+            if (IsBoosting)
+            {
+                level *= 2f;
+            }
+            if (ThrusterGlow != null)
+            {
+                Color glow = IsBoosting
+                    ? new Color(0.25f, 1.6f, 2.0f)
+                    : IsFlying
+                        ? new Color(0.10f, 0.9f, 1.2f)
+                        : new Color(0.05f, 0.35f, 0.45f);
+                ThrusterGlow.SetColor("_EmissionColor", glow * level);
+            }
+            float coreLevel = level * (IsBoosting ? 1.6f : 1f);
+            if (ThrusterCoreGlow != null)
+            {
+                ThrusterCoreGlow.SetColor("_EmissionColor", new Color(1.9f, 1.9f, 1.8f) * coreLevel);
+            }
+            if (FlameBlueGlow != null)
+            {
+                // Splash blue, 2x the bar level: the flame is the
+                // brightest thing at the rear, not the bar.
+                FlameBlueGlow.SetColor("_EmissionColor",
+                    new Color(0.19f, 0.40f, 0.76f) * (level * 2f));
+            }
+            if (FlameCoreGlow != null)
+            {
+                FlameCoreGlow.SetColor("_EmissionColor",
+                    new Color(1.9f, 1.9f, 1.8f) * coreLevel);
+            }
+            float pulse = 1f + 0.04f * flicker * (0.5f + 0.5f * drive);
+            if (thrusterTransform != null)
+            {
+                thrusterTransform.localScale = thrusterBaseScale * pulse;
+            }
+            if (thrusterCoreTransform != null)
+            {
+                thrusterCoreTransform.localScale = thrusterCoreBaseScale * pulse;
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-29: underside flight exhaust — visible only while
+        /// flying. Toggles the whole "FlyExhaust" group on the
+        /// IsFlying edge, so there is no per-frame SetActive churn
+        /// and no one-frame flash on spawn (the builder creates the
+        /// group inactive, and flyExhaustOn starts false to match).
+        /// Raiders never fly, so theirs stays off. Null-safe.
+        /// 2026-11-29 exhaust animation: while the group is active
+        /// the four jets flicker (one shared material, so one
+        /// emission value for all four) and pulse in length, each
+        /// with its own phase so they do not throb in lockstep. The
+        /// length pulse keeps each jet's bottom fixed (the tops grow
+        /// up into the floor, hidden) so a jet never dips below the
+        /// ground. The material + jet transforms are resolved lazily
+        /// on first use (covers the player, NPC flyers — NpcAI
+        /// switches their group on directly — and the police car, all
+        /// of which build fresh per-vehicle materials). Animation is
+        /// gated on the group's actual active state, not just
+        /// IsFlying, for the same reason.
+        /// </summary>
+        private void UpdateFlyExhaust(float drive)
+        {
+            if (FlyExhaust == null)
+            {
+                return;
+            }
+            if (IsFlying != flyExhaustOn)
+            {
+                flyExhaustOn = IsFlying;
+                FlyExhaust.SetActive(IsFlying);
+            }
+            if (!FlyExhaust.activeSelf)
+            {
+                return;
+            }
+            if (health != null && health.Destroyed)
+            {
+                return;
+            }
+            ResolveFlyJets();
+            if (flyExhaustMat == null)
+            {
+                return;
+            }
+            float t = Time.time;
+            float flicker = 0.6f * Mathf.Sin(t * 27.3f) + 0.4f * Mathf.Sin(t * 43.1f + 1.7f);
+            float jetLevel = (0.8f + 0.3f * drive) * (1f + 0.2f * flicker);
+            if (IsBoosting)
+            {
+                jetLevel *= 1.6f;
+            }
+            flyExhaustMat.SetColor("_EmissionColor", new Color(0.19f, 0.40f, 0.76f) * jetLevel);
+            if (flyJetTransforms != null)
+            {
+                for (int i = 0; i < flyJetTransforms.Length; i++)
+                {
+                    Transform jet = flyJetTransforms[i];
+                    if (jet == null)
+                    {
+                        continue;
+                    }
+                    float phase = i * 1.7f;
+                    float s = 0.6f * Mathf.Sin(t * 27.3f + phase) + 0.4f * Mathf.Sin(t * 43.1f + phase * 2.3f);
+                    float scaleY = flyJetBaseScaleY[i] * (1f + 0.18f * s);
+                    Vector3 scale = jet.localScale;
+                    scale.y = scaleY;
+                    jet.localScale = scale;
+                    Vector3 pos = jet.localPosition;
+                    pos.y = flyJetBaseBottom[i] + scaleY;
+                    jet.localPosition = pos;
+                }
+            }
+        }
+
+        /// <summary>2026-11-29 exhaust animation: one-time resolve of
+        /// the fly-jet material (the first jet's sharedMaterial —
+        /// all four jets of one vehicle share one fresh instance)
+        /// and the per-jet transforms + base bottoms / heights for
+        /// the bottom-fixed length pulse. Runs once, on first use.</summary>
+        private void ResolveFlyJets()
+        {
+            if (flyJetsResolved || FlyExhaust == null)
+            {
+                return;
+            }
+            flyJetsResolved = true;
+            int count = FlyExhaust.transform.childCount;
+            if (count <= 0)
+            {
+                return;
+            }
+            Transform first = FlyExhaust.transform.GetChild(0);
+            Renderer firstRenderer = first != null ? first.GetComponent<Renderer>() : null;
+            if (firstRenderer != null)
+            {
+                flyExhaustMat = firstRenderer.sharedMaterial;
+            }
+            flyJetTransforms = new Transform[count];
+            flyJetBaseBottom = new float[count];
+            flyJetBaseScaleY = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                Transform jet = FlyExhaust.transform.GetChild(i);
+                flyJetTransforms[i] = jet;
+                if (jet != null)
+                {
+                    flyJetBaseScaleY[i] = jet.localScale.y;
+                    flyJetBaseBottom[i] = jet.localPosition.y - jet.localScale.y;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-29 exhaust animation: the rear turbine flame
+        /// (GoF2 style, splash look — bright blue outer flame,
+        /// white-hot core, glow pool on the road). EVERY vehicle
+        /// has one now (2026-11-29, Jesse: "make the engine
+        /// exhaust of every vehicle look more like the exhaust in
+        /// this picture" — the loading splash); it was Batmobile-
+        /// only before. The blue outer flame and white-hot core
+        /// grow with throttle / cruise and flare on BOOST (blue
+        /// 0.19 m coasting → 0.35 m full throttle / flying →
+        /// 0.51 m boosting; the core is ~70% of the blue, so the
+        /// flame reads tapered: white core, blue tip). Lengths
+        /// shortened 70% 2026-11-29 at Jesse's request (bases
+        /// 0.9 / 0.65 m → 0.27 / 0.195 m) — the splash change is
+        /// about the flame's APPEARANCE (bigger, brighter, nozzle
+        /// + glow pool), not restoring the old length. Length
+        /// slews toward its target at 3 m/s with a ±12% flicker,
+        /// so it grows/shrinks smoothly instead of popping. The
+        /// flames show only while the engine is working (moving,
+        /// flying or boosting) — a parked car in the hangar has
+        /// no flame — and never while destroyed. The anchor z is
+        /// per-vehicle (ThrusterFlameAnchorZ, set by the builder
+        /// from the nozzle). Null-safe: a vehicle built without
+        /// flame parts simply has no flame.
+        /// </summary>
+        private void UpdateExhaustFlame(float drive)
+        {
+            if (ThrusterFlameBlue == null && ThrusterFlameCore == null)
+            {
+                return;
+            }
+            bool destroyed = health != null && health.Destroyed;
+            bool working = !destroyed && (IsFlying || IsBoosting || Mathf.Abs(Speed) > 0.5f || drive > 0.05f);
+            float lengthFactor = IsBoosting ? 1.9f : IsFlying ? 1.3f : 0.7f + 0.6f * drive;
+            float targetLength = working ? ThrusterFlameBaseLength * lengthFactor : 0f;
+            float targetCoreLength = working ? ThrusterFlameCoreBaseLength * lengthFactor : 0f;
+            float dt = Time.deltaTime;
+            flameLength = Mathf.MoveTowards(flameLength, targetLength, 3f * dt);
+            flameCoreLength = Mathf.MoveTowards(flameCoreLength, targetCoreLength, 3f * dt);
+            bool show = flameLength > 0.02f;
+            if (show != flameVisible)
+            {
+                flameVisible = show;
+                if (ThrusterFlameBlue != null)
+                {
+                    ThrusterFlameBlue.gameObject.SetActive(show);
+                }
+                if (ThrusterFlameCore != null)
+                {
+                    ThrusterFlameCore.gameObject.SetActive(show);
+                }
+                // 2026-11-29 rear-exhaust look: the glow pool on
+                // the road under the nozzle follows the flame —
+                // never visible while parked or destroyed.
+                SetGlowSpillActive(show);
+            }
+            if (!flameVisible)
+            {
+                return;
+            }
+            UpdateGlowSpillAlpha(drive);
+            float t = Time.time;
+            float displayLength = flameLength * (1f + 0.12f * Mathf.Sin(t * 31f));
+            if (ThrusterFlameBlue != null)
+            {
+                SetFlameLength(ThrusterFlameBlue, displayLength);
+            }
+            float displayCoreLength = flameCoreLength * (1f + 0.12f * Mathf.Sin(t * 31f + 1.3f));
+            if (ThrusterFlameCore != null)
+            {
+                SetFlameLength(ThrusterFlameCore, displayCoreLength);
+            }
+        }
+
+        /// <summary>2026-11-29 rear-exhaust look: the glow pool on
+        /// the road under the rear nozzle (the splash's blue light
+        /// spilling onto the wet road). Active only while the flame
+        /// is visible; brightness follows throttle, hotter on BOOST.
+        /// The material is resolved lazily from the spill quad's
+        /// renderer (the builder sets ThrusterGlowSpill; vehicles
+        /// without one simply have no pool).</summary>
+        private void SetGlowSpillActive(bool active)
+        {
+            if (ThrusterGlowSpill == null)
+            {
+                return;
+            }
+            ThrusterGlowSpill.SetActive(active);
+        }
+
+        private void UpdateGlowSpillAlpha(float drive)
+        {
+            if (ThrusterGlowSpill == null || !ThrusterGlowSpill.activeSelf)
+            {
+                return;
+            }
+            if (glowSpillMaterial == null)
+            {
+                Renderer renderer = ThrusterGlowSpill.GetComponent<Renderer>();
+                if (renderer == null)
+                {
+                    return;
+                }
+                glowSpillMaterial = renderer.material;
+                if (glowSpillMaterial == null)
+                {
+                    return;
+                }
+            }
+            float alpha = (0.20f + 0.30f * drive) * (IsBoosting ? 1.5f : 1f);
+            Color c = glowSpillMaterial.GetColor("_BaseColor");
+            c.a = Mathf.Clamp01(alpha);
+            glowSpillMaterial.SetColor("_BaseColor", c);
+        }
+
+        /// <summary>2026-11-29 exhaust animation: sets one flame
+        /// cylinder's length (local Y, axis along Z after its 90° X
+        /// rotation) and re-centres it so its front face stays
+        /// embedded 0.02 m inside the disc's rear face.</summary>
+        private void SetFlameLength(Transform flame, float length)
+        {
+            Vector3 scale = flame.localScale;
+            scale.y = Mathf.Max(0.001f, length * 0.5f);
+            flame.localScale = scale;
+            Vector3 pos = flame.localPosition;
+            pos.z = ThrusterFlameAnchorZ - length * 0.5f;
+            flame.localPosition = pos;
+        }
+
+        /// <summary>
+        /// Sphere-overlap push-out vs building/prop colliders (§2).
+        /// Triggers (garage zones) and our own colliders are ignored.
+        /// A hit pushes the vehicle out along the normal and kills a
+        /// fraction of its speed.
+        /// The terrain is the GROUND, not an obstacle — FollowGround
+        /// already keeps the vehicle on it — so the TerrainCollider is
+        /// excluded here. (v4 fix: the overlap sphere is centred 1 m
+        /// above the vehicle with radius 2.4 m, so it intersected the
+        /// TerrainCollider every frame; each hit multiplied Speed by 0.6
+        /// — equilibrium ~0.55 m/s, ~2 km/h on the speedometer, so the
+        /// joystick felt dead — and shoved the vehicle along the terrain
+        /// surface normal, up to ~1.4 m/frame, which on slopes has a
+        /// large horizontal component and hurled the vehicle downhill
+        /// at ~30 m/s. The player could not steer it and the objective
+        /// distance grew while the speedo read ~0. Only building/prop
+        /// colliders belong in this test.)
+        /// </summary>
+        private void ResolveCollisions(Vector3 forward)
+        {
+            const float radius = 2.4f;
+            Vector3 center = transform.position + Vector3.up * 1f;
+            int count = Physics.OverlapSphereNonAlloc(center, radius, overlapBuffer);
+            bool hit = false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = overlapBuffer[i];
+                if (col == null || col.isTrigger || col.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+                if (col is TerrainCollider)
+                {
+                    continue;
+                }
+                Vector3 closest = col.ClosestPoint(center);
+                Vector3 push = center - closest;
+                float dist = push.magnitude;
+                if (dist >= radius)
+                {
+                    continue;
+                }
+                Vector3 dir = dist > 0.001f ? push / dist : -forward;
+                transform.position += dir * (radius - dist);
+                center = transform.position + Vector3.up * 1f;
+                hit = true;
+            }
+            if (hit)
+            {
+                Speed *= 0.6f;
+                // v6: collision thud (player only; AudioManager rate-
+                // limits it so a scrape cannot spam the sound).
+                if (IsPlayerVehicle)
+                {
+                    AudioManager.PlayThud();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ground follow: Y from TerrainGenerator.SampleHeight, pitch/roll
+        /// from terrain samples ahead/behind and left/right, all lerped
+        /// so the vehicle never snaps (§2).
+        /// </summary>
+        private void FollowGround(Vector3 forward, float dt)
+        {
+            Vector3 pos = transform.position;
+            // Decks win over terrain (GroundHeight.At): the vehicle
+            // lands on the bridge deck, the rig deck, the sky pad
+            // or the water pad instead of falling through to the
+            // terrain/seabed below it.
+            float groundY = GroundHeight.At(pos.x, pos.z);
+            if (!groundSnapped)
+            {
+                pos.y = groundY;
+                groundSnapped = true;
+            }
+            else
+            {
+                pos.y = Mathf.Lerp(pos.y, groundY, 1f - Mathf.Exp(-10f * dt));
+            }
+            transform.position = pos;
+
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            float hFwd = GroundHeight.At(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f);
+            float hBack = GroundHeight.At(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f);
+            float hLeft = GroundHeight.At(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f);
+            float hRight = GroundHeight.At(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f);
+            float targetPitch = Mathf.Atan2(hBack - hFwd, 3.2f) * Mathf.Rad2Deg;
+            float targetRoll = Mathf.Atan2(hRight - hLeft, 2.8f) * Mathf.Rad2Deg;
+            targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);
+            targetRoll = Mathf.Clamp(targetRoll, -20f, 20f);
+            float k = 1f - Mathf.Exp(-6f * dt);
+            pitch = Mathf.Lerp(pitch, targetPitch, k);
+            roll = Mathf.Lerp(roll, targetRoll, k);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+        }
+    }
+}

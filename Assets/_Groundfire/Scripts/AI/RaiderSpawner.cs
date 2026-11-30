@@ -1,0 +1,342 @@
+// RaiderSpawner.cs — Groundfire (Android-only vertical slice)
+// Spawns and tracks raiders at the DESIGN.md section 1 spawn points,
+// capped at 6 active, respawning 20 s after one dies at a different
+// spawn point. Also spawns the tougher story raider for StoryManager
+// mission 6 (Vex — Mammoth-class, 300 HP) via SpawnVex(Vector3).
+//
+// Android scope (DESIGN.md, scope change 2026-11-27): this script reads
+// NO input, contains NO platform checks, NO desktop key hints and NO
+// #if UNITY_ANDROID / #if UNITY_EDITOR branches. It is input-agnostic;
+// touch is the primary input path and lives in MobileControls +
+// InputProvider (W4 / W1). The InputProvider keyboard path being wrapped
+// in #if UNITY_EDITOR is W1's file, not this one — see DEVIATIONS.md.
+
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public class RaiderSpawner : MonoBehaviour
+    {
+        public static RaiderSpawner Instance { get; private set; }
+
+        public const int MaxActiveRaiders = 6;
+        public const int MinInitialRaiders = 4;
+        public const int MaxInitialRaiders = 6;
+        public const float MinSpawnDistanceFromPlayer = 150f;
+        public const float RespawnDelay = 20f;
+        private const float NormalRaiderHealth = 60f;
+        private const float VexHealth = 300f;
+
+        // DESIGN.md section 1 raider spawn points (x, z; y sampled from terrain).
+        public static readonly Vector3[] SpawnPoints = new Vector3[]
+        {
+            new Vector3(-200f, 0f, -200f),
+            new Vector3(300f, 0f, 100f),
+            new Vector3(-300f, 0f, 300f),
+            new Vector3(150f, 0f, -650f)
+        };
+
+        private readonly List<RaiderAI> activeRaiders = new List<RaiderAI>();
+        private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
+        private bool initialSpawnDone;
+
+        public int ActiveRaiders
+        {
+            get
+            {
+                PruneActive();
+                return activeRaiders.Count;
+            }
+        }
+
+        /// <summary>v6: battle-music check — true if any live raider is
+        /// within range (metres, horizontal) of a position. Used by
+        /// AudioManager to raise the music to battle volume.</summary>
+        public bool AnyRaiderWithin(Vector3 position, float range)
+        {
+            PruneActive();
+            float rangeSq = range * range;
+            for (int i = 0; i < activeRaiders.Count; i++)
+            {
+                RaiderAI raider = activeRaiders[i];
+                if (raider == null)
+                {
+                    continue;
+                }
+                Vector3 d = raider.transform.position - position;
+                d.y = 0f;
+                if (d.sqrMagnitude <= rangeSq)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private sealed class PendingRespawn
+        {
+            public float DueTime;
+            public int ExcludePointIndex;
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            Instance = this;
+        }
+
+        private void Update()
+        {
+            if (pendingRespawns.Count == 0)
+            {
+                return;
+            }
+
+            for (int i = pendingRespawns.Count - 1; i >= 0; i--)
+            {
+                PendingRespawn pending = pendingRespawns[i];
+                if (Time.time < pending.DueTime)
+                {
+                    continue;
+                }
+
+                pendingRespawns.RemoveAt(i);
+                if (ActiveRaiders < MaxActiveRaiders)
+                {
+                    SpawnOne(pending.ExcludePointIndex);
+                }
+                else
+                {
+                    // At the cap: try again in 5 s instead of dropping the respawn.
+                    pending.DueTime = Time.time + 5f;
+                    pendingRespawns.Add(pending);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Spawns the opening population: 4–6 raiders. Safe to call once;
+        /// repeat calls are ignored.
+        /// </summary>
+        public void SpawnInitial()
+        {
+            if (initialSpawnDone)
+            {
+                return;
+            }
+
+            initialSpawnDone = true;
+            int count = UnityEngine.Random.Range(MinInitialRaiders, MaxInitialRaiders + 1);
+            for (int i = 0; i < count; i++)
+            {
+                SpawnOne();
+            }
+        }
+
+        /// <summary>
+        /// Spawns one normal raider at a spawn point at least 150 m from
+        /// the player, avoiding excludePointIndex where possible.
+        /// Returns null when the cap of 6 active raiders is reached or the
+        /// vehicle could not be built.
+        /// </summary>
+        public GameObject SpawnOne(int excludePointIndex = -1)
+        {
+            if (ActiveRaiders >= MaxActiveRaiders)
+            {
+                return null;
+            }
+
+            int pointIndex;
+            Vector3 basePoint = PickSpawnPoint(excludePointIndex, out pointIndex);
+            Vector3 playerPosition = PlayerPosition();
+            Vector3 spawnPosition = basePoint;
+
+            float distanceToPlayer = FlatDistance(basePoint, playerPosition);
+            if (distanceToPlayer < MinSpawnDistanceFromPlayer)
+            {
+                // No spawn point is far enough away (player near the middle
+                // of the map): push the spawn out until it clears 150 m.
+                Vector3 away = basePoint - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+
+                away.Normalize();
+                spawnPosition = basePoint + away
+                    * (MinSpawnDistanceFromPlayer - distanceToPlayer + 20f);
+            }
+
+            spawnPosition += new Vector3(
+                UnityEngine.Random.Range(-15f, 15f), 0f,
+                UnityEngine.Random.Range(-15f, 15f));
+            spawnPosition.y = TerrainGenerator.SampleHeight(spawnPosition.x, spawnPosition.z);
+
+            GameObject raiderObject = VehicleBuilder.BuildVehicle(VehicleId.Duster, true);
+            if (raiderObject == null)
+            {
+                return null;
+            }
+
+            raiderObject.name = "Raider";
+            raiderObject.transform.position = spawnPosition;
+            raiderObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            RaiderAI raiderAI = raiderObject.GetComponent<RaiderAI>();
+            if (raiderAI == null)
+            {
+                raiderAI = raiderObject.AddComponent<RaiderAI>();
+            }
+
+            raiderAI.Setup(spawnPosition, pointIndex, false, NormalRaiderHealth);
+            activeRaiders.Add(raiderAI);
+            return raiderObject;
+        }
+
+        /// <summary>
+        /// Spawns Vex, the tougher story raider for StoryManager mission 6
+        /// ("The Last Convoy"): Mammoth-class, 300 HP. The position is used
+        /// exactly as given (story ambush point on the road) — the 150 m
+        /// player-distance rule does NOT apply here. Vex counts toward
+        /// ActiveRaiders but bypasses the 6-raider cap, and killing him
+        /// does NOT schedule a normal respawn.
+        /// </summary>
+        public GameObject SpawnVex(Vector3 pos)
+        {
+            Vector3 spawnPosition = pos;
+            spawnPosition.y = TerrainGenerator.SampleHeight(pos.x, pos.z);
+
+            GameObject vexObject = VehicleBuilder.BuildVehicle(VehicleId.Mammoth, true);
+            if (vexObject == null)
+            {
+                return null;
+            }
+
+            vexObject.name = "Vex";
+            vexObject.transform.position = spawnPosition;
+            vexObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            RaiderAI raiderAI = vexObject.GetComponent<RaiderAI>();
+            if (raiderAI == null)
+            {
+                raiderAI = vexObject.AddComponent<RaiderAI>();
+            }
+
+            raiderAI.Setup(spawnPosition, -1, true, VexHealth);
+            activeRaiders.Add(raiderAI);
+            return vexObject;
+        }
+
+        /// <summary>
+        /// Called by RaiderAI.Die(). Removes the raider and schedules a
+        /// replacement 20 s later at a different spawn point. Vex is
+        /// never respawned by this path (story kill).
+        /// </summary>
+        public void OnRaiderDestroyed(RaiderAI raider)
+        {
+            if (raider == null)
+            {
+                return;
+            }
+
+            activeRaiders.Remove(raider);
+            if (!raider.IsVex)
+            {
+                ScheduleRespawn(RespawnDelay, raider.SpawnPointIndex);
+            }
+        }
+
+        /// <summary>
+        /// Called by RaiderAI when a raider despawns after fleeing out to
+        /// 300 m. No kill credit or rewards — but the population is still
+        /// topped back up 20 s later at a different spawn point.
+        /// </summary>
+        public void OnRaiderDespawned(RaiderAI raider)
+        {
+            if (raider == null)
+            {
+                return;
+            }
+
+            activeRaiders.Remove(raider);
+            if (!raider.IsVex)
+            {
+                ScheduleRespawn(RespawnDelay, raider.SpawnPointIndex);
+            }
+        }
+
+        private void ScheduleRespawn(float delay, int excludePointIndex)
+        {
+            PendingRespawn pending = new PendingRespawn();
+            pending.DueTime = Time.time + delay;
+            pending.ExcludePointIndex = excludePointIndex;
+            pendingRespawns.Add(pending);
+        }
+
+        private Vector3 PickSpawnPoint(int excludePointIndex, out int usedIndex)
+        {
+            Vector3 playerPosition = PlayerPosition();
+            int bestIndex = 0;
+            float bestDistance = -1f;
+
+            // A few random tries: take the first point >= 150 m from the
+            // player and not the excluded one; otherwise keep the farthest.
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int index = UnityEngine.Random.Range(0, SpawnPoints.Length);
+                if (index == excludePointIndex)
+                {
+                    continue;
+                }
+
+                float distance = FlatDistance(SpawnPoints[index], playerPosition);
+                if (distance > bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = index;
+                }
+
+                if (distance >= MinSpawnDistanceFromPlayer)
+                {
+                    usedIndex = index;
+                    return SpawnPoints[index];
+                }
+            }
+
+            usedIndex = bestIndex;
+            return SpawnPoints[bestIndex];
+        }
+
+        private void PruneActive()
+        {
+            activeRaiders.RemoveAll(delegate (RaiderAI raider) { return raider == null; });
+        }
+
+        private Vector3 PlayerPosition()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                return gameManager.PlayerVehicle.transform.position;
+            }
+
+            return WorldData.PlayerSpawn;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+    }
+}

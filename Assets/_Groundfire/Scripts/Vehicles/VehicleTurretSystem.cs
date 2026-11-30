@@ -1,0 +1,412 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Auto-turret system (2026-11-29, Jesse: "add a turret to the
+    /// starting car. And make every vehicle able to use up to two
+    /// turrets. Whatever the user decides"). Attached by
+    /// VehicleBuilder only to the PLAYER vehicle
+    /// (AttachCommonComponents, isPlayer = true); NPC/raider builds
+    /// never get one.
+    ///
+    /// SLOTS: every vehicle has exactly 2 turret slots
+    /// (HardpointSet.TurretMounts, always length 2); the user equips
+    /// 0, 1 or 2 via the garage Weapons tab, bought from the GoF2
+    /// catalogue (WeaponCatalogue, role Turret). Fitted/owned state
+    /// lives in WeaponLoadoutStore and persists in the save. The
+    /// Batmobile ships with slot 1 EQUIPPED (Hammerhead D1 on the
+    /// canopy peak); slot 2 empty. Every other vehicle starts with
+    /// both slots empty.
+    ///
+    /// BEHAVIOUR (numbers): each equipped turret auto-targets the
+    /// NEAREST live NPC within TurretRange (60 m) and fires
+    /// automatically at its fitted weapon's rate (GoF2 loading
+    /// speed → fire rate, see WeaponCatalogue). Damage is the
+    /// fitted weapon's GoF2 damage, dealt through
+    /// VehicleHealth.ApplyDamage — so the NPC rules see a turret
+    /// hit exactly like a gun hit: it counts toward the 3-hit
+    /// provoke rule and the police trigger.
+    ///
+    /// TARGETING RULE (deviation, recorded): turrets fire ONLY at
+    /// HOSTILE or POLICE NPCs — never at neutrals. The brief says
+    /// "auto-targets the nearest NPC", but an always-on turret
+    /// shooting neutral traffic would provoke it (3-hit rule) and
+    /// summon the police every time a neutral drove within 60 m of
+    /// the starter car — the default-equipped Batmobile turret
+    /// would grief the player from the first drive. GoF2 turrets
+    /// likewise only engage enemies. Flip the one flag below
+    /// (TargetNeutrals) to change it; missiles/guns still hit any
+    /// NPC on the player's explicit aim.
+    ///
+    /// VISUALS: a small code-built turret at each equipped mount —
+    /// a base cylinder + a barrel cylinder that yaws to track the
+    /// target — plus a tracer + muzzle flash per shot (same URP
+    /// Unlit pattern as VehicleWeapon). The turret rebuilds when
+    /// WeaponLoadoutStore.Version changes (buy/fit/unequip, or a
+    /// vehicle switch), so the garage and the live vehicle can
+    /// never disagree about what is fitted.
+    /// </summary>
+    public class VehicleTurretSystem : MonoBehaviour
+    {
+        /// <summary>Engagement range: between the gun (3 m) and the
+        /// missile lock (200 m); NPCs spawn 150 m away, so a turret
+        /// engages once they close in.</summary>
+        public const float TurretRange = 60f;
+
+        /// <summary>False: hostile + police only (see the class
+        /// doc). True would let turrets provoke neutrals.</summary>
+        public const bool TargetNeutrals = false;
+
+        private const float TracerLifetime = 0.08f;
+        private const float FlashLifetime = 0.05f;
+
+        /// <summary>Turret mounts (root-space hardpoints), set by
+        /// VehicleBuilder. Always length 2.</summary>
+        public Vector3[] TurretMounts { get; set; }
+
+        private readonly List<Turret> turrets = new List<Turret>();
+        private int seenLoadoutVersion = -1;
+        private string vehicleKey;
+
+        private sealed class Turret
+        {
+            public int Slot;
+            public string WeaponId;
+            public GameObject Head;
+            public Transform BarrelTip;
+            public LineRenderer Tracer;
+            public Material TracerMaterial;
+            public GameObject FlashQuad;
+            public float CooldownTimer;
+            public float TracerTimer;
+            public float FlashTimer;
+            public NpcAI Target;
+        }
+
+        private void Update()
+        {
+            if (vehicleKey == null)
+            {
+                vehicleKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            }
+            if (WeaponLoadoutStore.Version != seenLoadoutVersion)
+            {
+                RebuildTurrets();
+            }
+            float dt = Time.deltaTime;
+            for (int i = 0; i < turrets.Count; i++)
+            {
+                UpdateTurret(turrets[i], dt);
+            }
+        }
+
+        /// <summary>Rebuilds the turret visuals from the live
+        /// loadout (called when the store version changes, and once
+        /// on first Update). Destroys the old turret children.</summary>
+        private void RebuildTurrets()
+        {
+            seenLoadoutVersion = WeaponLoadoutStore.Version;
+            for (int i = 0; i < turrets.Count; i++)
+            {
+                if (turrets[i].Head != null)
+                {
+                    Destroy(turrets[i].Head);
+                }
+                if (turrets[i].Tracer != null)
+                {
+                    Destroy(turrets[i].Tracer.gameObject);
+                }
+                if (turrets[i].FlashQuad != null)
+                {
+                    Destroy(turrets[i].FlashQuad);
+                }
+            }
+            turrets.Clear();
+            if (vehicleKey == null)
+            {
+                vehicleKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            }
+            if (TurretMounts == null || TurretMounts.Length == 0)
+            {
+                return;
+            }
+            for (int slot = 0; slot < 2 && slot < TurretMounts.Length; slot++)
+            {
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, slot + 1);
+                if (def == null)
+                {
+                    continue; // Slot empty — nothing to build.
+                }
+                Turret turret = BuildTurret(slot + 1, def, TurretMounts[slot]);
+                if (turret != null)
+                {
+                    turrets.Add(turret);
+                }
+            }
+        }
+
+        private Turret BuildTurret(int slot, WeaponDef def, Vector3 mount)
+        {
+            GameObject head = new GameObject("Turret" + slot);
+            head.transform.SetParent(transform, false);
+            head.transform.localPosition = mount;
+            head.transform.localRotation = Quaternion.identity;
+
+            Shader shader = VehicleBuilder.FindLitShader();
+            Material gunmetal = null;
+            if (shader != null)
+            {
+                gunmetal = new Material(shader);
+                gunmetal.SetColor("_BaseColor", new Color(0.08f, 0.08f, 0.09f));
+                gunmetal.SetFloat("_Metallic", 0.9f);
+                gunmetal.SetFloat("_Smoothness", 0.5f);
+            }
+            // Base: short squat cylinder sunk into the roof.
+            GameObject baseGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            baseGo.name = "TurretBase";
+            baseGo.transform.SetParent(head.transform, false);
+            baseGo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            baseGo.transform.localScale = new Vector3(0.30f, 0.06f, 0.30f);
+            if (gunmetal != null)
+            {
+                baseGo.GetComponent<Renderer>().sharedMaterial = gunmetal;
+            }
+            // Barrel: thin cylinder along Z (primitive axis is Y, so
+            // euler (90, 0, 0)), 0.08 m dia x 0.5 m long, pivoting
+            // with the head's yaw.
+            GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            barrel.name = "TurretBarrel";
+            barrel.transform.SetParent(head.transform, false);
+            barrel.transform.localPosition = new Vector3(0f, 0.10f, 0.15f);
+            barrel.transform.localScale = new Vector3(0.08f, 0.25f, 0.08f);
+            barrel.transform.localEulerAngles = new Vector3(90f, 0f, 0f);
+            if (gunmetal != null)
+            {
+                barrel.GetComponent<Renderer>().sharedMaterial = gunmetal;
+            }
+            // Barrel tip (muzzle): the tracer + flash origin.
+            GameObject tip = new GameObject("TurretMuzzle");
+            tip.transform.SetParent(head.transform, false);
+            tip.transform.localPosition = new Vector3(0f, 0.10f, 0.42f);
+
+            Turret turret = new Turret();
+            turret.Slot = slot;
+            turret.WeaponId = def.Id;
+            turret.Head = head;
+            turret.BarrelTip = tip.transform;
+            BuildTurretTracer(turret);
+            BuildTurretFlash(turret);
+            return turret;
+        }
+
+        private void BuildTurretTracer(Turret turret)
+        {
+            GameObject tracerObj = new GameObject("TurretTracer" + turret.Slot);
+            tracerObj.transform.SetParent(transform, false);
+            LineRenderer lr = tracerObj.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.05f;
+            lr.endWidth = 0.05f;
+            lr.useWorldSpace = true;
+            lr.enabled = false;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader != null)
+            {
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.3f, 1f));
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                lr.material = mat;
+                turret.TracerMaterial = mat;
+            }
+            turret.Tracer = lr;
+        }
+
+        private void BuildTurretFlash(Turret turret)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "TurretFlash" + turret.Slot;
+            quad.transform.SetParent(transform, false);
+            quad.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
+            MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader != null && renderer != null)
+            {
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(1f, 0.8f, 0.3f, 1f));
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 2f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                mat.SetInt("_ZWrite", 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                renderer.sharedMaterial = mat;
+            }
+            Collider flashCollider = quad.GetComponent<Collider>();
+            if (flashCollider != null)
+            {
+                Destroy(flashCollider);
+            }
+            quad.SetActive(false);
+            turret.FlashQuad = quad;
+        }
+
+        private void UpdateTurret(Turret turret, float dt)
+        {
+            if (turret.CooldownTimer > 0f)
+            {
+                turret.CooldownTimer -= dt;
+            }
+            if (turret.TracerTimer > 0f)
+            {
+                turret.TracerTimer -= dt;
+                if (turret.TracerMaterial != null)
+                {
+                    Color c = turret.TracerMaterial.GetColor("_BaseColor");
+                    c.a = Mathf.Clamp01(turret.TracerTimer / TracerLifetime);
+                    turret.TracerMaterial.SetColor("_BaseColor", c);
+                }
+                if (turret.TracerTimer <= 0f && turret.Tracer != null)
+                {
+                    turret.Tracer.enabled = false;
+                }
+            }
+            if (turret.FlashTimer > 0f)
+            {
+                turret.FlashTimer -= dt;
+                if (turret.FlashQuad != null && turret.FlashQuad.activeSelf
+                    && Camera.main != null)
+                {
+                    turret.FlashQuad.transform.LookAt(Camera.main.transform.position);
+                }
+                if (turret.FlashTimer <= 0f && turret.FlashQuad != null)
+                {
+                    turret.FlashQuad.SetActive(false);
+                }
+            }
+
+            NpcAI target = AcquireTarget(turret);
+            turret.Target = target;
+            if (target == null || turret.Head == null)
+            {
+                return;
+            }
+            // Yaw the head to track (barrel stays level — turrets
+            // track in yaw only; NPCs are engaged at any height
+            // because the shot is hitscan by tracer, damage by
+            // ApplyDamage, not by a ballistic arc).
+            Vector3 toTarget = target.transform.position - turret.Head.transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.001f)
+            {
+                Quaternion want = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
+                turret.Head.transform.rotation = Quaternion.Slerp(
+                    turret.Head.transform.rotation, want, Mathf.Min(1f, dt * 6f));
+            }
+            if (turret.CooldownTimer > 0f)
+            {
+                return;
+            }
+            Fire(turret, target);
+        }
+
+        /// <summary>Nearest live NPC in range that this turret may
+        /// engage (hostile/police, or any NPC when TargetNeutrals).
+        /// Dead/destroyed targets are never returned.</summary>
+        private NpcAI AcquireTarget(Turret turret)
+        {
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner == null)
+            {
+                return null;
+            }
+            List<NpcAI> npcs = spawner.GetLiveNpcs();
+            NpcAI best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                if (!TargetNeutrals && !npc.IsHostile && !npc.IsPolice)
+                {
+                    continue;
+                }
+                VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                if (health != null && health.Destroyed)
+                {
+                    continue;
+                }
+                float dist = Vector3.Distance(transform.position, npc.transform.position);
+                if (dist > TurretRange)
+                {
+                    continue;
+                }
+                if (dist < bestDist)
+                {
+                    best = npc;
+                    bestDist = dist;
+                }
+            }
+            return best;
+        }
+
+        private void Fire(Turret turret, NpcAI target)
+        {
+            WeaponDef def = WeaponCatalogue.Find(turret.WeaponId);
+            if (def == null)
+            {
+                return;
+            }
+            turret.CooldownTimer = def.FireRate > 0f ? 1f / def.FireRate : 1f;
+            VehicleHealth victim = target.GetComponent<VehicleHealth>();
+            if (victim == null)
+            {
+                return;
+            }
+            Vector3 muzzlePos = turret.BarrelTip != null
+                ? turret.BarrelTip.position
+                : turret.Head.transform.position;
+            Vector3 aimPoint = target.transform.position + Vector3.up * 1.2f;
+            victim.ApplyDamage(def.Damage);
+            if (turret.Tracer != null)
+            {
+                turret.Tracer.SetPosition(0, muzzlePos);
+                turret.Tracer.SetPosition(1, aimPoint);
+                if (turret.TracerMaterial != null)
+                {
+                    Color c = turret.TracerMaterial.GetColor("_BaseColor");
+                    c.a = 1f;
+                    turret.TracerMaterial.SetColor("_BaseColor", c);
+                }
+                turret.Tracer.enabled = true;
+                turret.TracerTimer = TracerLifetime;
+            }
+            if (turret.FlashQuad != null)
+            {
+                turret.FlashQuad.transform.position = muzzlePos;
+                turret.FlashQuad.SetActive(true);
+                turret.FlashTimer = FlashLifetime;
+            }
+            AudioManager.PlayFire(0.35f);
+        }
+    }
+}

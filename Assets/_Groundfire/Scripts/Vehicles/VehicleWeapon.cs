@@ -1,0 +1,419 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Mounted hitscan gun (DESIGN.md §2). Aims at the camera-centre
+    /// crosshair point, range 3 m, no damage falloff within range,
+    /// tracer LineRenderer fading in 0.08 s, muzzle-flash quad.
+    /// Twin guns (2026-11-29, Batmobile only): when VehicleBuilder
+    /// sets Muzzle2, each shot ALSO draws a tracer + flash from the
+    /// second muzzle — one raycast, one damage application; the second
+    /// gun is visual only. Every other vehicle leaves Muzzle2 null.
+    /// Fire input comes ONLY from InputProvider.Fire — on Android that is
+    /// the touch FIRE button (primary path); mouse/F is editor-only and
+    /// lives inside InputProvider, never here. RaiderAI fires through
+    /// FireShotAt(targetPoint); both paths share the cooldown from the
+    /// weapon fire-rate in VehicleData.
+    /// Tracer + flash materials are URP Unlit
+    /// ("Universal Render Pipeline/Unlit", transparent surface) — never
+    /// a Built-in particle/additive shader (URP retarget, 2026-11-27).
+    /// </summary>
+    public class VehicleWeapon : MonoBehaviour
+    {
+        // 2026-11-29 (Jesse): firing range 3 m, same as the NPCs.
+        // Falloff starts at the range, so damage is full within 3 m.
+        public const float Range = 3f;
+        public const float FalloffStart = 3f;
+        public const float FalloffFactor = 0.6f;
+        public const float TracerLifetime = 0.08f;
+        public const float FlashLifetime = 0.05f;
+
+        /// <summary>Muzzle point, assigned by VehicleBuilder.</summary>
+        public Transform Muzzle { get; set; }
+
+        /// <summary>
+        /// Optional second muzzle (Batmobile twin guns, 2026-11-29):
+        /// when set, each shot ALSO draws a tracer + muzzle flash from
+        /// this point. Damage is unchanged — one raycast, one hit; the
+        /// second gun is visual only. Null for every other vehicle.
+        /// </summary>
+        public Transform Muzzle2 { get; set; }
+
+        /// <summary>
+        /// True for the player vehicle: Update fires on InputProvider.Fire.
+        /// False for raiders: only FireShotAt (called by RaiderAI) fires.
+        /// </summary>
+        public bool IsPlayerControlled { get; set; }
+
+        /// <summary>
+        /// 2026-11-29 garage weapons: the gun's live damage — the
+        /// FITTED primary's GoF2 damage when the player has one
+        /// fitted (WeaponLoadoutStore, per current vehicle), else
+        /// the vehicle's own VehicleData weapon. Raiders/NPCs
+        /// always use their own data (their IsPlayerControlled is
+        /// false, so the player's loadout never leaks into them).
+        /// The missile system (4x gun damage) and the NPC health
+        /// scaling (8x gun damage) both read this, so a fitted gun
+        /// changes them together.
+        /// </summary>
+        public float CurrentDamage
+        {
+            get
+            {
+                if (IsPlayerControlled)
+                {
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                        WeaponLoadoutStore.KeyForCurrentVehicle());
+                    if (fitted != null)
+                    {
+                        return fitted.Damage;
+                    }
+                }
+                VehicleData data = controller != null ? controller.Data : null;
+                return data != null ? data.WeaponDamage : 8f;
+            }
+        }
+
+        /// <summary>Live fire rate — fitted primary's GoF2 rate
+        /// when one is fitted (player only), else the vehicle's
+        /// own rate. See CurrentDamage.</summary>
+        public float CurrentFireRate
+        {
+            get
+            {
+                if (IsPlayerControlled)
+                {
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                        WeaponLoadoutStore.KeyForCurrentVehicle());
+                    if (fitted != null)
+                    {
+                        return fitted.FireRate;
+                    }
+                }
+                VehicleData data = controller != null ? controller.Data : null;
+                return data != null && data.WeaponFireRate > 0f ? data.WeaponFireRate : 8f;
+            }
+        }
+
+        private VehicleController controller;
+        private VehicleHealth ownHealth;
+        private LineRenderer tracer;
+        private Material tracerMaterial;
+        private LineRenderer tracer2;
+        private Material tracerMaterial2;
+        private MeshRenderer flashRenderer;
+        private GameObject flashQuad;
+        private MeshRenderer flashRenderer2;
+        private GameObject flashQuad2;
+        private float cooldownTimer;
+        private float tracerTimer;
+        private float flashTimer;
+        private readonly RaycastHit[] hitBuffer = new RaycastHit[8];
+
+        private void Awake()
+        {
+            controller = GetComponent<VehicleController>();
+            ownHealth = GetComponent<VehicleHealth>();
+            BuildTracer();
+            BuildTracer2();
+            BuildMuzzleFlash();
+            BuildMuzzleFlash2();
+        }
+
+        private void Start()
+        {
+            // Builder assigns Muzzle right after AddComponent, before
+            // Start runs. Only create a fallback muzzle if none was set.
+            if (Muzzle == null)
+            {
+                GameObject muzzle = new GameObject("Muzzle");
+                muzzle.transform.SetParent(transform, false);
+                muzzle.transform.localPosition = new Vector3(0f, 1.3f, 2.5f);
+                Muzzle = muzzle.transform;
+            }
+        }
+
+        /// <summary>
+        /// URP Unlit material with a transparent surface so _BaseColor
+        /// alpha actually fades (an opaque URP Unlit material ignores
+        /// alpha). Additive when requested (muzzle flash), normal alpha
+        /// blend otherwise (tracer fade).
+        /// </summary>
+        private static Material CreateUnlitMaterial(Color color, bool additive)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                // W6 integration fix: new Material(null) throws, which
+                // would kill the weapon (and the vehicle) in Awake. A
+                // null material here just means no tracer/flash visuals.
+                Debug.LogWarning("[VehicleWeapon] No URP shader found; tracer/flash disabled.");
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f);
+            if (additive)
+            {
+                mat.SetFloat("_Blend", 2f);
+                mat.SetInt("_SrcBlend", (int)BlendMode.One);
+                mat.SetInt("_DstBlend", (int)BlendMode.One);
+            }
+            else
+            {
+                mat.SetFloat("_Blend", 0f);
+                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            }
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            return mat;
+        }
+
+        private void BuildTracer()
+        {
+            BuildTracerSet("Tracer", out tracer, out tracerMaterial);
+        }
+
+        private void BuildTracer2()
+        {
+            BuildTracerSet("Tracer2", out tracer2, out tracerMaterial2);
+        }
+
+        private void BuildTracerSet(string name, out LineRenderer lr, out Material mat)
+        {
+            GameObject tracerObj = new GameObject(name);
+            tracerObj.transform.SetParent(transform, false);
+            lr = tracerObj.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.05f;
+            lr.endWidth = 0.05f;
+            lr.useWorldSpace = true;
+            lr.enabled = false;
+            mat = CreateUnlitMaterial(new Color(1f, 0.85f, 0.3f, 1f), false);
+            lr.material = mat;
+        }
+
+        private void BuildMuzzleFlash()
+        {
+            BuildFlashSet("MuzzleFlash", out flashQuad, out flashRenderer);
+        }
+
+        private void BuildMuzzleFlash2()
+        {
+            BuildFlashSet("MuzzleFlash2", out flashQuad2, out flashRenderer2);
+        }
+
+        private void BuildFlashSet(string name, out GameObject quad, out MeshRenderer renderer)
+        {
+            quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            quad.transform.SetParent(transform, false);
+            quad.transform.localScale = new Vector3(0.6f, 0.6f, 0.6f);
+            renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial =
+                CreateUnlitMaterial(new Color(1f, 0.8f, 0.3f, 1f), true);
+            // The quad is a visual only — it must never block raycasts
+            // or take part in collision push-out.
+            Collider flashCollider = quad.GetComponent<Collider>();
+            if (flashCollider != null)
+            {
+                Destroy(flashCollider);
+            }
+            quad.SetActive(false);
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (cooldownTimer > 0f)
+            {
+                cooldownTimer -= dt;
+            }
+            if (tracerTimer > 0f)
+            {
+                tracerTimer -= dt;
+                // Both tracers fire together and share one lifetime.
+                float alpha = Mathf.Clamp01(tracerTimer / TracerLifetime);
+                SetTracerAlpha(tracerMaterial, alpha);
+                SetTracerAlpha(tracerMaterial2, alpha);
+                if (tracerTimer <= 0f)
+                {
+                    tracer.enabled = false;
+                    tracer2.enabled = false;
+                }
+            }
+            if (flashTimer > 0f)
+            {
+                flashTimer -= dt;
+                // Both flashes fire together and share one lifetime.
+                if (Camera.main != null)
+                {
+                    if (flashQuad.activeSelf)
+                    {
+                        flashQuad.transform.LookAt(Camera.main.transform.position);
+                    }
+                    if (flashQuad2.activeSelf)
+                    {
+                        flashQuad2.transform.LookAt(Camera.main.transform.position);
+                    }
+                }
+                if (flashTimer <= 0f)
+                {
+                    flashQuad.SetActive(false);
+                    flashQuad2.SetActive(false);
+                }
+            }
+
+            if (IsPlayerControlled && InputProvider.Fire && !DialogueUI.IsDialogueOpen)
+            {
+                FireShot();
+            }
+        }
+
+        /// <summary>
+        /// Player shot: raycast from the camera-centre crosshair (§2).
+        /// Respects the fire-rate cooldown; no-ops while cooling down.
+        /// </summary>
+        public void FireShot()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            Shoot(ray.origin, ray.direction);
+        }
+
+        /// <summary>
+        /// RaiderAI shot: raycast from the muzzle toward a target point.
+        /// Respects the same fire-rate cooldown as FireShot.
+        /// </summary>
+        public void FireShotAt(Vector3 targetPoint)
+        {
+            Vector3 origin = Muzzle != null ? Muzzle.position : transform.position;
+            Vector3 dir = targetPoint - origin;
+            if (dir.sqrMagnitude < 0.001f)
+            {
+                return;
+            }
+            Shoot(origin, dir.normalized);
+        }
+
+        private void Shoot(Vector3 rayOrigin, Vector3 rayDir)
+        {
+            if (cooldownTimer > 0f)
+            {
+                return;
+            }
+            float damage = CurrentDamage;
+            float fireRate = CurrentFireRate;
+            cooldownTimer = 1f / fireRate;
+
+            // v6: weapon fire SFX — player shots full volume (and hold
+            // the battle music up), raider shots quiet and distant.
+            if (IsPlayerControlled)
+            {
+                AudioManager.PlayFire(1f);
+                AudioManager.NotifyPlayerFired();
+            }
+            else
+            {
+                AudioManager.PlayFire(0.18f);
+            }
+
+            Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;
+            Vector3 endPoint = rayOrigin + rayDir * Range;
+            int count = Physics.RaycastNonAlloc(rayOrigin, rayDir, hitBuffer, Range);
+            float nearest = float.MaxValue;
+            RaycastHit nearestHit = default(RaycastHit);
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = hitBuffer[i];
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+                if (hit.distance < nearest)
+                {
+                    nearest = hit.distance;
+                    nearestHit = hit;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                endPoint = nearestHit.point;
+                float applied = nearest > FalloffStart ? damage * FalloffFactor : damage;
+                VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
+                if (victim != null && victim != ownHealth)
+                {
+                    victim.ApplyDamage(applied);
+                }
+            }
+
+            ShowTracer(muzzlePos, endPoint);
+            ShowMuzzleFlash(muzzlePos);
+            // Twin guns (Batmobile only): the same shot also draws a
+            // tracer + flash from the second muzzle. Same endpoint, same
+            // damage — the raycast above already applied the one hit.
+            if (Muzzle2 != null)
+            {
+                Vector3 muzzle2Pos = Muzzle2.position;
+                ShowTracer(tracer2, tracerMaterial2, muzzle2Pos, endPoint);
+                ShowMuzzleFlash(flashQuad2, muzzle2Pos);
+            }
+        }
+
+        private void SetTracerAlpha(Material mat, float alpha)
+        {
+            if (mat != null)
+            {
+                Color c = mat.GetColor("_BaseColor");
+                c.a = alpha;
+                mat.SetColor("_BaseColor", c);
+            }
+        }
+
+        private void ShowTracer(Vector3 from, Vector3 to)
+        {
+            ShowTracer(tracer, tracerMaterial, from, to);
+        }
+
+        private void ShowTracer(LineRenderer tr, Material mat, Vector3 from, Vector3 to)
+        {
+            tr.SetPosition(0, from);
+            tr.SetPosition(1, to);
+            if (mat != null)
+            {
+                Color c = mat.GetColor("_BaseColor");
+                c.a = 1f;
+                mat.SetColor("_BaseColor", c);
+            }
+            tr.enabled = true;
+            tracerTimer = TracerLifetime;
+        }
+
+        private void ShowMuzzleFlash(Vector3 muzzlePos)
+        {
+            ShowMuzzleFlash(flashQuad, muzzlePos);
+        }
+
+        private void ShowMuzzleFlash(GameObject quad, Vector3 muzzlePos)
+        {
+            quad.transform.position = muzzlePos;
+            quad.SetActive(true);
+            flashTimer = FlashLifetime;
+        }
+    }
+}

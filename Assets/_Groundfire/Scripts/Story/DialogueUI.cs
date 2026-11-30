@@ -1,0 +1,311 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Dialogue UI (W4, DESIGN.md §6). Singleton, builds its panel IN CODE:
+    /// speaker name + typewriter text (30 chars/s). Tap the panel, or press
+    /// INTERACT (touch button / editor E via InputProvider), to advance or
+    /// skip the current line.
+    ///
+    /// Input blocking: DialogueUI.IsShowing is the flag gameplay checks.
+    /// While a dialogue is showing, driving input must be ignored — W1
+    /// InputProvider / W2 VehicleController must zero their input while
+    /// DialogueUI.IsShowing (or GarageUI.IsOpen) is true (see
+    /// DEVIATIONS.md; W4 cannot edit those files). This class itself
+    /// consumes InputProvider.InteractPressed while showing so a tap that
+    /// advances dialogue does not also trigger a garage entry.
+    /// ShowDialogue queues if a dialogue is already playing.
+    /// </summary>
+    public class DialogueUI : MonoBehaviour
+    {
+        public const float TypewriterCharsPerSecond = 30f;
+
+        private static DialogueUI instance;
+        public static DialogueUI Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("DialogueUI");
+                    instance = go.AddComponent<DialogueUI>();
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        /// <summary>§10 API.</summary>
+        public bool IsShowing { get; private set; }
+
+        /// <summary>Static convenience for gameplay input gating.</summary>
+        public static bool IsDialogueOpen
+        {
+            get { return instance != null && instance.IsShowing; }
+        }
+
+        private struct DialogueRequest
+        {
+            public string speaker;
+            public string[] lines;
+            public Action onDone;
+        }
+
+        private Queue<DialogueRequest> queue = new Queue<DialogueRequest>();
+        private DialogueRequest current;
+        private bool hasCurrent;
+        private int lineIndex;
+        private string fullLine = string.Empty;
+        private int shownChars;
+        private bool lineTyping;
+        private Coroutine typewriterCoroutine;
+
+        private GameObject canvasObj;
+        private GameObject panelObj;
+        private Text speakerText;
+        private Text bodyText;
+        private Text hintText;
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            BuildUI();
+            SetVisible(false);
+        }
+
+        private void Update()
+        {
+            if (!IsShowing)
+            {
+                return;
+            }
+            // INTERACT advances dialogue (touch INTERACT button, or editor E).
+            // Consuming it here is what stops the garage from also opening.
+            if (InputProvider.InteractPressed)
+            {
+                Advance();
+            }
+        }
+
+        /// <summary>
+        /// §10 API. Shows speaker + lines with typewriter effect. Queued
+        /// behind any dialogue already playing. onDone fires after the
+        /// last line is dismissed.
+        /// </summary>
+        public void ShowDialogue(string speaker, string[] lines, Action onDone)
+        {
+            if (lines == null || lines.Length == 0)
+            {
+                if (onDone != null)
+                {
+                    onDone();
+                }
+                return;
+            }
+            DialogueRequest request = new DialogueRequest();
+            request.speaker = speaker ?? string.Empty;
+            request.lines = lines;
+            request.onDone = onDone;
+            queue.Enqueue(request);
+            if (!hasCurrent)
+            {
+                StartNext();
+            }
+        }
+
+        /// <summary>Advance / skip: tap or INTERACT. Finishes the line if it is still typing.</summary>
+        public void Advance()
+        {
+            if (!hasCurrent)
+            {
+                return;
+            }
+            if (lineTyping)
+            {
+                FinishLineInstantly();
+                return;
+            }
+            lineIndex += 1;
+            if (lineIndex >= current.lines.Length)
+            {
+                FinishDialogue();
+                return;
+            }
+            ShowLine(lineIndex);
+        }
+
+        private void StartNext()
+        {
+            if (queue.Count == 0)
+            {
+                hasCurrent = false;
+                IsShowing = false;
+                SetVisible(false);
+                return;
+            }
+            current = queue.Dequeue();
+            hasCurrent = true;
+            IsShowing = true;
+            SetVisible(true);
+            speakerText.text = current.speaker;
+            lineIndex = 0;
+            ShowLine(0);
+        }
+
+        private void ShowLine(int index)
+        {
+            fullLine = current.lines[index];
+            shownChars = 0;
+            lineTyping = true;
+            bodyText.text = string.Empty;
+            if (typewriterCoroutine != null)
+            {
+                StopCoroutine(typewriterCoroutine);
+            }
+            typewriterCoroutine = StartCoroutine(TypewriterRoutine());
+        }
+
+        private IEnumerator TypewriterRoutine()
+        {
+            float interval = 1f / TypewriterCharsPerSecond;
+            while (shownChars < fullLine.Length)
+            {
+                yield return new WaitForSecondsRealtime(interval);
+                shownChars += 1;
+                bodyText.text = fullLine.Substring(0, shownChars);
+            }
+            lineTyping = false;
+            typewriterCoroutine = null;
+        }
+
+        private void FinishLineInstantly()
+        {
+            if (typewriterCoroutine != null)
+            {
+                StopCoroutine(typewriterCoroutine);
+                typewriterCoroutine = null;
+            }
+            shownChars = fullLine.Length;
+            bodyText.text = fullLine;
+            lineTyping = false;
+        }
+
+        private void FinishDialogue()
+        {
+            if (typewriterCoroutine != null)
+            {
+                StopCoroutine(typewriterCoroutine);
+                typewriterCoroutine = null;
+            }
+            Action done = current.onDone;
+            hasCurrent = false;
+            IsShowing = false;
+            SetVisible(false);
+            if (done != null)
+            {
+                done();
+            }
+            StartNext();
+        }
+
+        private void SetVisible(bool visible)
+        {
+            if (canvasObj != null)
+            {
+                canvasObj.SetActive(visible);
+            }
+        }
+
+        // ---------- code-built UI (legacy UnityEngine.UI only) ----------
+
+        private void BuildUI()
+        {
+            canvasObj = new GameObject("DialogueCanvas");
+            canvasObj.transform.SetParent(transform, false);
+            Canvas canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 30;
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            // Bottom-centre panel, sized to read on a phone in landscape.
+            panelObj = new GameObject("DialoguePanel");
+            panelObj.transform.SetParent(canvasObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.05f, 0.06f, 0.09f, 0.92f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0f);
+            panelRect.anchorMax = new Vector2(0.5f, 0f);
+            panelRect.pivot = new Vector2(0.5f, 0f);
+            panelRect.anchoredPosition = new Vector2(0f, 24f);
+            panelRect.sizeDelta = new Vector2(900f, 210f);
+
+            // Whole panel is tappable to advance.
+            Button panelButton = panelObj.AddComponent<Button>();
+            ColorBlock colors = panelButton.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+            panelButton.colors = colors;
+            panelButton.onClick.AddListener(Advance);
+
+            speakerText = CreateText(panelObj.transform, "Speaker", string.Empty, 24,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleLeft);
+            RectTransform speakerRect = speakerText.rectTransform;
+            speakerRect.anchorMin = new Vector2(0f, 1f);
+            speakerRect.anchorMax = new Vector2(1f, 1f);
+            speakerRect.offsetMin = new Vector2(20f, -44f);
+            speakerRect.offsetMax = new Vector2(-20f, -10f);
+
+            bodyText = CreateText(panelObj.transform, "Body", string.Empty, 22,
+                new Color(0.93f, 0.93f, 0.90f, 1f), TextAnchor.UpperLeft);
+            RectTransform bodyRect = bodyText.rectTransform;
+            bodyRect.anchorMin = new Vector2(0f, 0f);
+            bodyRect.anchorMax = new Vector2(1f, 1f);
+            bodyRect.offsetMin = new Vector2(20f, 34f);
+            bodyRect.offsetMax = new Vector2(-20f, -48f);
+
+            hintText = CreateText(panelObj.transform, "Hint", "Tap to continue  ▸", 16,
+                new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.LowerRight);
+            RectTransform hintRect = hintText.rectTransform;
+            hintRect.anchorMin = new Vector2(0f, 0f);
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.offsetMin = new Vector2(20f, 6f);
+            hintRect.offsetMax = new Vector2(-16f, 30f);
+        }
+
+        private static Font UiFont()
+        {
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        private static Text CreateText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Text text = go.AddComponent<Text>();
+            text.font = UiFont();
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = anchor;
+            text.text = content;
+            text.raycastTarget = false;
+            return text;
+        }
+    }
+}

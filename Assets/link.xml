@@ -1,0 +1,12 @@
+<linker>
+  <!-- Groundfire v3 (2026-11-28): preserve the Physics module.
+       The game never references CapsuleCollider in code, scenes or prefabs,
+       but the stripped v2 build throws "Can't add component because class
+       'CapsuleCollider' doesn't exist!" at runtime on the phone — the class
+       was removed by code stripping and something (engine-internal) tries to
+       add it. Preserving the whole PhysicsModule assembly keeps
+       CapsuleCollider and every other collider / Rigidbody type the physics
+       system may need. Strip Engine Code is also disabled in
+       ProjectSettings (stripEngineCode 0) as belt-and-braces. -->
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all" />
+</linker>

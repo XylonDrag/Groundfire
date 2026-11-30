@@ -1,0 +1,354 @@
+using System;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Mission data shapes (W4).
+    /// MissionTemplate = a board/story offer. MissionInstance = an accepted
+    /// mission with live progress. Both mirror MissionSaveData in GameData.cs
+    /// (W1, DESIGN.md §10) field-for-field where the save shape has the field;
+    /// title/description are rebuilt from the fields on load because
+    /// MissionSaveData carries no title/description (see DEVIATIONS.md).
+    /// Enums (TownId, CommodityId, MissionType) and MissionSaveData live in
+    /// W1's Enums.cs / GameData.cs and are NOT redefined here.
+    /// </summary>
+    [Serializable]
+    public class MissionTemplate
+    {
+        public string id;
+        public MissionType type;
+        public TownId from;
+        public TownId to;
+        public CommodityId commodity;
+        public int qty;
+        public int reward;
+        public Vector3 targetPos;
+        public bool isStory;
+        public int storyStep;
+        public string title;
+        public string description;
+
+        // Story step 6 only: a second (bounty) phase after the delivery phase.
+        public bool hasSecondPhase;
+        public int secondTarget;
+        public string secondPhaseLabel;
+        public Vector3 secondPhasePos;
+
+        public MissionTemplate()
+        {
+            id = string.Empty;
+            type = MissionType.Delivery;
+            from = TownId.Dusthaven;
+            to = TownId.IronFlats;
+            commodity = CommodityId.Scrap;
+            qty = 1;
+            reward = 150;
+            targetPos = Vector3.zero;
+            isStory = false;
+            storyStep = 0;
+            title = string.Empty;
+            description = string.Empty;
+            hasSecondPhase = false;
+            secondTarget = 0;
+            secondPhaseLabel = string.Empty;
+            secondPhasePos = Vector3.zero;
+        }
+
+        public MissionTemplate(string id, MissionType type, TownId from, TownId to,
+            CommodityId commodity, int qty, int reward, Vector3 targetPos,
+            bool isStory, int storyStep)
+        {
+            this.id = id;
+            this.type = type;
+            this.from = from;
+            this.to = to;
+            this.commodity = commodity;
+            this.qty = qty;
+            this.reward = reward;
+            this.targetPos = targetPos;
+            this.isStory = isStory;
+            this.storyStep = storyStep;
+            this.title = MissionText.BuildTitle(type, from, to, commodity, qty, isStory, storyStep);
+            this.description = MissionText.BuildDescription(type, from, to, commodity, qty, targetPos, isStory, storyStep);
+            this.hasSecondPhase = false;
+            this.secondTarget = 0;
+            this.secondPhaseLabel = string.Empty;
+            this.secondPhasePos = Vector3.zero;
+        }
+    }
+
+    /// <summary>
+    /// An accepted mission. progress semantics per type:
+    /// Delivery = units of the commodity currently in cargo (refreshed by
+    /// MissionManager, capped at qty); Bounty = raiders destroyed;
+    /// Scan = whole seconds spent inside the scan radius (scanTimer holds
+    /// the fractional part, which is NOT persisted in the save).
+    /// </summary>
+    [Serializable]
+    public class MissionInstance
+    {
+        public string id;
+        public MissionType type;
+        public int progress;
+        public int target;
+        public TownId from;
+        public TownId to;
+        public CommodityId commodity;
+        public int qty;
+        public int reward;
+        public Vector3 targetPos;
+        public bool isStory;
+        public int storyStep;
+        public string title;
+        public string description;
+
+        public bool hasSecondPhase;
+        public int secondTarget;
+        public int secondProgress;
+        public bool secondPhaseActive;
+        public string secondPhaseLabel;
+        public Vector3 secondPhasePos;
+
+        // Runtime-only (not saved): fractional scan seconds, last whole
+        // scan second announced to the HUD.
+        [NonSerialized] public float scanTimer;
+        [NonSerialized] public int lastScanSecond = -1;
+
+        public MissionInstance()
+        {
+        }
+
+        public static MissionInstance FromTemplate(MissionTemplate template)
+        {
+            MissionInstance instance = new MissionInstance();
+            instance.id = template.id;
+            instance.type = template.type;
+            instance.progress = 0;
+            instance.target = TemplateTarget(template);
+            instance.from = template.from;
+            instance.to = template.to;
+            instance.commodity = template.commodity;
+            instance.qty = template.qty;
+            instance.reward = template.reward;
+            instance.targetPos = template.targetPos;
+            instance.isStory = template.isStory;
+            instance.storyStep = template.storyStep;
+            instance.title = template.title;
+            instance.description = template.description;
+            instance.hasSecondPhase = template.hasSecondPhase;
+            instance.secondTarget = template.secondTarget;
+            instance.secondProgress = 0;
+            instance.secondPhaseActive = false;
+            instance.secondPhaseLabel = template.secondPhaseLabel;
+            instance.secondPhasePos = template.secondPhasePos;
+            instance.scanTimer = 0f;
+            instance.lastScanSecond = -1;
+            return instance;
+        }
+
+        /// <summary>target = the progress value that completes the mission.</summary>
+        public static int TemplateTarget(MissionTemplate template)
+        {
+            switch (template.type)
+            {
+                case MissionType.Delivery: return template.qty;
+                case MissionType.Bounty: return template.qty;
+                case MissionType.Scan: return 3;
+                default: return template.qty;
+            }
+        }
+
+        public bool IsComplete
+        {
+            get
+            {
+                if (hasSecondPhase && secondPhaseActive)
+                {
+                    return secondProgress >= secondTarget;
+                }
+                return progress >= target;
+            }
+        }
+
+        /// <summary>One-line tracker text, e.g. "Deliver 4 Food Rations  2/4".</summary>
+        public string ProgressText()
+        {
+            if (hasSecondPhase && secondPhaseActive)
+            {
+                return secondPhaseLabel + "  " + secondProgress + "/" + secondTarget;
+            }
+            switch (type)
+            {
+                case MissionType.Delivery:
+                    return title + "  " + Mathf.Min(progress, target) + "/" + target;
+                case MissionType.Bounty:
+                    return title + "  " + progress + "/" + target;
+                case MissionType.Scan:
+                    return title + "  " + progress + "/" + target + "s";
+                default:
+                    return title;
+            }
+        }
+
+        public MissionSaveData ToSaveData()
+        {
+            MissionSaveData save = new MissionSaveData();
+            save.id = id;
+            save.type = type;
+            save.progress = progress;
+            save.target = target;
+            save.from = from;
+            save.to = to;
+            save.commodity = commodity;
+            save.qty = qty;
+            save.reward = reward;
+            save.targetPos = targetPos;
+            save.isStory = isStory;
+            save.storyStep = storyStep;
+            return save;
+        }
+
+        public static MissionInstance FromSaveData(MissionSaveData save)
+        {
+            MissionInstance instance = new MissionInstance();
+            instance.id = save.id;
+            instance.type = save.type;
+            instance.progress = save.progress;
+            instance.target = save.target;
+            instance.from = save.from;
+            instance.to = save.to;
+            instance.commodity = save.commodity;
+            instance.qty = save.qty;
+            instance.reward = save.reward;
+            instance.targetPos = save.targetPos;
+            instance.isStory = save.isStory;
+            instance.storyStep = save.storyStep;
+            instance.title = MissionText.BuildTitle(save.type, save.from, save.to,
+                save.commodity, save.qty, save.isStory, save.storyStep);
+            instance.description = MissionText.BuildDescription(save.type, save.from, save.to,
+                save.commodity, save.qty, save.targetPos, save.isStory, save.storyStep);
+            // Story step 6 second-phase state is not in MissionSaveData, so a
+            // loaded step-6 mission always resumes at the delivery phase
+            // (see DEVIATIONS.md).
+            instance.hasSecondPhase = save.isStory && save.storyStep == 6;
+            instance.secondTarget = instance.hasSecondPhase ? 1 : 0;
+            instance.secondProgress = 0;
+            instance.secondPhaseActive = false;
+            instance.secondPhaseLabel = instance.hasSecondPhase ? "Destroy Vex's raider" : string.Empty;
+            instance.secondPhasePos = instance.hasSecondPhase
+                ? new Vector3(300f, 0f, 100f) : Vector3.zero;
+            instance.scanTimer = save.type == MissionType.Scan ? save.progress : 0f;
+            instance.lastScanSecond = -1;
+            return instance;
+        }
+    }
+
+    /// <summary>Display names and generated titles/descriptions for missions.</summary>
+    public static class MissionText
+    {
+        public static string TownName(TownId town)
+        {
+            switch (town)
+            {
+                case TownId.Dusthaven: return "Dusthaven";
+                case TownId.IronFlats: return "Iron Flats";
+                case TownId.Rustport: return "Rustport";
+                case TownId.OilRig: return "Oil Rig";
+                case TownId.SkyStation: return "Sky Station";
+                case TownId.WaterStation: return "Water Station";
+                default: return town.ToString();
+            }
+        }
+
+        public static string CommodityName(CommodityId commodity)
+        {
+            switch (commodity)
+            {
+                case CommodityId.Scrap: return "Scrap Metal";
+                case CommodityId.FuelCells: return "Fuel Cells";
+                case CommodityId.Rations: return "Food Rations";
+                case CommodityId.MedKits: return "Med Kits";
+                case CommodityId.MachineParts: return "Machine Parts";
+                case CommodityId.Water: return "Water";
+                case CommodityId.Electronics: return "Electronics";
+                case CommodityId.Luxuries: return "Luxuries";
+                default: return commodity.ToString();
+            }
+        }
+
+        public static string TypeName(MissionType type)
+        {
+            switch (type)
+            {
+                case MissionType.Delivery: return "Delivery";
+                case MissionType.Bounty: return "Bounty";
+                case MissionType.Scan: return "Scan";
+                default: return type.ToString();
+            }
+        }
+
+        public static string BuildTitle(MissionType type, TownId from, TownId to,
+            CommodityId commodity, int qty, bool isStory, int storyStep)
+        {
+            if (isStory)
+            {
+                switch (storyStep)
+                {
+                    case 1: return "First Run";
+                    case 2: return "Ambushed";
+                    case 3: return "The Informant";
+                    case 4: return "Smuggler's Trail";
+                    case 5: return "Siege of Iron Flats";
+                    case 6: return "The Last Convoy";
+                    default: return "Story Mission";
+                }
+            }
+            switch (type)
+            {
+                case MissionType.Delivery:
+                    return "Deliver " + qty + " " + CommodityName(commodity);
+                case MissionType.Bounty:
+                    return "Destroy " + qty + " raiders";
+                case MissionType.Scan:
+                    return "Scan the old relay";
+                default:
+                    return "Mission";
+            }
+        }
+
+        public static string BuildDescription(MissionType type, TownId from, TownId to,
+            CommodityId commodity, int qty, Vector3 targetPos, bool isStory, int storyStep)
+        {
+            if (isStory)
+            {
+                switch (storyStep)
+                {
+                    case 1: return "Carry " + qty + " " + CommodityName(commodity) + " from "
+                        + TownName(from) + " to " + TownName(to) + " for the Terran convoy. Mara is counting on you.";
+                    case 2: return "Destroy " + qty + " Rustjackal pirate raiders near the " + TownName(to) + " road.";
+                    case 3: return "Scan the old relay and recover the raider frequency list for Kess, the Grey informant.";
+                    case 4: return "Carry " + qty + " " + CommodityName(commodity) + " from "
+                        + TownName(from) + " to " + TownName(to) + " — Deep Science escort guns, brokered by Orrux. No questions asked.";
+                    case 5: return "Destroy " + qty + " raiders attacking " + TownName(to) + " — Vex's Black Guard-backed assault.";
+                    case 6: return "Carry " + qty + " " + CommodityName(commodity) + " from "
+                        + TownName(from) + " to " + TownName(to)
+                        + ", then deal with Vex when he ambushes you on the road — the Voids ride with him.";
+                    default: return "Story mission.";
+                }
+            }
+            switch (type)
+            {
+                case MissionType.Delivery:
+                    return "Carry " + qty + " " + CommodityName(commodity) + " to the garage in "
+                        + TownName(to) + ". Completes on arrival with the cargo aboard.";
+                case MissionType.Bounty:
+                    return "Destroy " + qty + " raiders, anywhere in the Dustlands.";
+                case MissionType.Scan:
+                    return "Drive to the marked point and stay within 15 m for 3 s to scan it.";
+                default:
+                    return string.Empty;
+            }
+        }
+    }
+}

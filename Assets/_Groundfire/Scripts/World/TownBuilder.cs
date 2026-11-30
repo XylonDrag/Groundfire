@@ -1,0 +1,1846 @@
+// Groundfire — towns (DESIGN.md §1). Builds the 3 towns at runtime:
+// garage building + GarageZone trigger (radius 25 m), 6-10 box buildings
+// each, signs, light poles. Flat-color URP Lit materials created in code
+// (Shader.Find("Universal Render Pipeline/Lit") — never Built-in "Standard").
+//
+// PERFORMANCE (§13): buildings/props are combined into a few meshes per
+// material (one draw call per material for ALL towns), instead of one
+// GameObject per building. Buildings, garage and rocks get colliders;
+// light poles and trees do not (noted in DEVIATIONS.md).
+//
+// This file also holds the two shared world helpers other builders use:
+// WorldMaterials (cached flat-colour URP Lit materials) and PropMeshUtil
+// (shared primitive meshes + a unit cone + mesh combining).
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    internal static class WorldMaterials
+    {
+        private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
+
+        public static Material Get(Color color, float metallic = 0f, float smoothness = 0.5f)
+        {
+            string key = color.r.ToString("F2") + "," + color.g.ToString("F2") + "," + color.b.ToString("F2")
+                + "," + metallic.ToString("F2") + "," + smoothness.ToString("F2");
+            Material mat;
+            if (cache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            // W6 integration fix: UnityEngine.Material has NO .metallic /
+            // .smoothness properties (Unity 6000.0 docs list only .color
+            // among the colour/float shortcuts), so the old lines did not
+            // compile — and .color sets _Color, which URP Lit does not
+            // use (it reads _BaseColor), so every town/prop colour was
+            // silently lost. Use the URP property names, as VehicleBuilder
+            // already does.
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[WorldMaterials] No URP shader found; material skipped.");
+                return null;
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            cache.Add(key, mat);
+            return mat;
+        }
+
+        // 2026-11-29 DAY/NIGHT CYCLE: every emissive material created
+        // here is registered (with its base colour) so the cycle can
+        // scale all city/road/vehicle glow up at night and down by day
+        // with one call. The per-vehicle thruster is NOT here — it uses
+        // VehicleBuilder.MatFreshGlow (a fresh material per vehicle,
+        // driven every frame by VehicleController) and must never be
+        // shared or scaled by the cycle. Aviation beacons opt out
+        // (glow=false) — they stay full-bright day and night.
+        private static readonly List<Material> glowMaterials = new List<Material>();
+        private static readonly List<Color> glowBaseColors = new List<Color>();
+
+        public static Material GetEmissive(Color color, bool glow = true)
+        {
+            string key = "emissive," + color.r.ToString("F2") + "," + color.g.ToString("F2") + "," + color.b.ToString("F2");
+            Material mat;
+            if (cache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[WorldMaterials] No URP shader found; emissive material skipped.");
+                return null;
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", color);
+            cache.Add(key, mat);
+            if (glow)
+            {
+                glowMaterials.Add(mat);
+                glowBaseColors.Add(color);
+            }
+            return mat;
+        }
+
+        /// <summary>
+        /// 2026-11-29 DAY/NIGHT CYCLE: scales the _EmissionColor of
+        /// every registered glow material (window belts, neon trim,
+        /// lamps, road dashes, vehicle neon) by the given level
+        /// (0.45 = dim daylight glass, 1.0 = sunset, ~1.9 = night).
+        /// _BaseColor is untouched, so the surfaces still read as
+        /// coloured glass by day. Called every frame by DayNightCycle;
+        /// materials created after the last call (a vehicle spawned at
+        /// night) pick the level up on the next frame.
+        /// </summary>
+        public static void SetGlowLevel(float level)
+        {
+            level = Mathf.Max(0f, level);
+            for (int i = 0; i < glowMaterials.Count; i++)
+            {
+                Material mat = glowMaterials[i];
+                if (mat == null)
+                {
+                    continue;
+                }
+                Color baseColor = glowBaseColors[i];
+                mat.SetColor("_EmissionColor",
+                    new Color(baseColor.r * level, baseColor.g * level, baseColor.b * level));
+            }
+        }
+
+        // 2026-11-29 cities rework: shared materials for the image-1
+        // glass towers, the image-2 hero tower and the image-3 road.
+        // All are cached in the same dictionary, so every town shares
+        // one material instance per look (one draw call per material).
+        // NOTE on metallic: the runtime world has NO reflection probes,
+        // so a high metallic reads almost BLACK (metal reflects the
+        // environment, and there is none). Glass/frame/arches therefore
+        // use low metallic and get their shine from the sun's specular
+        // on a smooth surface instead. Verified in the three.js preview
+        // (metallic 0.85+ rendered black).
+        public static Material GlassBlue
+        {
+            get { return Get(new Color(0.16f, 0.32f, 0.52f), 0.25f, 0.8f); }
+        }
+
+        public static Material GlassBlueLight
+        {
+            get { return Get(new Color(0.20f, 0.38f, 0.58f), 0.25f, 0.8f); }
+        }
+
+        public static Material WarmWindow
+        {
+            get { return GetEmissive(new Color(1.0f, 0.58f, 0.20f)); }
+        }
+
+        // 2026-11-29 cities DETAIL PASS: two more warm window tones so
+        // the lit belts are not one flat colour — gold and rose, plus the
+        // original amber. Towers pick one per belt by index, and one belt
+        // in four stays dark (unlit glass) so the facades read lived-in.
+        public static Material WarmWindowGold
+        {
+            get { return GetEmissive(new Color(1.0f, 0.72f, 0.30f)); }
+        }
+
+        public static Material WarmWindowRose
+        {
+            get { return GetEmissive(new Color(1.0f, 0.45f, 0.30f)); }
+        }
+
+        // 2026-11-29 cities DETAIL PASS: dark window mullions / frames
+        // and antenna poles. Same low-metallic rule as the glass (0.1) —
+        // no reflection probes, so nothing here may go high-metallic.
+        public static Material MullionDark
+        {
+            get { return Get(new Color(0.10f, 0.12f, 0.16f), 0.1f, 0.4f); }
+        }
+
+        // 2026-11-29 cities DETAIL PASS: rooftop beacons (red on the
+        // tallest towers) and white beacons / stars (shared material —
+        // stars are tiny white emissive boxes high up, one draw call
+        // with the white beacons).
+        // 2026-11-29 DAY/NIGHT CYCLE: beacons opt out of the glow
+        // registry (glow=false) — aviation beacons stay full-bright
+        // day and night. Stars no longer share BeaconWhite: they have
+        // their own transparent material (StarMaterial) so the cycle
+        // can fade them in at night and hide them by day.
+        public static Material BeaconRed
+        {
+            get { return GetEmissive(new Color(1.0f, 0.12f, 0.08f), false); }
+        }
+
+        public static Material BeaconWhite
+        {
+            get { return GetEmissive(new Color(1.0f, 0.95f, 0.85f), false); }
+        }
+
+        // 2026-11-29 DAY/NIGHT CYCLE: the three cloud layers and the
+        // stars, as named materials so the cycle can tint/fade them.
+        // Cloud colours are the sunset values from the detail pass —
+        // the cycle re-tints them per phase (white by day, dark
+        // blue-grey at night) and scales their alpha. Stars start
+        // fully transparent (alpha 0) and fade in at night.
+        public static Material CloudLowMaterial
+        {
+            get { return GetTransparentUnlit(new Color(0.98f, 0.62f, 0.50f, 0.28f)); }
+        }
+
+        public static Material CloudMidMaterial
+        {
+            get { return GetTransparentUnlit(new Color(0.98f, 0.78f, 0.66f, 0.22f)); }
+        }
+
+        public static Material CloudHighMaterial
+        {
+            get { return GetTransparentUnlit(new Color(0.85f, 0.72f, 0.85f, 0.15f)); }
+        }
+
+        public static Material StarMaterial
+        {
+            get { return GetTransparentUnlit(new Color(1.0f, 1.0f, 1.0f, 0.0f)); }
+        }
+
+        public static Material FrameWhite
+        {
+            get { return Get(new Color(0.80f, 0.83f, 0.87f), 0.15f, 0.55f); }
+        }
+
+        public static Material ArchSilver
+        {
+            get { return Get(new Color(0.85f, 0.88f, 0.92f), 0.35f, 0.7f); }
+        }
+
+        public static Material NeonBlue
+        {
+            get { return GetEmissive(new Color(0.12f, 0.55f, 1.0f)); }
+        }
+
+        public static Material DashWhite
+        {
+            get { return GetEmissive(new Color(0.55f, 0.80f, 1.0f)); }
+        }
+
+        public static Material TerraceGreen
+        {
+            get { return Get(new Color(0.14f, 0.42f, 0.18f), 0f, 0.6f); }
+        }
+
+        public static Material RoadAsphalt
+        {
+            get { return Get(new Color(0.05f, 0.05f, 0.07f), 0.3f, 0.95f); }
+        }
+
+        // Transparent URP Unlit, normal alpha blend (same recipe as
+        // VehicleWeapon.CreateUnlitMaterial non-additive): used for the
+        // sunset clouds. _SURFACE_TYPE_TRANSPARENT + FOG_LINEAR variants
+        // are in the SVC (Unlit forward pass).
+        public static Material GetTransparentUnlit(Color color)
+        {
+            string key = "transparent," + color.r.ToString("F2") + "," + color.g.ToString("F2")
+                + "," + color.b.ToString("F2") + "," + color.a.ToString("F2");
+            Material mat;
+            if (cache.TryGetValue(key, out mat))
+            {
+                return mat;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[WorldMaterials] No URP shader found; transparent material skipped.");
+                return null;
+            }
+            mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetFloat("_Cull", 0f);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            cache.Add(key, mat);
+            return mat;
+        }
+    }
+
+    internal static class PropMeshUtil
+    {
+        private static Mesh cubeMesh;
+        private static Mesh sphereMesh;
+        private static Mesh cylinderMesh;
+        private static Mesh coneMesh;
+
+        public static Mesh Cube
+        {
+            get
+            {
+                if (cubeMesh == null)
+                {
+                    cubeMesh = PrimitiveMesh(PrimitiveType.Cube);
+                }
+                return cubeMesh;
+            }
+        }
+
+        public static Mesh Sphere
+        {
+            get
+            {
+                if (sphereMesh == null)
+                {
+                    sphereMesh = PrimitiveMesh(PrimitiveType.Sphere);
+                }
+                return sphereMesh;
+            }
+        }
+
+        public static Mesh Cylinder
+        {
+            get
+            {
+                if (cylinderMesh == null)
+                {
+                    cylinderMesh = PrimitiveMesh(PrimitiveType.Cylinder);
+                }
+                return cylinderMesh;
+            }
+        }
+
+        // Unit cone: base radius 1 at y = 0, apex at y = 1, 10 segments.
+        public static Mesh Cone
+        {
+            get
+            {
+                if (coneMesh == null)
+                {
+                    coneMesh = BuildConeMesh(10);
+                }
+                return coneMesh;
+            }
+        }
+
+        // Unit tapered box (2026-11-29 cities rework): a 1x1x1 box centred
+        // at the origin whose top ring is pulled in to `taper` of the base,
+        // so towers slope inward like the glass towers in the reference.
+        // Built by cloning the unit cube and moving its top verts, so the
+        // cube's correct winding and per-face split verts are kept (flat
+        // face normals after RecalculateNormals). The existing building
+        // matrix math (centre at y + h/2, scale (w, h, d)) works unchanged.
+        //
+        // 2026-11-29 cities DETAIL PASS: taper is now a parameter —
+        // three variants are cached (0.62 / 0.72 / 0.82) and towers pick
+        // one by index, so the skyline reads less uniform. The face slope
+        // per unit local height is (1 - taper) / 2; trim helpers take the
+        // taper and compute their lean from it (atan of the slope).
+        private static readonly Dictionary<float, Mesh> taperedBoxMeshes = new Dictionary<float, Mesh>();
+
+        // A property and a method cannot share a name in C#, so the
+        // parameterized accessor is TaperedBoxFor; the TaperedBox
+        // property below is the 0.72 default used by the hero tower.
+        public static Mesh TaperedBoxFor(float taper)
+        {
+            float key = Mathf.Round(taper * 100f) / 100f;
+            Mesh mesh;
+            if (taperedBoxMeshes.TryGetValue(key, out mesh))
+            {
+                return mesh;
+            }
+            Mesh cube = Cube;
+            mesh = Object.Instantiate(cube);
+            mesh.name = "TaperedBox" + key.ToString("F2");
+            Vector3[] verts = mesh.vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                if (verts[i].y > 0f)
+                {
+                    verts[i].x *= key;
+                    verts[i].z *= key;
+                }
+            }
+            mesh.vertices = verts;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            taperedBoxMeshes.Add(key, mesh);
+            return mesh;
+        }
+
+        public static Mesh TaperedBox
+        {
+            get { return TaperedBoxFor(0.72f); }
+        }
+
+        private static Mesh PrimitiveMesh(PrimitiveType type)
+        {
+            GameObject temp = GameObject.CreatePrimitive(type);
+            Mesh mesh = temp.GetComponent<MeshFilter>().sharedMesh;
+            Object.Destroy(temp);
+            return mesh;
+        }
+
+        private static Mesh BuildConeMesh(int segments)
+        {
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            verts.Add(new Vector3(0f, 1f, 0f));
+            verts.Add(new Vector3(0f, 0f, 0f));
+            for (int i = 0; i < segments; i++)
+            {
+                float a = i * Mathf.PI * 2f / segments;
+                verts.Add(new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                int ringA = 2 + i;
+                int ringB = 2 + (i + 1) % segments;
+                // Side triangles, both windings: guarantees the cone is
+                // visible from outside regardless of winding convention.
+                tris.Add(0);
+                tris.Add(ringA);
+                tris.Add(ringB);
+                tris.Add(0);
+                tris.Add(ringB);
+                tris.Add(ringA);
+                // Base triangles, both windings.
+                tris.Add(1);
+                tris.Add(ringB);
+                tris.Add(ringA);
+                tris.Add(1);
+                tris.Add(ringA);
+                tris.Add(ringB);
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "Cone";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        // Combines many transformed copies of one source mesh into one mesh.
+        public static Mesh Combine(List<Matrix4x4> matrices, Mesh source)
+        {
+            CombineInstance[] instances = new CombineInstance[matrices.Count];
+            for (int i = 0; i < matrices.Count; i++)
+            {
+                instances[i].mesh = source;
+                instances[i].transform = matrices[i];
+            }
+            Mesh mesh = new Mesh();
+            mesh.CombineMeshes(instances, true, true);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        // Box spanning p0..p1, cross-section (width x thickness). Local X
+        // runs along the chord, local Y is perpendicular to the chord and
+        // roughly vertical, local Z is the remaining axis (radial for a
+        // helix rib or an arch segment). Used by the hero-tower ribs and
+        // the road arches (2026-11-29 cities rework).
+        public static Matrix4x4 BeamMatrix(Vector3 p0, Vector3 p1, float width, float thickness)
+        {
+            Vector3 chord = p1 - p0;
+            float len = chord.magnitude;
+            if (len < 0.001f)
+            {
+                return Matrix4x4.identity;
+            }
+            Vector3 x = chord / len;
+            Vector3 z = Vector3.Cross(x, Vector3.up);
+            if (z.sqrMagnitude < 0.0001f)
+            {
+                z = Vector3.right;
+            }
+            z.Normalize();
+            Vector3 y = Vector3.Cross(z, x);
+            Matrix4x4 m = new Matrix4x4();
+            m.SetColumn(0, x * len);
+            m.SetColumn(1, y * width);
+            m.SetColumn(2, z * thickness);
+            m.SetColumn(3, (p0 + p1) * 0.5f);
+            return m;
+        }
+
+        // Creates a GameObject holding a combined mesh, optionally collidable.
+        public static GameObject CreateCombined(string name, Transform parent, Mesh source,
+            List<Matrix4x4> matrices, Material material, bool withCollider)
+        {
+            if (matrices.Count == 0)
+            {
+                return null;
+            }
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Mesh mesh = Combine(matrices, source);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            if (withCollider)
+            {
+                MeshCollider collider = go.AddComponent<MeshCollider>();
+                collider.sharedMesh = mesh;
+            }
+            return go;
+        }
+    }
+
+    /// <summary>
+    /// v5 theme ("Neo-Vespera"): applies the futuristic-planet look that
+    /// no asset carries — camera background, fog, ambient light and the
+    /// directional sun. Called once from TerrainGenerator.Awake (first
+    /// world builder to run). Camera.main exists by then (scene camera);
+    /// everything is guarded so a missing camera/light is a no-op, not a
+    /// crash. The scene file itself is untouched (no .unity YAML edits).
+    ///
+    /// 2026-11-29 cities rework ("Sunset"): the sky is now the sunset
+    /// from Jesse's reference image 1 — warm orange-pink glow at the
+    /// horizon, deep blue above — via the built-in Procedural skybox
+    /// (added to the ShaderVariantCollection; if the shader is missing
+    /// at runtime the camera falls back to a solid sunset colour, never
+    /// magenta). The sun is rotated low in the west and warmed, fog is
+    /// a warm haze, ambient is warm at the equator and blue overhead.
+    ///
+    /// 2026-11-29 cities DETAIL PASS: richer sky — thicker atmosphere
+    /// (wider warm band at the horizon), deeper blue zenith tint,
+    /// warmer ground tint, a bigger sun disc with a softer, wider halo
+    /// (_SunSizeConvergence down), slightly higher exposure, and warmer
+    /// fog so the horizon haze glows. The Procedural skybox shader has
+    /// no multi-stop gradient control, so the extra stops live in the
+    /// preview canvas (viewer.html) and in the layered clouds/stars
+    /// below; these values are tuned to match that look.
+    /// </summary>
+    internal static class WorldTheme
+    {
+        // Fallback if the Procedural skybox shader is not in the build.
+        public static readonly Color SkyBackground = new Color(0.30f, 0.22f, 0.30f);
+        public static readonly Color FogColor = new Color(0.55f, 0.36f, 0.26f);
+        public static readonly Color SunColor = new Color(1.0f, 0.52f, 0.26f);
+
+        // Sunset sun: low in the west (elevation 11 deg, azimuth 265 deg).
+        // The light shines FROM the sun toward the scene, i.e. along
+        // -sunDir; LookRotation points +Z along the travel direction.
+        // 2026-11-29 DAY/NIGHT CYCLE: the elevation/azimuth are now
+        // parameters — Apply() passes the sunset constants, and
+        // DayNightCycle drives the same math every frame. The
+        // Procedural skybox draws its sun disc from this light's
+        // direction, so rotating the light moves the disc too; at night
+        // the "sun" is the moon (cool, dim, high), so the disc reads
+        // as the moon.
+        private const float SunElevationDeg = 11f;
+        private const float SunAzimuthDeg = 265f;
+
+        internal static Quaternion SunRotation(float elevationDeg, float azimuthDeg)
+        {
+            float el = elevationDeg * Mathf.Deg2Rad;
+            float az = azimuthDeg * Mathf.Deg2Rad;
+            Vector3 sunDir = new Vector3(
+                Mathf.Sin(az) * Mathf.Cos(el),
+                Mathf.Sin(el),
+                Mathf.Cos(az) * Mathf.Cos(el));
+            return Quaternion.LookRotation(-sunDir, Vector3.up);
+        }
+
+        public static void Apply()
+        {
+            Camera cam = Camera.main;
+            Shader skyShader = Shader.Find("Skybox/Procedural");
+            Material sky = null;
+            if (skyShader != null)
+            {
+                sky = new Material(skyShader);
+                sky.SetFloat("_SunDisk", 2f);
+                sky.SetFloat("_SunSize", 0.06f);
+                sky.SetFloat("_SunSizeConvergence", 3f);
+                sky.SetFloat("_AtmosphereThickness", 1.8f);
+                sky.SetColor("_SkyTint", new Color(0.16f, 0.28f, 0.55f));
+                sky.SetColor("_GroundColor", new Color(0.48f, 0.30f, 0.20f));
+                sky.SetFloat("_Exposure", 1.3f);
+                RenderSettings.skybox = sky;
+                if (cam != null)
+                {
+                    cam.clearFlags = CameraClearFlags.Skybox;
+                }
+            }
+            else
+            {
+                Debug.LogWarning("[WorldTheme] Skybox/Procedural shader not found; using solid sunset background.");
+                if (cam != null)
+                {
+                    cam.clearFlags = CameraClearFlags.SolidColor;
+                    cam.backgroundColor = SkyBackground;
+                }
+            }
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = FogColor;
+            RenderSettings.fogStartDistance = 250f;
+            RenderSettings.fogEndDistance = 1300f;
+            RenderSettings.ambientSkyColor = new Color(0.28f, 0.30f, 0.44f);
+            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.38f, 0.30f);
+            RenderSettings.ambientGroundColor = new Color(0.14f, 0.11f, 0.11f);
+            Light sun = Object.FindFirstObjectByType<Light>();
+            if (sun != null)
+            {
+                sun.color = SunColor;
+                sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
+            }
+            // 2026-11-29 DAY/NIGHT CYCLE: starts at sunset (u = 0),
+            // which is exactly the state set above, then loops every
+            // 300 s. If the scene has no sun light the cycle still
+            // drives sky/fog/ambient/glow.
+            DayNightCycle.Start(sky, sun, cam);
+        }
+    }
+
+    /// <summary>
+    /// 2026-11-29 DAY/NIGHT CYCLE (Jesse: "Add night to day cycle
+    /// that runs on a 5 minute schedule"): one time-of-day value u
+    /// in [0,1) loops every 300 s and drives the sun light, the
+    /// Procedural skybox, fog, ambient light, cloud tint, stars and
+    /// the city's emissive glow. Always on, no toggle.
+    ///
+    /// The loop starts at sunset (u = 0) — the exact look the game
+    /// has had since the cities rework — so the first frame of the
+    /// new build looks unchanged. Phases (300 s total):
+    ///   sunset  0:00–0:30  (u 0.00–0.10) sun low in the west, warm
+    ///   night   0:30–2:00  (u 0.10–0.40) dusk, then deep night with
+    ///                      stars and bright neon; the directional
+    ///                      light becomes a dim cool moon
+    ///   sunrise 2:00–2:30  (u 0.40–0.50) pre-dawn glow, sun rises
+    ///                      in the east
+    ///   day     2:30–4:30  (u 0.50–0.90) bright blue sky, high sun,
+    ///                      glow dimmed, stars hidden
+    ///   golden  4:30–5:00  (u 0.90–1.00) afternoon warming back
+    ///                      into sunset
+    /// Keyframes are piecewise-lerped with a smoothstepped t, so the
+    /// sun glides instead of snapping. Azimuth uses LerpAngle (the
+    /// sun sets west, crosses north below the horizon overnight, and
+    /// rises east). The light's elevation is keyframed separately
+    /// from the sun's path: at night the light is the moon, high in
+    /// the sky, instead of shining up from below the horizon.
+    ///
+    /// Cost: one Update per frame, ~20 material/light property sets,
+    /// no allocations, no new shaders, no reflection probes.
+    /// Created once by WorldTheme.Apply(); a second Apply (scene
+    /// reload) reuses the live instance. No DontDestroyOnLoad —
+    /// that throws in edit-mode batchmode (hangar lesson).
+    /// </summary>
+    internal class DayNightCycle : MonoBehaviour
+    {
+        public const float CycleLengthSeconds = 300f;
+
+        // 2026-11-29 (Jesse): day/night lock — the user can lock day or
+        // night as they choose. 0 = Auto (the 300 s loop, unchanged),
+        // 1 = Day, 2 = Night. Persisted in PlayerPrefs (the game's
+        // settings pattern); default Auto. A locked mode freezes the
+        // cycle's time at the middle of that segment; every driver
+        // (sun, sky, fog, stars, glow) derives from the time, so the
+        // whole scene freezes consistently. Back to Auto resumes from
+        // the frozen point — never jumps back to sunset.
+        public const string DayNightLockKey = "dayNightLock";
+        public const int LockAuto = 0;
+        public const int LockDay = 1;
+        public const int LockNight = 2;
+
+        // Middle of the day segment (day runs u 0.50–0.90) and middle of
+        // the night segment (night runs u 0.10–0.40). Night 0.25 is also
+        // the deep-night keyframe (stars full, glow max).
+        private const float DayLockU = 0.70f;
+        private const float NightLockU = 0.25f;
+
+        public static int LockMode
+        {
+            get { return Mathf.Clamp(PlayerPrefs.GetInt(DayNightLockKey, LockAuto), LockAuto, LockNight); }
+        }
+
+        public static void SetLockMode(int mode)
+        {
+            mode = Mathf.Clamp(mode, LockAuto, LockNight);
+            PlayerPrefs.SetInt(DayNightLockKey, mode);
+            PlayerPrefs.Save();
+            if (instance != null)
+            {
+                instance.SnapToLock();
+            }
+        }
+
+        public static string LockLabel()
+        {
+            switch (LockMode)
+            {
+                case LockDay: return "DAY/NIGHT: DAY";
+                case LockNight: return "DAY/NIGHT: NIGHT";
+                default: return "DAY/NIGHT: AUTO";
+            }
+        }
+
+        // Snap the frozen time to the locked segment middle and apply it
+        // immediately. Auto leaves time untouched (resumes from the
+        // frozen point).
+        private void SnapToLock()
+        {
+            if (LockMode == LockDay)
+            {
+                time = DayLockU * CycleLengthSeconds;
+            }
+            else if (LockMode == LockNight)
+            {
+                time = NightLockU * CycleLengthSeconds;
+            }
+            else
+            {
+                return;
+            }
+            Apply((time / CycleLengthSeconds) % 1f);
+        }
+
+        /// <summary>Current time of day, 0 = sunset, 0.5 = sunrise.</summary>
+        public static float TimeOfDay
+        {
+            get { return instance != null ? (instance.time / CycleLengthSeconds) % 1f : 0f; }
+        }
+
+        // 2026-11-29 graphics pass: the keyframed fog distances the
+        // cycle last applied (250/1300 before the cycle starts).
+        // OceanBuilder's LateUpdate restores THESE while the camera is
+        // above water, instead of fixed constants — otherwise it would
+        // overwrite the cycle's per-phase distances every frame.
+        public static float CurrentFogStart
+        {
+            get { return instance != null ? instance.currentFogStart : 250f; }
+        }
+
+        public static float CurrentFogEnd
+        {
+            get { return instance != null ? instance.currentFogEnd : 1300f; }
+        }
+
+        private float currentFogStart = 250f;
+        private float currentFogEnd = 1300f;
+
+        private struct Keyframe
+        {
+            public float u;
+            public float lightElevDeg;
+            public float lightAzimDeg;
+            public float sunSize;
+            public float exposure;
+            public float atmosphere;
+            public Color skyTint;
+            public Color groundColor;
+            public Color fogColor;
+            public Color ambSky;
+            public Color ambEquator;
+            public Color ambGround;
+            public Color sunColor;
+            public float sunIntensity;
+            public float glowLevel;
+            public Color cloudTint;
+            public float cloudAlpha;
+            public float starAlpha;
+            // 2026-11-29 graphics pass: fog distances per phase —
+            // GoF2-style clear vistas by day (far towns visible),
+            // warm haze at sunset, close and moody at night. The
+            // sunset keyframe keeps 250/1300 so the first frame is
+            // exactly the old look.
+            public float fogStart;
+            public float fogEnd;
+
+            public Keyframe(float u, float elev, float azim, float sunSize,
+                float exposure, float atmosphere,
+                Color skyTint, Color groundColor, Color fogColor,
+                Color ambSky, Color ambEquator, Color ambGround,
+                Color sunColor, float sunIntensity, float glowLevel,
+                Color cloudTint, float cloudAlpha, float starAlpha,
+                float fogStart, float fogEnd)
+            {
+                this.u = u;
+                this.lightElevDeg = elev;
+                this.lightAzimDeg = azim;
+                this.sunSize = sunSize;
+                this.exposure = exposure;
+                this.atmosphere = atmosphere;
+                this.skyTint = skyTint;
+                this.groundColor = groundColor;
+                this.fogColor = fogColor;
+                this.ambSky = ambSky;
+                this.ambEquator = ambEquator;
+                this.ambGround = ambGround;
+                this.sunColor = sunColor;
+                this.sunIntensity = sunIntensity;
+                this.glowLevel = glowLevel;
+                this.cloudTint = cloudTint;
+                this.cloudAlpha = cloudAlpha;
+                this.starAlpha = starAlpha;
+                this.fogStart = fogStart;
+                this.fogEnd = fogEnd;
+            }
+        }
+
+        // Sunset keyframe (u = 0) is the cities rework's exact values,
+        // so the game opens looking exactly as it does today.
+        private static readonly Keyframe[] keys = new Keyframe[]
+        {
+            // u, elev, azim, sunSize, exposure, atmo,
+            // skyTint, groundColor, fogColor,
+            // ambSky, ambEquator, ambGround,
+            // sunColor, sunInt, glow, cloudTint, cloudAlpha, starAlpha
+            new Keyframe(0.00f, 11f, 265f, 0.06f, 1.30f, 1.8f,
+                new Color(0.16f, 0.28f, 0.55f), new Color(0.48f, 0.30f, 0.20f), new Color(0.55f, 0.36f, 0.26f),
+                new Color(0.28f, 0.30f, 0.44f), new Color(0.55f, 0.38f, 0.30f), new Color(0.14f, 0.11f, 0.11f),
+                new Color(1.00f, 0.52f, 0.26f), 1.10f, 1.00f,
+                new Color(0.98f, 0.70f, 0.58f), 1.00f, 0.05f, 250f, 1300f),
+            new Keyframe(0.10f, 2f, 272f, 0.06f, 1.05f, 2.0f,
+                new Color(0.10f, 0.14f, 0.38f), new Color(0.30f, 0.16f, 0.22f), new Color(0.32f, 0.18f, 0.24f),
+                new Color(0.12f, 0.13f, 0.25f), new Color(0.25f, 0.16f, 0.22f), new Color(0.07f, 0.06f, 0.08f),
+                new Color(0.90f, 0.35f, 0.18f), 0.50f, 1.35f,
+                new Color(0.70f, 0.40f, 0.42f), 0.80f, 0.35f, 200f, 1100f),
+            new Keyframe(0.25f, 50f, 120f, 0.035f, 0.70f, 2.2f,
+                new Color(0.02f, 0.03f, 0.10f), new Color(0.02f, 0.02f, 0.06f), new Color(0.03f, 0.04f, 0.09f),
+                new Color(0.03f, 0.04f, 0.09f), new Color(0.02f, 0.03f, 0.07f), new Color(0.01f, 0.01f, 0.02f),
+                new Color(0.55f, 0.65f, 0.95f), 0.18f, 1.90f,
+                new Color(0.12f, 0.15f, 0.28f), 0.55f, 1.00f, 150f, 800f),
+            new Keyframe(0.40f, 35f, 200f, 0.04f, 0.85f, 2.0f,
+                new Color(0.05f, 0.06f, 0.18f), new Color(0.10f, 0.08f, 0.14f), new Color(0.10f, 0.09f, 0.16f),
+                new Color(0.06f, 0.07f, 0.14f), new Color(0.10f, 0.08f, 0.12f), new Color(0.03f, 0.03f, 0.04f),
+                new Color(0.70f, 0.50f, 0.70f), 0.25f, 1.60f,
+                new Color(0.30f, 0.28f, 0.45f), 0.70f, 0.50f, 180f, 900f),
+            new Keyframe(0.50f, 11f, 85f, 0.06f, 1.30f, 1.8f,
+                new Color(0.20f, 0.32f, 0.55f), new Color(0.50f, 0.32f, 0.20f), new Color(0.55f, 0.38f, 0.28f),
+                new Color(0.28f, 0.30f, 0.42f), new Color(0.55f, 0.40f, 0.30f), new Color(0.14f, 0.11f, 0.11f),
+                new Color(1.00f, 0.60f, 0.30f), 1.10f, 1.00f,
+                new Color(0.98f, 0.72f, 0.60f), 1.00f, 0.10f, 250f, 1300f),
+            new Keyframe(0.75f, 65f, 180f, 0.06f, 1.40f, 1.0f,
+                new Color(0.25f, 0.45f, 0.75f), new Color(0.45f, 0.42f, 0.38f), new Color(0.62f, 0.70f, 0.78f),
+                new Color(0.45f, 0.52f, 0.65f), new Color(0.55f, 0.55f, 0.50f), new Color(0.25f, 0.24f, 0.22f),
+                new Color(1.00f, 0.95f, 0.85f), 1.35f, 0.45f,
+                new Color(1.00f, 1.00f, 1.00f), 1.00f, 0.00f, 300f, 1800f),
+            new Keyframe(0.90f, 30f, 225f, 0.06f, 1.30f, 1.5f,
+                new Color(0.18f, 0.34f, 0.60f), new Color(0.48f, 0.34f, 0.22f), new Color(0.55f, 0.45f, 0.32f),
+                new Color(0.32f, 0.33f, 0.44f), new Color(0.55f, 0.42f, 0.30f), new Color(0.16f, 0.13f, 0.11f),
+                new Color(1.00f, 0.70f, 0.40f), 1.10f, 0.70f,
+                new Color(0.98f, 0.82f, 0.68f), 1.00f, 0.00f, 280f, 1500f),
+        };
+
+        private static DayNightCycle instance;
+
+        private static readonly int SunSizeId = Shader.PropertyToID("_SunSize");
+        private static readonly int AtmosphereId = Shader.PropertyToID("_AtmosphereThickness");
+        private static readonly int SkyTintId = Shader.PropertyToID("_SkyTint");
+        private static readonly int GroundColorId = Shader.PropertyToID("_GroundColor");
+        private static readonly int ExposureId = Shader.PropertyToID("_Exposure");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        private Material sky;
+        private Light sun;
+        private Camera cam;
+        private Material cloudLow;
+        private Material cloudMid;
+        private Material cloudHigh;
+        private Material stars;
+        private float cloudLowBaseAlpha;
+        private float cloudMidBaseAlpha;
+        private float cloudHighBaseAlpha;
+        private float time;
+
+        public static void Start(Material skybox, Light sunLight, Camera camera)
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("DayNightCycle");
+            instance = go.AddComponent<DayNightCycle>();
+            instance.sky = skybox;
+            instance.sun = sunLight;
+            instance.cam = camera;
+            instance.cloudLow = WorldMaterials.CloudLowMaterial;
+            instance.cloudMid = WorldMaterials.CloudMidMaterial;
+            instance.cloudHigh = WorldMaterials.CloudHighMaterial;
+            instance.stars = WorldMaterials.StarMaterial;
+            instance.cloudLowBaseAlpha = instance.cloudLow != null ? instance.cloudLow.GetColor(BaseColorId).a : 0.28f;
+            instance.cloudMidBaseAlpha = instance.cloudMid != null ? instance.cloudMid.GetColor(BaseColorId).a : 0.22f;
+            instance.cloudHighBaseAlpha = instance.cloudHigh != null ? instance.cloudHigh.GetColor(BaseColorId).a : 0.15f;
+            // A lock saved from a previous session applies from the
+            // first frame; otherwise the cycle starts at sunset as before.
+            instance.time = LockMode == LockDay ? DayLockU * CycleLengthSeconds
+                : LockMode == LockNight ? NightLockU * CycleLengthSeconds : 0f;
+            instance.Apply((instance.time / CycleLengthSeconds) % 1f);
+        }
+
+        private void Update()
+        {
+            if (LockMode != LockAuto)
+            {
+                // Locked: hold the cycle at the segment middle.
+                // Re-asserting every frame keeps the freeze exact.
+                SnapToLock();
+                return;
+            }
+            time += Time.deltaTime;
+            float u = (time / CycleLengthSeconds) % 1f;
+            Apply(u);
+        }
+
+        private void Apply(float u)
+        {
+            // Segment lookup. The last keyframe (u = 0.90, afternoon)
+            // wraps to the sunset keyframe (keys[0], u = 1.00) so the
+            // final 30 s warm back into sunset instead of freezing.
+            Keyframe a;
+            Keyframe b;
+            float t;
+            if (u >= keys[keys.Length - 1].u)
+            {
+                a = keys[keys.Length - 1];
+                b = keys[0];
+                float span = 1f - a.u;
+                t = span > 0.0001f ? (u - a.u) / span : 0f;
+            }
+            else
+            {
+                int i = 0;
+                while (i < keys.Length - 2 && u >= keys[i + 1].u)
+                {
+                    i++;
+                }
+                a = keys[i];
+                b = keys[i + 1];
+                float span = b.u - a.u;
+                t = span > 0.0001f ? (u - a.u) / span : 0f;
+            }
+            t = Mathf.Clamp01(t);
+            t = t * t * (3f - 2f * t);
+
+            float elev = Mathf.Lerp(a.lightElevDeg, b.lightElevDeg, t);
+            float azim = Mathf.LerpAngle(a.lightAzimDeg, b.lightAzimDeg, t);
+            float sunSize = Mathf.Lerp(a.sunSize, b.sunSize, t);
+            float exposure = Mathf.Lerp(a.exposure, b.exposure, t);
+            float atmosphere = Mathf.Lerp(a.atmosphere, b.atmosphere, t);
+            Color skyTint = Color.Lerp(a.skyTint, b.skyTint, t);
+            Color groundColor = Color.Lerp(a.groundColor, b.groundColor, t);
+            Color fogColor = Color.Lerp(a.fogColor, b.fogColor, t);
+            Color ambSky = Color.Lerp(a.ambSky, b.ambSky, t);
+            Color ambEquator = Color.Lerp(a.ambEquator, b.ambEquator, t);
+            Color ambGround = Color.Lerp(a.ambGround, b.ambGround, t);
+            Color sunColor = Color.Lerp(a.sunColor, b.sunColor, t);
+            float sunIntensity = Mathf.Lerp(a.sunIntensity, b.sunIntensity, t);
+            float glowLevel = Mathf.Lerp(a.glowLevel, b.glowLevel, t);
+            Color cloudTint = Color.Lerp(a.cloudTint, b.cloudTint, t);
+            float cloudAlpha = Mathf.Lerp(a.cloudAlpha, b.cloudAlpha, t);
+            float starAlpha = Mathf.Lerp(a.starAlpha, b.starAlpha, t);
+            float fogStart = Mathf.Lerp(a.fogStart, b.fogStart, t);
+            float fogEnd = Mathf.Lerp(a.fogEnd, b.fogEnd, t);
+
+            if (sky != null)
+            {
+                sky.SetFloat(SunSizeId, sunSize);
+                sky.SetFloat(AtmosphereId, atmosphere);
+                sky.SetColor(SkyTintId, skyTint);
+                sky.SetColor(GroundColorId, groundColor);
+                sky.SetFloat(ExposureId, exposure);
+            }
+            else if (cam != null)
+            {
+                cam.backgroundColor = fogColor;
+            }
+            RenderSettings.fogColor = fogColor;
+            RenderSettings.fogStartDistance = fogStart;
+            RenderSettings.fogEndDistance = fogEnd;
+            currentFogStart = fogStart;
+            currentFogEnd = fogEnd;
+            RenderSettings.ambientSkyColor = ambSky;
+            RenderSettings.ambientEquatorColor = ambEquator;
+            RenderSettings.ambientGroundColor = ambGround;
+            if (sun != null)
+            {
+                sun.color = sunColor;
+                sun.intensity = sunIntensity;
+                sun.transform.rotation = WorldTheme.SunRotation(elev, azim);
+            }
+            WorldMaterials.SetGlowLevel(glowLevel);
+            SetCloudColor(cloudLow, cloudTint, cloudLowBaseAlpha * cloudAlpha);
+            SetCloudColor(cloudMid, cloudTint, cloudMidBaseAlpha * cloudAlpha);
+            SetCloudColor(cloudHigh, cloudTint, cloudHighBaseAlpha * cloudAlpha);
+            if (stars != null)
+            {
+                Color c = stars.GetColor(BaseColorId);
+                c.a = starAlpha;
+                stars.SetColor(BaseColorId, c);
+            }
+        }
+
+        private void SetCloudColor(Material mat, Color tint, float alpha)
+        {
+            if (mat == null)
+            {
+                return;
+            }
+            mat.SetColor(BaseColorId, new Color(tint.r, tint.g, tint.b, alpha));
+        }
+    }
+
+    public class TownBuilder : MonoBehaviour
+    {        // v5: windows glow cyan (emissive, not dark glass).
+        private static readonly Color WindowColor = new Color(0.10f, 0.85f, 1.0f);
+        private static readonly Color RoofColor = new Color(0.07f, 0.08f, 0.10f);
+        private static readonly Color PoleColor = new Color(0.3f, 0.3f, 0.32f);
+        // v5: lamps glow cyan (was warm amber).
+        private static readonly Color LampColor = new Color(0.20f, 0.90f, 1.0f);
+        private static readonly Color SignColor = new Color(0.75f, 0.95f, 1.0f);
+
+        // v5: garage bodies are dark gunmetal for all towns; town
+        // identity is the neon trim (NeonColor), not the body.
+        private static Color GarageColor(TownId town)
+        {
+            return new Color(0.15f, 0.17f, 0.21f);
+        }
+
+        // v5: neon accent per town — Dusthaven cyan, IronFlats violet,
+        // Rustport amber.
+        private static Color NeonColor(TownId town)
+        {
+            switch (town)
+            {
+                case TownId.Dusthaven: return new Color(0.05f, 0.70f, 0.90f);
+                case TownId.IronFlats: return new Color(0.45f, 0.30f, 0.85f);
+                case TownId.Rustport: return new Color(0.90f, 0.50f, 0.15f);
+                default: return new Color(0.05f, 0.70f, 0.90f);
+            }
+        }
+
+        private void Awake()
+        {
+            BuildAllTowns();
+        }
+
+        private void BuildAllTowns()
+        {
+            // 2026-11-29 cities rework: the plain palette boxes are gone.
+            // Ring buildings are tapered glass towers (two glass materials,
+            // shared by all towns); the hero tower uses the same lists.
+            // One combined mesh per (source mesh, material) for ALL towns.
+            //
+            // 2026-11-29 cities DETAIL PASS: glass bodies are split by
+            // taper variant (0.62 / 0.72 / 0.82) so the skyline varies —
+            // 6 combined meshes instead of 2, still one draw call each.
+            // The 0.72 lists keep the old "CityGlassBlue" names so the
+            // headless verify script (TempCityVerify) still finds them.
+            List<Matrix4x4>[,] glassByTaper = new List<Matrix4x4>[3, 2];
+            for (int t = 0; t < 3; t++)
+            {
+                for (int g = 0; g < 2; g++)
+                {
+                    glassByTaper[t, g] = new List<Matrix4x4>();
+                }
+            }
+            List<Matrix4x4> warmWindows = new List<Matrix4x4>();
+            List<Matrix4x4> warmGold = new List<Matrix4x4>();
+            List<Matrix4x4> warmRose = new List<Matrix4x4>();
+            List<Matrix4x4> frameWhite = new List<Matrix4x4>();
+            List<Matrix4x4> neonBlue = new List<Matrix4x4>();
+            List<Matrix4x4> mullions = new List<Matrix4x4>();
+            List<Matrix4x4> beaconRed = new List<Matrix4x4>();
+            List<Matrix4x4> beaconWhite = new List<Matrix4x4>();
+            List<Matrix4x4> terraceSlabs = new List<Matrix4x4>();
+            List<Matrix4x4> neonRings = new List<Matrix4x4>();
+            List<Matrix4x4> terraceGreen = new List<Matrix4x4>();
+            List<Matrix4x4> crownFins = new List<Matrix4x4>();
+            List<Matrix4x4> cloudLow = new List<Matrix4x4>();
+            List<Matrix4x4> cloudMid = new List<Matrix4x4>();
+            List<Matrix4x4> cloudHigh = new List<Matrix4x4>();
+            List<Matrix4x4> windows = new List<Matrix4x4>();
+            List<Matrix4x4> roofs = new List<Matrix4x4>();
+            List<Matrix4x4> poles = new List<Matrix4x4>();
+            List<Matrix4x4> lamps = new List<Matrix4x4>();
+            List<Matrix4x4> signs = new List<Matrix4x4>();
+            // v5: neon trim per town (garage roof edge + door frame).
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[3];
+            for (int i = 0; i < neonByTown.Length; i++)
+            {
+                neonByTown[i] = new List<Matrix4x4>();
+            }
+
+            BuildTown(TownId.Dusthaven, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+            BuildTown(TownId.IronFlats, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+            BuildTown(TownId.Rustport, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                mullions, beaconRed, beaconWhite,
+                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown);
+
+            // Glass bodies, one combined mesh per (taper, material).
+            // Taper 0.72 keeps the original names (TempCityVerify looks
+            // for "CityGlassBlue" to check the hero tower height).
+            string[] taperSuffix = new string[] { "_T62", "", "_T82" };
+            float[] tapers = new float[] { 0.62f, 0.72f, 0.82f };
+            for (int t = 0; t < 3; t++)
+            {
+                PropMeshUtil.CreateCombined("CityGlassBlue" + taperSuffix[t], transform,
+                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 0], WorldMaterials.GlassBlue, true);
+                PropMeshUtil.CreateCombined("CityGlassBlueLight" + taperSuffix[t], transform,
+                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 1], WorldMaterials.GlassBlueLight, true);
+            }
+            PropMeshUtil.CreateCombined("CityWarmWindows", transform, PropMeshUtil.Cube,
+                warmWindows, WorldMaterials.WarmWindow, false);
+            PropMeshUtil.CreateCombined("CityWarmGold", transform, PropMeshUtil.Cube,
+                warmGold, WorldMaterials.WarmWindowGold, false);
+            PropMeshUtil.CreateCombined("CityWarmRose", transform, PropMeshUtil.Cube,
+                warmRose, WorldMaterials.WarmWindowRose, false);
+            PropMeshUtil.CreateCombined("CityFrameWhite", transform, PropMeshUtil.Cube,
+                frameWhite, WorldMaterials.FrameWhite, false);
+            PropMeshUtil.CreateCombined("CityNeonBlue", transform, PropMeshUtil.Cube,
+                neonBlue, WorldMaterials.NeonBlue, false);
+            PropMeshUtil.CreateCombined("CityMullions", transform, PropMeshUtil.Cube,
+                mullions, WorldMaterials.MullionDark, false);
+            PropMeshUtil.CreateCombined("CityBeaconRed", transform, PropMeshUtil.Cube,
+                beaconRed, WorldMaterials.BeaconRed, false);
+            PropMeshUtil.CreateCombined("CityBeaconWhite", transform, PropMeshUtil.Cube,
+                beaconWhite, WorldMaterials.BeaconWhite, false);
+            PropMeshUtil.CreateCombined("CityTerraceSlabs", transform, PropMeshUtil.Cylinder,
+                terraceSlabs, WorldMaterials.FrameWhite, false);
+            PropMeshUtil.CreateCombined("CityNeonRings", transform, PropMeshUtil.Cylinder,
+                neonRings, WorldMaterials.NeonBlue, false);
+            PropMeshUtil.CreateCombined("CityTerraceGreen", transform, PropMeshUtil.Cone,
+                terraceGreen, WorldMaterials.TerraceGreen, false);
+            PropMeshUtil.CreateCombined("CityCrownFins", transform, PropMeshUtil.Cone,
+                crownFins, WorldMaterials.FrameWhite, false);
+            // v5: windows are emissive cyan, not dark glass (garage door).
+            PropMeshUtil.CreateCombined("TownWindows", transform, PropMeshUtil.Cube,
+                windows, WorldMaterials.GetEmissive(WindowColor), false);
+            PropMeshUtil.CreateCombined("TownRoofs", transform, PropMeshUtil.Cube,
+                roofs, WorldMaterials.Get(RoofColor), false);
+            PropMeshUtil.CreateCombined("TownLightPoles", transform, PropMeshUtil.Cylinder,
+                poles, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
+            PropMeshUtil.CreateCombined("TownLamps", transform, PropMeshUtil.Cube,
+                lamps, WorldMaterials.GetEmissive(LampColor), false);
+            PropMeshUtil.CreateCombined("TownSigns", transform, PropMeshUtil.Cube,
+                signs, WorldMaterials.Get(SignColor), false);
+            // v5: one neon-trim mesh per town (town accent colour).
+            TownId[] towns = new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport };
+            for (int i = 0; i < towns.Length; i++)
+            {
+                PropMeshUtil.CreateCombined("TownNeon_" + towns[i], transform, PropMeshUtil.Cube,
+                    neonByTown[i], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
+            }
+            BuildClouds(cloudLow, cloudMid, cloudHigh);
+            PropMeshUtil.CreateCombined("SunsetCloudLow", transform, PropMeshUtil.Sphere,
+                cloudLow, WorldMaterials.CloudLowMaterial, false);
+            PropMeshUtil.CreateCombined("SunsetClouds", transform, PropMeshUtil.Sphere,
+                cloudMid, WorldMaterials.CloudMidMaterial, false);
+            PropMeshUtil.CreateCombined("SunsetCloudHigh", transform, PropMeshUtil.Sphere,
+                cloudHigh, WorldMaterials.CloudHighMaterial, false);
+            // Faint stars fading in high up (2026-11-29 detail pass):
+            // tiny white boxes, kept inside the 1000 m camera far
+            // plane and dimmed by fog at range, so they read as a
+            // subtle sprinkle above the sunset, not a starfield.
+            // 2026-11-29 DAY/NIGHT CYCLE: stars are their own mesh
+            // ("CityStars") on the transparent StarMaterial — no
+            // longer folded into the white beacons — so the cycle can
+            // fade them in at night (alpha 1) and hide them by day
+            // (alpha 0). +1 draw call.
+            List<Matrix4x4> stars = new List<Matrix4x4>();
+            BuildStars(stars);
+            PropMeshUtil.CreateCombined("CityStars", transform, PropMeshUtil.Cube,
+                stars, WorldMaterials.StarMaterial, false);
+        }
+
+        // Sunset clouds in three layers (2026-11-29 detail pass — was one
+        // flat layer of 9): low layer big and warm near the horizon glow,
+        // mid layer the original pink, high layer smaller and paler
+        // lavender. One combined mesh per layer, one transparent
+        // material each; fog softens them at range.
+        private void BuildClouds(List<Matrix4x4> low, List<Matrix4x4> mid, List<Matrix4x4> high)
+        {
+            System.Random rng = new System.Random(77);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / 8f) + 0.11f;
+                float radius = 380f + (float)rng.NextDouble() * 240f;
+                float y = 150f + (float)rng.NextDouble() * 50f;
+                float sx = 120f + (float)rng.NextDouble() * 100f;
+                float sy = 8f + (float)rng.NextDouble() * 5f;
+                float sz = 70f + (float)rng.NextDouble() * 60f;
+                low.Add(Matrix4x4.TRS(
+                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
+                    new Vector3(sx, sy, sz)));
+            }
+            for (int i = 0; i < 9; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / 9f) + 0.23f;
+                float radius = 420f + (float)rng.NextDouble() * 260f;
+                float y = 190f + (float)rng.NextDouble() * 90f;
+                float sx = 90f + (float)rng.NextDouble() * 90f;
+                float sy = 7f + (float)rng.NextDouble() * 5f;
+                float sz = 55f + (float)rng.NextDouble() * 55f;
+                mid.Add(Matrix4x4.TRS(
+                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
+                    new Vector3(sx, sy, sz)));
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / 7f) + 0.41f;
+                float radius = 480f + (float)rng.NextDouble() * 280f;
+                float y = 320f + (float)rng.NextDouble() * 100f;
+                float sx = 60f + (float)rng.NextDouble() * 70f;
+                float sy = 5f + (float)rng.NextDouble() * 4f;
+                float sz = 40f + (float)rng.NextDouble() * 40f;
+                high.Add(Matrix4x4.TRS(
+                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
+                    new Vector3(sx, sy, sz)));
+            }
+        }
+
+        // Faint high stars (2026-11-29 detail pass): 80 tiny boxes in a
+        // high dome over the world. Sizes 1.5–3.5 m so they read as dots
+        // from the ground; the camera far plane is 1000 m, so the dome
+        // radius is capped at 550 m.
+        private void BuildStars(List<Matrix4x4> stars)
+        {
+            System.Random rng = new System.Random(4242);
+            for (int i = 0; i < 80; i++)
+            {
+                float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float radius = 300f + (float)rng.NextDouble() * 250f;
+                float y = 380f + (float)rng.NextDouble() * 200f;
+                float s = 1.5f + (float)rng.NextDouble() * 2f;
+                stars.Add(Matrix4x4.TRS(
+                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    Quaternion.identity, new Vector3(s, s, s)));
+            }
+        }
+
+        // Direction of travel on the road arriving at a town (the loop
+        // runs Dusthaven -> IronFlats -> Rustport -> Dusthaven, so each
+        // town is entered from the previous town in that order).
+        // Public: RoadBuilder needs it for the garage driveways.
+        public static Vector2 ArriveDir(TownId town)
+        {
+            Vector3 from;
+            Vector3 to = WorldData.TownPos(town);
+            switch (town)
+            {
+                case TownId.Dusthaven: from = WorldData.RustportPos; break;
+                case TownId.IronFlats: from = WorldData.DusthavenPos; break;
+                default: from = WorldData.IronFlatsPos; break; // Rustport
+            }
+            Vector2 d = new Vector2(to.x - from.x, to.z - from.z);
+            return d.normalized;
+        }
+
+        // 2026-11-29 garage approach road: the garage sits 22 m RIGHT
+        // of the arriving road and 25 m back before the town centre
+        // (same formula BuildTown has always used — this is the one
+        // source of truth now, so the driveway and the building can
+        // never drift apart). The door (+Z face) faces the road, i.e.
+        // local +Z points at -right; the door face centre is 7 m out
+        // from the building centre (garage is 18 x 14 m).
+        public static Vector2 GarageCentre2D(TownId town)
+        {
+            Vector3 centre = WorldData.TownPos(town);
+            Vector2 arriveDir = ArriveDir(town);
+            Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
+            return new Vector2(centre.x, centre.z) + right * 22f - arriveDir * 25f;
+        }
+
+        public static Vector2 GarageDoorFace2D(TownId town)
+        {
+            Vector2 arriveDir = ArriveDir(town);
+            Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
+            return GarageCentre2D(town) - right * 7f;
+        }
+
+        private void BuildTown(TownId town, List<Matrix4x4>[,] glassByTaper,
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
+            List<Matrix4x4> frameWhite, List<Matrix4x4> neonBlue,
+            List<Matrix4x4> mullions, List<Matrix4x4> beaconRed, List<Matrix4x4> beaconWhite,
+            List<Matrix4x4> terraceSlabs, List<Matrix4x4> neonRings, List<Matrix4x4> terraceGreen,
+            List<Matrix4x4> crownFins,
+            List<Matrix4x4> windows, List<Matrix4x4> roofs,
+            List<Matrix4x4> poles, List<Matrix4x4> lamps, List<Matrix4x4> signs,
+            List<Matrix4x4>[] neonByTown)
+        {
+            Vector3 centre = WorldData.TownPos(town);
+            float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
+
+            GameObject townRoot = new GameObject(town.ToString());
+            townRoot.transform.SetParent(transform, false);
+
+            // 2026-11-29 cities rework (Jesse): the garage sat dead ON the
+            // road — the road loop passes through every town centre and
+            // the garage was built at the centre, blocking the road.
+            // Move it to the RIGHT of the road the player drives in on
+            // (the loop segment arriving at this town): 22 m right of
+            // the centreline and 25 m back before the town centre, door
+            // facing the road. The 18x14 m building then clears the 8 m
+            // road by ~11 m, while the 25 m GarageZone still overlaps
+            // the road — the prompt shows while driving past and the
+            // player turns in off the road. (The mission board is the
+            // sign board beside it; the board UI itself lives in GarageUI.)
+            Vector2 arriveDir = ArriveDir(town);
+            Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
+            Vector2 garage2D = GarageCentre2D(town);
+            float garageGroundY = TerrainGenerator.SampleHeight(garage2D.x, garage2D.y);
+            Vector3 garagePos = new Vector3(garage2D.x, garageGroundY + 4f, garage2D.y);
+            // Door (+Z face) faces the road: local +Z points at -right.
+            float garageYaw = Mathf.Atan2(-right.x, -right.y) * Mathf.Rad2Deg;
+            Quaternion garageRot = Quaternion.Euler(0f, garageYaw, 0f);
+            Matrix4x4 garageMatrix = Matrix4x4.TRS(garagePos, garageRot, new Vector3(18f, 8f, 14f));
+            List<Matrix4x4> garageList = new List<Matrix4x4>();
+            garageList.Add(garageMatrix);
+            PropMeshUtil.CreateCombined(town + "_Garage", townRoot.transform, PropMeshUtil.Cube,
+                garageList, WorldMaterials.Get(GarageColor(town)), true);
+            roofs.Add(Matrix4x4.TRS(
+                garagePos + new Vector3(0f, 4.3f, 0f),
+                garageRot, new Vector3(19f, 0.6f, 15f)));
+            // Garage door (dark) and sign board above it — local offsets
+            // so they rotate with the garage and face the road.
+            windows.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(0f, -2f, 7.1f),
+                garageRot, new Vector3(6f, 4f, 0.2f)));
+            signs.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(0f, 2.5f, 7.2f),
+                garageRot, new Vector3(8f, 1.6f, 0.3f)));
+            // Mission-board sign beside the garage door.
+            signs.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(11f, -2.4f, 7.5f),
+                garageRot, new Vector3(3f, 2.4f, 0.25f)));
+            // v5: neon trim — horizontal bar on the garage roof front edge
+            // plus two vertical strips flanking the door, town accent colour.
+            List<Matrix4x4> neon = neonByTown[(int)town];
+            neon.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(0f, 4.1f, 7.2f),
+                garageRot, new Vector3(18.5f, 0.4f, 0.3f)));
+            neon.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(-3.2f, -1.8f, 7.2f),
+                garageRot, new Vector3(0.4f, 4.4f, 0.3f)));
+            neon.Add(Matrix4x4.TRS(
+                garagePos + garageRot * new Vector3(3.2f, -1.8f, 7.2f),
+                garageRot, new Vector3(0.4f, 4.4f, 0.3f)));
+
+            // Garage trigger zone moves with the building, beside the road.
+            GameObject zoneObject = new GameObject("GarageZone");
+            zoneObject.transform.SetParent(townRoot.transform, false);
+            zoneObject.transform.position = new Vector3(garage2D.x, garageGroundY, garage2D.y);
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = town;
+
+            System.Random rng = new System.Random(1000 + (int)town);
+            int buildingCount = 8;
+            for (int i = 0; i < buildingCount; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / buildingCount) + (int)town * 0.35f;
+                float radius = 48f + (i % 3) * 16f;
+                Vector3 pos = Vector3.zero;
+                bool placed = false;
+                for (int attempt = 0; attempt < 4 && !placed; attempt++)
+                {
+                    float a = angle + attempt * 0.3f;
+                    float r = radius + attempt * 15f;
+                    pos = new Vector3(centre.x + Mathf.Cos(a) * r, 0f, centre.z + Mathf.Sin(a) * r);
+                    if (RoadBuilder.DistanceToRoad(pos) > 12f
+                        && RoadBuilder.DistanceToDriveway(pos) > 12f
+                        && Vector2.Distance(new Vector2(pos.x, pos.z), garage2D) > 22f)
+                    {
+                        placed = true;
+                    }
+                }
+                // 2026-11-29 cities rework: glass towers like reference
+                // image 1 — tapered, 18-55 m tall, warm lit window bands,
+                // white cap/plinth, blue neon top ring + vertical strip.
+                //
+                // 2026-11-29 cities DETAIL PASS: per-tower variation —
+                // taper picked by index (0.62 / 0.72 / 0.82) so no two
+                // neighbouring towers share a silhouette, plus setback
+                // crown tiers, mullions, rooftop and base detail (see
+                // AddGlassTowerTrim / AddTowerRoof / AddTowerBase).
+                float w = 12f + (float)rng.NextDouble() * 8f;
+                float h = 18f + (float)rng.NextDouble() * 37f;
+                float d = 10f + (float)rng.NextDouble() * 8f;
+                float y = TerrainGenerator.SampleHeight(pos.x, pos.z);
+                // Face the town centre so the windows look inward.
+                float yaw = Mathf.Atan2(centre.x - pos.x, centre.z - pos.z) * Mathf.Rad2Deg;
+                Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+                Matrix4x4 towerMatrix = Matrix4x4.TRS(
+                    new Vector3(pos.x, y + h * 0.5f, pos.z), rot, new Vector3(w, h, d));
+                int taperIdx = (i + (int)town) % 3;
+                float taper = 0.62f + 0.10f * taperIdx;
+                int glassIdx = rng.Next(2);
+                if (glassIdx == 0)
+                {
+                    glassByTaper[taperIdx, 0].Add(towerMatrix);
+                }
+                else
+                {
+                    glassByTaper[taperIdx, 1].Add(towerMatrix);
+                }
+                AddGlassTowerTrim(towerMatrix, w, h, d, taper, i, town,
+                    warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
+                AddTowerRoof(pos, y, w, h, d, taper, i, town, rot, glassIdx,
+                    glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
+                AddTowerBase(towerMatrix, w, h, d, taper, i, town, frameWhite, warmGold);
+            }
+
+            // 2026-11-29 cities rework: the hero tower (reference image 2)
+            // — one twisting tower per town, on the north-west side of the
+            // ring, clear of the roads.
+            BuildHeroTower(town, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
+                warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
+                terraceSlabs, neonRings, terraceGreen, crownFins);
+
+            // Light poles ringing the garage zone (no Light components — §13
+            // budget allows one directional light only; lamps are emissive).
+            // Ringed on the moved garage, not the town centre. A pole
+            // that would land on the road is skipped (the two roads meet
+            // at the town centre, so the road-side poles can fall on the
+            // asphalt); three poles still light the garage fine.
+            for (int i = 0; i < 4; i++)
+            {
+                float a = Mathf.PI * 0.25f + i * Mathf.PI * 0.5f;
+                Vector3 p = new Vector3(garagePos.x + Mathf.Cos(a) * 30f, 0f, garagePos.z + Mathf.Sin(a) * 30f);
+                if (RoadBuilder.DistanceToRoad(p) <= 6f || RoadBuilder.DistanceToDriveway(p) <= 6f)
+                {
+                    continue;
+                }
+                float py = TerrainGenerator.SampleHeight(p.x, p.z);
+                poles.Add(Matrix4x4.TRS(
+                    new Vector3(p.x, py + 2.5f, p.z), Quaternion.identity, new Vector3(0.3f, 5f, 0.3f)));
+                lamps.Add(Matrix4x4.TRS(
+                    new Vector3(p.x, py + 5.1f, p.z), Quaternion.identity, new Vector3(0.9f, 0.4f, 0.9f)));
+            }
+
+            // Town sign at the road approach (on the side facing the spawn).
+            Vector3 signPos = new Vector3(centre.x - 28f, 0f, centre.z - 28f);
+            float signY = TerrainGenerator.SampleHeight(signPos.x, signPos.z);
+            poles.Add(Matrix4x4.TRS(
+                new Vector3(signPos.x, signY + 1.5f, signPos.z), Quaternion.identity, new Vector3(0.25f, 3f, 0.25f)));
+            signs.Add(Matrix4x4.TRS(
+                new Vector3(signPos.x, signY + 3.4f, signPos.z), Quaternion.Euler(0f, 45f, 0f),
+                new Vector3(4f, 1.8f, 0.25f)));
+        }
+
+        // 2026-11-29 cities rework: trim for one tapered glass tower.
+        // Offsets/scales are in the tower matrix's local space (the
+        // matrix scales them by (w, h, d)). The tapered box's half-extent
+        // at local y is 0.5 - slope * (y + 0.5), where slope =
+        // (1 - taper) / 2, so wrap-around belts are sized to the glass
+        // at their own height and vertical strips lean atan(slope) to
+        // follow the sloped face.
+        //
+        // 2026-11-29 cities DETAIL PASS: belts now vary by index —
+        // amber / gold / rose, and one belt in four stays dark (unlit
+        // glass) — plus dark window mullions (vertical strips on all
+        // four faces) and thin white horizontal frame lines on the
+        // inward face, so the glass reads as divided windows instead of
+        // flat slabs. Plinth height varies by index. All choices are
+        // index-based ((i, town)) so the geometry counts are exact.
+        private void AddGlassTowerTrim(Matrix4x4 towerMatrix, float w, float h, float d,
+            float taper, int i, TownId town,
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
+            List<Matrix4x4> frameWhite, List<Matrix4x4> neonBlue, List<Matrix4x4> mullions)
+        {
+            float slope = (1f - taper) * 0.5f;
+            float leanDeg = Mathf.Atan(slope) * Mathf.Rad2Deg;
+            int townIdx = (int)town;
+            // Window belts: 3 always, a 4th near the base on every third
+            // tower. Variant by index: 0 = dark (skip — unlit glass),
+            // 1 = amber, 2 = gold, 3 = rose.
+            float[] beltY = new float[] { -0.2f, 0.05f, 0.3f };
+            for (int j = 0; j < beltY.Length; j++)
+            {
+                float half = 0.5f - slope * (beltY[j] + 0.5f);
+                float s = 2f * half + 0.04f;
+                int variant = (i * 3 + j + townIdx) % 4;
+                List<Matrix4x4> target = null;
+                if (variant == 1) target = warmWindows;
+                else if (variant == 2) target = warmGold;
+                else if (variant == 3) target = warmRose;
+                if (target == null) continue; // dark windows
+                target.Add(towerMatrix * Matrix4x4.TRS(
+                    new Vector3(0f, beltY[j], 0f), Quaternion.identity, new Vector3(s, 1.2f / h, s)));
+            }
+            if ((i + townIdx) % 3 == 0)
+            {
+                float ly = -0.42f;
+                float half = 0.5f - slope * (ly + 0.5f);
+                float s = 2f * half + 0.04f;
+                int variant = (i * 3 + 3 + townIdx) % 4;
+                List<Matrix4x4> target = null;
+                if (variant == 1) target = warmWindows;
+                else if (variant == 2) target = warmGold;
+                else if (variant == 3) target = warmRose;
+                if (target != null)
+                {
+                    target.Add(towerMatrix * Matrix4x4.TRS(
+                        new Vector3(0f, ly, 0f), Quaternion.identity, new Vector3(s, 1.2f / h, s)));
+                }
+            }
+            // White cap slab (slightly larger than the tapered top) and
+            // base plinth (height varies by index). Both sit exactly on
+            // their faces: cap centre local 0.5 + 0.25/h (spans h..h+0.5
+            // in world), plinth centre local -0.5 + plinthH/(2h) (spans
+            // 0..plinthH). The base rework had these at local 0.52 /
+            // -0.53, which in world is a cap floating 0.02h-0.25 m above
+            // the roof and a plinth buried 0.03h below the ground.
+            frameWhite.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, 0.5f + 0.25f / h, 0f), Quaternion.identity, new Vector3(taper + 0.08f, 0.5f / h, taper + 0.08f)));
+            float plinthH = 0.6f + 0.2f * ((i + townIdx) % 3);
+            frameWhite.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, -0.5f + plinthH / (2f * h), 0f), Quaternion.identity, new Vector3(1.12f, plinthH / h, 1.12f)));
+            // Blue neon ring near the top.
+            float ringHalf = 0.5f - slope * (0.42f + 0.5f);
+            float ringS = 2f * ringHalf + 0.04f;
+            neonBlue.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, 0.42f, 0f), Quaternion.identity, new Vector3(ringS, 0.35f / h, ringS)));
+            // Vertical neon strip on the inward face (+Z local), leaning
+            // with the sloped glass.
+            float faceZ = 0.5f - slope * 0.5f;
+            neonBlue.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, 0f, faceZ + 0.02f / d), Quaternion.Euler(-leanDeg, 0f, 0f),
+                new Vector3(0.35f / w, 0.9f, 0.15f / d)));
+            // Window mullions: dark vertical strips on all four faces,
+            // leaning with the glass. Front (inward, +Z): 3; back: 2;
+            // each side: 1. They break the glass into window bays.
+            float[] frontX = new float[] { -0.30f, 0f, 0.30f };
+            foreach (float fx in frontX)
+            {
+                mullions.Add(towerMatrix * Matrix4x4.TRS(
+                    new Vector3(fx, 0f, faceZ + 0.03f / d), Quaternion.Euler(-leanDeg, 0f, 0f),
+                    new Vector3(0.10f / w, 0.92f, 0.06f / d)));
+            }
+            float[] backX = new float[] { -0.20f, 0.20f };
+            foreach (float bx in backX)
+            {
+                mullions.Add(towerMatrix * Matrix4x4.TRS(
+                    new Vector3(bx, 0f, -(faceZ + 0.03f / d)), Quaternion.Euler(leanDeg, 0f, 0f),
+                    new Vector3(0.10f / w, 0.92f, 0.06f / d)));
+            }
+            mullions.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(faceZ + 0.03f / w, 0f, 0f), Quaternion.Euler(0f, 0f, leanDeg),
+                new Vector3(0.06f / w, 0.92f, 0.10f / d)));
+            mullions.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(-(faceZ + 0.03f / w), 0f, 0f), Quaternion.Euler(0f, 0f, -leanDeg),
+                new Vector3(0.06f / w, 0.92f, 0.10f / d)));
+            // Thin white horizontal frame lines on the inward face, one
+            // per window row, so the facade reads as stacked floors.
+            float[] lineY = new float[] { -0.38f, -0.08f, 0.18f, 0.38f };
+            foreach (float ly in lineY)
+            {
+                float half = 0.5f - slope * (ly + 0.5f);
+                frameWhite.Add(towerMatrix * Matrix4x4.TRS(
+                    new Vector3(0f, ly, half + 0.02f / d), Quaternion.identity,
+                    new Vector3(2f * half + 0.02f, 0.12f / h, 0.08f / d)));
+            }
+        }
+
+        // 2026-11-29 cities DETAIL PASS: rooftop detail for one tower.
+        // Crown tier on every second tower (a smaller tapered box stacked
+        // on the cap, same glass), antenna + red beacon on every third,
+        // AC boxes (1-3 by index) and a rooftop garden (3 cone trees) on
+        // every third tower. All choices index-based, counts exact.
+        private void AddTowerRoof(Vector3 pos, float y, float w, float h, float d,
+            float taper, int i, TownId town, Quaternion rot, int glassIdx,
+            List<Matrix4x4>[,] glassByTaper, List<Matrix4x4> frameWhite,
+            List<Matrix4x4> mullions, List<Matrix4x4> beaconRed, List<Matrix4x4> terraceGreen)
+        {
+            int townIdx = (int)town;
+            int taperIdx = (i + townIdx) % 3;
+            bool hasTier = (i + townIdx) % 2 == 0;
+            float tierH = h * 0.16f;
+            float capY = y + h;
+            if (hasTier)
+            {
+                float tierW = w * taper * 0.85f;
+                float tierD = d * taper * 0.85f;
+                glassByTaper[taperIdx, glassIdx].Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, y + h + tierH * 0.5f, pos.z), rot,
+                    new Vector3(tierW, tierH, tierD)));
+                frameWhite.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, y + h + tierH + 0.2f, pos.z), rot,
+                    new Vector3(tierW * 0.9f, 0.4f, tierD * 0.9f)));
+                capY = y + h + tierH;
+            }
+            // Antenna (thin dark square pole — the mullions mesh is built
+            // from cubes, so this is a box, not a cylinder) + red beacon tip.
+            if ((i + townIdx * 2) % 3 == 0)
+            {
+                mullions.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, capY + 3f, pos.z), Quaternion.identity,
+                    new Vector3(0.18f, 6f, 0.18f)));
+                beaconRed.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, capY + 6.25f, pos.z), Quaternion.identity,
+                    new Vector3(0.5f, 0.5f, 0.5f)));
+            }
+            // AC boxes on the cap (1-3 by index).
+            int acCount = 1 + ((i + townIdx) % 3);
+            for (int k = 0; k < acCount; k++)
+            {
+                float ox = (k - (acCount - 1) * 0.5f) * 1.7f;
+                float oz = (k % 2 == 0) ? -1.5f : 1.5f;
+                Vector3 off = rot * new Vector3(ox, 0.4f, oz);
+                frameWhite.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x + off.x, capY + 0.4f, pos.z + off.z), rot,
+                    new Vector3(1.2f, 0.8f, 1.0f)));
+            }
+            // Rooftop garden: 3 small trees on the cap.
+            if ((i + townIdx) % 3 == 1)
+            {
+                float gardenR = Mathf.Min(w, d) * 0.25f;
+                float[] treeAngles = new float[] { 0.3f, 2.4f, 4.5f };
+                float[] treeHeights = new float[] { 1.8f, 2.2f, 2.6f };
+                for (int t = 0; t < 3; t++)
+                {
+                    Vector3 off = rot * new Vector3(
+                        Mathf.Cos(treeAngles[t]) * gardenR, 0f, Mathf.Sin(treeAngles[t]) * gardenR);
+                    terraceGreen.Add(Matrix4x4.TRS(
+                        new Vector3(pos.x + off.x, capY + treeHeights[t] * 0.5f, pos.z + off.z),
+                        Quaternion.identity, new Vector3(1.2f, treeHeights[t], 1.2f)));
+                }
+            }
+        }
+
+        // 2026-11-29 cities DETAIL PASS: base detail for one tower —
+        // entrance canopy (white slab + 2 posts) on the inward face and
+        // a warm shopfront glow band at ground level, so the towers meet
+        // the street instead of ending in a flat plinth.
+        private void AddTowerBase(Matrix4x4 towerMatrix, float w, float h, float d,
+            float taper, int i, TownId town,
+            List<Matrix4x4> frameWhite, List<Matrix4x4> warmGold)
+        {
+            float slope = (1f - taper) * 0.5f;
+            // Canopy slab 2.4 m up, proud of the inward face.
+            float canopyLy = -0.5f + 2.4f / h;
+            float canopyFace = 0.5f - slope * (canopyLy + 0.5f);
+            frameWhite.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, canopyLy, canopyFace + 1.3f / d), Quaternion.identity,
+                new Vector3(0.55f, 0.35f / h, 2.6f / d)));
+            // Two posts holding the canopy's outer edge.
+            float postLy = -0.5f + 1.2f / h;
+            float postFace = 0.5f - slope * (postLy + 0.5f);
+            foreach (float px in new float[] { -0.22f, 0.22f })
+            {
+                frameWhite.Add(towerMatrix * Matrix4x4.TRS(
+                    new Vector3(px, postLy, postFace + 2.4f / d), Quaternion.identity,
+                    new Vector3(0.25f / w, 2.4f / h, 0.25f / d)));
+            }
+            // Warm shopfront glow band at ground level on the inward face.
+            float shopLy = -0.5f + 1.1f / h;
+            float shopFace = 0.5f - slope * (shopLy + 0.5f);
+            warmGold.Add(towerMatrix * Matrix4x4.TRS(
+                new Vector3(0f, shopLy, shopFace + 0.02f / d), Quaternion.identity,
+                new Vector3(0.85f, 1.1f / h, 0.06f / d)));
+        }
+
+        // 2026-11-29 cities rework: the hero tower (reference image 2) —
+        // six stacked tapered glass sections, each twisted 7 deg further,
+        // white helical ribs wrapping it, terrace slabs with greenery at
+        // the section joints, blue neon rings, and white crown fins.
+        // ~120 m tall; reads as the reference tower from the road.
+        //
+        // 2026-11-29 cities DETAIL PASS: the segments get varied belt
+        // tones (amber / gold / rose, one in four dark), two extra
+        // thinner ribs between the three main ones, terrace trees vary
+        // 4-8 per joint, the top two segments get dark mullion strips,
+        // and a red beacon crowns the fins. Silhouette unchanged.
+        private void BuildHeroTower(TownId town, Vector3 centre, float groundY,
+            List<Matrix4x4> glassBlue, List<Matrix4x4> glassBlueLight,
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
+            List<Matrix4x4> frameWhite, List<Matrix4x4> neonBlue,
+            List<Matrix4x4> mullions, List<Matrix4x4> beaconRed,
+            List<Matrix4x4> terraceSlabs, List<Matrix4x4> neonRings, List<Matrix4x4> terraceGreen,
+            List<Matrix4x4> crownFins)
+        {
+            // Placement: north-west side of the ring, clear of the roads.
+            float baseAngleDeg = 202.5f + (int)town * 20f;
+            Vector3 pos = Vector3.zero;
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                float a = (baseAngleDeg + attempt * 25f) * Mathf.Deg2Rad;
+                float r = 100f + attempt * 8f;
+                pos = new Vector3(centre.x + Mathf.Cos(a) * r, 0f, centre.z + Mathf.Sin(a) * r);
+                if (RoadBuilder.DistanceToRoad(pos) > 15f)
+                {
+                    break;
+                }
+            }
+            float[] widths = new float[] { 26f, 24f, 22f, 20f, 18f, 16f };
+            const float segH = 20f;
+            System.Random rng = new System.Random(5000 + (int)town);
+            for (int i = 0; i < 6; i++)
+            {
+                float twist = i * 7f;
+                Quaternion rot = Quaternion.Euler(0f, twist, 0f);
+                Matrix4x4 segMatrix = Matrix4x4.TRS(
+                    new Vector3(pos.x, groundY + i * segH + segH * 0.5f, pos.z),
+                    rot, new Vector3(widths[i], segH, widths[i]));
+                if (i < 4)
+                {
+                    glassBlue.Add(segMatrix);
+                }
+                else
+                {
+                    glassBlueLight.Add(segMatrix);
+                }
+                // One warm lit band per section — tone varies by index
+                // (amber / gold / rose, one in four dark).
+                float half = 0.5f - 0.14f * (0.1f + 0.5f);
+                float s = 2f * half + 0.04f;
+                int beltVariant = (i + (int)town) % 4;
+                List<Matrix4x4> beltTarget = null;
+                if (beltVariant == 1) beltTarget = warmWindows;
+                else if (beltVariant == 2) beltTarget = warmGold;
+                else if (beltVariant == 3) beltTarget = warmRose;
+                if (beltTarget != null)
+                {
+                    beltTarget.Add(segMatrix * Matrix4x4.TRS(
+                        new Vector3(0f, 0.1f, 0f), Quaternion.identity, new Vector3(s, 1.2f / segH, s)));
+                }
+                // Dark mullion strips on the top two segments (taper
+                // 0.72, so the lean is 8 deg like the ring towers).
+                if (i >= 4)
+                {
+                    float segSlope = 0.14f;
+                    float segLean = Mathf.Atan(segSlope) * Mathf.Rad2Deg;
+                    float segFace = 0.5f - segSlope * 0.5f;
+                    foreach (float mx in new float[] { -0.22f, 0.22f })
+                    {
+                        mullions.Add(segMatrix * Matrix4x4.TRS(
+                            new Vector3(mx, 0f, segFace + 0.03f / widths[i]), Quaternion.Euler(-segLean, 0f, 0f),
+                            new Vector3(0.10f / widths[i], 0.92f, 0.06f / widths[i])));
+                    }
+                    foreach (float mz in new float[] { -0.22f, 0.22f })
+                    {
+                        mullions.Add(segMatrix * Matrix4x4.TRS(
+                            new Vector3(segFace + 0.03f / widths[i], 0f, mz), Quaternion.Euler(0f, 0f, segLean),
+                            new Vector3(0.06f / widths[i], 0.92f, 0.10f / widths[i])));
+                    }
+                }
+                if (i == 0)
+                {
+                    continue;
+                }
+                // Terrace slab + neon ring at the joint below this section.
+                float boundaryY = groundY + i * segH;
+                float prevW = widths[i - 1];
+                float slabR = (prevW + 6f) * 0.5f;
+                terraceSlabs.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, boundaryY + 0.7f, pos.z),
+                    Quaternion.Euler(0f, (i - 1) * 7f, 0f),
+                    new Vector3(slabR, 1.4f, slabR)));
+                neonRings.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x, boundaryY + 1.55f, pos.z),
+                    Quaternion.Euler(0f, (i - 1) * 7f, 0f),
+                    new Vector3(slabR - 0.3f, 0.3f, slabR - 0.3f)));
+                // Greenery on the terrace: 4-8 small trees ringing the
+                // slab, varying by joint so no two terraces match.
+                int treeCount = 4 + ((i + (int)town) % 5);
+                for (int t = 0; t < treeCount; t++)
+                {
+                    float a = t * (Mathf.PI * 2f / treeCount) + i * 0.5f;
+                    float treeR = slabR - 1.2f;
+                    float treeH = 2.2f + (float)rng.NextDouble() * 1.2f;
+                    terraceGreen.Add(Matrix4x4.TRS(
+                        new Vector3(pos.x + Mathf.Cos(a) * treeR, boundaryY + 1.4f, pos.z + Mathf.Sin(a) * treeR),
+                        Quaternion.identity, new Vector3(1.2f, treeH, 1.2f)));
+                }
+            }
+            // Three white helical ribs wrapping the tower (12 segments each,
+            // sweeping 140 deg over the full height), plus two thinner
+            // ribs (detail pass) offset between them.
+            for (int rib = 0; rib < 3; rib++)
+            {
+                float startAngle = (rib * 120f + 20f) * Mathf.Deg2Rad;
+                for (int k = 0; k < 12; k++)
+                {
+                    float t0 = k / 12f;
+                    float t1 = (k + 1) / 12f;
+                    Vector3 p0 = HeroRibPoint(pos, groundY, startAngle, t0, widths, segH);
+                    Vector3 p1 = HeroRibPoint(pos, groundY, startAngle, t1, widths, segH);
+                    frameWhite.Add(PropMeshUtil.BeamMatrix(p0, p1, 2.0f, 0.5f));
+                }
+            }
+            for (int rib = 0; rib < 2; rib++)
+            {
+                float startAngle = (rib * 180f + 80f) * Mathf.Deg2Rad;
+                for (int k = 0; k < 12; k++)
+                {
+                    float t0 = k / 12f;
+                    float t1 = (k + 1) / 12f;
+                    Vector3 p0 = HeroRibPoint(pos, groundY, startAngle, t0, widths, segH);
+                    Vector3 p1 = HeroRibPoint(pos, groundY, startAngle, t1, widths, segH);
+                    frameWhite.Add(PropMeshUtil.BeamMatrix(p0, p1, 1.1f, 0.35f));
+                }
+            }
+            // One blue neon helix alongside the first rib.
+            {
+                float startAngle = 20f * Mathf.Deg2Rad;
+                for (int k = 0; k < 6; k++)
+                {
+                    float t0 = k / 6f;
+                    float t1 = (k + 1) / 6f;
+                    Vector3 p0 = HeroRibPoint(pos, groundY, startAngle, t0, widths, segH, -0.5f);
+                    Vector3 p1 = HeroRibPoint(pos, groundY, startAngle, t1, widths, segH, -0.5f);
+                    neonBlue.Add(PropMeshUtil.BeamMatrix(p0, p1, 0.8f, 0.25f));
+                }
+            }
+            // Crown fins: three tall white points leaning out of the top.
+            for (int f = 0; f < 3; f++)
+            {
+                float a = (30f + f * 120f) * Mathf.Deg2Rad;
+                Vector3 leanDir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 axis = Vector3.Cross(Vector3.up, leanDir);
+                Quaternion tilt = Quaternion.AngleAxis(12f, axis);
+                crownFins.Add(Matrix4x4.TRS(
+                    new Vector3(pos.x + leanDir.x * 4f, groundY + 120f, pos.z + leanDir.z * 4f),
+                    tilt, new Vector3(2.5f, 28f, 2.5f)));
+            }
+            // Crown beacon (detail pass): dark pole + red beacon cube
+            // above the fins, so the tower top reads at a distance.
+            mullions.Add(Matrix4x4.TRS(
+                new Vector3(pos.x, groundY + 150f, pos.z), Quaternion.identity,
+                new Vector3(0.2f, 4f, 0.2f)));
+            beaconRed.Add(Matrix4x4.TRS(
+                new Vector3(pos.x, groundY + 152.3f, pos.z), Quaternion.identity,
+                new Vector3(0.9f, 0.9f, 0.9f)));
+        }
+
+        // Point on a helical rib around the hero tower at height fraction t
+        // (0 = base, 1 = top). The radius follows the tower's taper so the
+        // rib hugs the glass; radialOffset moves it in (-) or out (+).
+        private Vector3 HeroRibPoint(Vector3 towerPos, float groundY, float startAngle, float t,
+            float[] widths, float segH, float radialOffset = 0.9f)
+        {
+            float y = groundY + 4f + t * 112f;
+            float angle = startAngle + t * 140f * Mathf.Deg2Rad;
+            int seg = Mathf.Clamp(Mathf.FloorToInt((y - groundY) / segH), 0, widths.Length - 1);
+            float frac = Mathf.Clamp01(((y - groundY) - seg * segH) / segH);
+            float halfW = widths[seg] * (0.5f - 0.14f * frac);
+            float r = halfW + radialOffset;
+            return new Vector3(towerPos.x + Mathf.Cos(angle) * r, y, towerPos.z + Mathf.Sin(angle) * r);
+        }
+    }
+}

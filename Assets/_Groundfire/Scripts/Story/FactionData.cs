@@ -1,0 +1,423 @@
+// FactionData.cs — Groundfire (2026-11-29, Jesse).
+// Every faction and species from Galaxy on Fire 1, 2, and 3, as listed
+// by Jesse — this file is the canonical table, not the wikis. The
+// Dustlands (Dusthaven / Iron Flats / Rustport) are a Midorian
+// Confederation frontier protectorate: the Terran Federation runs the
+// Iron Convoy lifeline through them, and the story (StoryManager) is
+// the frontier chapter of the trilogy's politics, adapted to ground
+// vehicles and garages — no space-flight mechanics are pasted in.
+//
+// Factions: 4 major political powers + 5 hostile / specialized groups.
+// Species: 3 dominant + 9 minor / background = 12.
+//
+// NPCs carry a FactionId (NpcAI.Faction, assigned by NpcSpawner):
+// neutral traffic flies as one of the 4 major factions; Pirates,
+// Voids, and the Black Guard appear as hostile-from-spawn raiders.
+// Police are Midorian Confederation marshals.
+using System;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public enum FactionId
+    {
+        TerranFederation,
+        VosskEmpire,
+        NivelianRepublic,
+        MidorianConfederation,
+        Pirates,
+        Voids,
+        BlackGuard,
+        DeepScience,
+        ManticoreMercenaries
+    }
+
+    public enum SpeciesId
+    {
+        Terrans,
+        Vossk,
+        Nivelians,
+        Leonid,
+        Grey,
+        Octopod,
+        Bobolian,
+        Cyborgs,
+        Voids,
+        Ceti,
+        Occular,
+        OldOnes
+    }
+
+    public enum FactionKind
+    {
+        Major,
+        Hostile,
+        Specialized
+    }
+
+    /// <summary>
+    /// Static tables for all 9 factions and 12 species. No instance
+    /// state — the mutable part (standing) lives in FactionStanding.
+    /// </summary>
+    public static class FactionData
+    {
+        public const int FactionCount = 9;
+        public const int SpeciesCount = 12;
+
+        public static string FactionName(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation: return "Terran Federation";
+                case FactionId.VosskEmpire: return "Vossk Empire";
+                case FactionId.NivelianRepublic: return "Nivelian Republic";
+                case FactionId.MidorianConfederation: return "Midorian Confederation";
+                case FactionId.Pirates: return "Pirates";
+                case FactionId.Voids: return "Voids";
+                case FactionId.BlackGuard: return "Black Guard";
+                case FactionId.DeepScience: return "Deep Science";
+                case FactionId.ManticoreMercenaries: return "Manticore Mercenaries";
+                default: return faction.ToString();
+            }
+        }
+
+        /// <summary>Short name used in HUD toasts and NPC labels.</summary>
+        public static string FactionShortName(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation: return "Terran";
+                case FactionId.VosskEmpire: return "Vossk";
+                case FactionId.NivelianRepublic: return "Nivelian";
+                case FactionId.MidorianConfederation: return "Midorian";
+                case FactionId.Pirates: return "Pirate";
+                case FactionId.Voids: return "Void";
+                case FactionId.BlackGuard: return "Black Guard";
+                case FactionId.DeepScience: return "Deep Science";
+                case FactionId.ManticoreMercenaries: return "Manticore";
+                default: return faction.ToString();
+            }
+        }
+
+        public static FactionKind FactionKindOf(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation:
+                case FactionId.VosskEmpire:
+                case FactionId.NivelianRepublic:
+                case FactionId.MidorianConfederation:
+                    return FactionKind.Major;
+                case FactionId.Pirates:
+                case FactionId.Voids:
+                case FactionId.BlackGuard:
+                    return FactionKind.Hostile;
+                default:
+                    return FactionKind.Specialized;
+            }
+        }
+
+        public static bool IsMajor(FactionId faction)
+        {
+            return FactionKindOf(faction) == FactionKind.Major;
+        }
+
+        public static bool IsHostileFaction(FactionId faction)
+        {
+            return FactionKindOf(faction) == FactionKind.Hostile;
+        }
+
+        /// <summary>
+        /// One-paragraph identity per faction, from Jesse's list,
+        /// grounded in the Dustlands (the frontier the game plays in).
+        /// </summary>
+        public static string FactionDescription(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation:
+                    return "The human interstellar government. Balanced, versatile ships — "
+                        + "and on the ground, balanced, versatile vehicles. The central "
+                        + "protagonist faction across GOF1, GOF2, and GOF3; the Federation "
+                        + "runs the Iron Convoy lifeline through the Dustlands.";
+                case FactionId.VosskEmpire:
+                    return "A militaristic, expansionist alien empire. Primary antagonists "
+                        + "in GOF1, in an uneasy truce with the Terrans in GOF2 and GOF3. "
+                        + "Distinctive green biomechanical ships — and green-marked "
+                        + "vehicles on the frontier roads.";
+                case FactionId.NivelianRepublic:
+                    return "A technologically advanced, bureaucratic alien republic. Tense "
+                        + "diplomatic relations with both the Terrans and the Vossk across "
+                        + "all three games; the Republic disavows the Black Guard, its "
+                        + "rogue military splinter.";
+                case FactionId.MidorianConfederation:
+                    return "A breakaway human-Nivelian coalition from GOF2, featured in "
+                        + "GOF3. Outer systems, rugged heavily armored ships, independent "
+                        + "frontier governance. The Dustlands' three towns are a Midorian "
+                        + "protectorate — the garages, the council, and the marshals "
+                        + "are theirs.";
+                case FactionId.Pirates:
+                    return "Decentralized space raiders and crime syndicates, found in "
+                        + "every game. In GOF3: Manticore they are organized into "
+                        + "specific crime gangs across the Neox Sector, such as the "
+                        + "Gr'Gath gang. Vex's Rustjackals are the Dustlands chapter — "
+                        + "flying Gr'Gath colors.";
+                case FactionId.Voids:
+                    return "A mysterious, hostile alien force from another dimension in "
+                        + "GOF2. They use wormholes to raid systems and fly advanced "
+                        + "purple-and-black vessels. In the Dustlands they bleed through "
+                        + "rifts on the open road.";
+                case FactionId.BlackGuard:
+                    return "An elite, rogue Nivelian military splinter group from the "
+                        + "GOF2: Supernova expansion. Covert antagonists using "
+                        + "experimental dark-matter weaponry — the guns backing Vex's "
+                        + "siege of Iron Flats.";
+                case FactionId.DeepScience:
+                    return "An independent, high-tech research organization from the "
+                        + "GOF2: Valkyrie expansion, returning in GOF3. They develop "
+                        + "experimental ships and weapons — the convoy's escort guns "
+                        + "in the story are theirs.";
+                case FactionId.ManticoreMercenaries:
+                    return "A private mercenary outfit based aboard the massive carrier "
+                        + "Manticore in GOF3. They hunt down the most-wanted warlords "
+                        + "in the Neox Sector — including Vex.";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Signature vehicle style per faction (ground-adapted from the
+        /// GoF2 ship identity). Used by the Shipbuilder / garage
+        /// flavour text; the game does not re-skin vehicles per faction.
+        /// </summary>
+        public static string FactionSignature(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation:
+                    return "Balanced, versatile ground vehicles — the convoy's backbone.";
+                case FactionId.VosskEmpire:
+                    return "Green biomechanical hulls — fast, aggressive, honor-bound.";
+                case FactionId.NivelianRepublic:
+                    return "Sleek, advanced machines — precise, bureaucratic, unblinking.";
+                case FactionId.MidorianConfederation:
+                    return "Rugged, heavily armored frontier rigs — built to outlast the dust.";
+                case FactionId.Pirates:
+                    return "Stolen, patched-together raiders — fast, ugly, and everywhere.";
+                case FactionId.Voids:
+                    return "Purple-and-black vessels that bleed in through wormholes.";
+                case FactionId.BlackGuard:
+                    return "Blacked-out Nivelian prototypes with dark-matter weaponry.";
+                case FactionId.DeepScience:
+                    return "Experimental prototypes — strange, brilliant, and barely tested.";
+                case FactionId.ManticoreMercenaries:
+                    return "Mercenary war machines, carrier-born, paid to hunt warlords.";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Neutral NPC marker color per faction. Terran keeps the
+        /// original cyan; hostile markers are always red (NpcAI).
+        /// </summary>
+        public static Color FactionMarkerColor(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation: return new Color(0.10f, 0.85f, 1.00f);
+                case FactionId.VosskEmpire: return new Color(0.25f, 0.90f, 0.30f);
+                case FactionId.NivelianRepublic: return new Color(0.45f, 0.50f, 1.00f);
+                case FactionId.MidorianConfederation: return new Color(1.00f, 0.65f, 0.15f);
+                case FactionId.Pirates: return new Color(1.00f, 0.45f, 0.15f);
+                case FactionId.Voids: return new Color(0.60f, 0.20f, 1.00f);
+                case FactionId.BlackGuard: return new Color(0.45f, 0.10f, 0.70f);
+                case FactionId.DeepScience: return new Color(0.10f, 0.85f, 0.75f);
+                case FactionId.ManticoreMercenaries: return new Color(1.00f, 0.80f, 0.20f);
+                default: return new Color(0.10f, 0.85f, 1.00f);
+            }
+        }
+
+        /// <summary>
+        /// Tracer color a hostile NPC of this faction fires with.
+        /// Police keep their own pale blue-white tracer (NpcAI).
+        /// </summary>
+        public static Color FactionTracerColor(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.VosskEmpire: return new Color(0.30f, 1.00f, 0.35f);
+                case FactionId.NivelianRepublic: return new Color(0.55f, 0.60f, 1.00f);
+                case FactionId.MidorianConfederation: return new Color(1.00f, 0.65f, 0.15f);
+                case FactionId.Pirates: return new Color(1.00f, 0.45f, 0.15f);
+                case FactionId.Voids: return new Color(0.70f, 0.25f, 1.00f);
+                case FactionId.BlackGuard: return new Color(0.55f, 0.15f, 0.85f);
+                case FactionId.DeepScience: return new Color(0.10f, 0.85f, 0.75f);
+                case FactionId.ManticoreMercenaries: return new Color(1.00f, 0.80f, 0.20f);
+                default: return new Color(1.00f, 0.75f, 0.20f);
+            }
+        }
+
+        /// <summary>
+        /// Representative species of a faction (the species a member
+        /// of that faction most often is). Midorian is a human-Nivelian
+        /// coalition, so it maps to Terrans; Pirates / Deep Science /
+        /// Manticore are mixed crews and map to their most visible
+        /// species in the story.
+        /// </summary>
+        public static SpeciesId FactionSpecies(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation: return SpeciesId.Terrans;
+                case FactionId.VosskEmpire: return SpeciesId.Vossk;
+                case FactionId.NivelianRepublic: return SpeciesId.Nivelians;
+                case FactionId.MidorianConfederation: return SpeciesId.Terrans;
+                case FactionId.Pirates: return SpeciesId.Terrans;
+                case FactionId.Voids: return SpeciesId.Voids;
+                case FactionId.BlackGuard: return SpeciesId.Nivelians;
+                case FactionId.DeepScience: return SpeciesId.Grey;
+                case FactionId.ManticoreMercenaries: return SpeciesId.Cyborgs;
+                default: return SpeciesId.Terrans;
+            }
+        }
+
+        /// <summary>
+        /// Weighted pick for neutral traffic: Terran 30 / Vossk 20 /
+        /// Nivelian 20 / Midorian 30. The frontier is Midorian ground
+        /// with a heavy Federation convoy presence; Vossk and Nivelian
+        /// drivers are common under the truce.
+        /// </summary>
+        public static FactionId PickRandomMajorFaction()
+        {
+            float roll = UnityEngine.Random.value;
+            if (roll < 0.30f)
+            {
+                return FactionId.TerranFederation;
+            }
+            if (roll < 0.50f)
+            {
+                return FactionId.VosskEmpire;
+            }
+            if (roll < 0.70f)
+            {
+                return FactionId.NivelianRepublic;
+            }
+            return FactionId.MidorianConfederation;
+        }
+
+        /// <summary>
+        /// Weighted pick for hostile raider respawns: Pirates 60 /
+        /// Voids 25 / Black Guard 15.
+        /// </summary>
+        public static FactionId PickRandomRaiderFaction()
+        {
+            float roll = UnityEngine.Random.value;
+            if (roll < 0.60f)
+            {
+                return FactionId.Pirates;
+            }
+            if (roll < 0.85f)
+            {
+                return FactionId.Voids;
+            }
+            return FactionId.BlackGuard;
+        }
+
+        public static string SpeciesName(SpeciesId species)
+        {
+            switch (species)
+            {
+                case SpeciesId.Terrans: return "Terrans";
+                case SpeciesId.Vossk: return "Vossk";
+                case SpeciesId.Nivelians: return "Nivelians";
+                case SpeciesId.Leonid: return "Leonid";
+                case SpeciesId.Grey: return "Grey";
+                case SpeciesId.Octopod: return "Octopod";
+                case SpeciesId.Bobolian: return "Bobolian";
+                case SpeciesId.Cyborgs: return "Cyborgs";
+                case SpeciesId.Voids: return "Voids";
+                case SpeciesId.Ceti: return "Ceti";
+                case SpeciesId.Occular: return "Occular";
+                case SpeciesId.OldOnes: return "Old Ones";
+                default: return species.ToString();
+            }
+        }
+
+        /// <summary>Descriptions from Jesse's species list.</summary>
+        public static string SpeciesDescription(SpeciesId species)
+        {
+            switch (species)
+            {
+                case SpeciesId.Terrans:
+                    return "Humans from Earth who have colonized numerous star systems. "
+                        + "The Federation's couriers, crews, and colonists.";
+                case SpeciesId.Vossk:
+                    return "Tall, aggressive, insectoid-like warriors known for their "
+                        + "honor-bound culture and organic ship designs.";
+                case SpeciesId.Nivelians:
+                    return "Bipedal, egg-laying reptilian aliens renowned for their "
+                        + "intellect, rapid breeding, and pioneering contributions "
+                        + "to space travel.";
+                case SpeciesId.Leonid:
+                    return "A feline, lion-like humanoid race (males are distinguished "
+                        + "by thick manes). They reside on the far side of the galaxy, "
+                        + "which explains their absence from the GOF2 and GOF3 sectors — "
+                        + "a Leonid exile serves as a gunner aboard the Manticore.";
+                case SpeciesId.Grey:
+                    return "Classic small, large-headed gray aliens, frequently "
+                        + "encountered in GOF2 space lounges as traders, informants, "
+                        + "and mission givers. Kess, the story's informant, is one.";
+                case SpeciesId.Octopod:
+                    return "Multi-limbed, cephalopod-like aliens seen in GOF2 space "
+                        + "lounges who often work as merchants and brokers. Orrux, "
+                        + "the story's broker, is one.";
+                case SpeciesId.Bobolian:
+                    return "Heavy-set, gruff alien traders and patrons appearing in "
+                        + "GOF2 space lounges.";
+                case SpeciesId.Cyborgs:
+                    return "Cybernetically augmented beings who operate as independent "
+                        + "mercenaries and lounge patrons in GOF2.";
+                case SpeciesId.Voids:
+                    return "The enigmatic, extra-dimensional alien species serving as "
+                        + "the main threat in GOF2.";
+                case SpeciesId.Ceti:
+                    return "A minor alien race referenced in the broader Galaxy on "
+                        + "Fire universe lore and species index.";
+                case SpeciesId.Occular:
+                    return "A rare, minor alien species documented in the series' "
+                        + "species database.";
+                case SpeciesId.OldOnes:
+                    return "An ancient, enigmatic precursor race mentioned in Galaxy "
+                        + "on Fire lore. Kess's relay data points at one of their "
+                        + "caches — a thread for the next story.";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// What the species does in Groundfire's story / world.
+        /// </summary>
+        public static string SpeciesRole(SpeciesId species)
+        {
+            switch (species)
+            {
+                case SpeciesId.Terrans: return "Dominant species — couriers and crews";
+                case SpeciesId.Vossk: return "Dominant species — warriors and drivers";
+                case SpeciesId.Nivelians: return "Dominant species — diplomats and scientists";
+                case SpeciesId.Leonid: return "Mercenary gunner (Manticore crew)";
+                case SpeciesId.Grey: return "Mission giver / informant";
+                case SpeciesId.Octopod: return "Broker / merchant";
+                case SpeciesId.Bobolian: return "Trader / lounge patron";
+                case SpeciesId.Cyborgs: return "Mercenary";
+                case SpeciesId.Voids: return "Hostile species — the main GOF2 threat";
+                case SpeciesId.Ceti: return "Lore — named traders in the ending";
+                case SpeciesId.Occular: return "Lore — named traders in the ending";
+                case SpeciesId.OldOnes: return "Lore — precursor cache, next-story hook";
+                default: return string.Empty;
+            }
+        }
+    }
+}

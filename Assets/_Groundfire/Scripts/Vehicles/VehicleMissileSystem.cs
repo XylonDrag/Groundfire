@@ -1,0 +1,429 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Lock-on targeting missiles — the player's SECONDARY weapon
+    /// (2026-11-29, Jesse: "locked on targeting missiles that the
+    /// user can use against the hostile NPCs or any other NPC").
+    /// Attached by VehicleBuilder only to the PLAYER vehicle
+    /// (AttachCommonComponents, isPlayer = true); NPC/raider builds
+    /// never get one. The gun is 3 m now, so the missiles are the
+    /// long-range answer: they lock on to any NPC (neutral, hostile
+    /// or police) out to 200 m and chase it in 3D.
+    ///
+    /// Lock-on: the nearest NPC inside the camera's forward cone
+    /// near the crosshair is the candidate; holding it in the cone
+    /// for LockAcquireTime arms a LOCKED state. The HUD shows the
+    /// state ("LOCKING…" / "LOCKED — …") and a world-space marker
+    /// rides above the target (yellow while acquiring, red locked).
+    /// The lock breaks if the target despawns, dies, or leaves the
+    /// range/cone. With no lock the MISSILE button does nothing
+    /// (HUD "NO LOCK" toast — never fires blind).
+    ///
+    /// Fire: one homing missile per MISSILE tap, cooldown
+    /// MissileCooldown between shots, NO ammo pool (cooldown only).
+    /// Missile damage is 4x the player's current gun damage, routed
+    /// through VehicleHealth.ApplyDamage — so the NPC rules apply
+    /// unchanged: 2 missiles kill a hostile NPC (health is topped to
+    /// 5x gun damage when it turns hostile), a missile on a neutral
+    /// NPC counts as 1 of the 3 provoking hits (floored at 1 HP for
+    /// hits 1–2), and destroying a neutral NPC still calls the
+    /// police. The lock is kept after firing, so the next missile
+    /// (after the cooldown) goes to the same target.
+    /// </summary>
+    public class VehicleMissileSystem : MonoBehaviour
+    {
+        // 2026-11-29: lock range 200 m — long enough to matter
+        // against spawns at 150 m+, inside the 300 m despawn, and the
+        // missile (60 m/s, 5 s life) can cross it in ~3.3 s.
+        public const float LockRange = 200f;
+        public const float LockConeHalfAngle = 20f;
+        public const float LockBreakAngle = 25f;
+        public const float LockAcquireTime = 0.8f;
+        public const float MissileCooldown = 2f;
+        public const float DamageMultiplier = 4f;
+
+        /// <summary>
+        /// 2026-11-29 hardpoints: missile launch rails — the
+        /// vehicle's SECONDARY mounts, set by VehicleBuilder
+        /// (AttachCommonComponents). Shots alternate between rails.
+        /// Null/empty when the vehicle has none: launch falls back
+        /// to the gun muzzle, then to the old forward offset.
+        /// </summary>
+        public Transform[] LaunchPoints { get; set; }
+
+        private int launchIndex;
+
+        private VehicleController controller;
+        private VehicleWeapon weapon;
+        private float cooldownTimer;
+        private NpcAI acquiringTarget;
+        private float acquireTimer;
+        private NpcAI lockedTarget;
+        private GameObject lockMarker;
+        private Material lockMarkerMaterial;
+        private float lockMarkerHeight = 3f;
+        private float markerPulseTime;
+
+        private void Awake()
+        {
+            controller = GetComponent<VehicleController>();
+            weapon = GetComponent<VehicleWeapon>();
+            BuildLockMarker();
+        }
+
+        private void BuildLockMarker()
+        {
+            lockMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            lockMarker.name = "LockMarker";
+            Collider markerCollider = lockMarker.GetComponent<Collider>();
+            if (markerCollider != null)
+            {
+                Destroy(markerCollider);
+            }
+            lockMarker.transform.localScale = Vector3.one * 0.6f;
+            Renderer renderer = lockMarker.GetComponent<Renderer>();
+            Shader shader = RaiderAI.FindEffectShader();
+            if (shader != null && renderer != null)
+            {
+                lockMarkerMaterial = new Material(shader);
+                RaiderAI.SetFlatColor(lockMarkerMaterial, new Color(1f, 0.85f, 0.15f));
+                renderer.material = lockMarkerMaterial;
+            }
+            lockMarker.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            ClearLockHud();
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (cooldownTimer > 0f)
+            {
+                cooldownTimer -= dt;
+            }
+            markerPulseTime += dt;
+
+            if (controller == null)
+            {
+                controller = GetComponent<VehicleController>();
+            }
+            if (weapon == null)
+            {
+                weapon = GetComponent<VehicleWeapon>();
+            }
+            if (DialogueUI.IsDialogueOpen)
+            {
+                ClearLock();
+                return;
+            }
+
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                ClearLock();
+                return;
+            }
+
+            UpdateLock(cam, dt);
+            UpdateLockMarker();
+            UpdateLockHud();
+
+            if (InputProvider.MissilePressed)
+            {
+                TryFireMissile();
+            }
+        }
+
+        private void UpdateLock(Camera cam, float dt)
+        {
+            NpcAI candidate = FindLockCandidate(cam);
+            if (candidate != acquiringTarget)
+            {
+                acquiringTarget = candidate;
+                acquireTimer = 0f;
+            }
+            if (acquiringTarget != null)
+            {
+                acquireTimer += dt;
+                if (acquireTimer >= LockAcquireTime)
+                {
+                    lockedTarget = acquiringTarget;
+                }
+            }
+
+            // Re-validate the locked target every frame: it may have
+            // despawned (removed from the spawner lists), died, or
+            // flown/driven out of the lock cone.
+            if (lockedTarget != null)
+            {
+                if (!IsTargetStillValid(cam, lockedTarget))
+                {
+                    lockedTarget = null;
+                    acquiringTarget = null;
+                    acquireTimer = 0f;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The lock candidate: the live NPC closest to the crosshair
+        /// (smallest angle to the camera forward) inside the lock cone
+        /// and range; nearest wins on a near-tie. Covers neutral,
+        /// hostile and police NPCs alike.
+        /// </summary>
+        private NpcAI FindLockCandidate(Camera cam)
+        {
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner == null)
+            {
+                return null;
+            }
+            List<NpcAI> npcs = spawner.GetLiveNpcs();
+            Vector3 camPos = cam.transform.position;
+            Vector3 camForward = cam.transform.forward;
+            NpcAI best = null;
+            float bestAngle = float.MaxValue;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null)
+                {
+                    continue;
+                }
+                Vector3 toNpc = npc.transform.position - camPos;
+                float distance = toNpc.magnitude;
+                if (distance > LockRange || distance < 0.001f)
+                {
+                    continue;
+                }
+                float angle = Vector3.Angle(camForward, toNpc / distance);
+                if (angle > LockConeHalfAngle)
+                {
+                    continue;
+                }
+                if (angle < bestAngle - 2f
+                    || (angle <= bestAngle + 2f && distance < bestDistance))
+                {
+                    best = npc;
+                    bestAngle = angle;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        private bool IsTargetStillValid(Camera cam, NpcAI npc)
+        {
+            if (npc == null || npc.CurrentState == NpcState.Dead)
+            {
+                return false;
+            }
+            VehicleHealth health = npc.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                return false;
+            }
+            Vector3 toNpc = npc.transform.position - cam.transform.position;
+            float distance = toNpc.magnitude;
+            if (distance > LockRange || distance < 0.001f)
+            {
+                return false;
+            }
+            // Slightly wider than the acquire cone so the lock does
+            // not flicker off at the edge while the player tracks.
+            float angle = Vector3.Angle(cam.transform.forward, toNpc / distance);
+            return angle <= LockBreakAngle;
+        }
+
+        private void UpdateLockMarker()
+        {
+            NpcAI target = lockedTarget != null ? lockedTarget : acquiringTarget;
+            if (target == null || lockMarker == null)
+            {
+                if (lockMarker != null)
+                {
+                    lockMarker.SetActive(false);
+                }
+                return;
+            }
+
+            // Marker rides just above the roofline, from the target's
+            // own collider (same rule as the NPC's own marker).
+            BoxCollider box = target.GetComponent<BoxCollider>();
+            float height = 3f;
+            if (box != null)
+            {
+                height = box.center.y + box.size.y * 0.5f + 1.2f;
+            }
+            lockMarkerHeight = height;
+            lockMarker.transform.position =
+                target.transform.position + Vector3.up * lockMarkerHeight;
+
+            bool isLocked = lockedTarget != null;
+            float pulse = isLocked
+                ? 1f + 0.15f * Mathf.Sin(markerPulseTime * 12f)
+                : 0.8f + 0.3f * Mathf.Sin(markerPulseTime * 8f);
+            lockMarker.transform.localScale = Vector3.one * 0.6f * pulse;
+            if (lockMarkerMaterial != null)
+            {
+                // Yellow while acquiring, red once locked.
+                Color color = isLocked
+                    ? new Color(1f, 0.15f, 0.1f)
+                    : new Color(1f, 0.85f, 0.15f);
+                RaiderAI.SetFlatColor(lockMarkerMaterial, color);
+            }
+            lockMarker.SetActive(true);
+        }
+
+        private void UpdateLockHud()
+        {
+            if (!HUD.IsCreated)
+            {
+                return;
+            }
+            if (lockedTarget != null)
+            {
+                HUD.Instance.SetLockStatus(
+                    "LOCKED — " + TargetLabel(lockedTarget)
+                    + "  (MISSILE READY)", true);
+            }
+            else if (acquiringTarget != null)
+            {
+                HUD.Instance.SetLockStatus(
+                    "LOCKING… " + TargetLabel(acquiringTarget), false);
+            }
+            else
+            {
+                ClearLockHud();
+            }
+        }
+
+        private static string TargetLabel(NpcAI npc)
+        {
+            VehicleData data = VehicleData.Get(npc.Vehicle);
+            string name = data != null ? data.DisplayName : npc.Vehicle.ToString();
+            if (npc.IsPolice)
+            {
+                return name + " — POLICE";
+            }
+            if (npc.IsHostile)
+            {
+                return name + " — HOSTILE";
+            }
+            return name;
+        }
+
+        private void ClearLockHud()
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetLockStatus(null, false);
+            }
+        }
+
+        private void ClearLock()
+        {
+            acquiringTarget = null;
+            lockedTarget = null;
+            acquireTimer = 0f;
+            if (lockMarker != null)
+            {
+                lockMarker.SetActive(false);
+            }
+            ClearLockHud();
+        }
+
+        private void TryFireMissile()
+        {
+            if (lockedTarget == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(
+                        "NO LOCK — aim at an NPC to lock on", 1.5f);
+                }
+                return;
+            }
+            if (cooldownTimer > 0f)
+            {
+                return;
+            }
+            if (!IsTargetStillValid(Camera.main, lockedTarget))
+            {
+                return;
+            }
+
+            float gunDamage = 8f;
+            if (weapon != null)
+            {
+                gunDamage = weapon.CurrentDamage;
+            }
+            else if (controller != null && controller.Data != null
+                && controller.Data.WeaponDamage > 0f)
+            {
+                gunDamage = controller.Data.WeaponDamage;
+            }
+            // Damage: a FITTED secondary's GoF2 damage is the
+            // per-missile damage (NOT x4 — GoF2 secondary damage is
+            // already an order of magnitude above primaries:
+            // Intelli Jet 100 vs Nirai 3 — so x4 would one-shot
+            // everything). With NO secondary fitted, the stock
+            // rule stands: 4x gun damage (a hostile NPC's health
+            // is topped to 5x gun damage when it turns hostile, so
+            // 2 missiles kill it; a neutral takes 3 provoking hits
+            // + 2 more, the same kill window as the gun's 3 + 5).
+            float damage;
+            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            if (fittedSecondary != null)
+            {
+                damage = fittedSecondary.Damage;
+            }
+            else
+            {
+                damage = DamageMultiplier * gunDamage;
+            }
+
+            // Launch from the secondary mounts, alternating rails;
+            // fall back to the gun muzzle, then the old forward
+            // offset (a vehicle with no secondary mounts at all).
+            Vector3 launchPos = transform.position + transform.forward * 3f
+                + Vector3.up * 1.3f;
+            if (LaunchPoints != null && LaunchPoints.Length > 0)
+            {
+                Transform rail = LaunchPoints[launchIndex % LaunchPoints.Length];
+                launchIndex++;
+                if (rail != null)
+                {
+                    launchPos = rail.position;
+                }
+                else if (weapon != null && weapon.Muzzle != null)
+                {
+                    launchPos = weapon.Muzzle.position;
+                }
+            }
+            else if (weapon != null && weapon.Muzzle != null)
+            {
+                launchPos = weapon.Muzzle.position;
+            }
+            GameObject missileObj = new GameObject("Missile");
+            missileObj.transform.position = launchPos;
+            missileObj.transform.rotation =
+                Quaternion.LookRotation(transform.forward, Vector3.up);
+            Missile missile = missileObj.AddComponent<Missile>();
+            missile.Launch(lockedTarget, damage);
+            AudioManager.PlayFire(0.5f);
+
+            cooldownTimer = MissileCooldown;
+            // The lock is kept: the next missile (after the cooldown)
+            // goes to the same target without re-acquiring.
+        }
+    }
+}

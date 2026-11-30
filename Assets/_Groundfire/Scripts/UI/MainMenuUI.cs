@@ -1,0 +1,389 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Main menu (W4, DESIGN.md §8). Singleton, builds its Canvas IN CODE:
+    /// title "GROUNDFIRE", Continue (only if any save slot is occupied),
+    /// New Game, Quit.
+    ///
+    /// 2026-11-29 (splash screens): the menu background is the
+    /// main-menu splash art (Resources/Splash/groundfire_splash_
+    /// mainmenu, portrait 1152x2048, GROUNDFIRE title baked in).
+    /// The game is landscape (defaultScreenOrientation =
+    /// LandscapeLeft), so the art is shown fit — full height,
+    /// centred, 405x720 in reference pixels — over the dark
+    /// backdrop, NOT stretched to cover (cover would crop a
+    /// portrait image to a thin middle band and cut off the baked
+    /// title and the dark lower third). When the art loads, the
+    /// code-drawn title is hidden (it would duplicate the baked
+    /// one); if the art is missing, the title stays as fallback.
+    /// A subtle dark scrim sits behind the button column so the
+    /// buttons stay readable where they cross the art's busy
+    /// middle band (CONTINUE / NEW GAME sit above the art's dark
+    /// lower third; QUIT / MODS / CREDITS sit on it).
+    ///
+    /// 2026-11-29 (save slots): CONTINUE and NEW GAME no longer act
+    /// directly — both open the SaveSlotUI slot-select screen (15
+    /// slots; slot 1 is the original groundfire_save.json). Load and
+    /// New Game into a slot go through StartNewGameInSlot / the slot
+    /// UI's LoadSlot path, which set the active slot first.
+    ///
+    /// Shown on start; hides when play begins. W6 must add a MainMenuUI
+    /// GameObject to MainScene (like every other manager) — a scene-placed
+    /// instance auto-shows from Start(). If MainMenuUI is created lazily
+    /// through Instance mid-game it does NOT auto-show (showOnStart is
+    /// cleared in the Instance getter), so a stray Instance access can
+    /// never pop the menu up over gameplay.
+    ///
+    /// New Game calls GameManager.StartNewGame() (W1's name — NOT "NewGame").
+    /// StartNewGame resets credits/reputation/vehicles but NOT missions or
+    /// story: MainMenuUI resets those itself (MissionManager.ResetForNewGame
+    /// + StoryManager.SetStoryStepForLoad(0)) before playing the intro.
+    /// </summary>
+    public class MainMenuUI : MonoBehaviour
+    {
+        private static MainMenuUI instance;
+        public static MainMenuUI Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("MainMenuUI");
+                    instance = go.AddComponent<MainMenuUI>();
+                    // Lazily created mid-game: never auto-show (see class notes).
+                    instance.showOnStart = false;
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        public bool IsShowing { get; private set; }
+
+        [SerializeField] private bool showOnStart = true;
+
+        public const string MainMenuArtPath = "Splash/groundfire_splash_mainmenu";
+
+        private GameObject canvasObj;
+        private Button continueButton;
+        private Text titleText;
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            BuildUI();
+            SetVisible(false);
+        }
+
+        private void Start()
+        {
+            if (showOnStart)
+            {
+                Show();
+            }
+        }
+
+        public void Show()
+        {
+            IsShowing = true;
+            // v6: entering the menu stops the battle music.
+            AudioManager.StopMusic();
+            if (continueButton != null)
+            {
+                // 2026-11-29 (save slots): enabled when ANY slot holds a save.
+                continueButton.interactable = SaveSystem.AnySave();
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetHUDVisible(false);
+            }
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(false);
+            }
+            SetVisible(true);
+        }
+
+        public void Hide()
+        {
+            IsShowing = false;
+            SetVisible(false);
+            // v6: leaving the menu starts the battle music loop.
+            AudioManager.StartMusic();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetHUDVisible(true);
+            }
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetVisible(InputProvider.UsingTouch);
+            }
+        }
+
+        private void SetVisible(bool visible)
+        {
+            if (canvasObj != null)
+            {
+                canvasObj.SetActive(visible);
+            }
+        }
+
+        private void OnContinueClicked()
+        {
+            // 2026-11-29 (save slots): CONTINUE opens the slot-select
+            // screen in Load mode — the load itself happens there
+            // (SaveSlotUI.LoadSlot), which sets the active slot first.
+            SaveSlotUI.Instance.ShowForLoad(false);
+        }
+
+        private void OnNewGameClicked()
+        {
+            // 2026-11-29 (save slots): NEW GAME opens the slot-select
+            // screen in New Game mode — the fresh game starts there
+            // (StartNewGameInSlot), which sets the active slot first.
+            SaveSlotUI.Instance.ShowForNewGame();
+        }
+
+        /// <summary>
+        /// Starts a fresh game in the given slot (called by SaveSlotUI
+        /// after the player picks a slot — and confirms an overwrite
+        /// when the slot was occupied). The slot becomes active, so
+        /// the immediate save below — and every later save — writes
+        /// to it. Same reset order as the old direct New Game flow.
+        /// </summary>
+        public void StartNewGameInSlot(int slot)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.StartNewGameInSlot(slot);
+            }
+            // StartNewGame resets credits/reputation/vehicles only — clear
+            // any missions/story left over from a previous session, so the
+            // intro chain starts clean at step 1.
+            if (MissionManager.IsCreated)
+            {
+                MissionManager.Instance.ResetForNewGame();
+            }
+            if (StoryManager.IsCreated)
+            {
+                StoryManager.Instance.SetStoryStepForLoad(0);
+            }
+            // Save the fresh state right away, so the slot shows
+            // occupied immediately and a quit before the first
+            // autosave cannot lose the slot choice.
+            if (gameManager != null)
+            {
+                gameManager.SaveGame();
+            }
+            Hide();
+            StoryManager.Instance.PlayIntro();
+        }
+
+        private void OnQuitClicked()
+        {
+            Application.Quit();
+        }
+
+        private void OnModsClicked()
+        {
+            ModBrowserUI.Instance.Show();
+        }
+
+        private void OnCreditsClicked()
+        {
+            CreditsUI.Instance.Show();
+        }
+
+        // ---------- code-built UI (legacy UnityEngine.UI only) ----------
+
+        private void BuildUI()
+        {
+            canvasObj = new GameObject("MainMenuCanvas");
+            canvasObj.transform.SetParent(transform, false);
+            Canvas canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 60;
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            GameObject backdrop = new GameObject("Backdrop");
+            backdrop.transform.SetParent(canvasObj.transform, false);
+            Image backdropImage = backdrop.AddComponent<Image>();
+            backdropImage.color = new Color(0.06f, 0.05f, 0.04f, 1f);
+            RectTransform backdropRect = backdrop.GetComponent<RectTransform>();
+            backdropRect.anchorMin = Vector2.zero;
+            backdropRect.anchorMax = Vector2.one;
+            backdropRect.offsetMin = Vector2.zero;
+            backdropRect.offsetMax = Vector2.zero;
+
+            // 2026-11-29 (splash): portrait art, fit — full height
+            // (720), width from the art's aspect (1152/2048 -> 405),
+            // centred over the dark backdrop. RawImage + Texture2D,
+            // the project's established pattern (no Sprite imports
+            // exist in the tree). If the texture is missing the
+            // RawImage shows nothing and the menu falls back to the
+            // dark backdrop + code-drawn title.
+            Texture2D splashArt = Resources.Load<Texture2D>(MainMenuArtPath);
+            GameObject splashGO = new GameObject("SplashImage");
+            splashGO.transform.SetParent(canvasObj.transform, false);
+            RawImage splashImage = splashGO.AddComponent<RawImage>();
+            splashImage.texture = splashArt;
+            splashImage.color = Color.white;
+            RectTransform splashRect = splashGO.GetComponent<RectTransform>();
+            splashRect.anchorMin = new Vector2(0.5f, 0.5f);
+            splashRect.anchorMax = new Vector2(0.5f, 0.5f);
+            splashRect.anchoredPosition = Vector2.zero;
+            splashRect.sizeDelta = new Vector2(405f, 720f);
+
+            titleText = CreateText(canvasObj.transform, "Title", "GROUNDFIRE", 84,
+                new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0.5f, 1f);
+            titleRect.anchorMax = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -130f);
+            titleRect.sizeDelta = new Vector2(900f, 110f);
+            // The art carries the GROUNDFIRE title baked in — hide
+            // the code-drawn duplicate while the art is showing.
+            if (splashArt != null && titleText != null)
+            {
+                titleText.gameObject.SetActive(false);
+            }
+
+            Text subtitle = CreateText(canvasObj.transform, "Subtitle",
+                "A ground-based Galaxy on Fire 2  •  The Dustlands", 22,
+                new Color(0.85f, 0.82f, 0.75f, 1f), TextAnchor.MiddleCenter);
+            RectTransform subtitleRect = subtitle.rectTransform;
+            subtitleRect.anchorMin = new Vector2(0.5f, 1f);
+            subtitleRect.anchorMax = new Vector2(0.5f, 1f);
+            subtitleRect.anchoredPosition = new Vector2(0f, -210f);
+            subtitleRect.sizeDelta = new Vector2(900f, 32f);
+
+            // 2026-11-29 (splash): subtle dark scrim behind the
+            // button column — CONTINUE / NEW GAME sit on the art's
+            // busy middle band (Batmobile + neon road), so the
+            // buttons get a quiet backdrop of their own. Drawn
+            // before the buttons, so it sits under them.
+            GameObject scrimGO = new GameObject("ButtonScrim");
+            scrimGO.transform.SetParent(canvasObj.transform, false);
+            Image scrimImage = scrimGO.AddComponent<Image>();
+            scrimImage.color = new Color(0f, 0f, 0f, 0.45f);
+            scrimImage.raycastTarget = false;
+            RectTransform scrimRect = scrimGO.GetComponent<RectTransform>();
+            scrimRect.anchorMin = new Vector2(0.5f, 0.5f);
+            scrimRect.anchorMax = new Vector2(0.5f, 0.5f);
+            scrimRect.anchoredPosition = new Vector2(0f, -130f);
+            scrimRect.sizeDelta = new Vector2(440f, 420f);
+
+            continueButton = CreateButton(canvasObj.transform, "ContinueButton", "CONTINUE", 26);
+            RectTransform continueRect = continueButton.GetComponent<RectTransform>();
+            continueRect.anchorMin = new Vector2(0.5f, 0.5f);
+            continueRect.anchorMax = new Vector2(0.5f, 0.5f);
+            continueRect.anchoredPosition = new Vector2(0f, 30f);
+            continueRect.sizeDelta = new Vector2(340f, 64f);
+            continueButton.onClick.AddListener(OnContinueClicked);
+
+            Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 26);
+            RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
+            newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
+            newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
+            newGameRect.anchoredPosition = new Vector2(0f, -50f);
+            newGameRect.sizeDelta = new Vector2(340f, 64f);
+            newGameButton.onClick.AddListener(OnNewGameClicked);
+
+            Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 26);
+            RectTransform quitRect = quitButton.GetComponent<RectTransform>();
+            quitRect.anchorMin = new Vector2(0.5f, 0.5f);
+            quitRect.anchorMax = new Vector2(0.5f, 0.5f);
+            quitRect.anchoredPosition = new Vector2(0f, -130f);
+            quitRect.sizeDelta = new Vector2(340f, 64f);
+            quitButton.onClick.AddListener(OnQuitClicked);
+
+            // 2026-11-28: mod browser (mod system) — below QUIT.
+            Button modsButton = CreateButton(canvasObj.transform, "ModsButton", "MODS", 26);
+            RectTransform modsRect = modsButton.GetComponent<RectTransform>();
+            modsRect.anchorMin = new Vector2(0.5f, 0.5f);
+            modsRect.anchorMax = new Vector2(0.5f, 0.5f);
+            modsRect.anchoredPosition = new Vector2(0f, -210f);
+            modsRect.sizeDelta = new Vector2(340f, 64f);
+            modsButton.onClick.AddListener(OnModsClicked);
+
+            // 2026-11-29: credits (authors of every downloaded asset +
+            // non-commercial / fan-made content) — below MODS.
+            Button creditsButton = CreateButton(canvasObj.transform, "CreditsButton", "CREDITS", 26);
+            RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
+            creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
+            creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
+            creditsRect.anchoredPosition = new Vector2(0f, -290f);
+            creditsRect.sizeDelta = new Vector2(340f, 64f);
+            creditsButton.onClick.AddListener(OnCreditsClicked);
+
+            Text footer = CreateText(canvasObj.transform, "Footer",
+                "Touch controls  •  Drive with the left stick, FIRE with the right thumb", 16,
+                new Color(0.6f, 0.6f, 0.58f, 1f), TextAnchor.MiddleCenter);
+            RectTransform footerRect = footer.rectTransform;
+            footerRect.anchorMin = new Vector2(0.5f, 0f);
+            footerRect.anchorMax = new Vector2(0.5f, 0f);
+            footerRect.anchoredPosition = new Vector2(0f, 24f);
+            footerRect.sizeDelta = new Vector2(900f, 24f);
+        }
+
+        private static Font UiFont()
+        {
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        private static Text CreateText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Text text = go.AddComponent<Text>();
+            text.font = UiFont();
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = anchor;
+            text.text = content;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private static Button CreateButton(Transform parent, string name, string label, int fontSize)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = new Color(0.85f, 0.55f, 0.10f, 1f);
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.85f, 0.55f, 0.10f, 1f);
+            colors.highlightedColor = new Color(1f, 0.68f, 0.20f, 1f);
+            colors.pressedColor = new Color(0.65f, 0.42f, 0.08f, 1f);
+            colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 1f);
+            button.colors = colors;
+            // v6: button click SFX (covers Continue / New Game / Quit).
+            button.onClick.AddListener(AudioManager.PlayClick);
+
+            Text labelText = CreateText(go.transform, "Label", label, fontSize,
+                Color.white, TextAnchor.MiddleCenter);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
+        }
+    }
+}

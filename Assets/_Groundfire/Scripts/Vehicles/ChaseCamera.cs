@@ -1,0 +1,640 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Chase camera (DESIGN.md §2): 9 m behind / 3.5 m above the vehicle
+    /// (far distance), smoothed follow (position lerp 6/s, look lerp 8/s),
+    /// FOV 60 → 72 with speed, Y clamped to terrain + 1.2 m so it never
+    /// clips below ground. The touch CAM button cycles camera modes via
+    /// NextCameraMode() (called by MobileControls — this component
+    /// never references MobileControls or any touch UI itself):
+    /// ChaseFar (9 m) → ChaseNear (6 m) → Cockpit (driver's seat) →
+    /// ChaseFar. Cockpit view sits at the per-vehicle seat position
+    /// (CockpitSeatOffset — measured from the builder's geometry, with
+    /// a collider proxy for mod vehicles) and looks forward through
+    /// the windshield; the vehicle's own mesh is NOT hidden — its
+    /// backfaces are culled from inside, so the forward view is clear
+    /// and the Batmobile's twin-gun barrels read as hood guns.
+    /// Android is the sole target: there is no mouse orbit on device.
+    /// Right-mouse orbit (±60°) exists ONLY as an editor-testing
+    /// convenience, wrapped in #if UNITY_EDITOR and implemented with the
+    /// New Input System (Mouse.current) — no legacy Input calls anywhere
+    /// in W2 (Unity 6 LTS + URP + New Input System retarget, 2026-11-27).
+    ///
+    /// FREE-LOOK (2026-11-29, Jesse): the LOOK button in MobileControls
+    /// toggles FreeLookEnabled. While on, the camera orbits the vehicle
+    /// — one-finger drag on empty screen orbits (yaw + pitch), pinch
+    /// zooms the distance between the existing near (6 m) and far (9 m)
+    /// limits — and keeps looking at the vehicle. Drags that start on
+    /// UI (joystick, buttons) are ignored via
+    /// EventSystem.IsPointerOverGameObject, so driving still works
+    /// while free-looking. Turning free-look off returns to the normal
+    /// chase camera in the near/far mode it was in before (free-look
+    /// never changes distanceIndex). While free-look is on,
+    /// NextCameraMode() is a no-op: CAM does nothing until LOOK
+    /// is tapped off. Pitch is clamped 5°–80° on the ground and
+    /// −80°–80° while flying (2026-11-29: Jesse asked to look UNDER
+    /// the vehicle in fly mode — the camera may drop below the
+    /// vehicle and look up at its underside; Y is still clamped to
+    /// terrain + 1.2 m, so it never goes under the ground, and landing
+    /// while pitched down clamps the pitch back up to 5°). In cockpit
+    /// mode LOOK becomes a look-around from the seat instead: drag
+    /// turns the view (yaw ±120°, pitch −60°–+60°), pinch does
+    /// nothing. Touch input is read directly from Touchscreen.current
+    /// here (same direct-device-read pattern as the editor Mouse.current
+    /// block below); InputProvider exposes no drag/pinch, and free-look
+    /// is camera-only input, so nothing was added there. Editor
+    /// convenience while free-look is on: left-mouse drag orbits,
+    /// scroll wheel zooms (left mouse is also Fire in the editor
+    /// InputProvider path — editor-only overlap, harmless on device).
+    /// </summary>
+    [RequireComponent(typeof(Camera))]
+    public class ChaseCamera : MonoBehaviour
+    {
+        public const float FarDistance = 9f;
+        public const float FarHeight = 3.5f;
+        public const float NearDistance = 6f;
+        public const float NearHeight = 2.6f;
+
+        [SerializeField] private Transform target;
+
+        private Camera cam;
+        private VehicleController targetVehicle;
+        private Vector3 lookPoint;
+        private bool lookInitialised;
+        private int distanceIndex;
+        private float orbitYaw;
+
+        // 2026-11-29: camera modes, cycled by the CAM button
+        // (MobileControls → NextCameraMode): ChaseFar (9 m) →
+        // ChaseNear (6 m) → Cockpit (driver's seat) → ChaseFar.
+        public enum CameraMode { ChaseFar, ChaseNear, Cockpit }
+
+        /// <summary>True while the camera is in cockpit mode.</summary>
+        public bool IsCockpit { get; private set; }
+
+        public CameraMode Mode
+        {
+            get
+            {
+                if (IsCockpit)
+                {
+                    return CameraMode.Cockpit;
+                }
+                return distanceIndex == 0 ? CameraMode.ChaseFar : CameraMode.ChaseNear;
+            }
+        }
+
+        // Free-look (2026-11-29): orbit state. Yaw is the absolute angle
+        // of the camera offset around the vehicle (0 = directly behind,
+        // + = camera towards the vehicle's left side); pitch is the
+        // camera's angle above the horizontal; distance is the orbit
+        // radius, clamped to the existing near/far limits.
+        public bool FreeLookEnabled { get; private set; }
+        public const float FreeLookMinPitch = 5f;
+        public const float FreeLookMaxPitch = 80f;
+        // 2026-11-29 (Jesse): while flying, the camera may drop below
+        // the vehicle and look up at its underside — pitch to −80°.
+        // The ground clamp in ComputeFreeLookDesiredPosition keeps the
+        // camera above the terrain.
+        public const float FreeLookMinPitchFlying = -80f;
+        // 2026-11-29: cockpit look-around (LOOK while in cockpit mode)
+        // — drag turns the view from the seat: yaw ±120° (check both
+        // sides), pitch −60° (down at the dash) to +60° (up at the sky).
+        public const float CockpitLookMinYaw = -120f;
+        public const float CockpitLookMaxYaw = 120f;
+        public const float CockpitLookMinPitch = -60f;
+        public const float CockpitLookMaxPitch = 60f;
+        private const float OrbitDegreesPerPixel = 0.25f;
+        private const float PinchDistancePerPixel = 0.02f;
+        private float freeLookYaw;
+        private float freeLookPitch = 25f;
+        private float freeLookDistance = FarDistance;
+        // Touch tracking: only touches that BEGIN on empty screen (not
+        // on UI) may orbit/pinch. IDs are TouchControl touchIds.
+        private int orbitTouchId = -1;
+        private Vector2 lastOrbitPos;
+        private int pinchTouchIdA = -1;
+        private int pinchTouchIdB = -1;
+        private float lastPinchDistance;
+
+        private float CurrentDistance
+        {
+            get { return distanceIndex == 0 ? FarDistance : NearDistance; }
+        }
+
+        private float CurrentHeight
+        {
+            get { return distanceIndex == 0 ? FarHeight : NearHeight; }
+        }
+
+        private void Awake()
+        {
+            cam = GetComponent<Camera>();
+            if (cam == null)
+            {
+                cam = gameObject.AddComponent<Camera>();
+            }
+            distanceIndex = 0;
+        }
+
+        private void LateUpdate()
+        {
+            if (target == null)
+            {
+                AcquireTarget();
+            }
+            if (target == null || cam == null)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            Vector3 desiredPos;
+            Vector3 desiredLook;
+            if (IsCockpit)
+            {
+                // Cockpit view owns the camera: it sits at the driver's
+                // seat and looks forward through the windshield. LOOK
+                // turns it into a look-around from the seat (yaw/pitch
+                // offsets from the vehicle's forward); with LOOK off it
+                // looks straight ahead. Works driving and flying.
+                if (FreeLookEnabled)
+                {
+                    HandleFreeLookInput();
+                }
+                desiredPos = CockpitSeatWorldPosition();
+                desiredLook = desiredPos + CockpitViewDirection() * 10f;
+            }
+            else if (FreeLookEnabled)
+            {
+                // Free-look owns the camera: orbit around the vehicle.
+                // The chase path (including the editor right-mouse orbit)
+                // is skipped entirely while free-look is on. Landing
+                // while pitched down (fly under-look) clamps the pitch
+                // back up to the 5° ground floor.
+                HandleFreeLookInput();
+                if (!IsFlyingNow())
+                {
+                    freeLookPitch = Mathf.Max(freeLookPitch, FreeLookMinPitch);
+                }
+                desiredPos = ComputeFreeLookDesiredPosition();
+                desiredLook = target.position + Vector3.up * 1.5f;
+            }
+            else
+            {
+#if UNITY_EDITOR
+                // Editor-only convenience (New Input System): hold Right Mouse
+                // to orbit ±60°. An Android build has no mouse path
+                // (InputProvider is touch-only there), so this block is
+                // compiled out on device. Mouse.current can be null when no
+                // mouse is attached; delta is pixels moved this frame.
+                Mouse mouse = Mouse.current;
+                if (mouse != null && mouse.rightButton.isPressed)
+                {
+                    orbitYaw += mouse.delta.x.ReadValue() * 0.2f;
+                    orbitYaw = Mathf.Clamp(orbitYaw, -60f, 60f);
+                }
+                else
+                {
+                    orbitYaw = Mathf.MoveTowards(orbitYaw, 0f, 60f * dt);
+                }
+#endif
+
+                Vector3 targetForward = target.forward;
+                targetForward.y = 0f;
+                if (targetForward.sqrMagnitude < 0.001f)
+                {
+                    targetForward = Vector3.forward;
+                }
+                targetForward.Normalize();
+                Quaternion orbit = Quaternion.AngleAxis(orbitYaw, Vector3.up);
+                Vector3 offsetDir = orbit * -targetForward;
+                desiredPos = target.position
+                    + offsetDir * CurrentDistance
+                    + Vector3.up * CurrentHeight;
+
+                float groundY = TerrainGenerator.SampleHeight(desiredPos.x, desiredPos.z);
+                desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+
+                desiredLook = target.position + Vector3.up * 1.5f + targetForward * 4f;
+            }
+
+            float posK = 1f - Mathf.Exp(-6f * dt);
+            transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
+
+            if (!lookInitialised)
+            {
+                lookPoint = desiredLook;
+                lookInitialised = true;
+            }
+            float lookK = 1f - Mathf.Exp(-8f * dt);
+            lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
+            transform.LookAt(lookPoint);
+
+            float speedRatio = 0f;
+            if (targetVehicle != null && targetVehicle.Data != null && targetVehicle.Data.TopSpeed > 0.1f)
+            {
+                speedRatio = Mathf.Clamp01(Mathf.Abs(targetVehicle.Speed) / targetVehicle.Data.TopSpeed);
+            }
+            float targetFov = Mathf.Lerp(60f, 72f, speedRatio);
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-4f * dt));
+        }
+
+        /// <summary>
+        /// Touch CAM button hook (DESIGN.md §2/§11): cycles camera mode
+        /// ChaseFar → ChaseNear → Cockpit → ChaseFar. Called by
+        /// MobileControls. While free-look is on this is a no-op: CAM
+        /// does nothing until the LOOK button turns free-look off.
+        /// Entering cockpit mode from ChaseNear (free-look is off —
+        /// CAM is a no-op while it is on); leaving cockpit returns to
+        /// ChaseFar.
+        /// </summary>
+        public void NextCameraMode()
+        {
+            if (FreeLookEnabled)
+            {
+                return;
+            }
+            if (IsCockpit)
+            {
+                IsCockpit = false;
+                distanceIndex = 0;
+            }
+            else if (distanceIndex == 0)
+            {
+                distanceIndex = 1;
+            }
+            else
+            {
+                IsCockpit = true;
+            }
+        }
+
+        /// <summary>
+        /// Free-look toggle (LOOK button, MobileControls). Turning it on
+        /// seeds the orbit from the camera's current offset so the view
+        /// does not jump; turning it off returns to the normal chase
+        /// camera in the near/far mode it was in before (distanceIndex
+        /// is never changed by free-look). In cockpit mode free-look
+        /// starts facing straight ahead (yaw/pitch 0) — it is a
+        /// look-around from the seat, not an orbit.
+        /// </summary>
+        public void SetFreeLook(bool enabled)
+        {
+            if (enabled == FreeLookEnabled)
+            {
+                return;
+            }
+            FreeLookEnabled = enabled;
+            orbitTouchId = -1;
+            pinchTouchIdA = -1;
+            pinchTouchIdB = -1;
+            lastPinchDistance = 0f;
+            if (!enabled || target == null)
+            {
+                return;
+            }
+            if (IsCockpit)
+            {
+                freeLookYaw = 0f;
+                freeLookPitch = 0f;
+                return;
+            }
+            Vector3 toCam = transform.position - target.position;
+            float dist = toCam.magnitude;
+            freeLookDistance = Mathf.Clamp(dist, NearDistance, FarDistance);
+            if (dist > 0.01f)
+            {
+                Vector3 flat = toCam;
+                flat.y = 0f;
+                if (flat.sqrMagnitude > 0.001f)
+                {
+                    Vector3 fwd = target.forward;
+                    fwd.y = 0f;
+                    if (fwd.sqrMagnitude < 0.001f)
+                    {
+                        fwd = Vector3.forward;
+                    }
+                    else
+                    {
+                        fwd.Normalize();
+                    }
+                    freeLookYaw = Vector3.SignedAngle(-fwd, flat.normalized, Vector3.up);
+                }
+                freeLookPitch = Mathf.Clamp(
+                    Mathf.Asin(Mathf.Clamp(toCam.y / dist, -1f, 1f)) * Mathf.Rad2Deg,
+                    CurrentMinPitch, FreeLookMaxPitch);
+            }
+        }
+
+        /// <summary>
+        /// Free-look orbit: drag delta in screen pixels. Chase mode:
+        /// drag right moves the camera towards the vehicle's right side
+        /// (the scene appears to rotate left); drag up raises the
+        /// camera. Pitch is clamped 5°–80° on the ground, −80°–80°
+        /// while flying (under-vehicle look). Cockpit mode: drag turns
+        /// the view from the seat instead (drag right = look right,
+        /// drag up = look up; yaw ±120°, pitch −60°–+60°).
+        /// Public so the headless repro can drive it without a device.
+        /// </summary>
+        public void ApplyOrbitDelta(Vector2 deltaPixels)
+        {
+            if (IsCockpit)
+            {
+                freeLookYaw = Mathf.Clamp(
+                    freeLookYaw + deltaPixels.x * OrbitDegreesPerPixel,
+                    CockpitLookMinYaw, CockpitLookMaxYaw);
+                freeLookPitch = Mathf.Clamp(
+                    freeLookPitch + deltaPixels.y * OrbitDegreesPerPixel,
+                    CockpitLookMinPitch, CockpitLookMaxPitch);
+                return;
+            }
+            freeLookYaw -= deltaPixels.x * OrbitDegreesPerPixel;
+            freeLookPitch = Mathf.Clamp(
+                freeLookPitch + deltaPixels.y * OrbitDegreesPerPixel,
+                CurrentMinPitch, FreeLookMaxPitch);
+        }
+
+        /// <summary>
+        /// Free-look zoom: change in pinch distance in screen pixels.
+        /// Positive = fingers spreading = zoom in (distance shrinks).
+        /// Clamped to the existing near (6 m) / far (9 m) limits.
+        /// Public so the headless repro can drive it without a device.
+        /// </summary>
+        public void ApplyPinchDelta(float pinchDeltaPixels)
+        {
+            freeLookDistance = Mathf.Clamp(
+                freeLookDistance - pinchDeltaPixels * PinchDistancePerPixel,
+                NearDistance, FarDistance);
+        }
+
+        /// <summary>
+        /// Free-look pitch floor: 5° on the ground (the camera never
+        /// goes under the vehicle), −80° while flying (under-vehicle
+        /// look — the camera may drop below the vehicle and look up at
+        /// its underside; the ground clamp keeps it above terrain).
+        /// </summary>
+        private float CurrentMinPitch
+        {
+            get { return IsFlyingNow() ? FreeLookMinPitchFlying : FreeLookMinPitch; }
+        }
+
+        private bool IsFlyingNow()
+        {
+            return targetVehicle != null && targetVehicle.IsFlying;
+        }
+
+        /// <summary>
+        /// Driver's-seat world position (vehicle-local seat offset
+        /// through the vehicle transform, so it follows the vehicle's
+        /// pitch — terrain slope on the ground, stick pitch in the air.
+        /// </summary>
+        private Vector3 CockpitSeatWorldPosition()
+        {
+            return target.TransformPoint(CockpitSeatOffset());
+        }
+
+        /// <summary>
+        /// Cockpit view direction: the vehicle's forward, plus the
+        /// free-look yaw/pitch offsets (LOOK on) applied in the
+        /// vehicle's local frame so the view follows the vehicle's
+        /// pitch (terrain on the ground, stick pitch in the air —
+        /// pitch up and the cockpit view looks up at the sky).
+        /// With LOOK off the view is straight ahead.
+        /// </summary>
+        private Vector3 CockpitViewDirection()
+        {
+            if (!FreeLookEnabled)
+            {
+                return target.forward;
+            }
+            Quaternion localLook = Quaternion.Euler(-freeLookPitch, freeLookYaw, 0f);
+            return (target.rotation * localLook) * Vector3.forward;
+        }
+
+        /// <summary>
+        /// Driver's-seat offset in the vehicle's local space (nose +Z,
+        /// up +Y). Per-vehicle values measured from the builder's own
+        /// geometry (collider + body parts): Batmobile (0, 1.00, 0.50)
+        /// — canopy is mid-body, 1.339 m tall, collider centre y 0.67;
+        /// DeLorean (0, 0.95, 0.30) — 1.219 m tall, collider centre y
+        /// 0.65; Duster (0, 1.25, 0.20) — inside the glass canopy cube
+        /// (0, 1.3, −0.3), invisible from inside (backfaces culled);
+        /// Bulwark (0, 1.50, 1.40) — inside the cab cube, windshield
+        /// ahead is see-through from behind; Mammoth (0, 1.90, 2.00) —
+        /// inside the cab cube, same. Mod / unknown vehicles use the
+        /// root BoxCollider proxy: upper part of the box, a little
+        /// forward of centre. The vehicle's own mesh is NOT hidden —
+        /// its backfaces are culled from inside, so the forward view
+        /// is clear.
+        /// </summary>
+        private Vector3 CockpitSeatOffset()
+        {
+            if (targetVehicle != null && targetVehicle.Data != null)
+            {
+                switch (targetVehicle.Data.Id)
+                {
+                    case VehicleId.Batmobile:
+                        return new Vector3(0f, 1.00f, 0.50f);
+                    case VehicleId.DeLorean:
+                        return new Vector3(0f, 0.95f, 0.30f);
+                    case VehicleId.Duster:
+                        return new Vector3(0f, 1.25f, 0.20f);
+                    case VehicleId.Bulwark:
+                        return new Vector3(0f, 1.50f, 1.40f);
+                    case VehicleId.Mammoth:
+                        return new Vector3(0f, 1.90f, 2.00f);
+                }
+            }
+            BoxCollider box = target != null ? target.GetComponent<BoxCollider>() : null;
+            if (box != null)
+            {
+                Vector3 c = box.center;
+                Vector3 s = box.size;
+                return new Vector3(0f, c.y + s.y * 0.25f, c.z + s.z * 0.18f);
+            }
+            return new Vector3(0f, 1.0f, 0.3f);
+        }
+
+        private Vector3 ComputeFreeLookDesiredPosition()
+        {
+            Vector3 targetForward = target.forward;
+            targetForward.y = 0f;
+            if (targetForward.sqrMagnitude < 0.001f)
+            {
+                targetForward = Vector3.forward;
+            }
+            targetForward.Normalize();
+            Quaternion yawRot = Quaternion.AngleAxis(freeLookYaw, Vector3.up);
+            Vector3 flatDir = yawRot * -targetForward;
+            Vector3 offsetDir = flatDir * Mathf.Cos(freeLookPitch * Mathf.Deg2Rad)
+                + Vector3.up * Mathf.Sin(freeLookPitch * Mathf.Deg2Rad);
+            Vector3 desiredPos = target.position + offsetDir * freeLookDistance;
+            float groundY = TerrainGenerator.SampleHeight(desiredPos.x, desiredPos.z);
+            desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
+            return desiredPos;
+        }
+
+        private void HandleFreeLookInput()
+        {
+            HandleFreeLookTouch();
+#if UNITY_EDITOR
+            // Editor-only convenience while free-look is on: left-mouse
+            // drag orbits, scroll wheel zooms (wheel up = zoom in).
+            Mouse mouse = Mouse.current;
+            if (mouse != null)
+            {
+                if (mouse.leftButton.isPressed)
+                {
+                    ApplyOrbitDelta(mouse.delta.ReadValue());
+                }
+                float wheel = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wheel) > 0.01f)
+                {
+                    ApplyPinchDelta(wheel * 2f);
+                }
+            }
+#endif
+        }
+
+        /// <summary>
+        /// Device touch for free-look (New Input System, touch-only).
+        /// One finger on empty screen orbits; a second finger pinches
+        /// to zoom. A touch is only claimed if it BEGAN on empty screen
+        /// — IsPointerOverGameObject at Began — so joystick/button
+        /// touches never steer the camera and driving keeps working.
+        /// While pinching, orbit deltas are ignored; when the pinch
+        /// ends, the surviving finger resumes orbiting from its current
+        /// position (no jump).
+        /// </summary>
+        private void HandleFreeLookTouch()
+        {
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen == null)
+            {
+                return;
+            }
+            EventSystem eventSystem = EventSystem.current;
+            foreach (TouchControl touch in touchscreen.touches)
+            {
+                int id = touch.touchId.ReadValue();
+                TouchPhase phase = touch.phase.ReadValue();
+                if (phase == TouchPhase.Ended || phase == TouchPhase.Canceled)
+                {
+                    if (id == orbitTouchId)
+                    {
+                        orbitTouchId = -1;
+                    }
+                    if (id == pinchTouchIdA)
+                    {
+                        pinchTouchIdA = -1;
+                    }
+                    if (id == pinchTouchIdB)
+                    {
+                        pinchTouchIdB = -1;
+                    }
+                    if (pinchTouchIdA < 0 || pinchTouchIdB < 0)
+                    {
+                        lastPinchDistance = 0f;
+                        if (orbitTouchId >= 0)
+                        {
+                            lastOrbitPos = TouchPosition(touchscreen, orbitTouchId);
+                        }
+                    }
+                    continue;
+                }
+                if (phase == TouchPhase.Began)
+                {
+                    bool overUi = eventSystem != null
+                        && eventSystem.IsPointerOverGameObject(id);
+                    if (overUi)
+                    {
+                        continue;
+                    }
+                    if (orbitTouchId < 0)
+                    {
+                        orbitTouchId = id;
+                        lastOrbitPos = touch.position.ReadValue();
+                    }
+                    else if (pinchTouchIdA < 0)
+                    {
+                        // Second finger: the orbit finger becomes pinch A.
+                        pinchTouchIdA = orbitTouchId;
+                        pinchTouchIdB = id;
+                        lastPinchDistance = Vector2.Distance(
+                            touch.position.ReadValue(),
+                            TouchPosition(touchscreen, pinchTouchIdA));
+                    }
+                    continue;
+                }
+                if (pinchTouchIdA >= 0 && pinchTouchIdB >= 0)
+                {
+                    if (id == pinchTouchIdA || id == pinchTouchIdB)
+                    {
+                        float d = Vector2.Distance(
+                            TouchPosition(touchscreen, pinchTouchIdA),
+                            TouchPosition(touchscreen, pinchTouchIdB));
+                        if (lastPinchDistance > 0f)
+                        {
+                            ApplyPinchDelta(d - lastPinchDistance);
+                        }
+                        lastPinchDistance = d;
+                    }
+                }
+                else if (id == orbitTouchId && phase == TouchPhase.Moved)
+                {
+                    Vector2 pos = touch.position.ReadValue();
+                    ApplyOrbitDelta(pos - lastOrbitPos);
+                    lastOrbitPos = pos;
+                }
+            }
+        }
+
+        private static Vector2 TouchPosition(Touchscreen touchscreen, int touchId)
+        {
+            foreach (TouchControl touch in touchscreen.touches)
+            {
+                if (touch.touchId.ReadValue() == touchId)
+                {
+                    return touch.position.ReadValue();
+                }
+            }
+            return Vector2.zero;
+        }
+
+        public void SetTarget(VehicleController vehicle)
+        {
+            targetVehicle = vehicle;
+            target = vehicle != null ? vehicle.transform : null;
+            lookInitialised = false;
+        }
+
+        public void SetTarget(Transform vehicleTransform)
+        {
+            target = vehicleTransform;
+            targetVehicle = vehicleTransform != null
+                ? vehicleTransform.GetComponent<VehicleController>()
+                : null;
+            lookInitialised = false;
+        }
+
+        private void AcquireTarget()
+        {
+            if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+            {
+                SetTarget(GameManager.Instance.PlayerVehicle);
+            }
+        }
+    }
+}

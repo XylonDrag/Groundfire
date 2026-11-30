@@ -1,0 +1,603 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Jump gate + space environment (2026-11-29, Jesse): "Add a Jump
+    /// Gate in the sky that when the user flies into it they will be
+    /// transported to an all new space environment looking very much
+    /// like Galaxy on Fire 2 with a space station that they can dock
+    /// at that acts as a garage and showing the planet beneath it."
+    /// And back: "The user can fly back through a jump gate in order
+    /// to get back to the planet. To the ground."
+    ///
+    /// DESIGN — single scene, distant zone (NOT a second scene):
+    /// the game is a single-scene build and the player vehicle, HUD,
+    /// garage UI and save system all live in MainScene. A second
+    /// scene would need all of that duplicated, plus a hand-written
+    /// .unity file (fragile without the Editor). The space
+    /// environment is therefore a distant zone in the same scene,
+    /// 8 km east of the ground world: past the ground camera's far
+    /// plane and fog range, so ground terrain can never be seen
+    /// from space, and the planet (far edge ~4.8 km out) stays in
+    /// view with the space far plane of 6000 m. The same fly
+    /// controls drive the ship in space (VehicleController space
+    /// mode: ground clamp replaced by a box around the station, no
+    /// terrain follow, no landing — the return gate is the way
+    /// home). Both jumps are covered by LoadingScreen.Run().
+    ///
+    /// LAYOUT (metres, world space):
+    ///   Ground gate .... (0, 300, 0), ring radius 18 m, tube 3 m,
+    ///                     vertical ring, yaw 225 deg (faces the
+    ///                     Dusthaven spawn area, the usual approach).
+    ///                     Findable by a cyan light column from the
+    ///                     ground to the ring (visible from anywhere
+    ///                     in the world) + the ring itself.
+    ///   Space zone ...... centre (8000, 250, 0); play box
+    ///                     X 7400..8600, Z -600..+600, Y 60..500.
+    ///   Arrival ......... (8000, 260, 280), yaw 180 deg — facing
+    ///                     -Z, straight at the station.
+    ///   Station ......... (8000, 250, 0); dock pad at (8000, 262, 0).
+    ///   Return gate ..... (8250, 250, -180), ring radius 18 m,
+    ///                     yaw -54 deg (faces the station).
+    ///   Ground return ... (0, 300, -60), yaw 0 deg — flying, 60 m
+    ///                     south of the ground gate, facing it; the
+    ///                     player descends and lands to drive.
+    ///   Planet .......... centre (8000, -2600, 0), radius 2200 m —
+    ///                     surface 400 m below the station, plus a
+    ///                     haze shell at radius 2260 m.
+    ///   Stars ........... shell radius 3500 m around the station.
+    ///
+    /// SAVE COMPATIBILITY: a space save is detected by position —
+    /// the saved player position is in the space zone (x &gt; 4000).
+    /// No SaveData field was added (GameData is mid-refactor by
+    /// another agent), so the position itself is the marker, via
+    /// GameManager.OnApplySaveData. A loaded space save spawns the
+    /// player at the station, flying, in space mode.
+    ///
+    /// Created by GameManager.Start via Ensure(); idempotent — the
+    /// GameObject is created once per scene load and survives nothing
+    /// (statics are reset by the scene reload).
+    /// </summary>
+    public class JumpGateSystem : MonoBehaviour
+    {
+        // --- layout constants (metres, world space) ---
+        public static readonly Vector3 GroundGatePosition = new Vector3(0f, 300f, 0f);
+        public const float GroundGateYaw = 225f;
+
+        public const float SpaceCenterX = 8000f;
+        public const float SpaceCenterY = 250f;
+        public const float SpaceHalfExtent = 600f;
+        public const float SpaceMinY = 60f;
+        public const float SpaceMaxY = 500f;
+
+        public static readonly Vector3 StationPosition = new Vector3(SpaceCenterX, SpaceCenterY, 0f);
+        public static readonly Vector3 SpaceArrivalPosition = new Vector3(SpaceCenterX, 260f, 280f);
+        public const float SpaceArrivalYaw = 180f;
+
+        public static readonly Vector3 ReturnGatePosition = new Vector3(SpaceCenterX + 250f, SpaceCenterY, -180f);
+        public const float ReturnGateYaw = -54f;
+
+        public static readonly Vector3 GroundReturnPosition = new Vector3(0f, 300f, -60f);
+        public const float GroundReturnYaw = 0f;
+
+        public const float GateRingRadius = 18f;
+        public const float GateTubeRadius = 3f;
+
+        // A save is a space save when the saved position is in the
+        // space zone. The ground world spans x -980..+980, so 4000
+        // is unambiguous.
+        private const float SpaceZoneMinX = 4000f;
+
+        public static bool IsInSpace { get; private set; }
+
+        private static JumpGateSystem instance;
+
+        private bool jumpInProgress;
+        private float jumpCooldownUntil;
+
+        // Ground rendering state, captured at jump-out, restored at
+        // jump-back (RenderSettings + camera). The day/night cycle
+        // is frozen in space and resumed on return.
+        private bool savedStateValid;
+        private Material savedSkybox;
+        private bool savedFog;
+        private Color savedFogColor;
+        private float savedFogStart;
+        private float savedFogEnd;
+        private Color savedAmbientSky;
+        private Color savedAmbientEquator;
+        private Color savedAmbientGround;
+        private CameraClearFlags savedClearFlags;
+        private Color savedBackgroundColor;
+        private float savedFarClipPlane;
+
+        private Material groundGateDiscMat;
+
+        public static void Ensure()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("JumpGateSystem");
+            instance = go.AddComponent<JumpGateSystem>();
+        }
+
+        private void Awake()
+        {
+            instance = this;
+
+            // Ground gate: vertical ring at 300 m + cyan column to
+            // the ground so it can be found from anywhere.
+            BuildGate(GroundGatePosition, GroundGateYaw, "JumpGateGround", false, out groundGateDiscMat);
+            BuildLightColumn(GroundGatePosition, GroundGatePosition.y);
+
+            // Space environment (station, planet, stars, traffic,
+            // return gate, dock zone) builds itself.
+            SpaceEnvironment.Ensure();
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.OnApplySaveData += OnApplySaveData;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+            GameManager.OnApplySaveData -= OnApplySaveData;
+        }
+
+        private void Update()
+        {
+            // Pulse the ground gate's disc (own material instance —
+            // not the shared WorldMaterials cache, so the pulse
+            // touches nothing else; the return gate's disc is pulsed
+            // by SpaceEnvironment).
+            if (groundGateDiscMat != null)
+            {
+                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
+                groundGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+            }
+
+            // Safety net: a fresh New Game spawns grounded at
+            // PlayerSpawn while the static flag could still be set
+            // (statics survive a scene reload within the same run).
+            // If the player is grounded inside the ground world,
+            // drop back to ground mode.
+            if (!IsInSpace)
+            {
+                return;
+            }
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null || vc.IsFlying)
+            {
+                return;
+            }
+            Vector3 p = vc.transform.position;
+            if (p.y < 50f
+                && Mathf.Abs(p.x) < WorldData.WorldHalfSize
+                && Mathf.Abs(p.z) < WorldData.WorldHalfSize)
+            {
+                IsInSpace = false;
+                RestoreGroundRendering();
+            }
+        }
+
+        /// <summary>Called by JumpGateTrigger when the player flies into a ring.</summary>
+        public void RequestJump(bool toGround)
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            // Gates are in the air — only a flying player can jump.
+            if (!GameManager.Instance.PlayerVehicle.IsFlying)
+            {
+                return;
+            }
+            jumpCooldownUntil = Time.time + 5f;
+            StartCoroutine(JumpRoutine(toGround));
+        }
+
+        private IEnumerator JumpRoutine(bool toGround)
+        {
+            jumpInProgress = true;
+            if (toGround)
+            {
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToGround(), "Jumping home…"));
+            }
+            else
+            {
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSpace(), "Jumping to orbit…"));
+            }
+            jumpInProgress = false;
+        }
+
+        private void TeleportToSpace()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            CaptureGroundRendering();
+            IsInSpace = true;
+            vc.transform.position = SpaceArrivalPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
+            vc.SyncHeading();
+            ApplySpaceRendering();
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Welcome to orbit — dock at the station", 4f);
+            }
+        }
+
+        private void TeleportToGround()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            IsInSpace = false;
+            vc.transform.position = GroundReturnPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, GroundReturnYaw, 0f);
+            vc.SyncHeading();
+            RestoreGroundRendering();
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Back on the planet — land and drive", 4f);
+            }
+        }
+
+        private void OnApplySaveData(SaveData data)
+        {
+            if (data == null || data.playerPosition.x <= SpaceZoneMinX)
+            {
+                return;
+            }
+            // A space save: the load spawned the vehicle at
+            // SampleHeight in the space zone (ground mode, not
+            // flying) — move it to the station, flying, in space
+            // mode, one frame after the spawn finishes.
+            IsInSpace = true;
+            StartCoroutine(RestoreSpaceAfterLoad());
+        }
+
+        private IEnumerator RestoreSpaceAfterLoad()
+        {
+            yield return null; // let ApplySaveData's SpawnPlayerVehicle finish
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                yield break;
+            }
+            CaptureGroundRendering();
+            IsInSpace = true;
+            vc.transform.position = SpaceArrivalPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
+            vc.SyncHeading();
+            if (!vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            ApplySpaceRendering();
+        }
+
+        // --- rendering swaps ---
+
+        private void CaptureGroundRendering()
+        {
+            savedSkybox = RenderSettings.skybox;
+            savedFog = RenderSettings.fog;
+            savedFogColor = RenderSettings.fogColor;
+            savedFogStart = RenderSettings.fogStartDistance;
+            savedFogEnd = RenderSettings.fogEndDistance;
+            savedAmbientSky = RenderSettings.ambientSkyColor;
+            savedAmbientEquator = RenderSettings.ambientEquatorColor;
+            savedAmbientGround = RenderSettings.ambientGroundColor;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                savedClearFlags = cam.clearFlags;
+                savedBackgroundColor = cam.backgroundColor;
+                savedFarClipPlane = cam.farClipPlane;
+            }
+            savedStateValid = true;
+        }
+
+        private void ApplySpaceRendering()
+        {
+            // No skybox — the star shell + planet are the sky.
+            RenderSettings.skybox = null;
+            RenderSettings.fog = false;
+            RenderSettings.ambientSkyColor = new Color(0.05f, 0.06f, 0.12f);
+            RenderSettings.ambientEquatorColor = new Color(0.04f, 0.05f, 0.10f);
+            RenderSettings.ambientGroundColor = new Color(0.02f, 0.02f, 0.04f);
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = Color.black;
+                // Ground terrain is ~7 km away; the planet's far
+                // edge is ~4.8 km — 6000 keeps the planet, hides
+                // the ground world.
+                cam.farClipPlane = 6000f;
+            }
+            // Freeze the day/night cycle in space — it only knows
+            // how to paint the ground sky. It resumes on return.
+            DayNightCycle cycle = UnityEngine.Object.FindFirstObjectByType<DayNightCycle>();
+            if (cycle != null)
+            {
+                cycle.enabled = false;
+            }
+        }
+
+        private void RestoreGroundRendering()
+        {
+            if (savedStateValid)
+            {
+                RenderSettings.skybox = savedSkybox;
+                RenderSettings.fog = savedFog;
+                RenderSettings.fogColor = savedFogColor;
+                RenderSettings.fogStartDistance = savedFogStart;
+                RenderSettings.fogEndDistance = savedFogEnd;
+                RenderSettings.ambientSkyColor = savedAmbientSky;
+                RenderSettings.ambientEquatorColor = savedAmbientEquator;
+                RenderSettings.ambientGroundColor = savedAmbientGround;
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    cam.clearFlags = savedClearFlags;
+                    cam.backgroundColor = savedBackgroundColor;
+                    cam.farClipPlane = savedFarClipPlane;
+                }
+            }
+            DayNightCycle cycle = UnityEngine.Object.FindFirstObjectByType<DayNightCycle>();
+            if (cycle != null)
+            {
+                // Re-apply on the next frame anyway (it drives the
+                // sky/fog from the time of day), so the restore is
+                // mostly for the immediate frame.
+                cycle.enabled = true;
+            }
+        }
+
+        // --- gate visuals (shared by both gates) ---
+
+        /// <summary>
+        /// Builds a vertical jump-gate ring: torus ring (silver, metallic),
+        /// translucent energy disc across the opening, 4 emissive
+        /// beacons on the rim, and a trigger that fires when the
+        /// player flies through. Returns the disc material (own
+        /// instance, pulsed in Update).
+        /// </summary>
+        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat)
+        {
+            GameObject root = new GameObject(name);
+            root.transform.position = position;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Torus ring, major radius 18 m, tube 3 m. Built in the
+            // XY plane (axis = local Z) so the ring stands vertical
+            // and the player flies through along local Z.
+            GameObject ring = new GameObject("Ring");
+            ring.transform.SetParent(root.transform, false);
+            MeshFilter mf = ring.AddComponent<MeshFilter>();
+            mf.sharedMesh = BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
+            MeshRenderer mr = ring.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f); // 2026-11-29 graphics pass: metallic 0.6 -> 0.35 (no reflection probes — the ring read dark)
+
+            // Energy disc across the opening — the jump zone itself.
+            GameObject disc = new GameObject("Disc");
+            disc.transform.SetParent(root.transform, false);
+            MeshFilter dmf = disc.AddComponent<MeshFilter>();
+            dmf.sharedMesh = BuildDiscMesh(GateRingRadius - 1f, 32);
+            MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
+            discMat = MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
+            dmr.sharedMaterial = discMat;
+
+            // 4 rim beacons (emissive cyan, glow:false so they stay
+            // full-bright — the day/night cycle never dims them).
+            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = 45f + i * 90f;
+                float rad = a * Mathf.Deg2Rad;
+                Vector3 bp = new Vector3(Mathf.Cos(rad) * GateRingRadius, Mathf.Sin(rad) * GateRingRadius, 0f);
+                GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                beacon.name = "Beacon" + i;
+                beacon.transform.SetParent(root.transform, false);
+                beacon.transform.localPosition = bp;
+                beacon.transform.localScale = new Vector3(1.6f, 1.6f, 1.6f);
+                UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
+                beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+            }
+
+            // Trigger: a sphere at the ring centre. The player only
+            // needs to pass near the middle of the opening.
+            GameObject trigger = new GameObject("JumpTrigger");
+            trigger.transform.SetParent(root.transform, false);
+            JumpGateTrigger jt = trigger.AddComponent<JumpGateTrigger>();
+            jt.IsReturnGate = isReturnGate;
+        }
+
+        /// <summary>
+        /// A tall faint cyan column from the ground to the gate, so
+        /// the sky gate can be found from anywhere in the world.
+        /// Ground gate only — the return gate is 300 m from the
+        /// station and needs no beacon.
+        /// </summary>
+        private void BuildLightColumn(Vector3 gatePos, float height)
+        {
+            GameObject col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            col.name = "GateBeaconColumn";
+            col.transform.position = new Vector3(gatePos.x, height * 0.5f, gatePos.z);
+            col.transform.localScale = new Vector3(6f, height * 0.5f, 6f);
+            UnityEngine.Object.Destroy(col.GetComponent<Collider>());
+            col.GetComponent<MeshRenderer>().sharedMaterial =
+                MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.06f));
+        }
+
+        // --- mesh builders ---
+
+        private static Mesh BuildTorusMesh(float major, float minor, int radialSegments, int tubeSegments)
+        {
+            int ringCount = radialSegments + 1;
+            int tubeCount = tubeSegments + 1;
+            Vector3[] verts = new Vector3[ringCount * tubeCount];
+            Vector3[] norms = new Vector3[ringCount * tubeCount];
+            int[] tris = new int[radialSegments * tubeSegments * 6];
+            for (int i = 0; i <= radialSegments; i++)
+            {
+                float u = (float)i / radialSegments * Mathf.PI * 2f;
+                Vector3 centre = new Vector3(Mathf.Cos(u) * major, Mathf.Sin(u) * major, 0f);
+                Vector3 radial = new Vector3(Mathf.Cos(u), Mathf.Sin(u), 0f);
+                for (int j = 0; j <= tubeSegments; j++)
+                {
+                    float v = (float)j / tubeSegments * Mathf.PI * 2f;
+                    Vector3 n = radial * Mathf.Cos(v) + new Vector3(0f, 0f, 1f) * Mathf.Sin(v);
+                    int idx = i * tubeCount + j;
+                    verts[idx] = centre + n * minor;
+                    norms[idx] = n;
+                }
+            }
+            int t = 0;
+            for (int i = 0; i < radialSegments; i++)
+            {
+                for (int j = 0; j < tubeSegments; j++)
+                {
+                    int a = i * tubeCount + j;
+                    int b = (i + 1) * tubeCount + j;
+                    int c = (i + 1) * tubeCount + j + 1;
+                    int d = i * tubeCount + j + 1;
+                    tris[t++] = a; tris[t++] = b; tris[t++] = c;
+                    tris[t++] = a; tris[t++] = c; tris[t++] = d;
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "JumpGateTorus";
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.triangles = tris;
+            return mesh;
+        }
+
+        private static Mesh BuildDiscMesh(float radius, int segments)
+        {
+            Vector3[] verts = new Vector3[segments + 1];
+            Vector3[] norms = new Vector3[segments + 1];
+            int[] tris = new int[segments * 3];
+            verts[0] = Vector3.zero;
+            norms[0] = Vector3.forward;
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (float)i / segments * Mathf.PI * 2f;
+                verts[i + 1] = new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f);
+                norms[i + 1] = Vector3.forward;
+                int t = i * 3;
+                tris[t] = 0;
+                tris[t + 1] = i + 1;
+                tris[t + 2] = (i + 1) % segments + 1;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "JumpGateDisc";
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.triangles = tris;
+            return mesh;
+        }
+
+        /// <summary>
+        /// Fresh transparent URP Unlit material (own instance — the
+        /// caller may mutate the alpha, so it must NOT come from the
+        /// shared WorldMaterials cache). Same recipe as
+        /// WorldMaterials.GetTransparentUnlit.
+        /// </summary>
+        public static Material MakeTransparentUnlit(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return mat;
+        }
+    }
+
+    /// <summary>
+    /// Trigger ring for a jump gate. Fires when the player's flying
+    /// vehicle passes through the ring centre (sphere radius 14 m —
+    /// the middle two-thirds of the 18 m opening). The vehicle has
+    /// no Rigidbody, so the trigger carries its own kinematic one,
+    /// same pattern as GarageZone.
+    /// </summary>
+    public class JumpGateTrigger : MonoBehaviour
+    {
+        public bool IsReturnGate;
+
+        private JumpGateSystem system;
+
+        private void Awake()
+        {
+            SphereCollider col = gameObject.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = 14f;
+            Rigidbody rb = gameObject.GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                rb = gameObject.AddComponent<Rigidbody>();
+            }
+            rb.isKinematic = true;
+            rb.useGravity = false;
+        }
+
+        private void Start()
+        {
+            system = UnityEngine.Object.FindFirstObjectByType<JumpGateSystem>();
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            if (system == null || GameManager.Instance == null)
+            {
+                return;
+            }
+            VehicleController vc = other.GetComponentInParent<VehicleController>();
+            if (vc == null || vc != GameManager.Instance.PlayerVehicle)
+            {
+                return;
+            }
+            if (!vc.IsFlying)
+            {
+                return;
+            }
+            system.RequestJump(IsReturnGate);
+        }
+    }
+}

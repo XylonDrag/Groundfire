@@ -1,0 +1,1145 @@
+// NpcSpawner.cs — Groundfire (Android-only vertical slice)
+// Spawns and tracks neutral NPC traffic (4 ground + 4 air) and the
+// police response squad (up to 3 DeLorean police cars).
+//
+// ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
+// the garages. The roster is NOT hardcoded: at spawn time the spawner
+// enumerates the VehicleId enum and keeps every id that has a real
+// VehicleData table entry, so every vehicle Jesse adds is
+// automatically in the mix — including the DeLorean police car, which
+// is a garage vehicle too (a police-car neutral NPC is just another
+// skin: it follows the 3-hit rule, and destroying it while neutral
+// still calls the police). If the garagevehicles build adds a new id
+// without a VehicleData entry yet, it is skipped until the entry
+// lands; if it adds the entry without a VehicleBuilder branch, the
+// NPC builds as a Mammoth (wrong mesh, right stats) — that is
+// garagevehicles work, not NPC work.
+//
+// POLICE (Jesse, 2026-11-29): when the player destroys a NEUTRAL NPC
+// (0–2 hits, never hostile), 3 police cars spawn after a 4 s delay,
+// arrive hostile, fly, chase and shoot back. Destroying an
+// already-hostile NPC is self-defence and calls no police; destroyed
+// police call no more police; only one response runs at a time. The
+// police give up when ALL of them are >450 m from the player for
+// 10 s ("You lost the police"). While the player drives the police
+// car, the trigger is suppressed entirely and police already present
+// stand down (PlayerIsDrivingPoliceCar — see below); regular
+// provoked NPCs still attack in that case.
+//
+// NPCs are ambient: no state is saved, no rewards are paid, no
+// mission is advanced. Destroyed / far-away NPCs respawn as fresh
+// neutral ones 20 s later.
+//
+// Android scope (DESIGN.md, scope change 2026-11-27): this script
+// reads NO input, contains NO platform checks, NO desktop key hints
+// and NO #if UNITY_ANDROID / #if UNITY_EDITOR branches.
+
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public class NpcSpawner : MonoBehaviour
+    {
+        public static NpcSpawner Instance { get; private set; }
+
+        public const int MaxActiveNpcs = 8;
+        public const int GroundNpcCount = 4;
+        public const int AirNpcCount = 4;
+        public const float MinSpawnDistanceFromPlayer = 150f;
+        public const float RespawnDelay = 20f;
+        public const float NeutralDespawnDistance = 300f;
+        public const float HostileFarDespawnTime = 30f;
+        public const int PoliceCount = 3;
+        public const float PoliceSpawnDelay = 4f;
+        public const float PoliceDespawnDistance = 450f;
+        public const float PoliceEscapeTime = 10f;
+
+        // 2026-11-29 (factions): hostile raiders (Pirates / Voids /
+        // Black Guard) arrive through the respawn queue, never in the
+        // opening population — the player meets them only after the
+        // world is already alive. 15% of respawns, at most 2 active,
+        // so the road never becomes a warzone.
+        public const float RaiderRespawnChance = 0.15f;
+        public const int MaxActiveRaiders = 2;
+
+        // Police car asset (converted from the police GLB by the NPC
+        // build's converter run — see npc_work/converted/PoliceCar/;
+        // the NPC build copies it into Resources/PoliceCar/ before
+        // building, same Batmobile/DeLorean pattern). The garagevehicles
+        // build converts the same model for the garage; if its copy is
+        // already in Resources/PoliceCar/ the copy step is a no-op.
+        private const string PoliceMeshPath = "PoliceCar/PoliceCar";
+        private const string PoliceTexturePath = "PoliceCar/PoliceCar_tex0";
+        // Converted PoliceCar manifest (npc_work/converted/PoliceCar/
+        // PoliceCar_manifest.json): 4.6 m long, 2.73 m wide, 1.22 m
+        // tall, groundOffset 0.611 m, hoverLift 0.15 m; 1 material
+        // (base white + PoliceCar_tex0.png), metallic 0.0, smoothness
+        // 0.4, double-sided, opaque; 4,995 verts / 1,905 tris.
+        private const float PoliceLength = 4.6f;
+        private const float PoliceWidth = 2.73f;
+        private const float PoliceHeight = 1.22f;
+        private const float PoliceGroundOffset = 0.611f;
+
+        private readonly List<NpcAI> activeNpcs = new List<NpcAI>();
+        private readonly List<NpcAI> activePolice = new List<NpcAI>();
+        private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
+        private bool initialSpawnDone;
+        private bool policePending;
+        private float policeDueTime;
+        private float sweepTimer;
+
+        public int ActiveNpcs
+        {
+            get
+            {
+                PruneActive();
+                return activeNpcs.Count;
+            }
+        }
+
+        public int ActivePolice
+        {
+            get
+            {
+                PruneActive();
+                return activePolice.Count;
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-29 (lock-on missiles): snapshot of the live NPCs —
+        /// neutral + hostile + police — for targeting. Pruned of nulls
+        /// and dead entries; a fresh list each call, so callers may
+        /// iterate it freely. Despawned/destroyed NPCs are already
+        /// removed from both lists by OnNpcDestroyed/OnNpcDespawned.
+        /// </summary>
+        public List<NpcAI> GetLiveNpcs()
+        {
+            PruneActive();
+            List<NpcAI> live = new List<NpcAI>(activeNpcs.Count + activePolice.Count);
+            for (int i = 0; i < activeNpcs.Count; i++)
+            {
+                NpcAI npc = activeNpcs[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead)
+                {
+                    live.Add(npc);
+                }
+            }
+            for (int i = 0; i < activePolice.Count; i++)
+            {
+                NpcAI npc = activePolice[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead)
+                {
+                    live.Add(npc);
+                }
+            }
+            return live;
+        }
+
+        private sealed class PendingRespawn
+        {
+            public float DueTime;
+            public bool IsFlyer;
+            // 2026-11-29: retries used after a failed build (see
+            // Update) — a permanently broken vehicle gives up after 3.
+            public int Attempts;
+            // 2026-11-29 (factions): a rolled hostile raider respawn —
+            // SpawnHostileRaider(RaiderFaction) instead of SpawnOne.
+            public bool IsRaider;
+            public FactionId RaiderFaction;
+        }
+
+        /// <summary>
+        /// Creates the spawner GameObject when the scene has none (the
+        /// scene ships without one — MainScene has GameManager and
+        /// RaiderSpawner only). Safe to call repeatedly; the Awake
+        /// duplicate guard keeps a single instance.
+        /// </summary>
+        public static void Ensure()
+        {
+            if (Instance != null)
+            {
+                return;
+            }
+
+            GameObject go = new GameObject("NpcSpawner");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// Jesse (2026-11-29): "when you use the police vehicle, the
+        /// police npcs do not attack you." While the player's CURRENT
+        /// vehicle is the DeLorean police car, police NPCs do not
+        /// attack: the destroy trigger is suppressed and police already
+        /// present stand down. The exemption is police-only — regular
+        /// provoked NPCs still attack. The moment the player switches
+        /// to a different vehicle, normal police rules apply again.
+        ///
+        /// Checked by DISPLAY NAME (contains "Police"): the
+        /// garagevehicles build picks the police car's VehicleId, so
+        /// the id is not knowable here — but its display name will
+        /// contain "Police" (e.g. "DeLorean Police Car"). No other
+        /// garage vehicle has "Police" in its name. Evaluated live on
+        /// every check, so switching vehicles takes effect at once.
+        /// </summary>
+        public static bool PlayerIsDrivingPoliceCar()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null || gm.PlayerVehicle.Data == null)
+            {
+                return false;
+            }
+
+            string name = gm.PlayerVehicle.Data.DisplayName;
+            return !string.IsNullOrEmpty(name)
+                && name.IndexOf("Police", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// The garage roster, discovered at spawn time: every VehicleId
+        /// with a real VehicleData table entry. VehicleData.Get returns
+        /// a default entry (DisplayName == id.ToString(), price 0) for
+        /// an id with no table row — those are skipped. Never
+        /// hardcoded: new garage vehicles join the mix automatically.
+        /// </summary>
+        public static VehicleId PickRandomVehicleId()
+        {
+            Array values = Enum.GetValues(typeof(VehicleId));
+            List<VehicleId> roster = new List<VehicleId>();
+            for (int i = 0; i < values.Length; i++)
+            {
+                VehicleId id = (VehicleId)values.GetValue(i);
+                // 2026-11-29 (Jesse: "Keep them out"): traffic NPCs never
+                // use submarines. SubIno..SubAquarius are enum 204-214
+                // (submarine ENUM_CLAIM); they are underwater-only and
+                // would spawn on land roads / in the air. Numeric range
+                // because the Sub members live only in the staged
+                // submarine patches, not in the tree yet.
+                if ((int)id >= 204 && (int)id <= 214)
+                {
+                    continue;
+                }
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    roster.Add(id);
+                }
+            }
+
+            if (roster.Count == 0)
+            {
+                return VehicleId.Duster;
+            }
+
+            return roster[UnityEngine.Random.Range(0, roster.Count)];
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            Instance = this;
+        }
+
+        private void Update()
+        {
+            float now = Time.time;
+
+            if (policePending && now >= policeDueTime)
+            {
+                policePending = false;
+                try
+                {
+                    SpawnPolice();
+                }
+                catch (Exception e)
+                {
+                    // 2026-11-29: a police-build failure must not abort
+                    // the rest of Update (respawns + sweep below).
+                    Debug.LogWarning("[NpcSpawner] Police spawn failed: " + e.Message);
+                }
+            }
+
+            for (int i = pendingRespawns.Count - 1; i >= 0; i--)
+            {
+                PendingRespawn pending = pendingRespawns[i];
+                if (now < pending.DueTime)
+                {
+                    continue;
+                }
+
+                pendingRespawns.RemoveAt(i);
+                if (ActiveNpcs < MaxActiveNpcs)
+                {
+                    GameObject spawned = null;
+                    try
+                    {
+                        // 2026-11-29 (factions): a rolled raider entry
+                        // spawns hostile (Pirate / Void / Black Guard)
+                        // instead of a fresh neutral NPC.
+                        if (pending.IsRaider)
+                        {
+                            spawned = SpawnHostileRaider(pending.RaiderFaction, pending.IsFlyer);
+                        }
+                        else
+                        {
+                            spawned = SpawnOne(pending.IsFlyer);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning("[NpcSpawner] Respawn build failed: " + e.Message);
+                    }
+                    if (spawned == null && pending.Attempts < 3)
+                    {
+                        // 2026-11-29: a failed build used to eat the
+                        // respawn outright (the entry was already
+                        // removed). Re-queue it; give up after 3 tries
+                        // so a permanently broken vehicle cannot spin
+                        // the queue forever.
+                        pending.Attempts++;
+                        pending.DueTime = now + 5f;
+                        pendingRespawns.Add(pending);
+                    }
+                }
+                else
+                {
+                    pending.DueTime = now + 5f;
+                    pendingRespawns.Add(pending);
+                }
+            }
+
+            sweepTimer -= Time.deltaTime;
+            if (sweepTimer <= 0f)
+            {
+                sweepTimer = 1f;
+                SweepFarNpcs();
+            }
+        }
+
+        /// <summary>
+        /// Spawns the opening population: 4 ground + 4 air NPCs. Safe
+        /// to call once; repeat calls are ignored.
+        ///
+        /// 2026-11-29: a failed pick used to abort the batch — a
+        /// DeLorean pick throws in DeLoreanMaterial (unreadable
+        /// metallic map), the throw escaped the loop, and
+        /// initialSpawnDone was already true so it never retried
+        /// (0–2 NPCs forever). Now each pick is guarded, the batch is
+        /// topped up with fresh picks, and the done-flag is set only
+        /// after the loop — an escaping throw leaves a later retry
+        /// possible and can never abort GameManager.Start.
+        /// </summary>
+        public void SpawnInitial()
+        {
+            if (initialSpawnDone)
+            {
+                return;
+            }
+
+            try
+            {
+                int groundSpawned = 0;
+                int airSpawned = 0;
+                for (int i = 0; i < GroundNpcCount; i++)
+                {
+                    if (SpawnOne(false) != null)
+                    {
+                        groundSpawned++;
+                    }
+                }
+                for (int i = 0; i < AirNpcCount; i++)
+                {
+                    if (SpawnOne(true) != null)
+                    {
+                        airSpawned++;
+                    }
+                }
+                int topUps = 0;
+                int maxTopUps = (GroundNpcCount + AirNpcCount) * 2;
+                while ((groundSpawned < GroundNpcCount || airSpawned < AirNpcCount)
+                    && ActiveNpcs < MaxActiveNpcs && topUps < maxTopUps)
+                {
+                    topUps++;
+                    bool flyer = groundSpawned >= GroundNpcCount;
+                    if (SpawnOne(flyer) != null)
+                    {
+                        if (flyer)
+                        {
+                            airSpawned++;
+                        }
+                        else
+                        {
+                            groundSpawned++;
+                        }
+                    }
+                }
+                if (groundSpawned + airSpawned < GroundNpcCount + AirNpcCount)
+                {
+                    Debug.LogWarning("[NpcSpawner] Initial population short: "
+                        + (groundSpawned + airSpawned) + " of "
+                        + (GroundNpcCount + AirNpcCount) + " NPCs spawned.");
+                }
+                initialSpawnDone = true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] SpawnInitial failed: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Spawns one neutral NPC with a random garage vehicle, at least
+        /// 150 m from the player. Returns null at the cap of 8 or when
+        /// the vehicle could not be built.
+        /// </summary>
+        public GameObject SpawnOne(bool isFlyer)
+        {
+            if (ActiveNpcs >= MaxActiveNpcs)
+            {
+                return null;
+            }
+
+            VehicleId id = PickRandomVehicleId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                // 2026-11-29: a vehicle whose material build throws
+                // (the DeLorean's unreadable metallic map) used to
+                // abort the whole initial batch and never retry. Log
+                // and skip the pick — the caller tops up / re-queues.
+                Debug.LogWarning("[NpcSpawner] Build failed for NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "NPC_" + id.ToString();
+            Vector3 spawnPosition = isFlyer ? PickAirPoint() : PickRoadPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float weaponDamage = PlayerWeaponDamage();
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, isFlyer, false, id,
+                NpcAI.SpawnHealthInHits * weaponDamage,
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            // 2026-11-29 (factions): neutral traffic flies as one of
+            // the 4 major factions — Terran / Vossk / Nivelian /
+            // Midorian. Marker + tracer take the faction colors.
+            npcAI.SetFaction(FactionData.PickRandomMajorFaction());
+            activeNpcs.Add(npcAI);
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-11-29 (factions): spawns one hostile-from-spawn raider
+        /// — Pirates, Voids, or the Black Guard. Same build path as a
+        /// neutral NPC, but it starts hostile (no 3-hit rule, like
+        /// police) and never calls the police when destroyed. Voids
+        /// always fly; Pirates and Black Guard take the rolled side.
+        /// Same health / damage as a hostile NPC (8 hits to kill).
+        /// Returns null at the cap of 8 or when the vehicle could not
+        /// be built.
+        /// </summary>
+        public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer)
+        {
+            if (ActiveNpcs >= MaxActiveNpcs)
+            {
+                return null;
+            }
+            if (!FactionData.IsHostileFaction(faction))
+            {
+                faction = FactionId.Pirates;
+            }
+            if (faction == FactionId.Voids)
+            {
+                isFlyer = true;
+            }
+
+            VehicleId id = PickRandomVehicleId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for raider vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "Raider_" + faction.ToString();
+            Vector3 spawnPosition = isFlyer ? PickAirPoint() : PickRoadPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float weaponDamage = PlayerWeaponDamage();
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, isFlyer, false, id,
+                NpcAI.SpawnHealthInHits * weaponDamage,
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            npcAI.SetFaction(faction);
+            npcAI.StartHostile();
+            activeNpcs.Add(npcAI);
+
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                Vector3 playerPosition = PlayerPosition();
+                float dist = Vector3.Distance(spawnPosition, playerPosition);
+                if (dist < 300f)
+                {
+                    string warning = "RAIDER — ";
+                    switch (faction)
+                    {
+                        case FactionId.Voids:
+                            warning += "Void raider in the sky!";
+                            break;
+                        case FactionId.BlackGuard:
+                            warning += "Black Guard raider inbound!";
+                            break;
+                        default:
+                            warning += "Pirate raider on the road!";
+                            break;
+                    }
+                    hud.ShowMessage(warning, 3f);
+                }
+            }
+            return npcObject;
+        }
+
+        /// <summary>Live hostile raiders (Pirate / Void / Black Guard).</summary>
+        public int ActiveRaiders
+        {
+            get
+            {
+                PruneActive();
+                int count = 0;
+                for (int i = 0; i < activeNpcs.Count; i++)
+                {
+                    NpcAI npc = activeNpcs[i];
+                    if (npc != null && npc.IsRaider)
+                    {
+                        count++;
+                    }
+                }
+                return count;
+            }
+        }
+
+        /// <summary>
+        /// Called by NpcAI.Die when a NEUTRAL NPC is destroyed. The
+        /// player is the only damage source for NPCs, so a neutral
+        /// death is always the player destroying one. Dispatches the
+        /// police response — unless the player is driving the police
+        /// car (suppressed: "one of them") or a response is already
+        /// running (one response at a time).
+        /// </summary>
+        public void OnNeutralNpcDestroyed(NpcAI npc)
+        {
+            if (PlayerIsDrivingPoliceCar())
+            {
+                return;
+            }
+
+            if (activePolice.Count > 0 || policePending)
+            {
+                return;
+            }
+
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage("POLICE — responding to the destroyed NPC", 4f);
+            }
+
+            policePending = true;
+            policeDueTime = Time.time + PoliceSpawnDelay;
+        }
+
+        /// <summary>
+        /// Called by NpcAI.Die. Removes the NPC; neutral NPCs are
+        /// respawned as fresh neutral ones 20 s later. Police are
+        /// never respawned and never call more police.
+        /// </summary>
+        public void OnNpcDestroyed(NpcAI npc)
+        {
+            if (npc == null)
+            {
+                return;
+            }
+
+            activeNpcs.Remove(npc);
+            activePolice.Remove(npc);
+
+            // 2026-11-29 (factions): standing for the kill. Police:
+            // -5 Midorian (you destroyed a marshal). Hostile raider:
+            // +2 Midorian (you defended the frontier). Neutral NPC
+            // destroyed while still neutral: -3 with its faction —
+            // unless the player is driving the police car (suppressed,
+            // same as the police trigger). A provoked NPC killed in
+            // self-defence costs nothing, same rule as the police
+            // trigger. Standing only — never credits or mission credit.
+            if (npc.IsPolice)
+            {
+                FactionStanding.Add(FactionId.MidorianConfederation,
+                    FactionStanding.PoliceDestroyedMidorianDelta);
+            }
+            else if (npc.IsRaider)
+            {
+                FactionStanding.Add(FactionId.MidorianConfederation,
+                    FactionStanding.RaiderDestroyedMidorianDelta);
+            }
+            else if (!npc.IsHostile && !PlayerIsDrivingPoliceCar())
+            {
+                FactionStanding.Add(npc.Faction,
+                    FactionStanding.NeutralDestroyedDelta);
+            }
+
+            if (!npc.IsPolice)
+            {
+                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer);
+            }
+        }
+
+        /// <summary>
+        /// Called by NpcAI.Despawn (too far away). The population is
+        /// topped back up 20 s later as a fresh neutral NPC — or, on
+        /// the raider roll, a hostile raider.
+        /// </summary>
+        public void OnNpcDespawned(NpcAI npc)
+        {
+            if (npc == null)
+            {
+                return;
+            }
+
+            activeNpcs.Remove(npc);
+            activePolice.Remove(npc);
+            if (!npc.IsPolice)
+            {
+                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer);
+            }
+        }
+
+        private void SpawnPolice()
+        {
+            // The player may have switched into the police car during
+            // the 4 s response delay: then there is no response.
+            if (PlayerIsDrivingPoliceCar())
+            {
+                return;
+            }
+
+            for (int i = 0; i < PoliceCount; i++)
+            {
+                GameObject policeObject = null;
+                try
+                {
+                    policeObject = BuildPoliceCar();
+                }
+                catch (Exception e)
+                {
+                    // 2026-11-29: one bad police build must not lose
+                    // the other two cars in the response.
+                    Debug.LogWarning("[NpcSpawner] Police car build failed: " + e.Message);
+                }
+                if (policeObject == null)
+                {
+                    continue;
+                }
+
+                policeObject.name = "Police_" + i;
+                Vector3 spawnPosition = PickAirPoint();
+                policeObject.transform.position = spawnPosition;
+                policeObject.transform.rotation = Quaternion.Euler(
+                    0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+                NpcAI policeAI = policeObject.GetComponent<NpcAI>();
+                if (policeAI == null)
+                {
+                    policeAI = policeObject.AddComponent<NpcAI>();
+                }
+
+                float weaponDamage = PlayerWeaponDamage();
+                float playerMaxHealth = PlayerMaxHealth();
+                policeAI.Setup(spawnPosition, true, true, VehicleId.DeLorean,
+                    NpcAI.PoliceHealthInHits * weaponDamage,
+                    NpcAI.PoliceDamageFraction * playerMaxHealth);
+                // 2026-11-29 (factions): the police are Midorian
+                // Confederation marshals. SetFaction records that and
+                // leaves the red marker + pale blue tracer alone.
+                policeAI.SetFaction(FactionId.MidorianConfederation);
+                activePolice.Add(policeAI);
+            }
+        }
+
+        /// <summary>
+        /// Builds one police car: the converted DeLorean police mesh
+        /// (Resources/PoliceCar/), BoxCollider from the converted
+        /// bounds, health + disabled controller + weapon (same tail as
+        /// every vehicle build, written out here because
+        /// VehicleBuilder.AttachCommonComponents is private and the
+        /// police car is not a VehicleBuilder branch — it is NPC-only
+        /// data; the garage vehicle's own VehicleData entry is
+        /// separate). Falls back to the DeLorean mesh if the police
+        /// mesh is missing, so a missing import can never break the
+        /// spawn. Hover mode: the blue underside jets are built from
+        /// the collider footprint (same proxy as BuildModVehicle) and
+        /// switched on by NpcAI.Setup for flyers.
+        /// </summary>
+        private GameObject BuildPoliceCar()
+        {
+            GameObject root = new GameObject("PoliceCar");
+
+            Mesh mesh = Resources.Load<Mesh>(PoliceMeshPath);
+            bool usedFallbackMesh = false;
+            if (mesh == null)
+            {
+                Debug.LogError("[NpcSpawner] Police mesh not found at Resources/" + PoliceMeshPath + " — using the DeLorean mesh as a fallback.");
+                mesh = Resources.Load<Mesh>("DeLorean/DeLorean");
+                usedFallbackMesh = true;
+            }
+            if (mesh == null)
+            {
+                Debug.LogError("[NpcSpawner] DeLorean mesh also missing — cannot build a police car.");
+                UnityEngine.Object.Destroy(root);
+                return null;
+            }
+
+            GameObject body = new GameObject("Body");
+            body.transform.SetParent(root.transform, false);
+            body.transform.localPosition = new Vector3(0f, PoliceGroundOffset, 0f);
+            body.transform.localScale = Vector3.one;
+            MeshFilter filter = body.AddComponent<MeshFilter>();
+            filter.mesh = mesh;
+            MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+            Material material = PoliceCarMaterial();
+            if (material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+            else
+            {
+                Shader fallbackShader = VehicleBuilder.FindLitShader();
+                if (fallbackShader != null)
+                {
+                    Material fallback = new Material(fallbackShader);
+                    fallback.SetColor("_BaseColor", new Color(0.05f, 0.05f, 0.08f));
+                    renderer.sharedMaterial = fallback;
+                }
+            }
+
+            // Collider from the converted bounds (4.6 long, 2.73 wide,
+            // 1.22 tall; centre y = groundOffset). The DeLorean
+            // fallback mesh is 4.2 m long with the same footprint
+            // class, so the same collider stays sane.
+            BoxCollider box = root.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, PoliceGroundOffset, 0f);
+            box.size = new Vector3(PoliceWidth, PoliceHeight, PoliceLength);
+
+            VehicleHealth health = root.AddComponent<VehicleHealth>();
+            health.IsPlayer = false;
+
+            // NPC-only data: the police car's garage VehicleData entry
+            // (garagevehicles build) is separate. Id is DeLorean as a
+            // stand-in — only TopSpeed / Accel / TurnRate / MaxHealth
+            // are read by NpcAI.
+            VehicleData policeData = new VehicleData(VehicleId.DeLorean,
+                "DeLorean Police Car", 0, 45f, 26f, 1.7f,
+                NpcAI.PoliceHealthInHits * PlayerWeaponDamage(),
+                0, "Police MG", 10f, 8f);
+            VehicleController controller = root.AddComponent<VehicleController>();
+            controller.IsPlayerVehicle = false;
+            controller.SetData(policeData);
+            controller.ThrusterGlow = null;
+            controller.FlyExhaust = AddPoliceFlyExhaust(root, box);
+            // 2026-11-29 splash look: rear turbine flame at the
+            // rear centre (the police car has no thruster bar, so
+            // this IS its rear exhaust). Same splash assembly as
+            // every VehicleBuilder vehicle.
+            VehicleBuilder.RearExhaustParts policeExhaust =
+                VehicleBuilder.AddRearExhaustFlame(root,
+                    new Vector3(0f, PoliceGroundOffset, -PoliceLength * 0.5f),
+                    0.40f, null, null, false);
+            if (policeExhaust != null)
+            {
+                controller.ThrusterFlameBlue = policeExhaust.FlameBlue;
+                controller.ThrusterFlameCore = policeExhaust.FlameCore;
+                controller.ThrusterGlowSpill = policeExhaust.GlowSpill;
+                controller.ThrusterFlameAnchorZ = policeExhaust.AnchorZ;
+                controller.FlameBlueGlow = policeExhaust.BlueMat;
+                controller.FlameCoreGlow = policeExhaust.WhiteMat;
+            }
+
+            VehicleWeapon weapon = root.AddComponent<VehicleWeapon>();
+            weapon.IsPlayerControlled = false;
+            GameObject muzzle = new GameObject("Muzzle");
+            muzzle.transform.SetParent(root.transform, false);
+            muzzle.transform.localPosition = new Vector3(0f, 1f, PoliceLength * 0.5f + 0.3f);
+            weapon.Muzzle = muzzle.transform;
+
+            if (usedFallbackMesh)
+            {
+                // The fallback mesh is a DeLorean, not a police car:
+                // still a valid police NPC (light bar + marker sell
+                // it), but the build log must say so.
+                Debug.LogWarning("[NpcSpawner] Police car built with the DeLorean fallback mesh.");
+            }
+
+            return root;
+        }
+
+        private static Material policeCarMaterialCache;
+
+        /// <summary>
+        /// Police car material: the converted diffuse texture as Base
+        /// Map (same diffuse-only call as the Batmobile). The manifest
+        /// authors metallic 0.0 / smoothness 0.4, so the fallback
+        /// scalars are overridden to match instead of the brushed-metal
+        /// 0.9 / 0.6 the loader uses when no metal/rough maps exist.
+        /// Cached — the police car is one vehicle, not per-instance.
+        /// </summary>
+        private static Material PoliceCarMaterial()
+        {
+            if (policeCarMaterialCache != null)
+            {
+                return policeCarMaterialCache;
+            }
+
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                return null;
+            }
+
+            Texture2D diffuse = Resources.Load<Texture2D>(PoliceTexturePath);
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.4f);
+            policeCarMaterialCache = mat;
+            return mat;
+        }
+
+        // Four small blue underside jets (same blue as the Batmobile
+        // rear exhaust #3067C1), from the collider footprint: 0.15 m
+        // inboard of the half-width, 0.4 m inboard of the half-length,
+        // floor = collider bottom. Built inactive; NpcAI switches the
+        // group on for flyers.
+        private static GameObject AddPoliceFlyExhaust(GameObject root, BoxCollider box)
+        {
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                return null;
+            }
+
+            Material flyMat = new Material(shader);
+            flyMat.SetColor("_BaseColor", new Color(0.19f, 0.40f, 0.76f));
+            flyMat.EnableKeyword("_EMISSION");
+            flyMat.SetColor("_EmissionColor", new Color(0.19f, 0.40f, 0.76f));
+
+            GameObject group = new GameObject("FlyExhaust");
+            group.transform.SetParent(root.transform, false);
+            float halfWidth = box.size.x * 0.5f - 0.15f;
+            float frontZ = box.size.z * 0.5f - 0.4f;
+            float rearZ = -frontZ;
+            float floorY = Mathf.Max(box.center.y - box.size.y * 0.5f - 0.07f, 0.06f);
+            Vector3 size = new Vector3(0.2f, 0.06f, 0.2f);
+            AddFlyJet(group, "FlyJetFL", new Vector3(-halfWidth, floorY, frontZ), size, flyMat);
+            AddFlyJet(group, "FlyJetFR", new Vector3(halfWidth, floorY, frontZ), size, flyMat);
+            AddFlyJet(group, "FlyJetRL", new Vector3(-halfWidth, floorY, rearZ), size, flyMat);
+            AddFlyJet(group, "FlyJetRR", new Vector3(halfWidth, floorY, rearZ), size, flyMat);
+            group.SetActive(false);
+            return group;
+        }
+
+        private static void AddFlyJet(GameObject group, string name, Vector3 pos, Vector3 size, Material mat)
+        {
+            GameObject jet = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            jet.name = name;
+            jet.transform.SetParent(group.transform, false);
+            jet.transform.localPosition = pos;
+            jet.transform.localScale = size;
+            jet.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private void SweepFarNpcs()
+        {
+            PruneActive();
+
+            // Neutral NPCs that wandered (or were left behind) farther
+            // than 300 m despawn at once; hostile ones get 30 s of
+            // grace to catch up before they despawn (they stay hostile
+            // until destroyed — despawning is the player escaping, not
+            // the NPC calming down). Either way the slot refills with
+            // a fresh neutral NPC 20 s later.
+            for (int i = activeNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeNpcs[i];
+                if (npc == null)
+                {
+                    continue;
+                }
+
+                if (!npc.IsHostile && npc.FarTimer > 0f)
+                {
+                    npc.Despawn();
+                }
+                else if (npc.IsHostile && npc.FarTimer >= HostileFarDespawnTime)
+                {
+                    npc.Despawn();
+                }
+            }
+
+            // Police escape: ALL police farther than 450 m for 10 s
+            // continuously means the player lost them.
+            if (activePolice.Count > 0)
+            {
+                bool allFar = true;
+                for (int i = 0; i < activePolice.Count; i++)
+                {
+                    NpcAI police = activePolice[i];
+                    if (police == null || police.FarTimer < PoliceEscapeTime)
+                    {
+                        allFar = false;
+                        break;
+                    }
+                }
+
+                if (allFar)
+                {
+                    for (int i = activePolice.Count - 1; i >= 0; i--)
+                    {
+                        NpcAI police = activePolice[i];
+                        if (police != null)
+                        {
+                            police.Despawn();
+                        }
+                    }
+
+                    HUD hud = HUD.Instance;
+                    if (hud != null)
+                    {
+                        hud.ShowMessage("You lost the police", 3f);
+                    }
+                }
+            }
+        }
+
+        private void ScheduleRespawn(float delay, bool isFlyer)
+        {
+            PendingRespawn pending = new PendingRespawn();
+            pending.DueTime = Time.time + delay;
+            pending.IsFlyer = isFlyer;
+            pendingRespawns.Add(pending);
+        }
+
+        /// <summary>
+        /// 2026-11-29 (factions): respawn with the raider roll — a
+        /// 15% chance this slot comes back as a hostile raider
+        /// (Pirate / Void / Black Guard) instead of a fresh neutral
+        /// NPC, capped at 2 active raiders. The roll happens at
+        /// schedule time so a queued entry keeps its decision even if
+        /// the population changes while it waits.
+        /// </summary>
+        private void ScheduleRespawnWithRaiderRoll(float delay, bool isFlyer)
+        {
+            PendingRespawn pending = new PendingRespawn();
+            pending.DueTime = Time.time + delay;
+            pending.IsFlyer = isFlyer;
+            if (ActiveRaiders < MaxActiveRaiders
+                && UnityEngine.Random.value < RaiderRespawnChance)
+            {
+                pending.IsRaider = true;
+                pending.RaiderFaction = FactionData.PickRandomRaiderFaction();
+                if (pending.RaiderFaction == FactionId.Voids)
+                {
+                    pending.IsFlyer = true;
+                }
+            }
+            pendingRespawns.Add(pending);
+        }
+
+        private Vector3 PickRoadPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            Vector2 point = RoadBuilder.LoopPoints[0];
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int segment = UnityEngine.Random.Range(0, 3);
+                float t = UnityEngine.Random.value;
+                Vector2 a = RoadBuilder.LoopPoints[segment];
+                Vector2 b = RoadBuilder.LoopPoints[segment + 1];
+                Vector2 p = a + (b - a) * t;
+                p += new Vector2(
+                    UnityEngine.Random.Range(-2f, 2f),
+                    UnityEngine.Random.Range(-2f, 2f));
+                float dx = p.x - playerPosition.x;
+                float dz = p.y - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    point = p;
+                    break;
+                }
+                point = p;
+            }
+
+            Vector3 spawn = new Vector3(point.x, 0f, point.y);
+            float dx2 = spawn.x - playerPosition.x;
+            float dz2 = spawn.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = spawn - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                spawn = spawn + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+            }
+
+            spawn.y = TerrainGenerator.SampleHeight(spawn.x, spawn.z);
+            return spawn;
+        }
+
+        private Vector3 PickAirPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            Vector3[] towns = new Vector3[]
+            {
+                WorldData.DusthavenPos, WorldData.IronFlatsPos, WorldData.RustportPos
+            };
+
+            Vector3 point = towns[UnityEngine.Random.Range(0, towns.Length)];
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 town = towns[UnityEngine.Random.Range(0, towns.Length)];
+                float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                float radius = UnityEngine.Random.Range(100f, 250f);
+                Vector3 p = town + new Vector3(
+                    Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                float dx = p.x - playerPosition.x;
+                float dz = p.z - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    point = p;
+                    break;
+                }
+                point = p;
+            }
+
+            float dx2 = point.x - playerPosition.x;
+            float dz2 = point.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = point - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                point = point + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+            }
+
+            float altitude = UnityEngine.Random.Range(12f, 25f);
+            point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+            return point;
+        }
+
+        private void PruneActive()
+        {
+            activeNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+            activePolice.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+        }
+
+        private Vector3 PlayerPosition()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                return gameManager.PlayerVehicle.transform.position;
+            }
+
+            return WorldData.PlayerSpawn;
+        }
+
+        // 2026-11-29 garage weapons: a FITTED primary's damage is
+        // the gun damage — NPC health is 8x it (VehicleWeapon.
+        // CurrentDamage resolves the fitted primary for the player
+        // vehicle and falls back to the vehicle's own data; a
+        // missing weapon component also falls back to the data).
+        // NPC hit-counts stay the same (8 hits for a neutral,
+        // 3 + 5 once provoked, 20 for police) — a stronger fitted
+        // gun kills faster in time-to-kill only via fire rate,
+        // never in hits-to-kill.
+        private float PlayerWeaponDamage()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                VehicleWeapon weapon = gm.PlayerVehicle.GetComponent<VehicleWeapon>();
+                if (weapon != null)
+                {
+                    return Mathf.Max(1f, weapon.CurrentDamage);
+                }
+                if (gm.PlayerVehicle.Data != null)
+                {
+                    return Mathf.Max(1f, gm.PlayerVehicle.Data.WeaponDamage);
+                }
+            }
+            return 10f;
+        }
+
+        private float PlayerMaxHealth()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null && gm.PlayerVehicle.Data != null)
+            {
+                return Mathf.Max(1f, gm.PlayerVehicle.Data.MaxHealth);
+            }
+            return 100f;
+        }
+    }
+}
