@@ -74,4 +74,30 @@ public static class GroundfireBuild
             throw new Exception("[GroundfireBuild] BUILD FAILED: " + summary.result);
         Debug.Log("[GroundfireBuild] BUILD SUCCEEDED: " + outputPath);
     }
+
+    // Pre-Export setup for Unity Build Automation (the current DevOps dashboard
+    // has no "custom build method" option — the default build always runs).
+    // Sets the same player settings as BuildAndroid plus the scene list, then
+    // RETURNS: Build Automation runs the default build afterwards. Do NOT call
+    // BuildPlayer here — BuildAndroid does a full build itself, and the default
+    // build would then run a second time. The project's Build Settings scene
+    // list is empty (BuildAndroid carries its own explicit list), so without
+    // this the default cloud build would build zero scenes.
+    public static void PrepareAndroidBuild()
+    {
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.jesse.groundfire");
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+        PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel35;
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+        PlayerSettings.Android.bundleVersionCode = 6;
+        PlayerSettings.bundleVersion = "1.2.0";
+        PlayerSettings.productName = "Groundfire";
+        EditorBuildSettings.scenes = new[]
+        {
+            new EditorBuildSettingsScene("Assets/_Groundfire/Scenes/MainScene.unity", true)
+        };
+        Debug.Log("[GroundfireBuild] PrepareAndroidBuild: settings + MainScene ready for the default build.");
+    }
 }
