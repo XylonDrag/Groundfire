@@ -29,10 +29,14 @@ namespace Groundfire
     /// the player can destroy their own ship when stuck somewhere.
     /// Tap opens a two-step confirm dialog (YES, then YES, DESTRUCT);
     /// the second YES destroys the ship through the existing death
-    /// path (VehicleHealth.ApplyDamage -> GameManager.RespawnPlayer).
+    /// path (VehicleHealth.ApplyDamageToHull -> GameManager.RespawnPlayer).
     /// The dialog is a DEST-picker-style modal: a fullscreen blocker
     /// swallows other touches while it is open, and the world stays
     /// live (no timeScale change) — same as the picker.
+    /// (2026-11-30) AUTODOCK — tap toggle above SELF-DESTRUCT
+    /// (Jesse): when on, entering any garage/station zone opens the
+    /// garage by itself (GarageZone reads the flag); autopilot
+    /// arrivals auto-dock whether it is on or off. Persisted.
     /// (2026-11-30) DIVE + ASCEND — hold buttons stacked above AUTO
     /// on the same left column: straight vertical movement while
     /// diving, at the dive cruise speed (DIVE = down, ASCEND = up).
@@ -46,9 +50,11 @@ namespace Groundfire
     /// flying / diving, a cap on the forward stick throttle while
     /// driving. One value per mode (fly 0.6, dive 0.4, ground 1.0 by
     /// default), each remembered when you switch modes, so the slider
-    /// never resets. BRAKE / STOP override it while held (momentary);
-    /// BOOST still multiplies top speed on top of it. Editor keys
-    /// [ / ] nudge it ±0.05 (InputProvider).
+    /// never resets. BRAKE overrides it while held (momentary);
+    /// STOP latches it to zero until any move / boost input or a
+    /// second STOP tap (2026-11-30, Jesse); BOOST still multiplies
+    /// top speed on top of it. Editor keys [ / ] nudge it ±0.05
+    /// (InputProvider).
     /// (2026-11-29) While flying, the joystick's vertical
     /// axis is pitch (push up = climb, pull down = descend, 2–400 m);
     /// the old left-edge pitch UP / DOWN buttons are gone.
@@ -132,8 +138,10 @@ namespace Groundfire
         public bool BrakeHeld { get; private set; }
 
         /// <summary>2026-11-30 (Jesse): InputProvider reads: STOP
-        /// button held — full stop in every mode.</summary>
-        public bool StopHeld { get; private set; }
+        /// latched — one tap stops the vehicle and it stays
+        /// stopped until any move / boost input clears the latch
+        /// (VehicleController) or STOP is tapped again.</summary>
+        public bool StopLatched { get; private set; }
 
         /// <summary>v5: InputProvider reads: BOOST button held.</summary>
         public bool BoostHeld { get; private set; }
@@ -250,6 +258,22 @@ namespace Groundfire
         private int selfDestructStep;
         private static readonly Color SelfDestructIdleColor = new Color(0.45f, 0.08f, 0.10f, 0.85f);
         private static readonly Color SelfDestructActiveColor = new Color(0.60f, 0.12f, 0.14f, 0.90f);
+        // 2026-11-30 (Jesse): AUTODOCK — tap toggle button above
+        // SELF-DESTRUCT. When on, entering any garage/station zone
+        // opens the garage by itself (GarageZone reads this flag).
+        // Autopilot arrivals auto-dock whether this is on or off.
+        // Persisted in PlayerPrefs; default off.
+        private Button autoDockButton;
+        private bool autoDockButtonActive;
+        private const string AutoDockPrefKey = "Groundfire.AutoDockEnabled";
+        public static bool AutoDockEnabled { get; private set; }
+        // 2026-11-30 (Jesse): STOP — tap toggle button, left of
+        // BRAKE. Dark crimson idle; bright red while latched, so
+        // the stopped state reads at a glance (same pattern as
+        // AUTO / AUTODOCK).
+        private Button stopButton;
+        private static readonly Color StopIdleColor = new Color(0.70f, 0.12f, 0.18f, 0.85f);
+        private static readonly Color StopActiveColor = new Color(0.95f, 0.30f, 0.25f, 0.90f);
         private static readonly Color LockIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LockActiveColor = new Color(0.85f, 0.20f, 0.12f, 0.90f);
         private static readonly Color AutoIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
@@ -285,6 +309,9 @@ namespace Groundfire
                 return;
             }
             instance = this;
+            // 2026-11-30 (Jesse): AUTODOCK toggle, restored before
+            // BuildUI so the button is coloured correctly on open.
+            AutoDockEnabled = PlayerPrefs.GetInt(AutoDockPrefKey, 0) == 1;
             BuildUI();
             SetVisible(false);
         }
@@ -529,6 +556,44 @@ namespace Groundfire
             ColorBlock colors = autoButton.colors;
             colors.normalColor = color;
             autoButton.colors = colors;
+        }
+
+        // 2026-11-30 (Jesse): AUTODOCK — same recolor pattern as
+        // AUTO (blue while on, dark while off).
+        private void UpdateAutoDockButton(bool active)
+        {
+            autoDockButtonActive = active;
+            if (autoDockButton == null)
+            {
+                return;
+            }
+            Color color = active ? AutoActiveColor : AutoIdleColor;
+            Image image = autoDockButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = autoDockButton.colors;
+            colors.normalColor = color;
+            autoDockButton.colors = colors;
+        }
+
+        /// <summary>2026-11-30 (Jesse): AUTODOCK tap — toggles the
+        /// auto-dock preference, saves it, and recolors the button.
+        /// GarageZone reads the flag live; autopilot arrivals
+        /// auto-dock whether this is on or off.</summary>
+        private void OnAutoDockTapped()
+        {
+            AutoDockEnabled = !AutoDockEnabled;
+            PlayerPrefs.SetInt(AutoDockPrefKey, AutoDockEnabled ? 1 : 0);
+            PlayerPrefs.Save();
+            UpdateAutoDockButton(AutoDockEnabled);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(AutoDockEnabled
+                    ? "Autodock on — garages open as you arrive"
+                    : "Autodock off", 2f);
+            }
         }
 
         /// <summary>§10 API. Called by GameManager on start.</summary>
@@ -796,16 +861,49 @@ namespace Groundfire
             }
         }
 
-        // 2026-11-30 (Jesse): STOP hold button — full stop in
-        // every mode (VehicleController reads StopHeld via
-        // InputProvider; same hold pattern as BRAKE).
-        internal void OnStopChanged(bool held)
+        // 2026-11-30 (Jesse): STOP tap toggle — one press latches
+        // the stop (the vehicle stays stopped); a second tap, or
+        // any move / boost input (VehicleController), clears it.
+        // The button recolors while latched, same pattern as AUTO.
+        internal void OnStopTapped()
         {
-            StopHeld = held;
-            if (held)
+            SetStopLatched(!StopLatched);
+            AudioManager.PlayClick();
+        }
+
+        private void SetStopLatched(bool latched)
+        {
+            StopLatched = latched;
+            UpdateStopButton(latched);
+        }
+
+        /// <summary>2026-11-30 (Jesse): clears the STOP latch from
+        /// VehicleController when the player uses a move / boost
+        /// control. Safe to call when the controls are not created
+        /// or the latch is already off.</summary>
+        public static void ClearStopLatch()
+        {
+            if (IsCreated)
             {
-                AudioManager.PlayClick();
+                Instance.SetStopLatched(false);
             }
+        }
+
+        private void UpdateStopButton(bool latched)
+        {
+            if (stopButton == null)
+            {
+                return;
+            }
+            Color color = latched ? StopActiveColor : StopIdleColor;
+            Image image = stopButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = stopButton.colors;
+            colors.normalColor = color;
+            stopButton.colors = colors;
         }
 
         // v5: BOOST hold button.
@@ -1022,25 +1120,25 @@ namespace Groundfire
             HoldButtonHandler brakeHold = brakeObj.AddComponent<HoldButtonHandler>();
             brakeHold.onHoldChanged = OnBrakeChanged;
 
-            // 2026-11-30 (Jesse): STOP — hold button, ~80 px, left
-            // of BRAKE in the same bottom-right row (x right 230–310,
-            // y 55–135 from the bottom): clear of FIRE (x right
-            // 25–115), BRAKE (140–220), BOOST / MISSILE above BRAKE,
-            // the right-edge column (x right 16–80, y 198+) and the
-            // joystick (bottom-left). Hold = full stop in every mode
-            // — standstill on the ground, hover in place in the air,
-            // hold still at depth diving, hover in place in space;
-            // release resumes normal control. Dark crimson so it
-            // reads apart from FIRE's bright red. Editor key B lives
-            // in InputProvider.
-            GameObject stopObj = CreateHoldButton("StopButton", "STOP", 80f,
-                new Color(0.70f, 0.12f, 0.18f, 0.85f), 20);
-            RectTransform stopRect = stopObj.GetComponent<RectTransform>();
+            // 2026-11-30 (Jesse): STOP — tap toggle button, ~80 px,
+            // left of BRAKE in the same bottom-right row (x right
+            // 230–310, y 55–135 from the bottom): clear of FIRE (x
+            // right 25–115), BRAKE (140–220), BOOST / MISSILE above
+            // BRAKE, the right-edge column (x right 16–80, y 198+)
+            // and the joystick (bottom-left). One tap latches the
+            // stop — standstill on the ground, hover in place in
+            // the air, hold still at depth diving, hover in place
+            // in space — and the vehicle stays stopped until any
+            // move / boost input or a second tap (VehicleController
+            // clears the latch). Bright red while latched.
+            // Editor key B lives in InputProvider.
+            stopButton = CreateTapButton("StopButton", "STOP", 80f);
+            RectTransform stopRect = stopButton.GetComponent<RectTransform>();
             stopRect.anchorMin = new Vector2(1f, 0f);
             stopRect.anchorMax = new Vector2(1f, 0f);
             stopRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 95f);
-            HoldButtonHandler stopHold = stopObj.AddComponent<HoldButtonHandler>();
-            stopHold.onHoldChanged = OnStopChanged;
+            stopButton.onClick.AddListener(OnStopTapped);
+            UpdateStopButton(StopLatched);
 
             // 2026-11-30 (Jesse): SELF-DESTRUCT — tap button, 80x64,
             // directly above STOP in the same bottom-right column
@@ -1081,6 +1179,34 @@ namespace Groundfire
                 selfDestructLabel.fontSize = 14;
             }
             selfDestructButton.onClick.AddListener(OnSelfDestructTapped);
+
+            // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
+            // directly above SELF-DESTRUCT in the same bottom-right
+            // column (x right 230–310, y 275–339 from the bottom):
+            // 38 px of clear space above SELF-DESTRUCT's top edge
+            // (+237), clear of MISSILE (x right 140–220), the FLY
+            // column (x right 16–80) and the speed slider (x right
+            // 330–370). Tap = toggle auto-dock on/off (blue while
+            // on, dark while off, same as AUTO). Lives on this
+            // canvas, so it hides with the rest of the controls in
+            // the garage / pause / photo mode / main menu.
+            autoDockButton = CreateTapButton("AutoDockButton", "AUTODOCK", 64f);
+            RectTransform autoDockRect = autoDockButton.GetComponent<RectTransform>();
+            autoDockRect.anchorMin = new Vector2(1f, 0f);
+            autoDockRect.anchorMax = new Vector2(1f, 0f);
+            // Same 80 px width as STOP / SELF-DESTRUCT below it
+            // (x right 230–310), 64 px tall (y 275–339).
+            autoDockRect.sizeDelta = new Vector2(80f, 64f);
+            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 307f);
+            Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
+            if (autoDockLabel != null)
+            {
+                // "AUTODOCK" at the tap default 18 pt is ~88 px wide
+                // in an 80 px button — 14 pt fits it on one line.
+                autoDockLabel.fontSize = 14;
+            }
+            autoDockButton.onClick.AddListener(OnAutoDockTapped);
+            UpdateAutoDockButton(AutoDockEnabled);
 
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until
@@ -1640,7 +1766,7 @@ namespace Groundfire
             ResetJoystick();
             FireHeld = false;
             BrakeHeld = false;
-            StopHeld = false;
+            SetStopLatched(false);
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
@@ -1797,7 +1923,7 @@ namespace Groundfire
             ResetJoystick();
             FireHeld = false;
             BrakeHeld = false;
-            StopHeld = false;
+            SetStopLatched(false);
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
@@ -1937,8 +2063,19 @@ namespace Groundfire
 
         /// <summary>Hold button: reports press/release (FIRE / BRAKE).
         /// Internal (not private) so ChaseCamera can tell hold buttons
-        /// apart from the rest of the UI for its touch-anywhere rule.</summary>
-        internal class HoldButtonHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+        /// apart from the rest of the UI for its touch-anywhere rule.
+        /// 2026-11-30 (Jesse): STOP did not work while flying or
+        /// diving — root cause was the old IPointerExitHandler: it
+        /// cancelled the hold the moment the thumb drifted off the
+        /// button's rect, and the vehicle resumed its auto-cruise
+        /// (0.6 fly / 0.4 dive) at once. On the ground there is no
+        /// auto-cruise, so the same cancel was invisible there. A
+        /// hold now lasts until the finger lifts (pointer up), even
+        /// if the thumb drifts off the button — the joystick already
+        /// works this way (no exit handler, IDragHandler instead).
+        /// Pointer up still reaches this object (it took the
+        /// pointer down), so the hold always ends on lift.</summary>
+        internal class HoldButtonHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         {
             public System.Action<bool> onHoldChanged;
 
@@ -1951,14 +2088,6 @@ namespace Groundfire
             }
 
             public void OnPointerUp(PointerEventData eventData)
-            {
-                if (onHoldChanged != null)
-                {
-                    onHoldChanged(false);
-                }
-            }
-
-            public void OnPointerExit(PointerEventData eventData)
             {
                 if (onHoldChanged != null)
                 {

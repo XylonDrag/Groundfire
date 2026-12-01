@@ -38,6 +38,7 @@
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/UI/SaveSlotUI.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/UI/LoadingScreen.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/UI/PhotoMode.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/UI/BeveledButtonStyle.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Economy/CommodityData.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Economy/EconomyManager.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Core/SaveSystem.cs
@@ -54,6 +55,8 @@
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Garage/EquipmentCatalogue.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Garage/EquipmentLoadout.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Garage/ItemIcons.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Garage/VehicleOrigin.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Garage/ItemOrigin.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/TerrainGenerator.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/PropPlacer.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/WorldBounds.cs
@@ -67,6 +70,10 @@
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/MoonStation.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/TownBuilder.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/MoonLander.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/MineGateway.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/OceanBubbles.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/MineStations.cs
+/home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/World/UndergroundMine.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Mods/RuntimeTextureLoader.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Mods/AeiImporter.cs
 /home/hatch/workspace/gof2_ground/Groundfire/Assets/_Groundfire/Scripts/Mods/ModManager.cs

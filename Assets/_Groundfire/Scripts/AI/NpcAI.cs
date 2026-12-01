@@ -94,12 +94,14 @@ namespace Groundfire
         // CURRENT weapon (recomputed when the NPC turns hostile).
         public const int HitsToKillAfterProvoke = 5;
         // Hostile NPC damage: fraction of the player's max HP per shot.
-        // Batmobile 10000 HP -> 200/shot; Duster 100 HP -> 2/shot. At
-        // 4 shots/s in 0.5 s bursts every 1.5 s that is ~2.7% of max HP
+        // Batmobile 10000 HP -> 100/shot; Duster 100 HP -> 1/shot. At
+        // 4 shots/s in 0.5 s bursts every 1.5 s that is ~1.35% of max HP
         // per second of sustained attack — a real threat, not lethal.
-        public const float HostileDamageFraction = 0.02f;
-        // Police damage: double the regular hostile NPC (4%/shot).
-        public const float PoliceDamageFraction = 0.04f;
+        // 2026-11-30 (Jesse): halved from 2%/shot.
+        public const float HostileDamageFraction = 0.01f;
+        // Police damage: double the regular hostile NPC (2%/shot).
+        // 2026-11-30 (Jesse): halved from 4%/shot.
+        public const float PoliceDamageFraction = 0.02f;
 
         // 2026-11-30 (Jesse): NPC HULL — the amount it takes to
         // destroy an NPC comes from the source games, never an
@@ -157,41 +159,46 @@ namespace Groundfire
         // fires, the "Light MG", is GoF2's starter gun Nirai
         // Impulse EX 1 at 2700 m (VehicleWeapon.DefaultRange).
         // 2026-11-30 (Jesse, "Yes 400-600"): NPC FIRE AT THE
-        // PLAYER is capped at 250 m — 500 m (the midpoint of
+        // PLAYER is capped at 100 m — 500 m (the midpoint of
         // 400–600 m) was still beyond visual range on a phone, so
         // a hostile firing from 300–500 m was invisible with a
         // sub-pixel tracer (Jesse 2026-11-30: "still getting shot
-        // at from long range"). Fire decision (Chase -> Attack),
+        // at from long range"); the 250 m tightening was still too
+        // far (Jesse 2026-11-30 23:00: "The attack range from
+        // hostile npcs is still too far") — at 250 m a car is ~8 px
+        // on a phone, still effectively invisible. At 100 m a car
+        // is ~20 px: the shooter is visible before the first shot
+        // lands. Fire decision (Chase -> Attack),
         // raycast (WeaponRange) and falloff (FalloffDistance) are
-        // all 250 m; AttackExitRange is 275 m (250 + 10%
+        // all 100 m; AttackExitRange is 110 m (100 + 10%
         // hysteresis, the same pattern as the target lock's break
         // range) — the range at which a hostile drops back to
         // Chase, never a firing range: the raycast still stops at
-        // 250 m. The hostile-faction on-sight aggro gate in
-        // CheckFactionHostility stays 500 m, so a Hostile-standing
-        // NPC still chases in from far and arrives visibly before
-        // the first shot lands. Acquire / approach is NOT capped:
-        // hostiles still close in from far (a provoked or
-        // Hostile-standing NPC chases with no distance lose-gate).
-        // Defend keeps the old 2700 m / 2970 m (DefendRange /
-        // DefendExitRange) — NPC-vs-NPC only, never damages the
-        // player, so the cap does not apply to it. DesiredMin /
-        // DesiredMax are NOT weapon ranges — they are the
-        // close-quarters dogfight band the NPC holds while
+        // 100 m. The hostile-faction on-sight aggro gate in
+        // CheckFactionHostility follows AttackRange (100 m), so a
+        // Hostile-standing NPC still chases in from far and arrives
+        // visibly before the first shot lands. Acquire / approach
+        // is NOT capped: hostiles still close in from far (a
+        // provoked or Hostile-standing NPC chases with no distance
+        // lose-gate). Defend keeps the old 2700 m / 2970 m
+        // (DefendRange / DefendExitRange) — NPC-vs-NPC only, never
+        // damages the player, so the cap does not apply to it.
+        // DesiredMin / DesiredMax are NOT weapon ranges — they are
+        // the close-quarters dogfight band the NPC holds while
         // strafing (GoF2 publishes no equivalent), so they stay
-        // 3 m / 40 m: the NPC opens fire at 250 m and closes to
+        // 3 m / 40 m: the NPC opens fire at 100 m and closes to
         // the band while firing. Falloff is dead by construction
-        // (the raycast stops at 250 m, so shotHit.distance can
-        // never exceed FalloffDistance) — it is set to 250 m so
+        // (the raycast stops at 100 m, so shotHit.distance can
+        // never exceed FalloffDistance) — it is set to 100 m so
         // the number agrees with the rest of the chain.
-        private const float AttackRange = 250f;
-        private const float AttackExitRange = 275f;
+        private const float AttackRange = 100f;
+        private const float AttackExitRange = 110f;
         private const float DesiredMinRange = 3f;
         private const float DesiredMaxRange = 40f;
-        private const float WeaponRange = 250f;
-        private const float FalloffDistance = 250f;
+        private const float WeaponRange = 100f;
+        private const float FalloffDistance = 100f;
         // Defend-state range (NPC-vs-NPC only): the pre-cap GoF2
-        // values, deliberately untouched by the 250 m player-fire
+        // values, deliberately untouched by the 100 m player-fire
         // cap — a defender still scans, chases and shoots hostiles
         // out to 2700 m, and its shots never damage the player.
         private const float DefendRange = 2700f;
@@ -1602,7 +1609,7 @@ namespace Groundfire
             Vector3 direction = (aimPoint + spread - muzzlePos).normalized;
 
             // Defenders keep the pre-cap range (DefendRange) — the
-            // 250 m cap is fire at the player only, never NPC-vs-NPC.
+            // 100 m cap is fire at the player only, never NPC-vs-NPC.
             float rayRange = defending ? DefendRange : WeaponRange;
             RaycastHit shotHit;
             Vector3 endPoint;

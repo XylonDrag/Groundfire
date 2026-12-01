@@ -3,16 +3,17 @@
 // (right of the arriving road since the 2026-11-29 cities rework),
 // and by OceanBuilder / JumpGateSystem for the stations.
 // Driving in shows the prompt; INTERACT (touch) opens the garage
-// and autosaves.
+// and autosaves. 2026-11-30 (Jesse): auto-dock — the garage also
+// opens by itself when the player arrives by autopilot, or whenever
+// the AUTODOCK toggle is on; see ShouldAutoDock / Dock below.
 //
 // 2026-11-30 (Jesse): docking autosaves to the DEDICATED autosave
 // file (groundfire_save_autosave.json) via
 // GameManager.AutosaveGame() — never to slots 1–15. This Update is
-// the ONE hook for all 7 garages/stations (3 towns + oil rig + sky
-// station + water station + space dock): every zone runs this same
+// the ONE hook for all garages/stations: every zone runs this same
 // code, so no per-station hook is needed — and autopilot arrival
-// is covered too, because arrival only disengages the autopilot
-// inside the zone and the player still taps INTERACT to dock.
+// is covered too, because arrival stamps LastAutopilotArrivalTime
+// and the zone auto-docks on it (once per entry).
 //
 // Wiring note: a trigger needs a Rigidbody on one side of the pair, and the
 // driving controller (W2) is transform-based with no Rigidbody. This zone
@@ -58,6 +59,17 @@ namespace Groundfire
         private bool playerInside;
         private float promptTimer;
 
+        // 2026-11-30 (Jesse): auto-dock — true once this zone has
+        // auto-docked the player on this entry, so closing the
+        // garage while still standing in the zone does not re-open
+        // it at once. Reset on exit; a manual INTERACT tap still
+        // works after an auto-dock. The autopilot-arrival window
+        // below is 10 s: arrival can fire while the vehicle is
+        // still descending onto the pad, and the zone trigger only
+        // fires once it is inside the sphere.
+        private bool autoDockedThisEntry;
+        private const float AutopilotArrivalWindowSeconds = 10f;
+
         private void Awake()
         {
             SphereCollider collider = GetComponent<SphereCollider>();
@@ -92,6 +104,7 @@ namespace Groundfire
             if (IsPlayerVehicle(other))
             {
                 playerInside = true;
+                autoDockedThisEntry = false;
                 promptTimer = 0f;
                 ShowPrompt();
             }
@@ -102,6 +115,7 @@ namespace Groundfire
             if (IsPlayerVehicle(other))
             {
                 playerInside = false;
+                autoDockedThisEntry = false;
             }
         }
 
@@ -127,26 +141,74 @@ namespace Groundfire
                 ShowPrompt();
                 promptTimer = 1f;
             }
+            // 2026-11-30 (Jesse): auto-dock — the garage opens by
+            // itself when the player arrives by autopilot, or
+            // whenever the AUTODOCK toggle is on and the player
+            // drives into any station. Same dock as the INTERACT
+            // tap below. Guarded to once per zone entry (see
+            // autoDockedThisEntry), and never while the garage is
+            // already open.
+            if (!autoDockedThisEntry
+                && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen)
+                && ShouldAutoDock())
+            {
+                autoDockedThisEntry = true;
+                VehicleController controller = GameManager.Instance != null
+                    ? GameManager.Instance.PlayerVehicle : null;
+                if (controller != null)
+                {
+                    controller.ConsumeAutopilotArrival();
+                }
+                Dock();
+                return;
+            }
             if (InputProvider.InteractPressed)
             {
-                if (GarageUI.Instance != null)
-                {
-                    GarageUI.Instance.OpenGarage(town);
-                    // 2026-11-30 (Jesse): the Space Commander docking
-                    // voice line — "Ground crew is ready. Welcome
-                    // home!" — once per dock, in every hangar. This
-                    // Update is the one dock hook for all 7 garages,
-                    // and InteractPressed is single-consume, so the
-                    // line plays exactly once per dock.
-                    AudioManager.PlayWelcomeHome();
-                }
-                if (GameManager.Instance != null)
-                {
-                    // Dock: autosave to the dedicated autosave file
-                    // ONLY — this must never write to slots 1–15.
-                    GameManager.Instance.AutosaveGame();
-                }
+                Dock();
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): the one dock action for this zone —
+        /// opens the garage, plays the Space Commander docking
+        /// line once, and autosaves to the dedicated autosave file
+        /// ONLY (never to slots 1–15). Called by the INTERACT tap
+        /// and by the auto-dock above; exactly once per dock.
+        /// </summary>
+        private void Dock()
+        {
+            if (GarageUI.Instance != null)
+            {
+                GarageUI.Instance.OpenGarage(town);
+                AudioManager.PlayWelcomeHome();
+            }
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.AutosaveGame();
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): true when this zone should open the
+        /// garage by itself — the AUTODOCK toggle is on (any
+        /// arrival, manual or autopilot), or the player arrived by
+        /// autopilot within the last few seconds (always docks,
+        /// toggle or not).
+        /// </summary>
+        private bool ShouldAutoDock()
+        {
+            if (MobileControls.AutoDockEnabled)
+            {
+                return true;
+            }
+            VehicleController controller = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (controller != null && controller.LastAutopilotArrivalTime > 0f
+                && Time.time - controller.LastAutopilotArrivalTime < AutopilotArrivalWindowSeconds)
+            {
+                return true;
+            }
+            return false;
         }
 
         private bool IsPlayerVehicle(Collider other)

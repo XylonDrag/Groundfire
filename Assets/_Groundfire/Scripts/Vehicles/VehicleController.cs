@@ -186,6 +186,22 @@ namespace Groundfire
         /// </summary>
         public bool IsAutopilotActive { get { return autopilotActive; } }
 
+        /// <summary>
+        /// 2026-11-30 (Jesse): the Time.time the autopilot last
+        /// arrived at a station, or -1 when it never has.
+        /// GarageZone reads it to auto-dock on autopilot arrival.
+        /// Consumed (back to -1) by ConsumeAutopilotArrival when a
+        /// zone auto-docks on it, so one arrival cannot dock the
+        /// player at a second station they drive to afterwards.
+        /// </summary>
+        public float LastAutopilotArrivalTime { get; private set; } = -1f;
+
+        /// <summary>2026-11-30 (Jesse): clears LastAutopilotArrivalTime after a zone auto-docked on it (see above).</summary>
+        public void ConsumeAutopilotArrival()
+        {
+            LastAutopilotArrivalTime = -1f;
+        }
+
         /// <summary>2026-11-30: the autopilot's final waypoint (the
         /// garage / pad / dock itself). TargetLockSystem reads the
         /// same point for the distance gauge.</summary>
@@ -287,11 +303,13 @@ namespace Groundfire
         private float externalSteer;
         private float externalThrottle;
         private bool externalBrake;
-        // 2026-11-30 (Jesse): STOP hold button — full stop in every
+        // 2026-11-30 (Jesse): STOP tap toggle — full stop in every
         // mode. Read once per Update frame (player only, never on
         // external input) and shared with FollowAir so the takeoff
-        // assist holds still instead of rising while STOP is held.
-        private bool stopHeld;
+        // assist holds still instead of rising while STOP is
+        // latched. One tap latches it; any move / boost input
+        // clears the latch (below), so the vehicle resumes.
+        private bool stopLatched;
         // 2026-11-30 autopilot (Jesse): the waypoint list from
         // TargetLockSystem, the index being steered toward, and the
         // jump-gate leg state (a gate waypoint advances only when
@@ -734,6 +752,9 @@ namespace Groundfire
         {
             bool wasFlying = IsFlying;
             DisengageAutopilot();
+            // 2026-11-30 (Jesse): stamp the arrival — GarageZone
+            // auto-docks on it (see LastAutopilotArrivalTime).
+            LastAutopilotArrivalTime = Time.time;
             if (wasFlying && (!JumpGateSystem.IsInSpace
                 || SpaceEnvironment.IsOverMoonLandingPlain(transform.position)))
             {
@@ -782,11 +803,29 @@ namespace Groundfire
                 brake = InputProvider.Brake;
             }
 
-            // 2026-11-30 (Jesse): STOP — hold button, full stop in
+            // 2026-11-30 (Jesse): STOP — tap toggle, full stop in
             // every mode (speed block below). Player only: NPCs /
             // raiders run on external input and never read it, and
             // it is ignored while external input drives the vehicle.
-            stopHeld = IsPlayerVehicle && !useExternalInput && InputProvider.Stop;
+            stopLatched = IsPlayerVehicle && !useExternalInput && InputProvider.Stop;
+            // 2026-11-30 (Jesse): resume — any move input (stick
+            // steer / throttle past the dead zone, climb / descend,
+            // dive / ascend) or BOOST clears the STOP latch, so one
+            // tap stops the vehicle and it stays stopped until the
+            // player drives again. Same dead zone as the autopilot
+            // disengage (0.2). The local is cleared too, so the
+            // speed block later in this frame already sees the
+            // resume — no one-frame lag. (Editor B is a momentary
+            // hold, not a latch, so clearing here just re-reads
+            // true next frame while B is down — correct there.)
+            if (stopLatched && (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f
+                || InputProvider.BoostHeld
+                || InputProvider.ClimbHeld || InputProvider.DescendHeld
+                || InputProvider.DiveHeld || InputProvider.AscendHeld))
+            {
+                MobileControls.ClearStopLatch();
+                stopLatched = false;
+            }
 
             // Garage UI open pauses driving input only (§3); destroyed
             // vehicles do not drive. (Time.timeScale == 0 in the pause
@@ -832,7 +871,7 @@ namespace Groundfire
                     DisengageAutopilot();
                 }
                 else if (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f || brake
-                    || stopHeld
+                    || stopLatched
                     || InputProvider.ClimbHeld || InputProvider.DescendHeld
                     || InputProvider.DiveHeld || InputProvider.AscendHeld)
                 {
@@ -919,11 +958,11 @@ namespace Groundfire
                     verticalDive = -1f;
                 }
             }
-            // STOP held: no vertical movement either — hold depth.
+            // STOP latched: no vertical movement either — hold depth.
             // (Speed is already 0 below, so the vertical move would
             // be zero anyway; this keeps verticalDive honest for
             // anything reading it.)
-            if (stopHeld)
+            if (stopLatched)
             {
                 verticalDive = 0f;
             }
@@ -943,7 +982,7 @@ namespace Groundfire
             if (IsPlayerVehicle && airborne)
             {
                 float pitchInput = 0f;
-                if (!inputBlocked && !stopHeld)
+                if (!inputBlocked && !stopLatched)
                 {
                     pitchInput = throttle;
                     if (InputProvider.ClimbHeld)
@@ -1144,7 +1183,7 @@ namespace Groundfire
                 // so they override the slider while held.
                 float speedSlider = InputProvider.SpeedSliderFraction;
 
-                // STOP held: full stop, not the BRAKE 10% creep —
+                // STOP latched: full stop, not the BRAKE 10% creep —
                 // targetSpeed 0 at BrakeDecel, so the vehicle
                 // decelerates to a standstill and stays there: hover
                 // in place in the air (and in space, which shares
@@ -1152,7 +1191,7 @@ namespace Groundfire
                 // Pitch already eased level above, so the hover is
                 // level; steering cannot turn it either (heading
                 // integrates speedRatio, which is 0 at Speed 0).
-                if (inputBlocked || stopHeld)
+                if (inputBlocked || stopLatched)
                 {
                     targetSpeed = 0f;
                     rate = BrakeDecel;
@@ -1201,7 +1240,7 @@ namespace Groundfire
                 // in both directions. The BRAKE button (brake) still stops
                 // the vehicle from any direction.
                 bool stickBraking = throttle < 0f && Speed > 0.5f;
-                if (brake || stopHeld || stickBraking)
+                if (brake || stopLatched || stickBraking)
                 {
                     targetSpeed = 0f;
                     rate = BrakeDecel;
@@ -1409,10 +1448,10 @@ namespace Groundfire
                 }
                 else if (IsFlying || IsDiving)
                 {
-                    // STOP held: idling, not cruising — a halted
+                    // STOP latched: idling, not cruising — a halted
                     // vehicle shows no cruise flame (same as the
                     // input-blocked idle above).
-                    exhaustDrive = stopHeld
+                    exhaustDrive = stopLatched
                         ? 0f
                         : brake
                             ? (IsDiving ? DiveBrakeMinFraction : FlyBrakeMinFraction)
@@ -1560,12 +1599,12 @@ namespace Groundfire
                 float hoverY = groundY + FlyDefaultAltitude;
                 if (pos.y < hoverY)
                 {
-                    // STOP held: hold position — do not rise (the
+                    // STOP latched: hold position — do not rise (the
                     // assist is paused, not cancelled; it resumes
                     // on release). Without this the vehicle would
                     // keep climbing to the 14 m hover while STOP
                     // is held right after takeoff.
-                    if (!stopHeld)
+                    if (!stopLatched)
                     {
                         pos.y = Mathf.Min(hoverY, pos.y + FlyTakeoffRiseSpeed * dt);
                     }

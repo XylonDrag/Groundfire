@@ -210,13 +210,15 @@ namespace Groundfire
             }
         }
 
-        /// <summary>2026-11-30 (Jesse): True while the STOP button
-        /// is held. Full stop in every mode (VehicleController):
-        /// standstill on the ground, hover in place in the air,
-        /// hold still at depth while diving — and in space, which
-        /// shares the fly path. Hold, like BRAKE (which only drops
-        /// to a 10% creep). Editor-only convenience: B — free, no
-        /// other key in this file uses it.</summary>
+        /// <summary>2026-11-30 (Jesse): True while the STOP latch
+        /// is on. One STOP tap latches it — full stop in every mode
+        /// (VehicleController): standstill on the ground, hover in
+        /// place in the air, hold still at depth while diving — and
+        /// in space, which shares the fly path. The latch clears on
+        /// any move / boost input or a second STOP tap
+        /// (VehicleController clears it; MobileControls owns the
+        /// flag). Editor-only convenience: B — free, no other key
+        /// in this file uses it.</summary>
         public static bool Stop
         {
             get
@@ -224,7 +226,7 @@ namespace Groundfire
                 if (UsingTouch)
                 {
                     MobileControls controls = TouchControls;
-                    return controls != null && controls.StopHeld;
+                    return controls != null && controls.StopLatched;
                 }
 #if UNITY_EDITOR
                 // EDITOR-ONLY convenience: B.

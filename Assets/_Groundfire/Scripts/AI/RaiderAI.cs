@@ -15,20 +15,22 @@
 // 2700 m — the stock Light MG / GoF2 starter gun Nirai Impulse EX 1,
 // VehicleWeapon.DefaultRange; damage falloff x0.6 beyond the range —
 // falloff never binds, since the raycast stops at the range — Light
-// MG 6 dmg, 8 shots/s during a burst; Vex uses Mammoth Cannon
-// numbers, 40 dmg, ~1.2 shots/s). 2026-11-30 (Jesse,
-// "Yes 400-600"): NPC fire at the player is capped at 250 m —
+// MG 3 dmg, 8 shots/s during a burst; Vex uses Mammoth Cannon
+// numbers, 20 dmg, ~1.2 shots/s). 2026-11-30 (Jesse,
+// "Yes 400-600"): NPC fire at the player is capped at 100 m —
 // 500 m (the midpoint of 400–600 m) was still beyond visual
 // range on a phone (Jesse: "still getting shot at from long
-// range"). The fire chain (AttackRange, WeaponRange,
-// FalloffDistance) is all 250 m and AttackExitRange is 275 m
-// (250 + 10% hysteresis); acquire (DetectionRange 2700 m) and
+// range"), and the 250 m tightening was still too far (Jesse
+// 2026-11-30 23:00: "The attack range from hostile npcs is
+// still too far"). The fire chain (AttackRange, WeaponRange,
+// FalloffDistance) is all 100 m and AttackExitRange is 110 m
+// (100 + 10% hysteresis); acquire (DetectionRange 2700 m) and
 // the chase-persistence gate (ChaseLoseRange 2970 m) are NOT
 // capped, so a raider still approaches from far and arrives
 // visibly before the first shot lands. DesiredMin/DesiredMax are NOT
 // weapon ranges — they are the close-quarters dogfight band held while
 // strafing (GoF2 publishes no equivalent), so they stay 25 m / 40 m:
-// the raider opens fire at 250 m and closes to the band while firing.
+// the raider opens fire at 100 m and closes to the band while firing.
 // If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
 // in FireOnce() is the single place to switch over to it.
 //
@@ -70,22 +72,24 @@ namespace Groundfire
         // Raider config (DESIGN.md section 7).
         private const float NormalTopSpeed = 30f;
         private const float NormalTurnRateRad = 1.6f;
-        private const float NormalDamagePerShot = 6f;
+        private const float NormalDamagePerShot = 3f; // 2026-11-30 (Jesse): halved from 6
         private const float NormalShotInterval = 0.125f; // 8 shots/s
         private const float PatrolSpeed = 15f;
         private const float VexTopSpeed = 22f; // Mammoth table top speed
         private const float VexTurnRateRad = 0.9f; // Mammoth table turn rate
-        private const float VexDamagePerShot = 40f; // Mammoth Cannon
+        private const float VexDamagePerShot = 20f; // Mammoth Cannon, 2026-11-30 (Jesse): halved from 40
         private const float VexShotInterval = 0.8f; // ~1.2 shots/s
 
         // 2026-11-30 (Jesse, "Yes 400-600"): NPC FIRE AT THE
-        // PLAYER is capped at 250 m — 500 m (the midpoint of
+        // PLAYER is capped at 100 m — 500 m (the midpoint of
         // 400–600 m) was still beyond visual range on a phone, so
         // a raider firing from 300–500 m was invisible (Jesse:
-        // "still getting shot at from long range"). Fire decision
-        // (AttackRange), raycast (WeaponRange) and falloff
-        // (FalloffDistance) are all 250 m; AttackExitRange is
-        // 275 m (250 + 10% hysteresis) — the range at which a
+        // "still getting shot at from long range"); the 250 m
+        // tightening was still too far (Jesse 2026-11-30 23:00:
+        // "The attack range from hostile npcs is still too far").
+        // Fire decision (AttackRange), raycast (WeaponRange) and
+        // falloff (FalloffDistance) are all 100 m; AttackExitRange
+        // is 110 m (100 + 10% hysteresis) — the range at which a
         // raider drops back to Chase, never a firing range.
         // ChaseLoseRange DELIBERATELY stays 2970 m: it is the
         // chase-persistence gate in UpdateChase, not a firing
@@ -96,8 +100,8 @@ namespace Groundfire
         // visibly before the first shot lands.
         private const float DetectionRange = 2700f;
         private const float ChaseLoseRange = 2970f;
-        private const float AttackRange = 250f;
-        private const float AttackExitRange = 275f;
+        private const float AttackRange = 100f;
+        private const float AttackExitRange = 110f;
         private const float DesiredMinRange = 25f;
         private const float DesiredMaxRange = 40f;
         private const float FleeHealthFraction = 0.2f;
@@ -105,10 +109,10 @@ namespace Groundfire
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
-        private const float WeaponRange = 250f;
-        private const float FalloffDistance = 250f; // Dead falloff
-        // (2026-11-30, player-fire cap): with a 250 m raycast the
-        // falloff can never trigger — set to 250 m so the number
+        private const float WeaponRange = 100f;
+        private const float FalloffDistance = 100f; // Dead falloff
+        // (2026-11-30, player-fire cap): with a 100 m raycast the
+        // falloff can never trigger — set to 100 m so the number
         // agrees with the rest of the chain, not left at 2700 m.
         private const float FalloffMultiplier = 0.6f;
         private const float StrafeFlipInterval = 2.5f;
