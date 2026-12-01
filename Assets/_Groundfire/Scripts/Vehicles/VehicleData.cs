@@ -1445,6 +1445,79 @@ namespace Groundfire
                     // 5,000,000 flagship, not source data.
                     return new VehicleData(VehicleId.SeaQuest, "SeaQuest",
                         7500000, 44f, 26f, 1.5f, 2000f, 10, "Torpedo", 12f, 1.2f);
+                // 2026-12-01 spacecommander variants: 23 colour variants
+                // (enums 222..244). Each copies its base hull's stats and
+                // price EXACTLY, changing only the id and the suffixed
+                // display name — same hull, same class, different paint.
+                case VehicleId.SCVultureEmber:
+                    return new VehicleData(VehicleId.SCVultureEmber, "I-5 Vulture (Ember)",
+                        12000, 54f, 34f, 2.0f, 120f, 4, "Light MG", 10f, 8.0f);
+                case VehicleId.SCVultureJade:
+                    return new VehicleData(VehicleId.SCVultureJade, "I-5 Vulture (Jade)",
+                        12000, 54f, 34f, 2.0f, 120f, 4, "Light MG", 10f, 8.0f);
+                case VehicleId.SCVultureShadow:
+                    return new VehicleData(VehicleId.SCVultureShadow, "I-5 Vulture (Shadow)",
+                        12000, 54f, 34f, 2.0f, 120f, 4, "Light MG", 10f, 8.0f);
+                case VehicleId.SCVultureGhost:
+                    return new VehicleData(VehicleId.SCVultureGhost, "I-5 Vulture (Ghost)",
+                        12000, 54f, 34f, 2.0f, 120f, 4, "Light MG", 10f, 8.0f);
+                case VehicleId.SCTriadGold:
+                    return new VehicleData(VehicleId.SCTriadGold, "MK-8 Triad (Gold)",
+                        36000, 49f, 31f, 1.8f, 300f, 8, "Cannon", 12f, 6.0f);
+                case VehicleId.SCQuadAzure:
+                    return new VehicleData(VehicleId.SCQuadAzure, "MK-10 Quad (Azure)",
+                        34000, 48f, 30f, 1.8f, 290f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCQuadCrimson:
+                    return new VehicleData(VehicleId.SCQuadCrimson, "MK-10 Quad (Crimson)",
+                        34000, 48f, 30f, 1.8f, 290f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCQuadGold:
+                    return new VehicleData(VehicleId.SCQuadGold, "MK-10 Quad (Gold)",
+                        34000, 48f, 30f, 1.8f, 290f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCQuadJade:
+                    return new VehicleData(VehicleId.SCQuadJade, "MK-10 Quad (Jade)",
+                        34000, 48f, 30f, 1.8f, 290f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCDoomRiderEmber:
+                    return new VehicleData(VehicleId.SCDoomRiderEmber, "B-1 Doom Rider (Ember)",
+                        28000, 40f, 24f, 1.4f, 320f, 10, "Cannon", 22f, 3.0f);
+                case VehicleId.SCDoomRiderCrimson:
+                    return new VehicleData(VehicleId.SCDoomRiderCrimson, "B-1 Doom Rider (Crimson)",
+                        28000, 40f, 24f, 1.4f, 320f, 10, "Cannon", 22f, 3.0f);
+                case VehicleId.SCExecutorSlate:
+                    return new VehicleData(VehicleId.SCExecutorSlate, "B-2 Executor (Slate)",
+                        32000, 41f, 25f, 1.5f, 340f, 10, "Cannon", 23f, 3.0f);
+                case VehicleId.SCExecutorEmber:
+                    return new VehicleData(VehicleId.SCExecutorEmber, "B-2 Executor (Ember)",
+                        32000, 41f, 25f, 1.5f, 340f, 10, "Cannon", 23f, 3.0f);
+                case VehicleId.SCGodzillaSolar:
+                    return new VehicleData(VehicleId.SCGodzillaSolar, "G-2 Godzilla (Solar)",
+                        30000, 42f, 25f, 1.5f, 300f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCGodzillaVerdant:
+                    return new VehicleData(VehicleId.SCGodzillaVerdant, "G-2 Godzilla (Verdant)",
+                        30000, 42f, 25f, 1.5f, 300f, 8, "Heavy MG", 14f, 6.0f);
+                case VehicleId.SCRodanSolar:
+                    return new VehicleData(VehicleId.SCRodanSolar, "G-3 Rodan (Solar)",
+                        32000, 43f, 26f, 1.6f, 320f, 8, "Cannon", 12f, 6.0f);
+                case VehicleId.SCRodanCopper:
+                    return new VehicleData(VehicleId.SCRodanCopper, "G-3 Rodan (Copper)",
+                        32000, 43f, 26f, 1.6f, 320f, 8, "Cannon", 12f, 6.0f);
+                case VehicleId.SCGorillaCrimson:
+                    return new VehicleData(VehicleId.SCGorillaCrimson, "T4 Gorilla (Crimson)",
+                        22000, 36f, 20f, 1.2f, 380f, 22, "Light MG", 10f, 8.0f);
+                case VehicleId.SCGorillaJade:
+                    return new VehicleData(VehicleId.SCGorillaJade, "T4 Gorilla (Jade)",
+                        22000, 36f, 20f, 1.2f, 380f, 22, "Light MG", 10f, 8.0f);
+                case VehicleId.SCRhinoCrimson:
+                    return new VehicleData(VehicleId.SCRhinoCrimson, "T6 Rhino (Crimson)",
+                        24000, 37f, 21f, 1.3f, 400f, 24, "Light MG", 10f, 8.0f);
+                case VehicleId.SCRhinoJade:
+                    return new VehicleData(VehicleId.SCRhinoJade, "T6 Rhino (Jade)",
+                        24000, 37f, 21f, 1.3f, 400f, 24, "Light MG", 10f, 8.0f);
+                case VehicleId.SCBrontoGold:
+                    return new VehicleData(VehicleId.SCBrontoGold, "T14 Bronto (Gold)",
+                        32000, 35f, 19f, 1.2f, 450f, 30, "Light MG", 10f, 8.0f);
+                case VehicleId.SCMuleSlate:
+                    return new VehicleData(VehicleId.SCMuleSlate, "T12 Mule (Slate)",
+                        30000, 36f, 20f, 1.2f, 430f, 28, "Light MG", 10f, 8.0f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

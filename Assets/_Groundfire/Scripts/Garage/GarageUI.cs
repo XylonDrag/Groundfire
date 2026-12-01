@@ -975,17 +975,31 @@ namespace Groundfire
                 // One uniform roster in every garage (Jesse: any vehicle
                 // he adds goes into EVERY garage).
                 VehicleId.Gof2Specter, VehicleId.Gof2Cronus, VehicleId.VoidCarrierV2,
-                VehicleId.SCVulture, VehicleId.SCHawk, VehicleId.SCCobra, VehicleId.SCHornet,
+                // 2026-12-01 spacecommander variants (222..244): each
+                // variant lists right after its base hull (same price,
+                // so the price-ascending order is preserved).
+                VehicleId.SCVulture, VehicleId.SCVultureEmber, VehicleId.SCVultureJade,
+                VehicleId.SCVultureShadow, VehicleId.SCVultureGhost,
+                VehicleId.SCHawk, VehicleId.SCCobra, VehicleId.SCHornet,
                 VehicleId.SCManta, VehicleId.SCViper, VehicleId.SCEagle, VehicleId.SCBlackSwan,
-                VehicleId.SCMamba, VehicleId.SCGorilla, VehicleId.SCRhino, VehicleId.SCCaesar,
+                VehicleId.SCMamba, VehicleId.SCGorilla, VehicleId.SCGorillaCrimson,
+                VehicleId.SCGorillaJade, VehicleId.SCRhino, VehicleId.SCRhinoCrimson,
+                VehicleId.SCRhinoJade, VehicleId.SCCaesar,
                 VehicleId.SCHippo, VehicleId.SCBrutus, VehicleId.SCDoomRider,
-                VehicleId.SCPretorian, VehicleId.SCGodzilla, VehicleId.SCMule,
-                VehicleId.SCExecutor, VehicleId.SCRodan, VehicleId.SCBronto, VehicleId.SCQuad,
+                VehicleId.SCDoomRiderEmber, VehicleId.SCDoomRiderCrimson,
+                VehicleId.SCPretorian, VehicleId.SCGodzilla, VehicleId.SCGodzillaSolar,
+                VehicleId.SCGodzillaVerdant, VehicleId.SCMule, VehicleId.SCMuleSlate,
+                VehicleId.SCExecutor, VehicleId.SCExecutorSlate, VehicleId.SCExecutorEmber,
+                VehicleId.SCRodan, VehicleId.SCRodanSolar, VehicleId.SCRodanCopper,
+                VehicleId.SCBronto, VehicleId.SCBrontoGold, VehicleId.SCQuad,
+                VehicleId.SCQuadAzure, VehicleId.SCQuadCrimson, VehicleId.SCQuadGold,
+                VehicleId.SCQuadJade,
                 // 2026-11-29 driveships (GoF3): 79 GoF3 ships,
                 // price-ascending, appended after the full existing order.
                 // One uniform roster in every garage (Jesse: any vehicle
                 // he adds goes into EVERY garage).
-                VehicleId.SCGidorah, VehicleId.SCRex, VehicleId.SCTriad, VehicleId.SCApocalypse,
+                VehicleId.SCGidorah, VehicleId.SCRex, VehicleId.SCTriad, VehicleId.SCTriadGold,
+                VehicleId.SCApocalypse,
                 VehicleId.Gof3Inouac600, VehicleId.Gof3Inouac601, VehicleId.Gof3Nivelian208Sutoeshii, VehicleId.Gof3Nivelian222KhadorE2017s03,
                 VehicleId.Gof3Nivelian206, VehicleId.Gof3Nivelian208Gold, VehicleId.Gof3Vossk100, VehicleId.Gof3Terran000,
                 VehicleId.Gof3Terran000Red, VehicleId.Gof3Terran004Acheron2, VehicleId.Gof3Terran005, VehicleId.Gof3Vossk108,
@@ -1787,10 +1801,23 @@ namespace Groundfire
             }
             else
             {
-                Color target = saved != null && saved.mode == 1
-                    ? new Color(saved.hueR, saved.hueG, saved.hueB)
-                    : Color.white;
-                float strength = saved != null && saved.mode == 1 ? saved.strength : 0f;
+                // A mode-0 (region) paint saved before the per-ship
+                // paints landed (build #7) still applies as a
+                // full-strength hue shift in the hull-slot colour
+                // (VehiclePaint.ApplyPaint fallback) — show that
+                // colour and strength, not a blank "no paint".
+                Color target = Color.white;
+                float strength = 0f;
+                if (saved != null && saved.mode == 1)
+                {
+                    target = new Color(saved.hueR, saved.hueG, saved.hueB);
+                    strength = saved.strength;
+                }
+                else if (saved != null && saved.mode == 0)
+                {
+                    target = new Color(saved.r0, saved.g0, saved.b0);
+                    strength = 1f;
+                }
                 GameObject currentRow = AddRow(64f);
                 Text currentLabel = CreateText(currentRow.transform, "COLOUR", 20, textColor, TextAnchor.MiddleLeft);
                 LayoutElement currentLabelSize = currentLabel.GetComponent<LayoutElement>();
@@ -1819,7 +1846,12 @@ namespace Groundfire
                 for (int i = 0; i < steps.Length; i++)
                 {
                     float step = steps[i];
-                    bool active = saved != null && saved.mode == 1 && Mathf.Approximately(saved.strength, step);
+                    // A stale mode-0 paint applies at full strength
+                    // (see the tab display above), so the 100% step
+                    // reads as active for it.
+                    bool active = saved != null
+                        && ((saved.mode == 1 && Mathf.Approximately(saved.strength, step))
+                            || (saved.mode == 0 && Mathf.Approximately(step, 1f)));
                     Button stepButton = CreateButton(strengthRow.transform,
                         Mathf.RoundToInt(step * 100f) + "%", 20,
                         active ? tabActiveColor : buttonNormal,

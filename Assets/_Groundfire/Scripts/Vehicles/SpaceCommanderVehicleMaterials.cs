@@ -110,6 +110,62 @@ namespace Groundfire
                 case VehicleId.SCGorilla:
                 case VehicleId.SCHippo:
                 case VehicleId.SCRex:
+                // 2026-12-01 spacecommander variants (222..244): same
+                // imported-mesh path as their base hulls.
+                case VehicleId.SCVultureEmber:
+                case VehicleId.SCVultureJade:
+                case VehicleId.SCVultureShadow:
+                case VehicleId.SCVultureGhost:
+                case VehicleId.SCTriadGold:
+                case VehicleId.SCQuadAzure:
+                case VehicleId.SCQuadCrimson:
+                case VehicleId.SCQuadGold:
+                case VehicleId.SCQuadJade:
+                case VehicleId.SCDoomRiderEmber:
+                case VehicleId.SCDoomRiderCrimson:
+                case VehicleId.SCExecutorSlate:
+                case VehicleId.SCExecutorEmber:
+                case VehicleId.SCGodzillaSolar:
+                case VehicleId.SCGodzillaVerdant:
+                case VehicleId.SCRodanSolar:
+                case VehicleId.SCRodanCopper:
+                case VehicleId.SCGorillaCrimson:
+                case VehicleId.SCGorillaJade:
+                case VehicleId.SCRhinoCrimson:
+                case VehicleId.SCRhinoJade:
+                case VehicleId.SCBrontoGold:
+                case VehicleId.SCMuleSlate:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// True only for the SC hulls that still take the three-region
+        /// mask repaint (2026-12-01 repaint-path fix): the 7 hulls
+        /// with NO per-ship paint, which still carry the shared
+        /// masked-bake texture (MD5 81b0c978…) on the game's ORIGINAL
+        /// UVs, so Fighter_Mask_B aligns on them. The 19 painted
+        /// hulls + 23 colour variants (enums 99–124 painted, 222–244)
+        /// carry REMAPPED UVs from the re-UV + photo-projection
+        /// pipeline, so the mask would land on the wrong regions —
+        /// they take the hue-shift repaint path instead (see
+        /// VehiclePaint.IsSpaceCommanderCurrent). Hand-maintained,
+        /// like the variant cases above: a generator re-run would
+        /// drop this, same as the variant cases.
+        /// </summary>
+        public static bool UsesMaskRepaint(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.SCEagle:
+                case VehicleId.SCMamba:
+                case VehicleId.SCCaesar:
+                case VehicleId.SCApocalypse:
+                case VehicleId.SCGidorah:
+                case VehicleId.SCHippo:
+                case VehicleId.SCRex:
                     return true;
                 default:
                     return false;
@@ -482,6 +538,330 @@ namespace Groundfire
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRex_tex0", null, "SCRex_tex1_n", null),
+                        },
+                    };
+                // 2026-12-01 spacecommander variants (222..244): each copies
+                // its base hull's dimensions, offset, lift and engine mount
+                // EXACTLY, and shares the base hull's Resources dir and OBJ
+                // — EXCEPT the five own-OBJ variants below, whose paint
+                // layout genuinely differs from the base's, so each carries
+                // its own re-UV'd OBJ in its own Resources dir (the loader
+                // resolves the mesh as ResourcePath/ResourcePath, so a
+                // shared dir cannot reach a second OBJ). The variant
+                // texture is the only thing that changes per version.
+                case VehicleId.SCVultureEmber:
+                    // I-5 Vulture (Ember) — same hull as SCVulture.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCVulture",
+                        Width = 5.7250f, Height = 2.0547f, Length = 5.5000f,
+                        GroundOffset = 1.0273f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0000f, -2.2700f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0_Ember", null, "SCVulture_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCVultureJade:
+                    // I-5 Vulture (Jade) — same hull as SCVulture.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCVulture",
+                        Width = 5.7250f, Height = 2.0547f, Length = 5.5000f,
+                        GroundOffset = 1.0273f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0000f, -2.2700f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0_Jade", null, "SCVulture_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCVultureShadow:
+                    // I-5 Vulture (Shadow) — same hull as SCVulture.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCVulture",
+                        Width = 5.7250f, Height = 2.0547f, Length = 5.5000f,
+                        GroundOffset = 1.0273f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0000f, -2.2700f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0_Shadow", null, "SCVulture_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCVultureGhost:
+                    // I-5 Vulture (Ghost) — same hull as SCVulture.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCVulture",
+                        Width = 5.7250f, Height = 2.0547f, Length = 5.5000f,
+                        GroundOffset = 1.0273f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0000f, -2.2700f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0_Ghost", null, "SCVulture_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCTriadGold:
+                    // MK-8 Triad (Gold) — same hull as SCTriad.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCTriad",
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCTriad_tex0_Gold", null, "SCTriad_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCQuadAzure:
+                    // MK-10 Quad (Azure) — same hull as SCQuad.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCQuad",
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Azure", null, "SCQuad_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCQuadCrimson:
+                    // MK-10 Quad (Crimson) — same hull as SCQuad.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCQuad",
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Crimson", null, "SCQuad_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCQuadGold:
+                    // MK-10 Quad (Gold) — same hull as SCQuad.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCQuad",
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Gold", null, "SCQuad_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCQuadJade:
+                    // MK-10 Quad (Jade) — same hull as SCQuad.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCQuad",
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Jade", null, "SCQuad_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCDoomRiderEmber:
+                    // B-1 Doom Rider (Ember) — OWN OBJ: its paint layout
+                    // genuinely differs from the base's (slot agreement
+                    // 41.6%), so it carries its own re-UV'd OBJ in
+                    // Resources/SCDoomRider_Ember/. Same dims as SCDoomRider.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCDoomRider_Ember",
+                        Width = 7.2649f, Height = 2.0930f, Length = 8.0000f,
+                        GroundOffset = 1.0465f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.2300f, -3.5300f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCDoomRider_Ember_tex0", null, "SCDoomRider_Ember_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCDoomRiderCrimson:
+                    // B-1 Doom Rider (Crimson) — same hull as SCDoomRider.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCDoomRider",
+                        Width = 7.2649f, Height = 2.0930f, Length = 8.0000f,
+                        GroundOffset = 1.0465f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.2300f, -3.5300f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCDoomRider_tex0_Crimson", null, "SCDoomRider_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCExecutorSlate:
+                    // B-2 Executor (Slate) — OWN OBJ: its fuselage centre
+                    // is black where the base's is light (slot agreement
+                    // 51.8%), so it carries its own re-UV'd OBJ in
+                    // Resources/SCExecutor_Slate/. Same dims as SCExecutor.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCExecutor_Slate",
+                        Width = 8.3923f, Height = 3.4514f, Length = 8.0000f,
+                        GroundOffset = 1.7257f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(-0.0000f, 0.9000f, -1.9000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCExecutor_Slate_tex0", null, "SCExecutor_Slate_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCExecutorEmber:
+                    // B-2 Executor (Ember) — same hull as SCExecutor.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCExecutor",
+                        Width = 8.3923f, Height = 3.4514f, Length = 8.0000f,
+                        GroundOffset = 1.7257f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(-0.0000f, 0.9000f, -1.9000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCExecutor_tex0_Ember", null, "SCExecutor_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCGodzillaSolar:
+                    // G-2 Godzilla (Solar) — OWN OBJ: paint layout differs
+                    // from the base's (slot agreement 62.0%), so it carries
+                    // its own re-UV'd OBJ in Resources/SCGodzilla_Solar/.
+                    // Same dims as SCGodzilla.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCGodzilla_Solar",
+                        Width = 6.4675f, Height = 2.5185f, Length = 8.5000f,
+                        GroundOffset = 1.2592f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.4100f, -4.1000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGodzilla_Solar_tex0", null, "SCGodzilla_Solar_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCGodzillaVerdant:
+                    // G-2 Godzilla (Verdant) — OWN OBJ: paint layout differs
+                    // from the base's (slot agreement 46.3%), so it carries
+                    // its own re-UV'd OBJ in Resources/SCGodzilla_Verdant/.
+                    // Same dims as SCGodzilla.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCGodzilla_Verdant",
+                        Width = 6.4675f, Height = 2.5185f, Length = 8.5000f,
+                        GroundOffset = 1.2592f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.4100f, -4.1000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGodzilla_Verdant_tex0", null, "SCGodzilla_Verdant_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCRodanSolar:
+                    // G-3 Rodan (Solar) — same hull as SCRodan.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCRodan",
+                        Width = 6.5725f, Height = 2.6066f, Length = 8.5000f,
+                        GroundOffset = 1.3033f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.4500f, -4.1000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRodan_tex0_Solar", null, "SCRodan_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCRodanCopper:
+                    // G-3 Rodan (Copper) — same hull as SCRodan.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCRodan",
+                        Width = 6.5725f, Height = 2.6066f, Length = 8.5000f,
+                        GroundOffset = 1.3033f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.4500f, -4.1000f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRodan_tex0_Copper", null, "SCRodan_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCGorillaCrimson:
+                    // T4 Gorilla (Crimson) — same hull as SCGorilla.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCGorilla",
+                        Width = 9.0663f, Height = 2.7885f, Length = 11.0000f,
+                        GroundOffset = 1.3942f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0_Crimson", null, "SCGorilla_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCGorillaJade:
+                    // T4 Gorilla (Jade) — same hull as SCGorilla.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCGorilla",
+                        Width = 9.0663f, Height = 2.7885f, Length = 11.0000f,
+                        GroundOffset = 1.3942f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0_Jade", null, "SCGorilla_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCRhinoCrimson:
+                    // T6 Rhino (Crimson) — same hull as SCRhino.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCRhino",
+                        Width = 8.4744f, Height = 1.8747f, Length = 11.0000f,
+                        GroundOffset = 0.9373f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0900f, -5.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRhino_tex0_Crimson", null, "SCRhino_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCRhinoJade:
+                    // T6 Rhino (Jade) — same hull as SCRhino.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCRhino",
+                        Width = 8.4744f, Height = 1.8747f, Length = 11.0000f,
+                        GroundOffset = 0.9373f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.0900f, -5.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRhino_tex0_Jade", null, "SCRhino_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCBrontoGold:
+                    // T14 Bronto (Gold) — same hull as SCBronto.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCBronto",
+                        Width = 7.2938f, Height = 1.6805f, Length = 13.0000f,
+                        GroundOffset = 0.8403f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 0.9900f, -6.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBronto_tex0_Gold", null, "SCBronto_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCMuleSlate:
+                    // T12 Mule (Slate) — OWN OBJ: the palette is a remap,
+                    // not a recolour — the base's white region splits into
+                    // the variant's dark-grey body + white accents (slot
+                    // agreement 13.6%), so it carries its own re-UV'd OBJ
+                    // in Resources/SCMule_Slate/. Same dims as SCMule.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCMule_Slate",
+                        Width = 7.1559f, Height = 2.2578f, Length = 13.0000f,
+                        GroundOffset = 1.1289f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 1.2800f, -6.3500f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMule_Slate_tex0", null, "SCMule_Slate_tex1_n", null),
                         },
                     };
                 default:

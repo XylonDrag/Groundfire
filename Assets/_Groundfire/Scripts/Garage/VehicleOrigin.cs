@@ -9,7 +9,8 @@ namespace Groundfire
     /// Derived from data already in the tree, not hand-typed per
     /// vehicle: the VehicleId enum bands encode the game (GoF2 22-80,
     /// GoF1 81-97, Space Commander 99-124, GoF3 125-203, Deep subs
-    /// 204-214, GoF1 Zephyr/VolNoor 217-218), and the per-model
+    /// 204-214, GoF1 Zephyr/VolNoor 217-218, SC colour variants
+    /// 222-244), and the per-model
     /// authors for the garagevehicles band come from CreditsUI.cs
     /// (verified from each source GLB's own asset.extras). Only the
     /// 20 garagevehicles need explicit entries — everything else
@@ -181,6 +182,9 @@ namespace Groundfire
             if (v >= 22 && v <= 80) return "GoF2";
             if (v >= 81 && v <= 97) return "GoF1";
             if (v >= 99 && v <= 124) return "Space Commander: War and Trade";
+            // 2026-12-01 spacecommander variants (222..244): same game
+            // as their base hulls — colour variants, not a new origin.
+            if (v >= 222 && v <= 244) return "Space Commander: War and Trade";
             if (v >= 125 && v <= 203) return "GoF3: Manticore";
             if (v >= 204 && v <= 214) return "Deep";
             if (v >= 217 && v <= 218) return "GoF1"; // Zephyr, VolNoor

@@ -298,6 +298,10 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCVulture:
+                case VehicleId.SCVultureEmber:
+                case VehicleId.SCVultureJade:
+                case VehicleId.SCVultureShadow:
+                case VehicleId.SCVultureGhost:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -610,6 +614,7 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCTriad:
+                case VehicleId.SCTriadGold:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -646,6 +651,10 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCQuad:
+                case VehicleId.SCQuadAzure:
+                case VehicleId.SCQuadCrimson:
+                case VehicleId.SCQuadGold:
+                case VehicleId.SCQuadJade:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -719,6 +728,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCGodzilla:
+                case VehicleId.SCGodzillaSolar:
+                case VehicleId.SCGodzillaVerdant:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -755,6 +766,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCRodan:
+                case VehicleId.SCRodanSolar:
+                case VehicleId.SCRodanCopper:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -827,6 +840,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCRhino:
+                case VehicleId.SCRhinoCrimson:
+                case VehicleId.SCRhinoJade:
                     return new HardpointSet
                     {
                         // 2 gun muzzles (_Muzzle tips, measured).
@@ -858,6 +873,7 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCBronto:
+                case VehicleId.SCBrontoGold:
                     return new HardpointSet
                     {
                         // 4 gun muzzles (_Muzzle tips, measured).
@@ -891,6 +907,7 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCMule:
+                case VehicleId.SCMuleSlate:
                     return new HardpointSet
                     {
                         // 1 gun muzzles (_Muzzle tips, measured).
@@ -1793,6 +1810,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCDoomRider:
+                case VehicleId.SCDoomRiderEmber:
+                case VehicleId.SCDoomRiderCrimson:
                     return new HardpointSet
                     {
                         // 4 gun muzzles (_Muzzle tips, measured).
@@ -1832,6 +1851,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCExecutor:
+                case VehicleId.SCExecutorSlate:
+                case VehicleId.SCExecutorEmber:
                     return new HardpointSet
                     {
                         // 6 gun muzzles (_Muzzle tips, measured).
@@ -1877,6 +1898,8 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCGorilla:
+                case VehicleId.SCGorillaCrimson:
+                case VehicleId.SCGorillaJade:
                     return new HardpointSet
                     {
                         // 1 gun muzzles (_Muzzle tips, measured).

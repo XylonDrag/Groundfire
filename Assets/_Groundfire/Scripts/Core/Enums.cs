@@ -147,9 +147,30 @@ namespace Groundfire
     // (never insert - the int values are stored in saves). Zephyr = 217,
     // VolNoor = 218; MoonRover = 219, MoonHauler = 220 (2026-11-30 moon
     // rovers); SeaQuest = 221 (2026-12-01 seaQuest DSV submarine,
-    // Jesse-provided FBX render set); tanker1 / Drive-1 start at 222+
-    // if they ever land.
-        Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220, SeaQuest = 221 }
+    // Jesse-provided FBX render set); SC colour variants = 222..244
+    // (2026-12-01 spacecommander paint: every distinct (hull, colours)
+    // combination from Jesse's screenshots gets its own version —
+    // same hull/stats as its base, suffixed display name);
+    // tanker1 / Drive-1 start at 245+ if they ever land.
+        Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220, SeaQuest = 221,
+    // 2026-12-01 spacecommander variants: 23 colour variants of the 19
+    // painted SC hulls APPENDED (never insert - the int values are stored
+    // in saves). Values 222..244; each shares its base hull's stats,
+    // model and ResourcePath (except the five own-OBJ variants, which
+    // carry their own Resources dir — see SpaceCommanderVehicleMaterials).
+    // Roster order, grouped by base hull: Vulture x4, Triad, Quad x4,
+    // Doom Rider x2, Executor x2, Godzilla x2, Rodan x2, Gorilla x2,
+    // Rhino x2, Bronto, Mule.
+        SCVultureEmber = 222, SCVultureJade = 223, SCVultureShadow = 224,
+        SCVultureGhost = 225, SCTriadGold = 226, SCQuadAzure = 227,
+        SCQuadCrimson = 228, SCQuadGold = 229, SCQuadJade = 230,
+        SCDoomRiderEmber = 231, SCDoomRiderCrimson = 232,
+        SCExecutorSlate = 233, SCExecutorEmber = 234,
+        SCGodzillaSolar = 235, SCGodzillaVerdant = 236,
+        SCRodanSolar = 237, SCRodanCopper = 238,
+        SCGorillaCrimson = 239, SCGorillaJade = 240,
+        SCRhinoCrimson = 241, SCRhinoJade = 242,
+        SCBrontoGold = 243, SCMuleSlate = 244 }
 
     public static class WorldData
     {

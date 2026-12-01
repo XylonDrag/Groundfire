@@ -127,7 +127,13 @@ namespace Groundfire
         private static readonly List<Material> runtimeMaterials = new List<Material>();
 
         /// <summary>True when the current player vehicle is an SC mask
-        /// ship (three-region repaint). Mod vehicles are never SC.</summary>
+        /// ship (three-region repaint): one of the 7 unpainted hulls
+        /// that still carry the shared masked-bake texture on the
+        /// original game UVs (SpaceCommanderVehicleSpecs.
+        /// UsesMaskRepaint). The 19 per-ship-painted hulls + 23
+        /// variants carry remapped UVs, so the mask would NOT align
+        /// on them — they take the hue-shift path instead (2026-12-01
+        /// repaint-path fix). Mod vehicles are never SC.</summary>
         public static bool IsSpaceCommanderCurrent()
         {
             GameManager gm = GameManager.Instance;
@@ -135,7 +141,7 @@ namespace Groundfire
             {
                 return false;
             }
-            return SpaceCommanderVehicleSpecs.IsImported(gm.CurrentVehicle);
+            return SpaceCommanderVehicleSpecs.UsesMaskRepaint(gm.CurrentVehicle);
         }
 
         /// <summary>Re-applies the saved paint (if any) to the live
@@ -214,8 +220,12 @@ namespace Groundfire
                         else if (paint.mode == 0)
                         {
                             // A region paint saved for a ship that is no
-                            // longer an SC hull (stale save): fall back to
-                            // the hue path with the hull slot as target.
+                            // longer an SC hull (stale save), or for a
+                            // painted SC hull whose UVs were remapped by
+                            // the per-ship paint landing (mode-0 paints
+                            // saved in build #7, before the remap):
+                            // fall back to the hue path with the hull
+                            // slot as target, at full strength.
                             baked = HueShiftTexture(baseMap,
                                 new Color(paint.r0, paint.g0, paint.b0), 1f);
                         }
