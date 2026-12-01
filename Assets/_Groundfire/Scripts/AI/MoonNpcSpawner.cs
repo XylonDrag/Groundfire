@@ -38,7 +38,7 @@
 //     dropped. A destroyed rover respawns 20 s later as a fresh
 //     neutral rover, but only while the player is still near the
 //     moon; leave and the respawn is dropped with the rest.
-//   - 3-HIT RULE: YES — the shared NpcAI.OnDamaged path. Hits 1–2
+//   - 3-HIT RULE: YES — the shared NpcAI.OnHit path. Hits 1–2
 //     flinch only (swerve + slowdown, cannot die); hit 3 turns
 //     the rover HOSTILE until destroyed.
 //   - HOSTILE BEHAVIOUR: YES, they shoot. A hostile rover chases
@@ -46,7 +46,9 @@
 //     VehicleData carries — 10 dmg @ 8.0/s as a drivable vehicle;
 //     as an NPC it uses the same NpcAI attack machine as a ground
 //     hostile: ground strafe attack, 2% of the player's max HP
-//     per shot, GoF2 3000 m ranges). It cannot fly, so it never
+//     per shot, GoF2 2700 m ranges — the stock Light MG / GoF2
+//     starter gun Nirai Impulse EX 1, VehicleWeapon.DefaultRange).
+//     It cannot fly, so it never
 //     makes attack passes — it drives. It follows the spherical
 //     terrain (MoonSurfaceY) and wraps at the limb exactly like
 //     the player (NpcAI.ApplyMoonWrap).
@@ -329,10 +331,12 @@ namespace Groundfire
                 npcAI = npcObject.AddComponent<NpcAI>();
             }
 
-            float weaponDamage = PlayerWeaponDamage();
+            // 2026-11-30 (Jesse): moon rovers have no source-game
+            // hull (PROPOSED stats) → the 3000 fallback, same as
+            // every other garage vehicle.
             float playerMaxHealth = PlayerMaxHealth();
             npcAI.Setup(spawnPosition, false, false, id,
-                NpcAI.SpawnHealthInHits * weaponDamage,
+                NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth,
                 true, loopRadius, loopSpeed);
             // Lunar station crew — Terran Federation. The faction
@@ -454,30 +458,10 @@ namespace Groundfire
             return dx * dx + dz * dz <= PresenceRadius * PresenceRadius;
         }
 
-        // Copies of NpcSpawner's helpers (same formulas — NPC
-        // health is 8x the player's fitted-gun damage, hostile
-        // damage is 2% of the player's max HP per shot — so a moon
-        // rover takes the same hits to kill as a ground NPC). Kept
+        // Copies of NpcSpawner's helpers (same formulas — hostile
+        // damage is 2% of the player's max HP per shot). Kept
         // as copies, not shared, because the ground spawner owns
         // its own counts and this spawner must never touch them.
-        private float PlayerWeaponDamage()
-        {
-            GameManager gm = GameManager.Instance;
-            if (gm != null && gm.PlayerVehicle != null)
-            {
-                VehicleWeapon weapon = gm.PlayerVehicle.GetComponent<VehicleWeapon>();
-                if (weapon != null)
-                {
-                    return Mathf.Max(1f, weapon.CurrentDamage);
-                }
-                if (gm.PlayerVehicle.Data != null)
-                {
-                    return Mathf.Max(1f, gm.PlayerVehicle.Data.WeaponDamage);
-                }
-            }
-            return 10f;
-        }
-
         private float PlayerMaxHealth()
         {
             GameManager gm = GameManager.Instance;

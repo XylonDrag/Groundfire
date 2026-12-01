@@ -9,6 +9,8 @@ namespace Groundfire
     /// cargo, reputation, mission tracker (up to 3, with Abandon buttons),
     /// compass strip (N/E/S/W + objective tick), crosshair, garage prompt,
     /// damage-flash vignette, message toasts, world-bounds warning.
+    /// 2026-11-30 (item 10): a SHIELD bar sits above the HULL bar in
+    /// the drive panel (hidden when no shield is fitted).
     ///
     /// Android-only scope (2026-11-27): there are NO desktop key hints in
     /// this HUD. Nothing here reads Input directly; the tracker Abandon
@@ -58,6 +60,13 @@ namespace Groundfire
         private Image hullFill;
         private Text hullLabelText;
         private Text hullValueText;
+        // 2026-11-30 (cluster C, item 10): shield bar alongside the
+        // HULL bar — same drive panel, shield row above hull (shield
+        // is the outer layer, matching the damage order). Hidden when
+        // no shield is fitted (ShieldPoolMax 0).
+        private Image shieldFill;
+        private Text shieldLabelText;
+        private Text shieldValueText;
         private Image fuelFill;
         private Text objectiveText;
         private Text toastText;
@@ -66,6 +75,21 @@ namespace Groundfire
         private Text crushText;
         private Text altText;
         private Text targetText;
+        // 2026-11-30 (Jesse): locked-NPC Shield / Armour / Hull
+        // meters — same style as the player's SHIELD/HULL bars on
+        // the drive panel. One row per pool; the shield / armour
+        // rows hide when the target has no pool. The whole panel
+        // hides when no NPC is locked.
+        private GameObject targetPanel;
+        private Image targetShieldFill;
+        private Text targetShieldLabelText;
+        private Text targetShieldValueText;
+        private Image targetArmourFill;
+        private Text targetArmourLabelText;
+        private Text targetArmourValueText;
+        private Image targetHullFill;
+        private Text targetHullLabelText;
+        private Text targetHullValueText;
         private Text garagePromptText;
         private Text boundsText;
         private Image flashImage;
@@ -130,6 +154,12 @@ namespace Groundfire
         private static readonly Color HpColor = new Color(0.25f, 0.85f, 0.30f, 1f);
         private static readonly Color HullYellowColor = new Color(1f, 0.85f, 0.15f, 1f);
         private static readonly Color HullRedColor = new Color(1f, 0.20f, 0.15f, 1f);
+        private static readonly Color ShieldColor = new Color(0.25f, 0.65f, 1f, 1f);
+        // 2026-11-30 (Jesse): armour-bar colour — bronze, distinct
+        // from the shield's cyan and the hull's green/yellow/red.
+        // There is no armour colour anywhere else in the tree, so
+        // this is the one definition (player + target meters share it).
+        private static readonly Color ArmourColor = new Color(0.85f, 0.55f, 0.25f, 1f);
         private static readonly Color FuelColor = new Color(0.20f, 0.60f, 1f, 1f);
         private static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.95f);
         private static readonly Color CrosshairLockedColor = new Color(1f, 0.25f, 0.15f, 1f);
@@ -230,7 +260,7 @@ namespace Groundfire
                 return;
             }
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
-            bool locked = lockSystem != null && lockSystem.HasNpcLock;
+            bool locked = lockSystem != null && lockSystem.HasAnyLock;
             if (locked != crosshairLocked)
             {
                 crosshairLocked = locked;
@@ -803,6 +833,11 @@ namespace Groundfire
                 return;
             }
 
+            // Locked-NPC meters — independent of the player vehicle
+            // (the panel hides itself when no NPC is locked), so it
+            // runs before the player-vehicle early return below.
+            UpdateTargetMeters();
+
             if (creditsText != null)
             {
                 creditsText.text = gameManager.Credits + " cr";
@@ -852,9 +887,138 @@ namespace Groundfire
                 hullValueText.text = Mathf.RoundToInt(vehicle.Health)
                     + " / " + Mathf.RoundToInt(maxHull);
             }
+            // 2026-11-30 (item 10): shield pool, same panel, above
+            // the hull — the bar the player watches drain first.
+            // Hidden entirely when no shield is fitted.
+            VehicleHealth playerHealth = vehicle.GetComponent<VehicleHealth>();
+            float shieldMax = playerHealth != null ? playerHealth.ShieldPoolMax : 0f;
+            float shieldCur = playerHealth != null ? playerHealth.ShieldPool : 0f;
+            bool hasShield = shieldMax > 0f;
+            if (shieldFill != null)
+            {
+                shieldFill.transform.parent.gameObject.SetActive(hasShield);
+            }
+            if (shieldLabelText != null)
+            {
+                shieldLabelText.gameObject.SetActive(hasShield);
+            }
+            if (shieldValueText != null)
+            {
+                shieldValueText.gameObject.SetActive(hasShield);
+            }
+            if (hasShield)
+            {
+                if (shieldFill != null)
+                {
+                    shieldFill.fillAmount = Mathf.Clamp01(shieldCur / shieldMax);
+                }
+                if (shieldValueText != null)
+                {
+                    shieldValueText.text = Mathf.RoundToInt(shieldCur)
+                        + " / " + Mathf.RoundToInt(shieldMax);
+                }
+            }
             if (fuelFill != null)
             {
                 fuelFill.fillAmount = Mathf.Clamp01(vehicle.Fuel / 100f);
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): locked-NPC Shield / Armour / Hull
+        /// meters, refreshed with RefreshReadouts (every 0.2 s). The
+        /// panel shows only while an NPC is locked (neutral or
+        /// hostile); it reads the live VehicleHealth component on the
+        /// locked NPC, so the bars drain shield -&gt; armour -&gt; hull
+        /// exactly as the damage lands. Raiders are NOT lockable
+        /// (TargetLockSystem locks NpcAI only), so they never show
+        /// here — their pools still drain, just without a meter.
+        /// </summary>
+        private void UpdateTargetMeters()
+        {
+            if (targetPanel == null)
+            {
+                return;
+            }
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            NpcAI locked = lockSystem != null ? lockSystem.LockedNpc : null;
+            VehicleHealth targetHealth = locked != null
+                ? locked.GetComponent<VehicleHealth>()
+                : null;
+            if (locked == null || targetHealth == null || targetHealth.Destroyed)
+            {
+                targetPanel.SetActive(false);
+                return;
+            }
+            targetPanel.SetActive(true);
+
+            float shieldMax = targetHealth.ShieldPoolMax;
+            float shieldCur = targetHealth.ShieldPool;
+            bool hasShield = shieldMax > 0f;
+            if (targetShieldFill != null)
+            {
+                targetShieldFill.transform.parent.gameObject.SetActive(hasShield);
+            }
+            if (targetShieldLabelText != null)
+            {
+                targetShieldLabelText.gameObject.SetActive(hasShield);
+            }
+            if (targetShieldValueText != null)
+            {
+                targetShieldValueText.gameObject.SetActive(hasShield);
+            }
+            if (hasShield)
+            {
+                if (targetShieldFill != null)
+                {
+                    targetShieldFill.fillAmount = Mathf.Clamp01(shieldCur / shieldMax);
+                }
+                if (targetShieldValueText != null)
+                {
+                    targetShieldValueText.text = Mathf.RoundToInt(shieldCur)
+                        + " / " + Mathf.RoundToInt(shieldMax);
+                }
+            }
+
+            float armourMax = targetHealth.ArmourPoolMax;
+            float armourCur = targetHealth.ArmourPool;
+            bool hasArmour = armourMax > 0f;
+            if (targetArmourFill != null)
+            {
+                targetArmourFill.transform.parent.gameObject.SetActive(hasArmour);
+            }
+            if (targetArmourLabelText != null)
+            {
+                targetArmourLabelText.gameObject.SetActive(hasArmour);
+            }
+            if (targetArmourValueText != null)
+            {
+                targetArmourValueText.gameObject.SetActive(hasArmour);
+            }
+            if (hasArmour)
+            {
+                if (targetArmourFill != null)
+                {
+                    targetArmourFill.fillAmount = Mathf.Clamp01(armourCur / armourMax);
+                }
+                if (targetArmourValueText != null)
+                {
+                    targetArmourValueText.text = Mathf.RoundToInt(armourCur)
+                        + " / " + Mathf.RoundToInt(armourMax);
+                }
+            }
+
+            float hullMax = targetHealth.MaxHealth;
+            if (targetHullFill != null)
+            {
+                targetHullFill.fillAmount = hullMax > 0f
+                    ? Mathf.Clamp01(targetHealth.Health / hullMax) : 1f;
+                targetHullFill.color = HullColorFor(targetHullFill.fillAmount);
+            }
+            if (targetHullValueText != null)
+            {
+                targetHullValueText.text = Mathf.RoundToInt(targetHealth.Health)
+                    + " / " + Mathf.RoundToInt(hullMax);
             }
         }
 
@@ -1088,6 +1252,48 @@ namespace Groundfire
             crushRect.sizeDelta = new Vector2(800f, 30f);
             crushText.gameObject.SetActive(false);
 
+            // 2026-11-30 (Jesse): locked-NPC meters — Shield /
+            // Armour / Hull bars for the locked NPC (neutral or
+            // hostile), same style as the player's SHIELD/HULL bars.
+            // Top-centre under the crush line (crush is -268..-298,
+            // so -302..-408 clears it). Hidden until a lock is held;
+            // RefreshReadouts owns visibility from then on. Layout
+            // (106 tall, 3 rows of 34): shield 2–32, armour 36–66,
+            // hull 70–100 from the top; label above its bar in each
+            // row, same as the drive panel.
+            targetPanel = CreatePanel(canvasObj.transform, "TargetPanel", PanelColor);
+            RectTransform targetPanelRect = targetPanel.GetComponent<RectTransform>();
+            targetPanelRect.anchorMin = new Vector2(0.5f, 1f);
+            targetPanelRect.anchorMax = new Vector2(0.5f, 1f);
+            targetPanelRect.pivot = new Vector2(0.5f, 1f);
+            targetPanelRect.anchoredPosition = new Vector2(0f, -302f);
+            targetPanelRect.sizeDelta = new Vector2(340f, 106f);
+            targetShieldLabelText = CreateText(targetPanel.transform, "TargetShieldLabel",
+                "SHIELD", 18, ShieldColor, TextAnchor.MiddleLeft);
+            AnchorTextFull(targetShieldLabelText, 12f, -2f, -180f, -18f);
+            targetShieldValueText = CreateText(targetPanel.transform, "TargetShieldValue",
+                "0 / 0", 18, TextColor, TextAnchor.MiddleRight);
+            AnchorTextFull(targetShieldValueText, 180f, -2f, -12f, -18f);
+            targetShieldFill = CreateBar(targetPanel.transform, "TargetShieldBar",
+                ShieldColor, 86f, 74f);
+            targetArmourLabelText = CreateText(targetPanel.transform, "TargetArmourLabel",
+                "ARMOUR", 18, ArmourColor, TextAnchor.MiddleLeft);
+            AnchorTextFull(targetArmourLabelText, 12f, -36f, -180f, -52f);
+            targetArmourValueText = CreateText(targetPanel.transform, "TargetArmourValue",
+                "0 / 0", 18, TextColor, TextAnchor.MiddleRight);
+            AnchorTextFull(targetArmourValueText, 180f, -36f, -12f, -52f);
+            targetArmourFill = CreateBar(targetPanel.transform, "TargetArmourBar",
+                ArmourColor, 52f, 40f);
+            targetHullLabelText = CreateText(targetPanel.transform, "TargetHullLabel",
+                "HULL", 18, AccentColor, TextAnchor.MiddleLeft);
+            AnchorTextFull(targetHullLabelText, 12f, -70f, -180f, -86f);
+            targetHullValueText = CreateText(targetPanel.transform, "TargetHullValue",
+                "0 / 0", 18, TextColor, TextAnchor.MiddleRight);
+            AnchorTextFull(targetHullValueText, 180f, -70f, -12f, -86f);
+            targetHullFill = CreateBar(targetPanel.transform, "TargetHullBar",
+                HpColor, 18f, 6f);
+            targetPanel.SetActive(false);
+
             // World-bounds warning, centre screen.
             boundsText = CreateText(canvasObj.transform, "BoundsWarning",
                 "Turn back — edge of the Dustlands", 24,
@@ -1139,38 +1345,53 @@ namespace Groundfire
                 row.SetActive(false);
             }
 
-            // Bottom-centre: speed + hull integrity (GoF2-style) + fuel.
+            // Bottom-centre: speed + shield + hull integrity (GoF2-style) + fuel.
             // 2026-11-29: taller panel (104, was 84) to fit the "HULL
             // current / max" readout above the hull bar, like Galaxy on
-            // Fire 2. Rows from the panel bottom: fuel 6-20, hull bar
-            // 24-40, HULL text 44-66, speed 68-100.
+            // Fire 2. 2026-11-30 (item 10): taller again (148) for the
+            // SHIELD row above the hull — shield is the outer layer,
+            // matching the damage order. Rows from the panel top:
+            // speed 4-34, SHIELD text 38-60, shield bar 64-80, HULL
+            // text 84-106, hull bar 110-126, fuel 130-144.
             GameObject drivePanel = CreatePanel(canvasObj.transform, "DrivePanel", PanelColor);
             RectTransform driveRect = drivePanel.GetComponent<RectTransform>();
             driveRect.anchorMin = new Vector2(0.5f, 0f);
             driveRect.anchorMax = new Vector2(0.5f, 0f);
             driveRect.pivot = new Vector2(0.5f, 0f);
             driveRect.anchoredPosition = new Vector2(0f, 12f);
-            driveRect.sizeDelta = new Vector2(340f, 104f);
+            driveRect.sizeDelta = new Vector2(340f, 148f);
             speedText = CreateText(drivePanel.transform, "Speed", "0 km/h", 28,
                 TextColor, TextAnchor.MiddleCenter);
             AnchorTextFull(speedText, 8f, -4f, -8f, -34f);
+            shieldLabelText = CreateText(drivePanel.transform, "ShieldLabel", "SHIELD", 18,
+                ShieldColor, TextAnchor.MiddleLeft);
+            AnchorTextFull(shieldLabelText, 12f, -38f, -180f, -60f);
+            shieldValueText = CreateText(drivePanel.transform, "ShieldValue", "0 / 0", 18,
+                TextColor, TextAnchor.MiddleRight);
+            AnchorTextFull(shieldValueText, 180f, -38f, -12f, -60f);
+            shieldFill = CreateBar(drivePanel.transform, "ShieldBar", ShieldColor, 84f, 68f);
+            // Hidden until the first readout finds a fitted shield
+            // (RefreshReadouts owns visibility from then on).
+            shieldFill.transform.parent.gameObject.SetActive(false);
+            shieldLabelText.gameObject.SetActive(false);
+            shieldValueText.gameObject.SetActive(false);
             hullLabelText = CreateText(drivePanel.transform, "HullLabel", "HULL", 18,
                 AccentColor, TextAnchor.MiddleLeft);
-            AnchorTextFull(hullLabelText, 12f, -38f, -180f, -60f);
+            AnchorTextFull(hullLabelText, 12f, -84f, -180f, -106f);
             hullValueText = CreateText(drivePanel.transform, "HullValue", "0 / 0", 18,
                 TextColor, TextAnchor.MiddleRight);
-            AnchorTextFull(hullValueText, 180f, -38f, -12f, -60f);
-            hullFill = CreateBar(drivePanel.transform, "HullBar", HpColor, 40f, 24f);
-            fuelFill = CreateBar(drivePanel.transform, "FuelBar", FuelColor, 20f, 6f);
+            AnchorTextFull(hullValueText, 180f, -84f, -12f, -106f);
+            hullFill = CreateBar(drivePanel.transform, "HullBar", HpColor, 38f, 22f);
+            fuelFill = CreateBar(drivePanel.transform, "FuelBar", FuelColor, 18f, 4f);
 
             // Garage prompt, just above the drive panel (panel top is
-            // at 12 + 104 = 116; prompt centre 134 keeps it clear).
+            // at 12 + 148 = 160; prompt centre 178 keeps it clear).
             garagePromptText = CreateText(canvasObj.transform, "GaragePrompt",
                 "Tap INTERACT — Enter Garage", 22, AccentColor, TextAnchor.MiddleCenter);
             RectTransform promptRect = garagePromptText.rectTransform;
             promptRect.anchorMin = new Vector2(0.5f, 0f);
             promptRect.anchorMax = new Vector2(0.5f, 0f);
-            promptRect.anchoredPosition = new Vector2(0f, 134f);
+            promptRect.anchoredPosition = new Vector2(0f, 178f);
             promptRect.sizeDelta = new Vector2(600f, 30f);
             garagePromptText.gameObject.SetActive(false);
 

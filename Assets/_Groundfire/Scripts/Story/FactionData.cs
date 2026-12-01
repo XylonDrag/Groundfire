@@ -127,6 +127,139 @@ namespace Groundfire
             return FactionKindOf(faction) == FactionKind.Hostile;
         }
 
+        // ---------- Faction status bands (2026-11-30, Jesse: allied
+        // faction system, GoF2-style) ----------
+        //
+        // SOURCE — GoF2 itself gives the model but NOT the numbers:
+        // every faction starts neutral toward the player; once you
+        // cross a threshold of points the whole faction turns hostile
+        // and its members shoot on sight; a status bar shows where
+        // you stand with each faction (viewed via the Status button
+        // while docked); hunting pirates in a faction's systems moves
+        // that faction toward friendly and its opposing faction toward
+        // hostile, and a diplomat can be bribed to buy your way out
+        // of hostility (Fishlabs dev diary via Pocket Gamer; GoF2
+        // cheat/guide write-ups). No GoF2 source publishes numeric
+        // thresholds or the full label set, so the BANDS below are
+        // Groundfire's adaptation on the -100..+100 standing scale:
+        // symmetric, with the hostile threshold (-50) far enough out
+        // that story shifts (-5/-10) and single kills (-3) never
+        // flip a faction by accident, and the allied threshold (+50)
+        // far enough that defence has to be earned. Labels
+        // Hostile / Friendly / Neutral are GoF2-attested; Allied and
+        // Unfriendly are the natural intermediates.
+        public enum FactionStatus
+        {
+            Allied,
+            Friendly,
+            Neutral,
+            Unfriendly,
+            Hostile
+        }
+
+        /// <summary>Standing at or above this is Allied.</summary>
+        public const int AlliedThreshold = 50;
+        /// <summary>Standing at or above this (below Allied) is Friendly.</summary>
+        public const int FriendlyThreshold = 20;
+        /// <summary>Standing at or below this (above Hostile) is Unfriendly.</summary>
+        public const int UnfriendlyThreshold = -20;
+        /// <summary>Standing at or below this is Hostile.</summary>
+        public const int HostileThreshold = -50;
+
+        /// <summary>Status band for a -100..+100 standing value.</summary>
+        public static FactionStatus StatusOf(int standing)
+        {
+            if (standing >= AlliedThreshold)
+            {
+                return FactionStatus.Allied;
+            }
+            if (standing >= FriendlyThreshold)
+            {
+                return FactionStatus.Friendly;
+            }
+            if (standing <= HostileThreshold)
+            {
+                return FactionStatus.Hostile;
+            }
+            if (standing <= UnfriendlyThreshold)
+            {
+                return FactionStatus.Unfriendly;
+            }
+            return FactionStatus.Neutral;
+        }
+
+        public static string StatusName(FactionStatus status)
+        {
+            switch (status)
+            {
+                case FactionStatus.Allied: return "Allied";
+                case FactionStatus.Friendly: return "Friendly";
+                case FactionStatus.Neutral: return "Neutral";
+                case FactionStatus.Unfriendly: return "Unfriendly";
+                case FactionStatus.Hostile: return "Hostile";
+                default: return status.ToString();
+            }
+        }
+
+        /// <summary>
+        /// True when NPCs of a faction with this standing defend the
+        /// player (item 7's trigger): Allied or Friendly only.
+        /// </summary>
+        public static bool DefendsPlayer(int standing)
+        {
+            FactionStatus status = StatusOf(standing);
+            return status == FactionStatus.Allied || status == FactionStatus.Friendly;
+        }
+
+        /// <summary>
+        /// Standing shift with the faction of a destroyed hostile
+        /// (hostile-from-spawn raider). The +2 Midorian reward for a
+        /// raider kill already lived in FactionStanding — Midorian
+        /// is one of every raider faction's enemies, so it keeps its
+        /// +2 and every OTHER enemy gets +1 (HostileKillEnemyDelta).
+        /// </summary>
+        public const int HostileKillVictimDelta = -2;
+        public const int HostileKillEnemyDelta = 1;
+
+        /// <summary>
+        /// Which factions count as enemies of a faction — the
+        /// relationship table for the kill-standing rule (item 8).
+        /// Grounded in this file's own descriptions: the three
+        /// hostile factions (Pirates / Voids / Black Guard) are
+        /// enemies of all four major factions and of Deep Science /
+        /// Manticore (Manticore hunts warlords, Deep Science arms
+        /// the convoy); Terran and Vossk are enemies of each other
+        /// (primary antagonists in GOF1, uneasy truce since);
+        /// Nivelian disavows the Black Guard, its rogue splinter.
+        /// Neutral-faction pairs (Terran–Nivelian, Terran–Midorian,
+        /// Vossk–Nivelian, Vossk–Midorian, Nivelian–Midorian) are
+        /// NOT enemies — tense or allied, but not shooting.
+        /// </summary>
+        public static FactionId[] EnemiesOf(FactionId faction)
+        {
+            switch (faction)
+            {
+                case FactionId.TerranFederation:
+                    return new FactionId[] { FactionId.VosskEmpire, FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.VosskEmpire:
+                    return new FactionId[] { FactionId.TerranFederation, FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.NivelianRepublic:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.MidorianConfederation:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.Pirates:
+                case FactionId.Voids:
+                case FactionId.BlackGuard:
+                    return new FactionId[] { FactionId.TerranFederation, FactionId.VosskEmpire, FactionId.NivelianRepublic, FactionId.MidorianConfederation, FactionId.DeepScience, FactionId.ManticoreMercenaries };
+                case FactionId.DeepScience:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                case FactionId.ManticoreMercenaries:
+                    return new FactionId[] { FactionId.Pirates, FactionId.Voids, FactionId.BlackGuard };
+                default:
+                    return new FactionId[0];
+            }
+        }
+
         /// <summary>
         /// One-paragraph identity per faction, from Jesse's list,
         /// grounded in the Dustlands (the frontier the game plays in).

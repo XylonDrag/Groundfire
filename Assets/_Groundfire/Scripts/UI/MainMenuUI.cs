@@ -367,15 +367,14 @@ namespace Groundfire
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            Image image = go.AddComponent<Image>();
-            image.color = new Color(0.85f, 0.55f, 0.10f, 1f);
+            go.AddComponent<Image>();
             Button button = go.AddComponent<Button>();
-            ColorBlock colors = button.colors;
-            colors.normalColor = new Color(0.85f, 0.55f, 0.10f, 1f);
-            colors.highlightedColor = new Color(1f, 0.68f, 0.20f, 1f);
-            colors.pressedColor = new Color(0.65f, 0.42f, 0.08f, 1f);
-            colors.disabledColor = new Color(0.35f, 0.35f, 0.35f, 1f);
-            button.colors = colors;
+            // 2026-11-30 (Jesse, GoF2 screenshots): beveled contour
+            // face — rounded corners, orange gradient, bright top
+            // highlight, dark bottom shadow, thin light border.
+            // SpriteSwap states live in BeveledButtonStyle; the
+            // old flat ColorBlock tints are not used.
+            BeveledButtonStyle.Apply(button);
             // v6: button click SFX (covers Continue / New Game / Quit).
             button.onClick.AddListener(AudioManager.PlayClick);
 

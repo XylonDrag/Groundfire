@@ -162,8 +162,10 @@ namespace Groundfire
 
         /// <summary>
         /// §10 API. Called by MissionManager when a story mission completes.
-        /// Advances StoryStep, saves, plays the completion dialogue, then
-        /// starts the next mission (or the ending on step 6).
+        /// Advances StoryStep, autosaves (dedicated autosave file only —
+        /// never a manual slot, see item 5 note below), plays the
+        /// completion dialogue, then starts the next mission (or the
+        /// ending on step 6).
         /// </summary>
         public void OnStoryMissionComplete(int step)
         {
@@ -177,10 +179,18 @@ namespace Groundfire
             // before the save, so they are in the saved game.
             FactionStanding.ApplyStoryRewards(step);
 
+            // 2026-11-30 (cluster C, item 5): AUTOSAVE, never SaveGame.
+            // SaveGame writes the full live state to the ACTIVE manual
+            // slot — Jesse plays on slot 3 (his 10-billion-credit save),
+            // so every story-mission completion was overwriting it with
+            // his current state. AutosaveGame writes the same full state
+            // to the dedicated autosave file only (never slots 1–15),
+            // so story progress survives CONTINUE and the death reload
+            // without ever touching a manual slot.
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
-                gameManager.SaveGame();
+                gameManager.AutosaveGame();
             }
 
             if (step >= 6)

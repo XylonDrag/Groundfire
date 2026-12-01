@@ -10,6 +10,15 @@
 // AudioClip (AudioClip.Create + SetData), so the game stays fully
 // offline and in-APK (DESIGN.md §0: no external assets).
 //
+// Real weapon/collision SFX (2026-11-30, Jesse): firing sounds from
+// Galaxy on Fire 2, Space Commander: War and Trade, and Deep 3D
+// Submarine Odyssey, plus GoF2's collision sound — real clips from
+// those games' own files, staged in Resources/Audio/ (see
+// EnsureWeaponSfx + the mapping table in PrimaryFireClip /
+// MissileLaunchClip / TurretFireClip). The synthesized fire/thud
+// clips are KEPT as fallbacks: if a staged file is ever missing,
+// the game still plays a sound instead of going silent.
+//
 // Per-vehicle music (2026-11-29): the medley plays ONLY while the
 // player is driving the 1989 Batmobile (built-in, no mod vehicle
 // selected). Every other vehicle gets the default futuristic
@@ -151,6 +160,35 @@ namespace Groundfire
         private AudioClip liftClip;
         private AudioClip landClip;
 
+        // 2026-11-30 (Jesse): real firing/collision SFX from the
+        // three source games, staged in Resources/Audio/ and lazily
+        // loaded by EnsureWeaponSfx. GoF2 clips are decoded from the
+        // FHD OBB's FMOD_GOF2_SFX_SPACE.fsb (FSB5 IMA-ADPCM); SC clips
+        // are Unity AudioClips from base.apk; the Deep clip is the
+        // J2ME JAR's data/sound/harpoon.amr. All peak-normalized to
+        // -1 dBFS at stage time so the PlayOneShot volumes below stay
+        // consistent with the existing balance. Null until loaded;
+        // every Play* method falls back to the synthesized clip when
+        // its staged file is missing.
+        private AudioClip gof2LaserClip;
+        private AudioClip gof2BlasterClip;
+        private AudioClip gof2CannonClip;
+        private AudioClip gof2MassDriverClip;
+        private AudioClip gof2SunfireClip;
+        private AudioClip gof2MissileClip;
+        private AudioClip gof2MissileEmpClip;
+        private AudioClip gof2RocketAmrClip;
+        private AudioClip gof2TurretHammerheadClip;
+        private AudioClip gof2TurretLksaarClip;
+        private AudioClip gof2TurretHeavyClip;
+        private AudioClip gof2CollisionClip;
+        private AudioClip scLaserClip;
+        private AudioClip scIonClip;
+        private AudioClip scPlasmaClip;
+        private AudioClip scRocketClip;
+        private AudioClip deepHarpoonClip;
+        private bool weaponSfxLoaded;
+
         private float lastPlayerHealth = -1f;
         private float lastThudTime = -10f;
         private float lastChimeTime = -10f;
@@ -256,14 +294,303 @@ namespace Groundfire
             Instance.battleTimer = BattleHoldSeconds;
         }
 
+        /// <summary>Generic gun-fire one-shot (kept for callers
+        /// that have no WeaponDef — plays the real GoF2 blaster clip
+        /// when staged, else the synthesized fire clip).</summary>
         public static void PlayFire(float volume)
         {
             AudioManager manager = Instance;
-            manager.EnsureSfx();
-            if (manager.fireClip != null)
+            manager.EnsureWeaponSfx();
+            AudioClip clip = manager.gof2BlasterClip;
+            if (clip == null)
             {
-                manager.sfxSource.PlayOneShot(manager.fireClip, Mathf.Clamp01(volume));
+                manager.EnsureSfx();
+                clip = manager.fireClip;
             }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): primary-weapon fire with
+        /// the real clip for the fitted weapon's class (see
+        /// PrimaryFireClip). def == null is the stock gun (no primary
+        /// fitted, or an NPC) — the generic GoF2 blaster clip.
+        /// The caller still owns NotifyPlayerFired for the battle
+        /// music hold.</summary>
+        public static void PlayPrimaryFire(WeaponDef def, float volume)
+        {
+            AudioManager manager = Instance;
+            manager.EnsureWeaponSfx();
+            AudioClip clip = manager.PrimaryFireClip(def);
+            if (clip == null)
+            {
+                manager.EnsureSfx();
+                clip = manager.fireClip;
+            }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): secondary launch with the
+        /// real clip for the fitted missile/rocket (see
+        /// MissileLaunchClip). def == null is the stock Edo — the
+        /// generic GoF2 missile launch. Volume 0.5, the level the
+        /// old generic fire call used for launches.</summary>
+        public static void PlayMissileLaunch(WeaponDef def)
+        {
+            AudioManager manager = Instance;
+            manager.EnsureWeaponSfx();
+            AudioClip clip = manager.MissileLaunchClip(def);
+            if (clip == null)
+            {
+                manager.EnsureSfx();
+                clip = manager.fireClip;
+            }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, 0.5f);
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): turret fire with the real
+        /// clip for the fitted turret (see TurretFireClip). def ==
+        /// null falls back to the Hammerhead clip — every turret in
+        /// the catalogue is GoF2, so the fallback is a real GoF2
+        /// turret sound, not the synth.</summary>
+        public static void PlayTurretFire(WeaponDef def, float volume)
+        {
+            AudioManager manager = Instance;
+            manager.EnsureWeaponSfx();
+            AudioClip clip = manager.TurretFireClip(def);
+            if (clip == null)
+            {
+                manager.EnsureSfx();
+                clip = manager.fireClip;
+            }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): collision — the real GoF2
+        /// hull-impact clip (Incoming_Fire_Hull_v01) instead of the
+        /// synthesized thud. GoF2 has no dedicated collision event
+        /// in its FMOD event file; the hull-hit clip is the closest
+        /// impact-on-your-ship sound in the bank. Rate-limited as
+        /// before, so a scrape cannot spam it; falls back to the
+        /// synthesized thud if the staged file is missing.</summary>
+        public static void PlayThud()
+        {
+            AudioManager manager = Instance;
+            if (Time.time - manager.lastThudTime < ThudMinInterval)
+            {
+                return;
+            }
+            manager.lastThudTime = Time.time;
+            manager.EnsureWeaponSfx();
+            AudioClip clip = manager.gof2CollisionClip;
+            if (clip == null)
+            {
+                manager.EnsureSfx();
+                clip = manager.thudClip;
+            }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, 0.8f);
+            }
+        }
+
+        /// <summary>Lazily loads the staged weapon/collision clips
+        /// from Resources/Audio/ on first use (same pattern as
+        /// PlayWelcomeHome). A missing file logs one warning and
+        /// leaves that clip null — the Play* methods above fall back
+        /// to the synthesized clips, so the game never goes silent
+        /// over a missing file.</summary>
+        private void EnsureWeaponSfx()
+        {
+            if (weaponSfxLoaded)
+            {
+                return;
+            }
+            weaponSfxLoaded = true;
+            gof2LaserClip = LoadWeaponClip("Gof2Laser");
+            gof2BlasterClip = LoadWeaponClip("Gof2Blaster");
+            gof2CannonClip = LoadWeaponClip("Gof2Cannon");
+            gof2MassDriverClip = LoadWeaponClip("Gof2MassDriver");
+            gof2SunfireClip = LoadWeaponClip("Gof2Sunfire");
+            gof2MissileClip = LoadWeaponClip("Gof2MissileLaunch");
+            gof2MissileEmpClip = LoadWeaponClip("Gof2MissileLaunchEMP");
+            gof2RocketAmrClip = LoadWeaponClip("Gof2RocketLaunchAMR");
+            gof2TurretHammerheadClip = LoadWeaponClip("Gof2TurretHammerhead");
+            gof2TurretLksaarClip = LoadWeaponClip("Gof2TurretLksaar");
+            gof2TurretHeavyClip = LoadWeaponClip("Gof2TurretHeavy");
+            gof2CollisionClip = LoadWeaponClip("Gof2Collision");
+            scLaserClip = LoadWeaponClip("ScLaser");
+            scIonClip = LoadWeaponClip("ScIon");
+            scPlasmaClip = LoadWeaponClip("ScPlasma");
+            scRocketClip = LoadWeaponClip("ScRocketLaunch");
+            deepHarpoonClip = LoadWeaponClip("DeepHarpoon");
+        }
+
+        private static AudioClip LoadWeaponClip(string resourceName)
+        {
+            AudioClip clip = Resources.Load<AudioClip>("Audio/" + resourceName);
+            if (clip == null)
+            {
+                Debug.LogWarning("[AudioManager] " + resourceName + " not found — falling back to the synthesized sound.");
+            }
+            return clip;
+        }
+
+        /// <summary>Mapping table — which real clip a primary weapon
+        /// fires (2026-11-30, Jesse). The class comes from the
+        /// catalogue's own evidence: GoF2 weapon names (the FMOD bank
+        /// names the same weapons — Laser_Vossk, Blaster_Gram,
+        /// Canon_Microgun, Canon_Massdriver), GoF1 Notes ("GoF1
+        /// Laser / Photon / Plasma / Thermo", "plasma-class" /
+        /// "laser-class"), and Deep Notes ("Deep Railgun / Coil Gun /
+        /// Fusion Cannon / Mass Driver"). SC's clips cover the GoF1
+        /// classes (GoF1's own audio was not in scope); Deep's only
+        /// weapon-fire sound is the harpoon, so every Deep primary
+        /// fires it. Anything unrecognized falls back to the GoF2
+        /// blaster — the generic gun sound.</summary>
+        private AudioClip PrimaryFireClip(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return gof2BlasterClip;
+            }
+            string id = def.Id ?? "";
+            string name = def.Name ?? "";
+            string notes = def.Notes ?? "";
+            if (id.StartsWith("deep_"))
+            {
+                return deepHarpoonClip;
+            }
+            if (id.StartsWith("gof1_"))
+            {
+                if (notes.IndexOf("Plasma", StringComparison.OrdinalIgnoreCase) >= 0
+                    || notes.IndexOf("plasma-class", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return scPlasmaClip;
+                }
+                if (notes.IndexOf("Photon", StringComparison.OrdinalIgnoreCase) >= 0
+                    || notes.IndexOf("Thermo", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return scIonClip;
+                }
+                return scLaserClip;
+            }
+            // GoF2: cannon keywords first — "Nirai .50AS" is a cannon
+            // but contains "Nirai", and "Berger FlaK" is a cannon but
+            // contains "Berger", so both must be caught before the
+            // laser branch below. SunFire has its own bank clip
+            // (DLC Sunfire_01) — a fast 8/s gun, 0.11 s snap.
+            if (name.IndexOf("SunFire", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2SunfireClip;
+            }
+            if (name.IndexOf("Mass Driver", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Railgun", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2MassDriverClip;
+            }
+            if (name.IndexOf("Micro Gun", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Scram Cannon", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Thermic", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("ReHeat", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("MaxHeat", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("M6 ", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("FlaK", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Icarus", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf(".50AS", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2CannonClip;
+            }
+            if (name.IndexOf("Blaster", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("N'saan", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("K'booskk", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Sh'gaal", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("H'nookk", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("EMP", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2BlasterClip;
+            }
+            if (name.IndexOf("Laser", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Nirai", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Berger", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("V'skorr", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Sh'koom", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Disruptor", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2LaserClip;
+            }
+            return gof2BlasterClip;
+        }
+
+        /// <summary>Mapping table — which real clip a secondary
+        /// launches (2026-11-30, Jesse). AMR rockets get GoF2's AMR
+        /// launch, EMP rockets GoF2's EMP launch, GoF1 missiles SC's
+        /// rocket launch, everything else (GoF2 missiles, Deep
+        /// torpedoes, the stock Edo) GoF2's generic missile launch.
+        /// Deep has no torpedo-launch sound in its JAR — the generic
+        /// GoF2 launch is the closest available, not a Deep clip.</summary>
+        private AudioClip MissileLaunchClip(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return gof2MissileClip;
+            }
+            string id = def.Id ?? "";
+            string name = def.Name ?? "";
+            if (name.IndexOf("AMR", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2RocketAmrClip;
+            }
+            if (name.IndexOf("EMP", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2MissileEmpClip;
+            }
+            if (id.StartsWith("gof1_"))
+            {
+                return scRocketClip;
+            }
+            return gof2MissileClip;
+        }
+
+        /// <summary>Mapping table — which real clip a turret fires
+        /// (2026-11-30, Jesse). Every turret in the catalogue is
+        /// GoF2, and the FMOD bank names the same turrets: the
+        /// Hammerheads get their own clips (D1 → MK1, D2A2 → MK2),
+        /// L'ksaar gets its own, and Berger AGT / Skuld / Archimedes
+        /// share the heavy MK2 clip (their own bank clips are loops,
+        /// unusable at turret fire rates). SC's turret sounds
+        /// (HNG_Railgun / HNG_Cannon) are 1.9–2.4 s charge-up takes
+        /// and are not staged — they cannot play at 3–8 shots/sec.</summary>
+        private AudioClip TurretFireClip(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return gof2TurretHammerheadClip;
+            }
+            string name = def.Name ?? "";
+            if (name.IndexOf("L'ksaar", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2TurretLksaarClip;
+            }
+            if (name.IndexOf("D2A2", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Berger AGT", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Skuld", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Archimedes", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return gof2TurretHeavyClip;
+            }
+            return gof2TurretHammerheadClip;
         }
 
         public static void PlayExplosion()
@@ -298,21 +625,6 @@ namespace Groundfire
             if (manager.clickClip != null)
             {
                 manager.sfxSource.PlayOneShot(manager.clickClip, 0.35f);
-            }
-        }
-
-        public static void PlayThud()
-        {
-            AudioManager manager = Instance;
-            if (Time.time - manager.lastThudTime < ThudMinInterval)
-            {
-                return;
-            }
-            manager.lastThudTime = Time.time;
-            manager.EnsureSfx();
-            if (manager.thudClip != null)
-            {
-                manager.sfxSource.PlayOneShot(manager.thudClip, 0.8f);
             }
         }
 

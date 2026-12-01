@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -72,6 +73,7 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private Text statusText;
+        private Text standingsText;
         private Text invertPitchLabel;
         private Text dayNightLabel;
 
@@ -139,6 +141,7 @@ namespace Groundfire
             Time.timeScale = 0f;
             // v6: pausing pauses the battle music.
             AudioManager.PauseMusic();
+            RefreshStandingsText();
             SetVisible(true);
             if (MobileControls.IsCreated)
             {
@@ -251,6 +254,42 @@ namespace Groundfire
             return "INVERT PITCH: " + (InvertPitch ? "ON" : "OFF");
         }
 
+        /// <summary>
+        /// 2026-11-30 (item 8): rebuilds the faction standing block
+        /// ("FACTION STANDING" + one line per faction: name, signed
+        /// standing, status band). Called from Show() so the numbers
+        /// are current every time the menu opens; standings only
+        /// change while playing, never while paused.
+        /// </summary>
+        private void RefreshStandingsText()
+        {
+            if (standingsText == null)
+            {
+                return;
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("FACTION STANDING");
+            for (int i = 0; i < FactionData.FactionCount; i++)
+            {
+                FactionId faction = (FactionId)i;
+                int value = FactionStanding.Get(faction);
+                sb.Append(FactionData.FactionName(faction));
+                sb.Append(": ");
+                if (value >= 0)
+                {
+                    sb.Append("+");
+                }
+                sb.Append(value);
+                sb.Append("  ");
+                sb.Append(FactionData.StatusName(FactionData.StatusOf(value)));
+                if (i < FactionData.FactionCount - 1)
+                {
+                    sb.AppendLine();
+                }
+            }
+            standingsText.text = sb.ToString();
+        }
+
         private void OnInvertPitchClicked()
         {
             SetInvertPitch(!InvertPitch);
@@ -314,7 +353,9 @@ namespace Groundfire
             // below INVERT PITCH without crowding the bottom status line.
             // 552 → 604 (2026-11-30): room for the PHOTO MODE row below
             // the day/night lock, same 48 px row + 4 px gap.
-            panelRect.sizeDelta = new Vector2(420f, 604f);
+            // 604 → 764 (2026-11-30, item 8): room for the FACTION
+            // STANDING block below PHOTO MODE (header + 9 factions).
+            panelRect.sizeDelta = new Vector2(420f, 764f);
 
             Text title = CreateText(panel.transform, "Title", "PAUSED", 34,
                 new Color(1f, 0.72f, 0.15f, 1f), TextAnchor.MiddleCenter);
@@ -384,6 +425,22 @@ namespace Groundfire
             photoRect.offsetMin = new Vector2(40f, -544f);
             photoRect.offsetMax = new Vector2(-40f, -496f);
             photoButton.onClick.AddListener(OnPhotoModeClicked);
+
+            // 2026-11-30 (item 8): faction standing display — no
+            // standings display existed anywhere, so the pause menu
+            // carries it (GoF2 shows faction status on the docked
+            // Status screen; the pause menu is Groundfire's
+            // equivalent stop). One line per faction: name, signed
+            // standing, status band (FactionData.StatusOf).
+            // Refreshed every time the menu opens (Show).
+            standingsText = CreateText(panel.transform, "FactionStanding",
+                string.Empty, 14,
+                new Color(0.80f, 0.80f, 0.78f, 1f), TextAnchor.UpperLeft);
+            RectTransform standingsRect = standingsText.rectTransform;
+            standingsRect.anchorMin = new Vector2(0f, 1f);
+            standingsRect.anchorMax = new Vector2(1f, 1f);
+            standingsRect.offsetMin = new Vector2(40f, -706f);
+            standingsRect.offsetMax = new Vector2(-40f, -550f);
 
             statusText = CreateText(panel.transform, "Status", string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);

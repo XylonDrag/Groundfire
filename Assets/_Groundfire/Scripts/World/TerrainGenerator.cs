@@ -456,6 +456,17 @@ namespace Groundfire
             data.heightmapResolution = HeightmapResolution;
             data.size = new Vector3(TerrainWidth, TerrainHeight, TerrainDepth);
             data.baseMapResolution = SplatResolution;
+            // 2026-11-30 (Jesse: terrain never changes between
+            // regions): alphamapResolution MUST be set explicitly.
+            // A fresh TerrainData defaults it to 512, but
+            // ApplySplatmap builds and writes a 1024x1024 alphamap
+            // (SplatResolution) — SetAlphamaps drops the
+            // out-of-bounds write, so the splat weights stayed at
+            // their default (layer 0 = 1 everywhere) and the whole
+            // map rendered desert dust. Set before ApplySplatmap
+            // (setting it later would reset the weights it just
+            // wrote — see the alphamapResolution docs).
+            data.alphamapResolution = SplatResolution;
             data.SetDetailResolution(SplatResolution, 8);
 
             float[,] heights = new float[HeightmapResolution, HeightmapResolution];

@@ -6,8 +6,12 @@ namespace Groundfire
     /// <summary>
     /// Mounted hitscan gun (DESIGN.md §2). Aims at the camera-centre
     /// crosshair point, range = the fitted primary's GoF2 range
-    /// (1100–5000 m, see WeaponCatalogue), no damage falloff within
-    /// range, tracer LineRenderer fading in 0.08 s, muzzle-flash quad.
+    /// (1100–5000 m, see WeaponCatalogue) for NPCs; the PLAYER's
+    /// range is capped at 500 m (PlayerPrimaryRangeCap, 2026-11-30
+    /// Jesse), except LASER primaries at 1500 m
+    /// (PlayerLaserRangeCap; WeaponDef.IsLaser). No damage falloff
+    /// within range, tracer LineRenderer fading in 0.08 s,
+    /// muzzle-flash quad.
     /// Twin guns (2026-11-29, Batmobile only): when VehicleBuilder
     /// sets Muzzle2, each shot ALSO draws a tracer + flash from the
     /// second muzzle — one raycast, one damage application; the second
@@ -23,11 +27,12 @@ namespace Groundfire
     /// (2026-11-30) AIM ASSIST: with a player-held NPC lock
     /// (TargetLockSystem, LOCK / T), a player shot bends toward the
     /// locked target when it is within 15° of the crosshair AND
-    /// inside the gun's GoF2 range (CurrentRange) — with GoF2
-    /// ranges the lock now genuinely helps the gun (2026-11-30,
-    /// Jesse: all ranges to GoF2 defaults). Turrets ignore the
-    /// lock (nearest hostile only); missiles fire at it out to
-    /// the fitted secondary's range.
+    /// inside the gun's range (CurrentRange — 500 m player cap,
+    /// 1500 m for laser primaries) —
+    /// with GoF2 ranges the lock now genuinely helps the gun
+    /// (2026-11-30, Jesse: all ranges to GoF2 defaults). Turrets
+    /// ignore the lock (nearest hostile only); missiles fire at it
+    /// out to the fitted secondary's range.
     /// </summary>
     public class VehicleWeapon : MonoBehaviour
     {
@@ -37,7 +42,17 @@ namespace Groundfire
         // see WeaponCatalogue); with no primary fitted it is the
         // GoF2 starter gun, Nirai Impulse EX 1 (2700 m). Falloff
         // starts at the range, so damage is full within range.
+        // 2026-11-30 (Jesse): the PLAYER's primary is capped at
+        // 500 m — min(fitted GoF2 range, cap) — so a player shot
+        // can never damage anything past 500 m. Exception, same
+        // day (Jesse): LASER primaries cap at 1500 m instead
+        // (PlayerLaserRangeCap; WeaponDef.IsLaser, from the source
+        // games' own laser classes). NPC primaries are capped
+        // separately in their AI (NpcAI/RaiderAI WeaponRange
+        // 500 m); turrets and missiles are NOT capped.
         public const float DefaultRange = 2700f;
+        public const float PlayerPrimaryRangeCap = 500f;
+        public const float PlayerLaserRangeCap = 1500f;
         // 2026-11-30: aim-assist cone — a locked target within this
         // angle of the crosshair bends the shot onto it (range is
         // NOT extended; see the class doc).
@@ -131,9 +146,14 @@ namespace Groundfire
 
         /// <summary>Live gun range — fitted primary's GoF2 range
         /// when one is fitted (player only), else the GoF2 starter
-        /// gun's range (2700 m, Nirai Impulse EX 1). The raycast,
-        /// the aim assist and the falloff all read this. See
-        /// CurrentDamage.</summary>
+        /// gun's range (2700 m, Nirai Impulse EX 1) — but the
+        /// PLAYER's range is capped: 500 m for most primaries
+        /// (PlayerPrimaryRangeCap), 1500 m for LASER primaries
+        /// (PlayerLaserRangeCap; WeaponDef.IsLaser), so no player
+        /// shot can land past its cap. NPCs return DefaultRange
+        /// uncapped here; their fire is gated at 500 m in their AI
+        /// instead. The raycast, the aim assist and the falloff all
+        /// read this. See CurrentDamage.</summary>
         public float CurrentRange
         {
             get
@@ -144,11 +164,37 @@ namespace Groundfire
                         WeaponLoadoutStore.KeyForCurrentVehicle());
                     if (fitted != null)
                     {
-                        return fitted.Range;
+                        float cap = fitted.IsLaser
+                            ? PlayerLaserRangeCap : PlayerPrimaryRangeCap;
+                        return Mathf.Min(fitted.Range, cap);
                     }
+                    // No primary fitted: the stock gun is the Nirai
+                    // Impulse EX 1 (gof2_000) — itself a GoF2 laser
+                    // (items_42 fid 2 = 0) — so it takes the laser
+                    // cap. Read from the catalogue so the class
+                    // stays single-sourced; fall back to the 500 m
+                    // cap if the entry is ever missing.
+                    WeaponDef stock = WeaponCatalogue.Find("gof2_000");
+                    float stockCap = stock != null && stock.IsLaser
+                        ? PlayerLaserRangeCap : PlayerPrimaryRangeCap;
+                    return Mathf.Min(DefaultRange, stockCap);
                 }
                 return DefaultRange;
             }
+        }
+
+        /// <summary>The fitted primary WeaponDef for the fire sound
+        /// (2026-11-30, Jesse): same lookup as CurrentDamage —
+        /// the player's fitted primary, else null (stock gun / NPC),
+        /// which AudioManager plays as the generic GoF2 blaster.</summary>
+        private WeaponDef FittedPrimaryDef()
+        {
+            if (!IsPlayerControlled)
+            {
+                return null;
+            }
+            return WeaponLoadoutStore.FittedPrimary(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
         }
 
         private VehicleController controller;
@@ -338,7 +384,8 @@ namespace Groundfire
         /// 2026-11-30 aim assist: with a player-held NPC lock
         /// (TargetLockSystem), the ray bends onto the locked target
         /// when it is within 15° of the crosshair AND inside the
-        /// gun's GoF2 range (CurrentRange).
+        /// gun's range (CurrentRange — 500 m player cap, 1500 m
+        /// for laser primaries).
         /// 2026-11-30 (Jesse): primaries ALWAYS shoot in front of
         /// the vehicle, never behind it. The camera can point
         /// backward — free-look orbits it around the vehicle and
@@ -414,14 +461,17 @@ namespace Groundfire
 
             // v6: weapon fire SFX — player shots full volume (and hold
             // the battle music up), raider shots quiet and distant.
+            // 2026-11-30 (Jesse): the real clip for the fitted
+            // primary's class (AudioManager.PlayPrimaryFire) — the
+            // stock gun / an NPC plays the generic GoF2 blaster.
             if (IsPlayerControlled)
             {
-                AudioManager.PlayFire(1f);
+                AudioManager.PlayPrimaryFire(FittedPrimaryDef(), 1f);
                 AudioManager.NotifyPlayerFired();
             }
             else
             {
-                AudioManager.PlayFire(0.18f);
+                AudioManager.PlayPrimaryFire(null, 0.18f);
             }
 
             Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;

@@ -193,29 +193,22 @@ namespace Groundfire
         /// rear exhaust (#3067C1 = 0.19, 0.40, 0.76, MatFreshGlow).
         /// The port y IS the jet centre (the port author already
         /// accounts for the floor: jet tops embed into the floor,
-        /// bottoms hang 0.12 m below it). Returns the "FlyExhaust"
-        /// group, built INACTIVE — the controller owns the on/off
-        /// state from the first frame. Null ports (or none) means
-        /// no flight exhaust; the controller is null-safe.
+        /// 2026-11-30 (Jesse): REMOVED — the blue underside exhaust
+        /// (four #3067C1 jets under the vehicle, visible while
+        /// flying) rendered as a pale blue glow/flame under the
+        /// player's vehicle (Batmobile on the beach, ships in
+        /// flight). The signature stays so every call site keeps
+        /// compiling; all of them are null-safe (AttachCommonComponents
+        /// hands a null group to the controller, whose
+        /// UpdateFlyExhaust early-returns on null; NpcAI null-checks
+        /// before switching the group on). The rear turbine flame,
+        /// boost flare, thruster glow and cyan underglow trim are
+        /// untouched, and the Hardpoints exhaustPorts data is
+        /// untouched — a future underside effect can reuse it.
         /// </summary>
         private static GameObject AddFlyExhaust(GameObject root, Vector3[] ports)
         {
-            if (ports == null || ports.Length == 0)
-            {
-                return null;
-            }
-            Material flyMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
-            GameObject group = new GameObject("FlyExhaust");
-            group.transform.SetParent(root.transform, false);
-            // Stock cylinder: 1 m diameter, 2 m tall. Scale
-            // (0.2, 0.06, 0.2) = 0.2 m across, 0.12 m tall.
-            Vector3 size = new Vector3(0.2f, 0.06f, 0.2f);
-            for (int i = 0; i < ports.Length; i++)
-            {
-                Part(group, "FlyJet" + i, PrimitiveType.Cylinder, ports[i], size, flyMat);
-            }
-            group.SetActive(false);
-            return group;
+            return null;
         }
 
         /// <summary>
@@ -259,9 +252,11 @@ namespace Groundfire
         ///     their length (grow/flare on BOOST) from the anchor
         ///     (the disc's rear face + 0.02, so the flame fronts
         ///     embed into the disc with no z-fight).
-        ///   - "ExhaustGlowSpill": a flat additive blue quad on the
-        ///     road under the nozzle — the splash's glow pooling
-        ///     on the wet road — toggled with the flame.
+        ///   - "ExhaustGlowSpill": REMOVED 2026-11-30 (Jesse) — the
+        ///     flat additive blue quad on the road under the nozzle
+        ///     read as a pale blue glow under the vehicle (and
+        ///     hovered in mid-air under a flying one). GlowSpill
+        ///     is null now; the flame itself is untouched.
         /// flameDiameter scales to the vehicle (Batmobile 0.45,
         /// Mammoth 0.50, Duster/DeLorean/Raider 0.40, Bulwark
         /// 0.45, mods from the collider width, clamped 0.30–0.50).
@@ -325,46 +320,17 @@ namespace Groundfire
                 whiteMat, eulerZ);
             flameBlue.SetActive(false);
             flameCore.SetActive(false);
-            // Glow pool on the road under the nozzle (splash look):
-            // a flat additive blue quad, 1.6 m across, 0.05 m above
-            // the ground so it cannot z-fight the terrain; the
-            // controller toggles it with the flame and drives its
-            // alpha from the throttle.
-            GameObject spill = new GameObject("ExhaustGlowSpill");
-            spill.transform.SetParent(root.transform, false);
-            spill.transform.localPosition = new Vector3(nozzlePos.x, 0.05f, nozzlePos.z - 0.5f);
-            spill.transform.localEulerAngles = new Vector3(-90f, 0f, 0f);
-            spill.transform.localScale = new Vector3(1.6f, 1.6f, 1f);
-            GameObject spillQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            spillQuad.name = "SpillQuad";
-            spillQuad.transform.SetParent(spill.transform, false);
-            spillQuad.transform.localPosition = Vector3.zero;
-            spillQuad.transform.localRotation = Quaternion.identity;
-            spillQuad.transform.localScale = Vector3.one;
-            Collider spillCollider = spillQuad.GetComponent<Collider>();
-            if (spillCollider != null)
-            {
-                UnityEngine.Object.Destroy(spillCollider);
-            }
-            Shader spillShader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (spillShader == null)
-            {
-                spillShader = Shader.Find("Universal Render Pipeline/Lit");
-            }
-            if (spillShader != null)
-            {
-                Material spillMat = new Material(spillShader);
-                spillMat.SetColor("_BaseColor", new Color(0.19f, 0.40f, 0.76f, 0.3f));
-                spillMat.SetFloat("_Surface", 1f);
-                spillMat.SetFloat("_Blend", 2f);
-                spillMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                spillMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                spillMat.SetInt("_ZWrite", 0);
-                spillMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                spillMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-                spillQuad.GetComponent<Renderer>().material = spillMat;
-            }
-            spill.SetActive(false);
+            // 2026-11-30 (Jesse): the glow pool is REMOVED with the
+            // underside exhaust — the flat additive blue quad under
+            // the nozzle (1.6 m across, local y 0.05) read as a pale
+            // blue glow under the vehicle, and under a FLYING vehicle
+            // it hovered in mid-air, where there is no road for it
+            // to pool on (the "blue droplet" under ships). The rear
+            // flame itself (FlameBlue / FlameCore, nozzle, discs)
+            // is untouched. GlowSpill stays null; the controller's
+            // spill calls (SetGlowSpillActive / UpdateGlowSpillAlpha)
+            // are null-safe, as are both handoff sites.
+            GameObject spill = null;
             RearExhaustParts parts = new RearExhaustParts();
             parts.FlameBlue = flameBlue.transform;
             parts.FlameCore = flameCore.transform;
@@ -777,8 +743,7 @@ namespace Groundfire
                 AttachCommonComponents(root, data, thrusterMat, frontZ, !isRaider, flyExhaust, hp);
             }
             // 2026-11-29 rear-exhaust look: hand the turbine
-            // flame (+ glow pool + per-vehicle anchor) to the
-            // controller. Every vehicle has one now; the Batmobile
+            // flame (+ per-vehicle anchor) to the controller. Every vehicle has one now; the Batmobile
             // keeps its disc materials (shared with the flames),
             // every other vehicle hands its fresh flame materials
             // over for the 2x-bright splash drive.

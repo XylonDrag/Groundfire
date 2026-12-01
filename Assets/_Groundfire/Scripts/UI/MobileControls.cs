@@ -25,6 +25,14 @@ namespace Groundfire
     /// opens the GoF2-style destination picker popup (stations
     /// nearest-first + Jumpgate); a row tap engages the autopilot
     /// through TargetLockSystem, same as AUTO.
+    /// (2026-11-30) SELF-DESTRUCT — tap button above STOP (Jesse):
+    /// the player can destroy their own ship when stuck somewhere.
+    /// Tap opens a two-step confirm dialog (YES, then YES, DESTRUCT);
+    /// the second YES destroys the ship through the existing death
+    /// path (VehicleHealth.ApplyDamage -> GameManager.RespawnPlayer).
+    /// The dialog is a DEST-picker-style modal: a fullscreen blocker
+    /// swallows other touches while it is open, and the world stays
+    /// live (no timeScale change) — same as the picker.
     /// (2026-11-30) DIVE + ASCEND — hold buttons stacked above AUTO
     /// on the same left column: straight vertical movement while
     /// diving, at the dive cruise speed (DIVE = down, ASCEND = up).
@@ -228,6 +236,20 @@ namespace Groundfire
         private GameObject destPickerObj;
         private Transform destPickerContent;
         private ScrollRect destPickerScroll;
+        // 2026-11-30 (Jesse): SELF-DESTRUCT — tap button above STOP
+        // + two-step confirm dialog. The dialog root is a child of
+        // this canvas, so it hides with the rest of the touch controls
+        // (pause / garage / main menu / photo mode). selfDestructStep
+        // is 0 = closed, 1 = first confirm, 2 = final confirm.
+        private Button selfDestructButton;
+        private GameObject selfDestructDialogObj;
+        private Text selfDestructQuestionText;
+        private Button selfDestructYesButton;
+        private Text selfDestructYesLabel;
+        private Text selfDestructNoLabel;
+        private int selfDestructStep;
+        private static readonly Color SelfDestructIdleColor = new Color(0.45f, 0.08f, 0.10f, 0.85f);
+        private static readonly Color SelfDestructActiveColor = new Color(0.60f, 0.12f, 0.14f, 0.90f);
         private static readonly Color LockIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LockActiveColor = new Color(0.85f, 0.20f, 0.12f, 0.90f);
         private static readonly Color AutoIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
@@ -321,7 +343,7 @@ namespace Groundfire
             if (lockButton != null)
             {
                 bool locked = TargetLockSystem.Instance != null
-                    && TargetLockSystem.Instance.HasNpcLock;
+                    && TargetLockSystem.Instance.HasAnyLock;
                 if (locked != lockButtonActive)
                 {
                     UpdateLockButton(locked);
@@ -357,6 +379,21 @@ namespace Groundfire
                         DiveHeld = false;
                         AscendHeld = false;
                     }
+                }
+            }
+            // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
+            // is destroyed by something else while the dialog is open
+            // (an NPC finishes the player off mid-decision), the
+            // dialog is stale: the death path is already running, so
+            // close it quietly instead of letting the second YES fire
+            // on the fresh vehicle after respawn.
+            if (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf)
+            {
+                GameManager dialogManager = GameManager.Instance;
+                VehicleController dialogVehicle = dialogManager != null ? dialogManager.PlayerVehicle : null;
+                if (dialogVehicle == null || dialogVehicle.Health <= 0f)
+                {
+                    CloseSelfDestructDialog();
                 }
             }
             if (boostBarObj != null)
@@ -510,6 +547,10 @@ namespace Groundfire
                 // main menu / photo mode) — it must never sit open
                 // over one of those screens, or reopen with them.
                 CloseDestPicker();
+                // 2026-11-30 (Jesse): same for the self-destruct
+                // dialog — a stale confirm must never reopen over
+                // the garage / pause menu / photo mode.
+                CloseSelfDestructDialog();
                 FireHeld = false;
                 BrakeHeld = false;
                 BoostHeld = false;
@@ -1001,6 +1042,46 @@ namespace Groundfire
             HoldButtonHandler stopHold = stopObj.AddComponent<HoldButtonHandler>();
             stopHold.onHoldChanged = OnStopChanged;
 
+            // 2026-11-30 (Jesse): SELF-DESTRUCT — tap button, 80x64,
+            // directly above STOP in the same bottom-right column
+            // (x right 230–310, y 173–237 from the bottom): 38 px of
+            // clear space above STOP's top edge (+135), clear of FIRE
+            // / BRAKE / BOOST / MISSILE (x right 25–220) and of the
+            // speed slider (x right 330–370). Deliberately NOT in the
+            // hold-button row — it is a tap, a different size, a
+            // darker maroon than STOP's crimson, and two lines of
+            // label, so a thumb reaching for STOP cannot land on it
+            // by feel; the double-YES dialog is the real safety.
+            // Tap = open the two-step confirm dialog (no destruction
+            // from this button alone). Lives on this canvas, so it
+            // hides with the rest of the controls in the garage /
+            // pause / photo mode / main menu.
+            selfDestructButton = CreateTapButton("SelfDestructButton", "SELF\nDESTRUCT", 64f);
+            RectTransform selfDestructRect = selfDestructButton.GetComponent<RectTransform>();
+            selfDestructRect.anchorMin = new Vector2(1f, 0f);
+            selfDestructRect.anchorMax = new Vector2(1f, 0f);
+            // Same 80 px width as STOP below it (x right 230–310),
+            // 64 px tall (y 173–237 from the bottom).
+            selfDestructRect.sizeDelta = new Vector2(80f, 64f);
+            selfDestructRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 205f);
+            Image selfDestructImage = selfDestructButton.GetComponent<Image>();
+            if (selfDestructImage != null)
+            {
+                selfDestructImage.color = SelfDestructIdleColor;
+            }
+            ColorBlock selfDestructColors = selfDestructButton.colors;
+            selfDestructColors.normalColor = SelfDestructIdleColor;
+            selfDestructColors.highlightedColor = SelfDestructActiveColor;
+            selfDestructButton.colors = selfDestructColors;
+            Text selfDestructLabel = selfDestructButton.GetComponentInChildren<Text>();
+            if (selfDestructLabel != null)
+            {
+                // "DESTRUCT" at the tap default 18 pt is ~88 px wide
+                // in an 80 px button — 14 pt fits both lines.
+                selfDestructLabel.fontSize = 14;
+            }
+            selfDestructButton.onClick.AddListener(OnSelfDestructTapped);
+
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until
             // 2026-11-29: fuel never runs out now.)
@@ -1194,6 +1275,7 @@ namespace Groundfire
             lastSpeedSliderFraction = SpeedSliderFraction;
 
             BuildDestPicker();
+            BuildSelfDestructDialog();
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup
@@ -1361,6 +1443,277 @@ namespace Groundfire
             }
         }
 
+        // 2026-11-30 (Jesse): SELF-DESTRUCT confirm dialog — the
+        // same modal shape as the DEST picker (dim fullscreen
+        // blocker + centred panel, built hidden, last in BuildUI so
+        // it sits on top of every other control). Two steps, both
+        // required: step 1 asks "Are you really sure you want to
+        // destruct your ship?" (YES / NO); step 2 asks "This will
+        // destroy your ship. Are you absolutely sure?" (YES, DESTRUCT
+        // / CANCEL). Only the step-2 YES destroys the ship, through
+        // the existing death path. Tapping outside the panel is a
+        // cancel (same as the picker's blocker = close).
+        private void BuildSelfDestructDialog()
+        {
+            selfDestructDialogObj = new GameObject("SelfDestructDialog");
+            selfDestructDialogObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform dialogRect = selfDestructDialogObj.AddComponent<RectTransform>();
+            dialogRect.anchorMin = Vector2.zero;
+            dialogRect.anchorMax = Vector2.one;
+            dialogRect.offsetMin = Vector2.zero;
+            dialogRect.offsetMax = Vector2.zero;
+
+            // Dim blocker: swallows every touch outside the panel,
+            // so no stick / button / slider input reaches the game
+            // while the dialog is open. It is a Button (added first,
+            // under the panel) — that also keeps ChaseCamera's
+            // touch-anywhere look from claiming the touch, the same
+            // way the DEST picker blocker does.
+            GameObject blockerObj = new GameObject("SelfDestructBlocker");
+            blockerObj.transform.SetParent(selfDestructDialogObj.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(OnSelfDestructCancel);
+
+            // Centred panel.
+            GameObject panelObj = new GameObject("SelfDestructPanel");
+            panelObj.transform.SetParent(selfDestructDialogObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(560f, 340f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            // Title (red — this is the destructive action).
+            Text titleText = CreateLabel(panelObj.transform, "SELF-DESTRUCT", 24);
+            titleText.color = new Color(1f, 0.35f, 0.30f, 1f);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(0f, 36f);
+
+            // Question (text swaps between the two steps).
+            selfDestructQuestionText = CreateLabel(panelObj.transform, "", 20);
+            RectTransform questionRect = selfDestructQuestionText.rectTransform;
+            questionRect.anchorMin = new Vector2(0.5f, 0.5f);
+            questionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            questionRect.pivot = new Vector2(0.5f, 0.5f);
+            questionRect.anchoredPosition = new Vector2(0f, 30f);
+            questionRect.sizeDelta = new Vector2(520f, 120f);
+
+            // YES / NO row (240x64 each, 30 px side margins).
+            selfDestructYesButton = CreateDialogButton(panelObj.transform,
+                "SelfDestructYes", "YES", SelfDestructActiveColor, 20);
+            RectTransform yesRect = selfDestructYesButton.GetComponent<RectTransform>();
+            yesRect.anchorMin = new Vector2(0.5f, 0f);
+            yesRect.anchorMax = new Vector2(0.5f, 0f);
+            yesRect.pivot = new Vector2(0.5f, 0.5f);
+            yesRect.anchoredPosition = new Vector2(-130f, 52f);
+            selfDestructYesButton.onClick.AddListener(OnSelfDestructYes);
+            selfDestructYesLabel = selfDestructYesButton.GetComponentInChildren<Text>();
+
+            Button noButton = CreateDialogButton(panelObj.transform,
+                "SelfDestructNo", "NO", new Color(0.12f, 0.14f, 0.18f, 0.85f), 20);
+            RectTransform noRect = noButton.GetComponent<RectTransform>();
+            noRect.anchorMin = new Vector2(0.5f, 0f);
+            noRect.anchorMax = new Vector2(0.5f, 0f);
+            noRect.pivot = new Vector2(0.5f, 0.5f);
+            noRect.anchoredPosition = new Vector2(130f, 52f);
+            noButton.onClick.AddListener(OnSelfDestructCancel);
+            selfDestructNoLabel = noButton.GetComponentInChildren<Text>();
+
+            selfDestructStep = 0;
+            selfDestructDialogObj.SetActive(false);
+        }
+
+        // Wide (240x64) dialog button — CreateTapButton is square,
+        // and YES, DESTRUCT does not fit in a square.
+        private Button CreateDialogButton(Transform parent, string name, string label, Color color, int fontSize)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = color;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = color;
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(240f, 64f);
+            Text labelText = CreateLabel(go.transform, label, fontSize);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
+        }
+
+        // SELF-DESTRUCT tap: open the confirm dialog. Guards (the
+        // button is unreachable in the garage / pause / photo mode /
+        // main menu because this whole canvas hides there — these are
+        // belt-and-braces for any path that opens the dialog while
+        // the vehicle is gone or another modal owns the screen):
+        // no live vehicle, ship already destroyed, garage open,
+        // pause open, photo mode active, dialogue open, DEST picker
+        // open, dialog already open.
+        private void OnSelfDestructTapped()
+        {
+            AudioManager.PlayClick();
+            if (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf)
+            {
+                return;
+            }
+            if (destPickerObj != null && destPickerObj.activeSelf)
+            {
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
+            if (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+            {
+                return;
+            }
+            if (PhotoMode.IsPhotoModeActive)
+            {
+                return;
+            }
+            if (DialogueUI.IsDialogueOpen)
+            {
+                return;
+            }
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || vehicle.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return;
+            }
+            OpenSelfDestructStep(1);
+        }
+
+        private void OpenSelfDestructStep(int step)
+        {
+            selfDestructStep = step;
+            if (selfDestructQuestionText != null)
+            {
+                selfDestructQuestionText.text = step == 1
+                    ? "Are you really sure you want to destruct your ship?"
+                    : "This will destroy your ship. Are you absolutely sure?";
+            }
+            if (selfDestructYesLabel != null)
+            {
+                selfDestructYesLabel.text = step == 1 ? "YES" : "YES, DESTRUCT";
+            }
+            if (selfDestructNoLabel != null)
+            {
+                selfDestructNoLabel.text = step == 1 ? "NO" : "CANCEL";
+            }
+            // Clear any input already in flight — a stick held or a
+            // FIRE / BRAKE / STOP / BOOST hold mid-press when the
+            // dialog opens must not keep driving the ship while the
+            // player reads it. New touches cannot reach the controls
+            // at all: the fullscreen blocker sits on top of them.
+            // The world itself stays live (no timeScale change) —
+            // the DEST picker precedent, not the pause menu's: this
+            // is a quick confirm, and pausing would tangle with the
+            // death path's scaled 1.5 s beat (WaitForSeconds) and
+            // with the pause menu's own timeScale ownership.
+            ResetJoystick();
+            FireHeld = false;
+            BrakeHeld = false;
+            StopHeld = false;
+            BoostHeld = false;
+            DiveHeld = false;
+            AscendHeld = false;
+            if (selfDestructDialogObj != null)
+            {
+                selfDestructDialogObj.SetActive(true);
+            }
+        }
+
+        // YES: step 1 advances to the final confirm; step 2 is the
+        // only path that destroys the ship.
+        private void OnSelfDestructYes()
+        {
+            AudioManager.PlayClick();
+            if (selfDestructStep == 1)
+            {
+                OpenSelfDestructStep(2);
+                return;
+            }
+            if (selfDestructStep == 2)
+            {
+                ConfirmSelfDestruct();
+            }
+        }
+
+        // NO / CANCEL / tap outside: abort cleanly — no penalty,
+        // no state change, the game continues exactly as before.
+        private void OnSelfDestructCancel()
+        {
+            AudioManager.PlayClick();
+            CloseSelfDestructDialog();
+        }
+
+        private void CloseSelfDestructDialog()
+        {
+            selfDestructStep = 0;
+            if (selfDestructDialogObj != null)
+            {
+                selfDestructDialogObj.SetActive(false);
+            }
+        }
+
+        // The second YES. Disengage the autopilot first (a
+        // self-destructing ship must not keep autopiloting through
+        // the death beat), then destroy the ship through the EXISTING
+        // death path — no duplicate death logic here:
+        // VehicleHealth.ApplyDamage sets Destroyed, fires OnDestroyed,
+        // and calls GameManager.RespawnPlayer() (explosion SFX, the
+        // "Vehicle destroyed" toast, the 1.5 s beat, then the dock
+        // autosave load; the nearest-garage respawn is the fallback
+        // when there is no autosave yet — that fallback's 100 cr fee
+        // is the existing death flow's, unchanged; the autosave path
+        // itself charges nothing). Calling RespawnPlayer() directly
+        // would be wrong: its autosave coroutine skips the reload
+        // when the vehicle is not Destroyed.
+        private void ConfirmSelfDestruct()
+        {
+            CloseSelfDestructDialog();
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || vehicle.Health <= 0f)
+            {
+                return;
+            }
+            vehicle.DisengageAutopilot();
+            VehicleHealth health = vehicle.GetComponent<VehicleHealth>();
+            if (health == null || health.Destroyed)
+            {
+                return;
+            }
+            health.ApplyDamage(health.MaxHealth);
+        }
+
         /// <summary>Rebuilds the picker rows from the live
         /// destination list (nearest-first + Jumpgate last). Each
         /// row shows the name and the live distance; the row for
@@ -1417,10 +1770,33 @@ namespace Groundfire
         // A picker row was tapped: engage the autopilot to that
         // destination (the same code path AUTO uses) and close the
         // popup. The lock system owns the toast ("AUTOPILOT — …").
+        // 2026-11-30 (Jesse): the pick already called
+        // EngageDestination — but the engagement was dropped on the
+        // next VehicleController.Update by its "any player input
+        // disengages" guard: the driving input that brought the
+        // player to the picker (stick still deflected, BRAKE / STOP
+        // still held) was never cleared, so the autopilot engaged
+        // and instantly disengaged with "Autopilot off". Clear the
+        // stale input first (same block the self-destruct dialog
+        // uses on open): a stationary thumb sends no new drag
+        // events, so the autopilot holds until the player actually
+        // moves the stick or presses a button again — any fresh
+        // input still disengages it at once, as before. Closing
+        // the picker without choosing changes nothing (this runs
+        // only on a row tap); picking a new destination while en
+        // route re-engages through EngageDestination, which
+        // overwrites the waypoint list.
         private void OnDestRowTapped(TargetLockSystem.AutopilotDestination dest)
         {
             AudioManager.PlayClick();
             CloseDestPicker();
+            ResetJoystick();
+            FireHeld = false;
+            BrakeHeld = false;
+            StopHeld = false;
+            BoostHeld = false;
+            DiveHeld = false;
+            AscendHeld = false;
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {

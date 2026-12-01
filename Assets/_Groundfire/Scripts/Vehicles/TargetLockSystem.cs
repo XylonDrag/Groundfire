@@ -12,7 +12,11 @@ namespace Groundfire
     /// NPCs nearest-first out to NpcLockRange (3000 m, the GoF2
     /// lock-on range — the range at which GoF2 enemies lock on and
     /// open fire, and the wiki's combat-opening range); cycling
-    /// past the last one clears the lock. The lock holds by RANGE,
+    /// past the last one clears the lock. 2026-11-30 (Jesse): the
+    /// jump gate is one more candidate in the same cycle — the
+    /// zone's gate (the return gate in space, the ground gate on
+    /// the ground / in the sky), sorted by distance with the NPCs.
+    /// The lock holds by RANGE,
     /// not by camera cone — once locked, the player can turn toward
     /// the target without losing it. It breaks when the target is
     /// destroyed, despawns, or goes past NpcLockBreakRange (3300 m).
@@ -92,6 +96,25 @@ namespace Groundfire
 
         public bool HasNpcLock { get { return LockedNpc != null; } }
 
+        /// <summary>2026-11-30 (Jesse): the jump gate as a LOCK
+        /// target — the zone's gate (the return gate while in space,
+        /// the ground gate on the ground / in the sky), locked like
+        /// an NPC in the same nearest-first cycle. LockedNpc stays
+        /// null under a gate lock, so the gun and the missiles
+        /// (which read LockedNpc only) never fire at it.</summary>
+        public bool HasGateLock { get; private set; }
+
+        /// <summary>Position of the locked gate (its centre).</summary>
+        public Vector3 LockedGatePosition { get; private set; }
+
+        /// <summary>Which gate is locked: true = the return gate
+        /// (space side), false = the ground gate.</summary>
+        public bool LockedGateIsReturn { get; private set; }
+
+        /// <summary>Red crosshair / lock state: an NPC lock or a
+        /// gate lock alike (HUD + MobileControls tint on this).</summary>
+        public bool HasAnyLock { get { return HasNpcLock || HasGateLock; } }
+
         /// <summary>Station lock: display name of the autopilot
         /// destination ("Dusthaven", "Sky Station", …).</summary>
         public string StationTargetName { get; private set; }
@@ -112,6 +135,17 @@ namespace Groundfire
             // drives/flys into) — the autopilot's final waypoint.
             public Vector3 Position;
             public float ArriveRadius;
+        }
+
+        /// <summary>2026-11-30: one LOCK-cycle entry — a live NPC,
+        /// or the zone's jump gate (Npc null, IsGate true).</summary>
+        private struct LockCandidate
+        {
+            public NpcAI Npc;
+            public bool IsGate;
+            public Vector3 GatePosition;
+            public bool GateIsReturn;
+            public float Distance;
         }
 
         /// <summary>
@@ -427,6 +461,7 @@ namespace Groundfire
             if (controller == null)
             {
                 ClearNpcLock(false);
+                ClearGateLock(false);
                 ClearStationLock(false);
                 ClearLockHud();
                 UpdateNpcMarker();
@@ -437,6 +472,7 @@ namespace Groundfire
             if (controller.Health <= 0f)
             {
                 ClearNpcLock(false);
+                ClearGateLock(false);
                 ClearStationLock(false);
                 ClearLockHud();
                 UpdateNpcMarker();
@@ -445,6 +481,7 @@ namespace Groundfire
             }
 
             ValidateNpcLock();
+            ValidateGateLock();
             SyncStationLock();
             ResumeMineAutopilot();
             if (!DialogueUI.IsDialogueOpen
@@ -470,37 +507,55 @@ namespace Groundfire
         /// LOCK tap: lock the nearest live NPC in range; each tap
         /// moves to the next-nearest; past the last one the lock
         /// clears. No NPC in range = a toast, no lock.
+        /// 2026-11-30 (Jesse): the jump gate is one more candidate
+        /// in the same distance-sorted cycle — the zone's gate (the
+        /// return gate in space, the ground gate on the ground / in
+        /// the sky), in range when it is within CurrentLockRange.
+        /// One lock at a time: locking the gate clears an NPC lock
+        /// and vice versa; LockedNpc stays null under a gate lock,
+        /// so the gun and the missiles never fire at it.
         /// </summary>
         private void CycleNpcLock()
         {
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner == null)
-            {
-                return;
-            }
-            List<NpcAI> npcs = spawner.GetLiveNpcs();
             Vector3 myPos = transform.position;
-            List<NpcAI> inRange = new List<NpcAI>(npcs.Count);
-            for (int i = 0; i < npcs.Count; i++)
+            List<LockCandidate> cycle = new List<LockCandidate>();
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner != null)
             {
-                NpcAI npc = npcs[i];
-                if (npc == null)
+                List<NpcAI> npcs = spawner.GetLiveNpcs();
+                for (int i = 0; i < npcs.Count; i++)
                 {
-                    continue;
+                    NpcAI npc = npcs[i];
+                    if (npc == null)
+                    {
+                        continue;
+                    }
+                    float d = Vector3.Distance(npc.transform.position, myPos);
+                    if (d > CurrentLockRange)
+                    {
+                        continue;
+                    }
+                    cycle.Add(new LockCandidate { Npc = npc, Distance = d });
                 }
-                if (Vector3.Distance(npc.transform.position, myPos) > CurrentLockRange)
-                {
-                    continue;
-                }
-                inRange.Add(npc);
             }
-            inRange.Sort(delegate (NpcAI a, NpcAI b)
+            // The zone's gate, as one more candidate (see TryZoneGate).
+            Vector3 gatePos;
+            bool gateIsReturn;
+            if (TryZoneGate(out gatePos, out gateIsReturn))
             {
-                float da = Vector3.Distance(a.transform.position, myPos);
-                float db = Vector3.Distance(b.transform.position, myPos);
-                return da.CompareTo(db);
-            });
-            if (inRange.Count == 0)
+                float gateDist = Vector3.Distance(gatePos, myPos);
+                if (gateDist <= CurrentLockRange)
+                {
+                    cycle.Add(new LockCandidate
+                    {
+                        IsGate = true,
+                        GatePosition = gatePos,
+                        GateIsReturn = gateIsReturn,
+                        Distance = gateDist
+                    });
+                }
+            }
+            if (cycle.Count == 0)
             {
                 if (HUD.IsCreated)
                 {
@@ -508,31 +563,83 @@ namespace Groundfire
                 }
                 return;
             }
-            if (LockedNpc == null)
+            cycle.Sort(delegate (LockCandidate a, LockCandidate b)
             {
-                LockedNpc = inRange[0];
+                return a.Distance.CompareTo(b.Distance);
+            });
+            // Advance past the current lock in the sorted order;
+            // past the last one the lock clears. A lock whose target
+            // left the list (despawned NPC, jumped zone) restarts
+            // at the nearest candidate.
+            int current = -1;
+            if (HasGateLock)
+            {
+                for (int i = 0; i < cycle.Count; i++)
+                {
+                    if (cycle[i].IsGate)
+                    {
+                        current = i;
+                        break;
+                    }
+                }
+            }
+            else if (LockedNpc != null)
+            {
+                for (int i = 0; i < cycle.Count; i++)
+                {
+                    if (!cycle[i].IsGate && cycle[i].Npc == LockedNpc)
+                    {
+                        current = i;
+                        break;
+                    }
+                }
+            }
+            int next = current < 0 ? 0 : current + 1;
+            if (next >= cycle.Count)
+            {
+                ClearNpcLock(true);
+                ClearGateLock(false);
+                return;
+            }
+            LockCandidate pick = cycle[next];
+            if (pick.IsGate)
+            {
+                ClearNpcLock(false);
+                HasGateLock = true;
+                LockedGatePosition = pick.GatePosition;
+                LockedGateIsReturn = pick.GateIsReturn;
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("TARGET — Jumpgate", 1.5f);
+                }
             }
             else
             {
-                int index = inRange.IndexOf(LockedNpc);
-                if (index < 0)
+                ClearGateLock(false);
+                LockedNpc = pick.Npc;
+                if (HUD.IsCreated)
                 {
-                    LockedNpc = inRange[0];
-                }
-                else if (index + 1 < inRange.Count)
-                {
-                    LockedNpc = inRange[index + 1];
-                }
-                else
-                {
-                    ClearNpcLock(true);
-                    return;
+                    HUD.Instance.ShowMessage("TARGET — " + NpcLabel(LockedNpc), 1.5f);
                 }
             }
-            if (HUD.IsCreated)
+        }
+
+        /// <summary>The zone's jump gate for LOCK: the return gate
+        /// while in space, the ground gate on the ground / in the
+        /// sky. False underground — the mine has no jump gate.</summary>
+        private static bool TryZoneGate(out Vector3 gatePos, out bool isReturn)
+        {
+            if (MineGateway.IsUnderground)
             {
-                HUD.Instance.ShowMessage("TARGET — " + NpcLabel(LockedNpc), 1.5f);
+                gatePos = Vector3.zero;
+                isReturn = false;
+                return false;
             }
+            isReturn = JumpGateSystem.IsInSpace;
+            gatePos = isReturn
+                ? JumpGateSystem.ReturnGatePosition
+                : JumpGateSystem.GroundGatePosition;
+            return true;
         }
 
         /// <summary>Every frame: the lock dies with its target or
@@ -576,6 +683,42 @@ namespace Groundfire
                 return;
             }
             LockedNpc = null;
+            if (toast && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("LOCK LOST", 1.5f);
+            }
+        }
+
+        /// <summary>Every frame: the gate lock dies on a zone change
+        /// (a jump flips IsInSpace, so the locked gate is no longer
+        /// the zone's gate), underground (the mine has no jump gate),
+        /// or past the break range (toast once on the break — same
+        /// pattern as ValidateNpcLock).</summary>
+        private void ValidateGateLock()
+        {
+            if (!HasGateLock)
+            {
+                return;
+            }
+            bool valid = !MineGateway.IsUnderground
+                && LockedGateIsReturn == JumpGateSystem.IsInSpace
+                && Vector3.Distance(LockedGatePosition, transform.position)
+                    <= CurrentLockBreakRange;
+            if (!valid)
+            {
+                ClearGateLock(true);
+            }
+        }
+
+        private void ClearGateLock(bool toast)
+        {
+            if (!HasGateLock)
+            {
+                return;
+            }
+            HasGateLock = false;
+            LockedGatePosition = Vector3.zero;
+            LockedGateIsReturn = false;
             if (toast && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("LOCK LOST", 1.5f);
@@ -1305,6 +1448,12 @@ namespace Groundfire
                 HUD.Instance.SetTargetStatus(
                     "TARGET — " + StationTargetName + " " + FormatMetres(dist) + " m");
             }
+            else if (HasGateLock)
+            {
+                float gateDist = Vector3.Distance(LockedGatePosition, transform.position);
+                HUD.Instance.SetTargetStatus(
+                    "TARGET — Jumpgate " + FormatMetres(gateDist) + " m");
+            }
             else if (LockedNpc != null)
             {
                 float dist = Vector3.Distance(
@@ -1352,6 +1501,17 @@ namespace Groundfire
         {
             if (npcMarker == null)
             {
+                return;
+            }
+            if (HasGateLock)
+            {
+                // The red marker rides the locked gate, 20 m above
+                // its centre — no collider lookup (the gate is a
+                // trigger ring, not a vehicle).
+                npcMarker.transform.position = LockedGatePosition + Vector3.up * 20f;
+                float gatePulse = 1f + 0.15f * Mathf.Sin(markerPulseTime * 12f);
+                npcMarker.transform.localScale = Vector3.one * 0.6f * gatePulse;
+                npcMarker.SetActive(true);
                 return;
             }
             if (LockedNpc == null)

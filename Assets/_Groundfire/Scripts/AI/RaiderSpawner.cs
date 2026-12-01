@@ -2,7 +2,11 @@
 // Spawns and tracks raiders at the DESIGN.md section 1 spawn points,
 // capped at 6 active, respawning 20 s after one dies at a different
 // spawn point. Also spawns the tougher story raider for StoryManager
-// mission 6 (Vex — Mammoth-class, 300 HP) via SpawnVex(Vector3).
+// mission 6 (Vex — Mammoth-class) via SpawnVex(Vector3).
+// 2026-11-30 (Jesse): raider hull comes from the NPC hull hierarchy
+// (NpcAI.HullForNpcVehicle) — the Duster and the Mammoth have no
+// source-game hull, so both land on the 3000 fallback. The old
+// invented values (60 normal / 300 Vex) are gone.
 //
 // Android scope (DESIGN.md, scope change 2026-11-27): this script reads
 // NO input, contains NO platform checks, NO desktop key hints and NO
@@ -25,8 +29,6 @@ namespace Groundfire
         public const int MaxInitialRaiders = 6;
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
-        private const float NormalRaiderHealth = 60f;
-        private const float VexHealth = 300f;
 
         // DESIGN.md section 1 raider spawn points (x, z; y sampled from terrain).
         // 2026-11-30 (Jesse: new regions): one point per new town area, on land
@@ -235,14 +237,15 @@ namespace Groundfire
                 raiderAI = raiderObject.AddComponent<RaiderAI>();
             }
 
-            raiderAI.Setup(spawnPosition, pointIndex, false, NormalRaiderHealth);
+            raiderAI.Setup(spawnPosition, pointIndex, false,
+                NpcAI.HullForNpcVehicle(VehicleId.Duster));
             activeRaiders.Add(raiderAI);
             return raiderObject;
         }
 
         /// <summary>
         /// Spawns Vex, the tougher story raider for StoryManager mission 6
-        /// ("The Last Convoy"): Mammoth-class, 300 HP. The position is used
+        /// ("The Last Convoy"): Mammoth-class. The position is used
         /// exactly as given (story ambush point on the road) — the 150 m
         /// player-distance rule does NOT apply here. Vex counts toward
         /// ActiveRaiders but bypasses the 6-raider cap, and killing him
@@ -270,7 +273,8 @@ namespace Groundfire
                 raiderAI = vexObject.AddComponent<RaiderAI>();
             }
 
-            raiderAI.Setup(spawnPosition, -1, true, VexHealth);
+            raiderAI.Setup(spawnPosition, -1, true,
+                NpcAI.HullForNpcVehicle(VehicleId.Mammoth));
             activeRaiders.Add(raiderAI);
             return vexObject;
         }

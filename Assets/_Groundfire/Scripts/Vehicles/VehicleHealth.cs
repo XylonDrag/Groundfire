@@ -13,6 +13,37 @@ namespace Groundfire
     /// ignored until RestoreFull / SetMaxHealth re-arms the vehicle —
     /// this also guards against a destroy/respawn loop if the respawn
     /// path rebuilds or moves the vehicle.
+    ///
+    /// 2026-11-30 (cluster C, item 10): shields take damage before
+    /// hulls. ALL combat damage enters through ApplyDamage (player
+    /// guns, missiles, turrets, NPC/raider/police fire, crush overflow
+    /// — every call site funnels here, directly or via
+    /// VehicleController.ApplyDamage), and it drains in one order:
+    /// shield pool -&gt; armour pool -&gt; hull. The pools live here, sized
+    /// from VehicleData.ShieldPoolMax / ArmourPoolMax (fitted shield /
+    /// armour capacity x10, set by VehicleData.WithEquipment); they
+    /// refill on RestoreFull / SetMaxHealth(restoreFull) and via
+    /// RestorePools (garage repair). NPCs never call WithEquipment —
+    /// their pools are sized by the NPC itself (NpcAI / RaiderAI set
+    /// them from the NPC hull fractions, NpcAI.NpcShieldFraction /
+    /// NpcAI.NpcArmourFraction — a Groundfire adaptation, GoF2
+    /// publishes no NPC shield/armour values).
+    /// CrushDepth owns the depth band and ticks, but the pools are
+    /// this component's — CrushDepth drains them through
+    /// DrainShieldPool / DrainArmourPool and sends only the overflow
+    /// to hull via ApplyDamageToHull (crush is directional: pressure
+    /// chews armour, radiation chews shield, empty pool overflows to
+    /// hull — the shield is NOT also drained by a pressure tick).
+    /// No shield regeneration here — only the Deep Clamshell/Corona
+    /// regen in CrushDepth (Deep rules); see the report for the
+    /// follow-up note.
+    ///
+    /// 2026-11-30 (cluster C, item 6): the player vehicle takes no
+    /// damage while the garage is open (ApplyDamage and
+    /// ApplyDamageToHull both early-return when IsPlayer and
+    /// GarageUI.Instance.IsOpen). This is the layer that covers
+    /// shots already in flight and every damage source that reaches
+    /// the player; NPC firing is suppressed separately.
     /// </summary>
     public class VehicleHealth : MonoBehaviour
     {
@@ -23,22 +54,68 @@ namespace Groundfire
         public float MaxHealth { get; private set; }
         public bool Destroyed { get; private set; }
 
+        /// <summary>
+        /// Shield pool (item 10): current / max. Max comes from the
+        /// fitted shield via VehicleData.ShieldPoolMax; 0 when no
+        /// shield is fitted (all NPCs).
+        /// </summary>
+        public float ShieldPool { get; private set; }
+        public float ShieldPoolMax { get; private set; }
+
+        /// <summary>
+        /// Armour pool (item 10): current / max. Max comes from the
+        /// fitted armour via VehicleData.ArmourPoolMax; 0 when no
+        /// armour is fitted (all NPCs).
+        /// </summary>
+        public float ArmourPool { get; private set; }
+        public float ArmourPoolMax { get; private set; }
+
         /// <summary>Fired once, when HP first reaches 0.</summary>
         public event Action OnDestroyed;
 
-        /// <summary>Fired on every damaging hit (amount = damage dealt).</summary>
+        /// <summary>
+        /// Fired on every damaging hit to the HULL (amount = hull
+        /// damage dealt — damage fully absorbed by the shield/armour
+        /// pools does not fire this). Only NpcAI subscribes, to its
+        /// own health.
+        /// </summary>
         public event Action<float> OnDamaged;
+
+        /// <summary>
+        /// Fired on EVERY damaging hit that passes the guards —
+        /// including hits fully absorbed by the shield/armour pools,
+        /// which never reach the hull and so never fire OnDamaged.
+        /// NpcAI counts its 3-hit provoke rule from this, so a neutral
+        /// NPC still flinches and turns hostile on the 3rd hit even
+        /// while its pools absorb the shots. Amount is the hull damage
+        /// for hits that reach the hull, the full hit amount for
+        /// fully-absorbed hits (NpcAI only counts hits, it never reads
+        /// the amount). Fired after the hull subtraction but before
+        /// the death check for hull-damaging hits (so the subscriber's
+        /// floor-heal / hostile-turn heal lands before Destroyed is
+        /// set), and directly for fully-absorbed hits. Only NpcAI
+        /// subscribes, to its own health.
+        /// </summary>
+        public event Action<float> OnHit;
 
         private void Awake()
         {
             MaxHealth = 100f;
             Health = MaxHealth;
             Destroyed = false;
+            ShieldPool = 0f;
+            ShieldPoolMax = 0f;
+            ArmourPool = 0f;
+            ArmourPoolMax = 0f;
         }
 
         /// <summary>
         /// Sets a new max HP, keeping the current HP at the same fraction
         /// of the new max (so an Armor upgrade neither heals nor wounds).
+        /// Pool maxima are re-read from the sibling VehicleController's
+        /// Data at the same time (same fraction rule) — SetData assigns
+        /// Data before calling this, so the pools always match the
+        /// live loadout; NPC data carries 0 pools.
         /// </summary>
         public void SetMaxHealth(float maxHealth)
         {
@@ -61,12 +138,50 @@ namespace Groundfire
                 Health = MaxHealth * fraction;
                 Destroyed = Health <= 0f;
             }
+            SyncPoolsFromController(restoreFull);
+        }
+
+        /// <summary>
+        /// (Re)sizes the shield/armour pools, keeping the current pool
+        /// at the same fraction of the new max (like SetMaxHealth does
+        /// for hull) unless restoreFull refills them. CrushDepth calls
+        /// this on a refit so a fit/unequip neither heals nor wounds
+        /// the pools; SetMaxHealth calls it on every spawn/upgrade.
+        /// </summary>
+        public void SetPools(float shieldMax, float armourMax, bool restoreFull)
+        {
+            float shieldFrac = ShieldPoolMax > 0.001f
+                ? Mathf.Clamp01(ShieldPool / ShieldPoolMax)
+                : 1f;
+            float armourFrac = ArmourPoolMax > 0.001f
+                ? Mathf.Clamp01(ArmourPool / ArmourPoolMax)
+                : 1f;
+            ShieldPoolMax = Mathf.Max(0f, shieldMax);
+            ArmourPoolMax = Mathf.Max(0f, armourMax);
+            if (restoreFull)
+            {
+                ShieldPool = ShieldPoolMax;
+                ArmourPool = ArmourPoolMax;
+            }
+            else
+            {
+                ShieldPool = ShieldPoolMax * shieldFrac;
+                ArmourPool = ArmourPoolMax * armourFrac;
+            }
+        }
+
+        /// <summary>Both pools back to full (garage repair, respawn).</summary>
+        public void RestorePools()
+        {
+            ShieldPool = ShieldPoolMax;
+            ArmourPool = ArmourPoolMax;
         }
 
         public void RestoreFull()
         {
             Health = MaxHealth;
             Destroyed = false;
+            RestorePools();
         }
 
         public void Heal(float amount)
@@ -78,13 +193,151 @@ namespace Groundfire
             Health = Mathf.Min(MaxHealth, Health + amount);
         }
 
+        /// <summary>
+        /// Adds to the shield pool, clamped to its max (Deep
+        /// Clamshell/Corona regen in CrushDepth). No-op with no
+        /// shield fitted.
+        /// </summary>
+        public void AddShield(float amount)
+        {
+            if (ShieldPoolMax <= 0f || amount <= 0f)
+            {
+                return;
+            }
+            ShieldPool = Mathf.Min(ShieldPoolMax, ShieldPool + amount);
+        }
+
+        /// <summary>
+        /// Drains `amount` from the shield pool; returns the overflow
+        /// that did not fit in the pool (0 when fully absorbed).
+        /// CrushDepth's radiation ticks use this directly.
+        /// </summary>
+        public float DrainShieldPool(float amount)
+        {
+            if (amount <= 0f)
+            {
+                return 0f;
+            }
+            if (ShieldPool >= amount)
+            {
+                ShieldPool -= amount;
+                return 0f;
+            }
+            float overflow = amount - ShieldPool;
+            ShieldPool = 0f;
+            return overflow;
+        }
+
+        /// <summary>
+        /// Drains `amount` from the armour pool; returns the overflow
+        /// that did not fit in the pool (0 when fully absorbed).
+        /// CrushDepth's pressure ticks use this directly.
+        /// </summary>
+        public float DrainArmourPool(float amount)
+        {
+            if (amount <= 0f)
+            {
+                return 0f;
+            }
+            if (ArmourPool >= amount)
+            {
+                ArmourPool -= amount;
+                return 0f;
+            }
+            float overflow = amount - ArmourPool;
+            ArmourPool = 0f;
+            return overflow;
+        }
+
+        /// <summary>
+        /// The one combat-damage entry point (item 10): damage drains
+        /// shield first, then armour, then hull. Fully absorbed hits
+        /// deal no hull damage and fire no OnDamaged. Blocked entirely
+        /// while the player is in the garage (item 6).
+        /// </summary>
         public void ApplyDamage(float amount)
         {
             if (Destroyed || amount <= 0f)
             {
                 return;
             }
+            if (IsDamageBlockedInGarage())
+            {
+                return;
+            }
+            float overflow = DrainShieldPool(amount);
+            overflow = DrainArmourPool(overflow);
+            if (overflow > 0f)
+            {
+                DamageHull(overflow);
+            }
+            else if (OnHit != null)
+            {
+                // Fully absorbed by the pools: no hull damage, no
+                // OnDamaged — but OnHit still fires so the 3-hit
+                // provoke count sees the shot.
+                OnHit(amount);
+            }
+        }
+
+        /// <summary>
+        /// Hull-only damage, bypassing the pools. CrushDepth uses this
+        /// for the overflow AFTER it has already drained the
+        /// directional pool (pressure -&gt; armour, radiation -&gt; shield),
+        /// so the overflow must not re-enter the shields-first path.
+        /// Still gated in the garage (item 6).
+        /// </summary>
+        public void ApplyDamageToHull(float amount)
+        {
+            if (Destroyed || amount <= 0f)
+            {
+                return;
+            }
+            if (IsDamageBlockedInGarage())
+            {
+                return;
+            }
+            DamageHull(amount);
+        }
+
+        /// <summary>
+        /// Item 6: no damage to the player vehicle while the garage
+        /// is open — covers shots already in flight and every damage
+        /// source that reaches the player. NPCs (IsPlayer false) are
+        /// never gated. Normal behaviour resumes the moment the
+        /// garage closes (IsOpen reads the live GarageOpen flag).
+        /// </summary>
+        private bool IsDamageBlockedInGarage()
+        {
+            return IsPlayer
+                && GarageUI.Instance != null
+                && GarageUI.Instance.IsOpen;
+        }
+
+        private void SyncPoolsFromController(bool restoreFull)
+        {
+            VehicleController controller = GetComponent<VehicleController>();
+            float shieldMax = 0f;
+            float armourMax = 0f;
+            if (controller != null && controller.Data != null)
+            {
+                shieldMax = controller.Data.ShieldPoolMax;
+                armourMax = controller.Data.ArmourPoolMax;
+            }
+            SetPools(shieldMax, armourMax, restoreFull);
+        }
+
+        private void DamageHull(float amount)
+        {
+            if (Destroyed || amount <= 0f)
+            {
+                return;
+            }
             Health -= amount;
+            if (OnHit != null)
+            {
+                OnHit(amount);
+            }
             if (OnDamaged != null)
             {
                 OnDamaged(amount);

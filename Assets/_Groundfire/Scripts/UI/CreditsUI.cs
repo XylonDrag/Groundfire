@@ -63,7 +63,8 @@ namespace Groundfire
     /// in their metadata, so both stay "Author unknown" per the
     /// standing rule. The synthesized cyberpunk loop and battle SFX
     /// are Jesse's own work, created in code (see the BUILT IN-GAME
-    /// entry); no GoF2 audio is used anywhere in the game.
+    /// entry); GoF2 firing/collision SFX are credited in the GoF2
+    /// SOURCE GAMES entry (2026-11-30).
     ///
     /// Warthog note: the GLB was still downloading when this list was
     /// written — its entry comes from the Sketchfab page (author
@@ -149,7 +150,7 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 2 — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire 2", "",
-                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012)"),
+                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb)"),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire", "",
@@ -161,11 +162,11 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Space Commander: War and Trade — ships",
                 "Home Net Games", "Space Commander: War and Trade", "",
-                "26 ships — data from the game's own files (package com.HomeNetGames.SpaceCommander). The docking voice line is credited separately under MUSIC."),
+                "26 ships — data from the game's own files (package com.HomeNetGames.SpaceCommander). The docking voice line is credited separately under MUSIC. Firing sound effects (laser, ion, plasma, rocket launch) are also from the game's own files."),
             new CreditEntry("SOURCE GAMES",
                 "Deep (Deep 3D Submarine Odyssey) — submarines, weapons, equipment, crush depth",
                 "Fishlabs Entertainment GmbH", "Deep 3D Submarine Odyssey", "",
-                "11 submarines, 16 weapons, 25 equipment items, and the crush-depth mechanic — data from the game's own files (\"Designed and developed by FISHLABS Entertainment GmbH\", 2007)"),
+                "11 submarines, 16 weapons, 25 equipment items, and the crush-depth mechanic — data from the game's own files (\"Designed and developed by FISHLABS Entertainment GmbH\", 2007). The harpoon firing sound is also from the game's own files (data/sound/harpoon.amr, 2007)"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Sci-Fi Hanger", "dylanheyes", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/sci-fi-hanger-8f10be0e8b5644e1845a2a5f12af5d6c", ""),

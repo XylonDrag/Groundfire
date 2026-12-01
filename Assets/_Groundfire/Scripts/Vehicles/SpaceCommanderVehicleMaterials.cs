@@ -14,10 +14,11 @@
 // MATERIAL: every ship uses the game's single Fighter_plate material,
 // which is mask+tint (no diffuse texture: _ColorTex Fighter_Mask_B,
 // _BumpTex Fighters_ND, tints _Color 0.21 gray / _Color3 red-orange).
-// The converted OBJs use box-projection UVs, so the game mask would
-// not map correctly; following the prior fleet precedent, the single
-// PNG is the generated gunmetal gray (1024x1024, mean ~0.33) and the
-// base colour is WHITE so the texture's own steel gray shows.
+// The converted OBJs now carry the game's original UVs (2026-11-30
+// masked-look batch), so the single PNG is the Fighter_plate palette
+// baked through the game mask (1024x1024, v-flipped) and the base
+// colour is WHITE so the baked texture shows as-is. Normal map is the
+// game's shared Fighters_ND, wired here as NormalTexture.
 // Metallic 0.35 (under the 0.6 cap — no reflection probes in the world).
 using UnityEngine;
 
@@ -129,8 +130,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.0000f, -2.2700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCVulture_tex0", null, "SCVulture_tex1_n", null),
                         },
                     };
                 case VehicleId.SCEagle:
@@ -143,8 +144,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.4500f, 1.2500f, -2.3700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCEagle_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCEagle_tex0", null, "SCEagle_tex1_n", null),
                         },
                     };
                 case VehicleId.SCCobra:
@@ -157,8 +158,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.1000f, -2.5400f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCCobra_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCCobra_tex0", null, "SCCobra_tex1_n", null),
                         },
                     };
                 case VehicleId.SCManta:
@@ -171,8 +172,8 @@ namespace Groundfire
                         EngineMount = new Vector3(-0.0000f, 1.2400f, -2.5800f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCManta_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCManta_tex0", null, "SCManta_tex1_n", null),
                         },
                     };
                 case VehicleId.SCBlackSwan:
@@ -185,8 +186,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.3100f, -2.8500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBlackSwan_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBlackSwan_tex0", null, "SCBlackSwan_tex1_n", null),
                         },
                     };
                 case VehicleId.SCViper:
@@ -199,8 +200,8 @@ namespace Groundfire
                         EngineMount = new Vector3(-0.2100f, 0.9000f, -2.5000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCViper_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCViper_tex0", null, "SCViper_tex1_n", null),
                         },
                     };
                 case VehicleId.SCPretorian:
@@ -213,8 +214,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.1700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCPretorian_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCPretorian_tex0", null, "SCPretorian_tex1_n", null),
                         },
                     };
                 case VehicleId.SCCaesar:
@@ -227,8 +228,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0100f, 1.0700f, -3.2600f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCCaesar_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCCaesar_tex0", null, "SCCaesar_tex1_n", null),
                         },
                     };
                 case VehicleId.SCTriad:
@@ -241,8 +242,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCTriad_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCTriad_tex0", null, "SCTriad_tex1_n", null),
                         },
                     };
                 case VehicleId.SCQuad:
@@ -255,8 +256,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0", null, "SCQuad_tex1_n", null),
                         },
                     };
                 case VehicleId.SCApocalypse:
@@ -269,8 +270,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0100f, 0.7600f, -3.5000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCApocalypse_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCApocalypse_tex0", null, "SCApocalypse_tex1_n", null),
                         },
                     };
                 case VehicleId.SCGodzilla:
@@ -283,8 +284,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.4100f, -4.1000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGodzilla_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGodzilla_tex0", null, "SCGodzilla_tex1_n", null),
                         },
                     };
                 case VehicleId.SCRodan:
@@ -297,8 +298,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.4500f, -4.1000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRodan_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRodan_tex0", null, "SCRodan_tex1_n", null),
                         },
                     };
                 case VehicleId.SCGidorah:
@@ -311,8 +312,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.3200f, -4.1000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGidorah_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGidorah_tex0", null, "SCGidorah_tex1_n", null),
                         },
                     };
                 case VehicleId.SCRhino:
@@ -325,8 +326,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.0900f, -5.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRhino_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRhino_tex0", null, "SCRhino_tex1_n", null),
                         },
                     };
                 case VehicleId.SCBronto:
@@ -339,8 +340,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 0.9900f, -6.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBronto_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBronto_tex0", null, "SCBronto_tex1_n", null),
                         },
                     };
                 case VehicleId.SCMule:
@@ -353,8 +354,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.2800f, -6.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMule_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMule_tex0", null, "SCMule_tex1_n", null),
                         },
                     };
                 case VehicleId.SCHawk:
@@ -367,8 +368,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0700f, 0.6700f, -2.7400f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHawk_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHawk_tex0", null, "SCHawk_tex1_n", null),
                         },
                     };
                 case VehicleId.SCHornet:
@@ -381,8 +382,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0200f, 1.1700f, -2.3700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHornet_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHornet_tex0", null, "SCHornet_tex1_n", null),
                         },
                     };
                 case VehicleId.SCMamba:
@@ -395,8 +396,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 0.9200f, -2.7100f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMamba_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMamba_tex0", null, "SCMamba_tex1_n", null),
                         },
                     };
                 case VehicleId.SCBrutus:
@@ -409,8 +410,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 0.8300f, -3.3800f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBrutus_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCBrutus_tex0", null, "SCBrutus_tex1_n", null),
                         },
                     };
                 case VehicleId.SCDoomRider:
@@ -423,8 +424,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.2300f, -3.5300f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCDoomRider_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCDoomRider_tex0", null, "SCDoomRider_tex1_n", null),
                         },
                     };
                 case VehicleId.SCExecutor:
@@ -437,8 +438,8 @@ namespace Groundfire
                         EngineMount = new Vector3(-0.0000f, 0.9000f, -1.9000f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCExecutor_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCExecutor_tex0", null, "SCExecutor_tex1_n", null),
                         },
                     };
                 case VehicleId.SCGorilla:
@@ -451,8 +452,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0", null, "SCGorilla_tex1_n", null),
                         },
                     };
                 case VehicleId.SCHippo:
@@ -465,8 +466,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.3400f, -5.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHippo_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCHippo_tex0", null, "SCHippo_tex1_n", null),
                         },
                     };
                 case VehicleId.SCRex:
@@ -479,8 +480,8 @@ namespace Groundfire
                         EngineMount = new Vector3(0.0000f, 1.2800f, -6.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
-                            // Fighter_plate — gunmetal gray PNG, white base colour.
-                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRex_tex0", null, null, null),
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCRex_tex0", null, "SCRex_tex1_n", null),
                         },
                     };
                 default:

@@ -468,10 +468,13 @@ namespace Groundfire
                 npcAI = npcObject.AddComponent<NpcAI>();
             }
 
-            float weaponDamage = PlayerWeaponDamage();
+            // 2026-11-30 (Jesse): NPC hull comes from the source
+            // games (NpcAI.HullForNpcVehicle — GoF2 / source-game
+            // hull, else the 3000 fallback), never from the player's
+            // weapon damage.
             float playerMaxHealth = PlayerMaxHealth();
             npcAI.Setup(spawnPosition, isFlyer, false, id,
-                NpcAI.SpawnHealthInHits * weaponDamage,
+                NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
             // 2026-11-29 (factions): neutral traffic flies as one of
             // the 4 major factions — Terran / Vossk / Nivelian /
@@ -534,10 +537,9 @@ namespace Groundfire
                 npcAI = npcObject.AddComponent<NpcAI>();
             }
 
-            float weaponDamage = PlayerWeaponDamage();
             float playerMaxHealth = PlayerMaxHealth();
             npcAI.Setup(spawnPosition, isFlyer, false, id,
-                NpcAI.SpawnHealthInHits * weaponDamage,
+                NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
             npcAI.SetFaction(faction);
             npcAI.StartHostile();
@@ -634,13 +636,22 @@ namespace Groundfire
             activePolice.Remove(npc);
 
             // 2026-11-29 (factions): standing for the kill. Police:
-            // -5 Midorian (you destroyed a marshal). Hostile raider:
-            // +2 Midorian (you defended the frontier). Neutral NPC
-            // destroyed while still neutral: -3 with its faction —
-            // unless the player is driving the police car (suppressed,
-            // same as the police trigger). A provoked NPC killed in
-            // self-defence costs nothing, same rule as the police
-            // trigger. Standing only — never credits or mission credit.
+            // -5 Midorian (you destroyed a marshal). Hostile raider
+            // (2026-11-30, item 8): -2 with its faction and + with
+            // its enemies (FactionData.EnemiesOf) — Midorian +2, the
+            // existing frontier-defence reward, every other enemy
+            // +1. Neutral NPC destroyed while still neutral: -3 with
+            // its faction — unless the player is driving the police
+            // car (suppressed, same as the police trigger). A
+            // provoked NPC killed in self-defence costs nothing,
+            // same rule as the police trigger — the hostile-kill
+            // shift above applies ONLY to hostile-from-spawn
+            // raiders, never to a provoked neutral. Standing only —
+            // never credits or mission credit. The killer is not
+            // distinguished: a hostile destroyed by a defending
+            // allied NPC (item 7) shifts standing exactly like a
+            // player kill, because the death is reported here
+            // without a killer handle.
             if (npc.IsPolice)
             {
                 FactionStanding.Add(FactionId.MidorianConfederation,
@@ -648,8 +659,19 @@ namespace Groundfire
             }
             else if (npc.IsRaider)
             {
+                FactionStanding.Add(npc.Faction,
+                    FactionData.HostileKillVictimDelta);
                 FactionStanding.Add(FactionId.MidorianConfederation,
                     FactionStanding.RaiderDestroyedMidorianDelta);
+                FactionId[] enemies = FactionData.EnemiesOf(npc.Faction);
+                for (int i = 0; i < enemies.Length; i++)
+                {
+                    if (enemies[i] != FactionId.MidorianConfederation)
+                    {
+                        FactionStanding.Add(enemies[i],
+                            FactionData.HostileKillEnemyDelta);
+                    }
+                }
             }
             else if (!npc.IsHostile && !PlayerIsDrivingPoliceCar())
             {
@@ -727,10 +749,9 @@ namespace Groundfire
                     policeAI = policeObject.AddComponent<NpcAI>();
                 }
 
-                float weaponDamage = PlayerWeaponDamage();
                 float playerMaxHealth = PlayerMaxHealth();
                 policeAI.Setup(spawnPosition, true, true, VehicleId.DeLorean,
-                    NpcAI.PoliceHealthInHits * weaponDamage,
+                    NpcAI.HullForNpcVehicle(VehicleId.DeLorean),
                     NpcAI.PoliceDamageFraction * playerMaxHealth);
                 // 2026-11-29 (factions): the police are Midorian
                 // Confederation marshals. SetFaction records that and
@@ -810,10 +831,11 @@ namespace Groundfire
             // NPC-only data: the police car's garage VehicleData entry
             // (garagevehicles build) is separate. Id is DeLorean as a
             // stand-in — only TopSpeed / Accel / TurnRate / MaxHealth
-            // are read by NpcAI.
+            // are read by NpcAI. MaxHealth is the NPC hull hierarchy
+            // (DeLorean has no source-game hull → the 3000 fallback).
             VehicleData policeData = new VehicleData(VehicleId.DeLorean,
                 "DeLorean Police Car", 0, 45f, 26f, 1.7f,
-                NpcAI.PoliceHealthInHits * PlayerWeaponDamage(),
+                NpcAI.HullForNpcVehicle(VehicleId.DeLorean),
                 0, "Police MG", 10f, 8f);
             VehicleController controller = root.AddComponent<VehicleController>();
             controller.IsPlayerVehicle = false;
@@ -954,7 +976,12 @@ namespace Groundfire
                     continue;
                 }
 
-                if (!npc.IsHostile && npc.FarTimer > 0f)
+                // 2026-11-30 (item 7): a neutral NPC in the Defend
+                // state is mid-fight — never despawn it out from
+                // under its target (it exits Defend to Wander when
+                // the fight ends, and the sweep catches it then).
+                if (!npc.IsHostile && npc.FarTimer > 0f
+                    && npc.CurrentState != NpcState.Defend)
                 {
                     npc.Despawn();
                 }
@@ -1210,33 +1237,6 @@ namespace Groundfire
             }
 
             return WorldData.PlayerSpawn;
-        }
-
-        // 2026-11-29 garage weapons: a FITTED primary's damage is
-        // the gun damage — NPC health is 8x it (VehicleWeapon.
-        // CurrentDamage resolves the fitted primary for the player
-        // vehicle and falls back to the vehicle's own data; a
-        // missing weapon component also falls back to the data).
-        // NPC hit-counts stay the same (8 hits for a neutral,
-        // 3 + 5 once provoked, 20 for police) — a stronger fitted
-        // gun kills faster in time-to-kill only via fire rate,
-        // never in hits-to-kill.
-        private float PlayerWeaponDamage()
-        {
-            GameManager gm = GameManager.Instance;
-            if (gm != null && gm.PlayerVehicle != null)
-            {
-                VehicleWeapon weapon = gm.PlayerVehicle.GetComponent<VehicleWeapon>();
-                if (weapon != null)
-                {
-                    return Mathf.Max(1f, weapon.CurrentDamage);
-                }
-                if (gm.PlayerVehicle.Data != null)
-                {
-                    return Mathf.Max(1f, gm.PlayerVehicle.Data.WeaponDamage);
-                }
-            }
-            return 10f;
         }
 
         private float PlayerMaxHealth()

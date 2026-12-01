@@ -15,16 +15,31 @@
 // the road triangle loop, air NPCs orbit a town at 12–25 m. Neutral by
 // default: it never attacks, never damages the player, and keeps
 // wandering. Each hit FROM THE PLAYER increments a counter (exact
-// per-shot count via VehicleHealth.OnDamaged — the player weapon is
-// the only thing that can damage an NPC: raiders and hostile NPCs only
-// ever damage the player, see FireOnce). Hits 1–2: flinch only (swerve
-// + slowdown); the NPC CANNOT die from them (health is floored at 1 HP
-// while the count is below 3). Hit 3: the NPC turns HOSTILE — it
-// chases the player and shoots back, and stays hostile until destroyed.
-// No bounty / wanted / reward: destroying an NPC pays nothing in
-// credits or scrap and advances no mission. Faction standing
-// (2026-11-29) is the one exception — a small standing shift with
-// the NPC's faction (see FactionStanding), reputation only.
+// per-shot count via VehicleHealth.OnHit — the player weapon used
+// to be the only thing that could damage an NPC; since 2026-11-30 a
+// DEFENDING neutral NPC can also damage a HOSTILE NPC / raider, see
+// FireOnce and the Defend state below — never a neutral one).
+// Hits 1–2: flinch only (swerve + slowdown); the NPC CANNOT die from
+// them (health is floored at 1 HP while the count is below 3). Hit 3:
+// the NPC turns HOSTILE — it chases the player and shoots back, and
+// stays hostile until destroyed. No bounty / wanted / reward:
+// destroying an NPC pays nothing in credits or scrap and advances no
+// mission. Faction standing (2026-11-29) is the one exception — a
+// small standing shift with the NPC's faction (see FactionStanding),
+// reputation only.
+//
+// ALLIED / HOSTILE FACTIONS (2026-11-30, Jesse: allied faction
+// system, GoF2-style — see FactionData.StatusOf): a neutral NPC whose
+// faction standing is Allied / Friendly DEFENDS the player — when a
+// hostile NPC, ground raider or police car attacks the player, it
+// picks the nearest live hostile in weapon range and shoots it
+// (Defend state; NPC-vs-HOSTILE-NPC damage only, never
+// neutral-vs-neutral). A neutral NPC whose faction standing is
+// Hostile attacks the player ON SIGHT, no 3-hit rule needed —
+// GoF2's rule (cross the threshold and the whole faction shoots on
+// sight). Neutral-standing factions behave as before (3-hit rule).
+// Moon NPCs are exempt from both: no standing on the moon
+// (MoonNpcSpawner).
 //
 // POLICE NPC (Jesse, 2026-11-29): the DeLorean police car (hover
 // mode). Spawns HOSTILE (no 3-hit rule), flies, chases and shoots
@@ -63,7 +78,12 @@ namespace Groundfire
         Chase,
         Attack,
         StandDown,
-        Dead
+        Dead,
+        /// <summary>2026-11-30 (item 7): an Allied/Friendly neutral
+        /// NPC chasing and shooting the nearest live hostile NPC /
+        /// ground raider that is attacking the player. Exits back to
+        /// Wander when the target dies or leaves 2970 m.</summary>
+        Defend
     }
 
     public class NpcAI : MonoBehaviour
@@ -73,11 +93,6 @@ namespace Groundfire
         // Kill window after provoking, in hits from the player's
         // CURRENT weapon (recomputed when the NPC turns hostile).
         public const int HitsToKillAfterProvoke = 5;
-        // NPC max HP at spawn, in hits from the player's weapon at
-        // spawn time: 3 to provoke + 5 to kill.
-        public const int SpawnHealthInHits = HitsToProvoke + HitsToKillAfterProvoke;
-        // Police max HP at spawn, in hits from the player's weapon.
-        public const int PoliceHealthInHits = 20;
         // Hostile NPC damage: fraction of the player's max HP per shot.
         // Batmobile 10000 HP -> 200/shot; Duster 100 HP -> 2/shot. At
         // 4 shots/s in 0.5 s bursts every 1.5 s that is ~2.7% of max HP
@@ -86,24 +101,99 @@ namespace Groundfire
         // Police damage: double the regular hostile NPC (4%/shot).
         public const float PoliceDamageFraction = 0.04f;
 
+        // 2026-11-30 (Jesse): NPC HULL — the amount it takes to
+        // destroy an NPC comes from the source games, never an
+        // invented number. Hierarchy, applied by HullForNpcVehicle
+        // (the spawners pass its result into Setup):
+        //   (1) GoF2 ships (enums 22–80, incl. the DLC ships):
+        //       ships.bin armour x10, already in VehicleData.Get.
+        //   (2) Deep subs (204–214): Deep ships.txt armour x10,
+        //       already in Get. Zephyr (217) + VolNoor (218): GoF1
+        //       ships.txt armour x1.2 (324 / 456), already in Get.
+        //   (3) Everything else — the 3000 hull rule (Jesse,
+        //       2026-11-30): GoF1's other 17 ships (their tree HPs
+        //       are GoF2-table-derived proposals, not GoF1 ships.txt
+        //       values — ships.txt only has 10 rows and cannot be
+        //       mapped to them by name), GoF3 / Space Commander /
+        //       VoidCarrierV2 (PROPOSED stats), garage + downloaded
+        //       vehicles, moon rovers, buses, mods. Raiders (Duster)
+        //       and Vex (Mammoth) and police (DeLorean) all land
+        //       here — none of those ships has a source-game hull.
+        public const float FallbackHull = 3000f;
+
+        /// <summary>NPC hull for a vehicle, per the hierarchy above.
+        /// GoF2 / Deep / Zephyr / VolNoor read the ship's real hull
+        /// from VehicleData.Get; everything else gets FallbackHull.
+        /// </summary>
+        public static float HullForNpcVehicle(VehicleId id)
+        {
+            int v = (int)id;
+            bool hasSourceHull = (v >= 22 && v <= 80)
+                || (v >= 204 && v <= 214)
+                || id == VehicleId.Zephyr
+                || id == VehicleId.VolNoor;
+            if (hasSourceHull)
+            {
+                return Mathf.Max(1f, VehicleData.Get(id).MaxHealth);
+            }
+            return FallbackHull;
+        }
+
+        // 2026-11-30 (Jesse): NPC shield / armour pools, as fractions
+        // of max hull. GoF2 publishes NO NPC shield/armour values, so
+        // these are a Groundfire adaptation, not GoF2's numbers — the
+        // pools exist so the locked-target Shield / Armour / Hull
+        // meters mean something and an NPC survives more than a
+        // couple of shots. 25% each: a Betty (950 hull) carries
+        // 237 shield + 237 armour (1424 effective vs a 120-dmg
+        // Raccoon: 12 shots); a 3000-hull fallback NPC carries
+        // 750 + 750 (4500 effective: 38 Raccoon shots).
+        public const float NpcShieldFraction = 0.25f;
+        public const float NpcArmourFraction = 0.25f;
+
         // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
-        // defaults — the 3 m firing range is gone. GoF2 enemies lock
-        // on and open fire at ~3 km (the GoF2 lock-on range — the
-        // wiki's combat-opening range and the same range the
-        // player's target lock uses), so Attack / Weapon / Falloff
-        // are 3000 m, with a 10% exit hysteresis (3300 m, the same
-        // pattern as the target lock's break range). DesiredMin /
-        // DesiredMax are NOT weapon ranges — they are the
-        // close-quarters dogfight band the NPC holds while strafing
-        // (GoF2 publishes no equivalent), so they stay 3 m / 40 m:
-        // the NPC opens fire at 3000 m and closes to the band while
-        // firing. Detection/chase untouched.
-        private const float AttackRange = 3000f;
-        private const float AttackExitRange = 3300f;
+        // defaults — the 3 m firing range is gone. The whole chain
+        // agrees at ONE range, 2700 m: the stock gun every NPC
+        // fires, the "Light MG", is GoF2's starter gun Nirai
+        // Impulse EX 1 at 2700 m (VehicleWeapon.DefaultRange).
+        // 2026-11-30 (Jesse, "Yes 400-600"): NPC FIRE AT THE
+        // PLAYER is capped at 500 m (midpoint of 400–600 m) —
+        // GoF2's 2700 m is far beyond visual range on a phone, so
+        // a hostile firing from 1000–2700 m was invisible with a
+        // sub-pixel tracer. Fire decision (Chase -> Attack),
+        // raycast (WeaponRange), falloff (FalloffDistance) and the
+        // hostile-faction on-sight aggro gate in
+        // CheckFactionHostility are all 500 m; AttackExitRange is
+        // 550 m (500 + 10% hysteresis, the same pattern as the
+        // target lock's break range) — the range at which a hostile
+        // drops back to Chase, never a firing range: the raycast
+        // still stops at 500 m. Acquire / approach is NOT capped:
+        // hostiles still close in from far (a provoked or
+        // Hostile-standing NPC chases with no distance lose-gate)
+        // and arrive visibly before the first shot lands. Defend keeps the
+        // old 2700 m / 2970 m (DefendRange / DefendExitRange) —
+        // NPC-vs-NPC only, never damages the player, so the cap
+        // does not apply to it. DesiredMin / DesiredMax are NOT
+        // weapon ranges — they are the close-quarters dogfight
+        // band the NPC holds while strafing (GoF2 publishes no
+        // equivalent), so they stay 3 m / 40 m: the NPC opens fire
+        // at 500 m and closes to the band while firing. Falloff
+        // is dead by construction (the raycast stops at 500 m, so
+        // shotHit.distance can never exceed FalloffDistance) — it
+        // is set to 500 m so the number agrees with the rest of
+        // the chain.
+        private const float AttackRange = 500f;
+        private const float AttackExitRange = 550f;
         private const float DesiredMinRange = 3f;
         private const float DesiredMaxRange = 40f;
-        private const float WeaponRange = 3000f;
-        private const float FalloffDistance = 3000f;
+        private const float WeaponRange = 500f;
+        private const float FalloffDistance = 500f;
+        // Defend-state range (NPC-vs-NPC only): the pre-cap GoF2
+        // values, deliberately untouched by the 500 m player-fire
+        // cap — a defender still scans, chases and shoots hostiles
+        // out to 2700 m, and its shots never damage the player.
+        private const float DefendRange = 2700f;
+        private const float DefendExitRange = 2970f;
         private const float FalloffMultiplier = 0.6f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
@@ -215,6 +305,17 @@ namespace Groundfire
         private bool isDead;
         private bool isSetup;
 
+        // Defence (2026-11-30, item 7): the hostile this neutral NPC
+        // is currently defending the player against. defendTarget is
+        // the victim's transform (aim point); defendNpcTarget /
+        // defendRaiderTarget are the typed handles (one is always
+        // null — the two hostile populations live in different
+        // spawners). Cleared on exit from Defend.
+        private Transform defendTarget;
+        private NpcAI defendNpcTarget;
+        private RaiderAI defendRaiderTarget;
+        private float defendCheckTimer;
+
         // Attack-pass state (flying hostiles only). The pass line is
         // fixed at BeginPass (direction + lateral offset) but the aim
         // point slides with the player each frame, so a moving player
@@ -284,7 +385,7 @@ namespace Groundfire
             if (!isSetup)
             {
                 Setup(transform.position, false, false, VehicleId.Duster,
-                    SpawnHealthInHits * 10f, HostileDamageFraction * 100f);
+                    HullForNpcVehicle(VehicleId.Duster), HostileDamageFraction * 100f);
             }
 
             headingDeg = transform.eulerAngles.y;
@@ -321,7 +422,7 @@ namespace Groundfire
         /// <summary>
         /// 2026-11-29 (factions): makes this NPC hostile from spawn —
         /// a Pirate / Void / Black Guard raider. Skips the 3-hit rule
-        /// like police (OnDamaged returns early once wasHostile is
+        /// like police (OnHit returns early once wasHostile is
         /// set) and never calls the police when destroyed (Die only
         /// calls OnNeutralNpcDestroyed while still neutral).
         /// </summary>
@@ -339,7 +440,11 @@ namespace Groundfire
         /// Called by NpcSpawner right after VehicleBuilder.BuildVehicle
         /// (or the police build). Must be called before the first Update
         /// runs (Start guards this). maxHealth / damagePerShot are
-        /// computed by the spawner from the player's weapon and max HP.
+        /// computed by the spawner: maxHealth is the NPC hull hierarchy
+        /// (NpcAI.HullForNpcVehicle — GoF2 / source-game hull, else the
+        /// 3000 fallback), damagePerShot is a fraction of the player's
+        /// max HP (HostileDamageFraction / PoliceDamageFraction — a
+        /// Groundfire system, not GoF2 damage).
         /// isMoon (2026-11-30): a lunar rover NPC — drives a circular
         /// loop on the moon (moonLoopRadius / moonLoopSpeed) instead
         /// of the road loop / town orbit; see IsMoonNpc.
@@ -422,7 +527,16 @@ namespace Groundfire
             {
                 health.IsPlayer = false;
                 health.SetMaxHealth(maxHealth, true);
-                health.OnDamaged += OnDamaged;
+                // NPC pools (2026-11-30, Jesse): shield + armour at
+                // the NPC fractions of max hull, so the locked-target
+                // meters mean something and damage drains shield ->
+                // armour -> hull exactly like the player. Set AFTER
+                // SetMaxHealth (which re-syncs pools from the
+                // controller data — 0 for NPCs, they never call
+                // WithEquipment).
+                health.SetPools(maxHealth * NpcShieldFraction,
+                    maxHealth * NpcArmourFraction, true);
+                health.OnHit += OnHit;
                 health.OnDestroyed += OnDestroyed;
             }
             VehicleWeapon weapon = GetComponent<VehicleWeapon>();
@@ -437,14 +551,21 @@ namespace Groundfire
 
         /// <summary>
         /// Exact per-shot hit counter. Fires inside
-        /// VehicleHealth.ApplyDamage, before its death check — so the
-        /// health floor below (hits 1–2 can never kill) and the
-        /// hostile-turn heal both land before Destroyed is set. The
-        /// player weapon is the only damage source for an NPC, so every
-        /// event here IS a player hit — including a shot that was aimed
-        /// at something behind the NPC (you shot them: it counts).
+        /// VehicleHealth.ApplyDamage / DamageHull via OnHit — on EVERY
+        /// hit, including hits fully absorbed by the shield/armour
+        /// pools (OnDamaged only fires on hull damage, so it would
+        /// miss those and the 3-hit rule would never count them) —
+        /// before the death check, so the health floor below (hits 1–2
+        /// can never kill) and the hostile-turn heal both land before
+        /// Destroyed is set. The player weapon is the usual damage
+        /// source for an NPC — a defending neutral's shots (item 7)
+        /// also arrive here, but only ever against an already-hostile
+        /// NPC, for which this method returns early after SyncHealth
+        /// (no provoke count, no flinch). A shot aimed at something
+        /// behind the NPC still counts if it hits them (you shot them:
+        /// it counts).
         /// </summary>
-        private void OnDamaged(float amount)
+        private void OnHit(float amount)
         {
             if (isDead)
             {
@@ -494,7 +615,7 @@ namespace Groundfire
             }
         }
 
-        private void BecomeHostile()
+        private void BecomeHostile(bool factionHostility = false)
         {
             wasHostile = true;
             CurrentState = NpcState.Chase;
@@ -504,15 +625,16 @@ namespace Groundfire
             // Guarantee the kill window against the player's CURRENT
             // weapon (not just the spawn-time one): at least 5 more
             // hits to destroy from here, even if the player switched
-            // to a bigger gun after the NPC spawned.
+            // to a bigger gun after the NPC spawned. The heal is
+            // capped at the NPC's max hull (Heal never exceeds it),
+            // so the NPC is restored to at most its source-game hull
+            // / the 3000 fallback — the old code ALSO raised MaxHealth
+            // to `needed` here, which inflated the hull past its
+            // GoF2 value; that raise is gone (2026-11-30, Jesse:
+            // NPC durability comes from the source games).
             float needed = HitsToKillAfterProvoke * CurrentPlayerWeaponDamage();
             if (health != null)
             {
-                if (health.MaxHealth < needed)
-                {
-                    health.SetMaxHealth(needed, false);
-                    maxHealth = health.MaxHealth;
-                }
                 if (health.Health < needed)
                 {
                     health.Heal(needed - health.Health);
@@ -528,8 +650,219 @@ namespace Groundfire
                 string name = vehicleController != null && vehicleController.Data != null
                     ? vehicleController.Data.DisplayName
                     : Vehicle.ToString();
-                hud.ShowMessage("HOSTILE — " + FactionData.FactionShortName(Faction) + " " + name + " provoked!", 3f);
+                if (factionHostility)
+                {
+                    hud.ShowMessage("HOSTILE — " + FactionData.FactionShortName(Faction) + " " + name + " attacks on sight!", 3f);
+                }
+                else
+                {
+                    hud.ShowMessage("HOSTILE — " + FactionData.FactionShortName(Faction) + " " + name + " provoked!", 3f);
+                }
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (item 8): a neutral NPC of a Hostile-standing
+        /// faction attacks the player on sight — GoF2's rule (cross
+        /// the threshold and the whole faction shoots on sight), no
+        /// 3-hit rule. Moon NPCs are exempt (no standing on the
+        /// moon); police are already hostile. Once hostile it stays
+        /// hostile until destroyed, exactly like a provoked NPC.
+        /// 2026-11-30 (long-range audit): "on sight" is gated at
+        /// the player-fire cap (500 m, Jesse 2026-11-30) — a
+        /// Hostile-standing NPC across the map used to turn hostile
+        /// and chase from any distance, so the aggro range was
+        /// effectively infinite. Beyond 500 m it stays neutral
+        /// until the player closes in. Returns true when it turned
+        /// hostile this frame.
+        /// </summary>
+        private bool CheckFactionHostility()
+        {
+            if (IsMoonNpc || IsPolice || IsHostile)
+            {
+                return false;
+            }
+            if (FactionData.StatusOf(FactionStanding.Get(Faction)) != FactionData.FactionStatus.Hostile)
+            {
+                return false;
+            }
+            if (playerTransform == null
+                || FlatDistance(transform.position, playerTransform.position) > AttackRange)
+            {
+                return false;
+            }
+            BecomeHostile(true);
+            return true;
+        }
+
+        /// <summary>
+        /// 2026-11-30 (item 7): an Allied/Friendly neutral NPC joins
+        /// the fight when a hostile is attacking the player — it
+        /// picks the nearest live hostile NPC / ground raider within
+        /// its weapon range and enters the Defend state. Scanned at
+        /// most every 0.5 s. Moon NPCs, police and already-hostile
+        /// NPCs never defend. Returns true when defence started.
+        /// </summary>
+        private bool TryStartDefence(float dt)
+        {
+            if (IsMoonNpc || IsPolice || IsHostile)
+            {
+                return false;
+            }
+            if (!FactionData.DefendsPlayer(FactionStanding.Get(Faction)))
+            {
+                return false;
+            }
+            defendCheckTimer -= dt;
+            if (defendCheckTimer > 0f)
+            {
+                return false;
+            }
+            defendCheckTimer = 0.5f;
+
+            Transform best = null;
+            NpcAI bestNpc = null;
+            RaiderAI bestRaider = null;
+            float bestDist = float.MaxValue;
+
+            NpcSpawner spawner = NpcSpawner.Instance;
+            if (spawner != null)
+            {
+                System.Collections.Generic.List<NpcAI> npcs = spawner.GetLiveNpcs();
+                for (int i = 0; i < npcs.Count; i++)
+                {
+                    NpcAI npc = npcs[i];
+                    if (npc == null || npc == this || !npc.IsHostile
+                        || npc.CurrentState == NpcState.Dead)
+                    {
+                        continue;
+                    }
+                    VehicleHealth npcHealth = npc.GetComponent<VehicleHealth>();
+                    if (npcHealth != null && npcHealth.Destroyed)
+                    {
+                        continue;
+                    }
+                    float dist = Vector3.Distance(transform.position, npc.transform.position);
+                    if (dist > DefendRange || dist >= bestDist)
+                    {
+                        continue;
+                    }
+                    best = npc.transform;
+                    bestNpc = npc;
+                    bestRaider = null;
+                    bestDist = dist;
+                }
+            }
+
+            RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
+            if (raiderSpawner != null)
+            {
+                System.Collections.Generic.List<RaiderAI> raiders = raiderSpawner.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    RaiderAI raider = raiders[i];
+                    if (raider == null || raider.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    float dist = Vector3.Distance(transform.position, raider.transform.position);
+                    if (dist > DefendRange || dist >= bestDist)
+                    {
+                        continue;
+                    }
+                    best = raider.transform;
+                    bestNpc = null;
+                    bestRaider = raider;
+                    bestDist = dist;
+                }
+            }
+
+            if (best == null)
+            {
+                return false;
+            }
+            defendTarget = best;
+            defendNpcTarget = bestNpc;
+            defendRaiderTarget = bestRaider;
+            CurrentState = NpcState.Defend;
+            burstTimer = 0f;
+            shotTimer = 0f;
+            return true;
+        }
+
+        /// <summary>
+        /// Defend state: chase the hostile target and shoot it
+        /// (FireOnce aims at the defend target while in this state).
+        /// Exits to Wander when the target dies, stops being hostile,
+        /// or leaves 2970 m. Never targets the player, never targets
+        /// a neutral.
+        /// </summary>
+        private void UpdateDefend(float dt)
+        {
+            if (!DefendTargetAlive())
+            {
+                ClearDefendTarget();
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
+            float flatDist = FlatDistance(transform.position, defendTarget.position);
+            if (flatDist > DefendExitRange)
+            {
+                ClearDefendTarget();
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
+            Vector3 toTarget = defendTarget.position - transform.position;
+            if (IsFlyer)
+            {
+                MoveAirToPoint(defendTarget.position + Vector3.up * 6f, chaseSpeed, dt);
+            }
+            else
+            {
+                Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
+                if (flat.sqrMagnitude > 0.01f)
+                {
+                    MoveInDirection(flat, chaseSpeed, dt, true);
+                }
+            }
+
+            bool canFire = flatDist <= DefendRange && HasLineOfSightTo(defendTarget);
+            UpdateFiring(dt, canFire);
+        }
+
+        private bool DefendTargetAlive()
+        {
+            if (defendTarget == null)
+            {
+                return false;
+            }
+            if (defendNpcTarget != null)
+            {
+                if (defendNpcTarget.CurrentState == NpcState.Dead)
+                {
+                    return false;
+                }
+                VehicleHealth npcHealth = defendNpcTarget.GetComponent<VehicleHealth>();
+                if (npcHealth != null && npcHealth.Destroyed)
+                {
+                    return false;
+                }
+                return defendNpcTarget.IsHostile;
+            }
+            if (defendRaiderTarget != null)
+            {
+                return defendRaiderTarget.CurrentState != RaiderState.Dead;
+            }
+            return false;
+        }
+
+        private void ClearDefendTarget()
+        {
+            defendTarget = null;
+            defendNpcTarget = null;
+            defendRaiderTarget = null;
         }
 
         private void Flinch()
@@ -539,12 +872,28 @@ namespace Groundfire
             flinchTimer = 0.5f;
         }
 
+        /// One live player-gun hit: the FITTED primary's GoF2 damage
+        /// when the player has one fitted (VehicleWeapon.CurrentDamage
+        /// — the same value the gun itself deals), else the vehicle's
+        /// stock weapon damage. The old version read Data.WeaponDamage
+        /// directly, which is the STOCK gun (10) even with a Raccoon
+        /// (120) fitted — defender hits and the provoke heal then
+        /// dealt 10 while the player's own gun dealt 120.
+        /// </summary>
         private float CurrentPlayerWeaponDamage()
         {
             GameManager gm = GameManager.Instance;
-            if (gm != null && gm.PlayerVehicle != null && gm.PlayerVehicle.Data != null)
+            if (gm != null && gm.PlayerVehicle != null)
             {
-                return Mathf.Max(1f, gm.PlayerVehicle.Data.WeaponDamage);
+                VehicleWeapon weapon = gm.PlayerVehicle.GetComponent<VehicleWeapon>();
+                if (weapon != null)
+                {
+                    return Mathf.Max(1f, weapon.CurrentDamage);
+                }
+                if (gm.PlayerVehicle.Data != null)
+                {
+                    return Mathf.Max(1f, gm.PlayerVehicle.Data.WeaponDamage);
+                }
             }
             return 10f;
         }
@@ -589,6 +938,19 @@ namespace Groundfire
             switch (CurrentState)
             {
                 case NpcState.Wander:
+                    // 2026-11-30 (item 8): a Hostile-standing faction
+                    // attacks on sight — no 3-hit rule. A defender
+                    // check follows: Allied/Friendly neutrals join
+                    // the fight against a hostile attacking the
+                    // player (item 7). Either one leaves Wander.
+                    if (CheckFactionHostility())
+                    {
+                        break;
+                    }
+                    if (TryStartDefence(dt))
+                    {
+                        break;
+                    }
                     if (IsMoonNpc)
                     {
                         UpdateMoonLoop(dt);
@@ -601,6 +963,9 @@ namespace Groundfire
                     {
                         UpdateRoadLoop(dt);
                     }
+                    break;
+                case NpcState.Defend:
+                    UpdateDefend(dt);
                     break;
                 case NpcState.Chase:
                     UpdateChase(dt, playerDistance);
@@ -1199,29 +1564,54 @@ namespace Groundfire
 
         private void FireOnce()
         {
-            if (playerTransform == null || playerController == null)
+            // 2026-11-30 (item 6): no firing while the garage is
+            // open — the player is not attackable in the hangar.
+            // The sibling VehicleHealth.ApplyDamage gate covers any
+            // shot already in flight; normal behaviour resumes the
+            // moment the garage closes.
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
+
+            // In Defend state the target is the hostile NPC / raider,
+            // not the player — the player transform is not needed.
+            bool defending = CurrentState == NpcState.Defend && defendTarget != null;
+            if (defending)
+            {
+                if (defendTarget == null)
+                {
+                    return;
+                }
+            }
+            else if (playerTransform == null || playerController == null)
             {
                 return;
             }
 
             Vector3 muzzlePos = MuzzlePosition();
-            Vector3 aimPoint = playerTransform.position + Vector3.up * 1f;
+            Vector3 aimPoint = defending
+                ? defendTarget.position + Vector3.up * 1f
+                : playerTransform.position + Vector3.up * 1f;
             Vector3 spread = new Vector3(
                 UnityEngine.Random.Range(-0.5f, 0.5f),
                 UnityEngine.Random.Range(-0.3f, 0.3f),
                 UnityEngine.Random.Range(-0.5f, 0.5f));
             Vector3 direction = (aimPoint + spread - muzzlePos).normalized;
 
+            // Defenders keep the pre-cap range (DefendRange) — the
+            // 500 m cap is fire at the player only, never NPC-vs-NPC.
+            float rayRange = defending ? DefendRange : WeaponRange;
             RaycastHit shotHit;
             Vector3 endPoint;
-            bool hitSomething = Physics.Raycast(muzzlePos, direction, out shotHit, WeaponRange);
+            bool hitSomething = Physics.Raycast(muzzlePos, direction, out shotHit, rayRange);
             if (hitSomething)
             {
                 endPoint = shotHit.point;
             }
             else
             {
-                endPoint = muzzlePos + direction * WeaponRange;
+                endPoint = muzzlePos + direction * rayRange;
             }
 
             ShowTracer(muzzlePos, endPoint);
@@ -1232,10 +1622,48 @@ namespace Groundfire
                 return;
             }
 
+            if (defending)
+            {
+                // 2026-11-30 (item 7): NPC-vs-HOSTILE-NPC damage
+                // only — this deliberately changes the old rule
+                // "NPC fire never damages other NPCs". A hit on a
+                // hostile NpcAI (incl. police and provoked NPCs)
+                // deals damage through its own health path; a hit on
+                // a ground raider deals damage through
+                // RaiderAI.ApplyDamage (the direct path — never the
+                // controller path for the same hit). A hit on the
+                // player, a neutral NPC, terrain or a building deals
+                // no damage: no friendly fire, ever. Defender damage
+                // is one live player-gun hit (CurrentPlayerWeaponDamage
+                // — the fitted primary's GoF2 damage), so a hostile
+                // takes hull / gun-damage hits to kill, the same as
+                // from the player's gun — and a defender hit on an
+                // already-hostile NPC only syncs health (OnHit
+                // returns early for hostiles), never re-provokes.
+                NpcAI victimNpc = shotHit.transform.GetComponentInParent<NpcAI>();
+                if (victimNpc != null && victimNpc.IsHostile)
+                {
+                    VehicleHealth victimHealth = victimNpc.GetComponent<VehicleHealth>();
+                    if (victimHealth != null)
+                    {
+                        victimHealth.ApplyDamage(CurrentPlayerWeaponDamage());
+                    }
+                    return;
+                }
+                RaiderAI victimRaider = shotHit.transform.GetComponentInParent<RaiderAI>();
+                if (victimRaider != null)
+                {
+                    victimRaider.ApplyDamage(CurrentPlayerWeaponDamage());
+                    return;
+                }
+                return;
+            }
+
             // Blocked by terrain, a building, or another NPC: no damage.
-            // NPCs never damage each other — only the player takes
-            // damage from NPC fire, so a stray shot can never provoke
-            // (or kill) another NPC by mistake.
+            // NPCs never damage each other outside the Defend state —
+            // only the player takes damage from hostile NPC fire, so
+            // a stray shot can never provoke (or kill) another NPC
+            // by mistake.
             if (!IsPlayerHit(shotHit.transform))
             {
                 return;
@@ -1257,14 +1685,22 @@ namespace Groundfire
 
         private bool HasLineOfSight()
         {
-            if (playerTransform == null)
+            return HasLineOfSightTo(playerTransform);
+        }
+
+        /// <summary>Line of sight to an arbitrary target (the player,
+        /// or a defend target): clear, or blocked only by our own
+        /// vehicle or by the target itself.</summary>
+        private bool HasLineOfSightTo(Transform target)
+        {
+            if (target == null)
             {
                 return false;
             }
 
             Vector3 eye = transform.position + Vector3.up * 2f;
-            Vector3 target = playerTransform.position + Vector3.up * 1f;
-            Vector3 toTarget = target - eye;
+            Vector3 aim = target.position + Vector3.up * 1f;
+            Vector3 toTarget = aim - eye;
             float distance = toTarget.magnitude;
             if (distance < 0.01f)
             {
@@ -1282,7 +1718,7 @@ namespace Groundfire
                 return true;
             }
 
-            return IsPlayerHit(losHit.transform);
+            return losHit.transform == target || losHit.transform.IsChildOf(target);
         }
 
         private bool IsPlayerHit(Transform hitTransform)

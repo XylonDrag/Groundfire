@@ -26,14 +26,13 @@ namespace Groundfire
     ///
     /// Fire: one homing missile per MISSILE tap, cooldown
     /// MissileCooldown between shots, NO ammo pool (cooldown only).
-    /// Missile damage is 4x the player's current gun damage, routed
-    /// through VehicleHealth.ApplyDamage — so the NPC rules apply
-    /// unchanged: 2 missiles kill a hostile NPC (health is topped to
-    /// 5x gun damage when it turns hostile), a missile on a neutral
-    /// NPC counts as 1 of the 3 provoking hits (floored at 1 HP for
-    /// hits 1–2), and destroying a neutral NPC still calls the
-    /// police. The lock is kept after firing, so the next missile
-    /// (after the cooldown) goes to the same target.
+    /// Missile damage is the fitted secondary's GoF2 damage (Edo
+    /// 70 stock), routed through VehicleHealth.ApplyDamage — so the
+    /// NPC rules apply unchanged: a missile on a neutral NPC counts
+    /// as 1 of the 3 provoking hits (floored at 1 HP for hits 1–2),
+    /// and destroying a neutral NPC still calls the police. The
+    /// lock is kept after firing, so the next missile (after the
+    /// cooldown) goes to the same target.
     ///
     /// (2026-11-30) UNIFIED LOCK: TargetLockSystem's player-held NPC
     /// lock (LOCK / T) is used as-is — no cone, no 0.8 s re-acquire,
@@ -513,10 +512,12 @@ namespace Groundfire
             // already an order of magnitude above primaries:
             // Intelli Jet 100 vs Nirai 3 — so x4 would one-shot
             // everything). With NO secondary fitted, the stock
-            // rule stands: 4x gun damage (a hostile NPC's health
-            // is topped to 5x gun damage when it turns hostile, so
-            // 2 missiles kill it; a neutral takes 3 provoking hits
-            // + 2 more, the same kill window as the gun's 3 + 5).
+            // missile is the GoF2 starter secondary, the Edo
+            // (gof2_036, Damage 70) — the old rule here invented
+            // 4x gun damage instead (e.g. 4 x Raccoon 120 = 480),
+            // which is not a GoF2 number at all; the 4x formula
+            // stays only as the fallback if the Edo ever leaves
+            // the catalogue.
             float damage;
             WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
                 WeaponLoadoutStore.KeyForCurrentVehicle());
@@ -526,7 +527,10 @@ namespace Groundfire
             }
             else
             {
-                damage = DamageMultiplier * gunDamage;
+                WeaponDef stockSecondary = WeaponCatalogue.Find("gof2_036");
+                damage = stockSecondary != null
+                    ? stockSecondary.Damage
+                    : DamageMultiplier * gunDamage;
             }
 
             // Launch from the secondary mounts, alternating rails;
@@ -574,7 +578,10 @@ namespace Groundfire
             // cross its GoF2 lock range.
             missile.Launch(targetAhead ? lockedTarget : null, damage,
                 CurrentMissileSpeed, CurrentMissileLifetime);
-            AudioManager.PlayFire(0.5f);
+            // 2026-11-30 (Jesse): the real launch clip for the
+            // fitted secondary (AudioManager.PlayMissileLaunch) —
+            // the stock Edo plays the generic GoF2 missile launch.
+            AudioManager.PlayMissileLaunch(fittedSecondary);
 
             cooldownTimer = MissileCooldown;
             // The lock is kept: the next missile (after the cooldown)

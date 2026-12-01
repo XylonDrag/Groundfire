@@ -47,12 +47,25 @@ namespace Groundfire
         /// first such weapon — price 0 in Deep's own data, not sold.
         /// GarageUI's shop list must skip NotBuyable entries.</summary>
         public bool NotBuyable;
+        /// <summary>True when the weapon is a LASER primary, from
+        /// the source games' own weapon classes — GoF2 items_42
+        /// fid 2 = 0 (the laser group: Nirai / Berger Focus /
+        /// V'skorr / Sh'koom / M6 Wolf-Cougar-Wolverine-Raccoon /
+        /// Disruptor / Dark Matter; fid 2 = 1 blaster, 2 cannon /
+        /// railgun, 3 thermo, 25 flak — name-consistent on all 40
+        /// GoF2 primaries) and GoF1 items.txt Type 0 (Mercury /
+        /// Onyx / Omega / Ngook; documented in the GoF1 section
+        /// below). Deep has no lasers. Used only by
+        /// VehicleWeapon.CurrentRange: a laser primary caps at the
+        /// 1500 m laser cap instead of the 500 m player cap
+        /// (2026-11-30, Jesse).</summary>
+        public bool IsLaser;
 
         public WeaponDef(string id, int gof2Index, string name, WeaponRole role,
             float damage, float fireRate, int price, int gof2MinPrice, int gof2Load,
             float range, string notes = null,
             float projectileSpeedMs = 0f, float shotLifetimeSec = 0f,
-            bool notBuyable = false)
+            bool notBuyable = false, bool isLaser = false)
         {
             Id = id;
             Gof2Index = gof2Index;
@@ -68,6 +81,7 @@ namespace Groundfire
             ShotLifetimeSec = shotLifetimeSec;
             Notes = notes;
             NotBuyable = notBuyable;
+            IsLaser = isLaser;
         }
     }
 
@@ -277,18 +291,18 @@ namespace Groundfire
     {
         public static readonly WeaponDef[] All = new WeaponDef[]
         {
-            new WeaponDef("gof2_000", 0, "Nirai Impulse EX 1", WeaponRole.Primary, 3, 2.50f, 100, 400, 400, 2700f, null, 1388.9f, 2f),
-            new WeaponDef("gof2_001", 1, "Nirai Impulse EX 2", WeaponRole.Primary, 5, 2.50f, 120, 6230, 400, 3000f, null, 1527.8f, 2f),
-            new WeaponDef("gof2_002", 2, "Nirai Charged Pulse", WeaponRole.Primary, 6, 2.63f, 190, 9510, 380, 2700f, null, 1388.9f, 2f),
-            new WeaponDef("gof2_003", 3, "V'skorr", WeaponRole.Primary, 7, 2.00f, 160, 8000, 500, 2700f, null, 1388.9f, 2f),
-            new WeaponDef("gof2_004", 4, "Sh'koom", WeaponRole.Primary, 10, 1.67f, 260, 13000, 600, 2700f, null, 1388.9f, 2f),
-            new WeaponDef("gof2_005", 5, "Berger Focus I", WeaponRole.Primary, 16, 1.50f, 380, 19100, 900, 3300f, null, 1527.8f, 2.2f),
-            new WeaponDef("gof2_006", 6, "Berger Focus II A1", WeaponRole.Primary, 17, 1.50f, 560, 28100, 850, 3600f, null, 1666.7f, 2.2f),
-            new WeaponDef("gof2_007", 7, "Berger Retribution", WeaponRole.Primary, 18, 1.50f, 700, 35100, 750, 3500f, null, 1597.2f, 2.2f),
-            new WeaponDef("gof2_008", 8, "Berger Converge IV", WeaponRole.Primary, 28, 1.50f, 1620, 81100, 850, 3000f, null, 1527.8f, 2f),
-            new WeaponDef("gof2_009", 9, "M6 A1 \"Wolf\"", WeaponRole.Primary, 27, 1.50f, 710, 35420, 1200, 3300f, null, 1388.9f, 2.4f),
-            new WeaponDef("gof2_010", 10, "M6 A2 \"Cougar\"", WeaponRole.Primary, 34, 1.50f, 820, 41230, 1400, 3600f, null, 1388.9f, 2.6f),
-            new WeaponDef("gof2_011", 11, "M6 A3 \"Wolverine\"", WeaponRole.Primary, 51, 1.50f, 2030, 101629, 1500, 3600f, null, 1388.9f, 2.6f),
+            new WeaponDef("gof2_000", 0, "Nirai Impulse EX 1", WeaponRole.Primary, 3, 2.50f, 100, 400, 400, 2700f, null, 1388.9f, 2f, isLaser: true),
+            new WeaponDef("gof2_001", 1, "Nirai Impulse EX 2", WeaponRole.Primary, 5, 2.50f, 120, 6230, 400, 3000f, null, 1527.8f, 2f, isLaser: true),
+            new WeaponDef("gof2_002", 2, "Nirai Charged Pulse", WeaponRole.Primary, 6, 2.63f, 190, 9510, 380, 2700f, null, 1388.9f, 2f, isLaser: true),
+            new WeaponDef("gof2_003", 3, "V'skorr", WeaponRole.Primary, 7, 2.00f, 160, 8000, 500, 2700f, null, 1388.9f, 2f, isLaser: true),
+            new WeaponDef("gof2_004", 4, "Sh'koom", WeaponRole.Primary, 10, 1.67f, 260, 13000, 600, 2700f, null, 1388.9f, 2f, isLaser: true),
+            new WeaponDef("gof2_005", 5, "Berger Focus I", WeaponRole.Primary, 16, 1.50f, 380, 19100, 900, 3300f, null, 1527.8f, 2.2f, isLaser: true),
+            new WeaponDef("gof2_006", 6, "Berger Focus II A1", WeaponRole.Primary, 17, 1.50f, 560, 28100, 850, 3600f, null, 1666.7f, 2.2f, isLaser: true),
+            new WeaponDef("gof2_007", 7, "Berger Retribution", WeaponRole.Primary, 18, 1.50f, 700, 35100, 750, 3500f, null, 1597.2f, 2.2f, isLaser: true),
+            new WeaponDef("gof2_008", 8, "Berger Converge IV", WeaponRole.Primary, 28, 1.50f, 1620, 81100, 850, 3000f, null, 1527.8f, 2f, isLaser: true),
+            new WeaponDef("gof2_009", 9, "M6 A1 \"Wolf\"", WeaponRole.Primary, 27, 1.50f, 710, 35420, 1200, 3300f, null, 1388.9f, 2.4f, isLaser: true),
+            new WeaponDef("gof2_010", 10, "M6 A2 \"Cougar\"", WeaponRole.Primary, 34, 1.50f, 820, 41230, 1400, 3600f, null, 1388.9f, 2.6f, isLaser: true),
+            new WeaponDef("gof2_011", 11, "M6 A3 \"Wolverine\"", WeaponRole.Primary, 51, 1.50f, 2030, 101629, 1500, 3600f, null, 1388.9f, 2.6f, isLaser: true),
             new WeaponDef("gof2_012", 12, "N'saan", WeaponRole.Primary, 8, 1.67f, 210, 10580, 600, 1400f, null, 972.2f, 1.5f),
             new WeaponDef("gof2_013", 13, "K'booskk", WeaponRole.Primary, 8, 1.89f, 290, 14500, 530, 1400f, null, 972.2f, 1.5f),
             new WeaponDef("gof2_014", 14, "Sh'gaal", WeaponRole.Primary, 9, 2.33f, 460, 22900, 430, 1100f, null, 1180.6f, 1f),
@@ -337,7 +351,7 @@ namespace Groundfire
             new WeaponDef("gof2_180", 180, "Berger AGT 20mm", WeaponRole.Turret, 4, 8.00f, 3870, 193500, 100, 4400f, null, 2222.2f, 2f),
             new WeaponDef("gof2_181", 181, "Skuld AT XR", WeaponRole.Turret, 9, 5.26f, 6760, 338100, 190, 5500f, null, 2222.2f, 2.5f),
             new WeaponDef("gof2_182", 182, "HH-AT \"Archimedes\"", WeaponRole.Turret, 8, 6.67f, 10000, 500144, 150, 6600f, null, 2222.2f, 3f),
-            new WeaponDef("gof2_183", 183, "Disruptor Laser", WeaponRole.Primary, 18, 3.33f, 3480, 173833, 300, 3800f, null, 1944.4f, 2f),
+            new WeaponDef("gof2_183", 183, "Disruptor Laser", WeaponRole.Primary, 18, 3.33f, 3480, 173833, 300, 3800f, null, 1944.4f, 2f, isLaser: true),
             new WeaponDef("gof2_193", 193, "SunFire o50", WeaponRole.Primary, 5, 8.00f, 3050, 152500, 120, 2500f, null, 1180.6f, 2.2f),
             new WeaponDef("gof2_197", 197, "Ion Lambda Mk1", WeaponRole.Secondary, 5, 1.50f, 100, 4250, 6000, 2500f, null, 416.7f, 6f),
             new WeaponDef("gof2_198", 198, "PE Proton", WeaponRole.Turret, 6, 2.00f, 100, 4100, 0, 4000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
@@ -352,15 +366,15 @@ namespace Groundfire
             new WeaponDef("gof2_221", 221, "Ion Lambda Mk2", WeaponRole.Secondary, 5, 1.50f, 160, 8128, 6000, 2500f, null, 416.7f, 6f),
             new WeaponDef("gof2_224", 224, "Matador TS", WeaponRole.Turret, 18, 5.00f, 9410, 470500, 200, 6600f, null, 2222.2f, 3f),
             new WeaponDef("gof2_226", 226, "Shock Blast", WeaponRole.Secondary, 140, 1.50f, 150, 7404, 7000, 3300f, "GoF2 Shock Blast range is 0 m (detonates in place); Groundfire uses the Edo fallback (3300 m)"),
-            new WeaponDef("gof2_228", 228, "M6 A4 \"Raccoon\"", WeaponRole.Primary, 120, 1.50f, 10500, 525000, 1300, 3900f, null, 1527.8f, 2.6f),
-            new WeaponDef("gof2_229", 229, "Dark Matter Laser", WeaponRole.Primary, 60, 1.50f, 10000, 500000, 680, 3300f, null, 1666.7f, 2f),
+            new WeaponDef("gof2_228", 228, "M6 A4 \"Raccoon\"", WeaponRole.Primary, 120, 1.50f, 10500, 525000, 1300, 3900f, null, 1527.8f, 2.6f, isLaser: true),
+            new WeaponDef("gof2_229", 229, "Dark Matter Laser", WeaponRole.Primary, 60, 1.50f, 10000, 500000, 680, 3300f, null, 1666.7f, 2f, isLaser: true),
             new WeaponDef("gof2_230", 230, "Mass Driver MD 12", WeaponRole.Primary, 7, 8.00f, 8100, 405000, 100, 3100f, null, 2083.3f, 1.5f),
             new WeaponDef("gof2_231", 231, "Mimung Blaster", WeaponRole.Primary, 16, 4.35f, 7000, 350000, 230, 1300f, null, 1388.9f, 1f),
             new WeaponDef("gof2_232", 232, "Fireworks", WeaponRole.Secondary, 1, 1.50f, 20000, 1550000, 8000, 6600f, null, 833.3f, 8f),
             // --- Galaxy on Fire 1 (18 weapons, items.txt order) ---
-            new WeaponDef("gof1_000", 0, "Mercury", WeaponRole.Primary, 4, 1.79f, 100, 3700, 560, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1; the first weapon in GoF1 (fitted on the Icarus)", 1944.4f, 1.5f),
-            new WeaponDef("gof1_001", 1, "Onyx", WeaponRole.Primary, 8, 2.08f, 250, 12600, 480, 2708f, "GoF1 Laser", 1805.6f, 1.5f),
-            new WeaponDef("gof1_002", 2, "Omega", WeaponRole.Primary, 22, 2.00f, 510, 25600, 500, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1944.4f, 1.5f),
+            new WeaponDef("gof1_000", 0, "Mercury", WeaponRole.Primary, 4, 1.79f, 100, 3700, 560, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1; the first weapon in GoF1 (fitted on the Icarus)", 1944.4f, 1.5f, isLaser: true),
+            new WeaponDef("gof1_001", 1, "Onyx", WeaponRole.Primary, 8, 2.08f, 250, 12600, 480, 2708f, "GoF1 Laser", 1805.6f, 1.5f, isLaser: true),
+            new WeaponDef("gof1_002", 2, "Omega", WeaponRole.Primary, 22, 2.00f, 510, 25600, 500, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1944.4f, 1.5f, isLaser: true),
             new WeaponDef("gof1_003", 3, "Orca", WeaponRole.Secondary, 46, 1.50f, 340, 17000, 10000, 6944f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 694.4f, 10f),
             new WeaponDef("gof1_004", 4, "Styx", WeaponRole.Secondary, 80, 1.50f, 570, 28500, 10000, 7639f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 763.9f, 10f),
             new WeaponDef("gof1_005", 5, "Thor", WeaponRole.Secondary, 124, 1.50f, 1100, 54800, 10000, 8333f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
@@ -374,7 +388,7 @@ namespace Groundfire
             new WeaponDef("gof1_023", 23, "Nemesis", WeaponRole.Primary, 8, 3.70f, 340, 16900, 270, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
             new WeaponDef("gof1_024", 24, "Hydra", WeaponRole.Primary, 14, 5.00f, 540, 27000, 200, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
             new WeaponDef("gof1_025", 25, "Noum'ssk", WeaponRole.Primary, 22, 4.76f, 880, 44000, 210, 4167f, "GoF1 Vossk weapon (plasma-class; GoF1 type 1 Thermo)", 2083.3f, 2f),
-            new WeaponDef("gof1_026", 26, "Ngook", WeaponRole.Primary, 28, 3.13f, 1150, 57600, 320, 4667f, "GoF1 Vossk weapon (laser-class)", 1944.4f, 2.4f),
+            new WeaponDef("gof1_026", 26, "Ngook", WeaponRole.Primary, 28, 3.13f, 1150, 57600, 320, 4667f, "GoF1 Vossk weapon (laser-class)", 1944.4f, 2.4f, isLaser: true),
             new WeaponDef("gof1_027", 27, "Ghe'msk", WeaponRole.Secondary, 198, 1.50f, 1540, 76800, 10000, 8333f, "GoF1 Vossk missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
             // --- Deep Odyssey (16 weapons, equipment.txt order) ---
             new WeaponDef("deep_000", 0, "Railgun MK I", WeaponRole.Primary, 3, 1.79f, 110, 5625, 560, 630f, "Deep Railgun — Deep speed 12 (relative, not m/s); no projectile speed/lifetime in Deep data"),

@@ -22,6 +22,27 @@ namespace Groundfire
         public float WeaponDamage { get; private set; }
         public float WeaponFireRate { get; private set; }
 
+        /// <summary>
+        /// 2026-11-30 (cluster C, item 4): minimum hull for the
+        /// PLAYER's vehicles. Every player vehicle — stock, DLC,
+        /// modded/imported — has at least this much max hull. Applied
+        /// in WithEquipment (the end of the player-only chain), never
+        /// to the base table, so NPCs (which never call WithEquipment)
+        /// keep their own HP.
+        /// </summary>
+        public const float MinPlayerHull = 5000f;
+
+        /// <summary>
+        /// 2026-11-30 (cluster C, item 10): shield-pool capacity of
+        /// the fitted shield (capacity x10), and armour-pool capacity
+        /// of the fitted armour. Set by WithEquipment from the fitted
+        /// items; 0 when nothing of that kind is fitted. These are
+        /// POOLS, not hull — VehicleHealth drains them before hull.
+        /// NPCs never call WithEquipment, so their pools are 0.
+        /// </summary>
+        public float ShieldPoolMax { get; private set; }
+        public float ArmourPoolMax { get; private set; }
+
         public VehicleData(VehicleId id, string displayName, int price,
             float topSpeed, float accel, float turnRate, float maxHealth,
             int cargoCapacity, string weaponName, float weaponDamage,
@@ -1475,6 +1496,11 @@ namespace Groundfire
             VehicleData copy = new VehicleData(Id, DisplayName, Price,
                 TopSpeed, Accel, TurnRate, MaxHealth, CargoCapacity,
                 WeaponName, WeaponDamage, WeaponFireRate);
+            // Pools carry through the chain (0 here — WithEquipment
+            // sizes them from the fitted items); the hull floor is
+            // applied there, not here.
+            copy.ShieldPoolMax = ShieldPoolMax;
+            copy.ArmourPoolMax = ArmourPoolMax;
             if (save == null)
             {
                 return copy;
@@ -1493,14 +1519,27 @@ namespace Groundfire
         /// Returns a copy with the fitted GoF2 equipment baked in
         /// (2026-11-30, garage equipment). Chain AFTER WithUpgrades:
         ///   VehicleData.Get(id).WithUpgrades(save).WithEquipment(key)
-        /// Shield + Armour add flat max hull (capacity / rating x10, the
-        /// same x10 the ship armour mapping uses); Compressor adds its %
-        /// to the cargo capacity (including Cargo upgrades); Thruster adds
+        /// 2026-11-30 (cluster C, item 4): the player's hull floor —
+        /// copy.MaxHealth is raised to at least MinPlayerHull (5,000)
+        /// right after the copy is built, BEFORE the null/empty-key
+        /// early return, so no player vehicle can slip under the
+        /// floor. Equipment bonuses then add on top of the floored
+        /// value. A null/empty key or nothing fitted returns a copy
+        /// with the floor applied but no equipment bonuses.
+        /// 2026-11-30 (cluster C, item 10): Shield and Armour NO
+        /// LONGER add to max hull. A fitted shield sizes the shield
+        /// pool (ShieldPoolMax = capacity x10) and a fitted armour
+        /// sizes the armour pool (ArmourPoolMax = capacity x10);
+        /// VehicleHealth drains shield, then armour, then hull.
+        /// (EquipmentEffects still reports the old combined
+        /// BonusMaxHealth — the shield/armour part of it is subtracted
+        /// back out here, so only non-pool hull bonuses, if any ever
+        /// exist, land in MaxHealth.) Compressor adds its % to the
+        /// cargo capacity (including Cargo upgrades); Thruster adds
         /// its % to the turn rate; Deep engines add their % to top speed.
         /// Booster, Scanner and WeaponMod do NOT land here — they live in VehicleController (boost speed),
         /// TargetLockSystem (lock range) and VehicleWeapon (gun damage /
-        /// fire rate), which read EquipmentEffects live. A null/empty key
-        /// or nothing fitted returns an unmodified copy. NPCs never call
+        /// fire rate), which read EquipmentEffects live. NPCs never call
         /// this — every call site is the player's vehicle (built-in or mod).
         /// </summary>
         public VehicleData WithEquipment(string vehicleKey)
@@ -1508,12 +1547,45 @@ namespace Groundfire
             VehicleData copy = new VehicleData(Id, DisplayName, Price,
                 TopSpeed, Accel, TurnRate, MaxHealth, CargoCapacity,
                 WeaponName, WeaponDamage, WeaponFireRate);
+            copy.ShieldPoolMax = ShieldPoolMax;
+            copy.ArmourPoolMax = ArmourPoolMax;
+            // Hull floor (item 4): before the early return, so the
+            // null/empty-key path cannot skip it.
+            copy.MaxHealth = Mathf.Max(copy.MaxHealth, MinPlayerHull);
             if (string.IsNullOrEmpty(vehicleKey))
             {
                 return copy;
             }
             EquipmentEffects.Effects e = EquipmentEffects.ForVehicle(vehicleKey);
-            copy.MaxHealth = MaxHealth + e.BonusMaxHealth;
+            // Shield / armour split (item 10): the pool sizes are
+            // summed from the fitted items by Kind — the same
+            // criterion EquipmentEffects uses for BonusMaxHealth, so
+            // subtracting them removes exactly the shield/armour part
+            // of that bonus from the hull.
+            float shieldBonus = 0f;
+            float armourBonus = 0f;
+            System.Collections.Generic.List<string> fitted =
+                EquipmentLoadoutStore.FittedIds(vehicleKey);
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def == null)
+                {
+                    continue;
+                }
+                if (def.Kind == EquipmentEffectKind.Shield)
+                {
+                    shieldBonus += def.EffectValue * 10f;
+                }
+                else if (def.Kind == EquipmentEffectKind.Armour)
+                {
+                    armourBonus += def.EffectValue * 10f;
+                }
+            }
+            copy.ShieldPoolMax = shieldBonus;
+            copy.ArmourPoolMax = armourBonus;
+            copy.MaxHealth = copy.MaxHealth + e.BonusMaxHealth
+                - shieldBonus - armourBonus;
             copy.CargoCapacity = CargoCapacity
                 + Mathf.RoundToInt(CargoCapacity * e.CargoPct / 100f);
             copy.TurnRate = TurnRate * (1f + e.TurnRatePct / 100f);

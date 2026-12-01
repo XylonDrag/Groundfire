@@ -493,14 +493,22 @@ namespace Groundfire
         /// floor (flat -500 m now; the world worker's tunnel-grid
         /// height in wave 2); everyone else — NPCs, raiders, and the
         /// player on the surface — keeps surface GroundHeight.At.
+        /// 2026-11-30 (Jesse): the ocean blocker — the y-aware
+        /// overload, so a deck only counts when this vehicle is at
+        /// or above it (see GroundHeight.At(x, z, y)): flying at
+        /// water level under the bridge falls through to the seabed
+        /// and can dive, instead of being floored at deck+2 m.
+        /// Callers pass the vehicle's own y (the pitch/roll
+        /// samples pass it too — a sample beside the vehicle reads
+        /// the surface the vehicle itself is on).
         /// </summary>
-        private float GroundY(float x, float z)
+        private float GroundY(float x, float z, float y)
         {
             if (IsPlayerVehicle && MineGateway.IsUnderground)
             {
                 return MineGateway.UndergroundHeightAt(x, z);
             }
-            return GroundHeight.At(x, z);
+            return GroundHeight.At(x, z, y);
         }
 
         /// <summary>
@@ -1009,7 +1017,8 @@ namespace Groundfire
                     {
                         altitude = transform.position.y
                             - GroundY(
-                                transform.position.x, transform.position.z);
+                                transform.position.x, transform.position.z,
+                                transform.position.y);
                         altMax = FlyMaxAltitude;
                         altMin = FlyMinAltitude;
                     }
@@ -1516,7 +1525,7 @@ namespace Groundfire
             // through the surface and the dive-entry check at the top
             // of Update converts it to a dive — flying into the water
             // still works.
-            float rawGroundY = GroundY(pos.x, pos.z);
+            float rawGroundY = GroundY(pos.x, pos.z, pos.y);
             float groundY = rawGroundY;
             // 2026-11-30 (Jesse: ocean on all sides): over the ocean
             // on ANY side — the 2D outside-land-rect test, not the
@@ -1613,7 +1622,11 @@ namespace Groundfire
         {
             float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z);
             float deckY;
-            if (OceanBuilder.TryDeckHeight(pos.x, pos.z, out deckY)
+            // 2026-11-30 (Jesse): y-aware — a diving vehicle below
+            // a floating pad (approaching under it) does not pop up
+            // onto it; a vehicle descending onto it from above still
+            // lands on it (see OceanBuilder.TryDeckHeightAtY).
+            if (OceanBuilder.TryDeckHeightAtY(pos.x, pos.z, pos.y, out deckY)
                 && deckY < OceanBuilder.WaterY)
             {
                 return Mathf.Max(seabed, deckY) + DiveFloorClearance;
@@ -2078,7 +2091,7 @@ namespace Groundfire
             // or the water pad instead of falling through to the
             // terrain/seabed below it. Underground the player drives
             // on the mine floor instead (GroundY routes there).
-            float groundY = GroundY(pos.x, pos.z);
+            float groundY = GroundY(pos.x, pos.z, pos.y);
             if (!groundSnapped)
             {
                 pos.y = groundY;
@@ -2091,10 +2104,10 @@ namespace Groundfire
             transform.position = pos;
 
             Vector3 right = Vector3.Cross(Vector3.up, forward);
-            float hFwd = GroundY(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f);
-            float hBack = GroundY(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f);
-            float hLeft = GroundY(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f);
-            float hRight = GroundY(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f);
+            float hFwd = GroundY(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f, pos.y);
+            float hBack = GroundY(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f, pos.y);
+            float hLeft = GroundY(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f, pos.y);
+            float hRight = GroundY(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f, pos.y);
             float targetPitch = Mathf.Atan2(hBack - hFwd, 3.2f) * Mathf.Rad2Deg;
             float targetRoll = Mathf.Atan2(hRight - hLeft, 2.8f) * Mathf.Rad2Deg;
             targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);

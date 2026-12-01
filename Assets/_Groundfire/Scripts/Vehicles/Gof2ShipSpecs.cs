@@ -2,16 +2,22 @@
 // from gof2ships_work/converted/*/_manifest.json + weapons_hd.json — DO NOT EDIT BY HAND.
 // 2026-11-29: 59 stock Galaxy on Fire 2 ships (ships.bin 2.0.16 / BINS-zip economy,
 // verified 3 ways: mainline Save Editor v20 table, Ship Mod Builder v42 table, gb.lang).
-// 39 have a converted OBJ in Assets/_Groundfire/Resources/<Name>/; 20 have NO stock
-// .aem anywhere in the workspace (see README) and stage as HasModel=false — the garage
-// row still works (fallback body) and the real model drops in later by re-running
-// convert_aem.js + stage_assets.py for that ship and flipping its HasModel to true.
+// 39 have a converted OBJ in Assets/_Groundfire/Resources/<Name>/; the other 20
+// (DLC ships — Cronus, Typhon, S'Kanarr, Nemesis, K'Suukk, Specter, Bloodstar,
+// Blue Fyre, Gator Custom, Amboss, Scimitar, Rhino, Gryphon, Na'srrk, Groza Mk II,
+// Berger Cross Special, Kinzer RS, Phantom XT, Teneta R.E.D., Darkzov) landed from
+// the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 OBB on 2026-11-30 — all 59
+// now staged with HasModel=true and a real 2048^2 FHD diffuse each (white base
+// colour). The GoF2 Nemesis (gid 40) stages under Gof2Nemesis — Resources/Nemesis/
+// is the garage-vehicle car. The 3 backwards-V5 ships (Ghost, DarkAngel, N'Tirrk)
+// were replaced with the corrected FHD OBJs (nose +Z) on the same date.
 // Enum values 22..80 (Gof2<Name>) — appended after garagevehicles (5..19) + Warthog 20
 // / CyberpunkTruck 21. This file CLAIMS 22..80; the GoF1 / Space Commander / submarine /
 // Drive agents must start at 81+.
-// Materials: ONE material per ship. The 4 ships with a real GoF2 diffuse .aei in the
-// workspace (Betty, Teneta, Velasco, Veteran) use it with a white base colour; the other
-// 55 use a solid faction colour (the AEM carries no texture). Metallic 0.5 / smoothness
+// Materials: ONE material per ship. All 59 ships use their real FHD diffuse .aei
+// (2048^2, from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 OBB) with a
+// white base colour; the solid faction colour survives only as the no-texture
+// fallback (unused — every ship has a texture now). Metallic 0.5 / smoothness
 // 0.5 — inside the 0.6 metallic cap (no reflection probes in the runtime world).
 // Hardpoints: the REAL GoF2 mounts from weapons_hd.bin, converted to Unity root space
 // (origin at ground under the model centre, y=0 at ground). Exhaust ports are the ship's
@@ -174,7 +180,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Hiro_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Badger:
@@ -188,7 +194,7 @@ namespace Groundfire
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Badger_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Dace:
@@ -202,7 +208,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Dace_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Inflict:
@@ -216,7 +222,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Inflict_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Hector:
@@ -230,7 +236,7 @@ namespace Groundfire
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Hector_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Anaan:
@@ -244,7 +250,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Anaan_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2VoidX:
@@ -258,7 +264,7 @@ namespace Groundfire
                         Faction = "void",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.24f, 0.42f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "VoidX_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2HSoc:
@@ -272,7 +278,7 @@ namespace Groundfire
                         Faction = "vossk",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.38f, 0.58f, 0.32f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "HSoc_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Phantom:
@@ -286,7 +292,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Phantom_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Hernstein:
@@ -300,7 +306,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Hernstein_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Type43:
@@ -314,7 +320,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Type43_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Kinzer:
@@ -328,7 +334,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Kinzer_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Ward:
@@ -342,7 +348,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Ward_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Hatsuyuki:
@@ -356,7 +362,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Hatsuyuki_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2NuyangII:
@@ -370,7 +376,7 @@ namespace Groundfire
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "NuyangII_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Cicero:
@@ -384,7 +390,7 @@ namespace Groundfire
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Cicero_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Aegir:
@@ -398,7 +404,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Aegir_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Groza:
@@ -412,7 +418,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Groza_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Azov:
@@ -426,7 +432,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Azov_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Velasco:
@@ -454,7 +460,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Tyrion_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Hera:
@@ -468,7 +474,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Hera_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Taipan:
@@ -482,7 +488,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Taipan_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Veteran:
@@ -510,7 +516,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Mantis_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2BergerCrossXT:
@@ -524,7 +530,7 @@ namespace Groundfire
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "BergerCrossXT_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Salvhn:
@@ -538,7 +544,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Salvhn_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Wasp:
@@ -552,7 +558,7 @@ namespace Groundfire
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Wasp_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Furious:
@@ -566,7 +572,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Furious_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Razor6:
@@ -580,7 +586,7 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Razor6_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2NightOwl:
@@ -594,7 +600,7 @@ namespace Groundfire
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "NightOwl_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Cormorant:
@@ -608,77 +614,77 @@ namespace Groundfire
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Cormorant_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Cronus:
-                    // GoF2 ship 37 Cronus (deep_science) — NO MODEL (HasModel=false)
+                    // GoF2 ship 37 Cronus (deep_science)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Cronus",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.772f, Height = 3.048f, Length = 6f,
+                        GroundOffset = 1.524f,
+                        HasModel = true,
                         Faction = "deep_science",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.62f, 0.62f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Cronus_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Typhon:
-                    // GoF2 ship 38 Typhon (deep_science) — NO MODEL (HasModel=false)
+                    // GoF2 ship 38 Typhon (deep_science)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Typhon",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 6f, Height = 3.62f, Length = 4.391f,
+                        GroundOffset = 1.81f,
+                        HasModel = true,
                         Faction = "deep_science",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.62f, 0.62f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Typhon_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2SKanarr:
-                    // GoF2 ship 39 S'Kanarr (vossk) — NO MODEL (HasModel=false)
+                    // GoF2 ship 39 S'Kanarr (vossk)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "SKanarr",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 3.89f, Height = 1.169f, Length = 6f,
+                        GroundOffset = 0.585f,
+                        HasModel = true,
                         Faction = "vossk",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.38f, 0.58f, 0.32f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "SKanarr_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Nemesis:
-                    // GoF2 ship 40 Nemesis (GoF2) (deep_science) — NO MODEL (HasModel=false)
+                    // GoF2 ship 40 Nemesis (GoF2) (deep_science)
                     return new Gof2ShipSpec
                     {
-                        ResourcePath = "Nemesis",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        ResourcePath = "Gof2Nemesis",
+                        Width = 3.025f, Height = 1.916f, Length = 6f,
+                        GroundOffset = 0.958f,
+                        HasModel = true,
                         Faction = "deep_science",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.62f, 0.62f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Nemesis_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2KSuukk:
-                    // GoF2 ship 41 K'Suukk (vossk) — NO MODEL (HasModel=false)
+                    // GoF2 ship 41 K'Suukk (vossk)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "KSuukk",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 3.134f, Height = 1.199f, Length = 6f,
+                        GroundOffset = 0.6f,
+                        HasModel = true,
                         Faction = "vossk",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.38f, 0.58f, 0.32f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "KSuukk_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2VolNoor:
@@ -692,7 +698,7 @@ namespace Groundfire
                         Faction = "retro",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.62f, 0.62f, 0.65f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "VolNoor_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Wraith:
@@ -706,217 +712,217 @@ namespace Groundfire
                         Faction = "retro",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.62f, 0.62f, 0.65f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Wraith_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Specter:
-                    // GoF2 ship 44 Specter (black_guard) — NO MODEL (HasModel=false)
+                    // GoF2 ship 44 Specter (black_guard)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Specter",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.018f, Height = 1.277f, Length = 6f,
+                        GroundOffset = 0.638f,
+                        HasModel = true,
                         Faction = "black_guard",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.28f, 0.34f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Specter_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Bloodstar:
-                    // GoF2 ship 45 Bloodstar (pirates) — NO MODEL (HasModel=false)
+                    // GoF2 ship 45 Bloodstar (pirates)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Bloodstar",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.972f, Height = 1.705f, Length = 6f,
+                        GroundOffset = 0.853f,
+                        HasModel = true,
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Bloodstar_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2BlueFyre:
-                    // GoF2 ship 46 Blue Fyre (nivelian) — NO MODEL (HasModel=false)
+                    // GoF2 ship 46 Blue Fyre (nivelian)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "BlueFyre",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.407f, Height = 2.425f, Length = 6f,
+                        GroundOffset = 1.212f,
+                        HasModel = true,
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "BlueFyre_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2GatorCustom:
-                    // GoF2 ship 47 Gator Custom (pirates) — NO MODEL (HasModel=false)
+                    // GoF2 ship 47 Gator Custom (pirates)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "GatorCustom",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 6f, Height = 2.076f, Length = 5.877f,
+                        GroundOffset = 1.038f,
+                        HasModel = true,
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "GatorCustom_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Amboss:
-                    // GoF2 ship 48 Amboss (unknown) — NO MODEL (HasModel=false)
+                    // GoF2 ship 48 Amboss (unknown)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Amboss",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 4.005f, Height = 4.861f, Length = 6f,
+                        GroundOffset = 2.43f,
+                        HasModel = true,
                         Faction = "unknown",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.55f, 0.55f, 0.58f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Amboss_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Scimitar:
-                    // GoF2 ship 49 Scimitar (black_guard) — NO MODEL (HasModel=false)
+                    // GoF2 ship 49 Scimitar (black_guard)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Scimitar",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 4.221f, Height = 1.596f, Length = 6f,
+                        GroundOffset = 0.798f,
+                        HasModel = true,
                         Faction = "black_guard",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.28f, 0.34f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Scimitar_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Rhino:
-                    // GoF2 ship 51 Rhino (terran) — NO MODEL (HasModel=false)
+                    // GoF2 ship 51 Rhino (terran)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Rhino",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 3.86f, Height = 2.5f, Length = 6f,
+                        GroundOffset = 1.25f,
+                        HasModel = true,
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Rhino_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Gryphon:
-                    // GoF2 ship 52 Gryphon (terran) — NO MODEL (HasModel=false)
+                    // GoF2 ship 52 Gryphon (terran)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Gryphon",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 6f, Height = 1.25f, Length = 5.458f,
+                        GroundOffset = 0.625f,
+                        HasModel = true,
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Gryphon_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Nasrrk:
-                    // GoF2 ship 54 Na'srrk (vossk) — NO MODEL (HasModel=false)
+                    // GoF2 ship 54 Na'srrk (vossk)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Nasrrk",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 4.603f, Height = 1.125f, Length = 6f,
+                        GroundOffset = 0.563f,
+                        HasModel = true,
                         Faction = "vossk",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.38f, 0.58f, 0.32f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Nasrrk_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2GrozaMkII:
-                    // GoF2 ship 55 Groza Mk II (terran) — NO MODEL (HasModel=false)
+                    // GoF2 ship 55 Groza Mk II (terran)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "GrozaMkII",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.669f, Height = 2.376f, Length = 6f,
+                        GroundOffset = 1.188f,
+                        HasModel = true,
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "GrozaMkII_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2BergerCrossSpecial:
-                    // GoF2 ship 56 Berger Cross Special (midorian) — NO MODEL (HasModel=false)
+                    // GoF2 ship 56 Berger Cross Special (midorian)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "BergerCrossSpecial",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.484f, Height = 2.578f, Length = 6f,
+                        GroundOffset = 1.289f,
+                        HasModel = true,
                         Faction = "midorian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.78f, 0.55f, 0.28f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "BergerCrossSpecial_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2KinzerRS:
-                    // GoF2 ship 57 Kinzer RS (nivelian) — NO MODEL (HasModel=false)
+                    // GoF2 ship 57 Kinzer RS (nivelian)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "KinzerRS",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 3.9f, Height = 1.258f, Length = 6f,
+                        GroundOffset = 0.629f,
+                        HasModel = true,
                         Faction = "nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.58f, 0.48f, 0.78f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "KinzerRS_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2PhantomXT:
-                    // GoF2 ship 58 Phantom XT (terran) — NO MODEL (HasModel=false)
+                    // GoF2 ship 58 Phantom XT (terran)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "PhantomXT",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.03f, Height = 2.547f, Length = 6f,
+                        GroundOffset = 1.274f,
+                        HasModel = true,
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "PhantomXT_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2TenetaRED:
-                    // GoF2 ship 59 Teneta R.E.D. (terran) — NO MODEL (HasModel=false)
+                    // GoF2 ship 59 Teneta R.E.D. (terran)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "TenetaRED",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 6f, Height = 1.888f, Length = 5.429f,
+                        GroundOffset = 0.944f,
+                        HasModel = true,
                         Faction = "terran",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.72f, 0.76f, 0.85f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "TenetaRED_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Darkzov:
-                    // GoF2 ship 60 Darkzov (pirates) — NO MODEL (HasModel=false)
+                    // GoF2 ship 60 Darkzov (pirates)
                     return new Gof2ShipSpec
                     {
                         ResourcePath = "Darkzov",
-                        Width = 6f, Height = 1.5f, Length = 6f,
-                        GroundOffset = 0.75f,
-                        HasModel = false,
+                        Width = 5.246f, Height = 1.72f, Length = 6f,
+                        GroundOffset = 0.86f,
+                        HasModel = true,
                         Faction = "pirates",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.6f, 0.28f, 0.22f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Darkzov_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2Ghost:
@@ -930,7 +936,7 @@ namespace Groundfire
                         Faction = "elite_nivelian",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.46f, 0.38f, 0.62f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "Ghost_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2DarkAngel:
@@ -944,7 +950,7 @@ namespace Groundfire
                         Faction = "prototype",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.35f, 0.32f, 0.45f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "DarkAngel_tex0.png"),
                         },
                     };
                 case VehicleId.Gof2NTirrk:
@@ -958,7 +964,7 @@ namespace Groundfire
                         Faction = "vossk_prototype",
                         Materials = new Gof2ShipMaterialSpec[]
                         {
-                            new Gof2ShipMaterialSpec(0.3f, 0.46f, 0.26f, 0.5f, 0.5f, null),
+                            new Gof2ShipMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "NTirrk_tex0.png"),
                         },
                     };
                 default:
@@ -968,9 +974,9 @@ namespace Groundfire
 
         /// <summary>
         /// Hardpoints for one GoF2 ship, from the REAL GoF2 mounts (weapons_hd.bin).
-        /// Turret mounts pad to exactly 2 (HardpointSet.PadTurretMounts); ships with
-        /// no model yet derive everything from the placeholder spec dims, and the real
-        /// mounts are baked in when the model lands (see gof2ships README).
+        /// Turret mounts pad to exactly 2 (HardpointSet.PadTurretMounts); the
+        /// no-model derived-default branch below is a dead fallback now — all 59
+        /// ships have converted mounts baked in (see gof2ships README).
         /// </summary>
         public static HardpointSet Hardpoints(VehicleId id)
         {
@@ -2041,136 +2047,156 @@ namespace Groundfire
                 case VehicleId.Gof2Cronus:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(2.633f, 0.16f, 0.82f),
+                            new Vector3(-2.633f, 0.16f, 0.82f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(1.803f, 1.57f, -0.117f),
+                            new Vector3(-1.803f, 1.57f, -0.117f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(2.643f, 0.341f, -1.839f),
+                            new Vector3(0f, 2.033f, -2.559f),
+                            new Vector3(2.643f, 0.341f, -1.839f),
+                            new Vector3(0f, 2.033f, -2.559f),
+                            new Vector3(-2.643f, 0.341f, -1.839f),
+                            new Vector3(-2.643f, 0.341f, -1.839f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(2.643f, 0.06f, -1.839f),
+                            new Vector3(0f, 0.06f, -2.559f),
+                            new Vector3(2.643f, 0.06f, -1.839f),
+                            new Vector3(0f, 0.06f, -2.559f),
+                            new Vector3(-2.643f, 0.06f, -1.839f),
+                            new Vector3(-2.643f, 0.06f, -1.839f),
                         },
                     };
                 case VehicleId.Gof2Typhon:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.513f, 1.664f, 1.501f),
+                            new Vector3(-1.508f, 1.664f, 1.501f),
+                            new Vector3(1.513f, 1.219f, 1.501f),
+                            new Vector3(-1.508f, 1.219f, 1.501f),
                         },
-                        SecondaryMounts = new Vector3[]
-                        {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                        },
+                        SecondaryMounts = HardpointSet.Empty(),
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.003f, 3.148f, -2.21f),
+                            new Vector3(0.151f, 2.687f, -1.876f),
+                            new Vector3(-0.151f, 2.687f, -1.876f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.003f, 0.06f, -2.21f),
+                            new Vector3(0.151f, 0.06f, -1.876f),
+                            new Vector3(-0.151f, 0.06f, -1.876f),
                         },
                     };
                 case VehicleId.Gof2SKanarr:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.439f, 0.364f, 2.679f),
+                            new Vector3(0.337f, 0.328f, 3.01f),
+                            new Vector3(-0.337f, 0.328f, 3.01f),
+                            new Vector3(-1.43f, 0.364f, 2.679f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.408f, 0.736f, 1.178f),
+                            new Vector3(-0.402f, 0.736f, 1.178f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[]
+                            {
+                                new Vector3(0f, 1.096f, 0.127f),
+                            }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-0.697f, 0.502f, -1.04f),
+                            new Vector3(-0.682f, 0.319f, -0.91f),
+                            new Vector3(0.682f, 0.319f, -0.91f),
+                            new Vector3(0.7f, 0.502f, -1.04f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-0.697f, 0.06f, -1.04f),
+                            new Vector3(-0.682f, 0.06f, -0.91f),
+                            new Vector3(0.682f, 0.06f, -0.91f),
+                            new Vector3(0.7f, 0.06f, -1.04f),
                         },
                     };
                 case VehicleId.Gof2Nemesis:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0.997f, 0.606f, -1.164f),
+                            new Vector3(0.209f, 0.252f, 3.003f),
+                            new Vector3(-0.997f, 0.606f, -1.164f),
+                            new Vector3(-0.209f, 0.252f, 3.003f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.006f, 1.083f, -0.766f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.251f, 0.211f, -1.034f),
+                            new Vector3(0.342f, 0.738f, -2.453f),
+                            new Vector3(-0.342f, 0.738f, -2.453f),
+                            new Vector3(-0.251f, 0.211f, -1.034f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.251f, 0.06f, -1.034f),
+                            new Vector3(0.342f, 0.06f, -2.453f),
+                            new Vector3(-0.342f, 0.06f, -2.453f),
+                            new Vector3(-0.251f, 0.06f, -1.034f),
                         },
                     };
                 case VehicleId.Gof2KSuukk:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0f, 0.07f, 2.407f),
+                            new Vector3(-0.907f, 0.252f, 2.998f),
+                            new Vector3(0.907f, 0.252f, 2.998f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(-0.561f, 0.304f, 1.723f),
+                            new Vector3(0.561f, 0.304f, 1.723f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-0.457f, 0.818f, -2.151f),
+                            new Vector3(0.457f, 0.818f, -2.151f),
+                            new Vector3(0f, 0.479f, -0.895f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-0.457f, 0.06f, -2.151f),
+                            new Vector3(0.457f, 0.06f, -2.151f),
+                            new Vector3(0f, 0.06f, -0.895f),
                         },
                     };
                 case VehicleId.Gof2VolNoor:
@@ -2232,406 +2258,526 @@ namespace Groundfire
                 case VehicleId.Gof2Specter:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-1.536f, 0.421f, -0.587f),
+                            new Vector3(1.539f, 0.421f, -0.59f),
+                            new Vector3(-1.549f, 0.505f, -0.122f),
+                            new Vector3(1.549f, 0.505f, -0.115f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(-1.848f, 0.473f, -1.7f),
+                            new Vector3(1.852f, 0.46f, -1.7f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-1.005f, 0.61f, -2.565f),
+                            new Vector3(1.061f, 0.61f, -2.565f),
+                            new Vector3(0.635f, 0.655f, -2.637f),
+                            new Vector3(-0.635f, 0.655f, -2.637f),
+                            new Vector3(-0.062f, 0.759f, -2.637f),
+                            new Vector3(0.072f, 0.759f, -2.637f),
+                            new Vector3(-0.836f, 0.632f, -2.601f),
+                            new Vector3(0.859f, 0.632f, -2.601f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-1.005f, 0.06f, -2.565f),
+                            new Vector3(1.061f, 0.06f, -2.565f),
+                            new Vector3(0.635f, 0.06f, -2.637f),
+                            new Vector3(-0.635f, 0.06f, -2.637f),
+                            new Vector3(-0.062f, 0.06f, -2.637f),
+                            new Vector3(0.072f, 0.06f, -2.637f),
+                            new Vector3(-0.836f, 0.06f, -2.601f),
+                            new Vector3(0.859f, 0.06f, -2.601f),
                         },
                     };
                 case VehicleId.Gof2Bloodstar:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-1.506f, 0.565f, 0.543f),
+                            new Vector3(-2.307f, 0.565f, -0.139f),
+                            new Vector3(1.508f, 0.568f, 0.537f),
+                            new Vector3(2.305f, 0.568f, -0.149f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.031f, 0.462f, 2.449f),
+                            new Vector3(-0.029f, 0.462f, 2.449f),
+                            new Vector3(0.031f, 0.526f, 2.449f),
+                            new Vector3(-0.029f, 0.526f, 2.449f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[]
+                            {
+                                new Vector3(-0.001f, 1.619f, -2.106f),
+                            }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-0.001f, 0.731f, -2.772f),
+                            new Vector3(-0.001f, 1.016f, -2.772f),
+                            new Vector3(0.323f, 0.872f, -2.772f),
+                            new Vector3(0.928f, 0.834f, -2.57f),
+                            new Vector3(-0.321f, 0.872f, -2.772f),
+                            new Vector3(-0.92f, 0.834f, -2.564f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-0.001f, 0.06f, -2.772f),
+                            new Vector3(-0.001f, 0.06f, -2.772f),
+                            new Vector3(0.323f, 0.06f, -2.772f),
+                            new Vector3(0.928f, 0.06f, -2.57f),
+                            new Vector3(-0.321f, 0.06f, -2.772f),
+                            new Vector3(-0.92f, 0.06f, -2.564f),
                         },
                     };
                 case VehicleId.Gof2BlueFyre:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-2.329f, 0.285f, -0.443f),
+                            new Vector3(0f, 1.935f, -0.446f),
+                            new Vector3(2.329f, 0.291f, -0.437f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(-2.332f, 0.112f, -0.891f),
+                            new Vector3(0f, 2.11f, -0.888f),
+                            new Vector3(2.326f, 0.118f, -0.888f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(1.438f, 0.681f, -2.79f),
+                            new Vector3(1.438f, 1.051f, -2.872f),
+                            new Vector3(-1.441f, 0.681f, -2.796f),
+                            new Vector3(-1.441f, 1.051f, -2.841f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(1.438f, 0.06f, -2.79f),
+                            new Vector3(1.438f, 0.06f, -2.872f),
+                            new Vector3(-1.441f, 0.06f, -2.796f),
+                            new Vector3(-1.441f, 0.06f, -2.841f),
                         },
                     };
                 case VehicleId.Gof2GatorCustom:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-2.698f, 0.686f, -1.361f),
+                            new Vector3(-0.256f, 0.359f, 2.951f),
+                            new Vector3(0.264f, 0.359f, 2.951f),
+                            new Vector3(2.706f, 0.686f, -1.368f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(-0.943f, 0.329f, -0.143f),
+                            new Vector3(0.968f, 0.329f, -0.143f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.002f, 1.519f, -2.82f),
+                            new Vector3(2.09f, 1.026f, -2.942f),
+                            new Vector3(1.794f, 1.097f, -2.942f),
+                            new Vector3(0.682f, 1.397f, -2.749f),
+                            new Vector3(-2.086f, 1.026f, -2.942f),
+                            new Vector3(-1.817f, 1.104f, -2.942f),
+                            new Vector3(-0.685f, 1.39f, -2.749f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.002f, 0.06f, -2.82f),
+                            new Vector3(2.09f, 0.06f, -2.942f),
+                            new Vector3(1.794f, 0.06f, -2.942f),
+                            new Vector3(0.682f, 0.06f, -2.749f),
+                            new Vector3(-2.086f, 0.06f, -2.942f),
+                            new Vector3(-1.817f, 0.06f, -2.942f),
+                            new Vector3(-0.685f, 0.06f, -2.749f),
                         },
                     };
                 case VehicleId.Gof2Amboss:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-0.769f, 0.241f, 2.558f),
+                            new Vector3(0.764f, 0.247f, 2.558f),
+                            new Vector3(1.569f, 1.904f, 0.498f),
+                            new Vector3(-1.58f, 1.904f, 0.498f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(1.089f, 2.585f, -0.112f),
+                            new Vector3(0.515f, 2.585f, -0.112f),
+                            new Vector3(-0.521f, 2.585f, -0.112f),
+                            new Vector3(-1.095f, 2.585f, -0.112f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0f, 0.371f, 0.362f),
+                            new Vector3(0f, 0.75f, 0.368f),
+                            new Vector3(0f, 3.976f, -2.657f),
+                            new Vector3(0f, 3.491f, -2.657f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0f, 0.06f, 0.362f),
+                            new Vector3(0f, 0.06f, 0.368f),
+                            new Vector3(0f, 0.06f, -2.657f),
+                            new Vector3(0f, 0.06f, -2.657f),
                         },
                     };
                 case VehicleId.Gof2Scimitar:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(-1.269f, 0.484f, 2.995f),
+                            new Vector3(0f, 1.064f, -0.459f),
+                            new Vector3(1.287f, 0.484f, 2.995f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.574f, 0.981f, -0.125f),
+                            new Vector3(-0.572f, 0.981f, -0.128f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.795f, 0.813f, -2.443f),
+                            new Vector3(0.487f, 0.996f, -2.402f),
+                            new Vector3(0.248f, 1.071f, -2.478f),
+                            new Vector3(-0.793f, 0.808f, -2.445f),
+                            new Vector3(-0.487f, 0.998f, -2.405f),
+                            new Vector3(-0.251f, 1.071f, -2.478f),
+                            new Vector3(-0.381f, 1.071f, -2.47f),
+                            new Vector3(0.381f, 1.071f, -2.47f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.795f, 0.06f, -2.443f),
+                            new Vector3(0.487f, 0.06f, -2.402f),
+                            new Vector3(0.248f, 0.06f, -2.478f),
+                            new Vector3(-0.793f, 0.06f, -2.445f),
+                            new Vector3(-0.487f, 0.06f, -2.405f),
+                            new Vector3(-0.251f, 0.06f, -2.478f),
+                            new Vector3(-0.381f, 0.06f, -2.47f),
+                            new Vector3(0.381f, 0.06f, -2.47f),
                         },
                     };
                 case VehicleId.Gof2Rhino:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
-                        PrimaryMounts = new Vector3[]
-                        {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                        },
+                        PrimaryMounts = HardpointSet.Empty(),
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(1.57f, 1.171f, -0.377f),
+                            new Vector3(-1.57f, 1.171f, -0.377f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[]
+                            {
+                                new Vector3(0f, 2.505f, -0.255f),
+                            }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-0.371f, 1.579f, -2.462f),
+                            new Vector3(0f, 1.579f, -2.462f),
+                            new Vector3(0.371f, 1.579f, -2.462f),
+                            new Vector3(1.367f, 1.154f, -1.992f),
+                            new Vector3(1.367f, 1.402f, -1.992f),
+                            new Vector3(1.072f, 1.31f, -1.992f),
+                            new Vector3(-1.074f, 1.31f, -1.992f),
+                            new Vector3(-1.379f, 1.154f, -1.992f),
+                            new Vector3(-1.379f, 1.402f, -1.992f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-0.371f, 0.06f, -2.462f),
+                            new Vector3(0f, 0.06f, -2.462f),
+                            new Vector3(0.371f, 0.06f, -2.462f),
+                            new Vector3(1.367f, 0.06f, -1.992f),
+                            new Vector3(1.367f, 0.06f, -1.992f),
+                            new Vector3(1.072f, 0.06f, -1.992f),
+                            new Vector3(-1.074f, 0.06f, -1.992f),
+                            new Vector3(-1.379f, 0.06f, -1.992f),
+                            new Vector3(-1.379f, 0.06f, -1.992f),
                         },
                     };
                 case VehicleId.Gof2Gryphon:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.811f, 0.159f, -0.248f),
+                            new Vector3(-1.811f, 0.159f, -0.248f),
+                            new Vector3(2.726f, 0.159f, -0.519f),
+                            new Vector3(-2.726f, 0.159f, -0.519f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.616f, 0.245f, 0.176f),
+                            new Vector3(-0.616f, 0.245f, 0.176f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.899f, 0.166f, -2.406f),
+                            new Vector3(-0.899f, 0.166f, -2.409f),
+                            new Vector3(-0.253f, 0.263f, -2.58f),
+                            new Vector3(0.253f, 0.263f, -2.583f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.899f, 0.06f, -2.406f),
+                            new Vector3(-0.899f, 0.06f, -2.409f),
+                            new Vector3(-0.253f, 0.06f, -2.58f),
+                            new Vector3(0.253f, 0.06f, -2.583f),
                         },
                     };
                 case VehicleId.Gof2Nasrrk:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.309f, 0.168f, 1.855f),
+                            new Vector3(-1.309f, 0.168f, 1.855f),
+                            new Vector3(1.439f, 0.149f, 1.703f),
+                            new Vector3(-1.439f, 0.149f, 1.703f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.704f, 0.218f, 1.897f),
+                            new Vector3(-0.704f, 0.218f, 1.897f),
+                            new Vector3(0.913f, 0.199f, 1.611f),
+                            new Vector3(-0.913f, 0.199f, 1.611f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0f, 0.583f, -2.1f),
+                            new Vector3(-0.08f, 0.385f, -1.818f),
+                            new Vector3(0.076f, 0.385f, -1.818f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0f, 0.06f, -2.1f),
+                            new Vector3(-0.08f, 0.06f, -1.818f),
+                            new Vector3(0.076f, 0.06f, -1.818f),
                         },
                     };
                 case VehicleId.Gof2GrozaMkII:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0f, 0.673f, 3.031f),
+                            new Vector3(1.465f, 0.873f, 1.35f),
+                            new Vector3(-1.465f, 0.873f, 1.35f),
+                            new Vector3(1.036f, 1.025f, 0.408f),
+                            new Vector3(-1.036f, 1.025f, 0.408f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0f, 1.005f, 2.679f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0f, 1.249f, -2.817f),
+                            new Vector3(-0.542f, 1.245f, -2.558f),
+                            new Vector3(-0.435f, 0.927f, -2.558f),
+                            new Vector3(0.435f, 0.927f, -2.558f),
+                            new Vector3(0.542f, 1.245f, -2.558f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0f, 0.06f, -2.817f),
+                            new Vector3(-0.542f, 0.06f, -2.558f),
+                            new Vector3(-0.435f, 0.06f, -2.558f),
+                            new Vector3(0.435f, 0.06f, -2.558f),
+                            new Vector3(0.542f, 0.06f, -2.558f),
                         },
                     };
                 case VehicleId.Gof2BergerCrossSpecial:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.34f, 1.366f, 2.613f),
+                            new Vector3(-1.34f, 1.366f, 2.613f),
+                            new Vector3(1.352f, 0.722f, 3.039f),
+                            new Vector3(-1.352f, 0.722f, 3.039f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.656f, 0.693f, 0.174f),
+                            new Vector3(-0.656f, 0.693f, 0.174f),
+                            new Vector3(2.497f, 0.152f, 0.393f),
+                            new Vector3(-2.497f, 0.152f, 0.393f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0f, 1.481f, -2.3f),
+                            new Vector3(-1.329f, 0.992f, -1.241f),
+                            new Vector3(-0.46f, 2.235f, -3.013f),
+                            new Vector3(0.46f, 2.235f, -3.013f),
+                            new Vector3(1.34f, 0.992f, -1.241f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0f, 0.06f, -2.3f),
+                            new Vector3(-1.329f, 0.06f, -1.241f),
+                            new Vector3(-0.46f, 0.06f, -3.013f),
+                            new Vector3(0.46f, 0.06f, -3.013f),
+                            new Vector3(1.34f, 0.06f, -1.241f),
                         },
                     };
                 case VehicleId.Gof2KinzerRS:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0.209f, 0.575f, 1.088f),
+                            new Vector3(-0.209f, 0.575f, 1.088f),
+                            new Vector3(0.918f, 0.506f, 3.005f),
+                            new Vector3(-0.918f, 0.506f, 3.005f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.571f, 0.557f, -0.668f),
+                            new Vector3(-0.571f, 0.557f, -0.668f),
+                            new Vector3(1.836f, 0.272f, 0.042f),
+                            new Vector3(-1.836f, 0.272f, 0.042f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(-0.004f, 0.802f, -2.369f),
+                            new Vector3(-0.446f, 0.795f, -2.954f),
+                            new Vector3(0.435f, 0.795f, -2.954f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(-0.004f, 0.06f, -2.369f),
+                            new Vector3(-0.446f, 0.06f, -2.954f),
+                            new Vector3(0.435f, 0.06f, -2.954f),
                         },
                     };
                 case VehicleId.Gof2PhantomXT:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0.124f, 0.771f, 3.019f),
+                            new Vector3(-0.124f, 0.771f, 3.019f),
+                            new Vector3(0.882f, 0.753f, -0.589f),
+                            new Vector3(-0.882f, 0.753f, -0.589f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0f, 0.504f, 2.764f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.273f, 1.02f, -2.818f),
+                            new Vector3(-0.273f, 1.02f, -2.818f),
+                            new Vector3(0f, 1.461f, -3.011f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.273f, 0.06f, -2.818f),
+                            new Vector3(-0.273f, 0.06f, -2.818f),
+                            new Vector3(0f, 0.06f, -3.011f),
                         },
                     };
                 case VehicleId.Gof2TenetaRED:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(0.555f, 0.821f, 2.639f),
+                            new Vector3(-0.555f, 0.821f, 2.639f),
+                            new Vector3(2.556f, 1.074f, 0.462f),
+                            new Vector3(-2.556f, 1.074f, 0.462f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(2.217f, 0.748f, -0.527f),
+                            new Vector3(-2.217f, 0.748f, -0.527f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[]
+                            {
+                                new Vector3(0f, 1.859f, -1.078f),
+                            }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(1.043f, 1.006f, -2.406f),
+                            new Vector3(-1.043f, 1.006f, -2.406f),
+                            new Vector3(0f, 1.128f, -2.758f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(1.043f, 0.06f, -2.406f),
+                            new Vector3(-1.043f, 0.06f, -2.406f),
+                            new Vector3(0f, 0.06f, -2.758f),
                         },
                     };
                 case VehicleId.Gof2Darkzov:
                     return new HardpointSet
                     {
-                        // No model yet: derived defaults (real mounts are in
-                        // weapons_hd.json and get baked in when the model lands).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
-                            new Vector3(-0.3f, spec.GroundOffset, spec.FrontZ + 0.1f),
+                            new Vector3(1.092f, 0.829f, 0.374f),
+                            new Vector3(-1.092f, 0.829f, 0.374f),
+                            new Vector3(1.653f, 0.538f, 1.027f),
+                            new Vector3(-1.653f, 0.538f, 1.027f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
-                            new Vector3(-0.3f, spec.GroundOffset + 0.2f, spec.FrontZ * 0.6f),
+                            new Vector3(0.01f, 0.161f, 0.18f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[]
+                            {
+                                new Vector3(0f, 1.416f, -1.396f),
+                            }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, spec.GroundOffset, -spec.FrontZ),
+                            new Vector3(0.214f, 0.584f, -2.432f),
+                            new Vector3(-0.214f, 0.584f, -2.432f),
+                            new Vector3(-0.541f, 1.125f, -2.534f),
+                            new Vector3(0.52f, 1.125f, -2.534f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(-0.75f, 0.06f, -spec.FrontZ * 0.75f),
-                            new Vector3(0.75f, 0.06f, -spec.FrontZ * 0.75f),
+                            new Vector3(0.214f, 0.06f, -2.432f),
+                            new Vector3(-0.214f, 0.06f, -2.432f),
+                            new Vector3(-0.541f, 0.06f, -2.534f),
+                            new Vector3(0.52f, 0.06f, -2.534f),
                         },
                     };
                 case VehicleId.Gof2Ghost:

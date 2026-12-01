@@ -211,6 +211,7 @@ namespace Groundfire
 
         public void CloseGarage()
         {
+            bool wasOpen = GarageOpen;
             GarageOpen = false;
             if (hangarView != null)
             {
@@ -220,6 +221,32 @@ namespace Groundfire
             if (garageCanvas != null)
             {
                 garageCanvas.gameObject.SetActive(false);
+            }
+            // 2026-11-30 (Jesse): leaving the sky station — fly
+            // mode on. Sky station only (TownId.SkyStation, disc
+            // at (0, 200, 0)): the vehicle leaves the pad in the
+            // air, so it must leave flying, not driving off a
+            // 200 m disc. ToggleFly() is the public fly-activation
+            // path (FLY button): it arms the takeoff assist, so
+            // FollowAir lifts the vehicle to the 14 m hover over
+            // the pad (214 m) like a normal takeoff — it never
+            // drops: the fly floor over the pad is deck+2 m (202 m)
+            // under the y-aware deck check, and the takeoff assist
+            // holds it above that. Guarded to !IsFlying so a
+            // vehicle that flew in and never landed stays flying
+            // (no accidental toggle-off), to !IsDiving (never true
+            // at the sky station), and to wasOpen so a second
+            // CloseGarage call can never toggle fly back off.
+            // Other garages untouched.
+            if (wasOpen && currentTown == TownId.SkyStation
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null)
+            {
+                VehicleController player = GameManager.Instance.PlayerVehicle;
+                if (!player.IsFlying && !player.IsDiving && player.Health > 0f)
+                {
+                    player.ToggleFly();
+                }
             }
         }
 
@@ -1032,9 +1059,17 @@ namespace Groundfire
             // 2026-11-30 (Jesse): origin tag on the name line — the
             // game it came from, the site it was downloaded from,
             // Jesse, or built in-game (VehicleOrigin.cs).
+            // 2026-11-30 (cluster C, item 4): the Armor figure is the
+            // player's effective max hull — the full chain, so the
+            // 5,000 hull floor (VehicleData.WithEquipment) shows here
+            // instead of the raw base stat. Other figures stay base
+            // stats, as before.
+            float armor = VehicleData.Get(vehicleId).WithUpgrades(OwnedEntry(vehicleId))
+                .WithEquipment(EquipmentLoadoutStore.KeyFor(vehicleId)).MaxHealth;
             string stats = (featured ? "★ FEATURED — " : "") + data.DisplayName
                 + "  ·  " + VehicleOrigin.ForVehicle(vehicleId)
-                + "\nTop speed " + data.TopSpeed + " m/s   Armor " + data.MaxHealth
+                + "  ·  " + VehicleOrigin.FactionFor(vehicleId)
+                + "\nTop speed " + data.TopSpeed + " m/s   Armor " + armor
                 + " HP   Cargo " + data.CargoCapacity + "   Weapon: " + data.WeaponName;
             if (owned)
             {
@@ -1124,9 +1159,15 @@ namespace Groundfire
             // 2026-11-30 (Jesse): origin tag — mod.json carries no
             // author/source, so .aem mods read as GoF2 imports and
             // everything else as an imported mod (VehicleOrigin.cs).
+            // 2026-11-30 (cluster C, item 4): the Armor figure is the
+            // player's effective max hull — the WithEquipment chain,
+            // so the 5,000 hull floor shows here for mod vehicles too.
+            float armor = def.ToVehicleData()
+                .WithEquipment(EquipmentLoadoutStore.KeyForMod(def.Id)).MaxHealth;
             string stats = "[MOD] " + def.DisplayName
                 + "  ·  " + VehicleOrigin.ForMod(def)
-                + "\nTop speed " + def.TopSpeed + " m/s   Armor " + def.MaxHealth
+                + "  ·  " + VehicleOrigin.FactionForMod(def)
+                + "\nTop speed " + def.TopSpeed + " m/s   Armor " + armor
                 + " HP   Cargo " + def.CargoCapacity + "   Weapon: " + def.WeaponName;
             if (owned)
             {

@@ -196,5 +196,68 @@ namespace Groundfire
             if (def != null && def.MeshKind == "aem") return "Imported mod · GoF2 mesh";
             return "Imported mod";
         }
+
+        /// <summary>Display faction for a built-in vehicle, e.g.
+        /// "Terran Federation" — shown on the garage row next to the
+        /// origin tag (Jesse, 2026-11-30). Only the GoF2 family
+        /// carries a faction in its spec data (Gof2ShipSpecs.Faction,
+        /// taken from GoF2's own ship data); every other family has
+        /// no faction in its spec data, so it reads "Unaffiliated"
+        /// — never invented. Never null.</summary>
+        public static string FactionFor(VehicleId id)
+        {
+            int v = (int)id;
+            if (v >= 22 && v <= 80 && Gof2ShipSpecs.IsImported(id))
+            {
+                FactionId? faction = FromGof2Faction(Gof2ShipSpecs.Get(id).Faction);
+                if (faction.HasValue)
+                {
+                    return FactionData.FactionName(faction.Value);
+                }
+            }
+            return "Unaffiliated";
+        }
+
+        /// <summary>Display faction for a mod vehicle: mods carry no
+        /// faction data (mod.json has no faction field), so every mod
+        /// reads "Unaffiliated". Never null.</summary>
+        public static string FactionForMod(ModVehicleDef def)
+        {
+            return "Unaffiliated";
+        }
+
+        /// <summary>GoF2's own faction strings (Gof2ShipSpecs.Faction)
+        /// mapped onto Jesse's 9 canonical factions (FactionData).
+        /// Returns null where the raw string names no faction — the
+        /// row then falls back to "Unaffiliated" rather than guessing.
+        ///
+        /// Grounded per string: the eight direct names are GoF2's own
+        /// faction values; "elite_nivelian" is the Ghost's source mesh
+        /// (ship_061_elite_nivelian_prototype.aem) — a Nivelian elite
+        /// prototype; "vossk_prototype" is the N'Tirrk's source mesh
+        /// (ship_063_vossk_prototype.aem) — a Vossk prototype.
+        /// Unmapped (no faction in the string or the data): "prototype"
+        /// (DarkAngel, ship_062_prototype.aem), "retro" (VolNoor,
+        /// ship_042_retro.aem; Wraith, ship_043_retro.aem), "unknown"
+        /// (Amboss, sn_ship_048_most_wanted.aem — the data itself says
+        /// unknown). Those four need GoF2's ship-table faction (or
+        /// Jesse's call) to resolve — see the report.</summary>
+        private static FactionId? FromGof2Faction(string raw)
+        {
+            switch (raw)
+            {
+                case "terran": return FactionId.TerranFederation;
+                case "vossk": return FactionId.VosskEmpire;
+                case "nivelian": return FactionId.NivelianRepublic;
+                case "midorian": return FactionId.MidorianConfederation;
+                case "pirates": return FactionId.Pirates;
+                case "void": return FactionId.Voids;
+                case "black_guard": return FactionId.BlackGuard;
+                case "deep_science": return FactionId.DeepScience;
+                case "elite_nivelian": return FactionId.NivelianRepublic;
+                case "vossk_prototype": return FactionId.VosskEmpire;
+                default: return null;
+            }
+        }
     }
 }

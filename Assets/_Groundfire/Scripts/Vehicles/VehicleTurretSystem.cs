@@ -21,8 +21,10 @@ namespace Groundfire
     /// both slots empty.
     ///
     /// BEHAVIOUR (numbers): each equipped turret auto-targets the
-    /// NEAREST live hostile within TurretRange (3000 m, the GoF2
-    /// lock-on range) — NPCs (NpcSpawner) AND the ground raiders
+    /// NEAREST live hostile within its FITTED turret's GoF2 range
+    /// (3800 m for the stock Hammerhead D1 — TurretRangeFor; 3000 m,
+    /// the GoF2 lock-on range, only when nothing is fitted or the
+    /// fitted turret is a PE collector) — NPCs (NpcSpawner) AND the
     /// (RaiderSpawner, RaiderAI: hostile from spawn, the
     /// population a driving player actually meets) — and fires
     /// automatically at its fitted weapon's rate
@@ -58,14 +60,50 @@ namespace Groundfire
     /// </summary>
     public class VehicleTurretSystem : MonoBehaviour
     {
-        /// <summary>Engagement range — the GoF2 lock-on range
-        /// (2026-11-30, Jesse: all ranges to GoF2 defaults). GoF2
-        /// turret bullets fly 3800–6600 m, but turrets only acquire
-        /// (lock on to) targets at ~3 km, so 3000 m is the effective
-        /// range; the fitted turret's own range (WeaponDef.Range)
-        /// never binds. NPCs spawn 150 m away, so a turret engages
-        /// as soon as a hostile exists.</summary>
+        /// <summary>Engagement range when no fitted turret def is
+        /// found, or the fitted turret is a PE plasma collector
+        /// (its catalogue range is a collection range, not a gun
+        /// range — see TurretRangeFor): the GoF2 lock-on range
+        /// (3000 m). Each turret otherwise engages at its FITTED
+        /// turret's own GoF2 range (2026-11-30, Jesse: all ranges
+        /// to GoF2 defaults) — Hammerhead D1 3800, D2A2 5500,
+        /// L'ksaar 6600, Berger AGT 20mm 4400, Skuld AT XR 5500,
+        /// HH-AT Archimedes 6600, Matador TS 6600 (WeaponCatalogue,
+        /// GoF2 wiki values cross-checked against items_42 by
+        /// range = fid13 x 250 km/h x fid12 / 3600). Player turrets
+        /// therefore reach LONGER than 3000 m — 3800 m for the
+        /// stock Hammerhead D1 — because that is the weapon's real
+        /// GoF2 range, not a buff. NPCs spawn 150 m away, so a
+        /// turret engages as soon as a hostile exists.</summary>
         public const float TurretRange = 3000f;
+
+        /// <summary>
+        /// This turret's engagement range: the fitted turret's GoF2
+        /// range (WeaponLoadoutStore.FittedTurret, same lookup
+        /// RebuildTurrets uses), falling back to TurretRange (3000 m,
+        /// the GoF2 lock-on range) when nothing is fitted, the def
+        /// carries no range, or the fitted turret is a PE plasma
+        /// collector (PE Proton / Ambipolar-5 / Fusion H2 — their
+        /// catalogue ranges 4000/5000/6000 m are plasma-collection
+        /// ranges, not gun ranges).
+        /// </summary>
+        private float TurretRangeFor(Turret turret)
+        {
+            if (turret != null && vehicleKey != null)
+            {
+                WeaponDef def = WeaponLoadoutStore.FittedTurret(vehicleKey, turret.Slot);
+                if (def != null && def.Range > 0f && !IsPlasmaCollector(def))
+                {
+                    return def.Range;
+                }
+            }
+            return TurretRange;
+        }
+
+        private static bool IsPlasmaCollector(WeaponDef def)
+        {
+            return def.Id == "gof2_198" || def.Id == "gof2_199" || def.Id == "gof2_200";
+        }
 
         /// <summary>False: hostile + police only (see the class
         /// doc). True would let turrets provoke neutrals.</summary>
@@ -341,6 +379,8 @@ namespace Groundfire
 
         /// <summary>Nearest live hostile in range that this turret may
         /// engage (hostile/police, or any NPC when TargetNeutrals).
+        /// Range is per-turret: the fitted turret's GoF2 range
+        /// (TurretRangeFor — 3800 m for the stock Hammerhead D1).
         /// Two populations, one rule set: NpcSpawner's NPCs (incl.
         /// provoked neutrals, police and NpcAI raiders) AND
         /// RaiderSpawner's ground raiders (RaiderAI, hostile from
@@ -358,6 +398,7 @@ namespace Groundfire
         {
             Transform best = null;
             float bestDist = float.MaxValue;
+            float range = TurretRangeFor(turret);
             NpcSpawner spawner = NpcSpawner.Instance;
             if (spawner != null)
             {
@@ -379,7 +420,7 @@ namespace Groundfire
                         continue;
                     }
                     float dist = Vector3.Distance(transform.position, npc.transform.position);
-                    if (dist > TurretRange || dist >= bestDist)
+                    if (dist > range || dist >= bestDist)
                     {
                         continue;
                     }
@@ -390,7 +431,8 @@ namespace Groundfire
             // Ground raiders (RaiderSpawner): hostile from spawn, the
             // only hostiles a driving player meets at game start
             // (NpcSpawner's road traffic is all neutral until
-            // provoked). Same rules — nearest live hostile, 3000 m.
+            // provoked). Same rules — nearest live hostile, fitted
+            // turret's GoF2 range.
             RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
             if (raiderSpawner != null)
             {
@@ -408,7 +450,7 @@ namespace Groundfire
                         continue;
                     }
                     float dist = Vector3.Distance(transform.position, raider.transform.position);
-                    if (dist > TurretRange || dist >= bestDist)
+                    if (dist > range || dist >= bestDist)
                     {
                         continue;
                     }
@@ -428,7 +470,7 @@ namespace Groundfire
             }
             turret.CooldownTimer = def.FireRate > 0f ? 1f / def.FireRate : 1f;
             // Same call the gun makes (VehicleWeapon): for an NpcAI
-            // target it fires OnDamaged (3-hit provoke rule); for a
+            // target it fires OnHit (3-hit provoke rule); for a
             // RaiderAI raider the AI polls the VehicleHealth delta in
             // SyncHealthFromController and dies at 0 — so a turret
             // hit damages a raider exactly like a gun hit.
@@ -461,7 +503,11 @@ namespace Groundfire
                 turret.FlashQuad.SetActive(true);
                 turret.FlashTimer = FlashLifetime;
             }
-            AudioManager.PlayFire(0.35f);
+            // 2026-11-30 (Jesse): the real clip for the fitted
+            // turret (AudioManager.PlayTurretFire) — Hammerheads,
+            // L'ksaar and the heavy turrets each play their own
+            // GoF2 turret sound.
+            AudioManager.PlayTurretFire(def, 0.35f);
         }
     }
 }

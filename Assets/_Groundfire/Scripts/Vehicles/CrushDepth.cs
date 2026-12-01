@@ -86,6 +86,16 @@ namespace Groundfire
     /// GoF2/GoF1 shields do not auto-regen. Armour pools never regen;
     /// they restore on garage repair (and on respawn/load).
     ///
+    /// 2026-11-30 (cluster C, item 10): the pools live in
+    /// VehicleHealth now, not here — combat damage (guns, missiles,
+    /// turrets, NPC fire) drains the SAME shield/armour pools through
+    /// VehicleHealth.ApplyDamage (shield -&gt; armour -&gt; hull), and
+    /// this class drains them for crush ticks through
+    /// VehicleHealth.DrainShieldPool / DrainArmourPool, sending only
+    /// the overflow to hull via ApplyDamageToHull. The Repair-tab
+    /// statics below keep their signatures and delegate to the
+    /// player's VehicleHealth, so GarageUI needs no change.
+    ///
     /// SCOPE: diving only — never on land, in the air, in space, in
     /// a garage (GarageUI.GarageOpen suppresses ticks as a safety
     /// net — the water station sits at 1,000 m, inside the bare
@@ -146,10 +156,9 @@ namespace Groundfire
         private int loadoutVersion = -1;
         private EquipmentDef shieldDef; // cached at Rebuild (regen reads it per-frame)
 
-        private float shieldPoolMax;
-        private float shieldPool;
-        private float armourPoolMax;
-        private float armourPool;
+        // Pool state lives in the player's VehicleHealth (item 10) —
+        // read/written through HealthOf(player); this class keeps only
+        // the depth band (minDepth/maxDepth) itself.
         private float minDepth;
         private float maxDepth;
 
@@ -178,19 +187,41 @@ namespace Groundfire
         }
 
         // ---------- static API for the Repair tab (GarageUI) ----------
+        // 2026-11-30 (item 10): these delegate to the player's
+        // VehicleHealth, which owns the pools now. Signatures
+        // unchanged, so GarageUI needs no edit.
+
+        /// <summary>The player's VehicleHealth, or null when there is
+        /// no live player vehicle yet.</summary>
+        private static VehicleHealth PlayerHealthNow()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return null;
+            }
+            return gameManager.PlayerVehicle.GetComponent<VehicleHealth>();
+        }
+
+        private static VehicleHealth HealthOf(VehicleController player)
+        {
+            return player != null
+                ? player.GetComponent<VehicleHealth>()
+                : null;
+        }
 
         /// <summary>Pool HP missing across both pools, rounded, for
-        /// the Repair tab's cost. 0 when the component is not up yet
+        /// the Repair tab's cost. 0 when there is no player vehicle
         /// or the current vehicle has no depth gear.</summary>
         public static int PoolMissingHpForCurrentVehicle()
         {
-            CrushDepth self = Instance;
-            if (self == null)
+            VehicleHealth health = PlayerHealthNow();
+            if (health == null)
             {
                 return 0;
             }
-            float missing = (self.shieldPoolMax - self.shieldPool)
-                + (self.armourPoolMax - self.armourPool);
+            float missing = (health.ShieldPoolMax - health.ShieldPool)
+                + (health.ArmourPoolMax - health.ArmourPool);
             return Mathf.Max(0, Mathf.RoundToInt(missing));
         }
 
@@ -204,29 +235,28 @@ namespace Groundfire
             shieldMax = 0f;
             armourCur = 0f;
             armourMax = 0f;
-            CrushDepth self = Instance;
-            if (self == null)
+            VehicleHealth health = PlayerHealthNow();
+            if (health == null)
             {
                 return false;
             }
-            shieldCur = self.shieldPool;
-            shieldMax = self.shieldPoolMax;
-            armourCur = self.armourPool;
-            armourMax = self.armourPoolMax;
+            shieldCur = health.ShieldPool;
+            shieldMax = health.ShieldPoolMax;
+            armourCur = health.ArmourPool;
+            armourMax = health.ArmourPoolMax;
             return shieldMax > 0f || armourMax > 0f;
         }
 
         /// <summary>Garage repair: both pools back to full. No-op
-        /// when the component is not up yet.</summary>
+        /// when there is no player vehicle yet.</summary>
         public static void RestorePoolsForCurrentVehicle()
         {
-            CrushDepth self = Instance;
-            if (self == null)
+            VehicleHealth health = PlayerHealthNow();
+            if (health == null)
             {
                 return;
             }
-            self.shieldPool = self.shieldPoolMax;
-            self.armourPool = self.armourPoolMax;
+            health.RestorePools();
         }
 
         // ---------- mapping ----------
@@ -288,7 +318,8 @@ namespace Groundfire
 
             // Shield auto-regen runs whenever the vehicle is alive,
             // diving or not (Deep: regen is passive).
-            TickShieldRegen();
+            VehicleHealth playerHealth = HealthOf(player);
+            TickShieldRegen(playerHealth);
 
             // Diving only — never on land, in the air, in space, in
             // a garage, or while the vehicle is destroyed. The garage
@@ -349,14 +380,15 @@ namespace Groundfire
             if (tickTimer >= TickInterval)
             {
                 tickTimer -= TickInterval;
-                ApplyTick(player, state, depth);
+                ApplyTick(player, playerHealth, state, depth);
             }
             WriteHudLine(state, depth, false);
         }
 
-        private void TickShieldRegen()
+        private void TickShieldRegen(VehicleHealth health)
         {
-            if (shieldPoolMax <= 0f || shieldPool >= shieldPoolMax)
+            if (health == null || health.ShieldPoolMax <= 0f
+                || health.ShieldPool >= health.ShieldPoolMax)
             {
                 return;
             }
@@ -371,15 +403,22 @@ namespace Groundfire
                 return;
             }
             regenTimer -= interval;
-            shieldPool = Mathf.Min(shieldPoolMax,
-                shieldPool + shieldPoolMax * ShieldRegenFrac);
+            health.AddShield(health.ShieldPoolMax * ShieldRegenFrac);
         }
 
-        private void ApplyTick(VehicleController player, AlarmState state, float depth)
+        private void ApplyTick(VehicleController player, VehicleHealth health,
+            AlarmState state, float depth)
         {
-            float maxHull = (player.Data != null && player.Data.MaxHealth > 0f)
-                ? player.Data.MaxHealth : 100f;
-            float total = maxHull + shieldPoolMax + armourPoolMax;
+            if (health == null)
+            {
+                return;
+            }
+            // Total effective HP: the floored max hull (item 4 — this
+            // reads VehicleHealth.MaxHealth, set from the chained
+            // Data, so the 5,000 floor scales crush damage too) plus
+            // the two pool maxima.
+            float total = health.MaxHealth
+                + health.ShieldPoolMax + health.ArmourPoolMax;
             if (total <= 0f)
             {
                 return;
@@ -394,18 +433,23 @@ namespace Groundfire
                 return;
             }
 
+            // Directional pools (item 10): pressure chews the armour
+            // pool, radiation chews the shield pool; the overflow goes
+            // straight to hull via ApplyDamageToHull so it does NOT
+            // re-enter the shields-first combat path and drain the
+            // other pool.
             float overflow;
             if (state == AlarmState.Pressure)
             {
-                overflow = ApplyToPool(ref armourPool, damage);
+                overflow = health.DrainArmourPool(damage);
             }
             else
             {
-                overflow = ApplyToPool(ref shieldPool, damage);
+                overflow = health.DrainShieldPool(damage);
             }
             if (overflow > 0f)
             {
-                player.ApplyDamage(overflow);
+                health.ApplyDamageToHull(overflow);
             }
             // No attacker owns crush damage, so flash here (NPC hits
             // flash from the attacker's side instead).
@@ -413,18 +457,6 @@ namespace Groundfire
             {
                 HUD.Instance.DamageFlash();
             }
-        }
-
-        private static float ApplyToPool(ref float pool, float damage)
-        {
-            if (pool >= damage)
-            {
-                pool -= damage;
-                return 0f;
-            }
-            float overflow = damage - pool;
-            pool = 0f;
-            return overflow;
         }
 
         private void WriteHudLine(AlarmState state, float depth, bool inGrace)
@@ -485,7 +517,6 @@ namespace Groundfire
             return fitted != null && fitted.Count > 0 ? fitted[0] : null;
         }
 
-        /// <summary>
         /// (Re)reads the fitted shield/armour for the player vehicle
         /// and sizes the band + pools. Full rebuild (new vehicle
         /// object): pools start full. Fraction rebuild (refit on the
@@ -493,6 +524,8 @@ namespace Groundfire
         /// neither heals nor wounds the pools. A fitted item with no
         /// depth stat (GoF2/GoF1 gear, EffectValue2 = 0) gives a pool
         /// but no depth extension — only Deep gear extends the band.
+        /// Pool maxima are pushed into the player's VehicleHealth
+        /// (item 10 — it owns the pools); the band itself stays here.
         /// </summary>
         private void Rebuild(VehicleController player, bool full)
         {
@@ -504,15 +537,13 @@ namespace Groundfire
             EquipmentDef armour = FittedArmour();
             shieldDef = shield;
 
-            float oldShieldFrac = shieldPoolMax > 0f
-                ? Mathf.Clamp01(shieldPool / shieldPoolMax) : 1f;
-            float oldArmourFrac = armourPoolMax > 0f
-                ? Mathf.Clamp01(armourPool / armourPoolMax) : 1f;
-
-            shieldPoolMax = shield != null ? shield.EffectValue * 10f : 0f;
-            armourPoolMax = armour != null ? armour.EffectValue * 10f : 0f;
-            shieldPool = full ? shieldPoolMax : shieldPoolMax * oldShieldFrac;
-            armourPool = full ? armourPoolMax : armourPoolMax * oldArmourFrac;
+            float shieldMax = shield != null ? shield.EffectValue * 10f : 0f;
+            float armourMax = armour != null ? armour.EffectValue * 10f : 0f;
+            VehicleHealth health = HealthOf(player);
+            if (health != null)
+            {
+                health.SetPools(shieldMax, armourMax, full);
+            }
 
             minDepth = (shield != null && shield.EffectValue2 > 0f)
                 ? MapDeepDepth(shield.EffectValue2) : BareMinDepth;

@@ -147,6 +147,38 @@ namespace Groundfire
             }
             return TerrainGenerator.SampleHeight(x, z);
         }
+
+        /// <summary>2026-11-30 (Jesse): the ocean blocker — a deck
+        /// counts as ground only when the vehicle is at or above
+        /// it. The 2D At(x, z) above returns the bridge / rig deck
+        /// (+6 m) even for a vehicle flying at water level under
+        /// or beside it, so FollowAir's floor sat at deck+2 m and
+        /// the pitch block suppressed pitch-down at that floor —
+        /// over the deck strip the player could never descend
+        /// below +8 m and the dive-entry check (y &lt; WaterY,
+        /// seabed &lt; -3 m) could never fire. With the vehicle's y
+        /// in the call, a vehicle below a deck falls through to
+        /// the seabed / water surface instead, and can dive; a
+        /// vehicle on or above the deck still lands on it (the
+        /// 0.5 m tolerance covers the ground-follow lerp and the
+        /// bridge ramp's per-frame rise). The moon branch is
+        /// unchanged — the moon is terrain, not a deck. Only
+        /// VehicleController uses this overload; every other
+        /// caller keeps the 2D At(x, z).</summary>
+        public static float At(float x, float z, float y)
+        {
+            float moonY;
+            if (SpaceEnvironment.TryMoonHeight(x, z, out moonY))
+            {
+                return moonY;
+            }
+            float deckY;
+            if (OceanBuilder.TryDeckHeightAtY(x, z, y, out deckY))
+            {
+                return deckY;
+            }
+            return TerrainGenerator.SampleHeight(x, z);
+        }
     }
 
     /// <summary>
@@ -572,6 +604,30 @@ namespace Groundfire
             }
             deckY = 0f;
             return false;
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): y-aware deck test — the deck at
+        /// (x, z) counts only when the vehicle is at or above it
+        /// (0.5 m tolerance for the ground-follow lerp and the
+        /// bridge ramp). A vehicle flying / swimming below a deck
+        /// — under the bridge at water level, under the sky pad,
+        /// under a floating station pad — falls through to the
+        /// terrain / seabed instead of being held up by a deck
+        /// overhead. See GroundHeight.At(x, z, y).
+        /// </summary>
+        public static bool TryDeckHeightAtY(float x, float z, float y, out float deckY)
+        {
+            if (!TryDeckHeight(x, z, out deckY))
+            {
+                return false;
+            }
+            if (y < deckY - 0.5f)
+            {
+                deckY = 0f;
+                return false;
+            }
+            return true;
         }
 
         /// <summary>

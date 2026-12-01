@@ -233,7 +233,7 @@ namespace Groundfire
                     + offsetDir * CurrentDistance
                     + Vector3.up * CurrentHeight;
 
-                float groundY = TerrainGenerator.SampleHeight(desiredPos.x, desiredPos.z);
+                float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                 desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
 
                 desiredLook = target.position + Vector3.up * 1.5f + targetForward * 4f;
@@ -476,6 +476,27 @@ namespace Groundfire
             return new Vector3(0f, 1.0f, 0.3f);
         }
 
+        /// <summary>
+        /// Ground floor under the camera: the tunnel floor while the
+        /// player is underground, the surface terrain height
+        /// everywhere else. TerrainGenerator.SampleHeight knows
+        /// nothing about the mine — using it underground pins the
+        /// camera to the surface (ground + 1.2 m) while the vehicle
+        /// sits at -500 m, so the camera stares straight down at
+        /// featureless sand 500 m above the vehicle (mine dock bug,
+        /// 2026-11-30: uniform tan screen at Mine Central). The
+        /// underground height is MineGateway.UndergroundHeightAt,
+        /// the same function VehicleController drives on down here.
+        /// </summary>
+        private static float CameraGroundHeight(float x, float z)
+        {
+            if (MineGateway.IsUnderground)
+            {
+                return MineGateway.UndergroundHeightAt(x, z);
+            }
+            return TerrainGenerator.SampleHeight(x, z);
+        }
+
         private Vector3 ComputeFreeLookDesiredPosition()
         {
             Vector3 targetForward = target.forward;
@@ -490,7 +511,7 @@ namespace Groundfire
             Vector3 offsetDir = flatDir * Mathf.Cos(freeLookPitch * Mathf.Deg2Rad)
                 + Vector3.up * Mathf.Sin(freeLookPitch * Mathf.Deg2Rad);
             Vector3 desiredPos = target.position + offsetDir * freeLookDistance;
-            float groundY = TerrainGenerator.SampleHeight(desiredPos.x, desiredPos.z);
+            float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
             desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
             return desiredPos;
         }

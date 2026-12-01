@@ -12,28 +12,43 @@
 // InputProvider.Fire, and section 10 defines NO AI fire method for it.
 // It therefore does NOT support AI use as specified, so this script uses
 // a small AI fire path with the SAME hitscan parameters (GoF2 range
-// 3000 m, damage falloff x0.6 beyond 3000 m — falloff never binds,
-// since the raycast stops at the range — Light MG 6 dmg, 8 shots/s
-// during a burst; Vex uses Mammoth Cannon numbers, 40 dmg,
-// ~1.2 shots/s). Ranges are the GoF2 defaults (2026-11-30, Jesse):
-// enemies lock on and open fire at ~3 km, so detection, attack and
-// weapon range are all 3000 m (exit/lose at 3300 m, +10% hysteresis).
-// DesiredMin/DesiredMax are NOT weapon ranges — they are the
-// close-quarters dogfight band held while strafing (GoF2 publishes
-// no equivalent), so they stay 25 m / 40 m: the raider opens fire
-// at 3000 m and closes to the band while firing.
+// 2700 m — the stock Light MG / GoF2 starter gun Nirai Impulse EX 1,
+// VehicleWeapon.DefaultRange; damage falloff x0.6 beyond the range —
+// falloff never binds, since the raycast stops at the range — Light
+// MG 6 dmg, 8 shots/s during a burst; Vex uses Mammoth Cannon
+// numbers, 40 dmg, ~1.2 shots/s). 2026-11-30 (Jesse,
+// "Yes 400-600"): NPC fire at the player is capped at 500 m
+// (midpoint of 400–600 m) — GoF2's 2700 m is far beyond visual
+// range on a phone. The fire chain (AttackRange, WeaponRange,
+// FalloffDistance) is all 500 m and AttackExitRange is 550 m
+// (500 + 10% hysteresis); acquire (DetectionRange 2700 m) and
+// the chase-persistence gate (ChaseLoseRange 2970 m) are NOT
+// capped, so a raider still approaches from far and arrives
+// visibly before the first shot lands. DesiredMin/DesiredMax are NOT
+// weapon ranges — they are the close-quarters dogfight band held while
+// strafing (GoF2 publishes no equivalent), so they stay 25 m / 40 m:
+// the raider opens fire at 2700 m and closes to the band while firing.
 // If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
 // in FireOnce() is the single place to switch over to it.
 //
 // Health note: section 10 defines VehicleController.Health (via
-// VehicleHealth) but NO API to set a raider's max HP, and Vex needs
-// 300 HP while the Mammoth table value is 350. RaiderAI therefore owns
-// the raider's tracked HP (60 normal / 300 Vex) and syncs damage dealt
-// through the controller by polling the delta of VehicleController.Health
-// each frame. Direct damage must use ONE path only: either the player's
-// weapon calls VehicleController.ApplyDamage on the raider (polled here)
-// OR it calls RaiderAI.ApplyDamage directly — never both for the same
+// VehicleHealth) but NO API to set a raider's max HP, and the raider
+// needs the NPC hull hierarchy (NpcAI.HullForNpcVehicle — the Duster
+// and the Mammoth have no source-game hull, so both land on the 3000
+// fallback). RaiderAI therefore owns the raider's tracked HP and
+// syncs damage dealt through the controller by polling the delta of
+// VehicleController.Health each frame. Direct damage must use ONE
+// path only: either the player's weapon calls
+// VehicleController.ApplyDamage on the raider (polled here) OR it
+// calls RaiderAI.ApplyDamage directly — never both for the same
 // hit, or the damage is counted twice. See DEVIATIONS.md.
+// 2026-11-30 (Jesse): raiders carry shield + armour pools at the
+// NPC fractions of max hull (NpcAI.NpcShieldFraction /
+// NpcAI.NpcArmourFraction), so damage drains shield -> armour ->
+// hull exactly like the player. Both damage paths share the pools
+// on the VehicleHealth component: controller hits drain them inside
+// ApplyDamage, direct hits drain them in RaiderAI.ApplyDamage
+// before the overflow reaches the tracked HP.
 
 using System;
 using UnityEngine;
@@ -54,7 +69,6 @@ namespace Groundfire
         // Raider config (DESIGN.md section 7).
         private const float NormalTopSpeed = 30f;
         private const float NormalTurnRateRad = 1.6f;
-        private const float NormalMaxHealth = 60f;
         private const float NormalDamagePerShot = 6f;
         private const float NormalShotInterval = 0.125f; // 8 shots/s
         private const float PatrolSpeed = 15f;
@@ -63,10 +77,25 @@ namespace Groundfire
         private const float VexDamagePerShot = 40f; // Mammoth Cannon
         private const float VexShotInterval = 0.8f; // ~1.2 shots/s
 
-        private const float DetectionRange = 3000f;
-        private const float ChaseLoseRange = 3300f;
-        private const float AttackRange = 3000f;
-        private const float AttackExitRange = 3300f;
+        // 2026-11-30 (Jesse, "Yes 400-600"): NPC FIRE AT THE
+        // PLAYER is capped at 500 m (midpoint of 400–600 m) —
+        // GoF2's 2700 m is far beyond visual range on a phone, so
+        // a raider firing from 1000–2700 m was invisible. Fire
+        // decision (AttackRange), raycast (WeaponRange) and
+        // falloff (FalloffDistance) are all 500 m; AttackExitRange
+        // is 550 m (500 + 10% hysteresis) — the range at which a
+        // raider drops back to Chase, never a firing range.
+        // ChaseLoseRange DELIBERATELY stays 2970 m: it is the
+        // chase-persistence gate in UpdateChase, not a firing
+        // range — capping it at 550 m would make a raider that
+        // acquires at DetectionRange (2700 m) drop the chase on
+        // the next frame and never approach. DetectionRange stays
+        // 2700 m so raiders still approach from far and arrive
+        // visibly before the first shot lands.
+        private const float DetectionRange = 2700f;
+        private const float ChaseLoseRange = 2970f;
+        private const float AttackRange = 500f;
+        private const float AttackExitRange = 550f;
         private const float DesiredMinRange = 25f;
         private const float DesiredMaxRange = 40f;
         private const float FleeHealthFraction = 0.2f;
@@ -74,8 +103,11 @@ namespace Groundfire
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
-        private const float WeaponRange = 3000f;
-        private const float FalloffDistance = 3000f;
+        private const float WeaponRange = 500f;
+        private const float FalloffDistance = 500f; // Dead falloff
+        // (2026-11-30, player-fire cap): with a 500 m raycast the
+        // falloff can never trigger — set to 500 m so the number
+        // agrees with the rest of the chain, not left at 2700 m.
         private const float FalloffMultiplier = 0.6f;
         private const float StrafeFlipInterval = 2.5f;
         private const float WaypointRadius = 40f;
@@ -96,6 +128,7 @@ namespace Groundfire
 
         private VehicleController vehicleController;
         private VehicleController playerController;
+        private VehicleHealth health;
         private Transform playerTransform;
         private Transform muzzleTransform;
         private LineRenderer tracer;
@@ -110,7 +143,7 @@ namespace Groundfire
 
         private float headingDeg;
         private float currentSpeed;
-        private float currentHealth = NormalMaxHealth;
+        private float currentHealth = NpcAI.FallbackHull;
         private float lastControllerHealth = -1f;
         private float burstTimer;
         private float shotTimer;
@@ -135,11 +168,29 @@ namespace Groundfire
         public bool IsVex { get; private set; }
         public int SpawnPointIndex { get; private set; }
 
+        /// <summary>
+        /// 2026-11-30 (item 8): which faction this ground raider
+        /// flies for — Pirates by default (Vex's Rustjackals are the
+        /// Dustlands Pirate chapter, see FactionData). RaiderSpawner
+        /// never sets it (it builds Dusters with no faction call),
+        /// so the default stands unless a later spawner overrides it
+        /// via SetFaction. Used for the kill-standing rule in Die()
+        /// and as the defend target's identity for allied NPCs.
+        /// </summary>
+        public FactionId Faction { get; private set; }
+
+        public void SetFaction(FactionId faction)
+        {
+            Faction = faction;
+        }
+
         private void Awake()
         {
             vehicleController = GetComponent<VehicleController>();
-            MaxHealth = NormalMaxHealth;
+            health = GetComponent<VehicleHealth>();
+            MaxHealth = NpcAI.FallbackHull;
             SpawnPointIndex = -1;
+            Faction = FactionId.Pirates;
             CurrentState = RaiderState.Patrol;
             FindMuzzle();
             BuildTracer();
@@ -150,7 +201,7 @@ namespace Groundfire
         {
             if (!isSetup)
             {
-                Setup(transform.position, -1, false, NormalMaxHealth);
+                Setup(transform.position, -1, false, NpcAI.FallbackHull);
             }
 
             headingDeg = transform.eulerAngles.y;
@@ -170,7 +221,7 @@ namespace Groundfire
             spawnPoint = spawn;
             SpawnPointIndex = spawnPointIndex;
             IsVex = isVex;
-            MaxHealth = maxHealth > 0f ? maxHealth : NormalMaxHealth;
+            MaxHealth = maxHealth > 0f ? maxHealth : NpcAI.FallbackHull;
             currentHealth = MaxHealth;
             isSetup = true;
 
@@ -196,19 +247,21 @@ namespace Groundfire
             // W6 integration fix — Vex HP + double-drive (both found in
             // the integration review, both would break story mission 6):
             // 1) VehicleBuilder always builds raiders on RaiderData
-            // (max HP 60), so Vex's tracked 300 HP could never be reached:
+            // (max HP 60), so Vex's tracked HP could never be reached:
             // VehicleHealth hit 0 after 60 damage, set Destroyed, and
             // ignored all further damage while RaiderAI still tracked
-            // 240 HP — Vex became immobile and unkillable. Sync the
+            // HP — Vex became immobile and unkillable. Sync the
             // health component AND the controller data to this raider's
-            // real max HP (normal raiders: 60, unchanged).
-            // 2) RaiderAI moves the transform directly (MoveInDirection)
-            // while VehicleController.Update would ALSO drive it from the
-            // player's InputProvider input — disable the controller so
-            // the AI is the only driver. Health / ApplyDamage still work
-            // while the component is disabled (they are plain methods),
-            // and a disabled controller's Start never runs, so nothing
-            // can clobber the max HP set here.
+            // real max HP (the NPC hull hierarchy — 3000 fallback for
+            // the Duster and the Mammoth, both with no source-game
+            // hull). 2) RaiderAI moves the transform directly
+            // (MoveInDirection) while VehicleController.Update would
+            // ALSO drive it from the player's InputProvider input —
+            // disable the controller so the AI is the only driver.
+            // Health / ApplyDamage still work while the component is
+            // disabled (they are plain methods), and a disabled
+            // controller's Start never runs, so nothing can clobber
+            // the max HP set here.
             if (vehicleController != null)
             {
                 VehicleData baseData = vehicleController.Data ?? VehicleData.RaiderData();
@@ -217,18 +270,33 @@ namespace Groundfire
                     turnRateDeg * Mathf.Deg2Rad, MaxHealth, baseData.CargoCapacity,
                     baseData.WeaponName, baseData.WeaponDamage, baseData.WeaponFireRate);
                 vehicleController.SetData(tuned);
-                VehicleHealth health = vehicleController.GetComponent<VehicleHealth>();
+                if (health == null)
+                {
+                    health = vehicleController.GetComponent<VehicleHealth>();
+                }
                 if (health != null)
                 {
                     health.SetMaxHealth(MaxHealth, true);
+                    // NPC pools (2026-11-30, Jesse): shield + armour
+                    // at the NPC fractions of max hull — same as
+                    // NpcAI. Set AFTER SetMaxHealth (which re-syncs
+                    // pools from the controller data — 0 for raiders).
+                    health.SetPools(MaxHealth * NpcAI.NpcShieldFraction,
+                        MaxHealth * NpcAI.NpcArmourFraction, true);
                 }
                 vehicleController.enabled = false;
             }
         }
 
         /// <summary>
-        /// Direct damage path. Use this OR VehicleController.ApplyDamage on
-        /// the raider for a given hit — never both (see header note).
+        /// Direct damage path (defender hits only — the player's own
+        /// weapons go through VehicleController.ApplyDamage and are
+        /// polled in SyncHealthFromController). Use this OR
+        /// VehicleController.ApplyDamage on the raider for a given hit
+        /// — never both (see header note). Drains the shield, then
+        /// the armour pool, exactly like ApplyDamage does — only the
+        /// overflow reaches the tracked HP, so a defender hit on a
+        /// fresh raider chews pool first, same as a player-gun hit.
         /// </summary>
         public void ApplyDamage(float amount)
         {
@@ -237,7 +305,13 @@ namespace Groundfire
                 return;
             }
 
-            currentHealth -= amount;
+            float overflow = amount;
+            if (health != null)
+            {
+                overflow = health.DrainShieldPool(overflow);
+                overflow = health.DrainArmourPool(overflow);
+            }
+            currentHealth -= overflow;
             CheckHealthThresholds();
         }
 
@@ -452,6 +526,16 @@ namespace Groundfire
 
         private void FireOnce()
         {
+            // 2026-11-30 (item 6): no firing while the garage is
+            // open — the player is not attackable in the hangar.
+            // The sibling VehicleHealth.ApplyDamage gate covers any
+            // shot already in flight; normal behaviour resumes the
+            // moment the garage closes.
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
+
             if (playerTransform == null || playerController == null)
             {
                 return;
@@ -636,6 +720,26 @@ namespace Groundfire
             if (spawner != null)
             {
                 spawner.OnRaiderDestroyed(this);
+            }
+
+            // 2026-11-30 (item 8): destroying a hostile ground
+            // raider lowers standing with its faction (-2) and
+            // raises it with that faction's enemies
+            // (FactionData.EnemiesOf) — Midorian +2, the existing
+            // frontier-defence reward (FactionStanding), every other
+            // enemy +1. Same rule as NpcSpawner's hostile-raider
+            // kill; Vex counts too (Pirates). No standing change on
+            // a flee-despawn (Die is the kill path only).
+            FactionStanding.Add(Faction, FactionData.HostileKillVictimDelta);
+            FactionStanding.Add(FactionId.MidorianConfederation,
+                FactionStanding.RaiderDestroyedMidorianDelta);
+            FactionId[] enemies = FactionData.EnemiesOf(Faction);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                if (enemies[i] != FactionId.MidorianConfederation)
+                {
+                    FactionStanding.Add(enemies[i], FactionData.HostileKillEnemyDelta);
+                }
             }
 
             Destroy(gameObject);
