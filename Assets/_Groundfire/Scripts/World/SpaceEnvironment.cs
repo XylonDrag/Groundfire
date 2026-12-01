@@ -973,6 +973,87 @@ namespace Groundfire
             new Color(0.65f, 0.65f, 0.68f),
         };
 
+        private static SpaceTraffic instance;
+        public static SpaceTraffic Instance
+        {
+            get { return instance; }
+        }
+
+        // 2026-12-01 (Jesse): no outside vehicles visible inside the
+        // hangar — while the garage is open every traffic ship has
+        // its renderers switched off, and they are switched back on
+        // exactly when the garage closes. Visibility only (same shape
+        // as NpcSpawner): the ships keep flying their passes, nothing
+        // is despawned or respawned. Only renderers that were on are
+        // recorded. Ships are built once in Start and only
+        // repositioned by RespawnShip (which never touches renderers),
+        // so no spawn hook is needed.
+        private readonly System.Collections.Generic.List<Renderer> garageHiddenRenderers =
+            new System.Collections.Generic.List<Renderer>();
+        private bool garageHidden;
+
+        private void Awake()
+        {
+            instance = this;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every traffic ship
+        /// while the garage is open — the hangar sits in the live
+        /// world, so ships flying past would otherwise be visible
+        /// inside it through the doors and window. Visibility only:
+        /// the ships keep flying, nothing is despawned or respawned.
+        /// Idempotent: a second call with the same value is a no-op.
+        /// Called by GarageUI.OpenGarage / CloseGarage.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                for (int i = 0; i < ShipCount; i++)
+                {
+                    HideShipRenderers(ships[i]);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one traffic ship's renderers off and records the
+        /// ones that were on, so SetGarageHidden(false) restores
+        /// exactly those. No-op for a null ship.
+        /// </summary>
+        private void HideShipRenderers(GameObject ship)
+        {
+            if (ship == null)
+            {
+                return;
+            }
+            Renderer[] renderers = ship.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
+        }
+
         private void Start()
         {
             System.Random rng = new System.Random(777);
@@ -1255,6 +1336,82 @@ namespace Groundfire
         private readonly System.Collections.Generic.List<Drifter> drifters =
             new System.Collections.Generic.List<Drifter>();
         private float elapsed;
+
+        private static SpaceCreatures instance;
+        public static SpaceCreatures Instance
+        {
+            get { return instance; }
+        }
+
+        // 2026-12-01 (Jesse): no outside creatures visible inside
+        // the hangar — while the garage is open every space whale /
+        // jellyfish has its renderers switched off, and they are
+        // switched back on exactly when the garage closes. Visibility
+        // only (same shape as SpaceTraffic): the drifters keep
+        // drifting, nothing is despawned or respawned. Only renderers
+        // that were on are recorded. Drifters are spawned once in
+        // Start, so no spawn hook is needed.
+        private readonly System.Collections.Generic.List<Renderer> garageHiddenRenderers =
+            new System.Collections.Generic.List<Renderer>();
+        private bool garageHidden;
+
+        private void Awake()
+        {
+            instance = this;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every space creature
+        /// while the garage is open. Visibility only, idempotent,
+        /// called by GarageUI.OpenGarage / CloseGarage.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                for (int i = 0; i < drifters.Count; i++)
+                {
+                    HideDrifterRenderers(drifters[i].transform);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one drifter's renderers off and records the ones
+        /// that were on, so SetGarageHidden(false) restores exactly
+        /// those. No-op for a null transform.
+        /// </summary>
+        private void HideDrifterRenderers(Transform t)
+        {
+            if (t == null)
+            {
+                return;
+            }
+            Renderer[] renderers = t.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
+        }
 
         private void Start()
         {

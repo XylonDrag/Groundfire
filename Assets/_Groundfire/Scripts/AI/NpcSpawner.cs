@@ -95,6 +95,20 @@ namespace Groundfire
         private float policeDueTime;
         private float sweepTimer;
 
+        // 2026-12-01 (Jesse): no outside vehicles visible inside the
+        // hangar — while the garage is open every live NPC vehicle
+        // this spawner owns has its renderers switched off, and they
+        // are switched back on exactly when the garage closes.
+        // Visibility only: the AI keeps running, positions keep
+        // updating, nothing is despawned or respawned, and no standing
+        // changes. Only renderers that were on are recorded, so
+        // restoring never switches on a flame that was off; a renderer
+        // destroyed while hidden (despawn) is null-checked on restore.
+        // New spawns during the visit (respawn queue, police response)
+        // are hidden at once by the spawn methods below.
+        private readonly List<Renderer> garageHiddenRenderers = new List<Renderer>();
+        private bool garageHidden;
+
         public int ActiveNpcs
         {
             get
@@ -156,6 +170,74 @@ namespace Groundfire
                 }
             }
             return live;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every NPC vehicle this
+        /// spawner owns while the garage is open — the hangar sits in
+        /// the live world, so traffic driving past would otherwise be
+        /// visible inside it through the doors and window. Visibility
+        /// only (see the field comment): renderers off while hidden,
+        /// back on exactly at close. Own lists only (activeNpcs +
+        /// activePolice) — the moon rovers belong to MoonNpcSpawner,
+        /// which hides its own; GetLiveNpcs() would double-track them.
+        /// Idempotent: a second call with the same value is a no-op.
+        /// Called by GarageUI.OpenGarage / CloseGarage.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                PruneActive();
+                for (int i = 0; i < activeNpcs.Count; i++)
+                {
+                    HideNpcRenderers(activeNpcs[i]);
+                }
+                for (int i = 0; i < activePolice.Count; i++)
+                {
+                    HideNpcRenderers(activePolice[i]);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one NPC's renderers off and records the ones that
+        /// were on, so SetGarageHidden(false) restores exactly those.
+        /// No-op for a null or dead NPC. Also called by the spawn
+        /// methods below for NPCs created while the garage is open
+        /// (respawn queue, police response) — they must never flash
+        /// visible inside the hangar on spawn.
+        /// </summary>
+        private void HideNpcRenderers(NpcAI npc)
+        {
+            if (npc == null || npc.CurrentState == NpcState.Dead)
+            {
+                return;
+            }
+            Renderer[] renderers = npc.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
         }
 
         private sealed class PendingRespawn
@@ -236,8 +318,9 @@ namespace Groundfire
                 // (submarine ENUM_CLAIM); they are underwater-only and
                 // would spawn on land roads / in the air. Numeric range
                 // because the Sub members live only in the staged
-                // submarine patches, not in the tree yet.
-                if ((int)id >= 204 && (int)id <= 214)
+                // submarine patches, not in the tree yet. SeaQuest = 221
+                // (2026-12-01) is a submarine too — excluded by name.
+                if (((int)id >= 204 && (int)id <= 214) || id == VehicleId.SeaQuest)
                 {
                     continue;
                 }
@@ -481,6 +564,10 @@ namespace Groundfire
             // Midorian. Marker + tracer take the faction colors.
             npcAI.SetFaction(FactionData.PickRandomMajorFaction());
             activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
             return npcObject;
         }
 
@@ -544,6 +631,10 @@ namespace Groundfire
             npcAI.SetFaction(faction);
             npcAI.StartHostile();
             activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
 
             HUD hud = HUD.Instance;
             if (hud != null)
@@ -758,6 +849,10 @@ namespace Groundfire
                 // leaves the red marker + pale blue tracer alone.
                 policeAI.SetFaction(FactionId.MidorianConfederation);
                 activePolice.Add(policeAI);
+                if (garageHidden)
+                {
+                    HideNpcRenderers(policeAI);
+                }
             }
         }
 

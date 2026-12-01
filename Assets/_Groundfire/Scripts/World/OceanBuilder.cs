@@ -492,6 +492,13 @@ namespace Groundfire
         public const float TrenchZSouth = -950f;
         public const float TrenchHalfWidth = 45f;
 
+        // 2026-12-01 (Jesse: 25% beach): bridge piers and rig
+        // legs run down to the seabed — past the 75 m shelf the
+        // seabed drops to -30000 m, and a 30 km leg is absurd.
+        // Piers/legs stop at this depth below the surface; below
+        // it they end in open water, invisible in the fog.
+        public const float PierLegMaxDepth = 60f;
+
         // Height of the approach road where the bridge deck starts
         // (sampled once at build — the deck ramps from this to +6 m).
         private static float deckStartHeight = 6f;
@@ -1098,14 +1105,18 @@ namespace Groundfire
                     continue; // Still over the beach — no pier needed.
                 }
                 float seabed = TerrainGenerator.SampleHeight(p.x, p.z);
+                // 2026-12-01 (Jesse: 25% beach): past the shelf
+                // the seabed drops to -30000 m — the pier stops
+                // at PierLegMaxDepth instead of chasing the abyss.
+                float baseY = Mathf.Max(seabed, -PierLegMaxDepth);
                 float top = p.y - 0.8f;
-                float height = top - seabed;
+                float height = top - baseY;
                 if (height < 2f)
                 {
                     continue;
                 }
                 piers.Add(Matrix4x4.TRS(
-                    new Vector3(p.x, seabed + height * 0.5f, p.z),
+                    new Vector3(p.x, baseY + height * 0.5f, p.z),
                     Quaternion.identity, new Vector3(2.4f, height, 2.4f)));
             }
             PropMeshUtil.CreateCombined("BridgePiers", transform, PropMeshUtil.Cylinder,
@@ -1166,10 +1177,14 @@ namespace Groundfire
                     float lx = RigCentre.x + sx;
                     float lz = RigCentre.y + sz;
                     float seabed = TerrainGenerator.SampleHeight(lx, lz);
+                    // 2026-12-01 (Jesse: 25% beach): the rig sits
+                    // over the drop-off — its legs stop at
+                    // PierLegMaxDepth instead of chasing the abyss.
+                    float baseY = Mathf.Max(seabed, -PierLegMaxDepth);
                     float top = RigDeckY - 3f;
-                    float height = top - seabed;
+                    float height = top - baseY;
                     legs.Add(Matrix4x4.TRS(
-                        new Vector3(lx, seabed + height * 0.5f, lz),
+                        new Vector3(lx, baseY + height * 0.5f, lz),
                         Quaternion.identity, new Vector3(3f, height, 3f)));
                 }
             }
@@ -1183,6 +1198,10 @@ namespace Groundfire
             float platX = RigCentre.x + 28f;
             float platZ = RigCentre.y;
             float platSeabed = TerrainGenerator.SampleHeight(platX, platZ);
+            // 2026-12-01 (Jesse: 25% beach): the platform sits
+            // over the drop-off — its legs stop at
+            // PierLegMaxDepth instead of chasing the abyss.
+            platSeabed = Mathf.Max(platSeabed, -PierLegMaxDepth);
             List<Matrix4x4> plat = new List<Matrix4x4>();
             plat.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY - 1f, platZ),
                 Quaternion.identity, new Vector3(10f, 2f, 10f)));

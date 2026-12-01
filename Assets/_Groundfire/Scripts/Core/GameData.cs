@@ -80,6 +80,75 @@ namespace Groundfire
         public List<string> fitted = new List<string>();
     }
 
+    /// <summary>
+    /// Saved ship paint for one vehicle (2026-12-01, garage repaint).
+    /// vehicleKey is a built-in's VehicleId name ("SCVulture") or
+    /// "mod:&lt;mod id&gt;" for a mod vehicle. mode 0 is the SC
+    /// three-region paint (r0/g0/b0 = main hull, r1/g1/b1 = accent,
+    /// r2/g2/b2 = secondary panels — all 0..1); mode 1 is the
+    /// hue-shift repaint (hueR/hueG/hueB = target colour, strength
+    /// 0..1). A key with no entry means "default paint". Same
+    /// List pattern as WeaponLoadoutSave / EquipmentLoadoutSave.
+    /// </summary>
+    [Serializable]
+    public class PaintSave
+    {
+        public string vehicleKey;
+        public int mode;
+        public float r0;
+        public float g0;
+        public float b0;
+        public float r1;
+        public float g1;
+        public float b1;
+        public float r2;
+        public float g2;
+        public float b2;
+        public float hueR;
+        public float hueG;
+        public float hueB;
+        public float strength;
+
+        /// <summary>Deep copy (all fields are values / strings). The
+        /// paint slots store copies, so tweaking the active paint
+        /// never mutates a saved slot, and loading a slot never
+        /// aliases it.</summary>
+        public PaintSave Clone()
+        {
+            PaintSave copy = new PaintSave();
+            copy.vehicleKey = vehicleKey;
+            copy.mode = mode;
+            copy.r0 = r0;
+            copy.g0 = g0;
+            copy.b0 = b0;
+            copy.r1 = r1;
+            copy.g1 = g1;
+            copy.b1 = b1;
+            copy.r2 = r2;
+            copy.g2 = g2;
+            copy.b2 = b2;
+            copy.hueR = hueR;
+            copy.hueG = hueG;
+            copy.hueB = hueB;
+            copy.strength = strength;
+            return copy;
+        }
+    }
+
+    /// <summary>
+    /// One saved paint slot for one vehicle (2026-12-01, Jesse: 10
+    /// paint save slots per ship). slot is 0..9 (shown as 1..10).
+    /// paint is a full paint job: SC three-region colours (mode 0)
+    /// or target colour + strength (mode 1).
+    /// </summary>
+    [Serializable]
+    public class PaintSlotSave
+    {
+        public string vehicleKey;
+        public int slot;
+        public PaintSave paint;
+    }
+
     [Serializable]
     public class SaveData
     {
@@ -144,5 +213,18 @@ namespace Groundfire
         // fields are additive and old saves load.
         public List<string> ownedEquipmentIds = new List<string>();
         public List<EquipmentLoadoutSave> equipmentLoadouts = new List<EquipmentLoadoutSave>();
+
+        // Garage repaint (2026-12-01): the saved paint per vehicle
+        // (see PaintSave). Old saves have no entry — JsonUtility
+        // leaves the field null, and VehiclePaintStore treats that
+        // as "default paint everywhere". Save version is NOT bumped:
+        // this field is additive and old saves load.
+        public List<PaintSave> vehiclePaints = new List<PaintSave>();
+
+        // Garage repaint slots (2026-12-01, Jesse: 10 paint save
+        // slots per ship — see PaintSlotSave). Old saves have no
+        // entry; VehiclePaintStore migrates a single saved paint
+        // into slot 1 on load. Additive, no version bump.
+        public List<PaintSlotSave> vehiclePaintSlots = new List<PaintSlotSave>();
     }
 }

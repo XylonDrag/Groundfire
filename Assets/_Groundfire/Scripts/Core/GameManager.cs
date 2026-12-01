@@ -430,6 +430,11 @@ namespace Groundfire
             // Garage equipment: nothing owned, nothing fitted on a
             // new game (see EquipmentLoadoutStore).
             EquipmentLoadoutStore.ResetForNewGame();
+            // Garage repaint: no saved paints and no filled slots on
+            // a new game (2026-12-01 verification: this call was
+            // missing, so a New Game kept the previous game's paints
+            // and slots in memory and wrote them into the new save).
+            VehiclePaintStore.ResetForNewGame();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
             // A new game starts at the spawn with no dock yet — seed
             // the autosave here so a death before the first dock
@@ -578,6 +583,8 @@ namespace Groundfire
             WeaponLoadoutStore.WriteToSave(data);
             // Garage equipment: owned ids + per-vehicle fitted loadouts.
             EquipmentLoadoutStore.WriteToSave(data);
+            // Garage repaint: saved paint per vehicle.
+            VehiclePaintStore.WriteToSave(data);
             if (PlayerVehicle != null)
             {
                 data.playerPosition = PlayerVehicle.transform.position;
@@ -687,6 +694,10 @@ namespace Groundfire
             // BEFORE the spawn, so the fresh player vehicle builds
             // with its equipment bonuses (VehicleData.WithEquipment).
             EquipmentLoadoutStore.LoadFromSave(data);
+            // Garage repaint: restore saved paints BEFORE the spawn,
+            // so the fresh player vehicle builds with its paint
+            // (applied at the end of SpawnPlayerVehicle).
+            VehiclePaintStore.LoadFromSave(data);
             if (MissionManager.Instance != null)
             {
                 MissionManager.Instance.RestoreFromSave(data.activeMissions, data.completedMissionIds);
@@ -879,6 +890,11 @@ namespace Groundfire
                             .WithEquipment(EquipmentLoadoutStore.KeyForCurrentVehicle()));
                     }
                 }
+                // 2026-12-01 (Jesse): repaint — re-apply the saved
+                // paint for this vehicle (if any) to the fresh build,
+                // so a switch / load / respawn keeps the player's
+                // colours. NPCs never come through here.
+                VehiclePaint.ApplySavedPaintToPlayerVehicle();
             }
         }
 

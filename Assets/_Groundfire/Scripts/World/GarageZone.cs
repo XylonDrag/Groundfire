@@ -194,15 +194,26 @@ namespace Groundfire
         /// arrival, manual or autopilot), or the player arrived by
         /// autopilot within the last few seconds (always docks,
         /// toggle or not).
+        /// 2026-12-01 (Jesse): either way, the dock waits until the
+        /// vehicle is down on the pad with fly off (see
+        /// VehicleController.IsReadyToDock) — an autopilot arrival
+        /// flies down and lands first, and the toggle no longer
+        /// pulls a flying vehicle into the garage mid-air. Diving
+        /// and space arrivals have no landing, so they dock as
+        /// before. Manual INTERACT docking is untouched.
         /// </summary>
         private bool ShouldAutoDock()
         {
+            VehicleController controller = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (controller != null && !controller.IsReadyToDock)
+            {
+                return false;
+            }
             if (MobileControls.AutoDockEnabled)
             {
                 return true;
             }
-            VehicleController controller = GameManager.Instance != null
-                ? GameManager.Instance.PlayerVehicle : null;
             if (controller != null && controller.LastAutopilotArrivalTime > 0f
                 && Time.time - controller.LastAutopilotArrivalTime < AutopilotArrivalWindowSeconds)
             {

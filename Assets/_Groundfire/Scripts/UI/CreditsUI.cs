@@ -143,6 +143,26 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Batman Forever — Main Title & Fanfare", "Elliot Goldenthal", "Batman Forever", "",
                 "Main Title & Fanfare, played for the Batman Forever Batwing — composer from the file's own ID3 tags"),
+            // 2026-12-01 (Jesse): his own tracks — "Ground Fire",
+            // made with Suno. The menu track's own ID3 tags name
+            // the title (Ground Fire) and artist (xylondraganthus);
+            // the default track has no title tag (same Suno session,
+            // same name by its filename), and Jesse asked to be
+            // credited as the author of both.
+            new CreditEntry("MUSIC",
+                "Ground Fire — main menu music", "Jesse", "Made with Suno", "",
+                "\"Ground Fire\" by Jesse, played on the main menu"),
+            new CreditEntry("MUSIC",
+                "Ground Fire — default gameplay music", "Jesse", "Made with Suno", "",
+                "\"Ground Fire\" by Jesse, played during gameplay for every vehicle without its own track"),
+            // 2026-12-01 (Jesse): the water splash, played when the
+            // vehicle enters or leaves the water. vinish.dev is
+            // already credited under DOWNLOADED MODELS for the mine
+            // models — this is a separate sound-effects entry.
+            new CreditEntry("SOUND EFFECTS",
+                "Water - Big Splash", "vinish.dev", "CC BY 4.0",
+                "https://vinish.dev/free-sound-effects",
+                "Sound effects by vinish.dev (https://vinish.dev/free-sound-effects), CC BY 4.0 — heavy cannonball splash, played on every water enter/exit transition"),
             // 2026-11-30 (Jesse: credit every game we use data from,
             // to the original creators). Each creator below was
             // verified from that game's own files — package/bundle
@@ -451,6 +471,17 @@ namespace Groundfire
                 "Pyrite Cubes (mineral)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/crystals-and-gems",
                 "Brassy pyrite cubes on a rock base; normalised to 0.5 m"),
+            // 2026-12-01 (Jesse: the SeaQuest model came from The
+            // seaQuest DSV VAULT renders page — authors Josh Hooker
+            // (basic shapes) and Chris Kuhn (fins, hatches, windows,
+            // detailing). The FBX render set matches their model:
+            // 5 objects (main body + 4 tail fins), Blender 2.79
+            // export. The page publishes no license for the model,
+            // so none is claimed here.)
+            new CreditEntry("DOWNLOADED MODELS",
+                "seaQuest DSV", "Josh Hooker / Chris Kuhn", "No license stated",
+                "https://share.google/IGemesktADNypIl6Y",
+                "SeaQuest submarine model — main body + 4 tail fins, from The seaQuest DSV VAULT renders page"),
             // 2026-11-30 (Jesse: ground textures from online, credit
             // each). All seven terrain layers now use real CC0 textures
             // from ambientCG (verified from the source pages' own HTML:

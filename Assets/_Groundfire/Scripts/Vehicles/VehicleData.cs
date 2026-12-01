@@ -1436,6 +1436,15 @@ namespace Groundfire
                     // Slots 10, Handling 150; price 5000000 cr REAL.
                     return new VehicleData(VehicleId.SubAquarius, "Aquarius",
                         5000000, 44f, 26f, 1.5f, 2000f, 10, "Torpedo", 12f, 1.2f);
+                case VehicleId.SeaQuest:
+                    // 2026-12-01 submarine: SeaQuest (seaQuest DSV) —
+                    // stats templated on the Aquarius flagship (the
+                    // closest Deep sub: 44 / 26 / 1.5 / 2000 / 10 /
+                    // Torpedo 12 / 1.2). Price 7,500,000 cr is the
+                    // agent's premium hero-ship choice above the
+                    // 5,000,000 flagship, not source data.
+                    return new VehicleData(VehicleId.SeaQuest, "SeaQuest",
+                        7500000, 44f, 26f, 1.5f, 2000f, 10, "Torpedo", 12f, 1.2f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);
@@ -1444,34 +1453,19 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-29 submarine: per-garage stocking filter (Jesse: the
-        /// Deep submarines are available ONLY at the underwater station).
-        /// Default is ALL garages — every other vehicle returns true for
-        /// every town, so the uniform roster rule is untouched. Only the
-        /// 11 Deep submarine ids are restricted, and only to the
-        /// underwater stations (2026-11-30: all nine — the south
-        /// WaterStation plus the eight new ocean stations — via
-        /// WorldData.IsUnderwaterStation).
+        /// Deep submarines were available ONLY at the underwater station).
+        /// 2026-12-01 (Jesse: "allow all of the deep odyssey vehicles to
+        /// also be at every other hangar"): the submarine restriction is
+        /// lifted — the 11 Deep submarine ids stock at EVERY garage like
+        /// the rest of the uniform roster. The method is kept (GarageUI
+        /// calls it) and now returns true for every id/town; the
+        /// underwater-only history is preserved here so nobody
+        /// re-adds the gate by mistake.
         /// GarageUI.ShowVehiclesTab skips ids this returns false for.
         /// </summary>
         public static bool IsStockedAt(VehicleId id, TownId town)
         {
-            switch (id)
-            {
-                case VehicleId.SubIno:
-                case VehicleId.SubOkeanos:
-                case VehicleId.SubTriops:
-                case VehicleId.SubDagon:
-                case VehicleId.SubDerketo:
-                case VehicleId.SubNymphe:
-                case VehicleId.SubTitan:
-                case VehicleId.SubHyperion:
-                case VehicleId.SubPontos:
-                case VehicleId.SubLir:
-                case VehicleId.SubAquarius:
-                    return WorldData.IsUnderwaterStation(town);
-                default:
-                    return true;
-            }
+            return true;
         }
 
         /// <summary>

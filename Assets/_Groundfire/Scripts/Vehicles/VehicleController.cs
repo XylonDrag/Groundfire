@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace Groundfire
 {
@@ -142,6 +143,13 @@ namespace Groundfire
         /// <summary>Signed speed in m/s (positive forward).</summary>
         public float Speed { get; private set; }
 
+        /// <summary>Velocity in m/s (move direction x signed speed;
+        /// the DIVE/ASCEND vertical rate while diving). 2026-12-01
+        /// (Jesse): NPC aim leads the player by this — the scalar
+        /// Speed alone has no direction, and the move direction is a
+        /// private local, so it is genuinely unreachable otherwise.</summary>
+        public Vector3 Velocity { get; private set; }
+
         public float Fuel { get; private set; }
 
         /// <summary>v5: true while the FLY toggle is on (player only).</summary>
@@ -200,6 +208,51 @@ namespace Groundfire
         public void ConsumeAutopilotArrival()
         {
             LastAutopilotArrivalTime = -1f;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): true when the vehicle is down where
+        /// it can dock — on the ground / pad (not flying, y at the
+        /// surface it stands on), or diving (water pad — there is no
+        /// landing, the pad is the destination), or in space away
+        /// from the moon plain (no landing exists, the dock is the
+        /// destination). False while flying somewhere a landing is
+        /// possible (ground / sky / rig / moon pad), and while still
+        /// descending onto the pad after fly-off: ToggleFly clears
+        /// IsFlying at once, but FollowGround needs ~0.5 s to settle
+        /// the vehicle onto the surface. GarageZone gates the
+        /// auto-dock on this, so an autopilot arrival flies down,
+        /// lands with fly off, and only then docks — never mid-air.
+        /// </summary>
+        public bool IsReadyToDock
+        {
+            get
+            {
+                // Space dock: no landing, dock as before — except
+                // over the moon's landing plain, where the same
+                // gate as ToggleFly applies and arrival lands the
+                // vehicle.
+                if (JumpGateSystem.IsInSpace
+                    && !SpaceEnvironment.IsOverMoonLandingPlain(transform.position))
+                {
+                    return true;
+                }
+                // Water pad: diving IS the arrival, there is no landing.
+                if (IsDiving)
+                {
+                    return true;
+                }
+                // Still flying, or still descending after fly-off: y
+                // above the surface FollowGround is settling onto
+                // (terrain, deck, sky disc, moon plain — GroundY is
+                // the same surface the vehicle lands on).
+                if (IsFlying)
+                {
+                    return false;
+                }
+                float groundY = GroundY(transform.position.x, transform.position.z, transform.position.y);
+                return transform.position.y - groundY < 1f;
+            }
         }
 
         /// <summary>2026-11-30: the autopilot's final waypoint (the
@@ -330,6 +383,101 @@ namespace Groundfire
         // then replaces the pitched forward move with a vertical
         // drop at the dive cruise speed. Cleared on disengage.
         private bool autopilotVerticalDescent;
+        // 2026-12-01 (Jesse): DEST sometimes didn't work — the
+        // disengage guard in Update fired on the LEVEL of the
+        // input, so input already held when the autopilot engaged
+        // (stick still deflected while the player tapped DEST with
+        // the other hand, BRAKE still held) dropped it the instant
+        // it engaged, or on the first wiggle after. The baseline
+        // snapshots the input at engagement; only FRESH input
+        // disengages — an axis that was neutral going live, a
+        // button that was up going down, a newly latched STOP.
+        // Held input is ignored until it is released, when its
+        // baseline clears, so a later press still takes over at
+        // once. Cleared on disengage.
+        private bool autopilotBaseSteerActive;
+        private bool autopilotBaseThrottleActive;
+        private bool autopilotBaseBrake;
+        private bool autopilotBaseStop;
+        private bool autopilotBaseClimb;
+        private bool autopilotBaseDescend;
+        private bool autopilotBaseDive;
+        private bool autopilotBaseAscend;
+        /// <summary>Disengage dead zone — the same 0.2 the guard
+        // used as a literal before this snapshot existed.</summary>
+        private const float AutopilotInputDeadZone = 0.2f;
+        /// <summary>2026-12-01 (Jesse): a grounded waypoint sits
+        // on the terrain under it (a metre or two of sampling
+        // difference at most); an air waypoint sits 14 m or more
+        // above it (cruise point, sky pad, jump gate). A waypoint
+        // more than this far above the terrain is a flight leg —
+        // the autopilot takes off for it instead of driving.</summary>
+        private const float AutopilotTakeoffMargin = 10f;
+        // 2026-12-01 (Jesse): hill-jump airtime — monster-truck
+        // style. Cresting a hill at speed launches the vehicle
+        // off the crest instead of hugging the terrain down the
+        // far side: while airborne the y is ballistic (see
+        // FollowGround), not lerped to the ground. airJumpVy is
+        // the vertical speed; airJumping is set on launch and
+        // cleared on landing, on any teleport / snap, and on
+        // leaving ground mode (takeoff, dive entry). Ground mode
+        // only — the mine is excluded at the launch check (the
+        // tunnels have roofs).
+        private bool airJumping;
+        private float airJumpVy;
+        /// <summary>Minimum forward speed for a crest launch —
+        // crawling over a hill at less than this just follows the
+        // ground (about a third of a fast car's top speed).</summary>
+        private const float HillJumpMinSpeed = 15f;
+        /// <summary>Launch vertical speed, clamped: the slope's
+        // share of the forward speed, at least a small hop, at
+        // most a big crest at full speed.</summary>
+        private const float HillJumpMinVy = 3f;
+        private const float HillJumpMaxVy = 12f;
+        /// <summary>Gravity while rising / near the apex — less
+        // than Earth, so the arc floats a little at the top
+        // (the "anti-gravity" Jesse asked for).</summary>
+        private const float HillJumpRiseGravity = 6f;
+        /// <summary>Gravity while falling — more than Earth, so
+        // the vehicle comes back down quickly and the airtime
+        // stays brief.</summary>
+        private const float HillJumpFallGravity = 20f;
+        /// <summary>Nose-up attitude held in the air (deg — the
+        // same sign as the terrain pitch: negative is nose up).</summary>
+        private const float HillJumpAirPitch = -8f;
+        // 2026-12-01 (Jesse): barrel roll — one full 360° roll
+        // around the forward axis. barrelRollTimer counts down
+        // from BarrelRollDuration while a roll runs; the angle is
+        // derived from it (0..-360, rolling right) and added to
+        // the bank roll at the rotation line in FollowAir, so the
+        // flight path never changes — only the attitude spins.
+        // Taps while a roll runs are ignored (TryStartBarrelRoll
+        // returns false). Flying only — driving / diving never
+        // start one, and the angle is 0 outside FollowAir.
+        private float barrelRollTimer;
+        private float barrelRollAngle;
+        /// <summary>One full roll takes this long (Jesse asked
+        // for roughly 1–1.5 s).</summary>
+        private const float BarrelRollDuration = 1.25f;
+        // 2026-12-01 (Jesse): stealth cloak — GoF2 cloak devices
+        // (Sight Suppressor II / U'tool / Shadow Ninja) turn the
+        // player's vehicle invisible for the item's duration, then
+        // the item's recharge must pass before re-use. cloakTimer
+        // counts the invisibility down, cloakRechargeTimer the
+        // recharge; the active item's duration / recharge are
+        // cached at activation (longest-duration fitted cloak
+        // wins — see EquipmentEffects.CloakForCurrentVehicle).
+        // cloakHiddenRenderers is the hide list: every renderer
+        // under the vehicle root that was enabled when the cloak
+        // started (meshes, exhaust jets, flames, glow, muzzle
+        // flash quads, tracers) — disabled while cloaked and
+        // re-enabled exactly on uncloak. Player-only; NPCs never
+        // cloak (their controllers are disabled and never read
+        // the STEALTH input).
+        private float cloakTimer;
+        private float cloakRechargeTimer;
+        private float cloakRechargeS;
+        private readonly List<Renderer> cloakHiddenRenderers = new List<Renderer>();
         private readonly Collider[] overlapBuffer = new Collider[16];
         // 2026-11-29 exhaust animation: cached transforms for the
         // rear-exhaust disc scale pulse ("Thruster" + white centre
@@ -492,6 +640,227 @@ namespace Groundfire
             }
         }
 
+        /// <summary>True while a barrel roll is running.</summary>
+        public bool IsBarrelRolling
+        {
+            get { return barrelRollTimer > 0f; }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): barrel roll — one full 360° roll
+        /// around the forward axis over BarrelRollDuration
+        /// (1.25 s). Player-only, flying only (driving and diving
+        /// excluded; space flight counts as flying — IsFlying is
+        /// true there too). The flight path never changes: the
+        /// angle is added to the bank roll in FollowAir, so the
+        /// vehicle keeps its heading, pitch and speed straight
+        /// through the roll and hands back to normal banking at
+        /// the end (360° is exactly level, so the reset is
+        /// seamless). Taps during a roll are ignored — no queuing,
+        /// no spam. False when it refuses (not flying, already
+        /// rolling); the ROLL button is hidden unless flying, so
+        /// a refusal is only reachable from the editor key.
+        /// </summary>
+        public bool TryStartBarrelRoll()
+        {
+            if (!IsPlayerVehicle || !IsFlying || IsDiving || barrelRollTimer > 0f)
+            {
+                return false;
+            }
+            barrelRollTimer = BarrelRollDuration;
+            barrelRollAngle = 0f;
+            return true;
+        }
+
+        /// <summary>True while the stealth cloak is active.</summary>
+        public bool IsCloaked
+        {
+            get { return cloakTimer > 0f; }
+        }
+
+        /// <summary>Seconds of invisibility left (0 when not cloaked).</summary>
+        public float CloakTimeRemaining
+        {
+            get { return Mathf.Max(0f, cloakTimer); }
+        }
+
+        /// <summary>Seconds of recharge left before the cloak can
+        /// be used again (0 when ready).</summary>
+        public float CloakRechargeRemaining
+        {
+            get { return Mathf.Max(0f, cloakRechargeTimer); }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): stealth cloak — one tap with a
+        /// GoF2 cloak device fitted (Sight Suppressor II 20 s,
+        /// U'tool 10 s, Yin Co. Shadow Ninja 40 s) turns the
+        /// player's vehicle invisible for that item's duration.
+        /// Longest-duration fitted cloak wins (one per category
+        /// is the fit rule, so several is only a defensive case).
+        /// After it ends the item's GoF2 recharge (6.5 / 2.0 /
+        /// 3.5 s) must pass before re-use. Player-only; false
+        /// when nothing is fitted, already cloaked, or still
+        /// recharging. No Energy Cell cost — Energy Cells are not
+        /// a tracked inventory item in Groundfire (they appear
+        /// only in description strings). The vehicle hides by
+        /// disabling its renderers (see SetCloakHidden): meshes,
+        /// exhaust jets, flames, glow, muzzle-flash quads and
+        /// tracers all go dark; the collider, camera and weapons
+        /// keep working — firing while cloaked does not break it
+        /// (no fire-breaks-cloak rule was asked for).
+        /// </summary>
+        public bool TryActivateCloak()
+        {
+            if (!IsPlayerVehicle || IsCloaked || cloakRechargeTimer > 0f)
+            {
+                return false;
+            }
+            float durationS;
+            float rechargeS;
+            if (!EquipmentEffects.CloakForCurrentVehicle(out durationS, out rechargeS))
+            {
+                return false;
+            }
+            cloakRechargeS = rechargeS;
+            cloakTimer = durationS;
+            cloakRechargeTimer = 0f;
+            SetCloakHidden(true);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(
+                    "CLOAKED — invisible for " + Mathf.RoundToInt(durationS) + " s", 2f);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): cloak timers — ticks every frame
+        /// (called from Update for the player vehicle only). The
+        /// invisibility counts down, then the cloak ends and the
+        /// item's recharge counts down. Ends early, with no
+        /// recharge penalty, when the garage opens (the hangar
+        /// shows the vehicle) or the vehicle is destroyed (the
+        /// respawn starts clean). While cloaked, any renderer
+        /// that got re-enabled since the hide (a muzzle-flash
+        /// quad or tracer firing while cloaked) is switched off
+        /// again — the cached list is re-swept, never re-scanned,
+        /// so this costs no allocation per frame.
+        /// </summary>
+        private void UpdateCloak(float dt)
+        {
+            if (cloakTimer <= 0f && cloakRechargeTimer <= 0f)
+            {
+                return;
+            }
+            bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
+            bool destroyed = health != null && health.Destroyed;
+            if (garageOpen || destroyed)
+            {
+                EndCloak();
+                return;
+            }
+            if (cloakTimer > 0f)
+            {
+                cloakTimer -= dt;
+                if (cloakTimer <= 0f)
+                {
+                    cloakTimer = 0f;
+                    cloakRechargeTimer = cloakRechargeS;
+                    SetCloakHidden(false);
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Cloak faded — recharging", 1.5f);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+                    {
+                        Renderer r = cloakHiddenRenderers[i];
+                        if (r != null && r.enabled)
+                        {
+                            r.enabled = false;
+                        }
+                    }
+                }
+            }
+            else if (cloakRechargeTimer > 0f)
+            {
+                cloakRechargeTimer -= dt;
+                if (cloakRechargeTimer <= 0f)
+                {
+                    cloakRechargeTimer = 0f;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ends the cloak at once (garage open / destroyed /
+        /// timer expiry path): restores exactly the renderers
+        /// that were on when it started and clears both timers,
+        /// so the next use is fresh. Calling it with no cloak
+        /// running is a no-op.
+        /// </summary>
+        private void EndCloak()
+        {
+            if (cloakTimer > 0f)
+            {
+                SetCloakHidden(false);
+            }
+            cloakTimer = 0f;
+            cloakRechargeTimer = 0f;
+        }
+
+        /// <summary>
+        /// Hides / restores the whole visible vehicle while
+        /// cloaked — the NpcSpawner hangar pattern (record the
+        /// renderers that were on, switch them off; restore
+        /// exactly those). Every renderer under the vehicle root
+        /// is a visual: body meshes, the FlyExhaust jets, the
+        /// rear turbine flame + core + glow pool, the muzzle-flash
+        /// quads and the tracers (all LineRenderers / quads built
+        /// by VehicleWeapon). The first hide caches the list; a
+        /// later hide re-uses it. Colliders, the controller, the
+        /// camera and the weapon systems are untouched — the
+        /// invisible vehicle still drives, collides and fires.
+        /// </summary>
+        private void SetCloakHidden(bool hidden)
+        {
+            if (hidden)
+            {
+                if (cloakHiddenRenderers.Count == 0)
+                {
+                    Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        if (renderers[i] != null && renderers[i].enabled)
+                        {
+                            cloakHiddenRenderers.Add(renderers[i]);
+                        }
+                    }
+                }
+                for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+                {
+                    if (cloakHiddenRenderers[i] != null)
+                    {
+                        cloakHiddenRenderers[i].enabled = false;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+                {
+                    if (cloakHiddenRenderers[i] != null)
+                    {
+                        cloakHiddenRenderers[i].enabled = true;
+                    }
+                }
+                cloakHiddenRenderers.Clear();
+            }
+        }
+
         /// <summary>
         /// 2026-11-30 mine: force the next FollowGround to snap onto
         /// the destination floor instead of lerping to it. Used by
@@ -532,15 +901,21 @@ namespace Groundfire
         /// <summary>
         /// 2026-11-30 (Jesse): GoF2-style autopilot. Called by
         /// TargetLockSystem when the player locks a station (AUTO).
-        /// Player-only; takes off first if grounded. The list is
-        /// flown waypoint by waypoint (see UpdateAutopilot); a gate
-        /// waypoint at <paramref name="gateIndex"/> (-1 when the
-        /// route has none) advances only when the jump flips the
-        /// space flag — <paramref name="gateExpectSpace"/> true
-        /// means the outbound jump (expect IsInSpace), false the
-        /// return jump (expect ground). Arrival lands the vehicle
-        /// unless it is in space or diving. Any player input
-        /// disengages it (see Update) — the player stays in charge.
+        /// Player-only. The list is flown / driven / dived waypoint
+        /// by waypoint (see UpdateAutopilot): the autopilot works
+        /// in the mode it was engaged in — grounded it stays
+        /// driving until a waypoint needs flight (sky pad, jump
+        /// gate, air cruise point), flying stays flying, diving
+        /// stays diving. A gate waypoint at <paramref name="gateIndex"/>
+        /// (-1 when the route has none) advances only when the jump
+        /// flips the space flag — <paramref name="gateExpectSpace"/>
+        /// true means the outbound jump (expect IsInSpace), false
+        /// the return jump (expect ground). Arrival lands the
+        /// vehicle unless it is in space or diving. Only FRESH
+        /// player input disengages it (see Update) — input already
+        /// held at engagement is baselined away, so tapping DEST
+        /// while still steering no longer drops it on the next
+        /// frame; the player stays in charge.
         /// </summary>
         public void EngageAutopilot(Vector3[] waypoints, float arriveRadius,
             int gateIndex, bool gateExpectSpace)
@@ -556,15 +931,23 @@ namespace Groundfire
             autopilotGateWaitTimer = 0f;
             autopilotArriveRadius = Mathf.Max(5f, arriveRadius);
             autopilotActive = true;
-            // Take off now if grounded (takeoff assist lifts to the
-            // 14 m hover; the steering below takes over from there).
+            // 2026-12-01 (Jesse): snapshot the input baseline —
+            // the disengage guard only fires on input that is NEW
+            // relative to this (see FreshAutopilotInput). No takeoff
+            // here any more: the first UpdateAutopilot frame decides
+            // drive vs fly from the first waypoint (grounded +
+            // ground waypoint = drive; air waypoint = take off).
             // Diving stays diving — the route's waypoints steer the
             // dive; a ground route exits the water at the beach and
-            // the Update hook below re-takes off then.
-            if (!IsFlying && !IsDiving)
-            {
-                ToggleFly();
-            }
+            // the Update hook below takes off then.
+            autopilotBaseSteerActive = Mathf.Abs(InputProvider.Steer) > AutopilotInputDeadZone;
+            autopilotBaseThrottleActive = Mathf.Abs(InputProvider.Throttle) > AutopilotInputDeadZone;
+            autopilotBaseBrake = InputProvider.Brake;
+            autopilotBaseStop = InputProvider.Stop;
+            autopilotBaseClimb = InputProvider.ClimbHeld;
+            autopilotBaseDescend = InputProvider.DescendHeld;
+            autopilotBaseDive = InputProvider.DiveHeld;
+            autopilotBaseAscend = InputProvider.AscendHeld;
         }
 
         /// <summary>2026-11-30: drops the autopilot (player input,
@@ -575,6 +958,14 @@ namespace Groundfire
         {
             autopilotActive = false;
             autopilotVerticalDescent = false;
+            autopilotBaseSteerActive = false;
+            autopilotBaseThrottleActive = false;
+            autopilotBaseBrake = false;
+            autopilotBaseStop = false;
+            autopilotBaseClimb = false;
+            autopilotBaseDescend = false;
+            autopilotBaseDive = false;
+            autopilotBaseAscend = false;
             autopilotWaypoints = null;
             autopilotWaypointIndex = 0;
             autopilotGateIndex = -1;
@@ -582,15 +973,73 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// 2026-11-30 autopilot steering (one frame): takes off if
-        /// grounded, waits out a jump-gate leg, advances waypoints,
-        /// and writes the steer / pitch / brake overrides. While
-        /// airborne the stick's vertical axis IS pitch, so the pitch
-        /// command rides the <paramref name="throttle"/> variable
-        /// into the pitch block below; on the ground (takeoff assist
-        /// running) it is ignored and the vehicle just lifts. The
-        /// speed itself is the normal auto-forward cruise (60%
-        /// flying, 40% diving) — the autopilot never touches BOOST.
+        /// 2026-12-01 (Jesse): the disengage test — true only on
+        /// FRESH input, i.e. input that was NOT already held when
+        /// the autopilot engaged (see the baseline snapshot in
+        /// EngageAutopilot). An axis that was live at engagement
+        /// stays "held" until it returns to neutral; a button that
+        /// was down stays "held" until it is released. Only once
+        /// an input has been released does going live again count
+        /// as the player taking over. The player still disengages
+        /// at once on any genuinely new input — the baseline only
+        /// forgives what was already happening at engagement.
+        /// </summary>
+        private bool FreshAutopilotInput(float steer, float throttle, bool brake)
+        {
+            if (Mathf.Abs(steer) <= AutopilotInputDeadZone)
+            {
+                autopilotBaseSteerActive = false;
+            }
+            if (Mathf.Abs(throttle) <= AutopilotInputDeadZone)
+            {
+                autopilotBaseThrottleActive = false;
+            }
+            if (!brake)
+            {
+                autopilotBaseBrake = false;
+            }
+            if (!stopLatched)
+            {
+                autopilotBaseStop = false;
+            }
+            if (!InputProvider.ClimbHeld)
+            {
+                autopilotBaseClimb = false;
+            }
+            if (!InputProvider.DescendHeld)
+            {
+                autopilotBaseDescend = false;
+            }
+            if (!InputProvider.DiveHeld)
+            {
+                autopilotBaseDive = false;
+            }
+            if (!InputProvider.AscendHeld)
+            {
+                autopilotBaseAscend = false;
+            }
+            return (Mathf.Abs(steer) > AutopilotInputDeadZone && !autopilotBaseSteerActive)
+                || (Mathf.Abs(throttle) > AutopilotInputDeadZone && !autopilotBaseThrottleActive)
+                || (brake && !autopilotBaseBrake)
+                || (stopLatched && !autopilotBaseStop)
+                || (InputProvider.ClimbHeld && !autopilotBaseClimb)
+                || (InputProvider.DescendHeld && !autopilotBaseDescend)
+                || (InputProvider.DiveHeld && !autopilotBaseDive)
+                || (InputProvider.AscendHeld && !autopilotBaseAscend);
+        }
+
+        /// <summary>
+        /// 2026-11-30 autopilot steering (one frame): drives or
+        /// flies to the current waypoint (grounded + ground
+        /// waypoint = drive; air waypoint = take off), waits out a
+        /// jump-gate leg, advances waypoints, and writes the steer
+        /// / pitch / brake overrides. While airborne the stick's
+        /// vertical axis IS pitch, so the pitch command rides the
+        /// <paramref name="throttle"/> variable into the pitch
+        /// block below; on the ground the same variable IS the
+        /// drive throttle (see the driving branch). The speed
+        /// itself is the normal auto-forward cruise (60% flying,
+        /// 40% diving) — the autopilot never touches BOOST.
         /// </summary>
         private void UpdateAutopilot(float dt, ref float steer, ref float throttle, ref bool brake)
         {
@@ -599,13 +1048,11 @@ namespace Groundfire
                 DisengageAutopilot();
                 return;
             }
-            // Grounded (or just exited a dive at the beach): take
-            // off again — the takeoff assist lifts to the 14 m
-            // hover, then the steering below takes over.
-            if (!IsFlying && !IsDiving)
-            {
-                ToggleFly();
-            }
+            // 2026-12-01 (Jesse): NO default to fly mode — the
+            // takeoff decision moved below (after the waypoint is
+            // known): grounded with a ground waypoint it stays
+            // driving; a waypoint well above the terrain means the
+            // route needs flight, so it takes off there.
             // Gate leg: the waypoint advances ONLY when the jump
             // flips the space flag. Flying through the ring fires
             // the jump (RequestJump); the teleport flips the flag
@@ -660,7 +1107,22 @@ namespace Groundfire
             // a point directly overhead.
             if (!isFinal)
             {
-                if (dist3D < 40f || (horizDist < 30f && Mathf.Abs(toWp.y) < 60f))
+                if (dist3D < 40f || (horizDist < 30f && Mathf.Abs(toWp.y) < 60f)
+                    // 2026-12-01: diving past a waypoint that sits
+                    // above the water (the shore point of a drive-in
+                    // water route, or the surface point of a fly-in
+                    // one) — the diver can never climb to it, and
+                    // chasing it would surface the vehicle back into
+                    // fly mode. Skip ahead to the first submerged
+                    // waypoint instead. NEVER the jump-gate leg:
+                    // the gate is the only way to space, and the
+                    // diver surfaces for it (AutopilotWantsAir) and
+                    // flies through the ring — skipping it abandoned
+                    // the jump and flew the vehicle to the space
+                    // dock in ground space, where it pinned at the
+                    // ocean clamp forever and never docked.
+                    || (IsDiving && wp.y > OceanBuilder.WaterY
+                        && autopilotWaypointIndex != autopilotGateIndex))
                 {
                     autopilotWaypointIndex++;
                     wp = autopilotWaypoints[autopilotWaypointIndex];
@@ -675,6 +1137,31 @@ namespace Groundfire
             {
                 ArriveAutopilot();
                 return;
+            }
+            // 2026-12-01 (Jesse): drive vs fly, per waypoint.
+            // Grounded and the current waypoint sits on the terrain
+            // under it — a ground route's pad, shore point or mine
+            // mouth — the vehicle stays driving (driving = true
+            // below, which swaps the pitch command for a drive
+            // throttle). A waypoint well above the terrain (sky
+            // pad, jump gate, air cruise point) means this leg
+            // needs flight: take off now (takeoff assist lifts to
+            // the 14 m hover; the steering below takes over from
+            // there). Flying stays flying, diving stays diving —
+            // and a ground route that exits the water at the beach
+            // takes off here on the next frame, as before.
+            bool driving = false;
+            if (!IsFlying && !IsDiving)
+            {
+                float wpTerrainY = TerrainGenerator.SampleHeight(wp.x, wp.z);
+                if (wp.y - wpTerrainY > AutopilotTakeoffMargin)
+                {
+                    ToggleFly();
+                }
+                else
+                {
+                    driving = true;
+                }
             }
             // Steer: heading toward the waypoint (proportional turn),
             // pitch from the elevation angle (clamped to the 30° fly
@@ -696,19 +1183,19 @@ namespace Groundfire
             // mapping) — negate here so the autopilot climbs and
             // descends correctly either way.
             throttle = PauseMenu.InvertPitch ? -pitchInput : pitchInput;
-            // 2026-11-30 mine: grounded autopilot — underground,
-            // ToggleFly is blocked, so the vehicle stays on the
-            // tunnel floor and the throttle above (a pitch command)
-            // would sit at ~0 for a level waypoint. On the ground
-            // the same variable IS the drive throttle, so drive it:
-            // full forward, easing to a creep inside 80 m of the
-            // final waypoint. BRAKE stays off — on the ground it
-            // stops the vehicle dead, and the arrival check (the
-            // zone radius) would never be reached. Scoped to the
-            // mine: everywhere else the autopilot is airborne by
-            // here (EngageAutopilot takes off first), so no surface
-            // / space / dive route ever sees this branch.
-            if (MineGateway.IsUnderground && !IsFlying && !IsDiving)
+            // 2026-11-30 mine, 2026-12-01 driving autopilot:
+            // grounded autopilot — on the ground the throttle
+            // variable IS the drive throttle, and the pitch command
+            // above would sit at ~0 for a level waypoint, so drive
+            // it: full forward, easing to a creep inside 80 m of
+            // the final waypoint. BRAKE stays off — on the ground
+            // it stops the vehicle dead, and the arrival check (the
+            // zone radius) would never be reached. This used to be
+            // mine-only (ToggleFly is blocked underground, so the
+            // vehicle was always grounded there); it is now the
+            // general ground-drive branch, and the mine tunnels are
+            // one case of it.
+            if (driving)
             {
                 throttle = isFinal && dist3D < 80f ? 0.25f : 1f;
                 brake = false;
@@ -764,6 +1251,44 @@ namespace Groundfire
             {
                 HUD.Instance.ShowMessage("Arrived — autopilot off", 2f);
             }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): DEST / AUTO from underwater — true
+        /// while the autopilot is engaged and its CURRENT waypoint
+        /// needs the air. FollowDive surfaces on it: the diver
+        /// climbs to the ceiling and switches to fly mode instead
+        /// of relying on the pitch alone — the pitch block zeroes
+        /// the climb input within 0.05 m of the ceiling, so on a
+        /// shallow climb flyPitch can ease to 0 right there and
+        /// strand the vehicle just under the surface with the
+        /// autopilot still commanding climb. The rule is the
+        /// waypoint's, not the mode's: the current waypoint must
+        /// sit above the water AND the route must stay in the air
+        /// after it (final waypoint, or a next leg that is also
+        /// above water — the jump gate before the space dock). A
+        /// water route's surface / shore point fails the second
+        /// half (its next waypoint is the submerged column), so a
+        /// diver on a water route never surfaces for it — the
+        /// dive-skip passes it instead. Manual diving (no
+        /// autopilot) never wants air; NPCs never have one.
+        /// </summary>
+        private bool AutopilotWantsAir()
+        {
+            if (!autopilotActive || autopilotWaypoints == null || autopilotWaypoints.Length == 0)
+            {
+                return false;
+            }
+            int index = Mathf.Clamp(autopilotWaypointIndex, 0, autopilotWaypoints.Length - 1);
+            if (autopilotWaypoints[index].y <= OceanBuilder.WaterY)
+            {
+                return false;
+            }
+            if (index + 1 >= autopilotWaypoints.Length)
+            {
+                return true;
+            }
+            return autopilotWaypoints[index + 1].y > OceanBuilder.WaterY;
         }
 
         public void SetExternalInput(float steer, float throttle, bool brake)
@@ -853,27 +1378,69 @@ namespace Groundfire
                 ToggleFly();
             }
 
+            // 2026-12-01 (Jesse): barrel roll — one tap while
+            // flying spins one full 360° roll (TryStartBarrelRoll
+            // gates on flying + not already rolling, so taps on
+            // the ground, while diving, or mid-roll do nothing).
+            // The roll is a visual maneuver, not a takeover: the
+            // autopilot stays engaged and the flight path never
+            // changes.
+            if (IsPlayerVehicle && !inputBlocked && InputProvider.RollPressed)
+            {
+                TryStartBarrelRoll();
+            }
+
+            // 2026-12-01 (Jesse): stealth cloak — one tap with a
+            // cloak device fitted turns the vehicle invisible for
+            // the item's GoF2 duration (TryActivateCloak gates on
+            // fitted / not already cloaked / not recharging).
+            if (IsPlayerVehicle && !inputBlocked && InputProvider.StealthPressed)
+            {
+                TryActivateCloak();
+            }
+
+            // 2026-12-01 (Jesse): cloak timers — ticks every frame
+            // for the player vehicle only (NPC controllers are
+            // disabled and never reach Update). Ends the cloak at
+            // the garage door or on destruction; the timers are
+            // not gated on inputBlocked, so a cloak started before
+            // a dialogue still runs its course.
+            if (IsPlayerVehicle)
+            {
+                UpdateCloak(dt);
+            }
+
             // 2026-11-30 autopilot (Jesse): GoF2-style auto-flight
             // to a locked station. The override runs here, right
             // after input is read and blocked, so every consumer
             // below (pitch, boost, speed, heading) sees the
             // autopilot's steer / pitch / brake as if the player
             // had given them — nothing downstream knows the
-            // difference. ANY player input disengages it at once:
-            // stick steer / throttle past the dead zone, BRAKE, or
-            // a blocked frame (dialogue / garage / destroyed).
-            // Disengage never brakes or snaps — the vehicle keeps
-            // its speed and heading, and the player just drives.
+            // difference. Only FRESH player input disengages it at
+            // once (see FreshAutopilotInput): input already held
+            // when it engaged is baselined away, so tapping DEST
+            // while still steering no longer drops it. A blocked
+            // frame drops it too — garage open or destroyed — but
+            // NOT a story dialogue any more: the world keeps
+            // running while the player reads, and the car driving
+            // itself there is the point (dropping it made DEST
+            // "sometimes not work" whenever a dialogue was
+            // showing). Disengage never brakes or snaps — the
+            // vehicle keeps its speed and heading, and the player
+            // just drives.
             if (autopilotActive)
             {
-                if (inputBlocked)
+                bool autopilotBlocked = (health != null && health.Destroyed) ||
+                    (GarageUI.Instance != null && GarageUI.Instance.IsOpen);
+                if (autopilotBlocked)
                 {
                     DisengageAutopilot();
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+                    }
                 }
-                else if (Mathf.Abs(steer) > 0.2f || Mathf.Abs(throttle) > 0.2f || brake
-                    || stopLatched
-                    || InputProvider.ClimbHeld || InputProvider.DescendHeld
-                    || InputProvider.DiveHeld || InputProvider.AscendHeld)
+                else if (FreshAutopilotInput(steer, throttle, brake))
                 {
                     DisengageAutopilot();
                     if (HUD.IsCreated)
@@ -905,6 +1472,17 @@ namespace Groundfire
                 IsDiving = true;
                 flyPitch = 0f;
                 flyTakeoffAssist = false;
+                // 2026-12-01 (Jesse): splash — flying into the
+                // water. Player only, once per transition (this
+                // branch fires on the single frame the mode flips).
+                // A hill jump ends here too: the vehicle is in the
+                // water now, not in the air over land.
+                airJumping = false;
+                airJumpVy = 0f;
+                if (IsPlayerVehicle)
+                {
+                    AudioManager.PlaySplash();
+                }
             }
             else if (!MineGateway.IsUnderground
                 && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position))
@@ -914,6 +1492,18 @@ namespace Groundfire
                 {
                     IsDiving = true;
                     flyPitch = 0f;
+                    // 2026-12-01 (Jesse): splash — driving into
+                    // water deep enough to submerge (same one-shot
+                    // rule as the flying entry above; a jump over
+                    // the shoreline lands in the water and dives
+                    // on the next frame, so it splashes on entry
+                    // exactly like driving in).
+                    airJumping = false;
+                    airJumpVy = 0f;
+                    if (IsPlayerVehicle)
+                    {
+                        AudioManager.PlaySplash();
+                    }
                 }
             }
             bool flying = IsFlying;
@@ -1092,7 +1682,16 @@ namespace Groundfire
             // bar shows the lockout counting down. The AudioManager
             // whoosh (rising edge of IsBoosting) and the thruster glow
             // follow automatically.
-            bool wantBoost = IsPlayerVehicle && InputProvider.BoostHeld;
+            bool wantBoost = IsPlayerVehicle && InputProvider.BoostHeld
+                // 2026-12-01 (Jesse): BOOST only works with a
+                // booster fitted — a GoF2 booster (Linear +60% up
+                // to Polytron +300%) or a Deep one (Pinch Pro,
+                // SubSprint Mark IV, Direct Inject DI 10 — they
+                // enable the base 1.75x only, no invented %). With
+                // nothing fitted the BOOST button is hidden and
+                // this stays false, so IsBoosting can never become
+                // true and the charge / lockout never moves.
+                && EquipmentEffects.HasFittedBooster();
             if (BoostLockedOut)
             {
                 IsBoosting = false;
@@ -1291,6 +1890,7 @@ namespace Groundfire
                 moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
             }
             Vector3 pos = transform.position + moveDir * Speed * dt;
+            Velocity = moveDir * Speed;
             // 2026-11-30 DIVE / ASCEND (Jesse): straight vertical
             // movement replaces the pitched forward move while
             // diving — no horizontal drift, so the 10 km shaft is
@@ -1304,6 +1904,7 @@ namespace Groundfire
             if (verticalDive != 0f)
             {
                 pos = transform.position + new Vector3(0f, verticalDive, 0f) * Speed * dt;
+                Velocity = new Vector3(0f, verticalDive, 0f) * Speed;
             }
 
             // 2026-11-29 jump gate: in space the ground-world clamp
@@ -1520,6 +2121,28 @@ namespace Groundfire
         {
             Vector3 pos = transform.position;
 
+            // 2026-12-01 (Jesse): barrel roll — while a roll runs
+            // the angle advances 0..-360° (rolling right) over
+            // BarrelRollDuration, added to the bank roll at the
+            // rotation lines below. The flight path never changes:
+            // position, heading and pitch are untouched, only the
+            // attitude spins. 360° is exactly level again, so the
+            // angle resets to 0 with no visual pop. Runs in space
+            // too (this is above the space branch).
+            if (barrelRollTimer > 0f)
+            {
+                barrelRollTimer -= dt;
+                if (barrelRollTimer <= 0f)
+                {
+                    barrelRollTimer = 0f;
+                    barrelRollAngle = 0f;
+                }
+                else
+                {
+                    barrelRollAngle = -360f * (1f - barrelRollTimer / BarrelRollDuration);
+                }
+            }
+
             // 2026-11-29 jump gate: in space there is no terrain to
             // follow — the vehicle flies in a fixed band around the
             // station (Y 60–500), the takeoff assist is cancelled
@@ -1556,9 +2179,11 @@ namespace Groundfire
                 float spaceLevelK = 1f - Mathf.Exp(-4f * dt);
                 // 2026-11-29 flight banking: ease toward the bank
                 // target (0 when not turning) instead of level.
+                // 2026-12-01: + the barrel-roll angle (0 unless a
+                // roll is running).
                 roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
                 pitch = -flyPitch;
-                transform.rotation = Quaternion.Euler(pitch, heading, roll);
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle);
                 return;
             }
 
@@ -1656,10 +2281,12 @@ namespace Groundfire
             float levelK = 1f - Mathf.Exp(-4f * dt);
             // 2026-11-29 flight banking: ease toward the bank target
             // (0 when not turning) instead of level.
+            // 2026-12-01: + the barrel-roll angle (0 unless a roll
+            // is running).
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);
             // flyPitch + = nose up; Unity Euler +X pitches the nose down.
             pitch = -flyPitch;
-            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle);
         }
 
         /// <summary>
@@ -1710,6 +2337,14 @@ namespace Groundfire
                 IsDiving = false;
                 DiveDepth = 0f;
                 flyPitch = 0f;
+                // 2026-12-01 (Jesse): splash — driving back up the
+                // beach out of the water. Player only, once: this
+                // branch fires on the single frame the mode flips
+                // back to ground driving.
+                if (IsPlayerVehicle)
+                {
+                    AudioManager.PlaySplash();
+                }
                 FollowGround(forward, dt);
                 return;
             }
@@ -1732,7 +2367,16 @@ namespace Groundfire
             // ascent input disengages it in Update, and its dive leg
             // only ever descends.
             if (IsPlayerVehicle && pos.y >= ceilingY - 0.05f
-                && (InputProvider.AscendHeld || flyPitch > 0f))
+                && (InputProvider.AscendHeld || flyPitch > 0f
+                    // 2026-12-01 (Jesse): DEST / AUTO from
+                    // underwater — the autopilot's current waypoint
+                    // needs the air (ground pad, sky pad, mine
+                    // mouth, jump gate), so surface deterministically
+                    // at the ceiling instead of hoping flyPitch is
+                    // still positive there (see AutopilotWantsAir).
+                    // A water route never wants air, so this never
+                    // fires on a dive leg.
+                    || AutopilotWantsAir()))
             {
                 IsDiving = false;
                 IsFlying = true;
@@ -1741,6 +2385,11 @@ namespace Groundfire
                 pos.y = OceanBuilder.WaterY + 0.5f;
                 transform.position = pos;
                 flyTakeoffAssist = true;
+                // 2026-12-01 (Jesse): splash — surfacing out of
+                // the water into flight. Player only, once per
+                // surfacing (this branch fires on the single frame
+                // the mode flips).
+                AudioManager.PlaySplash();
                 FollowAir(forward, dt);
                 return;
             }
@@ -2134,6 +2783,19 @@ namespace Groundfire
         /// Ground follow: Y from TerrainGenerator.SampleHeight, pitch/roll
         /// from terrain samples ahead/behind and left/right, all lerped
         /// so the vehicle never snaps (§2).
+        /// 2026-12-01 (Jesse): hill-jump airtime — monster-truck
+        /// style. Cresting a hill at speed launches the vehicle off
+        /// the crest instead of hugging the terrain down the far
+        /// side: while airborne the y is ballistic (rise gravity
+        /// 6 — floaty at the top — then fall gravity 20, back down
+        /// quickly), the speed and heading carry straight through,
+        /// and the nose holds slightly up until landing, when the
+        /// vehicle re-snaps to the terrain and keeps driving. No
+        /// landing damage — feel only. Slow over the same crest
+        /// (under HillJumpMinSpeed, 15 m/s) it just follows the
+        /// ground. Ground mode only, mine excluded (the tunnels
+        /// have roofs). The ground-driving autopilot drives this
+        /// same method, so it jumps too — consistent, not special.
         /// </summary>
         private void FollowGround(Vector3 forward, float dt)
         {
@@ -2144,24 +2806,80 @@ namespace Groundfire
             // terrain/seabed below it. Underground the player drives
             // on the mine floor instead (GroundY routes there).
             float groundY = GroundY(pos.x, pos.z, pos.y);
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            float hFwd = GroundY(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f, pos.y);
+            float hBack = GroundY(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f, pos.y);
             if (!groundSnapped)
             {
+                // Teleport / wrap / spawn: snap onto the surface
+                // and cancel any jump — a wrapped moon driver or a
+                // mine teleport must never resume a stale arc.
                 pos.y = groundY;
                 groundSnapped = true;
+                airJumping = false;
+                airJumpVy = 0f;
+            }
+            else if (airJumping)
+            {
+                // Ballistic arc: reduced gravity while rising (the
+                // floaty top), full gravity on the way down. The
+                // horizontal move already happened in Update (Speed
+                // x moveDir), so only the vertical speed integrates
+                // here. Landing is y reaching the surface under the
+                // vehicle — terrain, deck, or sky disc alike (a jump
+                // off a deck edge lands on the terrain below, not
+                // hover). A stale jump (mode changed mid-air, e.g.
+                // a dive entry that FollowGround never saw) lands
+                // on the first frame: pos.y is already at/below
+                // the surface, so the check below clears it at once.
+                float gravity = airJumpVy > 0f ? HillJumpRiseGravity : HillJumpFallGravity;
+                airJumpVy -= gravity * dt;
+                pos.y += airJumpVy * dt;
+                if (pos.y <= groundY)
+                {
+                    pos.y = groundY;
+                    airJumping = false;
+                    airJumpVy = 0f;
+                }
             }
             else
             {
                 pos.y = Mathf.Lerp(pos.y, groundY, 1f - Mathf.Exp(-10f * dt));
+                // Crest launch: still climbing right ahead (the
+                // 1.6 m sample is higher than the ground under the
+                // vehicle) but the terrain 4 m ahead already falls
+                // away — the crest is between the two samples — at
+                // forward speed. The launch speed is the slope's
+                // share of the forward speed, clamped: faster over
+                // the crest (or a steeper crest) means more air.
+                // No launch crawling, reversing, underground, or
+                // on flat / downhill ground.
+                if (IsPlayerVehicle && !MineGateway.IsUnderground && Speed >= HillJumpMinSpeed)
+                {
+                    float hAhead = GroundY(pos.x + forward.x * 4f, pos.z + forward.z * 4f, pos.y);
+                    if (hFwd > groundY + 0.1f && hAhead < groundY - 0.2f)
+                    {
+                        float slope = Mathf.Atan2(hFwd - hBack, 3.2f);
+                        airJumpVy = Mathf.Clamp(Speed * Mathf.Sin(slope),
+                            HillJumpMinVy, HillJumpMaxVy);
+                        airJumping = true;
+                    }
+                }
             }
             transform.position = pos;
 
-            Vector3 right = Vector3.Cross(Vector3.up, forward);
-            float hFwd = GroundY(pos.x + forward.x * 1.6f, pos.z + forward.z * 1.6f, pos.y);
-            float hBack = GroundY(pos.x - forward.x * 1.6f, pos.z - forward.z * 1.6f, pos.y);
             float hLeft = GroundY(pos.x - right.x * 1.4f, pos.z - right.z * 1.4f, pos.y);
             float hRight = GroundY(pos.x + right.x * 1.4f, pos.z + right.z * 1.4f, pos.y);
             float targetPitch = Mathf.Atan2(hBack - hFwd, 3.2f) * Mathf.Rad2Deg;
             float targetRoll = Mathf.Atan2(hRight - hLeft, 2.8f) * Mathf.Rad2Deg;
+            if (airJumping)
+            {
+                // In the air the terrain slope is meaningless — hold
+                // a slight nose-up and level wings instead of
+                // snapping to the falling ground below.
+                targetPitch = HillJumpAirPitch;
+                targetRoll = 0f;
+            }
             targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);
             targetRoll = Mathf.Clamp(targetRoll, -20f, 20f);
             float k = 1f - Mathf.Exp(-6f * dt);

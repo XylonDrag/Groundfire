@@ -372,6 +372,84 @@ namespace Groundfire
         private bool mineCreaturesActive;
         private float elapsed;
 
+        // 2026-12-01 (Jesse): no outside creatures visible inside
+        // the hangar — while the garage is open every ambient
+        // creature (fish, sharks, whales, submersibles, birds,
+        // land animals, mine rats/moles) has its renderers switched
+        // off, and they are switched back on exactly when the garage
+        // closes. Visibility only (same shape as NpcSpawner): the
+        // creatures keep swimming/flying/walking their orbits,
+        // nothing is despawned or respawned. Only renderers that
+        // were on are recorded; creatures spawned during the visit
+        // are hidden at once by Spawn / SpawnMineCreature below.
+        private readonly List<Renderer> garageHiddenRenderers = new List<Renderer>();
+        private bool garageHidden;
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every ambient creature
+        /// while the garage is open — the hangar sits in the live
+        /// world, so creatures swimming/flying past would otherwise
+        /// be visible inside it through the doors and window.
+        /// Visibility only: the creatures keep moving, nothing is
+        /// despawned or respawned. Idempotent: a second call with the
+        /// same value is a no-op. Called by GarageUI.OpenGarage /
+        /// CloseGarage.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                for (int i = 0; i < creatures.Count; i++)
+                {
+                    HideCreatureRenderers(creatures[i].transform);
+                }
+                for (int i = 0; i < mineCreatures.Count; i++)
+                {
+                    HideCreatureRenderers(mineCreatures[i].transform);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one creature's renderers off and records the
+        /// ones that were on, so SetGarageHidden(false) restores
+        /// exactly those. No-op for a null transform. Also called by
+        /// the spawn methods below for creatures created while the
+        /// garage is open — they must never flash visible inside the
+        /// hangar on spawn.
+        /// </summary>
+        private void HideCreatureRenderers(Transform t)
+        {
+            if (t == null)
+            {
+                return;
+            }
+            Renderer[] renderers = t.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
+        }
+
         private void Awake()
         {
             instance = this;
@@ -729,6 +807,10 @@ namespace Groundfire
             {
                 submersibles.Add(go.transform);
             }
+            if (garageHidden)
+            {
+                HideCreatureRenderers(go.transform);
+            }
         }
 
         private void Update()
@@ -921,6 +1003,10 @@ namespace Groundfire
             c.height = height;
             c.yawOffset = 0f; // both mine models are nose +Z
             mineCreatures.Add(c);
+            if (garageHidden)
+            {
+                HideCreatureRenderers(go.transform);
+            }
         }
 
         private void DespawnMineCreatures()

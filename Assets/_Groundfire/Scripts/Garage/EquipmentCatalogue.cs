@@ -45,6 +45,12 @@ namespace Groundfire
     ///     metres (MIN depth for shields, MAX depth for armours) — data for
     ///     the crush-depth feature, not a stat today. Nothing reads
     ///     EffectValue2 for these kinds yet; the crush agent will.
+    ///   Cloak (Category, Kind None — an active ability, not a stat):
+    ///     EffectValue = invisibility seconds, EffectValue2 = recharge
+    ///     seconds (GoF2 items_42 fid 35 Cloak effect / fid 36 Cloak
+    ///     loading speed). VehicleController reads them through
+    ///     EquipmentEffects.CloakForCurrentVehicle; longest duration
+    ///     wins when several are fitted.
     /// Price is the Groundfire garage price, same formula as the weapons:
     /// clamp(round(minPrice / 50) to the nearest 10, [100, 20000]) — garage
     /// vehicles run 2,500-21,000 cr; GoF2 prices run to 3,093,750.
@@ -240,9 +246,9 @@ namespace Groundfire
             new EquipmentDef("gof2_091", 91, "Small Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 100, 2600, "GoF2 +3 passengers (needed for passenger missions). No passenger missions in Groundfire: no effect."),
             new EquipmentDef("gof2_092", 92, "Medium Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 120, 5900, "GoF2 +5 passengers. No passenger missions in Groundfire: no effect."),
             new EquipmentDef("gof2_093", 93, "Large Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 260, 12800, "GoF2 +10 passengers. No passenger missions in Groundfire: no effect."),
-            new EquipmentDef("gof2_094", 94, "Sight Suppressor II", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 1240, 61750, "GoF2 invisibility 20 s (recharge 6.5 s, 2 Energy Cells per use). No stealth in Groundfire: no effect."),
-            new EquipmentDef("gof2_095", 95, "U'tool", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 1900, 95000, "GoF2 invisibility 10 s (recharge 2.0 s, 1 Energy Cell per use). No stealth in Groundfire: no effect."),
-            new EquipmentDef("gof2_096", 96, "Yin Co. Shadow Ninja", EquipmentCategory.Cloak, EquipmentEffectKind.None, 0, 0, 5460, 273204, "GoF2 invisibility 40 s (recharge 3.5 s, 5 Energy Cells per use). No stealth in Groundfire: no effect."),
+            new EquipmentDef("gof2_094", 94, "Sight Suppressor II", EquipmentCategory.Cloak, EquipmentEffectKind.None, 20, 6.5f, 1240, 61750, "GoF2 invisibility 20 s (recharge 6.5 s, 2 Energy Cells per use). In Groundfire: tap STEALTH to turn invisible for 20 s (recharge 6.5 s); no Energy Cell cost."),
+            new EquipmentDef("gof2_095", 95, "U'tool", EquipmentCategory.Cloak, EquipmentEffectKind.None, 10, 2.0f, 1900, 95000, "GoF2 invisibility 10 s (recharge 2.0 s, 1 Energy Cell per use). In Groundfire: tap STEALTH to turn invisible for 10 s (recharge 2.0 s); no Energy Cell cost."),
+            new EquipmentDef("gof2_096", 96, "Yin Co. Shadow Ninja", EquipmentCategory.Cloak, EquipmentEffectKind.None, 40, 3.5f, 5460, 273204, "GoF2 invisibility 40 s (recharge 3.5 s, 5 Energy Cells per use). In Groundfire: tap STEALTH to turn invisible for 40 s (recharge 3.5 s); no Energy Cell cost."),
             new EquipmentDef("gof2_184", 184, "Rhoda Vortex", EquipmentCategory.TimeExtender, EquipmentEffectKind.None, 0, 0, 6240, 312000, "GoF2 slows time ~50% for 15 s (recharge 30 s). No time-slow in Groundfire: no effect."),
             new EquipmentDef("gof2_185", 185, "Emergency System", EquipmentCategory.EmergencySystem, EquipmentEffectKind.None, 0, 0, 140, 7000, "GoF2: on lethal damage, a 10 s invulnerable shield — single use, consumed (Valkyrie DLC). No invulnerability mechanic in Groundfire: no effect."),
             new EquipmentDef("gof2_186", 186, "Nirai Overdrive", EquipmentCategory.WeaponMod, EquipmentEffectKind.WeaponMod, -10, 20, 500, 25000, "GoF2 weapon mod: fire rate +20%, damage -10% (cannot stack with Overcharge). In Groundfire: same trade on the fitted gun."),
@@ -308,9 +314,9 @@ namespace Groundfire
             new EquipmentDef("deep_037", 37, "EYE Proactive Fishing Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 20328, 20328, "Deep radar level 3 (equipment.txt 37; reveals the type of any fish nearby; 18,750–21,907 cr). In Groundfire: +1200 m lock range (same adaptation as Nucom)."),
             new EquipmentDef("deep_038", 38, "Guru5X Radar", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 43925, 43925, "Deep radar level 4 (equipment.txt 38; best synthesis of all radar technologies; 39,560–48,290 cr). In Groundfire: +1800 m lock range (same adaptation as Nucom)."),
             // Boosters: speed / length / recharge do not convert to one %.
-            new EquipmentDef("deep_039", 39, "Pinch Pro", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 13295, 13295, "Deep booster (equipment.txt 39; speed 4, boost length 3000 ms, recharge 20000 ms; 12,300–14,290 cr). No stat effect in Groundfire: Deep's speed/length/recharge do not convert to a single boost % — inventing one would be a guess."),
-            new EquipmentDef("deep_040", 40, "SubSprint Mark IV", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 30217, 30217, "Deep booster (equipment.txt 40; speed 5, boost length 4100 ms, recharge 16300 ms; 29,000–31,434 cr). No stat effect in Groundfire (same reason as Pinch Pro)."),
-            new EquipmentDef("deep_041", 41, "Direct Inject DI 10", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 41760, 41760, "Deep booster (equipment.txt 41; speed 6, boost length 5200 ms, recharge 14500 ms; 41,500–42,020 cr). No stat effect in Groundfire (same reason as Pinch Pro)."),
+            new EquipmentDef("deep_039", 39, "Pinch Pro", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 13295, 13295, "Deep booster (equipment.txt 39; speed 4, boost length 3000 ms, recharge 20000 ms; 12,300–14,290 cr). Enables the base 1.75x boost; adds no extra % — Deep's speed/length/recharge do not convert to a single boost % — inventing one would be a guess."),
+            new EquipmentDef("deep_040", 40, "SubSprint Mark IV", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 30217, 30217, "Deep booster (equipment.txt 40; speed 5, boost length 4100 ms, recharge 16300 ms; 29,000–31,434 cr). Enables the base 1.75x boost; adds no extra % (same reason as Pinch Pro)."),
+            new EquipmentDef("deep_041", 41, "Direct Inject DI 10", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 41760, 41760, "Deep booster (equipment.txt 41; speed 6, boost length 5200 ms, recharge 14500 ms; 41,500–42,020 cr). Enables the base 1.75x boost; adds no extra % (same reason as Pinch Pro)."),
             // Special: auto-repair droid, no repair-over-time in Groundfire.
             new EquipmentDef("deep_043", 43, "ReBuddy Pro", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 30185, 30185, "Deep auto-repair droid (equipment.txt 43; autonomously repairs the ship's hull; 27,000–33,370 cr). Repair rate was not established in the report, and Groundfire has no repair-over-time: no effect."),
         };
@@ -435,6 +441,66 @@ namespace Groundfire
         public static float LockRangeBonusM()
         {
             return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).LockRangeBonusM;
+        }
+
+        /// <summary>True when a booster is fitted on the CURRENT
+        /// vehicle — any EquipmentCategory.Booster item (GoF2 or
+        /// Deep). 2026-12-01 (Jesse): BOOST only works with a
+        /// booster fitted — VehicleController gates IsBoosting on
+        /// this, and MobileControls hides the BOOST button + charge
+        /// bar without one. Category, not Kind: the Deep boosters
+        /// carry Kind None (their speed/length/recharge do not
+        /// convert to a %) but they still enable the base 1.75x
+        /// boost; only the GoF2 five add their % on top (see
+        /// BoostTopSpeedBonus).</summary>
+        public static bool HasFittedBooster()
+        {
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                EquipmentLoadoutStore.KeyForCurrentVehicle());
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def != null && def.Category == EquipmentCategory.Booster)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>2026-12-01 (Jesse): the fitted cloak for the
+        /// CURRENT vehicle — duration + recharge in seconds, from
+        /// the def's EffectValue / EffectValue2 (GoF2 items_42 fid
+        /// 35 Cloak effect / fid 36 Cloak loading speed). True
+        /// when at least one cloak is fitted. Longest duration
+        /// wins when several are fitted (one per category is the
+        /// fit rule, so several is only a defensive case): the
+        /// winner's duration AND its recharge are returned
+        /// together. False = no cloak fitted (the STEALTH button
+        /// stays hidden). No Energy Cell cost — Energy Cells are
+        /// not a tracked inventory item in Groundfire.</summary>
+        public static bool CloakForCurrentVehicle(out float durationS, out float rechargeS)
+        {
+            durationS = 0f;
+            rechargeS = 0f;
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                EquipmentLoadoutStore.KeyForCurrentVehicle());
+            bool found = false;
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def == null || def.Category != EquipmentCategory.Cloak)
+                {
+                    continue;
+                }
+                if (!found || def.EffectValue > durationS)
+                {
+                    durationS = def.EffectValue;
+                    rechargeS = def.EffectValue2;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         /// <summary>Gun damage multiplier from the fitted weapon mod for the

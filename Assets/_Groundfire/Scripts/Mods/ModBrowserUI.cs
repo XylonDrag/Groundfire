@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -122,6 +123,12 @@ namespace Groundfire
                     + "\nTop speed " + def.TopSpeed + " m/s   Armor " + def.MaxHealth
                     + " HP   Cargo " + def.CargoCapacity + "   Weapon: " + def.WeaponName
                     + " (" + def.MeshKind + ")";
+                // 2026-12-01: per-mod music — show which mods carry
+                // their own background track (mod.json "music").
+                if (!string.IsNullOrEmpty(def.MusicPath))
+                {
+                    stats += "\nMusic: " + Path.GetFileName(def.MusicPath);
+                }
                 if (selected)
                 {
                     stats += "\nCURRENT VEHICLE";

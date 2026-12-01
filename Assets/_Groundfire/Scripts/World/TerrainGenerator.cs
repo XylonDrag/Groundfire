@@ -271,23 +271,30 @@ namespace Groundfire
 
         // 2026-11-30 (Jesse: ocean on ALL sides): the carve is now
         // driven by distance outside the land rect (WorldData
-        // LandMin/MaxX/Z), not by z alone. Beach ramp 0 -> -8 m
-        // over the first 30 m out from any shore, gentle shelf
-        // -8 -> -25 m out to ~250 m, then flat -25 m shelf to the
-        // ocean edge on every side. The SOUTH side reproduces the
-        // old behaviour exactly (same ramp/shelf/trench numbers,
-        // same z values): the trench down the centreline x -150 to
-        // the -30000 m floor under the deep-water station is
-        // untouched, still closing just south of the pad (z
-        // -970..-1010). New: a bowl under each off-trench underwater
-        // station (DeepStationNorth/East/West) — a 60 m-radius
-        // depression down to 50 m below its pad, so the pad floats
-        // in open water instead of sitting on the -25 m shelf. The
-        // two trench-shaft stations (DeepStationSouth/Abyss) need
-        // no bowl: the trench floor is already -30000 m below them.
-        // The terrain mesh only covers 300 m of shelf, so the
-        // carve past that is realised by OceanBuilder's seabed
-        // extension meshes, which sample this same function.
+        // LandMin/MaxX/Z), not by z alone. 2026-12-01 (Jesse):
+        // the beach is only 25% as wide as it was — beach ramp
+        // 0 -> -8 m over the first 30 m out from any shore, gentle
+        // shelf -8 -> -25 m out to 75 m, then a steep drop-off
+        // down to the -30000 m deep floor over d 75..150 m, flat
+        // -30000 m past that on every side, so the player can
+        // reach deep water from any shore instead of only through
+        // the south trench. The SOUTH side keeps the trench down
+        // the centreline x -150 to the -30000 m floor under the
+        // deep-water station (unchanged, still closing just south
+        // of the pad, z -970..-1010) — it is now a deeper channel
+        // in an already-deep ocean rather than the only way down.
+        // A bowl under each off-trench underwater station
+        // (DeepStationNorth/East/West) — a 60 m-radius depression
+        // down to 50 m below its pad, so the pad floats in open
+        // water instead of sitting on the shelf; a bowl only
+        // ever deepens (see ApplyStationBowl), so where the
+        // drop-off floor is already deeper than the bowl target
+        // the bowl is a no-op. The two trench-shaft stations
+        // (DeepStationSouth/Abyss) need no bowl: the trench floor
+        // is already -30000 m below them. The terrain mesh only
+        // covers 300 m past each shore, so the carve past that
+        // is realised by OceanBuilder's seabed extension meshes,
+        // which sample this same function.
         private static float OceanCarve(float x, float z, float h)
         {
             // Distance outside the land rect, per axis (0 inside).
@@ -310,8 +317,22 @@ namespace Groundfire
             float shelf = Mathf.Lerp(shoreH, -8f, SmoothStep(0f, 1f, t));
             if (d >= 30f)
             {
-                float u = Mathf.Clamp01((d - 30f) / 220f);
+                // 2026-12-01 (Jesse): the beach is only 25% as
+                // wide — the gentle shelf runs -8 -> -25 m over
+                // d 30..75 m (was 30..250 m).
+                float u = Mathf.Clamp01((d - 30f) / 45f);
                 shelf = -8f - 17f * u;
+            }
+            if (d >= 75f)
+            {
+                // Drop-off: -25 m down to the -30000 m deep floor
+                // over d 75..150 m (smoothstep — ~12 heightmap
+                // samples at 6.4 m spacing, gentler than the
+                // trench walls, which fall the same 30 km across
+                // ~25 m of lateral fade). Past d 150 the whole
+                // ocean floor is -30000 m.
+                float v = SmoothStep(75f, 150f, d);
+                shelf = -25f - 29975f * v;
             }
             float result = shelf;
             // South trench (unchanged from the south-only carve).
@@ -333,9 +354,14 @@ namespace Groundfire
             return result;
         }
 
-        // A bowl under one underwater station: flat -25 m shelf
-        // outside 60 m, deepening to 50 m below the pad inside
-        // 30 m, blended between. The pad floats in the bowl.
+        // A bowl under one underwater station: flat shelf outside
+        // 60 m, deepening to 50 m below the pad inside 30 m,
+        // blended between. The pad floats in the bowl.
+        // 2026-12-01 (Jesse: 25% beach): the drop-off puts the
+        // deep floor at -30000 m under the off-trench stations,
+        // far below their bowl targets — a bowl must only deepen
+        // the seabed, never raise it, so where the floor is
+        // already deeper than the bowl target the bowl is a no-op.
         private static float ApplyStationBowl(float x, float z, float h, Vector3 stationPos)
         {
             float dx = x - stationPos.x;
@@ -346,7 +372,8 @@ namespace Groundfire
                 return h;
             }
             float w = 1f - SmoothStep(30f, 60f, dist);
-            return Mathf.Lerp(h, stationPos.y - 50f, w);
+            float bowl = Mathf.Lerp(h, stationPos.y - 50f, w);
+            return Mathf.Min(h, bowl);
         }
 
         private static float RawHeight(float x, float z)

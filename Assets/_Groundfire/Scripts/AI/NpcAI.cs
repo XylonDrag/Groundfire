@@ -68,6 +68,7 @@
 // file for the per-rule statement).
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Groundfire
@@ -204,6 +205,29 @@ namespace Groundfire
         private const float DefendRange = 2700f;
         private const float DefendExitRange = 2970f;
         private const float FalloffMultiplier = 0.6f;
+        // 2026-12-01 (Jesse): hostile NPCs do NOT auto-lock the
+        // player. Shots are aimed at the player's predicted position
+        // (lead by shot travel time = distance / ProjectileSpeed)
+        // inside an error cone, and the hit is resolved when the
+        // shot would arrive — so a player driving straight is hit
+        // and a player who jinks is missed. At 100 m the travel
+        // time is 0.33 s, so the lead on a 48 m/s target is 16 m.
+        private const float ProjectileSpeed = 300f; // m/s, nominal shot speed for the lead
+        private const float MaxAimErrorDeg = 1.5f; // half-angle error cone on every shot
+
+        /// <summary>One shot in flight: the line is fixed at fire
+        /// time and the hit is resolved when the shot would arrive
+        /// (arriveTime), so the lead is real — the player must still
+        /// be on the line then. Resolved by ResolvePendingShots()
+        /// from Update().</summary>
+        private struct PendingShot
+        {
+            public Vector3 origin;
+            public Vector3 direction;
+            public float arriveTime;
+            public float range;
+        }
+        private readonly List<PendingShot> pendingShots = new List<PendingShot>();
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
         private const float ShotInterval = 0.25f; // 4 shots/s in a burst
@@ -387,6 +411,15 @@ namespace Groundfire
             FindMuzzle();
             BuildTracer();
             BuildMuzzleFlash();
+            // 2026-12-01 (Jesse): health bars under the NPC —
+            // registered here so every NPC kind gets them (neutral,
+            // police, raider, moon rover); Unregister in OnDestroy.
+            NpcHealthBars.Register(this);
+        }
+
+        private void OnDestroy()
+        {
+            NpcHealthBars.Unregister(this);
         }
 
         private void Start()
@@ -695,6 +728,14 @@ namespace Groundfire
             {
                 return false;
             }
+            // 2026-12-01 (Jesse): stealth cloak — a Hostile-standing
+            // faction cannot acquire an invisible player on sight.
+            // When the cloak ends the normal range check below
+            // re-engages.
+            if (playerController != null && playerController.IsCloaked)
+            {
+                return false;
+            }
             if (playerTransform == null
                 || FlatDistance(transform.position, playerTransform.position) > AttackRange)
             {
@@ -926,6 +967,7 @@ namespace Groundfire
             }
 
             SyncHealth();
+            ResolvePendingShots();
             UpdateFarTimer(dt);
             DecayEffects(dt);
             UpdateMarker(dt);
@@ -958,6 +1000,22 @@ namespace Groundfire
                     }
                     if (TryStartDefence(dt))
                     {
+                        break;
+                    }
+                    // 2026-12-01 (Jesse): stealth cloak — a provoked
+                    // NPC (wasHostile) dropped to Wander while the
+                    // player was cloaked re-engages when the cloak
+                    // ends and the player is still in range. Silent
+                    // resume: no second toast, no re-heal —
+                    // BecomeHostile already ran when it was provoked.
+                    if (wasHostile && playerController != null
+                        && !playerController.IsCloaked
+                        && playerTransform != null
+                        && FlatDistance(transform.position, playerTransform.position) <= AttackRange)
+                    {
+                        CurrentState = NpcState.Chase;
+                        burstTimer = 0f;
+                        shotTimer = 0f;
                         break;
                     }
                     if (IsMoonNpc)
@@ -1220,6 +1278,18 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-01 (Jesse): stealth cloak — a cloaked player
+            // cannot be chased: drop back to the wander loop and
+            // resume normal behaviour. wasHostile is kept, so a
+            // provoked NPC re-engages from Wander when the cloak
+            // ends and the player is still in range (see the Wander
+            // case in Update). No standing change.
+            if (playerController != null && playerController.IsCloaked)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
             if (playerDistance <= AttackRange && HasLineOfSight())
             {
                 CurrentState = NpcState.Attack;
@@ -1256,6 +1326,18 @@ namespace Groundfire
         private void UpdateAttack(float dt, float playerDistance)
         {
             if (playerTransform == null)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
+            // 2026-12-01 (Jesse): stealth cloak — a cloaked player
+            // cannot be attacked: drop back to the wander loop (same
+            // as the Chase gate above; wasHostile is kept, so a
+            // provoked NPC re-engages from Wander when the cloak
+            // ends and the player is still in range). No standing
+            // change.
+            if (playerController != null && playerController.IsCloaked)
             {
                 CurrentState = NpcState.Wander;
                 return;
@@ -1598,15 +1680,42 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-01 (Jesse): stealth cloak — no firing at an
+            // invisible player. Defend fire is untouched: it targets
+            // a hostile NPC / raider, never the player.
+            if (!defending && playerController.IsCloaked)
+            {
+                return;
+            }
+
             Vector3 muzzlePos = MuzzlePosition();
             Vector3 aimPoint = defending
                 ? defendTarget.position + Vector3.up * 1f
                 : playerTransform.position + Vector3.up * 1f;
-            Vector3 spread = new Vector3(
-                UnityEngine.Random.Range(-0.5f, 0.5f),
-                UnityEngine.Random.Range(-0.3f, 0.3f),
-                UnityEngine.Random.Range(-0.5f, 0.5f));
-            Vector3 direction = (aimPoint + spread - muzzlePos).normalized;
+            Vector3 direction;
+            if (defending)
+            {
+                // Defend fire is unchanged (2026-12-01): NPC-vs-NPC
+                // shots keep the old exact aim + tiny spread.
+                Vector3 spread = new Vector3(
+                    UnityEngine.Random.Range(-0.5f, 0.5f),
+                    UnityEngine.Random.Range(-0.3f, 0.3f),
+                    UnityEngine.Random.Range(-0.5f, 0.5f));
+                direction = (aimPoint + spread - muzzlePos).normalized;
+            }
+            else
+            {
+                // 2026-12-01 (Jesse): no auto-lock — lead the player
+                // by the shot travel time (distance / projectile
+                // speed) and fire inside an error cone, so the miss
+                // distance scales with range. A player driving
+                // straight is where the lead says; a player who
+                // turns or brakes is not.
+                float distance = Vector3.Distance(muzzlePos, aimPoint);
+                float travelTime = distance / ProjectileSpeed;
+                Vector3 leadPoint = aimPoint + playerController.Velocity * travelTime;
+                direction = AimedDirection(muzzlePos, leadPoint, MaxAimErrorDeg);
+            }
 
             // Defenders keep the pre-cap range (DefendRange) — the
             // 100 m cap is fire at the player only, never NPC-vs-NPC.
@@ -1626,7 +1735,10 @@ namespace Groundfire
             ShowTracer(muzzlePos, endPoint);
             ShowMuzzleFlash();
 
-            if (!hitSomething || shotHit.collider == null)
+            // The no-hit early return is Defend-only: a player-branch
+            // ray that hits nothing is a clear line, and the shot
+            // still flies (its hit is resolved on arrival).
+            if (defending && (!hitSomething || shotHit.collider == null))
             {
                 return;
             }
@@ -1668,27 +1780,105 @@ namespace Groundfire
                 return;
             }
 
-            // Blocked by terrain, a building, or another NPC: no damage.
-            // NPCs never damage each other outside the Defend state —
-            // only the player takes damage from hostile NPC fire, so
-            // a stray shot can never provoke (or kill) another NPC
-            // by mistake.
-            if (!IsPlayerHit(shotHit.transform))
+            // 2026-12-01 (Jesse): no auto-lock — the player-branch
+            // shot is in flight. Its hit is resolved when it would
+            // arrive (ResolvePendingShots), against where the player
+            // is THEN, so a player driving straight is hit and a
+            // player who jinks is missed. Blocked by terrain, a
+            // building, or another NPC short of the player: the shot
+            // dies at the muzzle. NPCs never damage each other
+            // outside the Defend state, so a stray shot can never
+            // provoke (or kill) another NPC by mistake.
+            if (hitSomething && shotHit.collider != null && !IsPlayerHit(shotHit.transform))
             {
                 return;
             }
-
-            float damage = damagePerShot;
-            if (shotHit.distance > FalloffDistance)
+            float distanceToPlayer = Vector3.Distance(muzzlePos, aimPoint);
+            pendingShots.Add(new PendingShot
             {
-                damage *= FalloffMultiplier;
+                origin = muzzlePos,
+                direction = direction,
+                arriveTime = Time.time + distanceToPlayer / ProjectileSpeed,
+                range = rayRange
+            });
+        }
+
+        /// <summary>Aim direction from a muzzle at a lead point,
+        /// perturbed by a random offset inside an error cone of
+        /// maxErrorDeg half-angle (uniform in the disc, so the miss
+        /// distance scales with range). The offset is perpendicular
+        /// to the aim line, never along it.</summary>
+        private static Vector3 AimedDirection(Vector3 muzzle, Vector3 leadPoint, float maxErrorDeg)
+        {
+            Vector3 toAim = leadPoint - muzzle;
+            float distance = toAim.magnitude;
+            if (distance < 0.01f)
+            {
+                return Vector3.forward;
             }
-
-            playerController.ApplyDamage(damage);
-            HUD hud = HUD.Instance;
-            if (hud != null)
+            Vector3 dir = toAim / distance;
+            float errRadius = distance * Mathf.Tan(maxErrorDeg * Mathf.Deg2Rad);
+            Vector3 perp = Vector3.Cross(dir, UnityEngine.Random.onUnitSphere);
+            if (perp.sqrMagnitude < 0.001f)
             {
-                hud.DamageFlash();
+                perp = Vector3.Cross(dir, Vector3.up);
+            }
+            perp.Normalize();
+            Vector3 perp2 = Vector3.Cross(dir, perp);
+            float r = errRadius * Mathf.Sqrt(UnityEngine.Random.value);
+            float theta = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            Vector3 offset = (perp * Mathf.Cos(theta) + perp2 * Mathf.Sin(theta)) * r;
+            return (toAim + offset).normalized;
+        }
+
+        /// <summary>Resolves shots in flight (2026-12-01, Jesse):
+        /// each pending shot raycasts its fixed line when it would
+        /// arrive. A player still on the line takes the same damage
+        /// a direct hit used to deal (damagePerShot, same falloff);
+        /// a player who turned, braked, or strafed off the line is
+        /// missed. Called from Update() every frame. In-flight shots
+        /// need no extra garage gate — VehicleHealth.ApplyDamage
+        /// already early-returns for the player while the garage is
+        /// open (12-item batch #6).</summary>
+        private void ResolvePendingShots()
+        {
+            if (pendingShots.Count == 0)
+            {
+                return;
+            }
+            float now = Time.time;
+            for (int i = pendingShots.Count - 1; i >= 0; i--)
+            {
+                PendingShot shot = pendingShots[i];
+                if (now < shot.arriveTime)
+                {
+                    continue;
+                }
+                pendingShots.RemoveAt(i);
+                if (playerController == null || playerTransform == null)
+                {
+                    continue;
+                }
+                RaycastHit hit;
+                if (!Physics.Raycast(shot.origin, shot.direction, out hit, shot.range))
+                {
+                    continue;
+                }
+                if (hit.collider == null || !IsPlayerHit(hit.transform))
+                {
+                    continue;
+                }
+                float damage = damagePerShot;
+                if (hit.distance > FalloffDistance)
+                {
+                    damage *= FalloffMultiplier;
+                }
+                playerController.ApplyDamage(damage);
+                HUD hud = HUD.Instance;
+                if (hud != null)
+                {
+                    hud.DamageFlash();
+                }
             }
         }
 

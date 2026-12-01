@@ -352,6 +352,18 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-01 (Jesse): no shooting from inside the hangar.
+            // The turrets auto-fire at hostiles and the live vehicle
+            // keeps running while docked, so without this gate they
+            // kept shooting enemies while the player browsed the
+            // garage. Timers above still tick so a flash/tracer never
+            // sticks; acquire/track/fire are all skipped here.
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                turret.Target = null;
+                return;
+            }
+
             Transform target = AcquireTarget(turret);
             turret.Target = target;
             if (target == null || turret.Head == null)

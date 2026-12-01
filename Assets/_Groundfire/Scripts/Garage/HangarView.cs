@@ -305,8 +305,9 @@ namespace Groundfire
         // and frames it like a real window. Front screen: above
         // the hangar doors (doors top out at y 1.34), so a window
         // stays behind the vehicle from the back half of the orbit
-        // too. At near-exact side angles both screens are edge-on —
-        // the honest limit of flat screens on walls.
+        // too. At near-exact side angles a screen is hidden
+        // (UpdateWindowScreenEdgeOnVisibility) instead of
+        // collapsing to a thin bright bar in front of the ship.
         private static readonly Vector3 BackWindowScreenSize = new Vector3(20.5f, 4.9f, 1f);
         private static readonly Vector3 BackWindowScreenPos = new Vector3(0f, 4.02f, -13.95f);
         private static readonly Vector3 BackWindowFrameSize = new Vector3(21.3f, 5.7f, 1f);
@@ -320,9 +321,32 @@ namespace Groundfire
         private Camera frontWindowCamera;
         private RenderTexture backWindowRT;
         private RenderTexture frontWindowRT;
+        private GameObject backWindowScreenGO;
+        private GameObject backWindowFrameGO;
+        private GameObject frontWindowScreenGO;
+        private GameObject frontWindowFrameGO;
+        // 2026-12-01 (Jesse): a screen seen nearly edge-on
+        // collapses to a thin bright bar (the pale-cyan slab in
+        // the Canopy screenshot) that reads as hangar
+        // architecture blocking the ship. A screen that
+        // foreshortened shows nothing readable, so it (and its
+        // frame) are hidden while |dot(camera forward, screen
+        // normal)| is under this. 0.15 = ~8.6 deg off edge-on.
+        private const float WindowEdgeOnHideDot = 0.15f;
         private float windowRefreshTimer;
         private int windowRefreshTick;
         private bool windowsBuilt;
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): the frame in which each window camera
+        /// was enabled for a refresh (-1 = not enabled). The cameras
+        /// are rendered by the pipeline for exactly one frame (see
+        /// RequestWindowRender) and switched off again the next
+        /// LateUpdate, so the 5 Hz / 1 Hz throttle survives without
+        /// a second full-rate scene render.
+        /// </summary>
+        private int backWindowEnabledFrame = -1;
+        private int frontWindowEnabledFrame = -1;
 
         // 2026-11-30 (Jesse): GoF2-style parked ships — bays around
         // the featured vehicle. Front bays sit ahead of it (the
@@ -540,6 +564,21 @@ namespace Groundfire
             // again on the next entry).
             CurrentEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
+            // 2026-12-01 (Jesse): the preview-window cameras are
+            // switched off outright on close, so one enabled for a
+            // refresh can never keep rendering every frame after the
+            // garage is gone (hangarRoot going inactive would stop
+            // them too; this is the explicit half).
+            if (backWindowCamera != null)
+            {
+                backWindowCamera.enabled = false;
+            }
+            backWindowEnabledFrame = -1;
+            if (frontWindowCamera != null)
+            {
+                frontWindowCamera.enabled = false;
+            }
+            frontWindowEnabledFrame = -1;
             if (hangarRoot != null)
             {
                 hangarRoot.SetActive(false);
@@ -651,11 +690,13 @@ namespace Groundfire
                 mainCamera.transform.position = cameraPos;
                 mainCamera.transform.LookAt(lookAt);
                 cameraSnapped = true;
+                UpdateWindowScreenEdgeOnVisibility();
                 return;
             }
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             mainCamera.transform.position = Vector3.Lerp(mainCamera.transform.position, cameraPos, k);
             mainCamera.transform.LookAt(lookAt);
+            UpdateWindowScreenEdgeOnVisibility();
         }
 
         /// <summary>
@@ -1833,10 +1874,10 @@ namespace Groundfire
                 new Vector3(0f, 4.5f, -16.6f), Quaternion.Euler(-12f, 180f, 0f), backWindowRT);
             frontWindowCamera = CreateWindowCamera("HangarWindowCameraFront",
                 new Vector3(0f, 4.5f, 16.6f), Quaternion.Euler(-12f, 0f, 0f), frontWindowRT);
-            CreateWindowScreen("HangarWindowBack", BackWindowScreenSize, BackWindowScreenPos, 0f, backWindowRT);
-            CreateWindowScreen("HangarWindowBackFrame", BackWindowFrameSize, BackWindowFramePos, 0f, null);
-            CreateWindowScreen("HangarWindowFront", FrontWindowScreenSize, FrontWindowScreenPos, 180f, frontWindowRT);
-            CreateWindowScreen("HangarWindowFrontFrame", FrontWindowFrameSize, FrontWindowFramePos, 180f, null);
+            backWindowScreenGO = CreateWindowScreen("HangarWindowBack", BackWindowScreenSize, BackWindowScreenPos, 0f, backWindowRT);
+            backWindowFrameGO = CreateWindowScreen("HangarWindowBackFrame", BackWindowFrameSize, BackWindowFramePos, 0f, null);
+            frontWindowScreenGO = CreateWindowScreen("HangarWindowFront", FrontWindowScreenSize, FrontWindowScreenPos, 180f, frontWindowRT);
+            frontWindowFrameGO = CreateWindowScreen("HangarWindowFrontFrame", FrontWindowFrameSize, FrontWindowFramePos, 180f, null);
             windowsBuilt = true;
         }
 
@@ -1858,8 +1899,13 @@ namespace Groundfire
             go.transform.localPosition = localPos;
             go.transform.localRotation = localRot;
             Camera cam = go.AddComponent<Camera>();
-            // Never enabled: it only renders when RenderWindowView
-            // calls cam.Render() on the refresh timer.
+            // 2026-12-01 (Jesse): starts disabled — it is enabled for
+            // exactly one frame per refresh (see RequestWindowRender)
+            // so the pipeline renders it into its RenderTexture.
+            // The original manual cam.Render() on a never-enabled
+            // camera left the textures black on the phone, so the
+            // screens read as flat dark wall and the preview window
+            // never showed; pipeline rendering is the supported path.
             cam.enabled = false;
             // 60 degrees vertical, tilted 12 degrees up: the frame
             // holds ground (animals, terrain, water) at the bottom
@@ -1887,7 +1933,7 @@ namespace Groundfire
         /// upside down. No collider: a collider here could claim a
         /// spin-drag raycast (SpinHit takes the nearest hit).
         /// </summary>
-        private void CreateWindowScreen(string name, Vector3 size, Vector3 localPos, float yawDeg, RenderTexture rt)
+        private GameObject CreateWindowScreen(string name, Vector3 size, Vector3 localPos, float yawDeg, RenderTexture rt)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
             go.name = name;
@@ -1931,13 +1977,57 @@ namespace Groundfire
             renderer.sharedMaterial = mat;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            return go;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hides a preview screen (and its
+        /// frame) while it is nearly edge-on to the main camera.
+        /// A flat screen on a wall collapses to a thin bright
+        /// bar at near-exact side angles — the pale-cyan slab
+        /// that blocked the ship in the Canopy screenshot — and
+        /// shows nothing readable that foreshortened, so hiding
+        /// it loses nothing. Runs after the camera is placed so
+        /// the camera forward is current. Both screens are
+        /// checked; the one behind the vehicle is the one that
+        /// usually goes edge-on as the camera orbits.
+        /// </summary>
+        private void UpdateWindowScreenEdgeOnVisibility()
+        {
+            if (mainCamera == null)
+            {
+                return;
+            }
+            Vector3 camForward = mainCamera.transform.forward;
+            SetWindowScreenVisible(backWindowScreenGO, backWindowFrameGO, camForward);
+            SetWindowScreenVisible(frontWindowScreenGO, frontWindowFrameGO, camForward);
+        }
+
+        private void SetWindowScreenVisible(GameObject screenGO, GameObject frameGO, Vector3 camForward)
+        {
+            if (screenGO == null)
+            {
+                return;
+            }
+            float facing = Mathf.Abs(Vector3.Dot(camForward, screenGO.transform.forward));
+            bool visible = facing >= WindowEdgeOnHideDot;
+            if (screenGO.activeSelf != visible)
+            {
+                screenGO.SetActive(visible);
+            }
+            if (frameGO != null && frameGO.activeSelf != visible)
+            {
+                frameGO.SetActive(visible);
+            }
         }
 
         /// <summary>
         /// Renders both window views right now (Show, so neither
         /// screen starts black): copies the main camera's far plane
         /// to the window cameras first, so the space dock's planet
-        /// and the moon's plain stay in frame.
+        /// and the moon's plain stay in frame. Enables both cameras
+        /// for the Show frame's render pass (see RequestWindowRender);
+        /// UpdateWindowViews switches them off again next frame.
         /// </summary>
         private void RefreshWindowViews()
         {
@@ -1958,8 +2048,8 @@ namespace Groundfire
             }
             windowRefreshTimer = 0f;
             windowRefreshTick = 0;
-            RenderWindowView(backWindowCamera);
-            RenderWindowView(frontWindowCamera);
+            RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
+            RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
         }
 
         /// <summary>
@@ -1968,7 +2058,10 @@ namespace Groundfire
         /// other one at 1 Hz. The landscape barely moves between
         /// frames, and the day/night cycle is 300 s — 5 Hz keeps
         /// flyers, traffic and the light current without a second
-        /// full-rate scene render.
+        /// full-rate scene render. A camera enabled for a refresh is
+        /// switched off again here once its frame has rendered (see
+        /// DisableRenderedWindowCamera), so each refresh costs
+        /// exactly one render.
         /// </summary>
         private void UpdateWindowViews()
         {
@@ -1976,6 +2069,8 @@ namespace Groundfire
             {
                 return;
             }
+            DisableRenderedWindowCamera(backWindowCamera, ref backWindowEnabledFrame);
+            DisableRenderedWindowCamera(frontWindowCamera, ref frontWindowEnabledFrame);
             windowRefreshTimer += Time.deltaTime;
             if (windowRefreshTimer < WindowRefreshInterval)
             {
@@ -1984,10 +2079,24 @@ namespace Groundfire
             windowRefreshTimer = 0f;
             windowRefreshTick++;
             bool backActive = IsBackWindowActive();
-            RenderWindowView(backActive ? backWindowCamera : frontWindowCamera);
+            if (backActive)
+            {
+                RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
+            }
+            else
+            {
+                RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
+            }
             if (windowRefreshTick % 5 == 0)
             {
-                RenderWindowView(backActive ? frontWindowCamera : backWindowCamera);
+                if (backActive)
+                {
+                    RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
+                }
+                else
+                {
+                    RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
+                }
             }
         }
 
@@ -2006,13 +2115,44 @@ namespace Groundfire
             return localCam.z >= 0f;
         }
 
-        private static void RenderWindowView(Camera cam)
+        /// <summary>
+        /// 2026-12-01 (Jesse): asks the pipeline to render one window
+        /// camera into its RenderTexture. The camera is enabled for
+        /// exactly this frame's render pass (LateUpdate runs before
+        /// the render pass, so a camera enabled here renders once
+        /// before DisableRenderedWindowCamera switches it off in the
+        /// next LateUpdate) and the frame is recorded so the disable
+        /// never lands in the same frame it was enabled. This replaces
+        /// the manual cam.Render() on a never-enabled camera, which
+        /// left the textures black on the phone — the screens read as
+        /// flat dark wall and the preview window never showed. The
+        /// manual call was the only Camera.Render() in the project,
+        /// with no in-project proof it worked under this URP build.
+        /// </summary>
+        private static void RequestWindowRender(Camera cam, ref int enabledFrame)
         {
             if (cam == null || cam.targetTexture == null)
             {
                 return;
             }
-            cam.Render();
+            cam.enabled = true;
+            enabledFrame = Time.frameCount;
+        }
+
+        /// <summary>
+        /// Switches a window camera off again once its refresh frame
+        /// has rendered (frameCount has advanced past the frame it was
+        /// enabled in). A camera enabled this same frame is left
+        /// alone — it has not rendered yet.
+        /// </summary>
+        private static void DisableRenderedWindowCamera(Camera cam, ref int enabledFrame)
+        {
+            if (cam != null && cam.enabled && enabledFrame >= 0
+                && Time.frameCount > enabledFrame)
+            {
+                cam.enabled = false;
+                enabledFrame = -1;
+            }
         }
 
         /// <summary>

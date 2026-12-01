@@ -203,6 +203,9 @@ namespace Groundfire
         private const float SpeedSliderWidth = 40f;
         // v5: FLY tap edge (same pattern as INTERACT/PAUSE).
         private bool flyPressed;
+        // 2026-12-01 (Jesse): ROLL / STEALTH tap edges (same pattern).
+        private bool rollPressed;
+        private bool stealthPressed;
         // 2026-11-29: MISSILE tap edge — lock-on missile fire
         // (VehicleMissileSystem reads it via InputProvider).
         private bool missilePressed;
@@ -283,6 +286,28 @@ namespace Groundfire
         private GameObject diveButtonObj;
         private GameObject ascendButtonObj;
         private bool diveButtonsVisible;
+        // 2026-12-01 (Jesse): ROLL button (tap, fly-only) — hidden
+        // unless the player vehicle is flying (Update poll), bright
+        // while a roll is running.
+        private Button rollButton;
+        private bool rollButtonVisible;
+        private bool rollButtonRolling;
+        private static readonly Color RollIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color RollActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
+        // 2026-12-01 (Jesse): STEALTH button (tap, cloak fitted
+        // only) — hidden unless a cloak device is fitted (Update
+        // poll). While the cloak runs the label shows the seconds
+        // left; while recharging the button is dimmed and disabled.
+        private Button stealthButton;
+        private Text stealthLabel;
+        private bool stealthButtonVisible;
+        private static readonly Color StealthIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color StealthActiveColor = new Color(0.05f, 0.65f, 0.55f, 0.90f);
+        private static readonly Color StealthRechargeColor = new Color(0.25f, 0.25f, 0.28f, 0.85f);
+        // 2026-12-01 (Jesse): BOOST needs a fitted booster — the
+        // button + charge bar hide entirely without one (Update
+        // poll), so there is never a dead BOOST button on screen.
+        private bool boostButtonsVisible = true;
         private static readonly Color LookIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color LookActiveColor = new Color(0.05f, 0.65f, 0.45f, 0.90f);
         // 2026-11-29: BOOST charge bar (VehicleController meter) —
@@ -406,6 +431,127 @@ namespace Groundfire
                         DiveHeld = false;
                         AscendHeld = false;
                     }
+                }
+            }
+            // 2026-12-01 (Jesse): ROLL is fly-only — show it while
+            // the player vehicle is flying (space flight counts),
+            // hide it driving / diving / in the garage. Bright
+            // while a roll is running, same pattern as FLY.
+            if (rollButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool flying = vehicle != null && vehicle.IsFlying;
+                if (flying != rollButtonVisible)
+                {
+                    rollButtonVisible = flying;
+                    rollButton.gameObject.SetActive(flying);
+                }
+                if (flying)
+                {
+                    bool rolling = vehicle.IsBarrelRolling;
+                    if (rolling != rollButtonRolling)
+                    {
+                        rollButtonRolling = rolling;
+                        Color color = rolling ? RollActiveColor : RollIdleColor;
+                        Image image = rollButton.GetComponent<Image>();
+                        if (image != null)
+                        {
+                            image.color = color;
+                        }
+                        ColorBlock colors = rollButton.colors;
+                        colors.normalColor = color;
+                        rollButton.colors = colors;
+                    }
+                }
+            }
+            // 2026-12-01 (Jesse): STEALTH is cloak-only — show it
+            // only when a cloak device is fitted, never a dead
+            // button. While the cloak runs the label counts the
+            // seconds down; while recharging the button is dimmed
+            // and disabled (a tap then does nothing — the controller
+            // gates on the recharge too).
+            if (stealthButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                float dummyDuration;
+                float dummyRecharge;
+                bool fitted = EquipmentEffects.CloakForCurrentVehicle(out dummyDuration, out dummyRecharge);
+                if (fitted != stealthButtonVisible)
+                {
+                    stealthButtonVisible = fitted;
+                    stealthButton.gameObject.SetActive(fitted);
+                }
+                if (fitted && vehicle != null)
+                {
+                    if (vehicle.IsCloaked)
+                    {
+                        stealthButton.interactable = true;
+                        Color color = StealthActiveColor;
+                        Image image = stealthButton.GetComponent<Image>();
+                        if (image != null)
+                        {
+                            image.color = color;
+                        }
+                        ColorBlock colors = stealthButton.colors;
+                        colors.normalColor = color;
+                        stealthButton.colors = colors;
+                        if (stealthLabel != null)
+                        {
+                            stealthLabel.text = "STEALTH\n" + Mathf.CeilToInt(vehicle.CloakTimeRemaining) + "s";
+                        }
+                    }
+                    else if (vehicle.CloakRechargeRemaining > 0f)
+                    {
+                        stealthButton.interactable = false;
+                        Color color = StealthRechargeColor;
+                        Image image = stealthButton.GetComponent<Image>();
+                        if (image != null)
+                        {
+                            image.color = color;
+                        }
+                        ColorBlock colors = stealthButton.colors;
+                        colors.normalColor = color;
+                        stealthButton.colors = colors;
+                        if (stealthLabel != null)
+                        {
+                            stealthLabel.text = "STEALTH\n" + Mathf.CeilToInt(vehicle.CloakRechargeRemaining) + "s";
+                        }
+                    }
+                    else
+                    {
+                        stealthButton.interactable = true;
+                        Color color = StealthIdleColor;
+                        Image image = stealthButton.GetComponent<Image>();
+                        if (image != null)
+                        {
+                            image.color = color;
+                        }
+                        ColorBlock colors = stealthButton.colors;
+                        colors.normalColor = color;
+                        stealthButton.colors = colors;
+                        if (stealthLabel != null)
+                        {
+                            stealthLabel.text = "STEALTH";
+                        }
+                    }
+                }
+            }
+            // 2026-12-01 (Jesse): BOOST needs a fitted booster —
+            // without one the BOOST button + charge bar hide
+            // entirely (never a dead button). The poll picks up
+            // garage fit / remove on close; the controller gates
+            // IsBoosting the same way, so a hidden button and a
+            // dead boost can never disagree.
+            if (boostButtonImage != null && boostBarObj != null)
+            {
+                bool hasBooster = EquipmentEffects.HasFittedBooster();
+                if (hasBooster != boostButtonsVisible)
+                {
+                    boostButtonsVisible = hasBooster;
+                    boostButtonImage.gameObject.SetActive(hasBooster);
+                    boostBarObj.SetActive(hasBooster);
                 }
             }
             // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
@@ -672,6 +818,22 @@ namespace Groundfire
             return value;
         }
 
+        /// <summary>2026-12-01: InputProvider reads + clears: ROLL was tapped.</summary>
+        public bool ConsumeRollPressed()
+        {
+            bool value = rollPressed;
+            rollPressed = false;
+            return value;
+        }
+
+        /// <summary>2026-12-01: InputProvider reads + clears: STEALTH was tapped.</summary>
+        public bool ConsumeStealthPressed()
+        {
+            bool value = stealthPressed;
+            stealthPressed = false;
+            return value;
+        }
+
         /// <summary>2026-11-29: InputProvider reads + clears: MISSILE was tapped.</summary>
         public bool ConsumeMissilePressed()
         {
@@ -713,6 +875,25 @@ namespace Groundfire
         private void OnFlyTapped()
         {
             flyPressed = true;
+            AudioManager.PlayClick();
+        }
+
+        // 2026-12-01 (Jesse): ROLL tap — one full 360° barrel roll
+        // while flying (VehicleController.TryStartBarrelRoll; taps
+        // on the ground, while diving, or mid-roll do nothing).
+        private void OnRollTapped()
+        {
+            rollPressed = true;
+            AudioManager.PlayClick();
+        }
+
+        // 2026-12-01 (Jesse): STEALTH tap — turn invisible for the
+        // fitted cloak's GoF2 duration (VehicleController.
+        // TryActivateCloak; nothing fitted, already cloaked, or
+        // recharging = nothing happens).
+        private void OnStealthTapped()
+        {
+            stealthPressed = true;
             AudioManager.PlayClick();
         }
 
@@ -1208,6 +1389,36 @@ namespace Groundfire
             autoDockButton.onClick.AddListener(OnAutoDockTapped);
             UpdateAutoDockButton(AutoDockEnabled);
 
+            // 2026-12-01 (Jesse): STEALTH — tap button, 80x64,
+            // directly above AUTODOCK in the same bottom-right
+            // column (x right 230–310, y 349–413 from the bottom):
+            // 10 px of clear space above AUTODOCK's top edge
+            // (+339), 55 px clear of the tracker panel's bottom
+            // edge (+468), clear of MISSILE / ROLL (x right
+            // 140–220) and of the speed slider (x right 330–370).
+            // One tap = invisible for the fitted cloak's GoF2
+            // duration (10/20/40 s); the button starts hidden and
+            // the Update poll shows it only when a cloak device is
+            // fitted, counts the seconds down while cloaked, and
+            // dims + disables it while recharging. Editor key H
+            // lives in InputProvider.
+            stealthButton = CreateTapButton("StealthButton", "STEALTH", 80f);
+            RectTransform stealthRect = stealthButton.GetComponent<RectTransform>();
+            stealthRect.anchorMin = new Vector2(1f, 0f);
+            stealthRect.anchorMax = new Vector2(1f, 0f);
+            stealthRect.sizeDelta = new Vector2(80f, 64f);
+            stealthRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 381f);
+            stealthLabel = stealthButton.GetComponentInChildren<Text>();
+            if (stealthLabel != null)
+            {
+                // "STEALTH" at the tap default 18 pt is ~77 px wide
+                // in an 80 px button — 14 pt fits it (and the "12s"
+                // countdown line) with room.
+                stealthLabel.fontSize = 14;
+            }
+            stealthButton.onClick.AddListener(OnStealthTapped);
+            stealthButton.gameObject.SetActive(false);
+
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until
             // 2026-11-29: fuel never runs out now.)
@@ -1240,6 +1451,25 @@ namespace Groundfire
             missileRect.anchorMax = new Vector2(1f, 0f);
             missileRect.anchoredPosition = new Vector2(-(safeRight + 180f), safeBottom + 305f);
             missileButton.onClick.AddListener(OnMissileTapped);
+
+            // 2026-12-01 (Jesse): ROLL — tap button, 80x64, directly
+            // above MISSILE in the same column (x right 140–220,
+            // y 355–419 from the bottom): 10 px of clear space above
+            // MISSILE's top edge (+345), 49 px clear of the tracker
+            // panel's bottom edge (+468, top-right), clear of the FLY
+            // column (x right 16–80) and the speed slider (x right
+            // 330–370). One tap = one full 360° barrel roll while
+            // flying; the button starts hidden and the Update poll
+            // shows it only while flying (same pattern as DIVE /
+            // ASCEND). Editor key R lives in InputProvider.
+            rollButton = CreateTapButton("RollButton", "ROLL", 80f);
+            RectTransform rollRect = rollButton.GetComponent<RectTransform>();
+            rollRect.anchorMin = new Vector2(1f, 0f);
+            rollRect.anchorMax = new Vector2(1f, 0f);
+            rollRect.sizeDelta = new Vector2(80f, 64f);
+            rollRect.anchoredPosition = new Vector2(-(safeRight + 180f), safeBottom + 387f);
+            rollButton.onClick.AddListener(OnRollTapped);
+            rollButton.gameObject.SetActive(false);
 
             // 2026-11-29: boost charge bar — thin (80x10) bar directly
             // under the BOOST button (button bottom edge safeBottom+165,
@@ -1892,8 +2122,19 @@ namespace Groundfire
                 rowText.alignment = TextAnchor.MiddleLeft;
                 // Capture per-row (a loop-variable closure would
                 // send every row to the last destination).
+                // 2026-12-01 (Jesse): DEST sometimes didn't work —
+                // the rows live in a ScrollRect, and a tap that
+                // moved the finger even slightly scrolled the list
+                // under it, so pointer-up landed on another row (or
+                // empty space) and the Button's click never fired.
+                // The tap handler below fires on the row that took
+                // pointer-down whenever the finger barely moved — a
+                // tap, not a scroll — however far the list glided.
+                // The Button stays for its pressed-state visuals
+                // only (no onClick listener, so nothing double-fires).
                 TargetLockSystem.AutopilotDestination captured = dest;
-                rowButton.onClick.AddListener(delegate { OnDestRowTapped(captured); });
+                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
+                tapHandler.onTap = delegate { OnDestRowTapped(captured); };
             }
         }
 
@@ -1906,21 +2147,29 @@ namespace Groundfire
         // disengages" guard: the driving input that brought the
         // player to the picker (stick still deflected, BRAKE / STOP
         // still held) was never cleared, so the autopilot engaged
-        // and instantly disengaged with "Autopilot off". Clear the
-        // stale input first (same block the self-destruct dialog
-        // uses on open): a stationary thumb sends no new drag
-        // events, so the autopilot holds until the player actually
-        // moves the stick or presses a button again — any fresh
-        // input still disengages it at once, as before. Closing
-        // the picker without choosing changes nothing (this runs
-        // only on a row tap); picking a new destination while en
-        // route re-engages through EngageDestination, which
-        // overwrites the waypoint list.
+        // and instantly disengaged with "Autopilot off". 2026-12-01
+        // (Jesse): the stale-clear below was only half the fix —
+        // it cleared the STICK too (ResetJoystick), and the guard
+        // then read the next drag event from the thumb still
+        // steering as fresh input and dropped the autopilot anyway.
+        // The guard now snapshots the input at engagement
+        // (VehicleController.EngageAutopilot) and only disengages
+        // on input that is NEW relative to it — so the joystick is
+        // deliberately NOT reset here any more: its live deflection
+        // is the baseline, and only releasing it and pushing again
+        // counts as taking over. The button holds below are still
+        // cleared (same block the self-destruct dialog uses on
+        // open): a held button sends no new press event until it
+        // is lifted and pressed again, so clearing them is safe
+        // and the snapshot agrees with it. Closing the picker
+        // without choosing changes nothing (this runs only on a row
+        // tap); picking a new destination while en route re-engages
+        // through EngageDestination, which overwrites the waypoint
+        // list.
         private void OnDestRowTapped(TargetLockSystem.AutopilotDestination dest)
         {
             AudioManager.PlayClick();
             CloseDestPicker();
-            ResetJoystick();
             FireHeld = false;
             BrakeHeld = false;
             SetStopLatched(false);
@@ -2092,6 +2341,52 @@ namespace Groundfire
                 if (onHoldChanged != null)
                 {
                     onHoldChanged(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): a tap on a DEST picker row. The
+        /// rows live in a ScrollRect, and Unity's Button click only
+        /// fires when pointer-up lands on the same row — a tap that
+        /// moved the finger even slightly scrolled the list under
+        /// it, so the click never fired and DEST "sometimes didn't
+        /// work" (worse while the list was still gliding from a
+        /// fling). Pointer-up is always delivered to the object
+        /// that took pointer-down, so this records the down
+        /// position and fires on up whenever the finger barely
+        /// moved — a tap, not a scroll — however far the list
+        /// glided underneath. A real scroll (finger moved past the
+        /// threshold) fires nothing.
+        /// </summary>
+        private class DestRowTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPosition;
+            private bool down;
+
+            /// <summary>Screen-space movement that still counts
+            // as a tap (a thumb tap drifts a few pixels; a scroll
+            // moves far more).</summary>
+            private const float TapMaxMovementPx = 24f;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPosition = eventData.position;
+                down = true;
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!down)
+                {
+                    return;
+                }
+                down = false;
+                if (onTap != null
+                    && Vector2.Distance(downPosition, eventData.position) <= TapMaxMovementPx)
+                {
+                    onTap();
                 }
             }
         }

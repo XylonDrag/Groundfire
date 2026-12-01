@@ -1420,15 +1420,17 @@ namespace Groundfire
         /// ship. The OBJ is centred at the origin, nose +Z, up +Y, in metres
         /// (proportional scale: length = modelLength / 53.5 * 0.2 m). The Body
         /// child sits at GroundOffset + HoverLift so the lowest point is at
-        /// y = HoverLift (0.15 for every ship — spaceships hover). The mesh has
-        /// one submesh per material group, in the manifest's material order —
-        /// the Material[] below MUST match that order (verify with the headless
-        /// Editor import test: subMeshCount + per-submesh triangle counts vs
-        /// the OBJ group counts). Returns frontZ (half the length). The
-        /// underside flight exhaust is NOT built here — it comes from
-        /// hp.ExhaustPorts (Gof3ShipSpecs.Hardpoints) via BuildVehicle's
-        /// central AddFlyExhaust call. No thruster bar (ThrusterGlow null,
-        /// like the DeLorean).
+        /// y = HoverLift (0.15 for every ship — spaceships hover).
+        /// 2026-12-01: the OBJ is multi-material (2-7 usemtl groups) and
+        /// Unity's importer splits it into one Mesh sub-asset per material
+        /// under a root GameObject prefab — there is no single Mesh named
+        /// after the file, so this loads the prefab (not a Mesh) and assigns
+        /// the spec materials to each part by the _N suffix in the part
+        /// name (the spec material index). The underside flight exhaust is
+        /// NOT built here — it comes from hp.ExhaustPorts
+        /// (Gof3ShipSpecs.Hardpoints) via BuildVehicle's central
+        /// AddFlyExhaust call. No thruster bar (ThrusterGlow null, like the
+        /// DeLorean).
         /// </summary>
         private static float BuildGof3ShipVehicle(GameObject root, VehicleId id)
         {
@@ -1442,21 +1444,56 @@ namespace Groundfire
                 AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
                 return 2.25f;
             }
-            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
-            if (mesh != null)
+            // 2026-12-01 (Jesse): GoF3 ships are the only multi-material
+            // family (2-7 usemtl groups per OBJ) and Unity's importer
+            // splits each one into a separate Mesh sub-asset per material
+            // plus a root GameObject prefab — there is NO single Mesh
+            // named after the file. The old Resources.Load<Mesh> returned
+            // one small fragment mesh (the decals part, 96% transparent)
+            // so the ship was effectively invisible in the hangar and the
+            // world, with no fallback box (the load was not null). Load
+            // the imported prefab instead and assign the spec materials
+            // to each part by the _N suffix in the part name, which
+            // encodes the spec material index. The prefab children are in
+            // import order, NOT spec order — never assign by child order.
+            // The parts sit under a GameObject named "Body" so the hangar
+            // spin code (ResolveSpinBody) keeps working.
+            GameObject prefab = Resources.Load<GameObject>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (prefab != null)
             {
                 GameObject body = new GameObject("Body");
                 body.transform.SetParent(root.transform, false);
                 body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
                 body.transform.localScale = Vector3.one;
-                MeshFilter filter = body.AddComponent<MeshFilter>();
-                filter.mesh = mesh;
-                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = BuildGof3ShipMaterials(id, spec);
+                GameObject instance = Object.Instantiate(prefab, body.transform, false);
+                instance.transform.localPosition = Vector3.zero;
+                instance.transform.localRotation = Quaternion.identity;
+                instance.transform.localScale = Vector3.one;
+                Material[] mats = BuildGof3ShipMaterials(id, spec);
+                foreach (MeshRenderer partRenderer in instance.GetComponentsInChildren<MeshRenderer>())
+                {
+                    int matIndex = Gof3MaterialIndexFromName(partRenderer.gameObject.name);
+                    if (matIndex < 0)
+                    {
+                        MeshFilter partFilter = partRenderer.GetComponent<MeshFilter>();
+                        if (partFilter != null && partFilter.sharedMesh != null)
+                        {
+                            matIndex = Gof3MaterialIndexFromName(partFilter.sharedMesh.name);
+                        }
+                    }
+                    if (matIndex >= 0 && matIndex < mats.Length)
+                    {
+                        partRenderer.sharedMaterials = new Material[] { mats[matIndex] };
+                    }
+                    else
+                    {
+                        Debug.LogWarning("[VehicleBuilder] GoF3 ship " + id + " part " + partRenderer.gameObject.name + " has no spec material index — leaving the imported material.");
+                    }
+                }
             }
             else
             {
-                Debug.LogError("[VehicleBuilder] GoF3 ship mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Debug.LogError("[VehicleBuilder] GoF3 ship prefab not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
                 Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
                     new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
                     MatMetal("gof3FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
@@ -1465,6 +1502,32 @@ namespace Groundfire
             Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
             AddCollider(root, colliderCenter, colliderSize);
             return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// 2026-12-01: the imported GoF3 prefab parts are named
+        /// "<material>_<N>" where N is the spec material index (the
+        /// converter numbers the usemtl groups 0..N in spec order, so
+        /// the suffix survives the import). Returns the index, or -1
+        /// when the name carries no trailing _N.
+        /// </summary>
+        private static int Gof3MaterialIndexFromName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return -1;
+            }
+            int underscore = name.LastIndexOf('_');
+            if (underscore < 0 || underscore == name.Length - 1)
+            {
+                return -1;
+            }
+            int index;
+            if (int.TryParse(name.Substring(underscore + 1), out index))
+            {
+                return index;
+            }
+            return -1;
         }
 
         /// <summary>

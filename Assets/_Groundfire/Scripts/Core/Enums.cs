@@ -146,8 +146,10 @@ namespace Groundfire
     // 2026-11-30 missing-vehicles: GoF1's last two ships APPENDED
     // (never insert - the int values are stored in saves). Zephyr = 217,
     // VolNoor = 218; MoonRover = 219, MoonHauler = 220 (2026-11-30 moon
-    // rovers); tanker1 / Drive-1 start at 221+ if they ever land.
-        Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220 }
+    // rovers); SeaQuest = 221 (2026-12-01 seaQuest DSV submarine,
+    // Jesse-provided FBX render set); tanker1 / Drive-1 start at 222+
+    // if they ever land.
+        Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220, SeaQuest = 221 }
 
     public static class WorldData
     {

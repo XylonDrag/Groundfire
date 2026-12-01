@@ -53,9 +53,9 @@
 //     appear automatically; the Mine kind + tunnel routing live
 //     there, and HUD substitutes the surface entrance for the
 //     marker while the player is on the surface.
-//   * Subs do NOT stock here: VehicleData.IsStockedAt stocks subs
-//     only at WorldData.IsUnderwaterStation towns, and the mine
-//     stations are not underwater. Land vehicles stock as usual.
+//   * Subs stock here too: VehicleData.IsStockedAt stocks subs at
+//     every garage (2026-12-01 Jesse), including the mine stations.
+//     Land vehicles stock as usual.
 //   * Missions never target these towns (MissionManager picks
 //     destinations from TownIds 0-5 only), and NearestTown stays
 //     town-only — dying underground respawns at the nearest town,

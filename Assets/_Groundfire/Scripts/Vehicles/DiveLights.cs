@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Groundfire
 {
@@ -16,17 +17,57 @@ namespace Groundfire
     /// RuntimeInitializeOnLoadMethod — no scene edit, no one-line
     /// hookup needed anywhere else.
     ///
+    /// 2026-12-01 (Jesse: "I don't see the lights underwater") —
+    /// diagnosis, proven from the files, not guessed:
+    ///   (1) The real spot + fill are additional lights, and the URP
+    ///       asset has them switched off entirely:
+    ///       GroundfireURPAsset.asset has
+    ///       m_AdditionalLightsRenderingMode = 0 (Disabled; PerVertex
+    ///       = 1, PerPixel = 2). The main directional sun is the only
+    ///       light URP shades. The DiveLights code path is sound —
+    ///       Bootstrap → Update polls PlayerVehicle + IsDiving →
+    ///       Attach → SetLights toggles spot.enabled — the lights DO
+    ///       turn on, the renderer just never shades them. Flipping
+    ///       that one asset setting to Per Pixel is what makes the
+    ///       real lights illuminate anything; it is an asset change,
+    ///       deliberately NOT done here (this file is code-only).
+    ///       The same setting also silences the hangar lights and the
+    ///       mine's follow-lights — they are equally dark until the
+    ///       flip. Their intensities are corrected below anyway, so
+    ///       they are right the moment the flip happens.
+    ///   (2) A Unity spotlight has no visible cone by itself — it
+    ///       only lights surfaces. In open water there is nothing
+    ///       ahead of the ship for 55+ m, so even with working lights
+    ///       the player would see nothing COMING FROM the ship. That
+    ///       is why this file now also builds a visible beam: two
+    ///       translucent additive cones (outer = the spot's 50 deg
+    ///       cone, inner = its 30 deg hot core) plus a glowing lamp
+    ///       sphere at the nose. The beam/glow are URP Unlit
+    ///       geometry, so they render whether or not additional
+    ///       lights are enabled — they are what the player actually
+    ///       sees from the front of the ship.
+    ///   (3) The old intensities were far too low for URP's
+    ///       inverse-square falloff (~1/d^2): intensity 8 at 30 m is
+    ///       ~0.009 — invisible even with additional lights on. A
+    ///       60 m searchlight needs intensity in the hundreds.
+    ///
     /// Tuning (against the underwater fog: dark blue, 0–55 m, so
     /// anything past ~55 m is fog colour no matter what):
-    ///   Spot: warm white, intensity 8, range 60 m, 50 deg cone with
-    ///         a 30 deg hot core — bright enough to punch through the
-    ///         fog out to its edge, then fading into fog, not a hard cut.
-    ///   Fill: same colour, intensity 2, range 14 m — lights the
+    ///   Spot: warm white, intensity 500, range 60 m, 50 deg cone
+    ///         with a 30 deg hot core — lights the seabed / station /
+    ///         creatures ahead once the URP asset flip lands.
+    ///   Fill: same colour, intensity 40, range 14 m — lights the
     ///         seabed / station pad right under the nose.
+    ///   Beam: 45 m long (ends inside the fog, so the tip fades into
+    ///         the murk instead of cutting off), outer cone 50 deg /
+    ///         alpha 0.10, inner cone 30 deg / alpha 0.16, fading to
+    ///         nothing at the tip via a procedural gradient texture.
+    ///   Glow: 0.35 m radius lamp sphere at the nose, alpha 0.7.
     /// One spot + one point, no shadows, no per-frame allocations
     /// (Update only reads properties and compares references; the
     /// rig is rebuilt only when the player vehicle changes, e.g. on
-    /// vehicle swap or load).
+    /// vehicle swap or load; the beam meshes/materials are built once
+    /// and shared across rebuilds).
     ///
     /// The Deep research report (~/workspace/deep_ref/DEEP_OCEAN_DESIGN.md)
     /// had NOT landed when this was written, so no Deep-specific light
@@ -37,17 +78,28 @@ namespace Groundfire
     {
         // Spot (searchlight) tuning.
         private static readonly Color LightColour = new Color(1.0f, 0.96f, 0.88f);
-        private const float SpotIntensity = 8f;
+        private const float SpotIntensity = 500f;
         private const float SpotRange = 60f;
         private const float SpotAngle = 50f;
         private const float SpotInnerAngle = 30f;
 
         // Fill (near-field) tuning.
-        private const float FillIntensity = 2f;
+        private const float FillIntensity = 40f;
         private const float FillRange = 14f;
 
         // How far ahead of the nose the spot housing sits.
         private const float NoseClearance = 0.25f;
+
+        // Visible beam (Unlit geometry — renders even though the
+        // URP asset has additional lights disabled; see the header).
+        // 45 m long so the tip fades inside the 55 m fog, not past it.
+        private const float BeamLength = 45f;
+        private const int BeamSegments = 20;
+        private const float BeamBaseRadius = 0.3f;
+        private const float BeamOuterAlpha = 0.10f;
+        private const float BeamInnerAlpha = 0.16f;
+        private const float GlowRadius = 0.35f;
+        private const float GlowAlpha = 0.7f;
 
         // Fallback collider (same numbers VehicleBuilder uses when a
         // vehicle def has no collider of its own).
@@ -58,7 +110,20 @@ namespace Groundfire
         private GameObject rig;
         private Light spot;
         private Light fill;
+        private MeshRenderer beamOuterRenderer;
+        private MeshRenderer beamInnerRenderer;
+        private MeshRenderer glowRenderer;
         private bool lightsOn;
+
+        // Shared beam assets — built once, reused across rig
+        // rebuilds (vehicle swap / load). Not destroyed with the rig.
+        private Mesh beamOuterMesh;
+        private Mesh beamInnerMesh;
+        private Material beamOuterMaterial;
+        private Material beamInnerMaterial;
+        private Material glowMaterial;
+        private Texture2D beamGradient;
+        private bool beamAssetsReady;
 
         /// <summary>
         /// Zero-edit hookup: creates the one persistent DiveLights
@@ -114,6 +179,18 @@ namespace Groundfire
             {
                 fill.enabled = on;
             }
+            if (beamOuterRenderer != null)
+            {
+                beamOuterRenderer.enabled = on;
+            }
+            if (beamInnerRenderer != null)
+            {
+                beamInnerRenderer.enabled = on;
+            }
+            if (glowRenderer != null)
+            {
+                glowRenderer.enabled = on;
+            }
         }
 
         /// <summary>
@@ -130,6 +207,9 @@ namespace Groundfire
             }
             spot = null;
             fill = null;
+            beamOuterRenderer = null;
+            beamInnerRenderer = null;
+            glowRenderer = null;
             lightsOn = false;
             attachedVehicle = player.transform;
 
@@ -175,6 +255,201 @@ namespace Groundfire
             fill.range = FillRange;
             fill.shadows = LightShadows.None;
             fill.enabled = false;
+
+            // Visible beam + lamp glow: Unlit geometry, so the player
+            // sees the lights coming from the front of the ship even
+            // though the URP asset currently disables additional
+            // lights (see the header). Built once and shared across
+            // rig rebuilds; the renderers start disabled and are
+            // toggled with the lights in SetLights.
+            EnsureBeamAssets();
+            if (beamAssetsReady)
+            {
+                beamOuterRenderer = AddBeamCone("DiveBeamOuter", beamOuterMesh, beamOuterMaterial, mountY, noseZ);
+                beamInnerRenderer = AddBeamCone("DiveBeamInner", beamInnerMesh, beamInnerMaterial, mountY, noseZ);
+                glowRenderer = AddLampGlow(mountY, noseZ);
+            }
+        }
+
+        /// <summary>
+        /// Builds the shared beam meshes/materials once. The gradient
+        /// texture fades the beam to nothing at its tip; the two cones
+        /// match the spot's outer cone (50 deg) and hot core (30 deg).
+        /// </summary>
+        private void EnsureBeamAssets()
+        {
+            if (beamAssetsReady)
+            {
+                return;
+            }
+
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlit == null)
+            {
+                unlit = VehicleBuilder.FindLitShader();
+            }
+            if (unlit == null)
+            {
+                Debug.LogError("[DiveLights] No usable shader found (URP Lit/Unlit missing) — no visible beam.");
+                return;
+            }
+
+            beamGradient = BuildBeamGradient();
+            float outerTip = BeamLength * Mathf.Tan(SpotAngle * 0.5f * Mathf.Deg2Rad);
+            float innerTip = BeamLength * Mathf.Tan(SpotInnerAngle * 0.5f * Mathf.Deg2Rad);
+            beamOuterMesh = BuildBeamMesh(BeamLength, BeamBaseRadius, outerTip, BeamSegments);
+            beamInnerMesh = BuildBeamMesh(BeamLength, BeamBaseRadius, innerTip, BeamSegments);
+            beamOuterMaterial = MakeBeamMaterial(unlit, LightColour, BeamOuterAlpha, beamGradient);
+            beamInnerMaterial = MakeBeamMaterial(unlit, LightColour, BeamInnerAlpha, beamGradient);
+            glowMaterial = MakeBeamMaterial(unlit, LightColour, GlowAlpha, null);
+            beamAssetsReady = beamOuterMesh != null && beamInnerMesh != null
+                && beamOuterMaterial != null && beamInnerMaterial != null && glowMaterial != null;
+        }
+
+        /// <summary>
+        /// 1x64 white gradient, alpha 1 at the lamp end (v = 0)
+        /// fading to 0 at the tip (v = 1), so the beam dies out
+        /// along its length instead of cutting off.
+        /// </summary>
+        private static Texture2D BuildBeamGradient()
+        {
+            const int height = 64;
+            Texture2D tex = new Texture2D(1, height, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[height];
+            for (int y = 0; y < height; y++)
+            {
+                float t = (float)y / (height - 1);
+                float a = Mathf.Pow(1f - t, 1.5f);
+                pixels[y] = new Color(1f, 1f, 1f, a);
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return tex;
+        }
+
+        /// <summary>
+        /// Truncated cone (frustum) along +Z from the origin: base
+        /// ring at z = 0, tip ring at z = length. UV.v is 0 at the
+        /// base and 1 at the tip, so the gradient texture fades the
+        /// beam along its length. Winding is counter-clockwise seen
+        /// from outside (front faces outward); the material is cull-
+        /// off anyway, so the cone also reads from inside it.
+        /// </summary>
+        private static Mesh BuildBeamMesh(float length, float baseRadius, float tipRadius, int segments)
+        {
+            int cols = segments + 1;
+            Vector3[] verts = new Vector3[cols * 2];
+            Vector3[] norms = new Vector3[cols * 2];
+            Vector2[] uvs = new Vector2[cols * 2];
+            for (int i = 0; i < cols; i++)
+            {
+                float a = (float)i / segments * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                float u = (float)i / segments;
+                verts[i] = new Vector3(c * baseRadius, s * baseRadius, 0f);
+                verts[cols + i] = new Vector3(c * tipRadius, s * tipRadius, length);
+                norms[i] = new Vector3(c, s, 0f);
+                norms[cols + i] = new Vector3(c, s, 0f);
+                uvs[i] = new Vector2(u, 0f);
+                uvs[cols + i] = new Vector2(u, 1f);
+            }
+            int[] tris = new int[segments * 6];
+            for (int i = 0; i < segments; i++)
+            {
+                int b0 = i;
+                int b1 = i + 1;
+                int t0 = cols + i;
+                int t1 = cols + i + 1;
+                int t = i * 6;
+                tris[t] = b0;
+                tris[t + 1] = b1;
+                tris[t + 2] = t1;
+                tris[t + 3] = b0;
+                tris[t + 4] = t1;
+                tris[t + 5] = t0;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "DiveLightBeam";
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Additive transparent URP Unlit material: the beam/glow add
+        /// their warm colour onto the dark water instead of covering
+        /// it, so they read as light, not as solid geometry. Same
+        /// property recipe as the tree's other runtime Unlit materials
+        /// (JumpGateSystem.MakeTransparentUnlit), with _Blend 2 =
+        /// Additive instead of 0 = Alpha.
+        /// </summary>
+        private static Material MakeBeamMaterial(Shader shader, Color tint, float alpha, Texture2D gradient)
+        {
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", new Color(tint.r, tint.g, tint.b, alpha));
+            if (gradient != null)
+            {
+                mat.SetTexture("_BaseMap", gradient);
+            }
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)BlendMode.One);
+            mat.SetInt("_DstBlend", (int)BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetInt("_Cull", (int)CullMode.Off);
+            mat.SetFloat("_CullMode", 0f);
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            return mat;
+        }
+
+        /// <summary>
+        /// One beam cone at the lamp position, extending forward
+        /// (+Z) from the nose. Starts disabled; SetLights toggles it.
+        /// </summary>
+        private MeshRenderer AddBeamCone(string name, Mesh mesh, Material material, float mountY, float noseZ)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(rig.transform, false);
+            go.transform.localPosition = new Vector3(0f, mountY, noseZ);
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = false;
+            return renderer;
+        }
+
+        /// <summary>
+        /// Glowing lamp sphere at the nose — the visible source the
+        /// beams come from. Starts disabled; SetLights toggles it.
+        /// </summary>
+        private MeshRenderer AddLampGlow(float mountY, float noseZ)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "DiveLampGlow";
+            go.transform.SetParent(rig.transform, false);
+            go.transform.localPosition = new Vector3(0f, mountY, noseZ);
+            go.transform.localScale = Vector3.one * (GlowRadius * 2f);
+            Collider collider = go.GetComponent<Collider>();
+            if (collider != null)
+            {
+                Destroy(collider);
+            }
+            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = glowMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = false;
+            return renderer;
         }
     }
 }

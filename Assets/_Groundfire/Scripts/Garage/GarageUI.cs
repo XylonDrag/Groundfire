@@ -51,7 +51,7 @@ namespace Groundfire
             get { return GarageOpen; }
         }
 
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment }
+        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint }
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
@@ -129,6 +129,16 @@ namespace Groundfire
         private readonly List<VehicleOrigin.OriginCategory> vehicleFilterCategories = new List<VehicleOrigin.OriginCategory>();
         private VehicleOrigin.OriginCategory selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
 
+        // 2026-12-01 (Jesse): ship repaint — the Paint tab's selected
+        // SC region slot (0 hull, 1 accent, 2 panels). Survives tab
+        // rebuilds; the slot rows highlight it.
+        private int paintSelectedSlot;
+
+        // 2026-12-01 (Jesse): 10 paint save slots per ship — the
+        // selected save slot (0..9, shown as 1..10). Survives tab
+        // rebuilds; the slot row highlights it.
+        private int paintSelectedSaveSlot;
+
         // 2026-11-30 (Jesse): origin filter on the Weapons / Equip /
         // Trading tabs — same idea as the vehicle filter bar, one
         // filter per tab (weaponsFilter / equipmentFilter /
@@ -174,6 +184,12 @@ namespace Groundfire
         {
             currentTown = town;
             GarageOpen = true;
+            // 2026-12-01 (Jesse): no outside vehicles visible inside
+            // the hangar — the hangar sits in the live world, so the
+            // NPC traffic is hidden (renderers only) until CloseGarage
+            // restores it. The featured vehicle and the parked display
+            // bays are not in any spawner list and are never hidden.
+            SetOutsideVehiclesHidden(true);
             if (EconomyManager.Instance != null)
             {
                 // Single call site for the per-visit price re-roll (DESIGN.md section 4).
@@ -206,13 +222,17 @@ namespace Groundfire
             tradingFilter = ItemOriginFilter.All;
             ShowTab(GarageTab.Vehicles);
             RefreshHeader();
-            ShowMessage("Welcome to the " + TownName(town) + " garage.");
+            ShowMessage("Welcome to the " + DisplayTownName(town) + " garage.");
         }
 
         public void CloseGarage()
         {
             bool wasOpen = GarageOpen;
             GarageOpen = false;
+            // 2026-12-01 (Jesse): the outside traffic comes back
+            // exactly as it was — SetGarageHidden(false) only restores
+            // the renderers this garage visit switched off.
+            SetOutsideVehiclesHidden(false);
             if (hangarView != null)
             {
                 hangarView.Hide();
@@ -247,6 +267,41 @@ namespace Groundfire
                 {
                     player.ToggleFly();
                 }
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hides / restores the outside traffic
+        /// while the garage is open (see NpcSpawner / RaiderSpawner /
+        /// MoonNpcSpawner / SpaceTraffic / SpaceCreatures /
+        /// CreatureSpawner SetGarageHidden). Null-safe: a source that
+        /// does not exist yet simply has nothing to hide.
+        /// </summary>
+        private void SetOutsideVehiclesHidden(bool hidden)
+        {
+            if (NpcSpawner.Instance != null)
+            {
+                NpcSpawner.Instance.SetGarageHidden(hidden);
+            }
+            if (RaiderSpawner.Instance != null)
+            {
+                RaiderSpawner.Instance.SetGarageHidden(hidden);
+            }
+            if (MoonNpcSpawner.Instance != null)
+            {
+                MoonNpcSpawner.Instance.SetGarageHidden(hidden);
+            }
+            if (SpaceTraffic.Instance != null)
+            {
+                SpaceTraffic.Instance.SetGarageHidden(hidden);
+            }
+            if (SpaceCreatures.Instance != null)
+            {
+                SpaceCreatures.Instance.SetGarageHidden(hidden);
+            }
+            if (CreatureSpawner.Instance != null)
+            {
+                CreatureSpawner.Instance.SetGarageHidden(hidden);
             }
         }
 
@@ -358,10 +413,30 @@ namespace Groundfire
             creditsSize.minWidth = 230f;
             creditsSize.minHeight = 56f;
 
+            Button saveButton = CreateButton(headerGO.transform, "SAVE", 20, buyColor, OnSaveClicked);
+            LayoutElement saveSize = saveButton.gameObject.AddComponent<LayoutElement>();
+            saveSize.minWidth = 120f;
+            saveSize.minHeight = 56f;
+
             Button closeButton = CreateButton(headerGO.transform, "CLOSE", 20, closeColor, CloseGarage);
             LayoutElement closeSize = closeButton.gameObject.AddComponent<LayoutElement>();
             closeSize.minWidth = 120f;
             closeSize.minHeight = 56f;
+        }
+
+        // 2026-12-01 (Jesse): save from inside the hangar — the pause
+        // menu's SAVE button is unreachable here (the garage canvas
+        // sits above the touch canvas and its dim panel blocks
+        // touches), so the header carries its own SAVE. Same path as
+        // the pause menu: SaveGame() writes the active slot.
+        private void OnSaveClicked()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                gameManager.SaveGame();
+            }
+            ShowMessage("Game saved.");
         }
 
         private void BuildTabRow(Transform parent)
@@ -378,16 +453,16 @@ namespace Groundfire
             tabSize.minHeight = 64f;
             tabSize.flexibleHeight = 0f;
 
-            // "Equip" is the short tab label — nine tabs at font 18 in
-            // ~600 px leave ~61 px each, and "Equipment" would wrap/clip
+            // "Equip" is the short tab label — ten tabs at font 18 in
+            // ~600 px leave ~55 px each, and "Equipment" would wrap/clip
             // (CreateText wraps + truncates, no best-fit). The full word
             // "Equipment" is used in the tab's headers and info text.
-            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip" };
+            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint" };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = (GarageTab)i;
                 // 2026-11-29: font 18 — the panel is the right half of
-                // the screen now (~600 px), nine tabs must fit it.
+                // the screen now (~600 px), ten tabs must fit it.
                 Button button = CreateButton(tabGO.transform, labels[i], 18, buttonNormal, delegate { ShowTab(tab); });
                 LayoutElement size = button.gameObject.AddComponent<LayoutElement>();
                 size.minHeight = 60f;
@@ -770,6 +845,9 @@ namespace Groundfire
                 case GarageTab.Equipment:
                     ShowEquipmentTab();
                     break;
+                case GarageTab.Paint:
+                    ShowPaintTab();
+                    break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
             // scroll to the top in this same frame (see FinalizeContent).
@@ -804,7 +882,7 @@ namespace Groundfire
         {
             if (headerText != null)
             {
-                headerText.text = "Garage — " + TownName(currentTown);
+                headerText.text = "Garage — " + DisplayTownName(currentTown);
             }
             GameManager gameManager = GameManager.Instance;
             if (creditsText != null && gameManager != null)
@@ -930,12 +1008,12 @@ namespace Groundfire
                 VehicleId.Gof3Nivelian207Gold, VehicleId.Gof3Terran022, VehicleId.Gof3Nivelian207
             };
             // 2026-11-29 submarine: append the Deep submarines to the
-            // display order. They are stocked ONLY at the underwater
-            // station (VehicleData.IsStockedAt filters them out of every
-            // other garage in the loop below), so they never appear in
-            // the town / rig / sky / space garages. Appended here rather
-            // than in the literal above so this patch does not have to
-            // reproduce the cumulative order array.
+            // display order. 2026-12-01 (Jesse): the subs now stock at
+            // EVERY garage (VehicleData.IsStockedAt returns true for
+            // all ids), so they appear in the town / rig / sky / space
+            // garages too. Appended here rather than in the literal
+            // above so this patch does not have to reproduce the
+            // cumulative order array.
             {
                 VehicleId[] withSubs = new VehicleId[order.Length + SubmarineSpecs.SubmarineIds.Length];
                 order.CopyTo(withSubs, 0);
@@ -953,9 +1031,11 @@ namespace Groundfire
                 // (and logged) instead of taking the tab down.
                 try
                 {
-                    // 2026-11-29 submarine: underwater-only vehicles are
-                    // stocked only at the WaterStation garage — skip them
-                    // everywhere else (no row, no error, no log spam).
+                    // 2026-11-29 submarine: per-garage stock filter —
+                    // 2026-12-01 the subs stock everywhere, so this
+                    // returns true for all ids (kept: the uniform
+                    // roster gate lives here if a future vehicle is
+                    // ever restricted again).
                     if (!VehicleData.IsStockedAt(order[i], currentTown))
                         continue;
                     // 2026-11-30 (Jesse): origin filter — only the
@@ -1634,6 +1714,392 @@ namespace Groundfire
         // ReapplyEquipmentToLiveVehicle.
         // ------------------------------------------------------------------
 
+        // 2026-12-01 (Jesse): ship repaint — the Paint tab. Two
+        // controls, one per vehicle kind, and only the controls that
+        // actually work for that ship (no invented mask regions):
+        //
+        //  SC mask ships: three region slots (Hull / Accent / Panels,
+        //  the same three swatches Space Commander shows) + a palette.
+        //  Tap a region, then tap a colour — the ship re-bakes from
+        //  the mask live, on the featured vehicle in the hangar.
+        //
+        //  Every other vehicle: a colour + strength control. Tap a
+        //  colour for a full-strength hue repaint, then dial the
+        //  strength back (25/50/75/100%) if you want a subtler shift.
+        //
+        // Free; applies to the player's owned copy only (NPCs keep
+        // the default paint); persists per vehicle in the save.
+        private void ShowPaintTab()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+            if (gameManager.PlayerVehicle == null)
+            {
+                AddInfoRow("No vehicle to paint yet.");
+                return;
+            }
+            // The featured vehicle in the hangar IS the player's own
+            // vehicle, so a repaint shows on it live. Clear any
+            // unowned-vehicle preview first — a preview is a separate
+            // build and must not be the thing the player sees repaint.
+            ClearHangarPreview();
+            string vehicleName = gameManager.EffectiveVehicleData().DisplayName;
+            bool isSc = VehiclePaint.IsSpaceCommanderCurrent();
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave saved = VehiclePaintStore.Get(key);
+
+            AddInfoRow("Paint — " + vehicleName);
+            if (isSc)
+            {
+                AddInfoRow("Three paint regions, like Space Commander: Hull is the main body, Accent the stripes, Panels the secondary plates. Tap a region, then tap a colour.");
+            }
+            else
+            {
+                AddInfoRow("Recolour — tap a colour to repaint the ship. The new colour moves the paint toward it while the shading and panel detail stay. Tap 25% / 50% / 75% for a subtler shift.");
+            }
+            AddInfoRow("Free — repaint as often as you like. Applies to your " + vehicleName + " only — other ships of the same type keep their paint.");
+
+            if (isSc)
+            {
+                Color hull;
+                Color accent;
+                Color panels;
+                if (saved != null && saved.mode == 0)
+                {
+                    hull = new Color(saved.r0, saved.g0, saved.b0);
+                    accent = new Color(saved.r1, saved.g1, saved.b1);
+                    panels = new Color(saved.r2, saved.g2, saved.b2);
+                }
+                else if (!VehiclePaint.TryGetCurrentScColors(gameManager.PlayerVehicle.gameObject, out hull, out accent, out panels))
+                {
+                    hull = VehiclePaint.DefaultHull;
+                    accent = VehiclePaint.DefaultAccent;
+                    panels = VehiclePaint.DefaultPanels;
+                }
+                AddPaintSlotRow("HULL", 0, hull);
+                AddPaintSlotRow("ACCENT", 1, accent);
+                AddPaintSlotRow("PANELS", 2, panels);
+            }
+            else
+            {
+                Color target = saved != null && saved.mode == 1
+                    ? new Color(saved.hueR, saved.hueG, saved.hueB)
+                    : Color.white;
+                float strength = saved != null && saved.mode == 1 ? saved.strength : 0f;
+                GameObject currentRow = AddRow(64f);
+                Text currentLabel = CreateText(currentRow.transform, "COLOUR", 20, textColor, TextAnchor.MiddleLeft);
+                LayoutElement currentLabelSize = currentLabel.GetComponent<LayoutElement>();
+                if (currentLabelSize == null)
+                {
+                    currentLabelSize = currentLabel.gameObject.AddComponent<LayoutElement>();
+                }
+                currentLabelSize.flexibleWidth = 1f;
+                Button currentSwatch = CreateButton(currentRow.transform, "", 20, target, delegate
+                {
+                    ShowMessage("Tap a colour below to change it.");
+                });
+                AddFixedSize(currentSwatch.gameObject, 120f, 56f);
+                Text strengthText = CreateText(currentRow.transform,
+                    strength <= 0f ? "STRENGTH —" : "STRENGTH " + Mathf.RoundToInt(strength * 100f) + "%",
+                    20, textColor, TextAnchor.MiddleRight);
+                LayoutElement strengthSize = strengthText.GetComponent<LayoutElement>();
+                if (strengthSize == null)
+                {
+                    strengthSize = strengthText.gameObject.AddComponent<LayoutElement>();
+                }
+                strengthSize.flexibleWidth = 1f;
+
+                GameObject strengthRow = AddRow(64f);
+                float[] steps = new float[] { 0.25f, 0.5f, 0.75f, 1f };
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    float step = steps[i];
+                    bool active = saved != null && saved.mode == 1 && Mathf.Approximately(saved.strength, step);
+                    Button stepButton = CreateButton(strengthRow.transform,
+                        Mathf.RoundToInt(step * 100f) + "%", 20,
+                        active ? tabActiveColor : buttonNormal,
+                        delegate { OnPaintStrength(step); });
+                    AddFixedSize(stepButton.gameObject, 0f, 56f);
+                    LayoutElement stepSize = stepButton.GetComponent<LayoutElement>();
+                    if (stepSize != null)
+                    {
+                        stepSize.flexibleWidth = 1f;
+                    }
+                }
+            }
+
+            // 2026-12-01 (Jesse): 10 paint save slots per ship.
+            // Filled slots show a dot; the selected slot is
+            // highlighted. Tap a filled slot to load it as the active
+            // paint; SAVE TO SLOT stores the current paint into the
+            // selected slot (overwriting a filled slot is allowed).
+            AddInfoRow("Paint slots — tap a filled slot to load it:");
+            GameObject slotRow = AddRow(64f);
+            for (int s = 0; s < VehiclePaintStore.SlotCount; s++)
+            {
+                int slotCopy = s;
+                bool filled = VehiclePaintStore.IsSlotFilled(key, s);
+                bool selected = s == paintSelectedSaveSlot;
+                Button slotButton = CreateButton(slotRow.transform,
+                    (s + 1).ToString() + (filled ? " \u25CF" : ""), 20,
+                    selected ? tabActiveColor : buttonNormal,
+                    delegate { OnPaintSlotTapped(slotCopy); });
+                AddFixedSize(slotButton.gameObject, 0f, 56f);
+                LayoutElement slotSize = slotButton.GetComponent<LayoutElement>();
+                if (slotSize != null)
+                {
+                    slotSize.flexibleWidth = 1f;
+                }
+            }
+
+            GameObject saveSlotRow = AddRow(64f);
+            Button saveSlotButton = CreateButton(saveSlotRow.transform,
+                "SAVE TO SLOT " + (paintSelectedSaveSlot + 1), 20, buyColor, OnPaintSaveToSlot);
+            AddFixedSize(saveSlotButton.gameObject, 0f, 56f);
+            LayoutElement saveSlotSize = saveSlotButton.GetComponent<LayoutElement>();
+            if (saveSlotSize != null)
+            {
+                saveSlotSize.flexibleWidth = 1f;
+            }
+
+            AddInfoRow("Colour — tap to paint" + (isSc ? " the selected region:" : ":"));
+            for (int rowStart = 0; rowStart < VehiclePaint.Palette.Length; rowStart += 4)
+            {
+                GameObject paletteRow = AddRow(64f);
+                for (int i = rowStart; i < rowStart + 4 && i < VehiclePaint.Palette.Length; i++)
+                {
+                    Color paletteColor = VehiclePaint.Palette[i];
+                    string paletteName = VehiclePaint.PaletteNames[i];
+                    Button colorButton = CreateButton(paletteRow.transform, "", 16, paletteColor,
+                        delegate { OnPaintPaletteColor(paletteColor, paletteName); });
+                    AddFixedSize(colorButton.gameObject, 0f, 56f);
+                    LayoutElement colorSize = colorButton.GetComponent<LayoutElement>();
+                    if (colorSize != null)
+                    {
+                        colorSize.flexibleWidth = 1f;
+                    }
+                }
+            }
+
+            GameObject resetRow = AddRow(64f);
+            Button resetButton = CreateButton(resetRow.transform, "RESET TO DEFAULT", 20, sellColor, OnPaintReset);
+            AddFixedSize(resetButton.gameObject, 0f, 56f);
+            LayoutElement resetSize = resetButton.GetComponent<LayoutElement>();
+            if (resetSize != null)
+            {
+                resetSize.flexibleWidth = 1f;
+            }
+        }
+
+        private void AddPaintSlotRow(string label, int slot, Color color)
+        {
+            GameObject row = AddRow(64f);
+            string rowLabel = slot == paintSelectedSlot ? "\u25B6 " + label : label;
+            Text slotText = CreateText(row.transform, rowLabel, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement slotSize = slotText.GetComponent<LayoutElement>();
+            if (slotSize == null)
+            {
+                slotSize = slotText.gameObject.AddComponent<LayoutElement>();
+            }
+            slotSize.flexibleWidth = 1f;
+            int slotCopy = slot;
+            Button swatch = CreateButton(row.transform, "", 20, color, delegate
+            {
+                paintSelectedSlot = slotCopy;
+                RefreshTab();
+            });
+            AddFixedSize(swatch.gameObject, 120f, 56f);
+        }
+
+        private void OnPaintPaletteColor(Color color, string colorName)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return;
+            }
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave paint = VehiclePaintStore.Get(key);
+            if (VehiclePaint.IsSpaceCommanderCurrent())
+            {
+                if (paint == null || paint.mode != 0)
+                {
+                    Color hull;
+                    Color accent;
+                    Color panels;
+                    if (!VehiclePaint.TryGetCurrentScColors(gameManager.PlayerVehicle.gameObject, out hull, out accent, out panels))
+                    {
+                        hull = VehiclePaint.DefaultHull;
+                        accent = VehiclePaint.DefaultAccent;
+                        panels = VehiclePaint.DefaultPanels;
+                    }
+                    paint = new PaintSave();
+                    paint.mode = 0;
+                    paint.r0 = hull.r;
+                    paint.g0 = hull.g;
+                    paint.b0 = hull.b;
+                    paint.r1 = accent.r;
+                    paint.g1 = accent.g;
+                    paint.b1 = accent.b;
+                    paint.r2 = panels.r;
+                    paint.g2 = panels.g;
+                    paint.b2 = panels.b;
+                }
+                if (paintSelectedSlot == 0)
+                {
+                    paint.r0 = color.r;
+                    paint.g0 = color.g;
+                    paint.b0 = color.b;
+                }
+                else if (paintSelectedSlot == 1)
+                {
+                    paint.r1 = color.r;
+                    paint.g1 = color.g;
+                    paint.b1 = color.b;
+                }
+                else
+                {
+                    paint.r2 = color.r;
+                    paint.g2 = color.g;
+                    paint.b2 = color.b;
+                }
+                VehiclePaintStore.Set(key, paint);
+                VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
+                ShowMessage("Painted the " + (paintSelectedSlot == 0 ? "hull" : paintSelectedSlot == 1 ? "accent" : "panels") + " " + colorName.ToLowerInvariant() + ".");
+            }
+            else
+            {
+                if (paint == null || paint.mode != 1)
+                {
+                    paint = new PaintSave();
+                    paint.mode = 1;
+                }
+                paint.hueR = color.r;
+                paint.hueG = color.g;
+                paint.hueB = color.b;
+                // A palette tap is a full-strength repaint; the
+                // strength buttons dial it back afterwards.
+                paint.strength = 1f;
+                VehiclePaintStore.Set(key, paint);
+                VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
+                ShowMessage("Repainted " + colorName.ToLowerInvariant() + ".");
+            }
+            RefreshTab();
+        }
+
+        private void OnPaintStrength(float strength)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return;
+            }
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave paint = VehiclePaintStore.Get(key);
+            if (paint == null || paint.mode != 1)
+            {
+                ShowMessage("Tap a colour first, then set the strength.");
+                return;
+            }
+            paint.strength = Mathf.Clamp01(strength);
+            VehiclePaintStore.Set(key, paint);
+            VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
+            ShowMessage("Paint strength " + Mathf.RoundToInt(paint.strength * 100f) + "%.");
+            RefreshTab();
+        }
+
+        /// <summary>Tap a paint save slot (2026-12-01, Jesse: 10
+        /// slots per ship). Tapping a filled slot loads it as the
+        /// active paint immediately; tapping an empty slot just
+        /// selects it (SAVE TO SLOT fills it).</summary>
+        private void OnPaintSlotTapped(int slot)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return;
+            }
+            paintSelectedSaveSlot = Mathf.Clamp(slot, 0, VehiclePaintStore.SlotCount - 1);
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave slotPaint = VehiclePaintStore.GetSlot(key, paintSelectedSaveSlot);
+            if (slotPaint == null)
+            {
+                ShowMessage("Slot " + (paintSelectedSaveSlot + 1) + " is empty — paint the ship, then tap SAVE TO SLOT " + (paintSelectedSaveSlot + 1) + ".");
+                RefreshTab();
+                return;
+            }
+            // Loading a slot makes it the active paint: store a copy,
+            // so later tweaks never mutate the saved slot.
+            PaintSave active = slotPaint.Clone();
+            VehiclePaintStore.Set(key, active);
+            VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, active);
+            ShowMessage("Loaded paint from slot " + (paintSelectedSaveSlot + 1) + ".");
+            RefreshTab();
+        }
+
+        /// <summary>SAVE TO SLOT (2026-12-01, Jesse): stores the
+        /// current paint into the selected slot. Overwriting a filled
+        /// slot is the user's explicit save. Stores a copy, so later
+        /// tweaks never mutate the saved slot.</summary>
+        private void OnPaintSaveToSlot()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return;
+            }
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave active = VehiclePaintStore.Get(key);
+            if (active == null)
+            {
+                ShowMessage("Paint the ship first, then save the paint into a slot.");
+                return;
+            }
+            bool wasFilled = VehiclePaintStore.IsSlotFilled(key, paintSelectedSaveSlot);
+            VehiclePaintStore.SetSlot(key, paintSelectedSaveSlot, active);
+            ShowMessage(wasFilled
+                ? "Saved over slot " + (paintSelectedSaveSlot + 1) + "."
+                : "Saved paint to slot " + (paintSelectedSaveSlot + 1) + ".");
+            RefreshTab();
+        }
+
+        private void OnPaintReset()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return;
+            }
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            if (!VehiclePaintStore.Clear(key))
+            {
+                ShowMessage("Already the default paint.");
+                return;
+            }
+            // Respawning rebuilds the vehicle with the staged default
+            // materials — the runtime paint clones and textures go
+            // with the old build. The saved slots are NOT touched, so
+            // a saved paint can be reloaded afterwards. A mod vehicle
+            // respawns as the mod (2026-12-01 verification: the old
+            // SetCurrentVehicle call cleared the mod selection and
+            // respawned the built-in fallback instead).
+            if (!string.IsNullOrEmpty(ModManager.SelectedModId))
+            {
+                gameManager.SetCurrentModVehicle(ModManager.SelectedModId);
+            }
+            else
+            {
+                gameManager.SetCurrentVehicle(gameManager.CurrentVehicle);
+            }
+            ShowMessage("Paint reset to default.");
+            RefreshTab();
+        }
+
         private void ShowEquipmentTab()
         {
             ClearContent();
@@ -2042,7 +2508,7 @@ namespace Groundfire
                 AddInfoRow("Economy data is not available yet.");
                 return;
             }
-            AddInfoRow("Prices here in " + TownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
+            AddInfoRow("Prices here in " + DisplayTownName(currentTown) + ". Tap a commodity, pick a quantity below, then BUY or SELL.");
             for (int c = 0; c < CommodityData.CommodityCount; c++)
             {
                 CommodityId commodity = (CommodityId)c;
@@ -2088,7 +2554,7 @@ namespace Groundfire
         private void ShowMissionsTab()
         {
             ClearContent();
-            AddInfoRow("Mission board — " + TownName(currentTown) + ".");
+            AddInfoRow("Mission board — " + DisplayTownName(currentTown) + ".");
             AddInfoRow("Accept up to 3 missions at once. Rewards are paid in credits and reputation.");
             if (MissionBoardUI.Instance != null)
             {
@@ -2265,6 +2731,9 @@ namespace Groundfire
         /// same as the SWITCH button. Current: put your own vehicle
         /// back centre stage after a preview. Nothing here spends
         /// credits or changes the save.
+        /// 2026-12-01 (Jesse): the list rebuilds here preserve the
+        /// scroll position, so the tapped row stays visible — plain
+        /// RefreshTab() jumped the list back to the top.
         /// </summary>
         private void OnVehicleRowTapped(VehicleId id)
         {
@@ -2281,7 +2750,7 @@ namespace Groundfire
                     {
                         hangarView.ClearPreview();
                         ShowMessage("Showing your " + VehicleData.Get(id).DisplayName + ".");
-                        RefreshTab();
+                        RefreshTabPreservingScroll();
                     }
                     return;
                 }
@@ -2297,7 +2766,7 @@ namespace Groundfire
             {
                 hangarView.ClearPreview();
                 ShowMessage("Preview closed.");
-                RefreshTab();
+                RefreshTabPreservingScroll();
                 return;
             }
             if (hangarView.ShowPreview(id))
@@ -2308,7 +2777,7 @@ namespace Groundfire
             {
                 ShowMessage("Could not preview the " + VehicleData.Get(id).DisplayName + ".");
             }
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         /// <summary>
@@ -2330,7 +2799,7 @@ namespace Groundfire
                     {
                         hangarView.ClearPreview();
                         ShowMessage("Showing your " + def.DisplayName + ".");
-                        RefreshTab();
+                        RefreshTabPreservingScroll();
                     }
                     return;
                 }
@@ -2346,7 +2815,7 @@ namespace Groundfire
             {
                 hangarView.ClearPreview();
                 ShowMessage("Preview closed.");
-                RefreshTab();
+                RefreshTabPreservingScroll();
                 return;
             }
             if (hangarView.ShowPreviewMod(def))
@@ -2358,7 +2827,7 @@ namespace Groundfire
             {
                 ShowMessage("Could not preview the " + def.DisplayName + ".");
             }
-            RefreshTab();
+            RefreshTabPreservingScroll();
         }
 
         private void BuyVehicle(VehicleId id)
@@ -2878,6 +3347,41 @@ namespace Groundfire
                 default:
                     return "Dusthaven";
             }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): the garage header must show the real
+        /// station name — the space dock's zone and the moon pad's
+        /// zone both carry Town = Dusthaven (placeholder), so plain
+        /// TownName() reads "Dusthaven" at both. Classified by
+        /// POSITION exactly like TargetLockSystem.BuildStationList:
+        /// within 500 m of the moon pad is the Moon Station, x > 4000
+        /// is the Space Station, otherwise the real Dusthaven. The
+        /// player is inside the zone while the garage is open, so the
+        /// player position IS the station position. Only the DISPLAY
+        /// name changes: the saved currentTown and the economy price
+        /// column stay Dusthaven, and the best-buy / best-sell rows
+        /// keep plain TownName() (they name real towns).
+        /// </summary>
+        private string DisplayTownName(TownId town)
+        {
+            if (town != TownId.Dusthaven)
+            {
+                return TownName(town);
+            }
+            if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+            {
+                Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
+                if (Vector3.Distance(pos, MoonStation.PadPosition) <= 500f)
+                {
+                    return "Moon Station";
+                }
+                if (pos.x > 4000f)
+                {
+                    return "Space Station";
+                }
+            }
+            return "Dusthaven";
         }
 
         // ------------------------------------------------------------------

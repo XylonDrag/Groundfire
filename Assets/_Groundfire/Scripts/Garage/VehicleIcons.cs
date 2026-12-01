@@ -41,7 +41,7 @@ namespace Groundfire
     /// Coverage is now all 215 vehicles: 20 garagevehicles staged,
     /// GoF2 39 pending renders + 20 model-less faction-coloured
     /// silhouettes, GoF1 17, Space Commander 26, VoidCarrierV2,
-    /// GoF3 79 in-pack icons, 11 submarine renders, 2 bus renders.
+    /// GoF3 79 in-pack icons, 12 submarine renders, 2 bus renders.
     /// </summary>
     public static class VehicleIcons
     {

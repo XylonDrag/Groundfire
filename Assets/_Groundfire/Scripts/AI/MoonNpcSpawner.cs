@@ -108,6 +108,17 @@ namespace Groundfire
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         private float checkTimer;
 
+        // 2026-12-01 (Jesse): no outside vehicles visible inside the
+        // hangar — while the garage is open every live moon rover /
+        // hauler has its renderers switched off, and they are switched
+        // back on exactly when the garage closes. Visibility only
+        // (same shape as NpcSpawner): the AI keeps running, nothing
+        // is despawned or respawned. Only renderers that were on are
+        // recorded; new spawns during the visit (respawn queue) are
+        // hidden at once by SpawnMoonNpc below.
+        private readonly List<Renderer> garageHiddenRenderers = new List<Renderer>();
+        private bool garageHidden;
+
         public int ActiveMoonNpcs
         {
             get
@@ -136,6 +147,65 @@ namespace Groundfire
                 }
             }
             return live;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every live moon NPC
+        /// while the garage is open — the hangar sits in the live
+        /// world, so a rover driving past the moon pad would otherwise
+        /// be visible inside it. Visibility only (see the field
+        /// comment). Idempotent. Called by GarageUI.OpenGarage /
+        /// CloseGarage. Own list only — NpcSpawner.GetLiveNpcs()
+        /// includes the moon NPCs for targeting, but it must not hide
+        /// them or they would be double-tracked.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                PruneActive();
+                for (int i = 0; i < activeMoonNpcs.Count; i++)
+                {
+                    HideNpcRenderers(activeMoonNpcs[i]);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one moon NPC's renderers off and records the ones
+        /// that were on. No-op for a null or dead NPC. Also called by
+        /// SpawnMoonNpc for rovers created while the garage is open.
+        /// </summary>
+        private void HideNpcRenderers(NpcAI npc)
+        {
+            if (npc == null || npc.CurrentState == NpcState.Dead)
+            {
+                return;
+            }
+            Renderer[] renderers = npc.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
         }
 
         private sealed class PendingRespawn
@@ -344,6 +414,10 @@ namespace Groundfire
             // rover costs no standing (see OnMoonNpcDestroyed).
             npcAI.SetFaction(FactionId.TerranFederation);
             activeMoonNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
             return npcObject;
         }
 

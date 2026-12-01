@@ -372,7 +372,12 @@ namespace Groundfire
                 }
             }
 
-            if (IsPlayerControlled && InputProvider.Fire && !DialogueUI.IsDialogueOpen)
+            // 2026-12-01 (Jesse): no shooting from inside the hangar.
+            // The touch FIRE button is covered by the garage canvas,
+            // but keyboard/mouse fire (editor) reaches here, so gate
+            // it like the NPCs' fire (12-item batch #6).
+            bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
+            if (IsPlayerControlled && InputProvider.Fire && !DialogueUI.IsDialogueOpen && !garageOpen)
             {
                 FireShot();
             }

@@ -59,6 +59,17 @@ namespace Groundfire
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         private bool initialSpawnDone;
 
+        // 2026-12-01 (Jesse): no outside vehicles visible inside the
+        // hangar — while the garage is open every live raider has its
+        // renderers switched off, and they are switched back on
+        // exactly when the garage closes. Visibility only (same shape
+        // as NpcSpawner): the AI keeps running, nothing is despawned
+        // or respawned. Only renderers that were on are recorded;
+        // new spawns during the visit (respawn queue, Vex) are hidden
+        // at once by the spawn methods below.
+        private readonly List<Renderer> garageHiddenRenderers = new List<Renderer>();
+        private bool garageHidden;
+
         public int ActiveRaiders
         {
             get
@@ -89,6 +100,63 @@ namespace Groundfire
                 live.Add(raider);
             }
             return live;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): hide / restore every live raider while
+        /// the garage is open — the hangar sits in the live world, so
+        /// a raider driving past would otherwise be visible inside it.
+        /// Visibility only (see the field comment). Idempotent.
+        /// Called by GarageUI.OpenGarage / CloseGarage.
+        /// </summary>
+        public void SetGarageHidden(bool hidden)
+        {
+            if (hidden == garageHidden)
+            {
+                return;
+            }
+            garageHidden = hidden;
+            if (hidden)
+            {
+                PruneActive();
+                for (int i = 0; i < activeRaiders.Count; i++)
+                {
+                    HideRaiderRenderers(activeRaiders[i]);
+                }
+                return;
+            }
+            for (int i = 0; i < garageHiddenRenderers.Count; i++)
+            {
+                Renderer r = garageHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            garageHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Switches one raider's renderers off and records the ones
+        /// that were on. No-op for a null or dead raider. Also called
+        /// by the spawn methods below for raiders created while the
+        /// garage is open.
+        /// </summary>
+        private void HideRaiderRenderers(RaiderAI raider)
+        {
+            if (raider == null || raider.CurrentState == RaiderState.Dead)
+            {
+                return;
+            }
+            Renderer[] renderers = raider.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    garageHiddenRenderers.Add(renderers[i]);
+                    renderers[i].enabled = false;
+                }
+            }
         }
 
         /// <summary>v6: battle-music check — true if any live raider is
@@ -240,6 +308,10 @@ namespace Groundfire
             raiderAI.Setup(spawnPosition, pointIndex, false,
                 NpcAI.HullForNpcVehicle(VehicleId.Duster));
             activeRaiders.Add(raiderAI);
+            if (garageHidden)
+            {
+                HideRaiderRenderers(raiderAI);
+            }
             return raiderObject;
         }
 
@@ -276,6 +348,10 @@ namespace Groundfire
             raiderAI.Setup(spawnPosition, -1, true,
                 NpcAI.HullForNpcVehicle(VehicleId.Mammoth));
             activeRaiders.Add(raiderAI);
+            if (garageHidden)
+            {
+                HideRaiderRenderers(raiderAI);
+            }
             return vexObject;
         }
 

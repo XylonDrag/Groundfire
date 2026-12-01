@@ -45,9 +45,9 @@
 //   * Economy: EconomyManager arrays grow 6 -> 14, CommodityData
 //     maps the new towns onto the WaterStation price column.
 //   * Names: GarageUI town-name switch + MissionData.TownName.
-//   * Submarines: VehicleData.IsStockedAt uses
-//     WorldData.IsUnderwaterStation — subs stock at all nine
-//     underwater garages.
+//   * Submarines: VehicleData.IsStockedAt stocks the subs at every
+//     garage (2026-12-01 Jesse: Deep subs at all hangars), including
+//     all nine underwater garages.
 //   * GarageZone is town-agnostic (OpenGarage + autosave +
 //     PlayWelcomeHome flow through for any TownId), and
 //     SaveData.currentTown stores TownId as int, so appending

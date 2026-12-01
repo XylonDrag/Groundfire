@@ -91,8 +91,11 @@ namespace Groundfire
         public void Show()
         {
             IsShowing = true;
-            // v6: entering the menu stops the battle music.
-            AudioManager.StopMusic();
+            // 2026-12-01 (Jesse): entering the menu starts his
+            // "Ground Fire" menu track (was: stop the music, menu
+            // silent). Leaving the menu (Hide) starts the gameplay
+            // track as before.
+            AudioManager.StartMenuMusic();
             if (continueButton != null)
             {
                 // 2026-11-29 (save slots): enabled when ANY slot holds a save.

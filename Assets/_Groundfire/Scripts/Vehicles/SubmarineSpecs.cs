@@ -6,6 +6,9 @@
 // (invalid dynamic Huffman table, no forward stream anywhere in the file).
 // Enum values 204..214 (SubIno..SubAquarius) — appended after GoF3
 // 125..203. This file CLAIMS 204..214; Drive-1 starts at 215+.
+// 2026-12-01: SeaQuest = 221 added BY HAND (Jesse-provided FBX render
+// set, not from the Deep generator) — this file now also claims 221.
+// If the generator is ever re-run, re-add the SeaQuest case + id.
 // Materials: ONE material per ship — the recovered deep.png atlas
 // (128x128 RGBA) with a white base colour so the atlas shows true;
 // metallic 0.5 / smoothness 0.5 (inside the 0.6 cap — no reflection
@@ -13,8 +16,8 @@
 // (per-ship cases in the hardpoints patch); exhaust ports are 2 for
 // narrow hulls, 4 for wide hulls (Jesse: however many makes sense
 // for that model — never a blanket four-corner rule).
-// Underwater-only: these ids are stocked ONLY at the WaterStation
-// garage — see VehicleData.IsStockedAt (vehicledata patch).
+// 2026-12-01 (Jesse): stocked at EVERY garage — the underwater-only
+// rule was lifted in VehicleData.IsStockedAt.
 using UnityEngine;
 
 namespace Groundfire
@@ -57,7 +60,7 @@ namespace Groundfire
 
     public static class SubmarineSpecs
     {
-        /// <summary>All 11 submarine ids, in enum order (garage append).</summary>
+        /// <summary>All 12 submarine ids, in enum order (garage append).</summary>
         public static readonly VehicleId[] SubmarineIds = new VehicleId[]
         {
             VehicleId.SubIno,
@@ -70,7 +73,8 @@ namespace Groundfire
             VehicleId.SubHyperion,
             VehicleId.SubPontos,
             VehicleId.SubLir,
-            VehicleId.SubAquarius
+            VehicleId.SubAquarius,
+            VehicleId.SeaQuest
         };
 
         public static bool IsImported(VehicleId id)
@@ -223,6 +227,22 @@ namespace Groundfire
                         Materials = new SubmarineMaterialSpec[]
                         {
                             new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                        },
+                    };
+                case VehicleId.SeaQuest:
+                    // 2026-12-01 submarine: SeaQuest (seaQuest DSV TV show,
+                    // Jesse-provided FBX render set, 183,423 verts).
+                    // Cylindrical re-unwrap (the FBX UVs are 92%
+                    // degenerate); one baked 2048 texture, white base.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "SeaQuest",
+                        Width = 1.25f, Height = 0.90f, Length = 9.00f,
+                        GroundOffset = 0.45f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "SeaQuest"),
                         },
                     };
                 default:

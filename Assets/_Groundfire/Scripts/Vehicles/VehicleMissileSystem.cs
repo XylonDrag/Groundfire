@@ -197,7 +197,10 @@ namespace Groundfire
             UpdateLockMarker();
             UpdateLockHud();
 
-            if (InputProvider.MissilePressed)
+            // 2026-12-01 (Jesse): no shooting from inside the hangar
+            // (same gate as the primary guns and the turrets).
+            bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
+            if (InputProvider.MissilePressed && !garageOpen)
             {
                 TryFireMissile();
             }

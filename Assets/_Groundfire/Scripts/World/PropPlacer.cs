@@ -569,12 +569,12 @@ namespace Groundfire
         }
 
         // 2026-11-30 (Jesse): the ocean floor gets coral and kelp, not
-        // trees. Three zones: the shelf (uniform over the whole ocean,
-        // x +-950, z -710..-2650 — SampleHeight is ground truth for the
-        // seabed-extension mesh too), the trench (down the centreline
-        // x -150 to the -30000 m floor, marking the dive route), and a
-        // ring around the water-station pad (outside the 20 m pad, so
-        // nothing pokes through the deck). The pad ring does NOT sit
+        // trees. Three zones: the shelf (the 30-70 m band off the
+        // south shore, x +-950, z -730..-770 — SampleHeight is ground
+        // truth for the seabed-extension mesh too), the trench (down
+        // the centreline x -150 to the -30000 m floor, marking the
+        // dive route), and a ring around the water-station pad
+        // (outside the 20 m pad, so nothing pokes through the deck). The pad ring does NOT sit
         // on the seabed: the station floats at -1000 m (2026-11-30,
         // Jesse), so the ring clusters just under the deck edge at
         // pad depth, growing on the platform — see PlaceCoralAt.
@@ -595,11 +595,10 @@ namespace Groundfire
 
         // 2026-11-30 (Jesse: new ground regions): shelf coral on the
         // north/east/west shelves, mirroring the south shelf at half
-        // counts. Kept 30-290 m off each shore (inside the 300 m
-        // terrain-covered shelf — the north/east/west seabed-
-        // extension meshes do not exist yet, so deeper coral would
-        // float over open water). The south shelf / trench / pad
-        // ring above are untouched.
+        // counts. Kept 30-70 m off each shore (on the 75 m shelf —
+        // past it the seabed drops to -30000 m, so deeper coral
+        // would sit in the abyss, invisible in the fog). The south
+        // shelf / trench / pad ring above are untouched.
         private void ScatterSideShelfCoral(System.Random rng, List<Matrix4x4> branches,
             List<Matrix4x4> tubes, List<Matrix4x4> brains, List<Matrix4x4> kelp)
         {
@@ -697,28 +696,28 @@ namespace Groundfire
             }
             if (side == 1)
             {
-                // North shelf: 30-290 m out from the north shore
-                // (z 3000), inside the terrain-covered shelf.
+                // North shelf: 30-70 m out from the north shore
+                // (z 3000), on the 75 m shelf.
                 float sx = -2950f + (float)rng.NextDouble() * 5900f;
-                float sz = 3030f + (float)rng.NextDouble() * 260f;
+                float sz = 3030f + (float)rng.NextDouble() * 40f;
                 return new Vector2(sx, sz);
             }
             if (side == 2)
             {
-                // East shelf: 30-290 m out from the east shore (x 3000).
-                float sx = 3030f + (float)rng.NextDouble() * 260f;
+                // East shelf: 30-70 m out from the east shore (x 3000).
+                float sx = 3030f + (float)rng.NextDouble() * 40f;
                 float sz = -650f + (float)rng.NextDouble() * 3600f;
                 return new Vector2(sx, sz);
             }
             if (side == 3)
             {
-                // West shelf: 30-290 m out from the west shore (x -3000).
-                float sx = -3290f + (float)rng.NextDouble() * 260f;
+                // West shelf: 30-70 m out from the west shore (x -3000).
+                float sx = -3070f + (float)rng.NextDouble() * 40f;
                 float sz = -650f + (float)rng.NextDouble() * 3600f;
                 return new Vector2(sx, sz);
             }
             float southX = (float)(rng.NextDouble() * 1900.0 - 950.0);
-            float southZ = -710f - (float)rng.NextDouble() * 1940f;
+            float southZ = -730f - (float)rng.NextDouble() * 40f;
             return new Vector2(southX, southZ);
         }
 

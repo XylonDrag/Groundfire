@@ -1602,6 +1602,39 @@ namespace Groundfire
                             new Vector3(-1.28f, 0.06f, -1.62f),
                         },
                     };
+                case VehicleId.SeaQuest:
+                    // 2026-12-01 submarine: SeaQuest (seaQuest DSV) —
+                    // mounts measured from the converted OBJ bounds
+                    // (W 1.25 x H 0.90 x L 9.00 m, nose +Z, vehicle
+                    // space: mesh centre at GroundOffset 0.45).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.31f, 0.50f, 4.05f),
+                            new Vector3(-0.31f, 0.50f, 4.05f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.25f, 0.60f, 2.25f),
+                            new Vector3(-0.25f, 0.60f, 2.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.95f, 1.50f),
+                            new Vector3(0.00f, 0.95f, -2.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 0.40f, -4.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.31f, 0.06f, -2.25f),
+                            new Vector3(-0.31f, 0.06f, -2.25f),
+                        },
+                    };
                 case VehicleId.SCHawk:
                     return new HardpointSet
                     {

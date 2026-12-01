@@ -20,6 +20,10 @@ namespace Groundfire
     /// a source with fewer is padded by Hardpoints at load).
     /// Mods WITHOUT hardpoints keep working: LoadDef leaves the
     /// arrays null and Hardpoints.ForMod derives defaults.
+    /// music (2026-12-01): optional background-music filename
+    /// inside the mod folder (e.g. "mytrack.mp3") — plays looped
+    /// while the mod is equipped (see AudioManager). Supported:
+    /// .mp3, .ogg/.oga, .wav, .aac, .m4a, .aif, .aiff.
     /// </summary>
     [Serializable]
     public class ModJson
@@ -41,6 +45,7 @@ namespace Groundfire
         public string roughness;
         public string ao;
         public string orm;
+        public string music;
         public float scale;
         public float groundOffset;
         public float frontZ;
@@ -82,6 +87,25 @@ namespace Groundfire
         public string RoughnessPath;
         public string AoPath;
         public string OrmPath;
+        /// <summary>
+        /// Background music from mod.json "music" (2026-12-01): the
+        /// resolved full path of the audio file inside the mod
+        /// folder, or null when the mod has none. Supported: .mp3,
+        /// .ogg/.oga, .wav, .aac, .m4a, .aif, .aiff. Loaded lazily
+        /// at runtime by AudioManager — mods live on the device,
+        /// not in Resources, so the clip comes from a file:// load.
+        /// </summary>
+        public string MusicPath;
+        /// <summary>
+        /// Runtime state only — never serialized. The loaded music
+        /// clip (null until AudioManager finishes loading it),
+        /// whether a load is in flight, and whether the last load
+        /// failed (failed loads are never retried — the mod just
+        /// plays its fallback track).
+        /// </summary>
+        public AudioClip MusicClip;
+        public bool MusicLoadStarted;
+        public bool MusicLoadFailed;
         public float Scale;
         public float GroundOffset;
         public float FrontZ;
@@ -159,6 +183,9 @@ namespace Groundfire
     /// are Jesse's own mods), topSpeed/accel/turnRate/maxHealth/
     /// cargoCapacity/weaponName/weaponDamage/weaponFireRate, mesh /
     /// diffuse / normal / metallic / roughness / ao / orm filenames,
+    /// music filename (2026-12-01: background music played looped
+    /// while the mod is equipped — .mp3/.ogg/.wav/.aac/.m4a/.aif/
+    /// .aiff inside the mod folder, see AudioManager),
     /// scale, groundOffset, frontZ, colliderCenter, colliderSize,
     /// plus the hardpoints (2026-11-29): primaryMounts /
     /// secondaryMounts / turretMounts (exactly 2) / engineMounts /
@@ -654,6 +681,7 @@ namespace Groundfire
             def.RoughnessPath = ResolveTexture(folder, json, json != null ? json.roughness : null, "roughness");
             def.AoPath = ResolveTexture(folder, json, json != null ? json.ao : null, "ao");
             def.OrmPath = ResolveTexture(folder, json, json != null ? json.orm : null, "orm");
+            def.MusicPath = ResolveMusic(folder, json != null ? json.music : null);
             def.Scale = json != null && json.scale > 0f ? json.scale
                 : (meshKind == "aem" ? Gof2UnitScale : 1f);
             def.GroundOffset = json != null ? json.groundOffset : 0f;
@@ -719,6 +747,76 @@ namespace Groundfire
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The Unity AudioType for a mod music file, from its
+        /// extension, or AudioType.UNKNOWN when the extension is
+        /// not a supported music format. Supported: .mp3 (MPEG),
+        /// .ogg/.oga (OGGVORBIS), .wav (WAV), .aac/.m4a (ACC),
+        /// .aif/.aiff (AIFF). FLAC and tracker modules (.mod/.xm/
+        /// .it/.s3m) are NOT supported at runtime — there is no
+        /// AudioType for them, so DownloadHandlerAudioClip has no
+        /// decoder to use. AudioManager's mod-music loader calls
+        /// this — it is the single list, keep both in step.
+        /// </summary>
+        public static AudioType AudioTypeForMusicFile(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext == ".mp3")
+            {
+                return AudioType.MPEG;
+            }
+            if (ext == ".ogg" || ext == ".oga")
+            {
+                return AudioType.OGGVORBIS;
+            }
+            if (ext == ".wav")
+            {
+                return AudioType.WAV;
+            }
+            if (ext == ".aac" || ext == ".m4a")
+            {
+                return AudioType.ACC;
+            }
+            if (ext == ".aif" || ext == ".aiff")
+            {
+                return AudioType.AIFF;
+            }
+            return AudioType.UNKNOWN;
+        }
+
+        /// <summary>
+        /// Resolves mod.json "music" to a full path, or null. The
+        /// named file must exist inside the mod folder and have a
+        /// supported audio extension (see AudioTypeForMusicFile);
+        /// a missing file, an unsupported extension, or a ".."
+        /// path is one quiet warning and the mod simply has no
+        /// music — never an error, never log spam on rescan.
+        /// </summary>
+        private static string ResolveMusic(string folder, string jsonField)
+        {
+            if (string.IsNullOrEmpty(jsonField))
+            {
+                return null;
+            }
+            if (jsonField.IndexOf("..", StringComparison.Ordinal) >= 0)
+            {
+                Debug.LogWarning("[ModManager] music '" + jsonField + "' escapes the mod folder; ignored.");
+                return null;
+            }
+            if (AudioTypeForMusicFile(jsonField) == AudioType.UNKNOWN)
+            {
+                Debug.LogWarning("[ModManager] music '" + jsonField + "' has an unsupported audio extension; ignored.");
+                return null;
+            }
+            string candidate = Path.Combine(folder, jsonField);
+            if (!File.Exists(candidate))
+            {
+                Debug.LogWarning("[ModManager] music file '" + jsonField + "' not found in the mod folder; ignored.");
+                return null;
+            }
+            return candidate;
         }
 
         private static string ResolveTexture(string folder, ModJson json, string jsonField, string token)

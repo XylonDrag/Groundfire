@@ -28,6 +28,10 @@
 //                                             cleared on read)
 //   (2026-11-30) MobileControls.Instance.DiveHeld / AscendHeld
 //                                             (DIVE / ASCEND buttons held)
+//   (2026-12-01) MobileControls.Instance.ConsumeRollPressed()
+//                                             (edge: ROLL tapped)
+//   (2026-12-01) MobileControls.Instance.ConsumeStealthPressed()
+//                                             (edge: STEALTH tapped)
 //   (2026-11-30) MobileControls.Instance.SpeedSliderFraction
 //                                             (GoF2-style speed slider:
 //                                             0..1 of top speed, one
@@ -69,6 +73,9 @@ namespace Groundfire
         // 2026-11-30: LOCK / AUTO tap edge frame guards (same pattern).
         private static int lockConsumedFrame = -1;
         private static int autoConsumedFrame = -1;
+        // 2026-12-01: ROLL / STEALTH tap edge frame guards (same pattern).
+        private static int rollConsumedFrame = -1;
+        private static int stealthConsumedFrame = -1;
         // 2026-11-30: speed slider editor fallback (no slider UI in
         // the editor — [ / ] nudge it ±0.05; default 0.6 = fly cruise).
         // Guarded so the field only exists in editor builds, where it
@@ -562,6 +569,79 @@ namespace Groundfire
                 if (pressed)
                 {
                     autoConsumedFrame = Time.frameCount;
+                }
+                return pressed;
+            }
+        }
+
+        /// <summary>2026-12-01: True once in the frame the ROLL
+        /// button was tapped (edge, single-consume — same pattern as
+        /// FlyPressed). Editor-only convenience: R. Read by
+        /// VehicleController; TryStartBarrelRoll gates on flying.</summary>
+        public static bool RollPressed
+        {
+            get
+            {
+                if (Time.frameCount == rollConsumedFrame)
+                {
+                    return false;
+                }
+                bool pressed = false;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        pressed = controls.ConsumeRollPressed();
+                    }
+                }
+#if UNITY_EDITOR
+                if (!pressed)
+                {
+                    Keyboard keyboard = Keyboard.current;
+                    pressed = keyboard != null && keyboard.rKey.wasPressedThisFrame;
+                }
+#endif
+                if (pressed)
+                {
+                    rollConsumedFrame = Time.frameCount;
+                }
+                return pressed;
+            }
+        }
+
+        /// <summary>2026-12-01: True once in the frame the STEALTH
+        /// button was tapped (edge, single-consume — same pattern as
+        /// FlyPressed). Editor-only convenience: H (hide). Read by
+        /// VehicleController; TryActivateCloak gates on a fitted
+        /// cloak device.</summary>
+        public static bool StealthPressed
+        {
+            get
+            {
+                if (Time.frameCount == stealthConsumedFrame)
+                {
+                    return false;
+                }
+                bool pressed = false;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        pressed = controls.ConsumeStealthPressed();
+                    }
+                }
+#if UNITY_EDITOR
+                if (!pressed)
+                {
+                    Keyboard keyboard = Keyboard.current;
+                    pressed = keyboard != null && keyboard.hKey.wasPressedThisFrame;
+                }
+#endif
+                if (pressed)
+                {
+                    stealthConsumedFrame = Time.frameCount;
                 }
                 return pressed;
             }

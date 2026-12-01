@@ -52,6 +52,15 @@
 // by VehicleId.MagicSchoolBus = 215 and MagicSchoolBusNormal = 216
 // (2026-11-29, Jesse: same theme for the normal bus).
 //
+// Per-mod music (2026-12-01, Jesse): a mod can carry its own
+// background music — mod.json "music" names an audio file inside
+// the mod folder (.mp3/.ogg/.wav/.aac/.m4a/.aif/.aiff), loaded at
+// runtime from the device and played looped while the mod is
+// equipped. It wins over the Batwing fanfare rule; a mod without
+// music keeps the old rules. While the clip loads, the fallback
+// track keeps playing and the mod track swaps in through the
+// normal crossfade once loaded.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -61,8 +70,9 @@
 //
 // Behaviour (simple, robust — polled every frame, no event wiring that
 // can miss):
-//   * Music plays during gameplay only. Main menu = silent (stopped on
-//     MainMenuUI.Show, started on Hide). Pause menu = paused.
+//   * Music: the main menu plays Jesse's "Ground Fire" menu track
+//     (started on MainMenuUI.Show, swapped for the gameplay track
+//     on Hide). Pause menu = paused.
 //   * Battle intensity: full volume when a raider is within 150 m of the
 //     player, or for 8 s after the player fires or takes damage;
 //     cruise volume otherwise. Garage open or dialogue open ducks it.
@@ -79,7 +89,9 @@
 // the clip renderers run once, on first use, so the menu never pays
 // the music-generation cost (~0.2 s) until gameplay starts.
 using System;
+using System.Collections;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace Groundfire
 {
@@ -140,12 +152,26 @@ namespace Groundfire
         private AudioClip fanfareClip;
         private AudioClip bttfClip;
         private AudioClip msbClip;
+        // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
+        // Suno) — GroundFireMenu.mp3 is the main-menu music,
+        // GroundFireDefault.mp3 is the default gameplay music for
+        // every vehicle without its own track (replaces the
+        // synthesized cyberpunk loop as the default; the cyberpunk
+        // loop stays as the fallback if the file is missing).
+        private AudioClip menuClip;
+        private AudioClip defaultClip;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
         // the player docks at any hangar/garage (GarageZone), as a
         // one-shot over the ducked music, never looped.
         private AudioClip welcomeHomeClip;
+        // 2026-12-01 (Jesse): the water splash — played once on
+        // every water enter/exit transition (dive entry from ground
+        // or fly, surfacing at the ceiling, beach exit), player
+        // only. Lazily loaded by PlaySplash; silent with a warning
+        // if the file is missing.
+        private AudioClip waterSplashClip;
 
         private bool musicPlaying;
         private bool musicPaused;
@@ -246,8 +272,35 @@ namespace Groundfire
             manager.switchingMusic = false;
         }
 
-        /// <summary>Stop the music entirely (called on entering the
-        /// main menu). No-op if the manager was never created.</summary>
+        /// <summary>Start the main-menu music (called on entering
+        /// the main menu). Jesse's "Ground Fire" menu track, looped,
+        /// at cruise volume. Mirrors StartMusic; Hide calls
+        /// StartMusic, and UpdateMusic's switch logic crossfades to
+        /// the gameplay track from here.</summary>
+        public static void StartMenuMusic()
+        {
+            AudioManager manager = Instance;
+            manager.EnsureMusicClips();
+            if (manager.menuClip == null)
+            {
+                return;
+            }
+            manager.musicSource.clip = manager.menuClip;
+            manager.musicSource.loop = true;
+            manager.musicSource.volume = MusicVolumeCruise;
+            if (!manager.musicSource.isPlaying)
+            {
+                manager.musicSource.Play();
+            }
+            manager.musicPlaying = true;
+            manager.musicPaused = false;
+            manager.switchingMusic = false;
+        }
+
+        /// <summary>Stop the music entirely. The main menu no
+        /// longer calls this (2026-12-01: it plays its own track via
+        /// StartMenuMusic); kept for any other caller that needs a
+        /// hard stop. No-op if the manager was never created.</summary>
         public static void StopMusic()
         {
             if (instance == null)
@@ -682,6 +735,32 @@ namespace Groundfire
             manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
         }
 
+        /// <summary>2026-12-01 (Jesse): the water splash — a heavy
+        /// cannonball splash (vinish.dev "Water - Big Splash", CC BY
+        /// 4.0; see CreditsUI) — played once on every water
+        /// enter/exit transition (VehicleController: dive entry from
+        /// ground or fly, surfacing at the ceiling, beach exit),
+        /// player only. A one-shot on the SFX source; each call site
+        /// fires on the single frame the mode flips, so it never
+        /// repeats while staying in the water. Lazily loaded from
+        /// Resources/Audio/WaterSplash on first use; silent with a
+        /// warning if the file is missing. No rate limit — the
+        /// transitions are discrete events.</summary>
+        public static void PlaySplash()
+        {
+            AudioManager manager = Instance;
+            if (manager.waterSplashClip == null)
+            {
+                manager.waterSplashClip = Resources.Load<AudioClip>("Audio/WaterSplash");
+                if (manager.waterSplashClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] WaterSplash not found — no water splash sound.");
+                    return;
+                }
+            }
+            manager.sfxSource.PlayOneShot(manager.waterSplashClip, 0.9f);
+        }
+
         // ---------- per-frame polling ----------
 
         private void Update()
@@ -854,6 +933,70 @@ namespace Groundfire
             return noiseBuffer[(index * 7 + 13) % noiseBuffer.Length];
         }
 
+        /// <summary>
+        /// 2026-12-01 (Jesse): per-mod background music. Returns the
+        /// mod's loaded music clip, or null when the mod has none,
+        /// the load is still in flight, or the load failed. Starts
+        /// the async runtime load on first need — mods live on the
+        /// device's filesystem, not in Resources, so the clip comes
+        /// from a file:// UnityWebRequest (see LoadModMusic). The
+        /// clip plays through musicSource, so it loops like every
+        /// other vehicle track. Failed loads are never retried.
+        /// </summary>
+        private AudioClip ModMusicClip(ModVehicleDef def)
+        {
+            if (def == null || string.IsNullOrEmpty(def.MusicPath))
+            {
+                return null;
+            }
+            if (def.MusicClip != null)
+            {
+                return def.MusicClip;
+            }
+            if (def.MusicLoadFailed || def.MusicLoadStarted)
+            {
+                return null;
+            }
+            AudioType audioType = ModManager.AudioTypeForMusicFile(def.MusicPath);
+            if (audioType == AudioType.UNKNOWN)
+            {
+                def.MusicLoadFailed = true;
+                Debug.LogWarning("[AudioManager] Mod '" + def.Id + "' music has an unsupported audio format: " + def.MusicPath);
+                return null;
+            }
+            def.MusicLoadStarted = true;
+            StartCoroutine(LoadModMusic(def, audioType));
+            return null;
+        }
+
+        private IEnumerator LoadModMusic(ModVehicleDef def, AudioType audioType)
+        {
+            string url = new Uri(def.MusicPath).AbsoluteUri;
+            using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(url, audioType))
+            {
+                yield return request.SendWebRequest();
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    def.MusicLoadFailed = true;
+                    Debug.LogWarning("[AudioManager] Mod '" + def.Id + "' music failed to load: " + request.error);
+                }
+                else
+                {
+                    AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
+                    if (clip == null)
+                    {
+                        def.MusicLoadFailed = true;
+                        Debug.LogWarning("[AudioManager] Mod '" + def.Id + "' music decoded to nothing: " + def.MusicPath);
+                    }
+                    else
+                    {
+                        def.MusicClip = clip;
+                    }
+                }
+            }
+            def.MusicLoadStarted = false;
+        }
+
         /// <summary>Which track the player should hear right now:
         /// the medley only while driving the 1989 Batmobile (built-in
         /// vehicle, no mod vehicle selected); the Batman Forever
@@ -863,11 +1006,15 @@ namespace Groundfire
         /// the built-in DeLorean is equipped (driving or flying —
         /// it loops and never swaps back); the Magic School Bus theme
         /// whenever the built-in Magic School Bus is equipped
-        /// (driving or flying — it loops and never swaps back); the
-        /// synthesized cyberpunk loop for every other vehicle —
-        /// including mod vehicles and every future garage vehicle,
-        /// since the checks are "is this the Batmobile / the Batwing /
-        /// the DeLorean / the Magic School Bus" rather than a list. The synthesized battle loop is the fallback if the
+        /// (driving or flying — it loops and never swaps back); a
+        /// mod vehicle's own music file (mod.json "music", 2026-12-01)
+        /// whenever a mod with one is equipped — it wins over the
+        /// Batwing fanfare rule; the synthesized cyberpunk loop for
+        /// every other vehicle — including mod vehicles without
+        /// music and every future garage vehicle, since the checks
+        /// are "is this the Batmobile / the Batwing / the DeLorean /
+        /// the Magic School Bus / a mod with music" rather than a
+        /// list. The synthesized battle loop is the fallback if the
         /// medley file is missing, and the cyberpunk loop is the
         /// fallback if the fanfare or BTTF file is missing. Checked
         /// every frame, so SWITCH / load / New Game / mod selection
@@ -898,10 +1045,27 @@ namespace Groundfire
             // driving. It loops and never swaps back to the cyberpunk
             // loop on landing (changed 2026-11-29 per Jesse).
             ModVehicleDef selectedMod = ModManager.SelectedDef;
+            // 2026-12-01 (Jesse): per-mod background music — a mod
+            // that carries its own music file (mod.json "music")
+            // plays it, looped, while equipped. An explicit music
+            // file is the user's choice, so it wins over the
+            // Batwing-name fanfare rule below; a mod with no music
+            // (or one still loading / failed) falls through to the
+            // existing rules. While the clip loads, the fallback
+            // track below keeps playing and the mod track swaps in
+            // through the normal crossfade once loaded.
+            if (selectedMod != null && !string.IsNullOrEmpty(selectedMod.MusicPath))
+            {
+                AudioClip modClip = ModMusicClip(selectedMod);
+                if (modClip != null)
+                {
+                    return modClip;
+                }
+            }
             if (selectedMod != null
                 && selectedMod.Name == "BATMAN FOREVER BATWING")
             {
-                return fanfareClip != null ? fanfareClip : cyberpunkClip;
+                return fanfareClip != null ? fanfareClip : DefaultMusicClip();
             }
             // 2026-11-29 (Jesse): the Back to the Future theme
             // whenever the built-in DeLorean is equipped — driving
@@ -914,7 +1078,7 @@ namespace Groundfire
                 && ModManager.SelectedDef == null;
             if (isDeLorean)
             {
-                return bttfClip != null ? bttfClip : cyberpunkClip;
+                return bttfClip != null ? bttfClip : DefaultMusicClip();
             }
             // 2026-11-29 (Jesse): the Magic School Bus theme song
             // whenever either built-in Magic School Bus is equipped —
@@ -929,9 +1093,19 @@ namespace Groundfire
                 && ModManager.SelectedDef == null;
             if (isMagicSchoolBus)
             {
-                return msbClip != null ? msbClip : cyberpunkClip;
+                return msbClip != null ? msbClip : DefaultMusicClip();
             }
-            return cyberpunkClip;
+            return DefaultMusicClip();
+        }
+
+        /// <summary>2026-12-01 (Jesse): the default gameplay track —
+        /// his "Ground Fire" default (GroundFireDefault.mp3) when
+        /// staged, else the synthesized cyberpunk loop. Every
+        /// vehicle without its own track, and every missing-file
+        /// fallback above, funnels through here.</summary>
+        private AudioClip DefaultMusicClip()
+        {
+            return defaultClip != null ? defaultClip : cyberpunkClip;
         }
 
         private void EnsureMusicClips()
@@ -981,6 +1155,29 @@ namespace Groundfire
                 if (msbClip == null)
                 {
                     Debug.LogWarning("[AudioManager] MagicSchoolBusTheme not found — the Magic School Bus falls back to the synthesized cyberpunk loop.");
+                }
+            }
+            if (menuClip == null)
+            {
+                // 2026-12-01 (Jesse): his track — "Ground Fire"
+                // (Resources/Audio/GroundFireMenu.mp3) is the main-menu
+                // music, looped, whenever the menu is showing.
+                menuClip = Resources.Load<AudioClip>("Audio/GroundFireMenu");
+                if (menuClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] GroundFireMenu not found — the main menu stays silent.");
+                }
+            }
+            if (defaultClip == null)
+            {
+                // 2026-12-01 (Jesse): his track — "Ground Fire"
+                // (Resources/Audio/GroundFireDefault.mp3) is the
+                // default gameplay music for every vehicle without
+                // its own track, looped.
+                defaultClip = Resources.Load<AudioClip>("Audio/GroundFireDefault");
+                if (defaultClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] GroundFireDefault not found — gameplay falls back to the synthesized cyberpunk loop.");
                 }
             }
             // 2026-11-29 per-vehicle music: the default futuristic

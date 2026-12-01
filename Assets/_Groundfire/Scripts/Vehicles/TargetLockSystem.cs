@@ -484,14 +484,24 @@ namespace Groundfire
             ValidateGateLock();
             SyncStationLock();
             ResumeMineAutopilot();
+            // 2026-12-01 (Jesse): DEST / AUTO sometimes fired
+            // late — LockPressed / AutoPressed are single-consume,
+            // and when a dialogue was open (or the garage) this
+            // guard skipped reading them, so the tap stayed armed
+            // and cycled the lock the moment the dialogue closed.
+            // Read (consume) them every frame and only ACT on them
+            // when input is allowed, so a tap during a dialogue is
+            // dropped instead of going stale.
+            bool lockPressed = InputProvider.LockPressed;
+            bool autoPressed = InputProvider.AutoPressed;
             if (!DialogueUI.IsDialogueOpen
                 && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen))
             {
-                if (InputProvider.LockPressed)
+                if (lockPressed)
                 {
                     CycleNpcLock();
                 }
-                if (InputProvider.AutoPressed)
+                if (autoPressed)
                 {
                     CycleStationLock();
                 }
@@ -824,8 +834,20 @@ namespace Groundfire
             {
                 return false;
             }
+            // 2026-12-01: the garage has the player — engaging
+            // here would fight the hangar view. The buttons are
+            // hidden while it is open, so this is defensive only.
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                }
+                return false;
+            }
             bool startInSpace = JumpGateSystem.IsInSpace;
             bool startUnderground = MineGateway.IsUnderground;
+            bool startGrounded = !controller.IsFlying && !controller.IsDiving;
             // 2026-11-30 mine: there is no route through rock.
             // Underground the only reachable stations are the mine
             // stations (drive the tunnels); a surface or space
@@ -860,20 +882,22 @@ namespace Groundfire
             }
             else if (station.Kind == StationKind.Mine)
             {
-                // On the surface: fly to the mine mouth, like any
-                // ground station. Flying into the mouth trips the
-                // gateway and the resume poll continues underground;
-                // landing just short of it disengages with a toast
+                // On the surface: drive to the mine mouth when
+                // grounded (the mouth is on land — no flight
+                // needed), fly to it when airborne, like any ground
+                // station. Driving into the mouth trips the gateway
+                // and the resume poll continues underground;
+                // arriving just short of it disengages with a toast
                 // instead (see ClearStationLock). Either way AUTO
                 // never flies into rock.
-                waypoints = BuildMineEntranceRoute();
+                waypoints = BuildMineEntranceRoute(startGrounded);
                 pendingMineStation = station;
                 mineResumeArmed = true;
             }
             else
             {
                 waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
-                    controller.transform.position.y);
+                    startGrounded, controller.transform.position);
                 if (station.Kind == StationKind.Space && !startInSpace)
                 {
                     gateIndex = 0;
@@ -890,6 +914,13 @@ namespace Groundfire
             {
                 pendingMineStation = null;
                 mineResumeArmed = false;
+                // 2026-12-01: never fail silently — the only way
+                // EngageAutopilot refuses is an empty waypoint list,
+                // and the player should hear why nothing happened.
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
                 return false;
             }
             SetStationLock(station.Name, waypoints[waypoints.Length - 1]);
@@ -990,6 +1021,12 @@ namespace Groundfire
         {
             if (controller == null || controller.Health <= 0f)
             {
+                // 2026-12-01: never fail silently — a DEST tap with
+                // no live vehicle says so instead of doing nothing.
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
                 return;
             }
             if (destination.IsJumpgate)
@@ -1027,6 +1064,17 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-01: the garage has the player — see
+            // EngageStation. Defensive only (the buttons are hidden
+            // while it is open).
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                }
+                return;
+            }
             // 2026-11-30 mine: no route through rock — the jump
             // gate is 800 m above the mine. Drive through the
             // return portal first (same rule as EngageStation's
@@ -1049,27 +1097,33 @@ namespace Groundfire
                 new Vector3[] { gatePos }, 5f, 0, !startInSpace);
             if (!controller.IsAutopilotActive)
             {
+                // 2026-12-01: never fail silently — see
+                // EngageStation.
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
                 return;
             }
             SetStationLock(JumpgateDestinationName, gatePos);
         }
 
         /// <summary>
-        /// The route for a station. Ground towns + the rig fly via
-        /// a cruise point 150 m above the pad (clears the 120 m
-        /// hero towers) then 14 m over it to descend; the sky
-        /// station climbs to 15 m over its 200 m pad then onto it;
-        /// the water station flies to the surface at the trench
-        /// mouth (-150, 5, -710), swims south at shallow depth to a
-        /// column waypoint over the pad (-150, -20, -950), then
-        /// drops down the shaft to the -1000 m pad
-        /// (the dive engages when the vehicle enters the water over
-        /// the trench; the vertical drop is the DIVE button's
-        /// autopilot form — see VehicleController UpdateAutopilot).
-        /// The eight new water stations use the same shape
-        /// pad-relative: surface point over their own pad at y 5,
-        /// column over their own pad at -20 m — the south station's
-        /// trench-mouth route is unchanged.
+        /// The route for a station. Flying starts fly the old
+        /// shapes: ground towns + the rig via a cruise point 150 m
+        /// above the pad (clears the 120 m hero towers) then 14 m
+        /// over it to descend; the sky station climbs to 15 m over
+        /// its 200 m pad then onto it; the water station flies to
+        /// the surface at the trench mouth (-150, 5, -710), swims
+        /// south at shallow depth to a column waypoint over the pad
+        /// (-150, -20, -950), then drops down the shaft to the
+        /// -1000 m pad (the dive engages when the vehicle enters
+        /// the water over the trench; the vertical drop is the DIVE
+        /// button's autopilot form — see VehicleController
+        /// UpdateAutopilot). The eight new water stations use the
+        /// same shape pad-relative: surface point over their own
+        /// pad at y 5, column over their own pad at -20 m — the
+        /// south station's trench-mouth route is unchanged.
         /// Already diving, the route goes to a column waypoint over
         /// the pad at the player's current depth (clamped to
         /// -29990..-20 m) and then straight down. The space station
@@ -1077,26 +1131,73 @@ namespace Groundfire
         /// already in space. A ground station picked while in space
         /// is prefixed with the return gate. The final waypoint is
         /// always the station's own garage-zone centre.
-        /// Mine stations NEVER reach this method — EngageStation
-        /// routes them (BuildMineEntranceRoute on the surface,
-        /// BuildMineRoute underground), because neither the Ground
-        /// nor the Water shape can reach 500 m down through rock.
+        /// 2026-12-01 (Jesse): no default to fly mode — a
+        /// GROUNDED start on land drives instead, wherever the
+        /// straight line can be driven: a ground town gets just
+        /// its pad (the controller drives it on the ground); the
+        /// sky station gets the ground point below its disc, then
+        /// the pad (the controller takes off for the climb); a
+        /// water station gets the beach point nearest its pad, then
+        /// the -20 m column (the controller drives in, the water
+        /// turns it into a dive, and the column drops it down the
+        /// shaft). A water crossing the car cannot drive — start or
+        /// destination off the land rect, e.g. the oil rig — keeps
+        /// the flying route. Mine stations NEVER reach this method
+        /// — EngageStation routes them (BuildMineEntranceRoute on
+        /// the surface, BuildMineRoute underground), because
+        /// neither the Ground nor the Water shape can reach 500 m
+        /// down through rock.
         /// </summary>
-        private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, float currentY)
+        private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, bool startGrounded, Vector3 startPos)
         {
             List<Vector3> points = new List<Vector3>();
             if (station.Kind != StationKind.Space && startInSpace)
             {
                 points.Add(JumpGateSystem.ReturnGatePosition);
             }
+            // 2026-12-01: a grounded start drives when the trip
+            // starts on the land rect. For a ground destination
+            // the destination must sit on it too — the straight
+            // line between two land points never leaves it (the
+            // rect is convex), so no water crossing is possible.
+            // A water destination is in the ocean by definition:
+            // the drive leg ends at the nearest beach, and the
+            // dive takes over from there.
+            bool startOnLand = !OceanBuilder.IsOutsideLandRect(startPos);
+            bool driveRoute = startGrounded && startOnLand;
             switch (station.Kind)
             {
                 case StationKind.Ground:
-                    points.Add(station.Position + new Vector3(0f, 150f, 0f));
-                    points.Add(station.Position + new Vector3(0f, 14f, 0f));
+                    if (driveRoute && !OceanBuilder.IsOutsideLandRect(station.Position))
+                    {
+                        // Just the pad — the controller drives it
+                        // on the ground (added as the final
+                        // waypoint below). The oil rig fails the
+                        // land test (z -850, off the rect) and
+                        // keeps the flying route: its straight line
+                        // crosses water the car cannot drive.
+                    }
+                    else
+                    {
+                        points.Add(station.Position + new Vector3(0f, 150f, 0f));
+                        points.Add(station.Position + new Vector3(0f, 14f, 0f));
+                    }
                     break;
                 case StationKind.Sky:
-                    points.Add(station.Position + new Vector3(0f, 15f, 0f));
+                    if (driveRoute)
+                    {
+                        // The ground point below the disc — drive
+                        // there, then the pad itself (final
+                        // waypoint) makes the controller take off
+                        // for the climb.
+                        float groundY = TerrainGenerator.SampleHeight(
+                            station.Position.x, station.Position.z);
+                        points.Add(new Vector3(station.Position.x, groundY, station.Position.z));
+                    }
+                    else
+                    {
+                        points.Add(station.Position + new Vector3(0f, 15f, 0f));
+                    }
                     break;
                 case StationKind.Water:
                     // 2026-11-30 (Jesse): DIVE button, autopilot
@@ -1122,7 +1223,31 @@ namespace Groundfire
                         && station.Position.z == WorldData.WaterStationPos.z;
                     if (!startDiving)
                     {
-                        if (isSouthWaterStation)
+                        if (driveRoute)
+                        {
+                            // 2026-12-01: the beach point nearest
+                            // the pad (the pad clamped to the land
+                            // rect) — drive there, then into the
+                            // water, where the dive takes over to
+                            // the column below. The south station's
+                            // beach point is (-150, -700), at the
+                            // trench mouth.
+                            float shoreX = Mathf.Clamp(station.Position.x,
+                                WorldData.LandMinX, WorldData.LandMaxX);
+                            float shoreZ = Mathf.Clamp(station.Position.z,
+                                WorldData.LandMinZ, WorldData.LandMaxZ);
+                            float shoreY = TerrainGenerator.SampleHeight(shoreX, shoreZ);
+                            points.Add(new Vector3(shoreX, shoreY, shoreZ));
+                            if (isSouthWaterStation)
+                            {
+                                points.Add(new Vector3(-150f, -20f, -950f));
+                            }
+                            else
+                            {
+                                points.Add(new Vector3(station.Position.x, -20f, station.Position.z));
+                            }
+                        }
+                        else if (isSouthWaterStation)
                         {
                             points.Add(new Vector3(-150f, 5f, -710f));
                             points.Add(new Vector3(-150f, -20f, -950f));
@@ -1135,7 +1260,7 @@ namespace Groundfire
                     }
                     else
                     {
-                        float columnY = Mathf.Clamp(currentY, -29990f, -20f);
+                        float columnY = Mathf.Clamp(startPos.y, -29990f, -20f);
                         points.Add(new Vector3(station.Position.x, columnY, station.Position.z));
                     }
                     break;
@@ -1159,10 +1284,17 @@ namespace Groundfire
         /// flying into it trips the gateway and the resume poll
         /// continues underground; arriving just short of it
         /// disengages with a toast (see ClearStationLock).
+        /// 2026-12-01 (Jesse): no default to fly mode — a grounded
+        /// start drives straight to the mouth (it is on land), and
+        /// driving into the shaft trips the gateway the same way.
         /// </summary>
-        private static Vector3[] BuildMineEntranceRoute()
+        private static Vector3[] BuildMineEntranceRoute(bool startGrounded)
         {
             Vector3 mouth = MineEntrancePosition();
+            if (startGrounded)
+            {
+                return new Vector3[] { mouth };
+            }
             return new Vector3[]
             {
                 mouth + new Vector3(0f, 150f, 0f),
