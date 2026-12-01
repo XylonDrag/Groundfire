@@ -238,17 +238,24 @@ namespace Groundfire
 
         // 2026-11-30 (Jesse): hangar vehicle spin — rotate the
         // FEATURED vehicle itself, showroom-turntable style. The
-        // spin is visual-only (see ApplySpin): spinYawOffset is
-        // added to the snapshot yaw in LateUpdate, after the
-        // VehicleController has re-asserted the vehicle's real
-        // heading for the frame, and the controller's internal
-        // heading is never touched — so Hide() restores the exact
-        // world facing and the save (position only, no rotation)
-        // is never involved. Reset on every Show() and on every
-        // vehicle switch, like the pan. The parked display ships
-        // never spin — only the featured vehicle.
+        // spin turns the visual Body child (and the preview model,
+        // when one is shown), NOT the vehicle root: the root's
+        // rotation is re-asserted every frame by
+        // VehicleController, so a root spin never showed on the
+        // phone. The Body is the only thing the player sees, and
+        // nothing else writes its local rotation — so the spin
+        // always lands. Base local yaw is captured at Show() /
+        // switch, so a vehicle whose Body is pre-rotated keeps its
+        // facing. The controller's internal heading is never
+        // touched, so Hide() restores the exact world facing and
+        // the save (position only, no rotation) is never involved.
+        // Reset on every Show() and on every vehicle switch, like
+        // the pan. The parked display ships never spin — only the
+        // featured vehicle.
         private float spinYawOffset;
         private float snapshotYaw;
+        private Transform spinBody;
+        private Vector3 spinBodyBaseEuler;
         private Vector3 framingForward = Vector3.forward;
         private int spinTouchId = -1;
         private float spinLastX;
@@ -471,6 +478,7 @@ namespace Groundfire
             spinMouseDragging = false;
             spinAutoActive = false;
             snapshotYaw = vehicle.eulerAngles.y;
+            ResolveSpinBody();
             framingForward = vehicle.forward;
             framingForward.y = 0f;
             if (framingForward.sqrMagnitude < 0.001f)
@@ -600,6 +608,7 @@ namespace Groundfire
                 shownVehicle = current;
                 spinYawOffset = 0f;
                 snapshotYaw = shownVehicle.eulerAngles.y;
+                ResolveSpinBody();
                 framingForward = shownVehicle.forward;
                 framingForward.y = 0f;
                 if (framingForward.sqrMagnitude < 0.001f)
@@ -922,15 +931,39 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Applies the spin to the live vehicle. Runs in LateUpdate,
-        /// AFTER VehicleController.Update has re-asserted the
-        /// vehicle's real heading for the frame (it writes
-        /// transform.rotation from its internal heading every
-        /// frame, and the garage blocks driving input) — so the
-        /// rendered frame shows the spun yaw while the controller's
+        /// Resolves the spin target for the shown vehicle: the
+        /// "Body" child that carries the visible mesh, plus its
+        /// base local yaw (kept, so a pre-rotated Body holds its
+        /// facing). Called at Show() and on every vehicle switch.
+        /// Null when the vehicle has no Body child — ApplySpin
+        /// then falls back to spinning the root.
+        /// </summary>
+        private void ResolveSpinBody()
+        {
+            spinBody = null;
+            spinBodyBaseEuler = Vector3.zero;
+            if (shownVehicle == null)
+            {
+                return;
+            }
+            Transform body = shownVehicle.Find("Body");
+            if (body != null)
+            {
+                spinBody = body;
+                spinBodyBaseEuler = body.localEulerAngles;
+            }
+        }
+
+        /// <summary>
+        /// Applies the spin to the featured vehicle's VISIBLE
+        /// mesh. Runs in LateUpdate. The spin turns the Body
+        /// child's local yaw (or the preview model, when one is
+        /// shown — the live Body's renderers are hidden then), so
+        /// it can never be undone by VehicleController re-asserting
+        /// the root's heading for the frame. The controller's
         /// heading, and therefore the world facing on exit, is
-        /// never changed. Pitch and roll are preserved exactly as
-        /// the controller set them this frame; only yaw is spun.
+        /// never changed. Falls back to the root when a vehicle
+        /// has no Body child.
         /// </summary>
         private void ApplySpin()
         {
@@ -941,6 +974,23 @@ namespace Groundfire
             if (spinAutoActive)
             {
                 spinYawOffset += SpinAutoDegreesPerSecond * Time.deltaTime;
+            }
+            // Preview shown: spin the preview model (parented at
+            // local origin, base rotation identity) instead of the
+            // hidden live Body.
+            if (previewRoot != null)
+            {
+                previewRoot.transform.localRotation =
+                    Quaternion.Euler(0f, spinYawOffset, 0f);
+                return;
+            }
+            if (spinBody != null)
+            {
+                spinBody.localRotation = Quaternion.Euler(
+                    spinBodyBaseEuler.x,
+                    spinBodyBaseEuler.y + spinYawOffset,
+                    spinBodyBaseEuler.z);
+                return;
             }
             Vector3 e = shownVehicle.eulerAngles;
             shownVehicle.rotation = Quaternion.Euler(e.x, snapshotYaw + spinYawOffset, e.z);
@@ -966,6 +1016,18 @@ namespace Groundfire
             if (controller != null)
             {
                 controller.SyncHeading();
+            }
+            // 2026-11-30 spin fix: the spin lives on the Body
+            // child (and the preview model) — put both back to
+            // their base rotation so no spun transform is left
+            // behind.
+            if (previewRoot != null)
+            {
+                previewRoot.transform.localRotation = Quaternion.identity;
+            }
+            if (spinBody != null)
+            {
+                spinBody.localRotation = Quaternion.Euler(spinBodyBaseEuler);
             }
         }
 
@@ -1272,7 +1334,10 @@ namespace Groundfire
             go.name = "Preview_" + (builtInId.HasValue ? builtInId.Value.ToString() : "Mod_" + modId);
             go.transform.SetParent(shownVehicle, false);
             go.transform.localPosition = Vector3.zero;
-            go.transform.localRotation = Quaternion.identity;
+            // 2026-11-30 spin fix: the preview joins the turntable
+            // at the live vehicle's current spun angle instead of
+            // snapping back to zero.
+            go.transform.localRotation = Quaternion.Euler(0f, spinYawOffset, 0f);
             previewRoot = go;
             PreviewVehicleId = builtInId;
             PreviewModId = modId;

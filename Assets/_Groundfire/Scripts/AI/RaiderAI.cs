@@ -17,17 +17,18 @@
 // falloff never binds, since the raycast stops at the range — Light
 // MG 6 dmg, 8 shots/s during a burst; Vex uses Mammoth Cannon
 // numbers, 40 dmg, ~1.2 shots/s). 2026-11-30 (Jesse,
-// "Yes 400-600"): NPC fire at the player is capped at 500 m
-// (midpoint of 400–600 m) — GoF2's 2700 m is far beyond visual
-// range on a phone. The fire chain (AttackRange, WeaponRange,
-// FalloffDistance) is all 500 m and AttackExitRange is 550 m
-// (500 + 10% hysteresis); acquire (DetectionRange 2700 m) and
+// "Yes 400-600"): NPC fire at the player is capped at 250 m —
+// 500 m (the midpoint of 400–600 m) was still beyond visual
+// range on a phone (Jesse: "still getting shot at from long
+// range"). The fire chain (AttackRange, WeaponRange,
+// FalloffDistance) is all 250 m and AttackExitRange is 275 m
+// (250 + 10% hysteresis); acquire (DetectionRange 2700 m) and
 // the chase-persistence gate (ChaseLoseRange 2970 m) are NOT
 // capped, so a raider still approaches from far and arrives
 // visibly before the first shot lands. DesiredMin/DesiredMax are NOT
 // weapon ranges — they are the close-quarters dogfight band held while
 // strafing (GoF2 publishes no equivalent), so they stay 25 m / 40 m:
-// the raider opens fire at 2700 m and closes to the band while firing.
+// the raider opens fire at 250 m and closes to the band while firing.
 // If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
 // in FireOnce() is the single place to switch over to it.
 //
@@ -78,12 +79,13 @@ namespace Groundfire
         private const float VexShotInterval = 0.8f; // ~1.2 shots/s
 
         // 2026-11-30 (Jesse, "Yes 400-600"): NPC FIRE AT THE
-        // PLAYER is capped at 500 m (midpoint of 400–600 m) —
-        // GoF2's 2700 m is far beyond visual range on a phone, so
-        // a raider firing from 1000–2700 m was invisible. Fire
-        // decision (AttackRange), raycast (WeaponRange) and
-        // falloff (FalloffDistance) are all 500 m; AttackExitRange
-        // is 550 m (500 + 10% hysteresis) — the range at which a
+        // PLAYER is capped at 250 m — 500 m (the midpoint of
+        // 400–600 m) was still beyond visual range on a phone, so
+        // a raider firing from 300–500 m was invisible (Jesse:
+        // "still getting shot at from long range"). Fire decision
+        // (AttackRange), raycast (WeaponRange) and falloff
+        // (FalloffDistance) are all 250 m; AttackExitRange is
+        // 275 m (250 + 10% hysteresis) — the range at which a
         // raider drops back to Chase, never a firing range.
         // ChaseLoseRange DELIBERATELY stays 2970 m: it is the
         // chase-persistence gate in UpdateChase, not a firing
@@ -94,8 +96,8 @@ namespace Groundfire
         // visibly before the first shot lands.
         private const float DetectionRange = 2700f;
         private const float ChaseLoseRange = 2970f;
-        private const float AttackRange = 500f;
-        private const float AttackExitRange = 550f;
+        private const float AttackRange = 250f;
+        private const float AttackExitRange = 275f;
         private const float DesiredMinRange = 25f;
         private const float DesiredMaxRange = 40f;
         private const float FleeHealthFraction = 0.2f;
@@ -103,10 +105,10 @@ namespace Groundfire
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
-        private const float WeaponRange = 500f;
-        private const float FalloffDistance = 500f; // Dead falloff
-        // (2026-11-30, player-fire cap): with a 500 m raycast the
-        // falloff can never trigger — set to 500 m so the number
+        private const float WeaponRange = 250f;
+        private const float FalloffDistance = 250f; // Dead falloff
+        // (2026-11-30, player-fire cap): with a 250 m raycast the
+        // falloff can never trigger — set to 250 m so the number
         // agrees with the rest of the chain, not left at 2700 m.
         private const float FalloffMultiplier = 0.6f;
         private const float StrafeFlipInterval = 2.5f;

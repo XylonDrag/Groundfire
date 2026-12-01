@@ -139,6 +139,11 @@ namespace Groundfire
         private GameObject[] markerObjs = new GameObject[MaxStationMarkers];
         private Text[] markerTexts = new Text[MaxStationMarkers];
         private string[] markerLastText = new string[MaxStationMarkers];
+        // 2026-11-30 marker spacing: screen positions (px) of the
+        // visible markers this frame, for the de-overlap pass.
+        private float[] markerPosX = new float[MaxStationMarkers];
+        private float[] markerPosY = new float[MaxStationMarkers];
+        private bool[] markerVisible = new bool[MaxStationMarkers];
         private System.Collections.Generic.List<TargetLockSystem.AutopilotDestination> markerStations;
         private float markerRefreshTimer;
         private float markerTextTimer;
@@ -359,6 +364,7 @@ namespace Groundfire
                 if (dist < StationMarkerHideDistance)
                 {
                     markerObjs[i].SetActive(false);
+                    markerVisible[i] = false;
                     continue;
                 }
                 Vector3 sp = markerCamera.WorldToScreenPoint(dest.Position);
@@ -398,6 +404,9 @@ namespace Groundfire
                 markerObjs[i].SetActive(true);
                 RectTransform rect = markerTexts[i].rectTransform;
                 rect.anchoredPosition = new Vector2(cx / scale, cy / scale);
+                markerPosX[i] = cx;
+                markerPosY[i] = cy;
+                markerVisible[i] = true;
                 if (refreshText || firstShow)
                 {
                     string text = glyph + " " + dest.Name + "\n"
@@ -414,9 +423,82 @@ namespace Groundfire
                         StationMarkerColor(dest.Name, dest.Position);
                 }
             }
+            // 2026-11-30: spread markers that clamped onto the
+            // same screen-edge point before the frame is drawn.
+            SeparateStationMarkers(count, minY, maxY, scale);
             for (int i = count; i < MaxStationMarkers; i++)
             {
                 markerObjs[i].SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// 2026-11-30: stations in the same direction clamp to
+        /// the same screen-edge point and pile onto one another
+        /// (the water stations south of Canopy). Markers sharing
+        /// an x-band get a minimum 46 px vertical gap, so each
+        /// label stays readable. Positions are the screen-px
+        /// values the main loop stored; only markers this pass
+        /// moved get their rect re-set.
+        /// </summary>
+        private void SeparateStationMarkers(int count, float minY, float maxY, float scale)
+        {
+            const float minGap = 46f;
+            const float xBand = 140f;
+            int[] order = new int[count];
+            int n = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (markerVisible[i])
+                {
+                    order[n++] = i;
+                }
+            }
+            for (int a = 1; a < n; a++)
+            {
+                int key = order[a];
+                int b = a - 1;
+                while (b >= 0 && markerPosY[order[b]] > markerPosY[key])
+                {
+                    order[b + 1] = order[b];
+                    b--;
+                }
+                order[b + 1] = key;
+            }
+            for (int a = 0; a < n; a++)
+            {
+                int i = order[a];
+                float y = markerPosY[i];
+                for (int b = 0; b < a; b++)
+                {
+                    int j = order[b];
+                    if (Mathf.Abs(markerPosX[i] - markerPosX[j]) > xBand)
+                    {
+                        continue;
+                    }
+                    if (Mathf.Abs(y - markerPosY[j]) < minGap)
+                    {
+                        y = markerPosY[j] + minGap;
+                    }
+                }
+                if (y > maxY)
+                {
+                    y = maxY;
+                }
+                if (y < minY)
+                {
+                    y = minY;
+                }
+                if (y != markerPosY[i])
+                {
+                    markerPosY[i] = y;
+                    markerTexts[i].rectTransform.anchoredPosition =
+                        new Vector2(markerPosX[i] / scale, y / scale);
+                }
+                else
+                {
+                    markerPosY[i] = y;
+                }
             }
         }
 

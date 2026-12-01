@@ -1093,6 +1093,33 @@ namespace Groundfire
 
         /// <summary>URP Lit shader lookup with the same fallback chain as
         /// Mat()/MatMetal() (Lit → Unlit → InternalErrorShader).</summary>
+        /// <summary>
+        /// Loads a vehicle texture by a spec path. Spec texture
+        /// fields carry the file extension ("Betty_tex0.png",
+        /// "Gof3Shared/ship_..._grgath.png"), but Resources.Load
+        /// takes an extension-less path — with the extension it
+        /// returns null, so the vehicle rendered flat (GoF2 Betty
+        /// showed untextured grey, GoF3 ships lost every map).
+        /// Strips a trailing extension when one is present; an
+        /// already extension-less path (DeLorean, Batmobile,
+        /// ground textures) passes through unchanged.
+        /// </summary>
+        private static Texture2D LoadVehicleTexture(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+            string p = path;
+            int dot = p.LastIndexOf('.');
+            int slash = p.LastIndexOf('/');
+            if (dot > slash)
+            {
+                p = p.Substring(0, dot);
+            }
+            return Resources.Load<Texture2D>(p);
+        }
+
         internal static Shader FindLitShader()
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -1323,7 +1350,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);
@@ -1331,7 +1358,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.NormalTexture))
                 {
-                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    Texture2D normal = LoadVehicleTexture(spec.ResourcePath + "/" + s.NormalTexture);
                     if (normal != null)
                     {
                         mat.SetTexture("_BumpMap", normal);
@@ -1340,7 +1367,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.MetalGlossTexture))
                 {
-                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    Texture2D metalGloss = LoadVehicleTexture(spec.ResourcePath + "/" + s.MetalGlossTexture);
                     if (metalGloss != null)
                     {
                         mat.SetTexture("_MetallicGlossMap", metalGloss);
@@ -1365,7 +1392,7 @@ namespace Groundfire
                     mat.SetColor("_EmissionColor", emission);
                     if (!string.IsNullOrEmpty(s.EmissiveTexture))
                     {
-                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        Texture2D emissive = LoadVehicleTexture(spec.ResourcePath + "/" + s.EmissiveTexture);
                         if (emissive != null)
                         {
                             mat.SetTexture("_EmissionMap", emissive);
@@ -1482,7 +1509,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
                 if (!string.IsNullOrEmpty(s.BaseTexturePath))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(s.BaseTexturePath);
+                    Texture2D diffuse = LoadVehicleTexture(s.BaseTexturePath);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);
@@ -1490,7 +1517,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.NormalTexturePath))
                 {
-                    Texture2D normal = Resources.Load<Texture2D>(s.NormalTexturePath);
+                    Texture2D normal = LoadVehicleTexture(s.NormalTexturePath);
                     if (normal != null)
                     {
                         mat.SetTexture("_BumpMap", normal);
@@ -1499,7 +1526,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.MetalGlossTexturePath))
                 {
-                    Texture2D metalGloss = Resources.Load<Texture2D>(s.MetalGlossTexturePath);
+                    Texture2D metalGloss = LoadVehicleTexture(s.MetalGlossTexturePath);
                     if (metalGloss != null)
                     {
                         mat.SetTexture("_MetallicGlossMap", metalGloss);
@@ -1524,7 +1551,7 @@ namespace Groundfire
                     mat.SetColor("_EmissionColor", emission);
                     if (!string.IsNullOrEmpty(s.EmissiveTexturePath))
                     {
-                        Texture2D emissive = Resources.Load<Texture2D>(s.EmissiveTexturePath);
+                        Texture2D emissive = LoadVehicleTexture(s.EmissiveTexturePath);
                         if (emissive != null)
                         {
                             mat.SetTexture("_EmissionMap", emissive);
@@ -1617,7 +1644,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);
@@ -1734,7 +1761,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);
@@ -1742,7 +1769,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.NormalTexture))
                 {
-                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    Texture2D normal = LoadVehicleTexture(spec.ResourcePath + "/" + s.NormalTexture);
                     if (normal != null)
                     {
                         mat.SetTexture("_BumpMap", normal);
@@ -1751,7 +1778,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.MetalGlossTexture))
                 {
-                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    Texture2D metalGloss = LoadVehicleTexture(spec.ResourcePath + "/" + s.MetalGlossTexture);
                     if (metalGloss != null)
                     {
                         mat.SetTexture("_MetallicGlossMap", metalGloss);
@@ -1776,7 +1803,7 @@ namespace Groundfire
                     mat.SetColor("_EmissionColor", emission);
                     if (!string.IsNullOrEmpty(s.EmissiveTexture))
                     {
-                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        Texture2D emissive = LoadVehicleTexture(spec.ResourcePath + "/" + s.EmissiveTexture);
                         if (emissive != null)
                         {
                             mat.SetTexture("_EmissionMap", emissive);
@@ -1940,7 +1967,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);
@@ -1948,7 +1975,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.NormalTexture))
                 {
-                    Texture2D normal = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.NormalTexture);
+                    Texture2D normal = LoadVehicleTexture(spec.ResourcePath + "/" + s.NormalTexture);
                     if (normal != null)
                     {
                         mat.SetTexture("_BumpMap", normal);
@@ -1957,7 +1984,7 @@ namespace Groundfire
                 }
                 if (!string.IsNullOrEmpty(s.MetalGlossTexture))
                 {
-                    Texture2D metalGloss = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    Texture2D metalGloss = LoadVehicleTexture(spec.ResourcePath + "/" + s.MetalGlossTexture);
                     if (metalGloss != null)
                     {
                         mat.SetTexture("_MetallicGlossMap", metalGloss);
@@ -1982,7 +2009,7 @@ namespace Groundfire
                     mat.SetColor("_EmissionColor", emission);
                     if (!string.IsNullOrEmpty(s.EmissiveTexture))
                     {
-                        Texture2D emissive = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        Texture2D emissive = LoadVehicleTexture(spec.ResourcePath + "/" + s.EmissiveTexture);
                         if (emissive != null)
                         {
                             mat.SetTexture("_EmissionMap", emissive);
@@ -2082,7 +2109,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
                 {
-                    Texture2D diffuse = Resources.Load<Texture2D>(spec.ResourcePath + "/" + s.BaseTexture);
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
                     if (diffuse != null)
                     {
                         mat.SetTexture("_BaseMap", diffuse);

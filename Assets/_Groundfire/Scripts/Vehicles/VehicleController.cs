@@ -1292,16 +1292,29 @@ namespace Groundfire
             else if (!IsPlayerVehicle || !JumpGateSystem.IsInSpace)
             {
                 // 2026-11-30 (Jesse: ocean on all sides): the player
-                // clamps to the land rect inset 20 m on land
-                // (x ±2980, z -680..2980) and to the ocean rect
-                // inset 20 m once outside it (x ±4980, z -2680..4980)
-                // — the test is the 2D outside-rect test, not
-                // IsInOcean, so a flyer over the ocean is not fenced
-                // to the land rect mid-air. NPCs/raiders keep the
-                // ±980 desert clamp — they never leave the desert.
+                // clamps to the land rect on land (x ±3000,
+                // z -700..3000) and to the ocean rect inset 20 m
+                // once outside it (x ±4980, z -2680..4980) — the
+                // test is the 2D outside-rect test, not IsInOcean,
+                // so a flyer over the ocean is not fenced to the
+                // land rect mid-air. NPCs/raiders keep the ±980
+                // desert clamp — they never leave the desert.
+                // 2026-11-30 (Jesse: blocked from the water): the
+                // land clamp used to be inset 20 m (z >= -680),
+                // which fenced the player OFF the ocean entirely —
+                // the ocean starts at the rect edge (z < -700), so
+                // every frame inside the rect pushed the player
+                // back to -680 and the ocean clamp could never
+                // engage; at ~1 m/frame the 20 m band was
+                // uncrossable by driving OR flying, on all four
+                // shores. The land clamp is now the rect edge
+                // itself, so crossing it hands over to the ocean
+                // clamp cleanly. The terrain mesh extends 300 m
+                // past the rect on every side, so no inset is
+                // needed to stay on terrain.
                 // 2026-11-30 mine (underground world): NO surface
                 // rect clamp down here — the land rect ends at
-                // z -700 (LandMinZ), so the z >= -680 land clamp
+                // z -700 (LandMinZ), so the z >= -700 land clamp
                 // below would shove an underground driver north
                 // every frame. The tunnel clamp after
                 // transform.position = pos is the only boundary in
@@ -1316,8 +1329,8 @@ namespace Groundfire
                 }
                 else if (IsPlayerVehicle)
                 {
-                    pos.x = Mathf.Clamp(pos.x, WorldData.LandMinX + 20f, WorldData.LandMaxX - 20f);
-                    pos.z = Mathf.Clamp(pos.z, WorldData.LandMinZ + 20f, WorldData.LandMaxZ - 20f);
+                    pos.x = Mathf.Clamp(pos.x, WorldData.LandMinX, WorldData.LandMaxX);
+                    pos.z = Mathf.Clamp(pos.z, WorldData.LandMinZ, WorldData.LandMaxZ);
                 }
                 else
                 {
