@@ -1711,7 +1711,11 @@ namespace Groundfire
             {
                 return;
             }
-            health.ApplyDamage(health.MaxHealth);
+            // Hull-only damage, bypassing the shield/armour pools:
+            // ApplyDamage(MaxHealth) would be absorbed by a fitted
+            // shield or armour and the vehicle would survive its
+            // own self-destruct. Self-destruct must always destroy.
+            health.ApplyDamageToHull(health.MaxHealth);
         }
 
         /// <summary>Rebuilds the picker rows from the live

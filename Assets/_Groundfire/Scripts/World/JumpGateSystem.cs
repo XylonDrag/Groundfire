@@ -469,7 +469,7 @@ namespace Groundfire
 
         // --- mesh builders ---
 
-        private static Mesh BuildTorusMesh(float major, float minor, int radialSegments, int tubeSegments)
+        internal static Mesh BuildTorusMesh(float major, float minor, int radialSegments, int tubeSegments)
         {
             int ringCount = radialSegments + 1;
             int tubeCount = tubeSegments + 1;
@@ -511,7 +511,7 @@ namespace Groundfire
             return mesh;
         }
 
-        private static Mesh BuildDiscMesh(float radius, int segments)
+        internal static Mesh BuildDiscMesh(float radius, int segments)
         {
             Vector3[] verts = new Vector3[segments + 1];
             Vector3[] norms = new Vector3[segments + 1];

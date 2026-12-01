@@ -38,14 +38,16 @@ namespace Groundfire
     ///                           y = -500. Arriving faces +X, straight
     ///                           at the return portal so it is found
     ///                           at once.
-    ///   Return gateway ...... (14, -500, 0), a timber portal frame
-    ///                           with an amber energy disc, facing -X
+    ///   Return gateway ...... (14, -500, 0), a jumpgate ring
+    ///                           (Jesse, 2026-11-30 — same cyan
+    ///                           torus + energy disc as the space
+    ///                           gates, at tunnel scale), facing -X
     ///                           (toward the centre). Deliberately
     ///                           14 m EAST of the arrival point with a
     ///                           3.5 m trigger: driving through the
     ///                           centre junction must NOT bounce the
     ///                           player back to the surface — only
-    ///                           driving into the portal frame does.
+    ///                           driving into the gate ring does.
     ///   Surface return ...... (40, ground, -20), yaw 0 deg — 20 m
     ///                           south of the shaft mouth, facing it;
     ///                           clear of the 5 m mouth trigger.
@@ -56,10 +58,13 @@ namespace Groundfire
     ///   as JumpGateTrigger) -> RequestDescend/RequestReturn ->
     ///   5 s cooldown (same value as the jump gates) -> LoadingScreen
     ///   .Run() -> teleport -> HUD toast. Both directions use the
-    ///   same pattern and the same cooldown. The look is amber
-    ///   timber/steel, NOT the space gates' cyan rings, and the
-    ///   positions are nowhere near the space gates ((0,300,0) and
-    ///   (8250,250,-180)) — the two systems cannot be confused.
+    ///   same pattern and the same cooldown. The return gateway
+    ///   is a jumpgate ring (Jesse, 2026-11-30) — the space gates'
+    ///   cyan torus + energy disc at tunnel scale — while the
+    ///   shaft mouth itself stays amber timber/steel; the two
+    ///   systems live 500 m apart vertically and the mine gate
+    ///   only ever returns to the surface, so they cannot be
+    ///   confused in use.
     ///
     /// DRIVE-ONLY (effectively): the surface trigger is a 5 m sphere
     /// centred 1.5 m above the ground at the shaft mouth. A driving
@@ -213,7 +218,7 @@ namespace Groundfire
             if (returnDiscMat != null)
             {
                 float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
-                returnDiscMat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+                returnDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
             }
         }
 
@@ -495,42 +500,50 @@ namespace Groundfire
             root.transform.position = ReturnGatewayPosition;
             root.transform.rotation = Quaternion.Euler(0f, ReturnGatewayYaw, 0f);
 
-            // Timber portal frame: two posts + lintel, opening 7 m
-            // wide x 6 m tall, facing the centre junction. The frame
-            // stands on the -500 m floor; the disc hangs in it.
-            Material timberMat = WorldMaterials.Get(new Color(0.45f, 0.32f, 0.18f), 0f, 0.6f);
-            List<Matrix4x4> frame = new List<Matrix4x4>();
-            frame.Add(Matrix4x4.TRS(new Vector3(-3.8f, 3f, 0f), Quaternion.identity, new Vector3(0.8f, 6f, 0.8f)));
-            frame.Add(Matrix4x4.TRS(new Vector3(3.8f, 3f, 0f), Quaternion.identity, new Vector3(0.8f, 6f, 0.8f)));
-            frame.Add(Matrix4x4.TRS(new Vector3(0f, 6.2f, 0f), Quaternion.identity, new Vector3(8.4f, 0.8f, 0.8f)));
-            // Low sill so the portal reads as a doorway, not a gap.
-            frame.Add(Matrix4x4.TRS(new Vector3(0f, 0.25f, 0f), Quaternion.identity, new Vector3(8.4f, 0.5f, 0.8f)));
-            PropMeshUtil.CreateCombined("ReturnFrame", root.transform, PropMeshUtil.Cube,
-                frame, timberMat, false);
+            // 2026-11-30 (Jesse): jumpgate ring — the way home.
+            // Same build as the space gates (torus ring + energy
+            // disc + rim beacons), at tunnel scale: ring radius
+            // 3.2 m centred 3.2 m up, so its foot sits on the
+            // -500 m floor and its crown clears the tunnel roof.
+            // The ring is visual only (no collider); the 3.5 m
+            // trigger sphere below fires the return. Silver
+            // metallic ring, cyan disc and beacons — the space
+            // gates' colours, so it reads as a jumpgate.
+            GameObject ring = new GameObject("ReturnGateRing");
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            MeshFilter ringMf = ring.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = JumpGateSystem.BuildTorusMesh(3.2f, 0.35f, 28, 10);
+            MeshRenderer ringMr = ring.AddComponent<MeshRenderer>();
+            ringMr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
 
-            // Amber energy disc across the opening — the way home.
-            // Vertical cylinder (axis along local Z, the portal's
-            // facing), own material instance, pulsed in Update.
-            // Same amber as the shaft glow; the space gates are cyan.
-            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            disc.name = "ReturnDisc";
+            // Cyan energy disc across the opening — the jump zone.
+            // Own material instance, pulsed in Update.
+            GameObject disc = new GameObject("ReturnDisc");
             disc.transform.SetParent(root.transform, false);
             disc.transform.localPosition = new Vector3(0f, 3.2f, 0f);
-            disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            disc.transform.localScale = new Vector3(6.4f, 0.15f, 6.4f);
-            UnityEngine.Object.Destroy(disc.GetComponent<Collider>());
-            returnDiscMat = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.28f));
-            disc.GetComponent<MeshRenderer>().sharedMaterial = returnDiscMat;
+            MeshFilter discMf = disc.AddComponent<MeshFilter>();
+            discMf.sharedMesh = JumpGateSystem.BuildDiscMesh(2.85f, 32);
+            MeshRenderer discMr = disc.AddComponent<MeshRenderer>();
+            returnDiscMat = JumpGateSystem.MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
+            discMr.sharedMaterial = returnDiscMat;
 
-            // Amber beacons on the posts, so the portal is findable
-            // in the dark before the world worker's tunnel lighting
-            // lands.
-            Material beaconMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.55f, 0.15f), false);
-            List<Matrix4x4> beacons = new List<Matrix4x4>();
-            beacons.Add(Matrix4x4.TRS(new Vector3(-3.8f, 6.9f, 0f), Quaternion.identity, new Vector3(0.7f, 0.7f, 0.7f)));
-            beacons.Add(Matrix4x4.TRS(new Vector3(3.8f, 6.9f, 0f), Quaternion.identity, new Vector3(0.7f, 0.7f, 0.7f)));
-            PropMeshUtil.CreateCombined("ReturnBeacons", root.transform, PropMeshUtil.Cube,
-                beacons, beaconMat, false);
+            // 4 rim beacons (emissive cyan), so the gate is
+            // findable in the dark.
+            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = 45f + i * 90f;
+                float rad = a * Mathf.Deg2Rad;
+                Vector3 bp = new Vector3(Mathf.Cos(rad) * 3.2f, 3.2f + Mathf.Sin(rad) * 3.2f, 0f);
+                GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                beacon.name = "ReturnBeacon" + i;
+                beacon.transform.SetParent(root.transform, false);
+                beacon.transform.localPosition = bp;
+                beacon.transform.localScale = new Vector3(0.35f, 0.35f, 0.35f);
+                UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
+                beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+            }
 
             // The return trigger: 3.5 m sphere in the middle of the
             // disc, 3.2 m up — only a deliberate drive-through fires.

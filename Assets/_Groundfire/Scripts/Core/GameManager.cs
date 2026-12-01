@@ -431,6 +431,10 @@ namespace Groundfire
             // new game (see EquipmentLoadoutStore).
             EquipmentLoadoutStore.ResetForNewGame();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
+            // A new game starts at the spawn with no dock yet — seed
+            // the autosave here so a death before the first dock
+            // still has a return location (see SeedAutosave).
+            SeedAutosave();
         }
 
         public void SaveGame()
@@ -453,6 +457,20 @@ namespace Groundfire
             {
                 HUD.Instance.ShowMessage("Autosaved", 2f);
             }
+        }
+
+        /// <summary>
+        /// 2026-11-30 (Jesse): writes the current state to the
+        /// autosave file WITHOUT the "Autosaved" toast — used when
+        /// a game is loaded or started, so there is always a "last
+        /// autosave location" for the death path (incl.
+        /// self-destruct) to return to, even before the first dock
+        /// of the session. The dock autosave (AutosaveGame) still
+        /// overwrites it on every later dock.
+        /// </summary>
+        private void SeedAutosave()
+        {
+            SaveSystem.SaveAutosave(BuildSaveData());
         }
 
         public bool LoadGame()
@@ -486,7 +504,18 @@ namespace Groundfire
         public bool LoadGameFromSlot(int slot)
         {
             SaveSystem.SetActiveSlot(slot);
-            return LoadGame();
+            bool loaded = LoadGame();
+            if (loaded)
+            {
+                // Seed the autosave at the loaded position, so a
+                // later death (incl. self-destruct) has a "last
+                // autosave location" to return to even if the
+                // player never docks in this session — e.g. after
+                // a reinstall wiped the old autosave file while
+                // the slot save was restored from backup.
+                SeedAutosave();
+            }
+            return loaded;
         }
 
         /// <summary>
