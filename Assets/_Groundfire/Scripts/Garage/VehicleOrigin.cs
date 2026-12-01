@@ -65,7 +65,7 @@ namespace Groundfire
                 case OriginCategory.SpaceCommander: return "Space Cmdr";
                 case OriginCategory.GoF3Manticore: return "GoF3";
                 case OriginCategory.Deep: return "Deep";
-                case OriginCategory.GoFAlliances: return "Alliances";
+                case OriginCategory.GoFAlliances: return "GoF Alliances";
                 case OriginCategory.Downloaded: return "Downloaded";
                 case OriginCategory.MadeByJesse: return "Made by Jesse";
                 case OriginCategory.BuiltInGame: return "Built in-game";
@@ -161,6 +161,26 @@ namespace Groundfire
                 case VehicleId.MagicSchoolBusNormal:
                     return "Made by Jesse";
 
+                // Jesse's own ships (2026-12-01): the 12 website/pCloud
+                // mod vehicles + the 3 Discord ships, now built-ins
+                // (enums 246..260). CreditsUI: author Jesse.
+                case VehicleId.BatwingFlash:
+                case VehicleId.BatwingArkhamAsylum:
+                case VehicleId.BatwingBatplane1985:
+                case VehicleId.BatwingShadowbot:
+                case VehicleId.BatwingTAS:
+                case VehicleId.BatwingForever:
+                case VehicleId.BatwingJLCrisis:
+                case VehicleId.BatwingTDKR:
+                case VehicleId.BatwingArkhamKnight:
+                case VehicleId.Batwing1989:
+                case VehicleId.InnerspaceXForm:
+                case VehicleId.StarFury:
+                case VehicleId.ShadowShip:
+                case VehicleId.VoidNecro:
+                case VehicleId.VoidCommandShip:
+                    return "Made by Jesse";
+
                 // Drivable moon rovers — 3DAssets.dev "Moon Base
                 // Colony and Lunar Rovers" pack, CC0 (CreditsUI).
                 case VehicleId.MoonRover:
@@ -185,6 +205,9 @@ namespace Groundfire
             // 2026-12-01 spacecommander variants (222..244): same game
             // as their base hulls — colour variants, not a new origin.
             if (v >= 222 && v <= 244) return "Space Commander: War and Trade";
+            // 2026-12-01 mech: SCMech = 245 — the Space Commander Mech
+            // (Mech_12, misc folder); the bands above miss 245.
+            if (v == 245) return "Space Commander: War and Trade";
             if (v >= 125 && v <= 203) return "GoF3: Manticore";
             if (v >= 204 && v <= 214) return "Deep";
             if (v >= 217 && v <= 218) return "GoF1"; // Zephyr, VolNoor

@@ -140,11 +140,16 @@ namespace Groundfire
                     };
                 case VehicleId.SubDerketo:
                     // 2026-11-29 submarine: Derketo (Deep u4, 9 verts).
+                    // 2026-12-01 deep-sub fix: the source dart is authored
+                    // rotated 90 deg (tall/narrow) while the other five
+                    // darts are horizontal, so the lofted hull is built
+                    // horizontal -- Width/Height exchanged (same two
+                    // numbers), GroundOffset = Height/2 as for all subs.
                     return new SubmarineSpec
                     {
                         ResourcePath = "SubDerketo",
-                        Width = 1.59f, Height = 3.19f, Length = 5.00f,
-                        GroundOffset = 1.59f,
+                        Width = 3.19f, Height = 1.59f, Length = 5.00f,
+                        GroundOffset = 0.79f,
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
@@ -234,11 +239,14 @@ namespace Groundfire
                     // Jesse-provided FBX render set, 183,423 verts).
                     // Cylindrical re-unwrap (the FBX UVs are 92%
                     // degenerate); one baked 2048 texture, white base.
+                    // 2026-12-01 (Jesse): 3x scale — OBJ vertices x3
+                    // (3.76 x 2.71 x 27.00 m); spec + GroundOffset x3
+                    // to match (collider, FrontZ, hangar framing).
                     return new SubmarineSpec
                     {
                         ResourcePath = "SeaQuest",
-                        Width = 1.25f, Height = 0.90f, Length = 9.00f,
-                        GroundOffset = 0.45f,
+                        Width = 3.75f, Height = 2.70f, Length = 27.00f,
+                        GroundOffset = 1.35f,
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {

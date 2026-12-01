@@ -99,8 +99,11 @@ namespace Groundfire
         // paused / destroyed; the two bools cache the last applied
         // state so the colour / active flag are only touched on change.
         private Text crosshairText;
+        private RectTransform crosshairRect;
         private bool crosshairVisible = true;
         private bool crosshairLocked;
+        private bool crosshairManualAim;
+        private Vector2 crosshairViewport = new Vector2(0.5f, 0.5f);
         private GameObject destroyedPanel;
         private Text destroyedText;
 
@@ -168,6 +171,7 @@ namespace Groundfire
         private static readonly Color FuelColor = new Color(0.20f, 0.60f, 1f, 1f);
         private static readonly Color CrosshairColor = new Color(1f, 1f, 1f, 0.95f);
         private static readonly Color CrosshairLockedColor = new Color(1f, 0.25f, 0.15f, 1f);
+        private static readonly Color CrosshairManualAimColor = new Color(0.15f, 0.85f, 1.00f, 1f);
 
         private void Awake()
         {
@@ -236,6 +240,8 @@ namespace Groundfire
         /// there is no live player vehicle (destroyed / not yet
         /// spawned) there is nothing to aim at. Red while an NPC is
         /// locked (TargetLockSystem.HasNpcLock), white otherwise.
+        /// 2026-12-01 (Jesse): manual aim — cyan and following the
+        /// dragged aim point while the TARGET toggle is on.
         /// Colour / active flag are only touched when the state
         /// changes, so this costs nothing on a steady frame.
         /// </summary>
@@ -264,12 +270,38 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-01 (Jesse): manual aim — the crosshair
+            // follows the dragged aim point instead of sitting at
+            // screen centre, and turns cyan (the TARGET button's
+            // colour) while manual aim holds it; the lock red only
+            // shows when manual aim is off. Position / colour are
+            // only touched when the state changes, so this costs
+            // nothing on a steady frame.
+            bool manualAim = MobileControls.ManualAimOn;
+            Vector2 aimViewport = MobileControls.ManualAimViewport;
+            if (manualAim != crosshairManualAim || aimViewport != crosshairViewport)
+            {
+                crosshairManualAim = manualAim;
+                crosshairViewport = aimViewport;
+                if (crosshairRect != null)
+                {
+                    crosshairRect.anchoredPosition = manualAim
+                        ? new Vector2((aimViewport.x - 0.5f) * Screen.width,
+                            (aimViewport.y - 0.5f) * Screen.height)
+                        : Vector2.zero;
+                }
+            }
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             bool locked = lockSystem != null && lockSystem.HasAnyLock;
             if (locked != crosshairLocked)
             {
                 crosshairLocked = locked;
-                crosshairText.color = locked ? CrosshairLockedColor : CrosshairColor;
+            }
+            Color wantedColor = manualAim ? CrosshairManualAimColor
+                : locked ? CrosshairLockedColor : CrosshairColor;
+            if (crosshairText.color != wantedColor)
+            {
+                crosshairText.color = wantedColor;
             }
         }
 
@@ -621,7 +653,10 @@ namespace Groundfire
             // the mine at a glance. Checked before the water
             // fallback below (position.y < -1), or the underground
             // pads would come out cyan like the dive stations.
-            if (name == "Mine Central" || name == "West Drift" || name == "East Drift")
+            // 2026-12-01: the mine exit rides with them — it is
+            // the mine's way out, not a dive target.
+            if (name == "Mine Central" || name == "West Drift" || name == "East Drift"
+                || name == TargetLockSystem.MineExitDestinationName)
             {
                 return new Color(1f, 0.55f, 0.15f, 1f);
             }
@@ -1221,6 +1256,7 @@ namespace Groundfire
             crossRect.anchorMin = new Vector2(0.5f, 0.5f);
             crossRect.anchorMax = new Vector2(0.5f, 0.5f);
             crossRect.sizeDelta = new Vector2(56f, 56f);
+            crosshairRect = crossRect;
 
             // Top-left: credits / reputation / cargo.
             GameObject statsPanel = CreatePanel(canvasObj.transform, "StatsPanel", PanelColor);

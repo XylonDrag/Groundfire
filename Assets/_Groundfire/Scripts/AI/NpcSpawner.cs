@@ -937,22 +937,30 @@ namespace Groundfire
             controller.SetData(policeData);
             controller.ThrusterGlow = null;
             controller.FlyExhaust = AddPoliceFlyExhaust(root, box);
-            // 2026-11-29 splash look: rear turbine flame at the
+            // 2026-12-01 GoF2 look: rear turbine flame at the
             // rear centre (the police car has no thruster bar, so
-            // this IS its rear exhaust). Same splash assembly as
-            // every VehicleBuilder vehicle.
+            // this IS its rear exhaust). Same GoF2 assembly as
+            // every VehicleBuilder vehicle, in the DeLorean's
+            // exhaust settings (the police car IS a DeLorean).
+            VehicleExhaustStore.VehicleExhaustSettings policeExhaustSettings =
+                VehicleExhaustStore.GetEffective(VehicleExhaustStore.KeyFor(VehicleId.DeLorean),
+                    VehicleExhaustStore.DefaultSettings());
             VehicleBuilder.RearExhaustParts policeExhaust =
                 VehicleBuilder.AddRearExhaustFlame(root,
-                    new Vector3(0f, PoliceGroundOffset, -PoliceLength * 0.5f),
-                    0.40f, null, null, false);
+                    new Vector3[] { new Vector3(0f, PoliceGroundOffset, -PoliceLength * 0.5f) },
+                    0.40f, null, null, false, policeExhaustSettings);
             if (policeExhaust != null)
             {
-                controller.ThrusterFlameBlue = policeExhaust.FlameBlue;
-                controller.ThrusterFlameCore = policeExhaust.FlameCore;
+                controller.ThrusterFlameBlues = policeExhaust.FlameBlues;
+                controller.ThrusterFlameCores = policeExhaust.FlameCores;
+                controller.ThrusterFlameAnchorZs = policeExhaust.AnchorZs;
                 controller.ThrusterGlowSpill = policeExhaust.GlowSpill;
-                controller.ThrusterFlameAnchorZ = policeExhaust.AnchorZ;
+                controller.FlameColor = policeExhaustSettings.Color;
+                controller.FlameBaseLength = policeExhaust.BaseLength;
+                controller.FlameCoreBaseLength = policeExhaust.CoreBaseLength;
                 controller.FlameBlueGlow = policeExhaust.BlueMat;
                 controller.FlameCoreGlow = policeExhaust.WhiteMat;
+                controller.FlameOuterGlow = policeExhaust.FlameMat;
             }
 
             VehicleWeapon weapon = root.AddComponent<VehicleWeapon>();

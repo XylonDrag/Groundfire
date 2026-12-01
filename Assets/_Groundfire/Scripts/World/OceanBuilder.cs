@@ -515,6 +515,33 @@ namespace Groundfire
         private const float UnderwaterFogStart = 0f;
         private const float UnderwaterFogEnd = 55f;
 
+        // Underwater camera background (2026-12-01, Jesse: diving
+        // must always read as dark blue water): the Procedural
+        // skybox is fog-exempt and cycle-driven, so the fog override
+        // below — which only affects geometry — leaves the empty
+        // background to the skybox. By day its below-horizon
+        // hemisphere is warm brown (groundColor 0.45,0.42,0.38) and
+        // its sky is pale blue, so open water reads brown/muddy by
+        // day and dark blue only at night. Measured from Jesse's
+        // screenshots: the good shot's background is (0.03,0.08,0.16)
+        // = this fog colour, the bad shot's brown is (0.51,0.47,0.37)
+        // = the day ground colour after exposure, and its pale band
+        // is (0.56,0.71,0.84) = the day sky tint. Depth is not the
+        // cause (473 m vs 950 m — the seabed is thousands of metres
+        // below both, far past the 55 m fog end); the cause is the
+        // cycle phase. A solid-colour clear with the fog colour
+        // makes the background exactly the dark blue of the good
+        // shot at every depth and every cycle phase. Save/restore
+        // mirrors JumpGateSystem (space): whatever clear state was
+        // active before diving is restored on surfacing, so the
+        // cycle fallback and the space agent are never stomped.
+        // OceanBuilder is a session-persistent singleton (nothing
+        // ever destroys or disables it), so the transition-guarded
+        // restore in LateUpdate is sufficient.
+        private CameraClearFlags savedClearFlags = CameraClearFlags.Skybox;
+        private Color savedBackgroundColor = Color.black;
+        private bool underwaterClearActive;
+
         /// <summary>
         /// Creates the builder GameObject when the scene has none
         /// (same pattern as NpcSpawner.Ensure — the scene ships
@@ -1591,9 +1618,29 @@ namespace Groundfire
                 RenderSettings.ambientSkyColor = new Color(0.02f, 0.06f, 0.12f);
                 RenderSettings.ambientEquatorColor = new Color(0.02f, 0.05f, 0.10f);
                 RenderSettings.ambientGroundColor = new Color(0.01f, 0.02f, 0.04f);
+                // Underwater background: solid dark-blue clear (see
+                // the field comment above). Transition-guarded so the
+                // pre-dive clear state is saved once and restored
+                // once, and so this never fights JumpGateSystem's
+                // space clear (which owns the camera while in space
+                // — this branch never runs there, cam.y is 250 m).
+                if (!underwaterClearActive)
+                {
+                    savedClearFlags = cam.clearFlags;
+                    savedBackgroundColor = cam.backgroundColor;
+                    underwaterClearActive = true;
+                }
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = UnderwaterFog;
             }
             else
             {
+                if (underwaterClearActive)
+                {
+                    cam.clearFlags = savedClearFlags;
+                    cam.backgroundColor = savedBackgroundColor;
+                    underwaterClearActive = false;
+                }
                 RenderSettings.fogStartDistance = DayNightCycle.CurrentFogStart;
                 RenderSettings.fogEndDistance = DayNightCycle.CurrentFogEnd;
             }

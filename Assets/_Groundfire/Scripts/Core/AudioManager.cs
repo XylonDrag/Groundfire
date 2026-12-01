@@ -52,6 +52,16 @@
 // by VehicleId.MagicSchoolBus = 215 and MagicSchoolBusNormal = 216
 // (2026-11-29, Jesse: same theme for the normal bus).
 //
+// SeaQuest theme (2026-12-01, Jesse): the seaQuest DSV opening
+// theme (Resources/Audio/SeaQuestTheme.mp3 — the pilot "To Be or
+// Not to Be" opening credits, composed by John Debney) plays
+// whenever the built-in SeaQuest submarine is equipped — driving
+// or diving, looped, and it never swaps back to the default track
+// (same stay-rule as the Batwing fanfare and the DeLorean theme).
+// Matched by VehicleId.SeaQuest = 221. A mod with its own music
+// still wins over it (per-mod music is checked first); it wins
+// over the default gameplay track.
+//
 // Per-mod music (2026-12-01, Jesse): a mod can carry its own
 // background music — mod.json "music" names an audio file inside
 // the mod folder (.mp3/.ogg/.wav/.aac/.m4a/.aif/.aiff), loaded at
@@ -131,6 +141,96 @@ namespace Groundfire
         private const float MusicVolumeBattle = 0.72f;
         private const float MusicVolumeDucked = 0.18f;
 
+        // 2026-12-01 (Jesse): Options menu — user volume + mute
+        // per channel, persisted in PlayerPrefs (the game's settings
+        // pattern, like AUTODOCK). Mute silences the channel; the
+        // slider value is kept, so unmute restores it. MusicFactor /
+        // SfxFactor are the multipliers applied at the volume
+        // assignment points: StartMenuMusic, UpdateMusic's target,
+        // UpdateEngine's target, and the SFX source every frame in
+        // Update (PlayOneShot's volume multiplies the source volume,
+        // so one assignment scales every one-shot). Additive only —
+        // no change to track selection (DesiredMusicClip) or any SFX
+        // call site.
+        private const string MusicVolumeKey = "Groundfire.MusicVolume";
+        private const string SfxVolumeKey = "Groundfire.SfxVolume";
+        private const string MusicMuteKey = "Groundfire.MusicMuted";
+        private const string SfxMuteKey = "Groundfire.SfxMuted";
+
+        private float musicVolumeUser = 1f;
+        private float sfxVolumeUser = 1f;
+        private bool musicMuted;
+        private bool sfxMuted;
+
+        /// <summary>Options menu: music volume 0..1 (default 1).
+        /// Persisted; applies live through MusicFactor.</summary>
+        public static float MusicVolume
+        {
+            get { return instance != null ? instance.musicVolumeUser : PlayerPrefs.GetFloat(MusicVolumeKey, 1f); }
+            set
+            {
+                float v = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(MusicVolumeKey, v);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.musicVolumeUser = v;
+                }
+            }
+        }
+
+        /// <summary>Options menu: sound (SFX + engine) volume 0..1
+        /// (default 1). Persisted; applies live through SfxFactor.</summary>
+        public static float SfxVolume
+        {
+            get { return instance != null ? instance.sfxVolumeUser : PlayerPrefs.GetFloat(SfxVolumeKey, 1f); }
+            set
+            {
+                float v = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(SfxVolumeKey, v);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.sfxVolumeUser = v;
+                }
+            }
+        }
+
+        /// <summary>Options menu: music muted. The slider value is
+        /// kept, so unmuting restores it.</summary>
+        public static bool MusicMuted
+        {
+            get { return instance != null ? instance.musicMuted : PlayerPrefs.GetInt(MusicMuteKey, 0) == 1; }
+            set
+            {
+                PlayerPrefs.SetInt(MusicMuteKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.musicMuted = value;
+                }
+            }
+        }
+
+        /// <summary>Options menu: sound (SFX + engine) muted. The
+        /// slider value is kept, so unmuting restores it.</summary>
+        public static bool SfxMuted
+        {
+            get { return instance != null ? instance.sfxMuted : PlayerPrefs.GetInt(SfxMuteKey, 0) == 1; }
+            set
+            {
+                PlayerPrefs.SetInt(SfxMuteKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.sfxMuted = value;
+                }
+            }
+        }
+
+        private float MusicFactor() { return musicMuted ? 0f : musicVolumeUser; }
+        private float SfxFactor() { return sfxMuted ? 0f : sfxVolumeUser; }
+
         // Rate limits (seconds) so repeated triggers cannot spam.
         private const float ThudMinInterval = 0.35f;
         private const float ChimeMinInterval = 0.4f;
@@ -152,6 +252,10 @@ namespace Groundfire
         private AudioClip fanfareClip;
         private AudioClip bttfClip;
         private AudioClip msbClip;
+        // 2026-12-01 (Jesse): the seaQuest DSV opening theme
+        // (Resources/Audio/SeaQuestTheme.mp3) — the SeaQuest
+        // submarine's track while equipped, looped.
+        private AudioClip seaQuestClip;
         // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
         // Suno) — GroundFireMenu.mp3 is the main-menu music,
         // GroundFireDefault.mp3 is the default gameplay music for
@@ -245,6 +349,12 @@ namespace Groundfire
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
+            // 2026-12-01 (Jesse): Options menu — restore the user's
+            // volume / mute choices (defaults: full volume, unmuted).
+            musicVolumeUser = PlayerPrefs.GetFloat(MusicVolumeKey, 1f);
+            sfxVolumeUser = PlayerPrefs.GetFloat(SfxVolumeKey, 1f);
+            musicMuted = PlayerPrefs.GetInt(MusicMuteKey, 0) == 1;
+            sfxMuted = PlayerPrefs.GetInt(SfxMuteKey, 0) == 1;
         }
 
         // ---------- public control (music state) ----------
@@ -261,12 +371,15 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-01 (Jesse): Stop first — assigning .clip to a
+            // playing source stops it, and the old isPlaying check
+            // after the swap could skip Play() and leave the game
+            // silent (menu -> gameplay and back). Stop + Play is
+            // deterministic in every direction.
+            manager.musicSource.Stop();
             manager.musicSource.clip = clip;
             manager.musicSource.loop = true;
-            if (!manager.musicSource.isPlaying)
-            {
-                manager.musicSource.Play();
-            }
+            manager.musicSource.Play();
             manager.musicPlaying = true;
             manager.musicPaused = false;
             manager.switchingMusic = false;
@@ -285,13 +398,15 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-01 (Jesse): Stop first — same clip-swap trap
+            // as StartMusic (see there): assigning .clip to a playing
+            // source stops it, so Play() must be unconditional or a
+            // return to the menu from gameplay can sit silent.
+            manager.musicSource.Stop();
             manager.musicSource.clip = manager.menuClip;
             manager.musicSource.loop = true;
-            manager.musicSource.volume = MusicVolumeCruise;
-            if (!manager.musicSource.isPlaying)
-            {
-                manager.musicSource.Play();
-            }
+            manager.musicSource.volume = MusicVolumeCruise * manager.MusicFactor();
+            manager.musicSource.Play();
             manager.musicPlaying = true;
             manager.musicPaused = false;
             manager.switchingMusic = false;
@@ -338,6 +453,19 @@ namespace Groundfire
             instance.musicPaused = false;
         }
 
+        /// <summary>2026-12-01 (Jesse): the main menu is silent
+        /// for gameplay SFX — no turret / weapon / explosion /
+        /// collision / splash / docking sound may ever play while
+        /// it is showing. The world's fire systems are gated at
+        /// their own call sites too; this is the backstop so no
+        /// path — present or future — can leak a gameplay sound
+        /// onto the menu. Menu UI clicks (PlayClick) are NOT
+        /// gated: they are the menu's own sound.</summary>
+        private static bool MenuShowing()
+        {
+            return MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing;
+        }
+
         // ---------- public SFX (one-shots) ----------
 
         /// <summary>Called when the player fires — also holds the battle
@@ -352,6 +480,10 @@ namespace Groundfire
         /// when staged, else the synthesized fire clip).</summary>
         public static void PlayFire(float volume)
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
             AudioClip clip = manager.gof2BlasterClip;
@@ -374,6 +506,10 @@ namespace Groundfire
         /// music hold.</summary>
         public static void PlayPrimaryFire(WeaponDef def, float volume)
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
             AudioClip clip = manager.PrimaryFireClip(def);
@@ -395,6 +531,10 @@ namespace Groundfire
         /// old generic fire call used for launches.</summary>
         public static void PlayMissileLaunch(WeaponDef def)
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
             AudioClip clip = manager.MissileLaunchClip(def);
@@ -416,6 +556,10 @@ namespace Groundfire
         /// turret sound, not the synth.</summary>
         public static void PlayTurretFire(WeaponDef def, float volume)
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
             AudioClip clip = manager.TurretFireClip(def);
@@ -439,6 +583,10 @@ namespace Groundfire
         /// synthesized thud if the staged file is missing.</summary>
         public static void PlayThud()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             if (Time.time - manager.lastThudTime < ThudMinInterval)
             {
@@ -648,6 +796,10 @@ namespace Groundfire
 
         public static void PlayExplosion()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureSfx();
             if (manager.explosionClip != null)
@@ -658,6 +810,10 @@ namespace Groundfire
 
         public static void PlayChime()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             if (Time.time - manager.lastChimeTime < ChimeMinInterval)
             {
@@ -683,6 +839,10 @@ namespace Groundfire
 
         private static void PlayBoostWhoosh()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureSfx();
             if (manager.boostClip != null)
@@ -693,6 +853,10 @@ namespace Groundfire
 
         private static void PlayLift()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureSfx();
             if (manager.liftClip != null)
@@ -703,6 +867,10 @@ namespace Groundfire
 
         private static void PlayLand()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             manager.EnsureSfx();
             if (manager.landClip != null)
@@ -722,6 +890,10 @@ namespace Groundfire
         /// use; silent with a warning if the file is missing.</summary>
         public static void PlayWelcomeHome()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             if (manager.welcomeHomeClip == null)
             {
@@ -748,6 +920,10 @@ namespace Groundfire
         /// transitions are discrete events.</summary>
         public static void PlaySplash()
         {
+            if (MenuShowing())
+            {
+                return;
+            }
             AudioManager manager = Instance;
             if (manager.waterSplashClip == null)
             {
@@ -771,6 +947,17 @@ namespace Groundfire
 
             bool menuShowing = MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing;
             bool paused = PauseMenu.IsCreated && PauseMenu.Instance.IsOpen;
+
+            // 2026-12-01 (Jesse): Options menu — the SFX channel
+            // volume / mute. PlayOneShot's volume parameter
+            // multiplies the source volume, so setting it here
+            // every frame scales every one-shot (fire, turret,
+            // missile, thud, chime, click, splash, voice line)
+            // without touching any call site.
+            if (sfxSource != null)
+            {
+                sfxSource.volume = SfxFactor();
+            }
 
             // Battle hold decays in real gameplay time only.
             if (battleTimer > 0f && dt > 0f)
@@ -801,8 +988,20 @@ namespace Groundfire
             {
                 return;
             }
-            if (menuShowing || paused)
+            if (paused)
             {
+                return;
+            }
+            if (menuShowing)
+            {
+                // 2026-12-01 (Jesse): self-heal — if the menu track
+                // ever stops (clip swap, audio interruption), restart
+                // it; the menu must never sit silent.
+                if (musicPlaying && !musicPaused && menuClip != null
+                    && musicSource.clip == menuClip && !musicSource.isPlaying)
+                {
+                    musicSource.Play();
+                }
                 return;
             }
             // Per-vehicle track (2026-11-29): when the desired track
@@ -838,9 +1037,9 @@ namespace Groundfire
             {
                 battle = RaiderSpawner.Instance.AnyRaiderWithin(vehicle.transform.position, BattleRaiderRange);
             }
-            float target = garageOpen || dialogueOpen
+            float target = (garageOpen || dialogueOpen
                 ? MusicVolumeDucked
-                : battle ? MusicVolumeBattle : MusicVolumeCruise;
+                : battle ? MusicVolumeBattle : MusicVolumeCruise) * MusicFactor();
             float k = dt > 0f ? 1f - Mathf.Exp(-2f * dt) : 1f;
             musicSource.volume = Mathf.Lerp(musicSource.volume, target, k);
         }
@@ -859,7 +1058,10 @@ namespace Groundfire
                 float topSpeed = vehicle.Data != null && vehicle.Data.TopSpeed > 0.01f
                     ? vehicle.Data.TopSpeed : 38f;
                 float speedRatio = Mathf.Clamp01(Mathf.Abs(vehicle.Speed) / topSpeed);
-                targetVolume = 0.06f + 0.20f * speedRatio;
+                // 2026-12-01 (Jesse): Options menu — the engine hum
+                // rides the SFX channel, so the sound volume / mute
+                // applies here too (muted → target 0 → paused below).
+                targetVolume = (0.06f + 0.20f * speedRatio) * SfxFactor();
                 targetPitch = 0.75f + 0.85f * speedRatio
                     + (vehicle.IsBoosting ? 0.15f : 0f)
                     + (vehicle.IsFlying ? 0.10f : 0f);
@@ -1006,14 +1208,17 @@ namespace Groundfire
         /// the built-in DeLorean is equipped (driving or flying —
         /// it loops and never swaps back); the Magic School Bus theme
         /// whenever the built-in Magic School Bus is equipped
-        /// (driving or flying — it loops and never swaps back); a
+        /// (driving or flying — it loops and never swaps back); the
+        /// seaQuest DSV opening theme whenever the built-in SeaQuest
+        /// submarine is equipped (driving or diving — it loops and
+        /// never swaps back); a
         /// mod vehicle's own music file (mod.json "music", 2026-12-01)
         /// whenever a mod with one is equipped — it wins over the
         /// Batwing fanfare rule; the synthesized cyberpunk loop for
         /// every other vehicle — including mod vehicles without
         /// music and every future garage vehicle, since the checks
         /// are "is this the Batmobile / the Batwing / the DeLorean /
-        /// the Magic School Bus / a mod with music" rather than a
+        /// the Magic School Bus / the SeaQuest / a mod with music" rather than a
         /// list. The synthesized battle loop is the fallback if the
         /// medley file is missing, and the cyberpunk loop is the
         /// fallback if the fanfare or BTTF file is missing. Checked
@@ -1095,6 +1300,19 @@ namespace Groundfire
             {
                 return msbClip != null ? msbClip : DefaultMusicClip();
             }
+            // 2026-12-01 (Jesse): the seaQuest DSV opening theme
+            // whenever the built-in SeaQuest submarine is equipped —
+            // driving or diving. It loops and never swaps back to the
+            // default track (same stay-rule as the Batwing fanfare
+            // and the DeLorean theme). Exact VehicleId match, and
+            // per-mod music (checked above) still wins over it.
+            bool isSeaQuest = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.SeaQuest
+                && ModManager.SelectedDef == null;
+            if (isSeaQuest)
+            {
+                return seaQuestClip != null ? seaQuestClip : DefaultMusicClip();
+            }
             return DefaultMusicClip();
         }
 
@@ -1155,6 +1373,19 @@ namespace Groundfire
                 if (msbClip == null)
                 {
                     Debug.LogWarning("[AudioManager] MagicSchoolBusTheme not found — the Magic School Bus falls back to the synthesized cyberpunk loop.");
+                }
+            }
+            if (seaQuestClip == null)
+            {
+                // 2026-12-01 (Jesse): his track — the seaQuest DSV
+                // opening theme (Resources/Audio/SeaQuestTheme.mp3,
+                // the pilot "To Be or Not to Be" opening credits) is
+                // the SeaQuest submarine's music, looped, whenever it
+                // is equipped (driving or diving).
+                seaQuestClip = Resources.Load<AudioClip>("Audio/SeaQuestTheme");
+                if (seaQuestClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] SeaQuestTheme not found — the SeaQuest falls back to the default gameplay track.");
                 }
             }
             if (menuClip == null)

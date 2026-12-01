@@ -64,7 +64,8 @@ namespace Groundfire
         private const float DefaultAccel = 30f;
         private const float DefaultTurnRate = 1.7f;
         private const float DefaultMaxHealth = 250f;
-        private const int DefaultCargoCapacity = 6;
+        // 2026-12-01 (Jesse): every ship's cargo hold is 2,000.
+        private const int DefaultCargoCapacity = 2000;
         private const string DefaultWeaponName = "Heavy MG";
         private const float DefaultWeaponDamage = 14f;
         private const float DefaultWeaponFireRate = 6f;

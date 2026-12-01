@@ -172,11 +172,26 @@ namespace Groundfire
         /// display vehicles keep the default paint.</summary>
         public static void ApplyPaint(GameObject vehicleRoot, PaintSave paint)
         {
+            ApplyPaint(vehicleRoot, paint, IsSpaceCommanderCurrent());
+        }
+
+        /// <summary>Same apply, with the SC-mask question answered
+        /// by the caller: the Model Settings preview paints a
+        /// DISPLAY build of a model that is not the current player
+        /// vehicle, so IsSpaceCommanderCurrent() (which reads the
+        /// player vehicle) would answer for the wrong ship. The
+        /// hangar path keeps the 2-arg form; the preview passes
+        /// SpaceCommanderVehicleSpecs.UsesMaskRepaint(selectedId).
+        /// Either way it is the same repaint system — the Space
+        /// Commander three-region masked repaint for the 7 unpainted
+        /// SC hulls, the runtime texture (hue) repaint for
+        /// everything else — never a second painter.</summary>
+        public static void ApplyPaint(GameObject vehicleRoot, PaintSave paint, bool isSc)
+        {
             if (vehicleRoot == null || paint == null)
             {
                 return;
             }
-            bool isSc = IsSpaceCommanderCurrent();
             List<Texture2D> newTextures = new List<Texture2D>();
             List<Material> newMaterials = new List<Material>();
             List<Texture2D> oldTextures = new List<Texture2D>(runtimeTextures);
@@ -493,8 +508,12 @@ namespace Groundfire
         /// their pixels directly; the staged vehicle textures are
         /// imported non-readable, so those go through a
         /// render-texture blit + ReadPixels (the standard way to read
-        /// a non-readable texture at runtime). Null when unreadable.</summary>
-        private static Color32[] ReadablePixels(Texture2D source)
+        /// a non-readable texture at runtime). Null when unreadable.
+        /// Public for the Model Settings exporter (ModelExporter),
+        /// which encodes a model's diffuse / normal to PNG — the
+        /// export reads the preview's live materials, so a painted
+        /// model's baked texture is what gets written out.</summary>
+        public static Color32[] ReadablePixels(Texture2D source)
         {
             if (source == null)
             {

@@ -51,19 +51,39 @@ namespace Groundfire
     ///       ~0.009 — invisible even with additional lights on. A
     ///       60 m searchlight needs intensity in the hundreds.
     ///
+    /// 2026-12-01 (Jesse: "change all underwater headlights from
+    /// one headlight to two headlights") — his screenshots show the
+    /// single central lamp as one huge white ball washing out the
+    /// screen. The rig is now a mirrored pair: two spots, two beam
+    /// pairs and two lamp glows, offset left/right of the nose
+    /// centreline by a quarter of the vehicle's width (0.35 m
+    /// floor). Each lamp keeps the old single lamp's intensity,
+    /// range, angle and colour — two lights, not a brightness
+    /// change. The old single 0.35 m glow is gone, replaced by two
+    /// 0.22 m glows at the two lamp positions, so the chase camera
+    /// reads two distinct lights instead of one central ball.
+    ///
     /// Tuning (against the underwater fog: dark blue, 0–55 m, so
     /// anything past ~55 m is fog colour no matter what):
-    ///   Spot: warm white, intensity 500, range 60 m, 50 deg cone
-    ///         with a 30 deg hot core — lights the seabed / station /
-    ///         creatures ahead once the URP asset flip lands.
+    ///   Spots: TWO, mirrored — warm white, intensity 500 each,
+    ///         range 60 m, 50 deg cone with a 30 deg hot core —
+    ///         light the seabed / station / creatures ahead once
+    ///         the URP asset flip lands. Offset ±lampX from the
+    ///         centreline (a quarter of the vehicle width, 0.35 m
+    ///         floor).
     ///   Fill: same colour, intensity 40, range 14 m — lights the
-    ///         seabed / station pad right under the nose.
-    ///   Beam: 45 m long (ends inside the fog, so the tip fades into
-    ///         the murk instead of cutting off), outer cone 50 deg /
-    ///         alpha 0.10, inner cone 30 deg / alpha 0.16, fading to
-    ///         nothing at the tip via a procedural gradient texture.
-    ///   Glow: 0.35 m radius lamp sphere at the nose, alpha 0.7.
-    /// One spot + one point, no shadows, no per-frame allocations
+    ///         seabed / station pad right under the nose. Still a
+    ///         single central fill; it is near-field light, not a
+    ///         headlight.
+    ///   Beams: one outer + inner cone pair per lamp (45 m long,
+    ///         ends inside the fog so the tip fades into the murk
+    ///         instead of cutting off), outer cone 50 deg /
+    ///         alpha 0.10, inner cone 30 deg / alpha 0.16, fading
+    ///         to nothing at the tip via a procedural gradient
+    ///         texture.
+    ///   Glows: two 0.22 m radius lamp spheres, one at each lamp,
+    ///         alpha 0.7.
+    /// Two spots + one point fill, no shadows, no per-frame allocations
     /// (Update only reads properties and compares references; the
     /// rig is rebuilt only when the player vehicle changes, e.g. on
     /// vehicle swap or load; the beam meshes/materials are built once
@@ -87,8 +107,15 @@ namespace Groundfire
         private const float FillIntensity = 40f;
         private const float FillRange = 14f;
 
-        // How far ahead of the nose the spot housing sits.
+        // How far ahead of the nose the spot housings sit.
         private const float NoseClearance = 0.25f;
+
+        // Headlight pair (2026-12-01): each lamp sits this far off
+        // the nose centreline — a quarter of the vehicle's width,
+        // with a 0.35 m floor so narrow vehicles still read as two
+        // distinct lights from the chase camera.
+        private const float LampOffsetFraction = 0.25f;
+        private const float LampOffsetMin = 0.35f;
 
         // Visible beam (Unlit geometry — renders even though the
         // URP asset has additional lights disabled; see the header).
@@ -98,7 +125,7 @@ namespace Groundfire
         private const float BeamBaseRadius = 0.3f;
         private const float BeamOuterAlpha = 0.10f;
         private const float BeamInnerAlpha = 0.16f;
-        private const float GlowRadius = 0.35f;
+        private const float GlowRadius = 0.22f;
         private const float GlowAlpha = 0.7f;
 
         // Fallback collider (same numbers VehicleBuilder uses when a
@@ -108,11 +135,15 @@ namespace Groundfire
 
         private Transform attachedVehicle;
         private GameObject rig;
-        private Light spot;
+        private Light spotLeft;
+        private Light spotRight;
         private Light fill;
-        private MeshRenderer beamOuterRenderer;
-        private MeshRenderer beamInnerRenderer;
-        private MeshRenderer glowRenderer;
+        private MeshRenderer beamOuterLeftRenderer;
+        private MeshRenderer beamOuterRightRenderer;
+        private MeshRenderer beamInnerLeftRenderer;
+        private MeshRenderer beamInnerRightRenderer;
+        private MeshRenderer glowLeftRenderer;
+        private MeshRenderer glowRightRenderer;
         private bool lightsOn;
 
         // Shared beam assets — built once, reused across rig
@@ -171,25 +202,41 @@ namespace Groundfire
             }
 
             lightsOn = on;
-            if (spot != null)
+            if (spotLeft != null)
             {
-                spot.enabled = on;
+                spotLeft.enabled = on;
+            }
+            if (spotRight != null)
+            {
+                spotRight.enabled = on;
             }
             if (fill != null)
             {
                 fill.enabled = on;
             }
-            if (beamOuterRenderer != null)
+            if (beamOuterLeftRenderer != null)
             {
-                beamOuterRenderer.enabled = on;
+                beamOuterLeftRenderer.enabled = on;
             }
-            if (beamInnerRenderer != null)
+            if (beamOuterRightRenderer != null)
             {
-                beamInnerRenderer.enabled = on;
+                beamOuterRightRenderer.enabled = on;
             }
-            if (glowRenderer != null)
+            if (beamInnerLeftRenderer != null)
             {
-                glowRenderer.enabled = on;
+                beamInnerLeftRenderer.enabled = on;
+            }
+            if (beamInnerRightRenderer != null)
+            {
+                beamInnerRightRenderer.enabled = on;
+            }
+            if (glowLeftRenderer != null)
+            {
+                glowLeftRenderer.enabled = on;
+            }
+            if (glowRightRenderer != null)
+            {
+                glowRightRenderer.enabled = on;
             }
         }
 
@@ -205,11 +252,15 @@ namespace Groundfire
             {
                 Destroy(rig);
             }
-            spot = null;
+            spotLeft = null;
+            spotRight = null;
             fill = null;
-            beamOuterRenderer = null;
-            beamInnerRenderer = null;
-            glowRenderer = null;
+            beamOuterLeftRenderer = null;
+            beamOuterRightRenderer = null;
+            beamInnerLeftRenderer = null;
+            beamInnerRightRenderer = null;
+            glowLeftRenderer = null;
+            glowRightRenderer = null;
             lightsOn = false;
             attachedVehicle = player.transform;
 
@@ -226,24 +277,16 @@ namespace Groundfire
             float noseZ = centre.z + size.z * 0.5f + NoseClearance;
             // Searchlight height: near the roofline at the front.
             float mountY = centre.y + size.y * 0.3f;
+            // Headlight pair: mirrored about the centreline, a
+            // quarter of the vehicle width apart each side (0.35 m
+            // floor so narrow vehicles still read as two lights).
+            float lampX = Mathf.Max(size.x * LampOffsetFraction, LampOffsetMin);
 
             rig = new GameObject("DiveLightRig");
             rig.transform.SetParent(player.transform, false);
 
-            GameObject spotObject = new GameObject("DiveSpotlight");
-            spotObject.transform.SetParent(rig.transform, false);
-            spotObject.transform.localPosition = new Vector3(0f, mountY, noseZ);
-            // Identity rotation: a Unity spotlight shines along its
-            // transform's +Z, which is the vehicle's nose (+Z) here.
-            spot = spotObject.AddComponent<Light>();
-            spot.type = LightType.Spot;
-            spot.color = LightColour;
-            spot.intensity = SpotIntensity;
-            spot.range = SpotRange;
-            spot.spotAngle = SpotAngle;
-            spot.innerSpotAngle = SpotInnerAngle;
-            spot.shadows = LightShadows.None;
-            spot.enabled = false;
+            spotLeft = AddSpotlight("DiveSpotlightLeft", -lampX, mountY, noseZ);
+            spotRight = AddSpotlight("DiveSpotlightRight", lampX, mountY, noseZ);
 
             GameObject fillObject = new GameObject("DiveFillLight");
             fillObject.transform.SetParent(rig.transform, false);
@@ -256,7 +299,7 @@ namespace Groundfire
             fill.shadows = LightShadows.None;
             fill.enabled = false;
 
-            // Visible beam + lamp glow: Unlit geometry, so the player
+            // Visible beams + lamp glows: Unlit geometry, so the player
             // sees the lights coming from the front of the ship even
             // though the URP asset currently disables additional
             // lights (see the header). Built once and shared across
@@ -265,10 +308,36 @@ namespace Groundfire
             EnsureBeamAssets();
             if (beamAssetsReady)
             {
-                beamOuterRenderer = AddBeamCone("DiveBeamOuter", beamOuterMesh, beamOuterMaterial, mountY, noseZ);
-                beamInnerRenderer = AddBeamCone("DiveBeamInner", beamInnerMesh, beamInnerMaterial, mountY, noseZ);
-                glowRenderer = AddLampGlow(mountY, noseZ);
+                beamOuterLeftRenderer = AddBeamCone("DiveBeamOuterLeft", beamOuterMesh, beamOuterMaterial, -lampX, mountY, noseZ);
+                beamOuterRightRenderer = AddBeamCone("DiveBeamOuterRight", beamOuterMesh, beamOuterMaterial, lampX, mountY, noseZ);
+                beamInnerLeftRenderer = AddBeamCone("DiveBeamInnerLeft", beamInnerMesh, beamInnerMaterial, -lampX, mountY, noseZ);
+                beamInnerRightRenderer = AddBeamCone("DiveBeamInnerRight", beamInnerMesh, beamInnerMaterial, lampX, mountY, noseZ);
+                glowLeftRenderer = AddLampGlow("DiveLampGlowLeft", -lampX, mountY, noseZ);
+                glowRightRenderer = AddLampGlow("DiveLampGlowRight", lampX, mountY, noseZ);
             }
+        }
+
+        /// <summary>
+        /// One searchlight of the mirrored pair. Identity rotation:
+        /// a Unity spotlight shines along its transform's +Z, which
+        /// is the vehicle's nose (+Z) here. Starts disabled;
+        /// SetLights toggles it.
+        /// </summary>
+        private Light AddSpotlight(string name, float x, float mountY, float noseZ)
+        {
+            GameObject spotObject = new GameObject(name);
+            spotObject.transform.SetParent(rig.transform, false);
+            spotObject.transform.localPosition = new Vector3(x, mountY, noseZ);
+            Light spot = spotObject.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.color = LightColour;
+            spot.intensity = SpotIntensity;
+            spot.range = SpotRange;
+            spot.spotAngle = SpotAngle;
+            spot.innerSpotAngle = SpotInnerAngle;
+            spot.shadows = LightShadows.None;
+            spot.enabled = false;
+            return spot;
         }
 
         /// <summary>
@@ -410,14 +479,14 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// One beam cone at the lamp position, extending forward
+        /// One beam cone at one lamp's position, extending forward
         /// (+Z) from the nose. Starts disabled; SetLights toggles it.
         /// </summary>
-        private MeshRenderer AddBeamCone(string name, Mesh mesh, Material material, float mountY, float noseZ)
+        private MeshRenderer AddBeamCone(string name, Mesh mesh, Material material, float x, float mountY, float noseZ)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(rig.transform, false);
-            go.transform.localPosition = new Vector3(0f, mountY, noseZ);
+            go.transform.localPosition = new Vector3(x, mountY, noseZ);
             MeshFilter filter = go.AddComponent<MeshFilter>();
             filter.sharedMesh = mesh;
             MeshRenderer renderer = go.AddComponent<MeshRenderer>();
@@ -429,15 +498,16 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Glowing lamp sphere at the nose — the visible source the
-        /// beams come from. Starts disabled; SetLights toggles it.
+        /// Glowing lamp sphere at one lamp of the pair — the visible
+        /// source its beam comes from. Starts disabled; SetLights
+        /// toggles it.
         /// </summary>
-        private MeshRenderer AddLampGlow(float mountY, float noseZ)
+        private MeshRenderer AddLampGlow(string name, float x, float mountY, float noseZ)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "DiveLampGlow";
+            go.name = name;
             go.transform.SetParent(rig.transform, false);
-            go.transform.localPosition = new Vector3(0f, mountY, noseZ);
+            go.transform.localPosition = new Vector3(x, mountY, noseZ);
             go.transform.localScale = Vector3.one * (GlowRadius * 2f);
             Collider collider = go.GetComponent<Collider>();
             if (collider != null)

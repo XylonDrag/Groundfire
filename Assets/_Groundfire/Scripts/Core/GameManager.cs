@@ -449,6 +449,22 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-01 (Jesse): save from the hangar slot picker —
+        /// Save-As. The picked slot becomes the active slot first,
+        /// then SaveGame() writes there, so every later save (pause
+        /// SAVE, the next dock's autosave source) follows the new
+        /// slot — same rule as LoadGameFromSlot / StartNewGameInSlot.
+        /// Writes ONLY that slot: never the autosave file, never
+        /// another manual slot. Story completion still calls
+        /// AutosaveGame() and is untouched by this.
+        /// </summary>
+        public void SaveGameToSlot(int slot)
+        {
+            SaveSystem.SetActiveSlot(slot);
+            SaveGame();
+        }
+
+        /// <summary>
         /// 2026-11-30 (Jesse): dock autosave. Writes the full current
         /// state to the dedicated autosave file ONLY — never to slots
         /// 1–15, and never changes the active slot (the player keeps

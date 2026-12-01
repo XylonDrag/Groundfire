@@ -23,6 +23,16 @@ namespace Groundfire
         public float WeaponFireRate { get; private set; }
 
         /// <summary>
+        /// 2026-12-01 (Jesse): every ship's cargo hold is 2,000.
+        /// The per-vehicle table values (6, 14, ...) are ignored —
+        /// the constructor forces this for every vehicle, built-in
+        /// or mod (ToVehicleData goes through here too). Cargo
+        /// upgrades (+4/level) and compressor equipment (+%) still
+        /// add on top of the 2,000 base.
+        /// </summary>
+        public const int BaseCargoCapacity = 2000;
+
+        /// <summary>
         /// 2026-11-30 (cluster C, item 4): minimum hull for the
         /// PLAYER's vehicles. Every player vehicle — stock, DLC,
         /// modded/imported — has at least this much max hull. Applied
@@ -55,7 +65,10 @@ namespace Groundfire
             Accel = accel;
             TurnRate = turnRate;
             MaxHealth = maxHealth;
-            CargoCapacity = cargoCapacity;
+            // 2026-12-01 (Jesse): every ship's cargo hold is 2,000 —
+            // the table value in cargoCapacity is ignored (see
+            // BaseCargoCapacity above).
+            CargoCapacity = BaseCargoCapacity;
             WeaponName = weaponName;
             WeaponDamage = weaponDamage;
             WeaponFireRate = weaponFireRate;
@@ -1518,6 +1531,117 @@ namespace Groundfire
                 case VehicleId.SCMuleSlate:
                     return new VehicleData(VehicleId.SCMuleSlate, "T12 Mule (Slate)",
                         30000, 36f, 20f, 1.2f, 430f, 28, "Light MG", 10f, 8.0f);
+                case VehicleId.SCMech:
+                    // 2026-12-01 mech: Space Commander War and Trade
+                    // (Mech_12, misc folder). Price is PROPOSED
+                    // (agent-proposed, not Jesse's decision).
+                    return new VehicleData(VehicleId.SCMech, "Mech",
+                        42000, 33f, 18f, 1.1f, 500f, 32, "Cannon", 24f, 3.0f);
+                case VehicleId.BatwingFlash:
+                    // 2026-12-01 Jesse ships: The Flash Movie Batwing. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingFlash, "The Flash Movie Batwing",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingArkhamAsylum:
+                    // 2026-12-01 Jesse ships: ARKHAM ASYLUM BATWING. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingArkhamAsylum, "ARKHAM ASYLUM BATWING",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingBatplane1985:
+                    // 2026-12-01 Jesse ships: THE BATPLANE. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingBatplane1985, "THE BATPLANE",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingShadowbot:
+                    // 2026-12-01 Jesse ships: THE BATJET SHADOWBOT. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingShadowbot, "THE BATJET SHADOWBOT",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingTAS:
+                    // 2026-12-01 Jesse ships: Batman TAS Batwing. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingTAS, "Batman TAS Batwing",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingForever:
+                    // 2026-12-01 Jesse ships: Batman Forever Batwing. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingForever, "Batman Forever Batwing",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingJLCrisis:
+                    // 2026-12-01 Jesse ships: JL CRISIS ON INFINITE EARTHS BATWING. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingJLCrisis, "JL CRISIS ON INFINITE EARTHS BATWING",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingTDKR:
+                    // 2026-12-01 Jesse ships: TDKR THE BAT. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingTDKR, "TDKR THE BAT",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.BatwingArkhamKnight:
+                    // 2026-12-01 Jesse ships: ARKHAM KNIGHT BATWING. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.BatwingArkhamKnight, "ARKHAM KNIGHT BATWING",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.Batwing1989:
+                    // 2026-12-01 Jesse ships: 1989 Batwing. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.Batwing1989, "1989 Batwing",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.InnerspaceXForm:
+                    // 2026-12-01 Jesse ships: INNERSPACE X FORM. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.InnerspaceXForm, "INNERSPACE X FORM",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.StarFury:
+                    // 2026-12-01 Jesse ships: Star Fury. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.StarFury, "Star Fury",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.ShadowShip:
+                    // 2026-12-01 Jesse ships: Babylon 5 Shadow Ship. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.ShadowShip, "Babylon 5 Shadow Ship",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.VoidNecro:
+                    // 2026-12-01 Jesse ships: Void Necro. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.VoidNecro, "Void Necro",
+                        0, 50.0000f, 30.0000f, 1.5500f, 1000.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+                case VehicleId.VoidCommandShip:
+                    // 2026-12-01 Jesse ships: Void Command Ship. Price 0 —
+                    // Jesse's own ship, his mods are free. Stats from
+                    // the mod.json / ships.json source (cargo is forced
+                    // to 2000 by the constructor, like every vehicle).
+                    return new VehicleData(VehicleId.VoidCommandShip, "Void Command Ship",
+                        0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

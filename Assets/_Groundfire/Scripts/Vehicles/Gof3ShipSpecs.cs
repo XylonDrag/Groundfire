@@ -3982,27 +3982,30 @@ namespace Groundfire
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
+                        // 2026-12-01: z pulled onto the stern face — the
+                        // game's nodes sat 0.5-1.1 m behind it (flames would
+                        // float off the hull); x/y are the game's own nodes.
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.3977f, 1.4769f, -4.1560f),
-                            new Vector3(-0.4046f, 1.4769f, -4.1560f),
-                            new Vector3(0.6367f, 1.8030f, -4.2612f),
-                            new Vector3(-0.6370f, 1.8054f, -4.2612f),
-                            new Vector3(-1.7145f, 1.6199f, -3.7335f),
-                            new Vector3(1.7156f, 1.6199f, -3.7335f),
-                            new Vector3(2.7438f, 1.4715f, -3.6957f),
-                            new Vector3(-2.7448f, 1.4730f, -3.6957f),
+                            new Vector3(0.3977f, 1.4769f, -3.5600f),
+                            new Vector3(-0.4046f, 1.4769f, -3.5600f),
+                            new Vector3(0.6367f, 1.8030f, -3.7200f),
+                            new Vector3(-0.6370f, 1.8054f, -3.7200f),
+                            new Vector3(-1.7145f, 1.6199f, -2.5900f),
+                            new Vector3(1.7156f, 1.6199f, -2.5900f),
+                            new Vector3(2.7438f, 1.4715f, -2.9600f),
+                            new Vector3(-2.7448f, 1.4730f, -2.9600f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(0.3977f, 0.0600f, -4.1560f),
-                            new Vector3(-0.4046f, 0.0600f, -4.1560f),
-                            new Vector3(0.6367f, 0.0600f, -4.2612f),
-                            new Vector3(-0.6370f, 0.0600f, -4.2612f),
-                            new Vector3(-1.7145f, 0.0600f, -3.7335f),
-                            new Vector3(1.7156f, 0.0600f, -3.7335f),
-                            new Vector3(2.7438f, 0.0600f, -3.6957f),
-                            new Vector3(-2.7448f, 0.0600f, -3.6957f),
+                            new Vector3(0.3977f, 0.0600f, -3.5600f),
+                            new Vector3(-0.4046f, 0.0600f, -3.5600f),
+                            new Vector3(0.6367f, 0.0600f, -3.7200f),
+                            new Vector3(-0.6370f, 0.0600f, -3.7200f),
+                            new Vector3(-1.7145f, 0.0600f, -2.5900f),
+                            new Vector3(1.7156f, 0.0600f, -2.5900f),
+                            new Vector3(2.7438f, 0.0600f, -2.9600f),
+                            new Vector3(-2.7448f, 0.0600f, -2.9600f),
                         },
                     };
                 case VehicleId.Gof3Terran031Gold:
@@ -4021,27 +4024,30 @@ namespace Groundfire
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
+                        // 2026-12-01: z pulled onto the stern face — the
+                        // game's nodes sat 0.5-1.1 m behind it (flames would
+                        // float off the hull); x/y are the game's own nodes.
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.3977f, 1.4769f, -4.1560f),
-                            new Vector3(-0.4046f, 1.4769f, -4.1560f),
-                            new Vector3(0.6367f, 1.8030f, -4.2612f),
-                            new Vector3(-0.6370f, 1.8054f, -4.2612f),
-                            new Vector3(-1.7145f, 1.6199f, -3.7335f),
-                            new Vector3(1.7156f, 1.6199f, -3.7335f),
-                            new Vector3(2.7438f, 1.4715f, -3.6957f),
-                            new Vector3(-2.7448f, 1.4730f, -3.6957f),
+                            new Vector3(0.3977f, 1.4769f, -3.5600f),
+                            new Vector3(-0.4046f, 1.4769f, -3.5600f),
+                            new Vector3(0.6367f, 1.8030f, -3.7200f),
+                            new Vector3(-0.6370f, 1.8054f, -3.7200f),
+                            new Vector3(-1.7145f, 1.6199f, -2.5900f),
+                            new Vector3(1.7156f, 1.6199f, -2.5900f),
+                            new Vector3(2.7438f, 1.4715f, -2.9600f),
+                            new Vector3(-2.7448f, 1.4730f, -2.9600f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(0.3977f, 0.0600f, -4.1560f),
-                            new Vector3(-0.4046f, 0.0600f, -4.1560f),
-                            new Vector3(0.6367f, 0.0600f, -4.2612f),
-                            new Vector3(-0.6370f, 0.0600f, -4.2612f),
-                            new Vector3(-1.7145f, 0.0600f, -3.7335f),
-                            new Vector3(1.7156f, 0.0600f, -3.7335f),
-                            new Vector3(2.7438f, 0.0600f, -3.6957f),
-                            new Vector3(-2.7448f, 0.0600f, -3.6957f),
+                            new Vector3(0.3977f, 0.0600f, -3.5600f),
+                            new Vector3(-0.4046f, 0.0600f, -3.5600f),
+                            new Vector3(0.6367f, 0.0600f, -3.7200f),
+                            new Vector3(-0.6370f, 0.0600f, -3.7200f),
+                            new Vector3(-1.7145f, 0.0600f, -2.5900f),
+                            new Vector3(1.7156f, 0.0600f, -2.5900f),
+                            new Vector3(2.7438f, 0.0600f, -2.9600f),
+                            new Vector3(-2.7448f, 0.0600f, -2.9600f),
                         },
                     };
                 case VehicleId.Gof3Vossk100:

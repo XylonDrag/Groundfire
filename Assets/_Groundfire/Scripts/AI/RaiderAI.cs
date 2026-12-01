@@ -602,6 +602,15 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-01 (Jesse): no firing while the main menu is
+            // showing — the world stays live behind the menu; raiders
+            // must not shoot the parked player while the player is
+            // on the menu.
+            if (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
+            {
+                return;
+            }
+
             if (playerTransform == null || playerController == null)
             {
                 return;

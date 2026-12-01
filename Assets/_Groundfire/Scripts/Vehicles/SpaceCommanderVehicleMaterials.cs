@@ -110,6 +110,9 @@ namespace Groundfire
                 case VehicleId.SCGorilla:
                 case VehicleId.SCHippo:
                 case VehicleId.SCRex:
+                // 2026-12-01 mech: SCMech = 245 — the Space Commander Mech
+                // (Mech_12, misc folder), same imported-mesh path.
+                case VehicleId.SCMech:
                 // 2026-12-01 spacecommander variants (222..244): same
                 // imported-mesh path as their base hulls.
                 case VehicleId.SCVultureEmber:
@@ -143,17 +146,17 @@ namespace Groundfire
 
         /// <summary>
         /// True only for the SC hulls that still take the three-region
-        /// mask repaint (2026-12-01 repaint-path fix): the 7 hulls
-        /// with NO per-ship paint, which still carry the shared
-        /// masked-bake texture (MD5 81b0c978…) on the game's ORIGINAL
-        /// UVs, so Fighter_Mask_B aligns on them. The 19 painted
-        /// hulls + 23 colour variants (enums 99–124 painted, 222–244)
-        /// carry REMAPPED UVs from the re-UV + photo-projection
-        /// pipeline, so the mask would land on the wrong regions —
-        /// they take the hue-shift repaint path instead (see
-        /// VehiclePaint.IsSpaceCommanderCurrent). Hand-maintained,
-        /// like the variant cases above: a generator re-run would
-        /// drop this, same as the variant cases.
+        /// mask repaint (2026-12-01 repaint-path fix): the 8 hulls
+        /// with NO per-ship paint (the 7 originals + the Mech), which
+        /// still carry the shared masked-bake texture (MD5 81b0c978…)
+        /// on the game's ORIGINAL UVs, so Fighter_Mask_B aligns on
+        /// them. The 19 painted hulls + 23 colour variants (enums
+        /// 99–124 painted, 222–244) carry REMAPPED UVs from the
+        /// re-UV + photo-projection pipeline, so the mask would land
+        /// on the wrong regions — they take the hue-shift repaint
+        /// path instead (see VehiclePaint.IsSpaceCommanderCurrent).
+        /// Hand-maintained, like the variant cases above: a
+        /// generator re-run would drop this, same as the variant cases.
         /// </summary>
         public static bool UsesMaskRepaint(VehicleId id)
         {
@@ -166,6 +169,7 @@ namespace Groundfire
                 case VehicleId.SCGidorah:
                 case VehicleId.SCHippo:
                 case VehicleId.SCRex:
+                case VehicleId.SCMech:
                     return true;
                 default:
                     return false;
@@ -267,7 +271,7 @@ namespace Groundfire
                         ResourcePath = "SCPretorian",
                         Width = 5.6181f, Height = 2.0306f, Length = 7.0000f,
                         GroundOffset = 1.0153f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 1.1700f, -3.3500f),
+                        EngineMount = new Vector3(0.0000f, 1.3700f, -3.4500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
@@ -289,13 +293,13 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCTriad:
-                    // MK-8 Triad — 10.56 W x 5.84 H x 7.00 L m, 680 tris, 15 parts.
+                    // MK-8 Triad — 10.05 W x 7.58 H x 7.00 L m, 524 tris, 12 parts.
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCTriad",
-                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
-                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
@@ -303,13 +307,13 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.SCQuad:
-                    // MK-10 Quad — 10.05 W x 7.58 H x 7.00 L m, 524 tris, 12 parts.
+                    // MK-10 Quad — 10.56 W x 5.84 H x 7.00 L m, 680 tris, 15 parts.
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCQuad",
-                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
-                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
@@ -365,7 +369,7 @@ namespace Groundfire
                         ResourcePath = "SCGidorah",
                         Width = 5.8591f, Height = 2.3439f, Length = 8.5000f,
                         GroundOffset = 1.1720f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 1.3200f, -4.1000f),
+                        EngineMount = new Vector3(0.0000f, 2.1100f, -4.2300f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
@@ -505,7 +509,7 @@ namespace Groundfire
                         ResourcePath = "SCGorilla",
                         Width = 9.0663f, Height = 2.7885f, Length = 11.0000f,
                         GroundOffset = 1.3942f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        EngineMount = new Vector3(0.0000f, 2.0400f, -5.4700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
@@ -606,9 +610,9 @@ namespace Groundfire
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCTriad",
-                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
-                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
+                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
+                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCTriad_tex0_Gold", null, "SCTriad_tex1_n", null),
@@ -619,9 +623,9 @@ namespace Groundfire
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCQuad",
-                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
-                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Azure", null, "SCQuad_tex1_n", null),
@@ -632,9 +636,9 @@ namespace Groundfire
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCQuad",
-                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
-                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Crimson", null, "SCQuad_tex1_n", null),
@@ -645,9 +649,9 @@ namespace Groundfire
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCQuad",
-                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
-                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Gold", null, "SCQuad_tex1_n", null),
@@ -658,9 +662,9 @@ namespace Groundfire
                     return new SpaceCommanderVehicleSpec
                     {
                         ResourcePath = "SCQuad",
-                        Width = 10.0495f, Height = 7.5834f, Length = 7.0000f,
-                        GroundOffset = 3.7917f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 3.9400f, -3.3500f),
+                        Width = 10.5642f, Height = 5.8444f, Length = 7.0000f,
+                        GroundOffset = 2.9222f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 3.0700f, -3.3500f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCQuad_tex0_Jade", null, "SCQuad_tex1_n", null),
@@ -789,7 +793,7 @@ namespace Groundfire
                         ResourcePath = "SCGorilla",
                         Width = 9.0663f, Height = 2.7885f, Length = 11.0000f,
                         GroundOffset = 1.3942f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        EngineMount = new Vector3(0.0000f, 2.0400f, -5.4700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0_Crimson", null, "SCGorilla_tex1_n", null),
@@ -802,7 +806,7 @@ namespace Groundfire
                         ResourcePath = "SCGorilla",
                         Width = 9.0663f, Height = 2.7885f, Length = 11.0000f,
                         GroundOffset = 1.3942f, HoverLift = 0.1500f,
-                        EngineMount = new Vector3(0.0000f, 1.5400f, -5.3500f),
+                        EngineMount = new Vector3(0.0000f, 2.0400f, -5.4700f),
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCGorilla_tex0_Jade", null, "SCGorilla_tex1_n", null),
@@ -862,6 +866,28 @@ namespace Groundfire
                         Materials = new SpaceCommanderVehicleMaterialSpec[]
                         {
                             new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMule_Slate_tex0", null, "SCMule_Slate_tex1_n", null),
+                        },
+                    };
+                case VehicleId.SCMech:
+                    // Mech — 15.31 W x 6.43 H x 19.70 L m, 11,652 tris, 1 part.
+                    // 2026-12-01 mech (hand-added, like the variants — a
+                    // generator re-run would drop this): Space Commander
+                    // Mech_12 from the game's misc folder; the open
+                    // framework was paneled watertight (2,334 fill faces,
+                    // boundary 0, volume +282.49); carries the shared
+                    // masked-bake texture on the game's ORIGINAL UVs
+                    // (fill faces box-projected at the game's measured
+                    // 0.1156 UV/m), so it takes the mask repaint.
+                    return new SpaceCommanderVehicleSpec
+                    {
+                        ResourcePath = "SCMech",
+                        Width = 15.3100f, Height = 6.4250f, Length = 19.7004f,
+                        GroundOffset = 3.2125f, HoverLift = 0.1500f,
+                        EngineMount = new Vector3(0.0000f, 2.8625f, -9.3633f),
+                        Materials = new SpaceCommanderVehicleMaterialSpec[]
+                        {
+                            // Fighter_plate — baked Fighter_plate mask PNG, white base colour.
+                            new SpaceCommanderVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3500f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "SCMech_tex0", null, "SCMech_tex1_n", null),
                         },
                     };
                 default:

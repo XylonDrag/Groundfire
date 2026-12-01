@@ -123,6 +123,12 @@ namespace Groundfire
         // fronts embed 0.02 m into the disc (anchor z -2.73, the
         // Batmobile disc's rear face -2.75) so there is no coplanar
         // z-fight.
+        // 2026-12-01 GoF2 look: these consts are the FALLBACK bases
+        // only — the per-vehicle base lengths now come from the
+        // model's exhaust settings (FlameBaseLength /
+        // FlameCoreBaseLength, set by VehicleBuilder; default outer
+        // 1.20 m, core 0.72x), so a long GoF2 plume is the norm and
+        // the 0.27 m stub is only the unset-vehicle default.
         public const float ThrusterFlameBaseLength = 0.27f;
         public const float ThrusterFlameCoreBaseLength = 0.195f;
         /// <summary>
@@ -136,7 +142,42 @@ namespace Groundfire
         /// Default is the Batmobile value, so an unset vehicle
         /// behaves exactly as before.
         /// </summary>
-        public float ThrusterFlameAnchorZ { get; set; } = -2.73f;
+        /// <summary>
+        /// 2026-12-01 GoF2 look: one flame plume per engine mount,
+        /// so the anchors are a LIST now (one per nozzle, set by
+        /// VehicleBuilder from the vehicle's engineMounts). The
+        /// singular ThrusterFlameAnchorZ below is the first plume,
+        /// kept for the single-flame readers. Default is the
+        /// Batmobile value, so an unset vehicle behaves as before.
+        /// </summary>
+        public System.Collections.Generic.List<float> ThrusterFlameAnchorZs { get; set; }
+
+        public float ThrusterFlameAnchorZ
+        {
+            get
+            {
+                return ThrusterFlameAnchorZs != null && ThrusterFlameAnchorZs.Count > 0
+                    ? ThrusterFlameAnchorZs[0]
+                    : -2.73f;
+            }
+        }
+
+        /// <summary>2026-12-01 GoF2 look: the outer plume's base
+        /// length for THIS vehicle, from its exhaust settings
+        /// (default 1.20 m); the core is FlameCoreBaseLength. Set by
+        /// VehicleBuilder alongside the flame lists.</summary>
+        public float FlameBaseLength { get; set; } = ThrusterFlameBaseLength;
+
+        /// <summary>2026-12-01 GoF2 look: the white-hot core's base
+        /// length for THIS vehicle (0.72x the outer by default).</summary>
+        public float FlameCoreBaseLength { get; set; } = ThrusterFlameCoreBaseLength;
+
+        /// <summary>2026-12-01 GoF2 look: the outer plume's colour
+        /// for THIS vehicle, from its exhaust settings (default
+        /// GoF2 red/pink). UpdateThrusterGlow drives the outer
+        /// flame + disc emission from this instead of the old
+        /// hardcoded splash blue.</summary>
+        public Color FlameColor { get; set; } = new Color(1.0f, 0.16f, 0.38f);
 
         public VehicleData Data { get; private set; }
 
@@ -282,31 +323,58 @@ namespace Groundfire
 
         /// <summary>2026-11-29 exhaust animation: white-hot core
         /// material (Batmobile rear-disc centre + core flame), set
-        /// by VehicleBuilder. Null for every other vehicle.</summary>
+        /// by VehicleBuilder. UNUSED since the 2026-12-01 GoF2 look
+        /// (the Batmobile's flame uses fresh materials now, and the
+        /// core disc + core flame are driven via FlameCoreGlow) —
+        /// kept so the property still exists for any other reader;
+        /// the drive below is null-safe and never fires.</summary>
         public Material ThrusterCoreGlow { get; set; }
 
-        /// <summary>2026-11-29 exhaust animation: the Batmobile's
-        /// long trailing flame cylinders (blue outer + white-hot
-        /// core), set by VehicleBuilder. Null for every other
-        /// vehicle.</summary>
-        public Transform ThrusterFlameBlue { get; set; }
-        public Transform ThrusterFlameCore { get; set; }
+        /// <summary>2026-12-01 GoF2 look: one flame plume per
+        /// engine mount — the outer plumes (transparent gradient
+        /// tubes) and white-hot cores, set by VehicleBuilder. The
+        /// singular ThrusterFlameBlue / ThrusterFlameCore below are
+        /// the FIRST plume, kept for the single-flame readers.
+        /// Null / empty when the vehicle has no rear flame.</summary>
+        public System.Collections.Generic.List<Transform> ThrusterFlameBlues { get; set; }
+        public System.Collections.Generic.List<Transform> ThrusterFlameCores { get; set; }
+
+        public Transform ThrusterFlameBlue
+        {
+            get
+            {
+                return ThrusterFlameBlues != null && ThrusterFlameBlues.Count > 0
+                    ? ThrusterFlameBlues[0]
+                    : null;
+            }
+        }
+
+        public Transform ThrusterFlameCore
+        {
+            get
+            {
+                return ThrusterFlameCores != null && ThrusterFlameCores.Count > 0
+                    ? ThrusterFlameCores[0]
+                    : null;
+            }
+        }
 
         /// <summary>
-        /// 2026-11-29 rear-exhaust look (Jesse: every vehicle's
-        /// exhaust like the loading-splash turbine flame): the
-        /// flame materials for vehicles whose rear flame does NOT
-        /// share the thruster-bar material (every vehicle except
-        /// the Batmobile, whose flames share the disc materials
-        /// driven via ThrusterGlow / ThrusterCoreGlow). Set by
-        /// VehicleBuilder alongside ThrusterFlameBlue/Core; driven
-        /// in UpdateThrusterGlow with the splash colours — bright
-        /// blue #3067C1 outer, white-hot core — at 2x the bar's
-        /// emission level so the flame reads hotter than the bar.
-        /// Null when the vehicle has no rear flame.
+        /// 2026-12-01 GoF2 look: the flame materials, fresh per
+        /// vehicle (no vehicle shares the thruster-bar materials
+        /// any more — the Batmobile's flame is its own exhaust
+        /// colour now, the bar stays cyan via ThrusterGlow). Set by
+        /// VehicleBuilder alongside the flame lists; driven in
+        /// UpdateThrusterGlow in the model's FlameColor (outer disc
+        /// + outer plume) and white-hot (core disc + core flame) at
+        /// 2x the bar's emission level so the flame reads hotter
+        /// than the bar. FlameOuterGlow is the transparent gradient
+        /// outer-plume material; FlameBlueGlow is the opaque nozzle
+        /// disc. Null when the vehicle has no rear flame.
         /// </summary>
         public Material FlameBlueGlow { get; set; }
         public Material FlameCoreGlow { get; set; }
+        public Material FlameOuterGlow { get; set; }
 
         /// <summary>
         /// 2026-11-29 rear-exhaust look: the glow pool on the road
@@ -383,6 +451,21 @@ namespace Groundfire
         // then replaces the pitched forward move with a vertical
         // drop at the dive cruise speed. Cleared on disengage.
         private bool autopilotVerticalDescent;
+        // 2026-12-01 (Jesse): auto-dock at 2x — true while the
+        // autopilot is running a route that ends at a hangar or
+        // station (set by EngageAutopilot's docking parameter:
+        // EngageStation passes true except for the mine exit
+        // portal; EngageJumpgate leaves it false). The mine
+        // exit and the jump-gate destination travel at normal
+        // speed. Cleared on disengage.
+        private bool autopilotDocking;
+        // 2026-12-01 (Jesse): auto-dock at 2x — per-frame cruise
+        // flag, computed in UpdateAutopilot: true while a docking
+        // route is outside the final 80 m creep and not still
+        // climbing to a high final waypoint (the sky pad). Read
+        // by Update's speed block, which doubles the cruise
+        // targetSpeed while it is true. Cleared on disengage.
+        private bool autopilotDockingCruise;
         // 2026-12-01 (Jesse): DEST sometimes didn't work — the
         // disengage guard in Update fired on the LEVEL of the
         // input, so input already held when the autopilot engaged
@@ -413,6 +496,12 @@ namespace Groundfire
         // more than this far above the terrain is a flight leg —
         // the autopilot takes off for it instead of driving.</summary>
         private const float AutopilotTakeoffMargin = 10f;
+        /// <summary>2026-12-01 (Jesse): auto-dock at 2x — the
+        /// docking run travels at twice the normal autopilot
+        /// cruise speed (fly/dive slider cruise, ground full
+        /// throttle). Applied in Update's speed block while
+        /// autopilotDockingCruise is true.</summary>
+        private const float AutopilotDockingSpeedMultiplier = 2f;
         // 2026-12-01 (Jesse): hill-jump airtime — monster-truck
         // style. Cresting a hill at speed launches the vehicle
         // off the crest instead of hugging the terrain down the
@@ -459,6 +548,37 @@ namespace Groundfire
         /// <summary>One full roll takes this long (Jesse asked
         // for roughly 1–1.5 s).</summary>
         private const float BarrelRollDuration = 1.25f;
+        // 2026-12-01 (Jesse): swipe to dodge — a quick lateral
+        // sidestep in the swipe direction (left/right) to get out
+        // of the line of fire. dodgeTimer counts down from
+        // DodgeDuration while a dodge runs; dodgeDirection is -1
+        // (left) or +1 (right); dodgeCooldownTimer blocks a second
+        // dodge until DodgeCooldown has passed (no spam). dodgeRoll
+        // is the visual lean into the dodge (deg, same sign
+        // convention as the flight bank: a right dodge banks
+        // right, i.e. negative) — added to the roll at the four
+        // rotation lines in FollowAir / FollowDive / FollowGround,
+        // like barrelRollAngle, so it never touches the terrain /
+        // bank roll underneath. The displacement is applied in
+        // Update's movement step (see below), so it works in all
+        // three modes — ground, flying and diving — and the world
+        // clamps still apply to the dodged position. Player-only:
+        // TryStartDodge gates on IsPlayerVehicle, and NPC
+        // controllers never receive a swipe.
+        private float dodgeTimer;
+        private float dodgeDirection;
+        private float dodgeCooldownTimer;
+        private float dodgeRoll;
+        /// <summary>How long one dodge lasts (s).</summary>
+        private const float DodgeDuration = 0.4f;
+        /// <summary>Lateral speed during a dodge (m/s) — 18 m/s
+        /// over 0.4 s is a ~7 m sidestep, about two vehicle widths
+        /// for the Batmobile: enough to clear a tracer line.</summary>
+        private const float DodgeSpeed = 18f;
+        /// <summary>Time between dodges (s).</summary>
+        private const float DodgeCooldown = 1.5f;
+        /// <summary>Visual lean into the dodge (deg).</summary>
+        private const float DodgeLeanAngle = 18f;
         // 2026-12-01 (Jesse): stealth cloak — GoF2 cloak devices
         // (Sight Suppressor II / U'tool / Shadow Ninja) turn the
         // player's vehicle invisible for the item's duration, then
@@ -669,6 +789,64 @@ namespace Groundfire
             }
             barrelRollTimer = BarrelRollDuration;
             barrelRollAngle = 0f;
+            return true;
+        }
+
+        /// <summary>True while a swipe dodge is running.</summary>
+        public bool IsDodging
+        {
+            get { return dodgeTimer > 0f; }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): swipe to dodge — one quick lateral
+        /// sidestep, left (direction &lt; 0) or right (&gt; 0).
+        /// Works driving, flying and diving (the displacement is
+        /// applied in Update's movement step, which all three modes
+        /// share). Gates: player-only, not already dodging, cooldown
+        /// expired, vehicle alive, garage closed, no dialogue open.
+        /// A dodge is a player TAKEOVER, not a visual like the
+        /// barrel roll (which never changes the flight path): it
+        /// disengages the autopilot exactly like any other fresh
+        /// input (FLY tap, stick, BRAKE — see FreshAutopilotInput),
+        /// with the same "Autopilot off" toast. The dodge itself is
+        /// 0.4 s and does not cancel steering or braking — the
+        /// stick still turns the vehicle mid-dodge (the dash follows
+        /// the vehicle's current right, so steering curves it) and
+        /// BRAKE still zeroes the forward speed; only the lateral
+        /// burst is fixed. A STOP latch does NOT block a dodge: the
+        /// vehicle sidesteps and then holds still again. Returns
+        /// false when it refuses (cooldown, mid-dodge, blocked).
+        /// </summary>
+        public bool TryStartDodge(float direction)
+        {
+            if (!IsPlayerVehicle || dodgeTimer > 0f || dodgeCooldownTimer > 0f)
+            {
+                return false;
+            }
+            if (health != null && health.Destroyed)
+            {
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return false;
+            }
+            if (DialogueUI.IsDialogueOpen)
+            {
+                return false;
+            }
+            if (autopilotActive)
+            {
+                DisengageAutopilot();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+                }
+            }
+            dodgeDirection = direction >= 0f ? 1f : -1f;
+            dodgeTimer = DodgeDuration;
+            dodgeCooldownTimer = DodgeCooldown;
             return true;
         }
 
@@ -918,7 +1096,7 @@ namespace Groundfire
         /// frame; the player stays in charge.
         /// </summary>
         public void EngageAutopilot(Vector3[] waypoints, float arriveRadius,
-            int gateIndex, bool gateExpectSpace)
+            int gateIndex, bool gateExpectSpace, bool docking = false)
         {
             if (!IsPlayerVehicle || waypoints == null || waypoints.Length == 0)
             {
@@ -931,6 +1109,11 @@ namespace Groundfire
             autopilotGateWaitTimer = 0f;
             autopilotArriveRadius = Mathf.Max(5f, arriveRadius);
             autopilotActive = true;
+            // 2026-12-01 (Jesse): auto-dock at 2x — remember
+            // whether this route ends at a hangar/station; the
+            // per-frame cruise flag is computed in UpdateAutopilot.
+            autopilotDocking = docking;
+            autopilotDockingCruise = false;
             // 2026-12-01 (Jesse): snapshot the input baseline —
             // the disengage guard only fires on input that is NEW
             // relative to this (see FreshAutopilotInput). No takeoff
@@ -958,6 +1141,8 @@ namespace Groundfire
         {
             autopilotActive = false;
             autopilotVerticalDescent = false;
+            autopilotDocking = false;
+            autopilotDockingCruise = false;
             autopilotBaseSteerActive = false;
             autopilotBaseThrottleActive = false;
             autopilotBaseBrake = false;
@@ -1133,10 +1318,37 @@ namespace Groundfire
                 }
             }
             // Arrival: inside the final waypoint's radius.
+            // 2026-12-01 (Jesse): high final waypoint (the sky
+            // pad) — computed once here, used by the arrival
+            // check below and by the auto-dock 2x cruise gate
+            // further down.
+            bool highFinalWaypoint = isFinal && !JumpGateSystem.IsInSpace && !IsDiving
+                && wp.y - TerrainGenerator.SampleHeight(wp.x, wp.z) > AutopilotTakeoffMargin;
             if (isFinal && dist3D <= autopilotArriveRadius)
             {
-                ArriveAutopilot();
-                return;
+                // 2026-12-01 (Jesse): sky pad — the final waypoint
+                // is the disc centre 200 m up and this check is a
+                // 3D sphere around it, so it used to fire while the
+                // vehicle was still BELOW the disc; ArriveAutopilot
+                // then toggled fly off and FollowGround dropped the
+                // vehicle to the terrain underneath it, 200 m below
+                // the zone, and it never docked. A final waypoint
+                // well above the terrain (same test as the takeoff
+                // decision above — the sky pad) only counts as
+                // arrived once the vehicle is up at pad height: the
+                // deck only counts in GroundY at y >= deckY - 0.5
+                // (see TryDeckHeightAtY), so arriving any lower
+                // would fall straight through it. While below the
+                // pad the vehicle just keeps climbing — fall through
+                // to the steering below, which pitches up toward
+                // the waypoint. Space and diving arrivals are
+                // untouched (no landing there; the dock / pad is
+                // the destination).
+                if (!highFinalWaypoint || transform.position.y >= wp.y - 0.5f)
+                {
+                    ArriveAutopilot();
+                    return;
+                }
             }
             // 2026-12-01 (Jesse): drive vs fly, per waypoint.
             // Grounded and the current waypoint sits on the terrain
@@ -1178,6 +1390,18 @@ namespace Groundfire
             // waypoint only, so a gate approach never slows down
             // and loiters inside the ring.
             brake = isFinal && dist3D < 80f;
+            // 2026-12-01 (Jesse): auto-dock at 2x — the docking
+            // run travels at twice the normal autopilot cruise
+            // speed. The cruise flag is true only outside the
+            // final 80 m creep (brake), and not while still
+            // climbing to a high final waypoint (the sky pad:
+            // the climb keeps its existing speed — only the
+            // level close at pad height runs at 2x). The
+            // post-arrival landing runs with the autopilot
+            // disengaged, so it is never sped up. Read by
+            // Update's speed block.
+            autopilotDockingCruise = autopilotDocking && !brake
+                && !(highFinalWaypoint && transform.position.y < wp.y - 0.5f);
             // The controller flips the pitch input when
             // PauseMenu.InvertPitch is on (the player's stick
             // mapping) — negate here so the autopilot climbs and
@@ -1853,6 +2077,21 @@ namespace Groundfire
                     rate = Data.Accel * 1.5f * (IsBoosting ? BoostAccelMultiplier : 1f);
                 }
             }
+            // 2026-12-01 (Jesse): auto-dock at 2x — while the
+            // autopilot runs a docking route outside the final
+            // 80 m creep (and not climbing to the sky pad), the
+            // docking run travels at twice the normal autopilot
+            // cruise speed: fly/dive slider cruise and ground
+            // full throttle both double. This is a no-op wherever
+            // targetSpeed is already 0 (STOP / input-blocked /
+            // BRAKE creep), and NPCs never engage the autopilot,
+            // so manual speeds and NPC speeds are untouched. The
+            // touchdown is untouched too: the landing runs with
+            // the autopilot disengaged.
+            if (autopilotActive && autopilotDockingCruise)
+            {
+                targetSpeed *= AutopilotDockingSpeedMultiplier;
+            }
             Speed = Mathf.MoveTowards(Speed, targetSpeed, rate * dt);
 
             // Heading integrates steer * turnRate * (speed / topSpeed) (§2).
@@ -1889,6 +2128,25 @@ namespace Groundfire
             {
                 moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
             }
+            // 2026-12-01 (Jesse): swipe to dodge — tick the dodge
+            // and cooldown here, in the shared movement step, so
+            // they run in every mode (ground / fly / dive). The
+            // lean eases toward the dodge bank while dodging and
+            // back to level after, at 180°/s — fast enough to read
+            // as a snap into the sidestep, smooth enough not to pop.
+            if (dodgeCooldownTimer > 0f)
+            {
+                dodgeCooldownTimer -= dt;
+            }
+            if (dodgeTimer > 0f)
+            {
+                dodgeTimer -= dt;
+            }
+            float dodgeRollTarget = dodgeTimer > 0f
+                ? -dodgeDirection * DodgeLeanAngle
+                : 0f;
+            dodgeRoll = Mathf.MoveTowards(dodgeRoll, dodgeRollTarget, 180f * dt);
+
             Vector3 pos = transform.position + moveDir * Speed * dt;
             Velocity = moveDir * Speed;
             // 2026-11-30 DIVE / ASCEND (Jesse): straight vertical
@@ -1905,6 +2163,25 @@ namespace Groundfire
             {
                 pos = transform.position + new Vector3(0f, verticalDive, 0f) * Speed * dt;
                 Velocity = new Vector3(0f, verticalDive, 0f) * Speed;
+            }
+
+            // 2026-12-01 (Jesse): swipe to dodge — the lateral
+            // burst, applied after the forward move (and after the
+            // vertical-dive override, so a dodge during a descent
+            // still moves sideways) and before the world clamps, so
+            // a dodge can never push through the land / ocean / space
+            // bounds. The right vector is the yaw-only right
+            // (same convention as FollowGround's Cross(up, forward));
+            // it follows the heading, so steering mid-dodge curves
+            // the dash. Forward speed, pitch and heading are
+            // untouched — only the position sidesteps. In the mine
+            // the tunnel clamp below trims the dash to the corridor
+            // (max 6 m from the centreline), which is the walls
+            // doing their job, not a bug.
+            if (dodgeTimer > 0f)
+            {
+                Vector3 dodgeRight = new Vector3(Mathf.Cos(yawRad), 0f, -Mathf.Sin(yawRad));
+                pos += dodgeRight * dodgeDirection * DodgeSpeed * dt;
             }
 
             // 2026-11-29 jump gate: in space the ground-world clamp
@@ -2183,7 +2460,7 @@ namespace Groundfire
                 // roll is running).
                 roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
                 pitch = -flyPitch;
-                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle);
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
                 return;
             }
 
@@ -2286,7 +2563,7 @@ namespace Groundfire
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);
             // flyPitch + = nose up; Unity Euler +X pitches the nose down.
             pitch = -flyPitch;
-            transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
         }
 
         /// <summary>
@@ -2409,7 +2686,7 @@ namespace Groundfire
             // path, so it banks the same way (0 when not turning).
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);
             pitch = -flyPitch;
-            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
         }
 
         /// <summary>
@@ -2419,18 +2696,17 @@ namespace Groundfire
         /// 2026-11-29 exhaust animation: the brightness is now a live
         /// pulse — the base colour is the old three-level rule, scaled
         /// by a level (idle ~0.55, full throttle ~1.0) times a
-        /// 2026-11-29 rear-exhaust look (Jesse: every vehicle's
-        /// exhaust like the loading-splash turbine flame): the bar
-        /// drive below is unchanged, but the function no longer
+        /// 2026-12-01 GoF2 look (Jesse: every vehicle's exhaust
+        /// like the Galaxy on Fire 2 engine plumes): the bar drive
+        /// below is unchanged, but the function no longer
         /// early-returns when the vehicle has no thruster bar — the
         /// DeLorean and mod vehicles have no bar, yet they DO have
         /// a rear flame now, and its materials (FlameBlueGlow /
-        /// FlameCoreGlow, set by VehicleBuilder) need the same
-        /// drive. The flame is driven in the splash colours at 2x
-        /// the bar's emission level: bright blue #3067C1 outer
-        /// (0.19, 0.40, 0.76) with a white-hot core, hotter on
-        /// BOOST — the Batmobile's flames share its disc materials
-        /// instead, so they are driven by the disc path as before.
+        /// FlameOuterGlow / FlameCoreGlow, set by VehicleBuilder)
+        /// need the same drive. The flame is driven in the model's
+        /// own exhaust colour (FlameColor, default GoF2 red/pink)
+        /// at 2x the bar's emission level, with a white-hot core,
+        /// hotter on BOOST.
         /// </summary>
         private void UpdateThrusterGlow(float drive)
         {
@@ -2458,10 +2734,21 @@ namespace Groundfire
             }
             if (FlameBlueGlow != null)
             {
-                // Splash blue, 2x the bar level: the flame is the
-                // brightest thing at the rear, not the bar.
+                // 2026-12-01 GoF2 look: the model's own exhaust
+                // colour (default red/pink), 2x the bar level — the
+                // flame is the brightest thing at the rear, not the
+                // bar. The old hardcoded splash blue (0.19, 0.40,
+                // 0.76) is gone; FlameColor carries the per-model
+                // setting (Model Settings exhaust colour).
                 FlameBlueGlow.SetColor("_EmissionColor",
-                    new Color(0.19f, 0.40f, 0.76f) * (level * 2f));
+                    FlameColor * (level * 2f));
+            }
+            if (FlameOuterGlow != null)
+            {
+                // The transparent outer plume: same colour and drive
+                // as the disc, so the plume and the nozzle face match.
+                FlameOuterGlow.SetColor("_EmissionColor",
+                    FlameColor * (level * 2f));
             }
             if (FlameCoreGlow != null)
             {
@@ -2602,31 +2889,39 @@ namespace Groundfire
         /// grow with throttle / cruise and flare on BOOST (blue
         /// 0.19 m coasting → 0.35 m full throttle / flying →
         /// 0.51 m boosting; the core is ~70% of the blue, so the
-        /// flame reads tapered: white core, blue tip). Lengths
+        /// flame reads tapered: white core, coloured tip). Lengths
         /// shortened 70% 2026-11-29 at Jesse's request (bases
         /// 0.9 / 0.65 m → 0.27 / 0.195 m) — the splash change is
         /// about the flame's APPEARANCE (bigger, brighter, nozzle
-        /// + glow pool), not restoring the old length. Length
-        /// slews toward its target at 3 m/s with a ±12% flicker,
-        /// so it grows/shrinks smoothly instead of popping. The
-        /// flames show only while the engine is working (moving,
-        /// flying or boosting) — a parked car in the hangar has
-        /// no flame — and never while destroyed. The anchor z is
-        /// per-vehicle (ThrusterFlameAnchorZ, set by the builder
-        /// from the nozzle). Null-safe: a vehicle built without
-        /// flame parts simply has no flame.
+        /// + glow pool), not restoring the old length. 2026-12-01
+        /// GoF2 look: the bases are the model's exhaust settings
+        /// again (outer 1.20 m by default) and there is one plume
+        /// per engine mount. Length slews toward its target at
+        /// 3 m/s with a ±12% flicker, so it grows/shrinks smoothly
+        /// instead of popping. The flames show only while the
+        /// engine is working (moving, flying or boosting) — a
+        /// parked car in the hangar has no flame — and never while
+        /// destroyed. The anchor z is per-plume
+        /// (ThrusterFlameAnchorZs, set by the builder from each
+        /// nozzle). Null-safe: a vehicle built without flame parts
+        /// simply has no flame.
         /// </summary>
         private void UpdateExhaustFlame(float drive)
         {
-            if (ThrusterFlameBlue == null && ThrusterFlameCore == null)
+            int plumeCount = ThrusterFlameBlues != null ? ThrusterFlameBlues.Count : 0;
+            int coreCount = ThrusterFlameCores != null ? ThrusterFlameCores.Count : 0;
+            if (plumeCount == 0 && coreCount == 0)
             {
                 return;
             }
             bool destroyed = health != null && health.Destroyed;
             bool working = !destroyed && (IsFlying || IsBoosting || Mathf.Abs(Speed) > 0.5f || drive > 0.05f);
             float lengthFactor = IsBoosting ? 1.9f : IsFlying ? 1.3f : 0.7f + 0.6f * drive;
-            float targetLength = working ? ThrusterFlameBaseLength * lengthFactor : 0f;
-            float targetCoreLength = working ? ThrusterFlameCoreBaseLength * lengthFactor : 0f;
+            // 2026-12-01 GoF2 look: the base lengths are the model's
+            // exhaust settings (outer 1.20 m by default), not the old
+            // 0.27 / 0.195 m stubs.
+            float targetLength = working ? FlameBaseLength * lengthFactor : 0f;
+            float targetCoreLength = working ? FlameCoreBaseLength * lengthFactor : 0f;
             float dt = Time.deltaTime;
             flameLength = Mathf.MoveTowards(flameLength, targetLength, 3f * dt);
             flameCoreLength = Mathf.MoveTowards(flameCoreLength, targetCoreLength, 3f * dt);
@@ -2634,13 +2929,19 @@ namespace Groundfire
             if (show != flameVisible)
             {
                 flameVisible = show;
-                if (ThrusterFlameBlue != null)
+                for (int i = 0; i < plumeCount; i++)
                 {
-                    ThrusterFlameBlue.gameObject.SetActive(show);
+                    if (ThrusterFlameBlues[i] != null)
+                    {
+                        ThrusterFlameBlues[i].gameObject.SetActive(show);
+                    }
                 }
-                if (ThrusterFlameCore != null)
+                for (int i = 0; i < coreCount; i++)
                 {
-                    ThrusterFlameCore.gameObject.SetActive(show);
+                    if (ThrusterFlameCores[i] != null)
+                    {
+                        ThrusterFlameCores[i].gameObject.SetActive(show);
+                    }
                 }
                 // 2026-11-29 rear-exhaust look: the glow pool on
                 // the road under the nozzle follows the flame —
@@ -2653,15 +2954,31 @@ namespace Groundfire
             }
             UpdateGlowSpillAlpha(drive);
             float t = Time.time;
-            float displayLength = flameLength * (1f + 0.12f * Mathf.Sin(t * 31f));
-            if (ThrusterFlameBlue != null)
+            for (int i = 0; i < plumeCount; i++)
             {
-                SetFlameLength(ThrusterFlameBlue, displayLength);
+                if (ThrusterFlameBlues[i] == null)
+                {
+                    continue;
+                }
+                float anchorZ = ThrusterFlameAnchorZs != null && i < ThrusterFlameAnchorZs.Count
+                    ? ThrusterFlameAnchorZs[i]
+                    : ThrusterFlameAnchorZ;
+                // Per-plume flicker phase so a multi-engine ship's
+                // plumes don't pulse in perfect unison.
+                float displayLength = flameLength * (1f + 0.12f * Mathf.Sin(t * 31f + i * 1.7f));
+                SetFlameLength(ThrusterFlameBlues[i], anchorZ, displayLength);
             }
-            float displayCoreLength = flameCoreLength * (1f + 0.12f * Mathf.Sin(t * 31f + 1.3f));
-            if (ThrusterFlameCore != null)
+            for (int i = 0; i < coreCount; i++)
             {
-                SetFlameLength(ThrusterFlameCore, displayCoreLength);
+                if (ThrusterFlameCores[i] == null)
+                {
+                    continue;
+                }
+                float anchorZ = ThrusterFlameAnchorZs != null && i < ThrusterFlameAnchorZs.Count
+                    ? ThrusterFlameAnchorZs[i]
+                    : ThrusterFlameAnchorZ;
+                float displayCoreLength = flameCoreLength * (1f + 0.12f * Mathf.Sin(t * 31f + 1.3f + i * 1.7f));
+                SetFlameLength(ThrusterFlameCores[i], anchorZ, displayCoreLength);
             }
         }
 
@@ -2710,13 +3027,13 @@ namespace Groundfire
         /// cylinder's length (local Y, axis along Z after its 90° X
         /// rotation) and re-centres it so its front face stays
         /// embedded 0.02 m inside the disc's rear face.</summary>
-        private void SetFlameLength(Transform flame, float length)
+        private void SetFlameLength(Transform flame, float anchorZ, float length)
         {
             Vector3 scale = flame.localScale;
             scale.y = Mathf.Max(0.001f, length * 0.5f);
             flame.localScale = scale;
             Vector3 pos = flame.localPosition;
-            pos.z = ThrusterFlameAnchorZ - length * 0.5f;
+            pos.z = anchorZ - length * 0.5f;
             flame.localPosition = pos;
         }
 
@@ -2740,6 +3057,27 @@ namespace Groundfire
         /// </summary>
         private void ResolveCollisions(Vector3 forward)
         {
+            // 2026-12-01 (Jesse): nothing may collide with the
+            // player while in the hangar. The docked-hide
+            // (GarageUI.SetOutsideVehiclesHidden) is renderers-only,
+            // so NPCs / raiders / moon rovers keep driving with live
+            // root BoxColliders — and this push-out is the game's
+            // only physical collision response, so an NPC passing
+            // within 2.4 m of the parked vehicle shoved it (and
+            // played the thud) every frame. While the garage is open
+            // the parked vehicle is exempt: no push-out, no thud, no
+            // speed cut. Driving / flying / diving with the garage
+            // closed is untouched — the gate reads the live
+            // GarageOpen flag, so the first frame after LEAVE
+            // collides normally again. Player only: NPC controllers
+            // are disabled and never reach this method. The player's
+            // own collider is deliberately NOT disabled: the
+            // GarageZone trigger and the hangar SpinHit raycast both
+            // need it live while docked.
+            if (IsPlayerVehicle && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
             const float radius = 2.4f;
             Vector3 center = transform.position + Vector3.up * 1f;
             int count = Physics.OverlapSphereNonAlloc(center, radius, overlapBuffer);
@@ -2885,7 +3223,7 @@ namespace Groundfire
             float k = 1f - Mathf.Exp(-6f * dt);
             pitch = Mathf.Lerp(pitch, targetPitch, k);
             roll = Mathf.Lerp(roll, targetRoll, k);
-            transform.rotation = Quaternion.Euler(pitch, heading, roll);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
         }
     }
 }

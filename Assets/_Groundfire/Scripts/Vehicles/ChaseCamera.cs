@@ -15,12 +15,21 @@ namespace Groundfire
     /// NextCameraMode() (called by MobileControls — this component
     /// never references MobileControls or any touch UI itself):
     /// ChaseFar (9 m) → ChaseNear (6 m) → Cockpit (driver's seat) →
-    /// ChaseFar. Cockpit view sits at the per-vehicle seat position
+    /// HighRear (high behind the ship, screenshot 197) → ChaseFar.
+    /// Cockpit view sits at the per-vehicle seat position
     /// (CockpitSeatOffset — measured from the builder's geometry, with
-    /// a collider proxy for mod vehicles) and looks forward through
-    /// the windshield; the vehicle's own mesh is NOT hidden — its
-    /// backfaces are culled from inside, so the forward view is clear
-    /// and the Batmobile's twin-gun barrels read as hood guns.
+    /// a collider proxy for mod vehicles) and looks forward from the
+    /// pilot's seat. 2026-12-01 (Jesse, screenshot 197): the old
+    /// cockpit view read as an external shot — the seat was inside
+    /// the hull but the hull itself was never hidden, so nose/spine
+    /// parts ahead of the seat blocked the view, and CAM silently did
+    /// nothing while LOOK (free-look) was on. Both fixed: in cockpit
+    /// mode the player vehicle's own opaque hull renderers are hidden
+    /// (transparent effects — dive beams, flames, glass — stay), so
+    /// the view out is clear, and CAM now turns free-look off first
+    /// and then cycles, so it always moves. The old external view is
+    /// NOT lost — it is its own mode now (HighRear, 10 m behind /
+    /// 6 m above, looking down at the ship).
     /// Android is the sole target: there is no mouse orbit on device.
     /// Right-mouse orbit (±60°) exists ONLY as an editor-testing
     /// convenience, wrapped in #if UNITY_EDITOR and implemented with the
@@ -29,17 +38,20 @@ namespace Groundfire
     ///
     /// FREE-LOOK (2026-11-29, Jesse): the LOOK button in MobileControls
     /// toggles FreeLookEnabled. While on, the camera orbits the vehicle
-    /// — drag orbits (yaw + pitch), pinch zooms the distance between
-    /// the existing near (6 m) and far (9 m) limits — and keeps looking
-    /// at the vehicle. 2026-11-30 (Jesse): touch ANYWHERE in look mode
-    /// — a drag starting anywhere on screen orbits except when it began
+    /// — drag orbits (yaw + pitch), pinch zooms the distance through
+    /// the FULL range (2026-12-01, Jesse: all the way in to just
+    /// outside the hull, all the way out to 30 m — the old 6–9 m
+    /// pinch range barely moved) — and keeps looking at the vehicle.
+    /// 2026-11-30 (Jesse): touch ANYWHERE in look mode — a drag
+    /// starting anywhere on screen orbits except when it began
     /// on a real Button (tap/hold controls still work); the joystick
     /// does not steer while free-look is on (MobileControls guards it),
     /// so looking never fights driving. Turning free-look off returns
-    /// to the normal chase camera in the near/far mode it was in before
-    /// (free-look never changes distanceIndex). While free-look is on,
-    /// NextCameraMode() is a no-op: CAM does nothing until LOOK
-    /// is tapped off. Pitch is clamped 5°–80° on the ground and
+    /// to the camera mode it was in before (free-look never changes
+    /// distanceIndex, IsCockpit or IsHighRear). 2026-12-01 (Jesse):
+    /// CAM turns free-look off first and then cycles, so it always
+    /// moves (it used to be a silent no-op while free-look was on).
+    /// Pitch is clamped 5°–80° on the ground and
     /// −80°–80° while flying (2026-11-29: Jesse asked to look UNDER
     /// the vehicle in fly mode — the camera may drop below the
     /// vehicle and look up at its underside; Y is still clamped to
@@ -79,11 +91,15 @@ namespace Groundfire
 
         // 2026-11-29: camera modes, cycled by the CAM button
         // (MobileControls → NextCameraMode): ChaseFar (9 m) →
-        // ChaseNear (6 m) → Cockpit (driver's seat) → ChaseFar.
-        public enum CameraMode { ChaseFar, ChaseNear, Cockpit }
+        // ChaseNear (6 m) → Cockpit (driver's seat) → HighRear (high
+        // behind the ship, screenshot 197) → ChaseFar.
+        public enum CameraMode { ChaseFar, ChaseNear, Cockpit, HighRear }
 
         /// <summary>True while the camera is in cockpit mode.</summary>
         public bool IsCockpit { get; private set; }
+
+        /// <summary>True while the camera is in high-rear mode.</summary>
+        public bool IsHighRear { get; private set; }
 
         public CameraMode Mode
         {
@@ -92,6 +108,10 @@ namespace Groundfire
                 if (IsCockpit)
                 {
                     return CameraMode.Cockpit;
+                }
+                if (IsHighRear)
+                {
+                    return CameraMode.HighRear;
                 }
                 return distanceIndex == 0 ? CameraMode.ChaseFar : CameraMode.ChaseNear;
             }
@@ -118,7 +138,18 @@ namespace Groundfire
         public const float CockpitLookMinPitch = -60f;
         public const float CockpitLookMaxPitch = 60f;
         private const float OrbitDegreesPerPixel = 0.25f;
-        private const float PinchDistancePerPixel = 0.02f;
+        // 2026-12-01 (Jesse): LOOK pinch covers the FULL zoom range —
+        // 0.05 m per pixel of pinch spread (the old 0.02 over the old
+        // 6–9 m range barely moved). The range itself is
+        // FreeLookDistanceRange(): in to just outside the hull, out
+        // to FreeLookMaxDistance.
+        private const float PinchDistancePerPixel = 0.05f;
+        // 2026-12-01 (Jesse): high-rear external view (screenshot
+        // 197) — 10 m behind, 6 m above, looking down at the ship.
+        public const float HighRearDistance = 10f;
+        public const float HighRearHeight = 6f;
+        // 2026-12-01 (Jesse): LOOK pinch outer limit — all the way out.
+        public const float FreeLookMaxDistance = 30f;
         private float freeLookYaw;
         private float freeLookPitch = 25f;
         private float freeLookDistance = FarDistance;
@@ -129,6 +160,17 @@ namespace Groundfire
         private int pinchTouchIdA = -1;
         private int pinchTouchIdB = -1;
         private float lastPinchDistance;
+
+        // 2026-12-01 (Jesse, screenshot 197): cockpit view hides the
+        // player vehicle's own opaque hull renderers so the pilot sees
+        // out, not the inside of their own ship. Only renderers this
+        // code disabled are ever re-enabled (hiddenByCockpit) — other
+        // systems' renderer toggles are never touched. Transparent
+        // effects (dive beams, flames, glass) stay visible.
+        private List<Renderer> ownShipRenderers;
+        private List<Renderer> hiddenByCockpit;
+        private Transform ownShipRoot;
+        private bool ownShipHidden;
 
         private float CurrentDistance
         {
@@ -169,6 +211,10 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-01 (Jesse): cockpit mode hides the player
+            // vehicle's own opaque hull so the pilot sees out.
+            UpdateOwnShipVisibility();
+
             Vector3 desiredPos;
             Vector3 desiredLook;
             if (IsCockpit)
@@ -198,6 +244,27 @@ namespace Groundfire
                     freeLookPitch = Mathf.Max(freeLookPitch, FreeLookMinPitch);
                 }
                 desiredPos = ComputeFreeLookDesiredPosition();
+                desiredLook = target.position + Vector3.up * 1.5f;
+            }
+            else if (IsHighRear)
+            {
+                // 2026-12-01 (Jesse): high rear external view
+                // (screenshot 197) — high behind the ship looking down
+                // at it. Fixed offset, no orbit; LOOK orbits from here
+                // like the chase views (the free-look branch above wins
+                // while it is on).
+                Vector3 targetForward = target.forward;
+                targetForward.y = 0f;
+                if (targetForward.sqrMagnitude < 0.001f)
+                {
+                    targetForward = Vector3.forward;
+                }
+                targetForward.Normalize();
+                desiredPos = target.position
+                    - targetForward * HighRearDistance
+                    + Vector3.up * HighRearHeight;
+                float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+                desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
                 desiredLook = target.position + Vector3.up * 1.5f;
             }
             else
@@ -262,22 +329,29 @@ namespace Groundfire
 
         /// <summary>
         /// Touch CAM button hook (DESIGN.md §2/§11): cycles camera mode
-        /// ChaseFar → ChaseNear → Cockpit → ChaseFar. Called by
-        /// MobileControls. While free-look is on this is a no-op: CAM
-        /// does nothing until the LOOK button turns free-look off.
-        /// Entering cockpit mode from ChaseNear (free-look is off —
-        /// CAM is a no-op while it is on); leaving cockpit returns to
-        /// ChaseFar.
+        /// ChaseFar → ChaseNear → Cockpit → HighRear → ChaseFar.
+        /// Called by MobileControls. 2026-12-01 (Jesse, screenshot
+        /// 197): CAM used to be a silent no-op while free-look was
+        /// on, so a tap with LOOK on did nothing at all — CAM now
+        /// turns free-look off first and then cycles, so it always
+        /// moves (the LOOK button recolors from the camera poll, so
+        /// it follows). Entering cockpit mode from ChaseNear;
+        /// leaving HighRear returns to ChaseFar.
         /// </summary>
         public void NextCameraMode()
         {
             if (FreeLookEnabled)
             {
-                return;
+                SetFreeLook(false);
             }
             if (IsCockpit)
             {
                 IsCockpit = false;
+                IsHighRear = true;
+            }
+            else if (IsHighRear)
+            {
+                IsHighRear = false;
                 distanceIndex = 0;
             }
             else if (distanceIndex == 0)
@@ -322,7 +396,9 @@ namespace Groundfire
             }
             Vector3 toCam = transform.position - target.position;
             float dist = toCam.magnitude;
-            freeLookDistance = Mathf.Clamp(dist, NearDistance, FarDistance);
+            float minDist, maxDist;
+            FreeLookDistanceRange(out minDist, out maxDist);
+            freeLookDistance = Mathf.Clamp(dist, minDist, maxDist);
             if (dist > 0.01f)
             {
                 Vector3 flat = toCam;
@@ -378,14 +454,44 @@ namespace Groundfire
         /// <summary>
         /// Free-look zoom: change in pinch distance in screen pixels.
         /// Positive = fingers spreading = zoom in (distance shrinks).
-        /// Clamped to the existing near (6 m) / far (9 m) limits.
-        /// Public so the headless repro can drive it without a device.
+        /// 2026-12-01 (Jesse): the FULL range — all the way in to
+        /// just outside the hull, all the way out to
+        /// FreeLookMaxDistance (30 m). The old clamp to the chase
+        /// near (6 m) / far (9 m) limits made a pinch barely move.
+        /// In cockpit look-around there is no camera distance, so a
+        /// pinch there still does nothing (the orbit view is where
+        /// pinch zooms). Public so the headless repro can drive it
+        /// without a device.
         /// </summary>
         public void ApplyPinchDelta(float pinchDeltaPixels)
         {
+            float minDist, maxDist;
+            FreeLookDistanceRange(out minDist, out maxDist);
             freeLookDistance = Mathf.Clamp(
                 freeLookDistance - pinchDeltaPixels * PinchDistancePerPixel,
-                NearDistance, FarDistance);
+                minDist, maxDist);
+        }
+
+        /// <summary>
+        /// Full pinch-zoom range for LOOK (2026-12-01, Jesse): all the
+        /// way in to just outside the hull, all the way out to 30 m.
+        /// The inner limit follows the vehicle's own length — the root
+        /// BoxCollider matches the mesh in every family, so half its
+        /// Z size plus 1.5 m keeps the camera out of the hull at full
+        /// zoom-in; without a collider it falls back to 2.5 m. The
+        /// root lossy scale is applied so a user-scaled model (Model
+        /// Settings scale) zooms to its real world size.
+        /// </summary>
+        private void FreeLookDistanceRange(out float min, out float max)
+        {
+            max = FreeLookMaxDistance;
+            min = 2.5f;
+            BoxCollider box = target != null ? target.GetComponent<BoxCollider>() : null;
+            if (box != null)
+            {
+                float halfLen = box.size.z * 0.5f * Mathf.Abs(target.lossyScale.z);
+                min = Mathf.Clamp(halfLen + 1.5f, 2.5f, 15f);
+            }
         }
 
         /// <summary>
@@ -402,6 +508,133 @@ namespace Groundfire
         private bool IsFlyingNow()
         {
             return targetVehicle != null && targetVehicle.IsFlying;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse, screenshot 197): cockpit view hides the
+        /// player vehicle's own opaque hull renderers so the pilot sees
+        /// out, not the inside of their own ship (nose/spine parts
+        /// ahead of the seat used to block the view). Runs every frame:
+        /// the renderer cache refreshes when the target changes
+        /// (vehicle switch / respawn), and only renderers this code
+        /// disabled are ever re-enabled (hiddenByCockpit) — other
+        /// systems' renderer toggles are never touched. The hide is
+        /// suppressed while the garage is open (HangarView shows the
+        /// same vehicle) and in photo mode (the orbit must show the
+        /// ship); leaving either re-applies it. Transparent effects
+        /// (dive beams, flames, glass) stay visible.
+        /// </summary>
+        private void UpdateOwnShipVisibility()
+        {
+            // Refresh the cache when the target changes.
+            if (target != ownShipRoot)
+            {
+                ownShipRoot = target;
+                hiddenByCockpit = null;
+                ownShipRenderers = null;
+                if (target != null)
+                {
+                    ownShipRenderers = new List<Renderer>(
+                        target.GetComponentsInChildren<Renderer>(true));
+                }
+                // Force re-apply of the current want-state below.
+                ownShipHidden = false;
+            }
+            bool wantHidden = IsCockpit && !IsGarageOpen() && !PhotoMode.IsPhotoModeActive;
+            if (wantHidden == ownShipHidden && hiddenByCockpit != null)
+            {
+                return;
+            }
+            if (wantHidden)
+            {
+                hiddenByCockpit = new List<Renderer>();
+                if (ownShipRenderers != null)
+                {
+                    for (int i = 0; i < ownShipRenderers.Count; i++)
+                    {
+                        Renderer r = ownShipRenderers[i];
+                        if (r == null || !r.enabled || IsEffectRenderer(r))
+                        {
+                            continue;
+                        }
+                        r.enabled = false;
+                        hiddenByCockpit.Add(r);
+                    }
+                }
+            }
+            else
+            {
+                if (hiddenByCockpit != null)
+                {
+                    for (int i = 0; i < hiddenByCockpit.Count; i++)
+                    {
+                        Renderer r = hiddenByCockpit[i];
+                        if (r != null)
+                        {
+                            r.enabled = true;
+                        }
+                    }
+                    hiddenByCockpit = null;
+                }
+            }
+            ownShipHidden = wantHidden;
+        }
+
+        /// <summary>
+        /// Re-show every renderer hidden for cockpit view. Called by
+        /// HangarView when the garage opens: it disables this component,
+        /// so the per-frame visibility update stops running — without
+        /// this, docking in cockpit mode would leave the ship invisible
+        /// in the hangar (the hangar shows the live player vehicle).
+        /// On close the component re-enables and LateUpdate re-applies
+        /// the hide if the player is still in cockpit mode.
+        /// </summary>
+        public void RestoreOwnShipRenderers()
+        {
+            if (hiddenByCockpit != null)
+            {
+                for (int i = 0; i < hiddenByCockpit.Count; i++)
+                {
+                    Renderer r = hiddenByCockpit[i];
+                    if (r != null)
+                    {
+                        r.enabled = true;
+                    }
+                }
+                hiddenByCockpit = null;
+            }
+            ownShipHidden = false;
+            ownShipRenderers = null;
+            ownShipRoot = null;
+        }
+
+        /// <summary>
+        /// True for renderers that are visual effects, not hull: any
+        /// material on the transparent queue (renderQueue 3000+) —
+        /// dive-light beams, exhaust flames, glow quads, glass. Those
+        /// stay visible in cockpit view.
+        /// </summary>
+        private static bool IsEffectRenderer(Renderer r)
+        {
+            Material[] mats = r.sharedMaterials;
+            if (mats == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m != null && m.renderQueue >= 3000)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsGarageOpen()
+        {
+            return GarageUI.Instance != null && GarageUI.Instance.IsOpen;
         }
 
         /// <summary>
@@ -439,14 +672,15 @@ namespace Groundfire
         /// — canopy is mid-body, 1.339 m tall, collider centre y 0.67;
         /// DeLorean (0, 0.95, 0.30) — 1.219 m tall, collider centre y
         /// 0.65; Duster (0, 1.25, 0.20) — inside the glass canopy cube
-        /// (0, 1.3, −0.3), invisible from inside (backfaces culled);
-        /// Bulwark (0, 1.50, 1.40) — inside the cab cube, windshield
-        /// ahead is see-through from behind; Mammoth (0, 1.90, 2.00) —
-        /// inside the cab cube, same. Mod / unknown vehicles use the
-        /// root BoxCollider proxy: upper part of the box, a little
-        /// forward of centre. The vehicle's own mesh is NOT hidden —
-        /// its backfaces are culled from inside, so the forward view
-        /// is clear.
+        /// (0, 1.3, −0.3); Bulwark (0, 1.50, 1.40) — inside the cab
+        /// cube; Mammoth (0, 1.90, 2.00) — inside the cab cube. Mod /
+        /// unknown vehicles use the root BoxCollider proxy: upper part
+        /// of the box, a little forward of centre. 2026-12-01 (Jesse):
+        /// the seat alone was not enough — nose/spine parts ahead of
+        /// it blocked the view — so in cockpit mode the vehicle's own
+        /// opaque hull renderers are hidden too (UpdateOwnShipVisibility;
+        /// transparent effects stay), and the seat only sets the eye
+        /// point.
         /// </summary>
         private Vector3 CockpitSeatOffset()
         {

@@ -1,0 +1,371 @@
+using System;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Save slot picker — the shared "SAVE GAME — CHOOSE SLOT" modal
+    /// (2026-12-01, Jesse).
+    ///
+    /// Extracted from GarageUI (2026-12-01): the hangar SAVE button
+    /// opened this picker on the garage canvas; the pause menu's SAVE
+    /// button needed the same chooser during gameplay, and the picker
+    /// must exist exactly once — so it lives here, on its own canvas
+    /// (sortingOrder 120: above the pause menu 40, the slot-select
+    /// screen 70, the garage 100 and the mod browser 110), and both
+    /// callers use it through Show(onSaved).
+    ///
+    /// Behaviour: 15 rows (slots 1–15), each showing occupancy from
+    /// SaveSystem.PeekSlot with the same detail line as the
+    /// slot-select screen (SaveSlotUI.SlotDetailLine: vehicle,
+    /// credits, town, story, last-saved time) and "— ACTIVE" on the
+    /// current slot, highlighted so a one-tap save to it still works.
+    /// Tapping a row saves there via GameManager.SaveGameToSlot
+    /// (Save-As: the picked slot becomes the active slot, later saves
+    /// follow it) and reports the slot back to the caller through
+    /// onSaved — the caller owns the confirmation text ("Game saved
+    /// to slot N." in the garage message bar, HUD toast + status line
+    /// in the pause menu). CLOSE cancels with nothing written. The
+    /// picker never touches the autosave file or any slot but the one
+    /// tapped; story completion still calls AutosaveGame() only.
+    /// </summary>
+    public class SaveSlotPicker : MonoBehaviour
+    {
+        private static SaveSlotPicker instance;
+        public static SaveSlotPicker Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("SaveSlotPicker");
+                    instance = go.AddComponent<SaveSlotPicker>();
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        /// <summary>True while the picker modal is open.</summary>
+        public bool IsShowing { get; private set; }
+
+        // Colours copied from GarageUI so the picker looks identical
+        // wherever it opens.
+        private static readonly Color panelColor = new Color(0.10f, 0.10f, 0.12f, 0.97f);
+        private static readonly Color rowColor = new Color(0.16f, 0.16f, 0.19f, 1.0f);
+        private static readonly Color rowSelectedColor = new Color(0.25f, 0.35f, 0.45f, 1.0f);
+        private static readonly Color textColor = new Color(0.92f, 0.92f, 0.90f, 1.0f);
+        private static readonly Color mutedColor = new Color(0.65f, 0.65f, 0.62f, 1.0f);
+        private static readonly Color messageColor = new Color(1.0f, 0.85f, 0.30f, 1.0f);
+        private static readonly Color buttonHighlighted = new Color(0.32f, 0.35f, 0.42f, 1.0f);
+        private static readonly Color buttonPressed = new Color(0.15f, 0.17f, 0.21f, 1.0f);
+        private static readonly Color buttonDisabled = new Color(0.13f, 0.13f, 0.14f, 1.0f);
+        private static readonly Color closeColor = new Color(0.50f, 0.18f, 0.16f, 1.0f);
+
+        private GameObject pickerObj;
+        private Transform pickerContent;
+        private Action<int> onSaved;
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            DontDestroyOnLoad(gameObject);
+            BuildUI();
+            pickerObj.SetActive(false);
+            IsShowing = false;
+        }
+
+        /// <summary>
+        /// Opens the picker. Rows are rebuilt on every open so
+        /// occupancy is fresh. onSaved (may be null) is invoked with
+        /// the picked slot after the save, once the picker is hidden.
+        /// </summary>
+        public void Show(Action<int> onSavedCallback)
+        {
+            onSaved = onSavedCallback;
+            RebuildRows();
+            if (pickerObj != null)
+            {
+                pickerObj.SetActive(true);
+            }
+            IsShowing = true;
+        }
+
+        /// <summary>Hides the picker with nothing written.</summary>
+        public void Hide()
+        {
+            if (pickerObj != null)
+            {
+                pickerObj.SetActive(false);
+            }
+            IsShowing = false;
+            onSaved = null;
+        }
+
+        private void BuildUI()
+        {
+            GameObject canvasObj = new GameObject("SaveSlotPickerCanvas");
+            canvasObj.transform.SetParent(transform, false);
+            Canvas canvas = canvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 120;
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            pickerObj = new GameObject("SavePicker", typeof(RectTransform));
+            pickerObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform pickerRect = pickerObj.GetComponent<RectTransform>();
+            pickerRect.anchorMin = Vector2.zero;
+            pickerRect.anchorMax = Vector2.one;
+            pickerRect.offsetMin = Vector2.zero;
+            pickerRect.offsetMax = Vector2.zero;
+            Image pickerDim = pickerObj.AddComponent<Image>();
+            pickerDim.color = new Color(0f, 0f, 0f, 0.70f);
+
+            GameObject panelGO = CreatePanel(pickerObj.transform, panelColor, "SavePickerPanel");
+            RectTransform panelRect = panelGO.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.08f, 0.05f);
+            panelRect.anchorMax = new Vector2(0.92f, 0.95f);
+            panelRect.offsetMin = Vector2.zero;
+            panelRect.offsetMax = Vector2.zero;
+            VerticalLayoutGroup panelLayout = panelGO.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 6f;
+            panelLayout.padding = new RectOffset(14, 14, 12, 12);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            // Header row: title + CLOSE (cancels, saves nothing).
+            GameObject headerGO = new GameObject("Header", typeof(RectTransform));
+            headerGO.transform.SetParent(panelGO.transform, false);
+            HorizontalLayoutGroup headerLayout = headerGO.AddComponent<HorizontalLayoutGroup>();
+            headerLayout.spacing = 10f;
+            headerLayout.childControlWidth = true;
+            headerLayout.childControlHeight = true;
+            headerLayout.childForceExpandWidth = false;
+            headerLayout.childForceExpandHeight = false;
+            LayoutElement headerSize = headerGO.AddComponent<LayoutElement>();
+            headerSize.minHeight = 56f;
+            headerSize.flexibleWidth = 1f;
+
+            Text pickerTitleText = CreateText(headerGO.transform, "SAVE GAME — CHOOSE SLOT", 30, messageColor, TextAnchor.MiddleLeft);
+            LayoutElement pickerTitleSize = pickerTitleText.gameObject.AddComponent<LayoutElement>();
+            pickerTitleSize.flexibleWidth = 1f;
+
+            Button closeButton = CreateButton(headerGO.transform, "CLOSE", 20, closeColor, OnCloseClicked);
+            LayoutElement closeSize = closeButton.gameObject.AddComponent<LayoutElement>();
+            closeSize.minWidth = 140f;
+            closeSize.minHeight = 56f;
+
+            // Scrollable slot list (RectMask2D, not stencil Mask —
+            // fix3: the stencil Mask hid all scroll content on the phone).
+            GameObject scrollGO = new GameObject("SavePickerScroll", typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(panelGO.transform, false);
+            ScrollRect scroll = scrollGO.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            LayoutElement scrollSize = scrollGO.AddComponent<LayoutElement>();
+            scrollSize.flexibleHeight = 1f;
+            scrollSize.flexibleWidth = 1f;
+            scrollSize.minHeight = 200f;
+
+            GameObject viewportGO = new GameObject("Viewport", typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect = viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+
+            GameObject contentGO = new GameObject("Content", typeof(RectTransform));
+            contentGO.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect = contentGO.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout = contentGO.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter = contentGO.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            pickerContent = contentGO.transform;
+
+            Text statusText = CreateText(panelGO.transform,
+                "Tap a slot to save there. Saving to a different slot makes it the active slot.",
+                18, mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement statusSize = statusText.gameObject.AddComponent<LayoutElement>();
+            statusSize.minHeight = 26f;
+            statusSize.flexibleWidth = 1f;
+        }
+
+        private void RebuildRows()
+        {
+            if (pickerContent == null)
+            {
+                return;
+            }
+            for (int i = pickerContent.childCount - 1; i >= 0; i--)
+            {
+                Destroy(pickerContent.GetChild(i).gameObject);
+            }
+            for (int slot = 1; slot <= SaveSystem.SlotCount; slot++)
+            {
+                SaveData data = SaveSystem.PeekSlot(slot);
+                BuildRow(slot, data);
+            }
+        }
+
+        private void BuildRow(int slot, SaveData data)
+        {
+            bool occupied = data != null;
+            bool isActive = slot == SaveSystem.ActiveSlot;
+            Color rowBg = isActive ? rowSelectedColor : (occupied ? rowColor : buttonDisabled);
+            int capturedSlot = slot;
+            GameObject rowGO = new GameObject("SaveSlotRow" + slot, typeof(RectTransform));
+            rowGO.transform.SetParent(pickerContent, false);
+            Image rowImage = rowGO.AddComponent<Image>();
+            rowImage.color = rowBg;
+            Button button = rowGO.AddComponent<Button>();
+            button.colors = ButtonColorBlock(rowBg);
+            button.onClick.AddListener(AudioManager.PlayClick);
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 64f;
+            rowSize.flexibleWidth = 1f;
+
+            string title = "SLOT " + slot;
+            if (isActive)
+            {
+                title += "  —  ACTIVE";
+            }
+            Text titleText = CreateText(rowGO.transform, title, 22, messageColor, TextAnchor.MiddleLeft);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 0.5f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.offsetMin = new Vector2(14f, 0f);
+            titleRect.offsetMax = new Vector2(-14f, -2f);
+
+            string detail = occupied ? SaveSlotUI.SlotDetailLine(data) : "Empty";
+            Text detailText = CreateText(rowGO.transform, detail, 17, textColor, TextAnchor.MiddleLeft);
+            RectTransform detailRect = detailText.rectTransform;
+            detailRect.anchorMin = new Vector2(0f, 0f);
+            detailRect.anchorMax = new Vector2(1f, 0.5f);
+            detailRect.offsetMin = new Vector2(14f, 2f);
+            detailRect.offsetMax = new Vector2(-14f, 0f);
+
+            button.onClick.AddListener(() => OnSlotPicked(capturedSlot));
+        }
+
+        private void OnSlotPicked(int slot)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null)
+            {
+                // Save-As: the picked slot becomes the active slot
+                // first (see GameManager.SaveGameToSlot) — later saves
+                // follow it. Writes only this slot.
+                gameManager.SaveGameToSlot(slot);
+            }
+            Action<int> callback = onSaved;
+            Hide();
+            if (callback != null)
+            {
+                callback(slot);
+            }
+        }
+
+        private void OnCloseClicked()
+        {
+            Hide();
+        }
+
+        private GameObject CreatePanel(Transform parent, Color color, string name)
+        {
+            GameObject panelGO = new GameObject(name, typeof(RectTransform));
+            panelGO.transform.SetParent(parent, false);
+            Image image = panelGO.AddComponent<Image>();
+            image.color = color;
+            return panelGO;
+        }
+
+        private static Font UiFont()
+        {
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        private Text CreateText(Transform parent, string text, int fontSize, Color color, TextAnchor anchor)
+        {
+            GameObject textGO = new GameObject("Text", typeof(RectTransform));
+            textGO.transform.SetParent(parent, false);
+            Text uiText = textGO.AddComponent<Text>();
+            uiText.font = UiFont();
+            uiText.fontSize = fontSize;
+            uiText.color = color;
+            uiText.alignment = anchor;
+            uiText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            uiText.verticalOverflow = VerticalWrapMode.Truncate;
+            uiText.text = text;
+            uiText.resizeTextForBestFit = false;
+            return uiText;
+        }
+
+        private Button CreateButton(Transform parent, string label, int fontSize, Color normalColor, UnityAction onClick)
+        {
+            GameObject buttonGO = new GameObject("Button", typeof(RectTransform));
+            buttonGO.transform.SetParent(parent, false);
+            Image image = buttonGO.AddComponent<Image>();
+            image.color = normalColor;
+            Button button = buttonGO.AddComponent<Button>();
+            button.colors = ButtonColorBlock(normalColor);
+            // v6: button click SFX.
+            button.onClick.AddListener(AudioManager.PlayClick);
+            if (onClick != null)
+            {
+                button.onClick.AddListener(onClick);
+            }
+            Text labelText = CreateText(buttonGO.transform, label, fontSize, textColor, TextAnchor.MiddleCenter);
+            RectTransform labelRect = labelText.GetComponent<RectTransform>();
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
+        }
+
+        private ColorBlock ButtonColorBlock(Color normal)
+        {
+            ColorBlock colors = ColorBlock.defaultColorBlock;
+            colors.normalColor = normal;
+            colors.highlightedColor = buttonHighlighted;
+            colors.pressedColor = buttonPressed;
+            colors.disabledColor = buttonDisabled;
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.1f;
+            return colors;
+        }
+    }
+}

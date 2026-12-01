@@ -1665,6 +1665,15 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-01 (Jesse): no firing while the main menu is
+            // showing — the world stays live behind the menu; NPCs
+            // (incl. Defend fire) must not fight or shoot the parked
+            // player while the player is on the menu.
+            if (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
+            {
+                return;
+            }
+
             // In Defend state the target is the hostile NPC / raider,
             // not the player — the player transform is not needed.
             bool defending = CurrentState == NpcState.Defend && defendTarget != null;

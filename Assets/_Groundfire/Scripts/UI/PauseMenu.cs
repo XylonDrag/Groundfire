@@ -10,8 +10,10 @@ namespace Groundfire
     /// "Invert pitch" toggle for the fly controls.
     ///
     /// 2026-11-29 (save slots): LOAD opens the SaveSlotUI slot-select
-    /// screen (15 slots) instead of loading the active slot directly;
-    /// SAVE still saves to the active slot (GameManager.SaveGame).
+    /// screen (15 slots) instead of loading the active slot directly.
+    /// 2026-12-01 (Jesse): SAVE opens the shared SaveSlotPicker
+    /// (the same 15-slot chooser as the hangar) instead of silently
+    /// saving to the active slot; the pause menu stays open after.
     ///
     /// 2026-11-29 (Jesse: "Let the user activate different mods at
     /// anytime in the game"): MODS opens the ModBrowserUI over this
@@ -115,6 +117,19 @@ namespace Groundfire
                 {
                     return;
                 }
+                // Same for the save slot picker over this menu — the
+                // pause key must not unpause underneath it; CLOSE (or
+                // a slot tap) is the way back to this menu.
+                if (SaveSlotPicker.IsCreated && SaveSlotPicker.Instance.IsShowing)
+                {
+                    return;
+                }
+                // Same for the options panel over this menu — CLOSE
+                // is the way back to this menu.
+                if (OptionsMenu.IsCreated && OptionsMenu.Instance.IsShowing)
+                {
+                    return;
+                }
                 Toggle();
             }
         }
@@ -181,18 +196,24 @@ namespace Groundfire
 
         private void OnSaveClicked()
         {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager != null)
-            {
-                gameManager.SaveGame();
-            }
+            // 2026-12-01 (Jesse): SAVE opens the shared slot picker
+            // (the same 15-slot chooser as the hangar) instead of
+            // silently saving to the active slot. The game stays
+            // paused and this menu stays open behind the picker;
+            // OnPauseSavePicked reports the save once a slot is
+            // tapped, CLOSE cancels with nothing written.
+            SaveSlotPicker.Instance.Show(OnPauseSavePicked);
+        }
+
+        private void OnPauseSavePicked(int slot)
+        {
             if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage("Game saved.", 2f);
+                HUD.Instance.ShowMessage("Game saved to slot " + slot + ".", 2f);
             }
             if (statusText != null)
             {
-                statusText.text = "Saved.";
+                statusText.text = "Saved to slot " + slot + ".";
             }
         }
 
@@ -247,6 +268,16 @@ namespace Groundfire
             // photo session (2026-11-30, Jesse).
             Hide();
             PhotoMode.Instance.Enter();
+        }
+
+        private void OnOptionsClicked()
+        {
+            // 2026-12-01 (Jesse): the shared OptionsMenu opens over
+            // this menu (sortingOrder 100 > 40); the game stays
+            // paused (IsOpen stays true, timeScale stays 0) and
+            // CLOSE reveals this menu again — same pattern as the
+            // mod browser.
+            OptionsMenu.Instance.Show();
         }
 
         private static string InvertPitchLabel()
@@ -355,6 +386,10 @@ namespace Groundfire
             // the day/night lock, same 48 px row + 4 px gap.
             // 604 → 764 (2026-11-30, item 8): room for the FACTION
             // STANDING block below PHOTO MODE (header + 9 factions).
+            // 764 stays (2026-12-01): the OPTIONS row below PHOTO MODE
+            // fits by tightening every row 48 → 44 px on a 48 px pitch
+            // instead of growing the panel again (it already fills the
+            // phone's height).
             panelRect.sizeDelta = new Vector2(420f, 764f);
 
             Text title = CreateText(panel.transform, "Title", "PAUSED", 34,
@@ -373,8 +408,8 @@ namespace Groundfire
                 RectTransform buttonRect = button.GetComponent<RectTransform>();
                 buttonRect.anchorMin = new Vector2(0f, 1f);
                 buttonRect.anchorMax = new Vector2(1f, 1f);
-                buttonRect.offsetMin = new Vector2(40f, -128f - i * 52f);
-                buttonRect.offsetMax = new Vector2(-40f, -80f - i * 52f);
+                buttonRect.offsetMin = new Vector2(40f, -124f - i * 48f);
+                buttonRect.offsetMax = new Vector2(-40f, -80f - i * 48f);
                 switch (i)
                 {
                     case 0: button.onClick.AddListener(OnResumeClicked); break;
@@ -395,8 +430,8 @@ namespace Groundfire
             RectTransform invertRect = invertButton.GetComponent<RectTransform>();
             invertRect.anchorMin = new Vector2(0f, 1f);
             invertRect.anchorMax = new Vector2(1f, 1f);
-            invertRect.offsetMin = new Vector2(40f, -440f);
-            invertRect.offsetMax = new Vector2(-40f, -392f);
+            invertRect.offsetMin = new Vector2(40f, -412f);
+            invertRect.offsetMax = new Vector2(-40f, -368f);
             invertPitchLabel = invertButton.GetComponentInChildren<Text>();
             invertButton.onClick.AddListener(OnInvertPitchClicked);
 
@@ -408,8 +443,8 @@ namespace Groundfire
             RectTransform dayNightRect = dayNightButton.GetComponent<RectTransform>();
             dayNightRect.anchorMin = new Vector2(0f, 1f);
             dayNightRect.anchorMax = new Vector2(1f, 1f);
-            dayNightRect.offsetMin = new Vector2(40f, -492f);
-            dayNightRect.offsetMax = new Vector2(-40f, -444f);
+            dayNightRect.offsetMin = new Vector2(40f, -460f);
+            dayNightRect.offsetMax = new Vector2(-40f, -416f);
             dayNightLabel = dayNightButton.GetComponentInChildren<Text>();
             dayNightButton.onClick.AddListener(OnDayNightClicked);
 
@@ -422,9 +457,22 @@ namespace Groundfire
             RectTransform photoRect = photoButton.GetComponent<RectTransform>();
             photoRect.anchorMin = new Vector2(0f, 1f);
             photoRect.anchorMax = new Vector2(1f, 1f);
-            photoRect.offsetMin = new Vector2(40f, -544f);
-            photoRect.offsetMax = new Vector2(-40f, -496f);
+            photoRect.offsetMin = new Vector2(40f, -508f);
+            photoRect.offsetMax = new Vector2(-40f, -464f);
             photoButton.onClick.AddListener(OnPhotoModeClicked);
+
+            // 2026-12-01 (Jesse): OPTIONS row, below PHOTO MODE —
+            // same 44 px row, 4 px gap, same style (click SFX comes
+            // free from CreateButton). Opens the shared OptionsMenu
+            // over this menu; the game stays paused.
+            Button optionsButton = CreateButton(panel.transform, "ButtonOptions",
+                "OPTIONS", 24);
+            RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
+            optionsRect.anchorMin = new Vector2(0f, 1f);
+            optionsRect.anchorMax = new Vector2(1f, 1f);
+            optionsRect.offsetMin = new Vector2(40f, -556f);
+            optionsRect.offsetMax = new Vector2(-40f, -512f);
+            optionsButton.onClick.AddListener(OnOptionsClicked);
 
             // 2026-11-30 (item 8): faction standing display — no
             // standings display existed anywhere, so the pause menu
@@ -440,7 +488,7 @@ namespace Groundfire
             standingsRect.anchorMin = new Vector2(0f, 1f);
             standingsRect.anchorMax = new Vector2(1f, 1f);
             standingsRect.offsetMin = new Vector2(40f, -706f);
-            standingsRect.offsetMax = new Vector2(-40f, -550f);
+            standingsRect.offsetMax = new Vector2(-40f, -562f);
 
             statusText = CreateText(panel.transform, "Status", string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);

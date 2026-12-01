@@ -213,45 +213,219 @@ namespace Groundfire
 
         /// <summary>
         /// Rear turbine exhaust parts (see AddRearExhaustFlame).
+        /// FlameBlues / FlameCores / AnchorZs are the per-nozzle
+        /// lists (one plume per engine mount); the singular
+        /// FlameBlue / FlameCore / AnchorZ are the FIRST plume, kept
+        /// for the single-flame readers. BaseLength / CoreBaseLength
+        /// are the settings-driven base lengths the controller
+        /// animates from (outer plume / white-hot core). FlameMat is
+        /// the transparent gradient outer-flame material (driven as
+        /// FlameOuterGlow on the controller); BlueMat is the opaque
+        /// nozzle-disc material (FlameBlueGlow); WhiteMat is the
+        /// opaque white core disc + core flame material
+        /// (FlameCoreGlow). GlowSpill stays null (removed 2026-11-30).
         /// </summary>
         public sealed class RearExhaustParts
         {
             public Transform FlameBlue;
             public Transform FlameCore;
+            public System.Collections.Generic.List<Transform> FlameBlues;
+            public System.Collections.Generic.List<Transform> FlameCores;
+            public System.Collections.Generic.List<float> AnchorZs;
             public GameObject GlowSpill;
             public Material BlueMat;
             public Material WhiteMat;
+            public Material FlameMat;
             public float AnchorZ;
+            public float BaseLength;
+            public float CoreBaseLength;
             public bool IsMainThruster;
         }
 
+        private static Texture2D flameGradientTexture;
+
+        /// <summary>GoF2 plume falloff: a 4x64 white gradient, alpha
+        /// 1 at the nozzle (v=1) fading to 0 at the tip (v=0), eased
+        /// (pow 1.5) so the plume holds its brightness near the nozzle
+        /// and dissolves at the tail. Shared by every flame; the
+        /// colour comes from the material's _BaseColor / _EmissionColor.
+        /// </summary>
+        private static Texture2D FlameGradientTexture()
+        {
+            if (flameGradientTexture != null)
+            {
+                return flameGradientTexture;
+            }
+            Texture2D tex = new Texture2D(4, 64, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < 64; y++)
+            {
+                float v = (float)y / 63f;
+                Color c = new Color(1f, 1f, 1f, Mathf.Pow(v, 1.5f));
+                for (int x = 0; x < 4; x++)
+                {
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            flameGradientTexture = tex;
+            return tex;
+        }
+
+        private static readonly Dictionary<float, Mesh> flameMeshCache =
+            new Dictionary<float, Mesh>();
+
+        /// <summary>Open tapered tube for a flame plume (no caps —
+        /// a capped cylinder leaves a visible tip disc). 16 radial
+        /// segments, two rings: base (y=+1, radius 0.5, uv v=1, at the
+        /// nozzle after the 90-degree X rotation) and tip (y=-1,
+        /// radius 0.5 * tipFactor, uv v=0). Same 2 m local height as
+        /// the stock cylinder, so the controller's SetFlameLength
+        /// scale math is unchanged. Cached per tip factor; the core
+        /// uses 0.05 (a near-point), the outer uses the shape's tip
+        /// factor (Tapered 0.15 / Straight 1.0 / Needle 0.02 /
+        /// Flared 1.4).</summary>
+        private static Mesh FlameMesh(float tipFactor)
+        {
+            Mesh cached;
+            if (flameMeshCache.TryGetValue(tipFactor, out cached) && cached != null)
+            {
+                return cached;
+            }
+            const int segments = 16;
+            Vector3[] verts = new Vector3[(segments + 1) * 2];
+            Vector2[] uvs = new Vector2[(segments + 1) * 2];
+            Vector3[] normals = new Vector3[(segments + 1) * 2];
+            int[] tris = new int[segments * 6];
+            for (int i = 0; i <= segments; i++)
+            {
+                float a = (float)i / segments * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a);
+                float sa = Mathf.Sin(a);
+                verts[i] = new Vector3(ca * 0.5f, 1f, sa * 0.5f);
+                uvs[i] = new Vector2((float)i / segments, 1f);
+                normals[i] = new Vector3(ca, 0f, sa);
+                verts[segments + 1 + i] = new Vector3(ca * 0.5f * tipFactor, -1f, sa * 0.5f * tipFactor);
+                uvs[segments + 1 + i] = new Vector2((float)i / segments, 0f);
+                normals[segments + 1 + i] = new Vector3(ca, 0f, sa);
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                int b0 = i;
+                int b1 = i + 1;
+                int t0 = segments + 1 + i;
+                int t1 = segments + 1 + i + 1;
+                int ti = i * 6;
+                tris[ti] = b0;
+                tris[ti + 1] = b1;
+                tris[ti + 2] = t0;
+                tris[ti + 3] = b1;
+                tris[ti + 4] = t1;
+                tris[ti + 5] = t0;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "FlameTube_" + tipFactor;
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.normals = normals;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            flameMeshCache[tipFactor] = mesh;
+            return mesh;
+        }
+
+        /// <summary>Transparent GoF2 plume material: URP Lit with
+        /// the gradient as _BaseMap, the flame colour as _BaseColor /
+        /// _EmissionColor (2x bright), alpha blend, no depth write,
+        /// double-sided (the far shell must render through the opaque
+        /// white core inside it), render queue 3000. Fresh per
+        /// vehicle — the controller drives its _EmissionColor every
+        /// frame, and a shared material would light every vehicle
+        /// at once.</summary>
+        private static Material MatFlameGlow(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetTexture("_BaseMap", FlameGradientTexture());
+            mat.SetColor("_BaseColor", color);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", color * 2f);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Cull", 0f);
+            mat.SetFloat("_AlphaClip", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = 3000;
+            return mat;
+        }
+
+        /// <summary>Mesh part (no primitive, no collider): a plain
+        /// GameObject with a MeshFilter + MeshRenderer, used for the
+        /// flame plumes (a primitive's collider would join the
+        /// vehicle's compound collider at the rear). Flames never
+        /// cast or receive shadows — they are a glow.</summary>
+        private static GameObject PartMesh(GameObject parent, string name, Mesh mesh,
+            Vector3 localPos, Vector3 localScale, Material mat, Vector3 euler)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+            go.transform.localEulerAngles = euler;
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.mesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return go;
+        }
+
         /// <summary>
-        /// Rear engine exhaust, loading-splash look (2026-11-29,
-        /// Jesse: "make the engine exhaust of every vehicle look
-        /// more like the exhaust in this picture" — the loading
-        /// splash: a big bright blue-white turbine flame jetting
-        /// from a round rear engine nozzle, white-hot core, blue
-        /// outer flame, glow spilling onto the road). EVERY vehicle
-        /// gets one now; the long trailing flame was Batmobile-only
-        /// before.
+        /// Rear engine exhaust, GoF2 look (2026-12-01, Jesse: "the
+        /// vehicle engines need to look like the gof2 engines" —
+        /// Galaxy on Fire 2 HD: big bright glowing elongated
+        /// red/pink flame plumes streaming from the engine nozzles,
+        /// white-hot cores at the nozzles fading to pink). Replaces
+        /// the 2026-11-29 splash look (short opaque blue-white
+        /// turbine flame, 0.27 m base). EVERY vehicle gets one plume
+        /// PER ENGINE MOUNT now (GoF2 ships have 2–9, GoF3 0–10,
+        /// Space Commander 3–7); a single central flame was the old
+        /// shape and read as one jet on multi-engine ships.
         ///
-        /// Assembly, all rear-facing (cylinder axis on Z):
+        /// Per nozzle, all rear-facing (cylinder axis on Z):
         ///   - "ExhaustNozzle": dark housing bezel, 1.35x the flame
-        ///     diameter, just behind the disc — reads as the round
-        ///     turbine nozzle ring in the splash.
-        ///   - glowing blue disc (the turbine face) + smaller white
-        ///     core disc proud of it (white-hot centre, blue ring).
-        ///   - "FlameBlue": blue outer flame, flameDiameter across,
-        ///     base length 0.27 m (the 70%-shortened baseline —
-        ///     this change is about APPEARANCE, not restoring the
-        ///     old 0.9 m length); "FlameCore": white-hot core,
-        ///     0.55x across, base 0.195 m. Both built INACTIVE —
-        ///     the controller shows them only while the engine
-        ///     works (moving / flying / boosting), never parked in
-        ///     the hangar, never while destroyed — and animates
-        ///     their length (grow/flare on BOOST) from the anchor
-        ///     (the disc's rear face + 0.02, so the flame fronts
-        ///     embed into the disc with no z-fight).
+        ///     diameter, just behind the disc — the round turbine
+        ///     nozzle ring.
+        ///   - glowing disc (the turbine face, in the exhaust colour)
+        ///     + smaller white core disc proud of it (white-hot
+        ///     centre, coloured ring).
+        ///   - "FlameBlue": the outer plume — an open tapered tube
+        ///     (no tip cap), the gradient texture fading it out
+        ///     toward the tail, transparent, double-sided; base
+        ///     length = the model's exhaust LENGTH (default 1.20 m),
+        ///     radius = the model's exhaust RADIUS (or flameDiameter
+        ///     / 2 when unset), taper = the model's exhaust SHAPE.
+        ///   - "FlameCore": the white-hot core — an opaque tapered
+        ///     tube to a near-point, 0.72x the outer length, 0.55x
+        ///     the outer radius. Both built INACTIVE — the controller
+        ///     shows them only while the engine works (moving /
+        ///     flying / boosting), never parked in the hangar, never
+        ///     while destroyed — and animates their length
+        ///     (grow/flare on BOOST) from the anchor (the disc's rear
+        ///     face + 0.02, so the flame fronts embed into the disc
+        ///     with no z-fight).
         ///   - "ExhaustGlowSpill": REMOVED 2026-11-30 (Jesse) — the
         ///     flat additive blue quad on the road under the nozzle
         ///     read as a pale blue glow under the vehicle (and
@@ -259,67 +433,104 @@ namespace Groundfire
         ///     is null now; the flame itself is untouched.
         /// flameDiameter scales to the vehicle (Batmobile 0.45,
         /// Mammoth 0.50, Duster/DeLorean/Raider 0.40, Bulwark
-        /// 0.45, mods from the collider width, clamped 0.30–0.50).
-        /// The nozzle position comes from the vehicle's
-        /// engineMounts hardpoint where present, else the rear
-        /// centre from the vehicle's bounds/collider (see the call
-        /// sites). isMainThruster = true only for the Batmobile:
+        /// 0.45, mods from the collider width, clamped 0.30–0.50)
+        /// and sizes the nozzle + discs; the plume radius comes
+        /// from the exhaust settings (default = flameDiameter / 2).
+        /// The nozzle positions come from the vehicle's engineMounts
+        /// hardpoint (Hardpoints.ForVehicle / ForMod — the source
+        /// game's own engine positions where they exist, measured
+        /// rear-nozzle positions otherwise), never a single rear
+        /// centre. isMainThruster = true only for the Batmobile:
         /// its disc/core keep the names "Thruster"/"ThrusterCore"
-        /// (the controller's Start() pulse finds them by name)
-        /// and share the caller's disc materials; every other
-        /// vehicle gets fresh flame materials, handed to the
-        /// controller as FlameBlueGlow/FlameCoreGlow (driven 2x
-        /// the bar level in UpdateThrusterGlow). Returns the parts
-        /// for the controller handoff (the controller is added by
+        /// (the controller's Start() pulse finds them by name).
+        /// The flame materials are ALWAYS fresh per vehicle now —
+        /// the Batmobile's flame no longer shares the cyan bar
+        /// materials (the bar stays cyan via ThrusterGlow; the flame
+        /// is the model's exhaust colour). Returns the parts for the
+        /// controller handoff (the controller is added by
         /// AttachCommonComponents, after the branches run).
         /// </summary>
         public static RearExhaustParts AddRearExhaustFlame(GameObject root,
-            Vector3 nozzlePos, float flameDiameter,
-            Material blueMat, Material whiteMat, bool isMainThruster)
+            Vector3[] nozzlePositions, float flameDiameter,
+            Material blueMat, Material whiteMat, bool isMainThruster,
+            VehicleExhaustStore.VehicleExhaustSettings settings)
         {
+            if (nozzlePositions == null || nozzlePositions.Length == 0)
+            {
+                return null;
+            }
+            if (settings == null)
+            {
+                settings = VehicleExhaustStore.DefaultSettings();
+            }
+            Color flameColor = settings.Color;
             if (blueMat == null)
             {
-                blueMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
+                blueMat = MatFreshGlow(flameColor);
             }
             if (whiteMat == null)
             {
                 whiteMat = MatFreshGlow(Color.white);
             }
+            Material flameMat = MatFlameGlow(flameColor);
             Material housingMat = MatMetal("rearExhaustHousing",
                 new Color(0.05f, 0.05f, 0.06f), 0.45f, 0.4f); // 2026-11-29 graphics pass: metallic 0.9 -> 0.45 (no probes — the bezel read as a void)
+            float outerLength = settings.Length;
+            float coreLength = settings.Length * VehicleExhaustStore.CoreLengthRatio;
+            float outerRadius = settings.Radius > 0f ? settings.Radius : flameDiameter * 0.5f;
+            float coreRadius = outerRadius * VehicleExhaustStore.CoreRadiusRatio;
+            Mesh outerMesh = FlameMesh(VehicleExhaustStore.TipFactor(settings.Shape));
+            Mesh coreMesh = FlameMesh(0.05f);
             Vector3 eulerZ = new Vector3(90f, 0f, 0f);
-            // Nozzle bezel: dark ring behind the glowing disc.
-            Part(root, "ExhaustNozzle", PrimitiveType.Cylinder,
-                new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z + 0.05f),
-                new Vector3(flameDiameter * 1.35f, 0.03f, flameDiameter * 1.35f),
-                housingMat, eulerZ);
-            // Turbine face (blue) + white-hot centre disc.
-            string discName = isMainThruster ? "Thruster" : "ExhaustDisc";
-            string coreName = isMainThruster ? "ThrusterCore" : "ExhaustCore";
-            Part(root, discName, PrimitiveType.Cylinder, nozzlePos,
-                new Vector3(flameDiameter * 0.9f, 0.04f, flameDiameter * 0.9f),
-                blueMat, eulerZ);
-            Part(root, coreName, PrimitiveType.Cylinder,
-                new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z - 0.055f),
-                new Vector3(flameDiameter * 0.5f, 0.01f, flameDiameter * 0.5f),
-                whiteMat, eulerZ);
-            // Flames, built INACTIVE (controller-owned visibility).
-            float anchorZ = nozzlePos.z - 0.02f;
-            GameObject flameBlue = Part(root, "FlameBlue", PrimitiveType.Cylinder,
-                new Vector3(nozzlePos.x, nozzlePos.y,
-                    anchorZ - VehicleController.ThrusterFlameBaseLength * 0.5f),
-                new Vector3(flameDiameter,
-                    VehicleController.ThrusterFlameBaseLength * 0.5f, flameDiameter),
-                blueMat, eulerZ);
-            GameObject flameCore = Part(root, "FlameCore", PrimitiveType.Cylinder,
-                new Vector3(nozzlePos.x, nozzlePos.y,
-                    anchorZ - VehicleController.ThrusterFlameCoreBaseLength * 0.5f),
-                new Vector3(flameDiameter * 0.55f,
-                    VehicleController.ThrusterFlameCoreBaseLength * 0.5f,
-                    flameDiameter * 0.55f),
-                whiteMat, eulerZ);
-            flameBlue.SetActive(false);
-            flameCore.SetActive(false);
+            RearExhaustParts parts = new RearExhaustParts();
+            parts.FlameBlues = new System.Collections.Generic.List<Transform>();
+            parts.FlameCores = new System.Collections.Generic.List<Transform>();
+            parts.AnchorZs = new System.Collections.Generic.List<float>();
+            parts.GlowSpill = null;
+            parts.BlueMat = blueMat;
+            parts.WhiteMat = whiteMat;
+            parts.FlameMat = flameMat;
+            parts.BaseLength = outerLength;
+            parts.CoreBaseLength = coreLength;
+            parts.IsMainThruster = isMainThruster;
+            for (int i = 0; i < nozzlePositions.Length; i++)
+            {
+                Vector3 nozzlePos = nozzlePositions[i];
+                // Nozzle bezel: dark ring behind the glowing disc.
+                Part(root, "ExhaustNozzle", PrimitiveType.Cylinder,
+                    new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z + 0.05f),
+                    new Vector3(flameDiameter * 1.35f, 0.03f, flameDiameter * 1.35f),
+                    housingMat, eulerZ);
+                // Turbine face (exhaust colour) + white-hot centre disc.
+                string discName = isMainThruster ? "Thruster" : "ExhaustDisc";
+                string coreName = isMainThruster ? "ThrusterCore" : "ExhaustCore";
+                Part(root, discName, PrimitiveType.Cylinder, nozzlePos,
+                    new Vector3(flameDiameter * 0.9f, 0.04f, flameDiameter * 0.9f),
+                    blueMat, eulerZ);
+                Part(root, coreName, PrimitiveType.Cylinder,
+                    new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z - 0.055f),
+                    new Vector3(flameDiameter * 0.5f, 0.01f, flameDiameter * 0.5f),
+                    whiteMat, eulerZ);
+                // Flames, built INACTIVE (controller-owned visibility).
+                float anchorZ = nozzlePos.z - 0.02f;
+                GameObject flameBlue = PartMesh(root, "FlameBlue", outerMesh,
+                    new Vector3(nozzlePos.x, nozzlePos.y,
+                        anchorZ - outerLength * 0.5f),
+                    new Vector3(outerRadius * 2f,
+                        outerLength * 0.5f, outerRadius * 2f),
+                    flameMat, eulerZ);
+                GameObject flameCore = PartMesh(root, "FlameCore", coreMesh,
+                    new Vector3(nozzlePos.x, nozzlePos.y,
+                        anchorZ - coreLength * 0.5f),
+                    new Vector3(coreRadius * 2f,
+                        coreLength * 0.5f, coreRadius * 2f),
+                    whiteMat, eulerZ);
+                flameBlue.SetActive(false);
+                flameCore.SetActive(false);
+                parts.FlameBlues.Add(flameBlue.transform);
+                parts.FlameCores.Add(flameCore.transform);
+                parts.AnchorZs.Add(anchorZ);
+            }
             // 2026-11-30 (Jesse): the glow pool is REMOVED with the
             // underside exhaust — the flat additive blue quad under
             // the nozzle (1.6 m across, local y 0.05) read as a pale
@@ -330,16 +541,36 @@ namespace Groundfire
             // is untouched. GlowSpill stays null; the controller's
             // spill calls (SetGlowSpillActive / UpdateGlowSpillAlpha)
             // are null-safe, as are both handoff sites.
-            GameObject spill = null;
-            RearExhaustParts parts = new RearExhaustParts();
-            parts.FlameBlue = flameBlue.transform;
-            parts.FlameCore = flameCore.transform;
-            parts.GlowSpill = spill;
-            parts.BlueMat = blueMat;
-            parts.WhiteMat = whiteMat;
-            parts.AnchorZ = anchorZ;
-            parts.IsMainThruster = isMainThruster;
+            parts.FlameBlue = parts.FlameBlues[0];
+            parts.FlameCore = parts.FlameCores[0];
+            parts.AnchorZ = parts.AnchorZs[0];
             return parts;
+        }
+
+        /// <summary>
+        /// Shows the exhaust flames on a DISPLAY vehicle (hangar
+        /// preview / Model Settings preview) at their built base
+        /// length — the engine is "running" for the preview, so the
+        /// GoF2 plumes are visible while the user inspects the model.
+        /// The featured live vehicle stays flameless while parked
+        /// (its engine is off — correct); parked bay fillers never
+        /// call this. Finds every FlameBlue / FlameCore under the
+        /// root by name (there is one pair per engine mount now).
+        /// </summary>
+        public static void ShowDisplayExhaust(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+            Transform[] all = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name == "FlameBlue" || all[i].name == "FlameCore")
+                {
+                    all[i].gameObject.SetActive(true);
+                }
+            }
         }
 
         /// <summary>
@@ -369,6 +600,23 @@ namespace Groundfire
             // turret slots and fly-exhaust ports for this vehicle
             // (measured per-vehicle defaults; see Hardpoints).
             HardpointSet hp = Hardpoints.ForVehicle(id);
+            // 2026-12-01 Model Settings (Jesse): per-model hardpoint
+            // overrides — FREE, PlayerPrefs, stored as BASE values
+            // (see VehicleHardpointStore). The scale multiplier is
+            // NOT applied to the vectors here: the mounts are root
+            // children and the root scale (applied last, below)
+            // scales them with the mesh. Multiplying them as well
+            // would put the guns at scale^2 off the hull.
+            hp = VehicleHardpointStore.GetEffective(VehicleHardpointStore.KeyFor(id), hp);
+            // 2026-12-01 Model Settings (Jesse): per-model exhaust
+            // settings — FREE, PlayerPrefs (see VehicleExhaustStore).
+            // GoF2 defaults (red/pink, tapered, 1.20 m) when the model
+            // has no custom exhaust. Raiders (built as Duster /
+            // Mammoth) read the same key as the vehicle they stand
+            // in for.
+            VehicleExhaustStore.VehicleExhaustSettings exhaustSettings =
+                VehicleExhaustStore.GetEffective(VehicleExhaustStore.KeyFor(id),
+                    VehicleExhaustStore.DefaultSettings());
 
             Material tire = Mat("tire", new Color(0.08f, 0.08f, 0.08f));
             Material dark = Mat("dark", new Color(0.12f, 0.12f, 0.13f));
@@ -385,7 +633,6 @@ namespace Groundfire
             // per branch below — every vehicle gets one now, splash
             // look) — handed to the controller after
             // AttachCommonComponents.
-            Material thrusterCoreMat = null;
             RearExhaustParts rearExhaust = null;
             // 2026-11-29: underside flight-exhaust group (four blue
             // corner jets, flying-only) — built per branch below,
@@ -422,11 +669,12 @@ namespace Groundfire
                 thrusterMat = MatFreshGlow(new Color(0.9f, 0.1f, 0.1f));
                 Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.8f, -2.05f),
                     new Vector3(1.5f, 0.18f, 0.15f), thrusterMat);
-                // 2026-11-29 splash look: rear turbine flame at the
-                // bar (blue-white like every vehicle; the red trim
-                // still marks it as a raider).
-                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.8f, -2.05f),
-                    0.40f, null, null, false);
+                // 2026-12-01 GoF2 look: rear turbine flame at the
+                // bar (one plume — the buggy has a single rear engine;
+                // the red trim still marks it as a raider).
+                rearExhaust = AddRearExhaustFlame(root,
+                    new Vector3[] { new Vector3(0f, 0.8f, -2.05f) },
+                    0.40f, null, null, false, exhaustSettings);
                 Wheels(root, 0.9f, 0.45f, 1.3f, -1.3f, 0.45f, 0.35f, tire);
                 AddCollider(root, new Vector3(0f, 0.9f, 0f), new Vector3(2.0f, 1.6f, 4.3f));
             }
@@ -456,8 +704,8 @@ namespace Groundfire
                 thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
                 Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.9f, -2.15f),
                     new Vector3(1.6f, 0.18f, 0.15f), thrusterMat);
-                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.9f, -2.15f),
-                    0.40f, null, null, false);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.40f, null, null, false, exhaustSettings);
                 Wheels(root, 0.95f, 0.45f, 1.35f, -1.35f, 0.45f, 0.35f, tire);
                 AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
             }
@@ -490,8 +738,8 @@ namespace Groundfire
                 thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
                 Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 0.9f, -2.75f),
                     new Vector3(1.8f, 0.18f, 0.15f), thrusterMat);
-                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.9f, -2.75f),
-                    0.45f, null, null, false);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.45f, null, null, false, exhaustSettings);
                 Wheels(root, 1.05f, 0.55f, 1.8f, -1.8f, 0.55f, 0.4f, tire);
                 AddCollider(root, new Vector3(0f, 1.1f, 0f), new Vector3(2.3f, 1.9f, 5.9f));
             }
@@ -538,8 +786,8 @@ namespace Groundfire
                 // DeLorean has no thruster bar, so this IS its rear
                 // exhaust now (nozzle at the rear centre, engine
                 // hardpoint (0, 0.6, -2.1)).
-                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 0.6f, -2.1f),
-                    0.40f, null, null, false);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.40f, null, null, false, exhaustSettings);
             }
             else if (id == VehicleId.Batmobile)
             {
@@ -595,8 +843,10 @@ namespace Groundfire
                 // long, 1.339 m tall; collider centre y 0.67 covers
                 // body + roof.
                 AddCollider(root, new Vector3(0f, 0.67f, 0f), new Vector3(2.29f, 1.34f, 5.7f));
-                thrusterMat = MatFreshGlow(new Color(0.19f, 0.40f, 0.76f));
-                thrusterCoreMat = MatFreshGlow(Color.white);
+                // 2026-12-01 GoF2 look: the Batmobile has no
+                // thruster bar (its "Thruster" is the rear disc),
+                // and its flame uses fresh materials now — so no
+                // bar materials are created here any more.
                 // 2026-11-29 splash look: the round rear turbine
                 // nozzle on the central housing (rearmost z -2.677 m,
                 // centre y 0.35 m, measured from the Batmobile OBJ)
@@ -605,13 +855,13 @@ namespace Groundfire
                 // from 0.30 / 0.15) + a glow pool on the road. The
                 // disc keeps the name "Thruster" (and the core
                 // "ThrusterCore") so the controller's Start() pulse
-                // still finds them, and the flames share the disc
-                // materials as before. Lengths unchanged (0.27 /
-                // 0.195 m bases — the splash change is appearance,
-                // not length).
-                rearExhaust = AddRearExhaustFlame(root,
-                    new Vector3(0f, 0.35f, -2.70f), 0.45f,
-                    thrusterMat, thrusterCoreMat, true);
+                // still finds them. The flame materials are fresh
+                // now (2026-12-01 GoF2 look) — the flame no longer
+                // shares the cyan bar materials; the bar stays cyan
+                // via ThrusterGlow and the flame is the model's
+                // exhaust colour at the settings length.
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.45f, null, null, true, exhaustSettings);
             }
             else if (Gof2ShipSpecs.IsImported(id))
             {
@@ -623,20 +873,15 @@ namespace Groundfire
                 // (the ship's real engine mounts) via the central
                 // AddFlyExhaust call below. No thruster bar on GoF2 ships.
                 frontZ = BuildGof2ShipVehicle(root, id);
-                Gof2ShipSpec gof2Spec = Gof2ShipSpecs.Get(id);
-                if (gof2Spec != null)
-                {
-                    rearExhaust = AddRearExhaustFlame(root,
-                        new Vector3(0f, gof2Spec.GroundOffset, -gof2Spec.FrontZ),
-                        0.45f, null, null, false);
-                }
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.45f, null, null, false, exhaustSettings);
             }
             else if (GarageVehicleSpecs.IsImported(id))
             {
                 // 2026-11-29 garagevehicles: converted GLB vehicle
                 // (OBJ + MTL + PNGs in Resources/<Name>/, one mesh with
                 // one submesh per material group). See BuildImportedVehicle.
-                frontZ = BuildImportedVehicle(root, id, out flyExhaust);
+                frontZ = BuildImportedVehicle(root, id, hp.EngineMounts, exhaustSettings, out flyExhaust, out rearExhaust);
             }
             else if (Driveships2VehicleSpecs.IsImported(id))
             {
@@ -645,7 +890,17 @@ namespace Groundfire
                 // BuildDriveships2Vehicle. The underside flight exhaust
                 // comes from hp.ExhaustPorts via the common code below
                 // (Hardpoints.ForVehicle has the VoidCarrierV2 case).
-                frontZ = BuildDriveships2Vehicle(root, id, out rearExhaust);
+                frontZ = BuildDriveships2Vehicle(root, id, hp.EngineMounts, exhaustSettings, out rearExhaust);
+            }
+            else if (JesseShipSpecs.IsImported(id))
+            {
+                // 2026-12-01 Jesse ships: Jesse's own ships as built-ins
+                // (enums 246..260 — the 12 website/pCloud mod vehicles +
+                // the 3 Discord ships; OBJ + PNG in Resources/<Name>/).
+                // See BuildJesseShipVehicle. The underside flight exhaust
+                // comes from hp.ExhaustPorts via the common code below
+                // (Hardpoints.ForVehicle has the JesseShip cases).
+                frontZ = BuildJesseShipVehicle(root, id, hp.EngineMounts, exhaustSettings, out rearExhaust);
             }
             else if (SpaceCommanderVehicleSpecs.IsImported(id))
             {
@@ -654,7 +909,7 @@ namespace Groundfire
                 // See BuildSpaceCommanderVehicle. The underside flight exhaust
                 // comes from hp.ExhaustPorts via the common code below
                 // (Hardpoints.ForVehicle has the SpaceCommander cases).
-                frontZ = BuildSpaceCommanderVehicle(root, id, out rearExhaust);
+                frontZ = BuildSpaceCommanderVehicle(root, id, hp.EngineMounts, exhaustSettings, out rearExhaust);
             }
             else if (Gof3ShipSpecs.IsImported(id))
             {
@@ -669,9 +924,8 @@ namespace Groundfire
                 Gof3ShipSpec gof3Spec = Gof3ShipSpecs.Get(id);
                 if (gof3Spec != null && gof3Spec.HasEngines)
                 {
-                    rearExhaust = AddRearExhaustFlame(root,
-                        new Vector3(0f, gof3Spec.GroundOffset, -gof3Spec.FrontZ),
-                        0.45f, null, null, false);
+                    rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                        0.45f, null, null, false, exhaustSettings);
                 }
             }
             else if (SubmarineSpecs.IsImported(id))
@@ -684,13 +938,8 @@ namespace Groundfire
                 // the fly-exhaust jets come from hp.ExhaustPorts via
                 // the central AddFlyExhaust call below. No thruster bar.
                 frontZ = BuildSubmarineVehicle(root, id);
-                SubmarineSpec subSpec = SubmarineSpecs.Get(id);
-                if (subSpec != null)
-                {
-                    rearExhaust = AddRearExhaustFlame(root,
-                        new Vector3(0f, subSpec.GroundOffset, -subSpec.FrontZ),
-                        0.45f, null, null, false);
-                }
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.45f, null, null, false, exhaustSettings);
             }
             else // Mammoth
             {
@@ -722,8 +971,8 @@ namespace Groundfire
                 thrusterMat = MatFreshGlow(new Color(0.10f, 0.85f, 1.0f));
                 Part(root, "Thruster", PrimitiveType.Cube, new Vector3(0f, 1.0f, -3.55f),
                     new Vector3(2.0f, 0.18f, 0.15f), thrusterMat);
-                rearExhaust = AddRearExhaustFlame(root, new Vector3(0f, 1.0f, -3.55f),
-                    0.50f, null, null, false);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
                 Wheels(root, 1.15f, 0.7f, 2.2f, -2.2f, 0.7f, 0.5f, tire);
                 AddCollider(root, new Vector3(0f, 1.3f, 0f), new Vector3(2.5f, 2.3f, 7.5f));
             }
@@ -750,23 +999,36 @@ namespace Groundfire
             VehicleController exhaustController = root.GetComponent<VehicleController>();
             if (exhaustController != null)
             {
-                exhaustController.ThrusterCoreGlow = thrusterCoreMat;
                 if (rearExhaust != null)
                 {
-                    exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
-                    exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
+                    exhaustController.ThrusterFlameBlues = rearExhaust.FlameBlues;
+                    exhaustController.ThrusterFlameCores = rearExhaust.FlameCores;
+                    exhaustController.ThrusterFlameAnchorZs = rearExhaust.AnchorZs;
                     exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
-                    exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
-                    if (!rearExhaust.IsMainThruster)
-                    {
-                        exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
-                        exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
-                    }
+                    exhaustController.FlameColor = exhaustSettings.Color;
+                    exhaustController.FlameBaseLength = rearExhaust.BaseLength;
+                    exhaustController.FlameCoreBaseLength = rearExhaust.CoreBaseLength;
+                    exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
+                    exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+                    exhaustController.FlameOuterGlow = rearExhaust.FlameMat;
                 }
             }
             if (id == VehicleId.Batmobile)
             {
                 AddBatmobileTwinGuns(root);
+            }
+            // 2026-12-01 (Jesse): per-model scale (Model Settings) —
+            // FREE, on top of the staged base size (SeaQuest 1.0x is
+            // its current 27 m). Root scale, applied last so every
+            // branch's children inherit it: mesh, collider (spec
+            // dims are local — world size follows), hardpoint
+            // mounts, exhaust, dive lights and GroundOffset all
+            // scale together. Player, NPC, hangar display and
+            // preview builds all pass through here.
+            float modelScale = VehicleScaleStore.GetScale(id);
+            if (!Mathf.Approximately(modelScale, 1f))
+            {
+                root.transform.localScale = new Vector3(modelScale, modelScale, modelScale);
             }
             return root;
         }
@@ -1033,18 +1295,29 @@ namespace Groundfire
             // rear centre from the collider; its diameter scales
             // with the collider width (0.30–0.50 m).
             HardpointSet hp = Hardpoints.ForMod(def, mesh);
+            // 2026-12-01 Model Settings (Jesse): per-model hardpoint
+            // overrides for mod vehicles too — same store, keyed
+            // "mod:<folder id>" (the stable mod identity). Stored
+            // as BASE values; the root scale below scales them with
+            // the model, same as for built-ins.
+            hp = VehicleHardpointStore.GetEffective(VehicleHardpointStore.KeyForMod(def.Id), hp);
             Vector3[] exhaustPorts = hp.ExhaustPorts;
             if (exhaustPorts == null || exhaustPorts.Length == 0)
             {
                 exhaustPorts = Hardpoints.DefaultExhaustFromCollider(colliderCenter, colliderSize);
             }
             GameObject flyExhaust = AddFlyExhaust(root, exhaustPorts);
-            Vector3 engineMount = hp.EngineMounts != null && hp.EngineMounts.Length > 0
-                ? hp.EngineMounts[0]
-                : new Vector3(0f, colliderCenter.y, -colliderSize.z * 0.5f - 0.05f);
+            Vector3[] engineMounts = hp.EngineMounts != null && hp.EngineMounts.Length > 0
+                ? hp.EngineMounts
+                : new Vector3[] { new Vector3(0f, colliderCenter.y, -colliderSize.z * 0.5f - 0.05f) };
             float flameDiameter = Mathf.Clamp(colliderSize.x * 0.2f, 0.30f, 0.50f);
-            RearExhaustParts rearExhaust = AddRearExhaustFlame(root, engineMount,
-                flameDiameter, null, null, false);
+            // 2026-12-01 exhaust: the mod's own exhaust (mod.json)
+            // is the fallback; the per-model store overrides it.
+            VehicleExhaustStore.VehicleExhaustSettings modExhaustSettings =
+                VehicleExhaustStore.GetEffective(VehicleExhaustStore.KeyForMod(def.Id),
+                    VehicleExhaustStore.FromModDef(def));
+            RearExhaustParts rearExhaust = AddRearExhaustFlame(root, engineMounts,
+                flameDiameter, null, null, false, modExhaustSettings);
             // Mod vehicles have no thruster bar: ThrusterGlow stays null.
             // Display models skip the gameplay components entirely —
             // see BuildDisplayModVehicle. The exhaust flames are
@@ -1056,13 +1329,27 @@ namespace Groundfire
                 VehicleController exhaustController = root.GetComponent<VehicleController>();
                 if (exhaustController != null && rearExhaust != null)
                 {
-                    exhaustController.ThrusterFlameBlue = rearExhaust.FlameBlue;
-                    exhaustController.ThrusterFlameCore = rearExhaust.FlameCore;
+                    exhaustController.ThrusterFlameBlues = rearExhaust.FlameBlues;
+                    exhaustController.ThrusterFlameCores = rearExhaust.FlameCores;
+                    exhaustController.ThrusterFlameAnchorZs = rearExhaust.AnchorZs;
                     exhaustController.ThrusterGlowSpill = rearExhaust.GlowSpill;
-                    exhaustController.ThrusterFlameAnchorZ = rearExhaust.AnchorZ;
+                    exhaustController.FlameColor = modExhaustSettings.Color;
+                    exhaustController.FlameBaseLength = rearExhaust.BaseLength;
+                    exhaustController.FlameCoreBaseLength = rearExhaust.CoreBaseLength;
                     exhaustController.FlameBlueGlow = rearExhaust.BlueMat;
                     exhaustController.FlameCoreGlow = rearExhaust.WhiteMat;
+                    exhaustController.FlameOuterGlow = rearExhaust.FlameMat;
                 }
+            }
+            // 2026-12-01 Model Settings (Jesse): per-model size
+            // multiplier for mod vehicles — FREE, PlayerPrefs, on
+            // top of the mod's own def.Scale (Body child): the root
+            // scale covers mesh, collider, hardpoints, exhaust and
+            // GroundOffset together, exactly like BuildVehicle.
+            float userScale = VehicleScaleStore.GetScale(VehicleScaleStore.KeyForMod(def.Id));
+            if (!Mathf.Approximately(userScale, 1f))
+            {
+                root.transform.localScale = new Vector3(userScale, userScale, userScale);
             }
             return root;
         }
@@ -1272,7 +1559,7 @@ namespace Groundfire
         /// bar on imported vehicles (ThrusterGlow null, like the
         /// DeLorean).
         /// </summary>
-        private static float BuildDriveships2Vehicle(GameObject root, VehicleId id, out RearExhaustParts rearExhaust)
+        private static float BuildDriveships2Vehicle(GameObject root, VehicleId id, Vector3[] engineMounts, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings, out RearExhaustParts rearExhaust)
         {
             rearExhaust = null;
             Driveships2VehicleSpec spec = Driveships2VehicleSpecs.Get(id);
@@ -1308,9 +1595,15 @@ namespace Groundfire
             Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
             AddCollider(root, colliderCenter, colliderSize);
             // Rear turbine flame at the stern engine mount (measured:
-            // body-local (0, -0.40, -3.25) + groundOffset 1.7751).
-            rearExhaust = AddRearExhaustFlame(root,
-                new Vector3(0f, 1.38f, -3.25f), 0.50f, null, null, false);
+            // body-local (0, -0.40, -3.25) + groundOffset 1.7751 —
+            // the Hardpoints case carries the same mount; the caller
+            // passes the EFFECTIVE mounts, so a user-moved engine
+            // mount in Model Settings moves the flame with it).
+            Vector3[] voidMounts = engineMounts != null && engineMounts.Length > 0
+                ? engineMounts
+                : new Vector3[] { new Vector3(0f, 1.38f, -3.25f) };
+            rearExhaust = AddRearExhaustFlame(root, voidMounts,
+                0.50f, null, null, false, exhaustSettings);
             return spec.FrontZ;
         }
 
@@ -1346,6 +1639,165 @@ namespace Groundfire
             for (int i = 0; i < spec.Materials.Length; i++)
             {
                 Driveships2VehicleMaterialSpec s = spec.Materials[i];
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
+                if (!string.IsNullOrEmpty(s.BaseTexture))
+                {
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + s.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.NormalTexture))
+                {
+                    Texture2D normal = LoadVehicleTexture(spec.ResourcePath + "/" + s.NormalTexture);
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                }
+                if (!string.IsNullOrEmpty(s.MetalGlossTexture))
+                {
+                    Texture2D metalGloss = LoadVehicleTexture(spec.ResourcePath + "/" + s.MetalGlossTexture);
+                    if (metalGloss != null)
+                    {
+                        mat.SetTexture("_MetallicGlossMap", metalGloss);
+                        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        mat.SetFloat("_Metallic", 0.6f);
+                        mat.SetFloat("_Smoothness", 1f);
+                    }
+                    else
+                    {
+                        mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                        mat.SetFloat("_Smoothness", s.Smoothness);
+                    }
+                }
+                else
+                {
+                    mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
+                    mat.SetFloat("_Smoothness", s.Smoothness);
+                }
+                if (s.HasEmissive)
+                {
+                    Color emission = new Color(s.ER * s.EmissiveStrength, s.EG * s.EmissiveStrength, s.EB * s.EmissiveStrength);
+                    mat.SetColor("_EmissionColor", emission);
+                    if (!string.IsNullOrEmpty(s.EmissiveTexture))
+                    {
+                        Texture2D emissive = LoadVehicleTexture(spec.ResourcePath + "/" + s.EmissiveTexture);
+                        if (emissive != null)
+                        {
+                            mat.SetTexture("_EmissionMap", emissive);
+                        }
+                    }
+                    mat.EnableKeyword("_EMISSION");
+                }
+                if (s.Transparent)
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 0f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                }
+                mats[i] = mat;
+            }
+            return mats;
+        }
+
+        /// <summary>
+        /// 2026-12-01 Jesse ships: builds one of Jesse's own ships
+        /// (enums 246..260 — the 12 website/pCloud mod vehicles + the
+        /// 3 Discord ships) as a built-in. Same shape as
+        /// the Driveships2 builder: one OBJ + one diffuse PNG (+ one
+        /// normal PNG, tex1_n) in Resources/&lt;ResourcePath&gt;/, one
+        /// mesh, one material. The rear turbine flame is built here;
+        /// the fly-exhaust jets come from hp.ExhaustPorts via the
+        /// central AddFlyExhaust call below. No thruster bar.
+        /// </summary>
+        private static float BuildJesseShipVehicle(GameObject root, VehicleId id, Vector3[] engineMounts, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings, out RearExhaustParts rearExhaust)
+        {
+            rearExhaust = null;
+            JesseShipSpec spec = JesseShipSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No Jesse ship spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+                body.transform.localScale = Vector3.one;
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildJesseShipMaterials(id, spec);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Imported mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("importFallbackBody", new Color(0.72f, 0.78f, 0.85f), 0.6f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            // Rear turbine flame at the stern engine mounts (measured
+            // from each ship's mesh; the Hardpoints case carries the
+            // same mounts; the caller passes the EFFECTIVE mounts, so
+            // a user-moved engine mount in Model Settings moves the
+            // flame with it).
+            Vector3[] shipMounts = engineMounts != null && engineMounts.Length > 0
+                ? engineMounts
+                : new Vector3[] { new Vector3(0f, 1.38f, -3.25f) };
+            rearExhaust = AddRearExhaustFlame(root, shipMounts,
+                0.50f, null, null, false, exhaustSettings);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one Jesse ship, in the
+        /// manifest's material order (== submesh order). URP Lit.
+        /// Base colour + Base Map from the converter; Normal Map when
+        /// present; the pre-composed MetallicGlossMap (R = metallic,
+        /// A = smoothness) when present, otherwise the scalar metallic /
+        /// smoothness. Emissive colour is the factor times
+        /// emissiveStrength (HDR — not clamped), with the emissive
+        /// texture as the Emission Map when present. Transparent
+        /// materials use the VehicleWeapon transparent pattern.
+        /// METALLIC CAP: the runtime world has NO reflection probes,
+        /// so a high metallic reads almost BLACK (TownBuilder note;
+        /// the Batmobile's 0.9 metallic reads as a flat black
+        /// silhouette on the phone, 2026-11-29 — its fix overrides
+        /// to 0.35 / 0.45 in fix3). Metallic is capped at 0.6 (the
+        /// primitive vehicles' working range) and the shine comes
+        /// from the sun's specular on a smooth surface instead.
+        /// Materials are NOT cached: each vehicle instance gets its
+        /// own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildJesseShipMaterials(VehicleId id, JesseShipSpec spec)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for Jesse ship " + id + ".");
+                return new Material[0];
+            }
+            Material[] mats = new Material[spec.Materials.Length];
+            for (int i = 0; i < spec.Materials.Length; i++)
+            {
+                JesseShipMaterialSpec s = spec.Materials[i];
                 Material mat = new Material(shader);
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B, s.Alpha));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
@@ -1746,7 +2198,7 @@ namespace Groundfire
         /// and returned via the out parameter. No thruster bar on imported
         /// vehicles (ThrusterGlow null, like the DeLorean).
         /// </summary>
-        private static float BuildSpaceCommanderVehicle(GameObject root, VehicleId id, out RearExhaustParts rearExhaust)
+        private static float BuildSpaceCommanderVehicle(GameObject root, VehicleId id, Vector3[] engineMounts, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings, out RearExhaustParts rearExhaust)
         {
             rearExhaust = null;
             SpaceCommanderVehicleSpec spec = SpaceCommanderVehicleSpecs.Get(id);
@@ -1781,10 +2233,16 @@ namespace Groundfire
             Vector3 colliderCenter = new Vector3(0f, spec.GroundOffset + spec.HoverLift, 0f);
             Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
             AddCollider(root, colliderCenter, colliderSize);
-            // Rear turbine flame at the stern engine mount (spec.EngineMount).
-            rearExhaust = AddRearExhaustFlame(root,
-                new Vector3(spec.EngineMount.x, spec.EngineMount.y, spec.EngineMount.z),
-                0.50f, null, null, false);
+            // Rear turbine flame: one plume per measured engine mount
+            // (the Hardpoints cases — 3-8 per ship), not the single
+            // mean spec.EngineMount. The caller passes the EFFECTIVE
+            // mounts, so a user-moved engine mount in Model Settings
+            // moves the flame with it.
+            Vector3[] scMounts = engineMounts != null && engineMounts.Length > 0
+                ? engineMounts
+                : new Vector3[] { spec.EngineMount };
+            rearExhaust = AddRearExhaustFlame(root, scMounts,
+                0.50f, null, null, false, exhaustSettings);
             return spec.FrontZ;
         }
 
@@ -1915,9 +2373,10 @@ namespace Groundfire
         /// jet y = max(floorY-0.07, 0.06), as the old form built;
         /// the 2x CS1501 staleness is fixed).
         /// </summary>
-        private static float BuildImportedVehicle(GameObject root, VehicleId id, out GameObject flyExhaust)
+        private static float BuildImportedVehicle(GameObject root, VehicleId id, Vector3[] engineMounts, VehicleExhaustStore.VehicleExhaustSettings exhaustSettings, out GameObject flyExhaust, out RearExhaustParts rearExhaust)
         {
             flyExhaust = null;
+            rearExhaust = null;
             GarageVehicleSpec spec = GarageVehicleSpecs.Get(id);
             if (spec == null)
             {
@@ -1937,6 +2396,11 @@ namespace Groundfire
                     new Vector3(-0.60f, 0.32f, -1.35f),
                     new Vector3(0.60f, 0.32f, -1.35f),
                 });
+                // 2026-12-01: the no-spec fallback body gets a rear
+                // flame too (rear centre of its 4.5 m chassis).
+                rearExhaust = AddRearExhaustFlame(root,
+                    new Vector3[] { new Vector3(0f, 1.0f, -2.25f) },
+                    0.40f, null, null, false, exhaustSettings);
                 return 2.25f;
             }
             Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
@@ -1989,6 +2453,16 @@ namespace Groundfire
                     new Vector3(halfW, exhaustY, -halfL),
                 });
             }
+            // 2026-12-01: GoF1 ships, GLB garage cars, buses,
+            // Zephyr / VolNoor and the moon vehicles had NO rear
+            // flame until now — one plume per effective engine mount
+            // (the default case derives it from the model's own spec).
+            Vector3[] importedMounts = engineMounts != null && engineMounts.Length > 0
+                ? engineMounts
+                : new Vector3[] { new Vector3(0f, spec.GroundOffset, -spec.FrontZ) };
+            float importedDiameter = Mathf.Clamp(spec.Width * 0.2f, 0.30f, 0.50f);
+            rearExhaust = AddRearExhaustFlame(root, importedMounts,
+                importedDiameter, null, null, false, exhaustSettings);
             return spec.FrontZ;
         }
 

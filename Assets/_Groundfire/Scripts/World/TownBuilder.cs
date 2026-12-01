@@ -1539,6 +1539,71 @@ namespace Groundfire
             return GarageCentre2D(town) - right * 7f;
         }
 
+        // 2026-12-01 (Jesse): the garage building sits INSIDE the
+        // hangar volume — the hangar (24.7 x 28.3 m) is centred on
+        // the vehicle at the garage, and the 18 x 14 m building is
+        // centred ~7 m behind the door, so its door face stands
+        // between the orbiting hangar camera and the featured
+        // vehicle (Iron Flats screenshots 184-186: the huge cyan
+        // plane is the 6 x 4 m emissive door window at local
+        // (0,-2,7.1), the purple slab is a 0.4 x 4.4 m neon strip
+        // at (+-3.2,-1.8,7.2), the dark slab is the gunmetal body).
+        // While a TownBuilder garage is open the building's meshes
+        // are switched off, restored on close. The body and the
+        // town's neon are per-town GameObjects; the window and the
+        // sign live in the shared TownWindows / TownSigns batches,
+        // so those two meshes go dark everywhere while docked (the
+        // preview cameras look AWAY from the garage, so the live
+        // view loses almost nothing). Gated on the body mesh
+        // existing: ocean / sky / space / mine garages have no
+        // TownBuilder building and are untouched. Only restores
+        // what this call hid (recorded list), so a second close or
+        // a close without an open is a no-op, and a stale hide from
+        // a previous visit is restored before a new one hides.
+        private static readonly List<GameObject> hiddenGarageBuildingParts = new List<GameObject>();
+
+        public static void SetGarageBuildingHidden(TownId town, bool hidden)
+        {
+            if (!hidden)
+            {
+                RestoreHiddenGarageBuildingParts();
+                return;
+            }
+            RestoreHiddenGarageBuildingParts();
+            GameObject body = GameObject.Find(town.ToString() + "_Garage");
+            if (body == null)
+            {
+                return;
+            }
+            HideGarageBuildingPart(body);
+            HideGarageBuildingPart(GameObject.Find("TownNeon_" + town.ToString()));
+            HideGarageBuildingPart(GameObject.Find("TownWindows"));
+            HideGarageBuildingPart(GameObject.Find("TownSigns"));
+        }
+
+        private static void HideGarageBuildingPart(GameObject go)
+        {
+            if (go == null || !go.activeSelf || hiddenGarageBuildingParts.Contains(go))
+            {
+                return;
+            }
+            hiddenGarageBuildingParts.Add(go);
+            go.SetActive(false);
+        }
+
+        private static void RestoreHiddenGarageBuildingParts()
+        {
+            for (int i = 0; i < hiddenGarageBuildingParts.Count; i++)
+            {
+                GameObject go = hiddenGarageBuildingParts[i];
+                if (go != null)
+                {
+                    go.SetActive(true);
+                }
+            }
+            hiddenGarageBuildingParts.Clear();
+        }
+
         private void BuildTown(TownId town, List<Matrix4x4>[,] glassByTaper,
             List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose,
             List<Matrix4x4> frameWhite, List<Matrix4x4> neonBlue,

@@ -189,6 +189,21 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-01 (Jesse): DOCK button — the same dock as
+        /// INTERACT / auto-dock, called directly when the player
+        /// taps DOCK while already inside this zone. Marks the
+        /// entry docked, so closing the garage while still
+        /// standing in the zone does not re-open it at once (the
+        /// auto-dock path's rule — INTERACT leaves the flag
+        /// clear).
+        /// </summary>
+        public void DockNow()
+        {
+            autoDockedThisEntry = true;
+            Dock();
+        }
+
+        /// <summary>
         /// 2026-11-30 (Jesse): true when this zone should open the
         /// garage by itself — the AUTODOCK toggle is on (any
         /// arrival, manual or autopilot), or the player arrived by

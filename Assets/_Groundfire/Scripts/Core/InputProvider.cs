@@ -13,7 +13,7 @@
 //   MobileControls.Instance.JoystickThrottle (-1..1; up = throttle, down =
 //                                             brake-reverse)
 //   MobileControls.Instance.BrakeHeld        (BRAKE button held)
-//   MobileControls.Instance.FireHeld         (FIRE button held)
+//   MobileControls.Instance.FireHeld         (FIRE button held, or AUTO FIRE latched on — 2026-12-01)
 //   (v4: there is NO JoystickBrake any more — stick-down used to count
 //   as Brake, which zeroed targetSpeed past -0.5 and made reverse
 //   unreachable. Stick-down is now brake-then-reverse, decided in
@@ -76,6 +76,23 @@ namespace Groundfire
         // 2026-12-01: ROLL / STEALTH tap edge frame guards (same pattern).
         private static int rollConsumedFrame = -1;
         private static int stealthConsumedFrame = -1;
+        // 2026-12-01: AUTO FIRE editor toggle (G key) — the editor
+        // side of the touch AUTO FIRE button. State + frame guard
+        // so the toggle fires once per frame even if Fire is read
+        // twice (same pattern as the *Pressed edges above).
+        private static bool autoFireOnEditor;
+        private static int autoFireToggleFrame = -1;
+        // 2026-12-01: TURRET editor toggle (U key) — the editor
+        // side of the touch TURRET button. No state lives here: U
+        // flips VehicleTurretSystem.TurretEnabled directly (the
+        // single source of truth); the frame guard keeps one press
+        // to one flip even if Fire is read twice in a frame. U is
+        // free — T is the LOCK key, R is ROLL; no other key in this
+        // file uses U. No on-screen indicator in the editor (same
+        // as the other editor keys — the touch button is the
+        // visible state).
+        private static int turretToggleFrame = -1;
+        private static int manualAimToggleFrame = -1;
         // 2026-11-30: speed slider editor fallback (no slider UI in
         // the editor — [ / ] nudge it ±0.05; default 0.6 = fly cruise).
         // Guarded so the field only exists in editor builds, where it
@@ -255,12 +272,50 @@ namespace Groundfire
                     return controls != null && controls.FireHeld;
                 }
 #if UNITY_EDITOR
-                // EDITOR-ONLY convenience: Left Mouse or F.
+                // EDITOR-ONLY convenience: Left Mouse or F to hold-fire,
+                // G toggles auto-fire — the editor side of the touch
+                // AUTO FIRE button (2026-12-01, Jesse): primaries keep
+                // firing hands-off. G is free; no other key in this
+                // file uses it. No on-screen indicator in the editor
+                // (same as the other editor keys — the touch button
+                // is the visible state).
                 Mouse mouse = Mouse.current;
                 bool mouseFire = mouse != null && mouse.leftButton.isPressed;
                 Keyboard keyboard = Keyboard.current;
                 bool keyFire = keyboard != null && keyboard.fKey.isPressed;
-                return mouseFire || keyFire;
+                if (Time.frameCount != autoFireToggleFrame)
+                {
+                    autoFireToggleFrame = Time.frameCount;
+                    if (keyboard != null && keyboard.gKey.wasPressedThisFrame)
+                    {
+                        autoFireOnEditor = !autoFireOnEditor;
+                    }
+                }
+                // 2026-12-01 (Jesse): U toggles the turret — the
+                // editor side of the touch TURRET button (same
+                // frame-guard pattern as G above).
+                if (Time.frameCount != turretToggleFrame)
+                {
+                    turretToggleFrame = Time.frameCount;
+                    if (keyboard != null && keyboard.uKey.wasPressedThisFrame)
+                    {
+                        VehicleTurretSystem.TurretEnabled = !VehicleTurretSystem.TurretEnabled;
+                    }
+                }
+                // 2026-12-01 (Jesse): A toggles manual aim — the
+                // editor side of the touch TARGET button (same
+                // frame-guard pattern as G / U above). M is already
+                // the editor missile key (MissilePressed), so A it
+                // is — mnemonic for Aim.
+                if (Time.frameCount != manualAimToggleFrame)
+                {
+                    manualAimToggleFrame = Time.frameCount;
+                    if (keyboard != null && keyboard.aKey.wasPressedThisFrame)
+                    {
+                        MobileControls.ToggleManualAimFromEditor();
+                    }
+                }
+                return mouseFire || keyFire || autoFireOnEditor;
 #else
                 return false;
 #endif

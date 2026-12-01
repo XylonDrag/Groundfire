@@ -139,6 +139,19 @@ namespace Groundfire
         // rebuilds; the slot row highlights it.
         private int paintSelectedSaveSlot;
 
+        // 2026-12-01 (Jesse): ship stats panel — true while the
+        // SHIP STATS panel is open on the Vehicles tab (ShowVehiclesTab
+        // renders the panel instead of the list). Reset by OpenGarage.
+        private bool shipStatsOpen;
+
+        // 2026-12-01 (Jesse): hangar save slot picker — the SAVE
+        // button opens the shared SaveSlotPicker (UI/SaveSlotPicker.cs,
+        // also used by the pause menu) instead of saving straight to
+        // the active slot; rows rebuilt on every open so occupancy is
+        // fresh. Tapping a slot saves there and makes it active.
+        // (Fields/methods lived here until the 2026-12-01 extraction;
+        // nothing is stored on this class anymore.)
+
         // 2026-11-30 (Jesse): origin filter on the Weapons / Equip /
         // Trading tabs — same idea as the vehicle filter bar, one
         // filter per tab (weaponsFilter / equipmentFilter /
@@ -211,6 +224,15 @@ namespace Groundfire
                 hangarShown = hangarView.Show(GameManager.Instance.PlayerVehicle.transform);
             }
             SetDimAlpha(hangarShown ? 0f : dimColor.a);
+            // 2026-12-01 (Jesse): the garage building sits inside
+            // the hangar volume — hide its meshes while the hangar
+            // is shown (door window / neon / body / sign), restored
+            // by CloseGarage. Only when the hangar actually shows:
+            // a failed hangar leaves the world untouched.
+            if (hangarShown)
+            {
+                TownBuilder.SetGarageBuildingHidden(town, true);
+            }
             // 2026-11-30 (Jesse): every garage visit starts at the
             // full list — a filter left over from the last visit
             // would hide most of the roster with no visible reason.
@@ -220,6 +242,9 @@ namespace Groundfire
             weaponsFilter = ItemOriginFilter.All;
             equipmentFilter = ItemOriginFilter.All;
             tradingFilter = ItemOriginFilter.All;
+            // 2026-12-01 (Jesse): a ship-stats panel left open from
+            // the last visit never survives into the next one.
+            shipStatsOpen = false;
             ShowTab(GarageTab.Vehicles);
             RefreshHeader();
             ShowMessage("Welcome to the " + DisplayTownName(town) + " garage.");
@@ -229,10 +254,23 @@ namespace Groundfire
         {
             bool wasOpen = GarageOpen;
             GarageOpen = false;
+            // 2026-12-01 (Jesse): never strand the garage behind the
+            // save picker — the shared picker (SaveSlotPicker) is
+            // hidden here so a later garage open never finds it
+            // still up.
+            if (SaveSlotPicker.IsCreated)
+            {
+                SaveSlotPicker.Instance.Hide();
+            }
             // 2026-12-01 (Jesse): the outside traffic comes back
             // exactly as it was — SetGarageHidden(false) only restores
             // the renderers this garage visit switched off.
             SetOutsideVehiclesHidden(false);
+            // 2026-12-01 (Jesse): the garage building comes back
+            // exactly as it was — SetGarageBuildingHidden(false)
+            // only restores the meshes this garage visit switched
+            // off.
+            TownBuilder.SetGarageBuildingHidden(currentTown, false);
             if (hangarView != null)
             {
                 hangarView.Hide();
@@ -241,6 +279,17 @@ namespace Groundfire
             if (garageCanvas != null)
             {
                 garageCanvas.gameObject.SetActive(false);
+            }
+            // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving
+            // a hangar turns the toggle off for 10 s so the garage
+            // does not re-open at once while the vehicle still
+            // stands in the zone, then back on. Guarded to wasOpen
+            // so a second CloseGarage call can never restart the
+            // window. Only restores if it was on before leaving;
+            // an explicit off stays off (see OnLeftGarage).
+            if (wasOpen)
+            {
+                MobileControls.OnLeftGarage();
             }
             // 2026-11-30 (Jesse): leaving the sky station — fly
             // mode on. Sky station only (TownId.SkyStation, disc
@@ -427,16 +476,15 @@ namespace Groundfire
         // 2026-12-01 (Jesse): save from inside the hangar — the pause
         // menu's SAVE button is unreachable here (the garage canvas
         // sits above the touch canvas and its dim panel blocks
-        // touches), so the header carries its own SAVE. Same path as
-        // the pause menu: SaveGame() writes the active slot.
+        // touches), so the header carries its own SAVE. It opens the
+        // shared slot picker (SaveSlotPicker) instead of saving
+        // straight to the active slot — tapping a slot saves there
+        // and makes it the active slot; CLOSE cancels with nothing
+        // written. The confirmation goes to the garage message bar.
         private void OnSaveClicked()
         {
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager != null)
-            {
-                gameManager.SaveGame();
-            }
-            ShowMessage("Game saved.");
+            SaveSlotPicker.Instance.Show(
+                slot => ShowMessage("Game saved to slot " + slot + "."));
         }
 
         private void BuildTabRow(Transform parent)
@@ -904,6 +952,350 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-01 (Jesse): the vehicle currently shown in the
+        /// hangar — the FEATURED card and the SHIP STATS panel both
+        /// follow this, never a fixed vehicle. While previewing, the
+        /// previewed vehicle/mod; otherwise the current vehicle/mod.
+        /// Exactly one of the two outs is set (id for a built-in,
+        /// mod for an imported mod vehicle).
+        /// </summary>
+        private void SelectedVehicle(out VehicleId id, out ModVehicleDef mod)
+        {
+            id = VehicleId.Batmobile;
+            mod = null;
+            GameManager gameManager = GameManager.Instance;
+            if (hangarView != null && hangarView.IsPreviewing)
+            {
+                if (hangarView.PreviewVehicleId.HasValue)
+                {
+                    id = hangarView.PreviewVehicleId.Value;
+                    return;
+                }
+                if (!string.IsNullOrEmpty(hangarView.PreviewModId))
+                {
+                    mod = ModManager.FindDef(hangarView.PreviewModId);
+                    if (mod != null)
+                    {
+                        return;
+                    }
+                }
+            }
+            if (ModManager.SelectedModId != null)
+            {
+                mod = ModManager.SelectedDef;
+                if (mod != null)
+                {
+                    return;
+                }
+            }
+            if (gameManager != null)
+            {
+                id = gameManager.CurrentVehicle;
+            }
+        }
+
+        /// <summary>Opens the SHIP STATS panel for the featured
+        /// vehicle (SelectedVehicle) — the button on the featured
+        /// card calls this.</summary>
+        private void OpenShipStats()
+        {
+            shipStatsOpen = true;
+            RefreshTab();
+        }
+
+        private void CloseShipStats()
+        {
+            shipStatsOpen = false;
+            RefreshTab();
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): SHIP STATS panel — the selected
+        /// vehicle's full stats and how it is equipped, with EQUIP
+        /// from cargo and UNEQUIP back into cargo. It reads and
+        /// writes the SAME fitted/cargo state as the Weapons and
+        /// Equipment tabs (WeaponLoadoutStore /
+        /// EquipmentLoadoutStore, same keys, same PersistWeapons /
+        /// PersistEquipment path) — no second inventory. "Cargo"
+        /// here is the owned-but-unfitted pool: unequipping keeps
+        /// the item owned, so it shows up under IN CARGO and can be
+        /// fitted again. Equip / unequip only work on a vehicle the
+        /// player owns; a previewed unowned vehicle shows its stats
+        /// read-only.
+        /// </summary>
+        private void ShowShipStatsPanel()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+            VehicleId id;
+            ModVehicleDef modDef;
+            SelectedVehicle(out id, out modDef);
+            bool isMod = modDef != null;
+            bool owned = isMod ? ModManager.IsOwned(modDef.Id) : IsOwned(id);
+            VehicleData baseData = isMod ? modDef.ToVehicleData() : VehicleData.Get(id);
+            // Effective stats — the same chain as the row's Armor
+            // figure and EffectiveVehicleData (upgrades + fitted
+            // equipment, 5,000 hull floor, shield/armour pools).
+            VehicleData eff = isMod
+                ? modDef.ToVehicleData().WithEquipment(EquipmentLoadoutStore.KeyForMod(modDef.Id))
+                : VehicleData.Get(id).WithUpgrades(OwnedEntry(id))
+                    .WithEquipment(EquipmentLoadoutStore.KeyFor(id));
+            string weaponKey = isMod ? WeaponLoadoutStore.KeyForMod(modDef.Id) : WeaponLoadoutStore.KeyFor(id);
+            string equipKey = isMod ? EquipmentLoadoutStore.KeyForMod(modDef.Id) : EquipmentLoadoutStore.KeyFor(id);
+            string origin = isMod ? VehicleOrigin.ForMod(modDef) : VehicleOrigin.ForVehicle(id);
+            string faction = isMod ? VehicleOrigin.FactionForMod(modDef) : VehicleOrigin.FactionFor(id);
+            bool isCurrentSelection = isMod
+                ? ModManager.SelectedModId == modDef.Id
+                : gameManager.CurrentVehicle == id && ModManager.SelectedModId == null;
+
+            GameObject closeRow = AddRow(76f);
+            Button closeButton = CreateButton(closeRow.transform, "CLOSE", 22, closeColor,
+                delegate { CloseShipStats(); });
+            AddFixedSize(closeButton.gameObject, 200f, 64f);
+
+            string title = "SHIP STATS — " + baseData.DisplayName + "  ·  " + origin + "  ·  " + faction;
+            title += owned ? (isCurrentSelection ? "\nCURRENT VEHICLE" : "\nOwned") : "\nPrice: " + baseData.Price + " cr — tap to preview";
+            AddInfoRow(title);
+
+            int fittedPrimaries = WeaponLoadoutStore.FittedPrimaryCount(weaponKey);
+            int fittedSecondaries = WeaponLoadoutStore.FittedSecondaryCount(weaponKey);
+            int fittedTurrets = 0;
+            if (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null) fittedTurrets++;
+            if (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null) fittedTurrets++;
+            List<string> fittedEquipment = EquipmentLoadoutStore.FittedIds(equipKey);
+            string stats = "Top speed " + eff.TopSpeed.ToString("F1") + " m/s (base " + baseData.TopSpeed.ToString("F1") + ")"
+                + "   Accel " + baseData.Accel.ToString("F1")
+                + "   Turn rate " + eff.TurnRate.ToString("F2") + " (base " + baseData.TurnRate.ToString("F2") + ")"
+                + "\nArmor " + eff.MaxHealth + " HP (base " + baseData.MaxHealth + " HP)";
+            if (eff.ShieldPoolMax > 0f)
+            {
+                stats += "   Shield pool " + eff.ShieldPoolMax;
+            }
+            if (eff.ArmourPoolMax > 0f)
+            {
+                stats += "   Armour pool " + eff.ArmourPoolMax;
+            }
+            stats += "\nCargo hold " + eff.CargoCapacity + " (base " + VehicleData.BaseCargoCapacity + ")";
+            if (isCurrentSelection && EconomyManager.Instance != null)
+            {
+                stats += "   Commodities in hold: " + EconomyManager.Instance.CargoUsed + " / " + EconomyManager.Instance.CargoCapacity;
+            }
+            stats += "\nStock weapon: " + baseData.WeaponName + "   Dmg " + baseData.WeaponDamage + "   Rate " + baseData.WeaponFireRate.ToString("F2") + "/s"
+                + "\nSlots: Primaries " + fittedPrimaries + "/" + WeaponLoadoutStore.MaxPrimarySlots
+                + "   Secondaries " + fittedSecondaries + "/" + WeaponLoadoutStore.MaxSecondarySlots
+                + "   Turrets " + fittedTurrets + "/" + WeaponLoadoutStore.MaxTurretSlots
+                + "   Equipment " + fittedEquipment.Count + "/" + EquipmentLoadoutStore.MaxEquipmentSlots;
+            AddInfoRow(stats);
+
+            AddInfoRow("— FITTED WEAPONS —");
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            {
+                AddStatsFittedWeaponRow(weaponKey, WeaponRole.Primary, slot, baseData);
+            }
+            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            {
+                AddStatsFittedWeaponRow(weaponKey, WeaponRole.Secondary, slot, baseData);
+            }
+            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            {
+                AddStatsFittedWeaponRow(weaponKey, WeaponRole.Turret, slot, baseData);
+            }
+
+            AddInfoRow("— FITTED EQUIPMENT (" + fittedEquipment.Count + "/" + EquipmentLoadoutStore.MaxEquipmentSlots + ") —");
+            if (fittedEquipment.Count == 0)
+            {
+                AddInfoRow("Nothing fitted.");
+            }
+            for (int i = 0; i < fittedEquipment.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fittedEquipment[i]);
+                if (def != null)
+                {
+                    AddFittedEquipmentRow(equipKey, def);
+                }
+            }
+
+            if (!owned)
+            {
+                AddInfoRow("Not owned — buy it from the Vehicles list to equip it.");
+                return;
+            }
+            AddInfoRow("— IN CARGO: OWNED WEAPONS (NOT FITTED) —");
+            bool anyCargoWeapon = false;
+            foreach (WeaponDef def in WeaponCatalogue.All)
+            {
+                if (def == null || !WeaponLoadoutStore.IsOwned(def.Id) || IsWeaponFitted(def, weaponKey))
+                {
+                    continue;
+                }
+                anyCargoWeapon = true;
+                AddStatsCargoWeaponRow(def, weaponKey);
+            }
+            if (!anyCargoWeapon)
+            {
+                AddInfoRow("No owned weapons waiting in cargo.");
+            }
+            AddInfoRow("— IN CARGO: OWNED EQUIPMENT (NOT FITTED) —");
+            bool anyCargoEquipment = false;
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                if (def == null || !EquipmentLoadoutStore.IsOwned(def.Id)
+                    || EquipmentLoadoutStore.IsFitted(equipKey, def.Id))
+                {
+                    continue;
+                }
+                anyCargoEquipment = true;
+                AddStatsCargoEquipmentRow(def, equipKey);
+            }
+            if (!anyCargoEquipment)
+            {
+                AddInfoRow("No owned equipment waiting in cargo.");
+            }
+        }
+
+        /// <summary>One fitted-weapon slot row on the SHIP STATS
+        /// panel — same shape as the Weapons tab's fitted row, but
+        /// for the selected vehicle's key and stock weapon (not the
+        /// current vehicle's). UNEQUIP goes through the shared
+        /// UnequipWeapon handler, so it persists the same way.</summary>
+        private void AddStatsFittedWeaponRow(string key, WeaponRole role, int slot, VehicleData selectedData)
+        {
+            string slotLabel;
+            WeaponDef fitted = null;
+            switch (role)
+            {
+                case WeaponRole.Primary:
+                    slotLabel = "Primary " + (slot + 1);
+                    fitted = WeaponLoadoutStore.FittedPrimary(key, slot);
+                    break;
+                case WeaponRole.Secondary:
+                    slotLabel = "Secondary " + (slot + 1);
+                    fitted = WeaponLoadoutStore.FittedSecondary(key, slot);
+                    break;
+                default:
+                    slotLabel = "Turret slot " + slot;
+                    fitted = WeaponLoadoutStore.FittedTurret(key, slot);
+                    break;
+            }
+            string stats;
+            if (fitted != null)
+            {
+                stats = slotLabel + ": " + fitted.Name + "  ·  " + ItemOrigin.ForWeapon(fitted)
+                    + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
+            }
+            else if (role == WeaponRole.Primary && slot == 0)
+            {
+                stats = slotLabel + ": Stock " + selectedData.WeaponName + " (vehicle's own gun)";
+            }
+            else if (role == WeaponRole.Secondary && slot == 0)
+            {
+                stats = slotLabel + ": Stock missiles (4x gun damage)";
+            }
+            else
+            {
+                stats = slotLabel + ": empty";
+            }
+
+            GameObject rowGO = AddRow(96f);
+            if (fitted != null)
+            {
+                ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(fitted));
+            }
+            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+            if (fitted == null)
+            {
+                return;
+            }
+            int rowSlot = slot;
+            Button unequipButton = CreateButton(rowGO.transform, "UNEQUIP", 22, sellColor,
+                delegate { UnequipWeapon(key, role, rowSlot); });
+            AddFixedSize(unequipButton.gameObject, 170f, 64f);
+        }
+
+        /// <summary>One owned-but-unfitted weapon on the SHIP STATS
+        /// panel — FIT onto the selected vehicle's key (not the
+        /// current vehicle's). No BUY here: unowned weapons belong
+        /// to the Weapons tab shop.</summary>
+        private void AddStatsCargoWeaponRow(WeaponDef def, string key)
+        {
+            string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
+                + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
+                + "\nOwned — in cargo";
+            if (!string.IsNullOrEmpty(def.Notes))
+            {
+                stats += "   " + def.Notes;
+            }
+
+            GameObject rowGO = AddRow(96f);
+            ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
+            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+
+            if (def.Role == WeaponRole.Turret)
+            {
+                WeaponDef fitDef = def;
+                Button fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
+                    delegate { FitWeaponForKey(fitDef, 1, key); });
+                AddFixedSize(fit1Button.gameObject, 110f, 64f);
+                fit1Button.interactable = WeaponLoadoutStore.FittedTurret(key, 1) == null
+                    || WeaponLoadoutStore.FittedTurret(key, 1).Id != fitDef.Id;
+                Button fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
+                    delegate { FitWeaponForKey(fitDef, 2, key); });
+                AddFixedSize(fit2Button.gameObject, 110f, 64f);
+                fit2Button.interactable = WeaponLoadoutStore.FittedTurret(key, 2) == null
+                    || WeaponLoadoutStore.FittedTurret(key, 2).Id != fitDef.Id;
+            }
+            else
+            {
+                WeaponDef fitDef = def;
+                Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
+                    delegate { FitWeaponForKey(fitDef, 0, key); });
+                AddFixedSize(fitButton.gameObject, 130f, 64f);
+                fitButton.interactable = !IsWeaponFitted(fitDef, key)
+                    && (def.Role == WeaponRole.Primary
+                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
+                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
+            }
+        }
+
+        /// <summary>One owned-but-unfitted equipment item on the
+        /// SHIP STATS panel — FIT onto the selected vehicle's key.
+        /// No BUY here: unowned equipment belongs to the Equipment
+        /// tab shop.</summary>
+        private void AddStatsCargoEquipmentRow(EquipmentDef def, string key)
+        {
+            string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
+                + ": " + EquipmentEffectSummary(def);
+            if (!string.IsNullOrEmpty(def.Notes))
+            {
+                stats += "\n" + def.Notes;
+            }
+            stats += "\nOwned — in cargo";
+
+            GameObject rowGO = AddRow(96f);
+            ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
+            Text info = CreateText(rowGO.transform, stats, 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+            infoSize.flexibleWidth = 1f;
+
+            EquipmentDef fitDef = def;
+            Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
+                delegate { FitEquipmentForKey(fitDef, key); });
+            AddFixedSize(fitButton.gameObject, 130f, 64f);
+            fitButton.interactable = !EquipmentLoadoutStore.IsFitted(key, def.Id)
+                && EquipmentLoadoutStore.CanFit(key, def.Id);
+        }
+
         private void ShowVehiclesTab()
         {
             ClearContent();
@@ -913,8 +1305,30 @@ namespace Groundfire
                 AddInfoRow("Game data is not available yet.");
                 return;
             }
-            // Display order is explicit (not enum order): the Batmobile
-            // is the featured vehicle and always lists first.
+            // 2026-12-01 (Jesse): the SHIP STATS panel replaces the
+            // list while it is open (opened from the featured card).
+            if (shipStatsOpen)
+            {
+                ShowShipStatsPanel();
+                return;
+            }
+            // 2026-12-01 (Jesse): the featured card follows the
+            // vehicle currently shown in the hangar (SelectedVehicle)
+            // and lists first, above the rest of the roster. It is
+            // NOT fixed on the Batmobile anymore — tapping a row to
+            // preview or switch a vehicle moves the featured card to
+            // that vehicle. The card only pins when it passes the
+            // current origin filter, so a filtered list still reports
+            // "no vehicles" exactly as before.
+            VehicleId featuredId;
+            ModVehicleDef featuredMod;
+            SelectedVehicle(out featuredId, out featuredMod);
+            bool featuredPinned = featuredMod != null
+                ? selectedVehicleCategory == VehicleOrigin.OriginCategory.All
+                    || VehicleOrigin.CategoryForMod(featuredMod) == selectedVehicleCategory
+                : selectedVehicleCategory == VehicleOrigin.OriginCategory.All
+                    || VehicleOrigin.CategoryFor(featuredId) == selectedVehicleCategory;
+            // Display order is explicit (not enum order).
             VehicleId[] order = new VehicleId[]
             {
                 // 2026-11-29 garagevehicles: 17 converted GLB vehicles,
@@ -999,7 +1413,12 @@ namespace Groundfire
                 // One uniform roster in every garage (Jesse: any vehicle
                 // he adds goes into EVERY garage).
                 VehicleId.SCGidorah, VehicleId.SCRex, VehicleId.SCTriad, VehicleId.SCTriadGold,
-                VehicleId.SCApocalypse,
+                VehicleId.SCApocalypse, VehicleId.SCMech,
+                // 2026-12-01 Jesse ships: the 12 website/pCloud mod
+                // vehicles + the 3 Discord ships as built-ins
+                // (enums 246..260), appended after the full existing
+                // order — one uniform roster in every garage.
+                VehicleId.BatwingFlash, VehicleId.BatwingArkhamAsylum, VehicleId.BatwingBatplane1985, VehicleId.BatwingShadowbot, VehicleId.BatwingTAS, VehicleId.BatwingForever, VehicleId.BatwingJLCrisis, VehicleId.BatwingTDKR, VehicleId.BatwingArkhamKnight, VehicleId.Batwing1989, VehicleId.InnerspaceXForm, VehicleId.StarFury, VehicleId.ShadowShip, VehicleId.VoidNecro, VehicleId.VoidCommandShip,
                 VehicleId.Gof3Inouac600, VehicleId.Gof3Inouac601, VehicleId.Gof3Nivelian208Sutoeshii, VehicleId.Gof3Nivelian222KhadorE2017s03,
                 VehicleId.Gof3Nivelian206, VehicleId.Gof3Nivelian208Gold, VehicleId.Gof3Vossk100, VehicleId.Gof3Terran000,
                 VehicleId.Gof3Terran000Red, VehicleId.Gof3Terran004Acheron2, VehicleId.Gof3Terran005, VehicleId.Gof3Vossk108,
@@ -1036,6 +1455,20 @@ namespace Groundfire
                 order = withSubs;
             }
             int rowsBuilt = 0;
+            // 2026-12-01 (Jesse): the featured card lists first —
+            // the vehicle currently shown in the hangar (see above).
+            if (featuredPinned)
+            {
+                if (featuredMod != null)
+                {
+                    AddModRow(featuredMod, gameManager, true);
+                }
+                else
+                {
+                    AddVehicleRow(featuredId, gameManager, true);
+                }
+                rowsBuilt++;
+            }
             for (int i = 0; i < order.Length; i++)
             {
                 // 2026-11-29 fix1: a null entry in OwnedVehicles used to
@@ -1060,6 +1493,12 @@ namespace Groundfire
                     if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
                         && VehicleOrigin.CategoryFor(order[i]) != selectedVehicleCategory)
                         continue;
+                    // 2026-12-01 (Jesse): the featured card already
+                    // lists first — never duplicate it in the roster.
+                    if (featuredPinned && featuredMod == null && order[i] == featuredId)
+                    {
+                        continue;
+                    }
                     AddVehicleRow(order[i], gameManager);
                     rowsBuilt++;
                 }
@@ -1094,6 +1533,12 @@ namespace Groundfire
                 if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
                     && VehicleOrigin.CategoryForMod(def) != selectedVehicleCategory)
                     continue;
+                // 2026-12-01 (Jesse): the featured card already
+                // lists first — never duplicate it in the roster.
+                if (featuredPinned && featuredMod != null && def.Id == featuredMod.Id)
+                {
+                    continue;
+                }
                 try
                 {
                     AddModRow(def, gameManager);
@@ -1143,13 +1588,17 @@ namespace Groundfire
             AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use the filter above to show one origin at a time.");
         }
 
-        private void AddVehicleRow(VehicleId vehicleId, GameManager gameManager)
+        private void AddVehicleRow(VehicleId vehicleId, GameManager gameManager, bool featuredRow = false)
         {
             VehicleData data = VehicleData.Get(vehicleId);
             bool owned = IsOwned(vehicleId);
             bool isCurrent = gameManager.CurrentVehicle == vehicleId
                 && ModManager.SelectedModId == null;
-            bool featured = vehicleId == VehicleId.Batmobile;
+            // 2026-12-01 (Jesse): the featured card is the vehicle
+            // currently shown in the hangar (SelectedVehicle), NOT a
+            // fixed Batmobile — the caller passes featuredRow for the
+            // card pinned at the top of the list.
+            bool featured = featuredRow;
             // 2026-11-30 (Jesse): origin tag on the name line — the
             // game it came from, the site it was downloaded from,
             // Jesse, or built in-game (VehicleOrigin.cs).
@@ -1244,9 +1693,18 @@ namespace Groundfire
                 // fix1: count usable entries only, not raw list size.
                 sellButton.interactable = OwnedBuiltInCount() > 1;
             }
+            // 2026-12-01 (Jesse): SHIP STATS lives on the featured
+            // card — stats + fitted loadout for the vehicle shown in
+            // the hangar, with equip / unequip from and into cargo.
+            if (featured)
+            {
+                Button statsButton = CreateButton(rowGO.transform, "SHIP STATS", 22, buttonNormal,
+                    delegate { OpenShipStats(); });
+                AddFixedSize(statsButton.gameObject, 190f, 64f);
+            }
         }
 
-        private void AddModRow(ModVehicleDef def, GameManager gameManager)
+        private void AddModRow(ModVehicleDef def, GameManager gameManager, bool featuredRow = false)
         {
             bool owned = ModManager.IsOwned(def.Id);
             bool isCurrent = ModManager.SelectedModId == def.Id;
@@ -1325,6 +1783,14 @@ namespace Groundfire
                     delegate { SellModVehicle(rowDef); });
                 AddFixedSize(sellButton.gameObject, 130f, 64f);
                 sellButton.interactable = TotalOwnedVehicles() > 1;
+            }
+            // 2026-12-01 (Jesse): SHIP STATS lives on the featured
+            // card — same panel as for built-ins (see AddVehicleRow).
+            if (featuredRow)
+            {
+                Button statsButton = CreateButton(rowGO.transform, "SHIP STATS", 22, buttonNormal,
+                    delegate { OpenShipStats(); });
+                AddFixedSize(statsButton.gameObject, 190f, 64f);
             }
         }
 
@@ -1648,11 +2114,21 @@ namespace Groundfire
 
         private void FitWeapon(WeaponDef def, int turretSlot)
         {
+            FitWeaponForKey(def, turretSlot, WeaponLoadoutStore.KeyForCurrentVehicle());
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): keyed FIT — the SHIP STATS panel fits
+        /// weapons onto the selected vehicle, which is not always the
+        /// current one (previewed / another owned vehicle). The
+        /// Weapons tab keeps calling FitWeapon (current vehicle).
+        /// </summary>
+        private void FitWeaponForKey(WeaponDef def, int turretSlot, string key)
+        {
             if (def == null)
             {
                 return;
             }
-            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             bool fittedNow = true;
             if (def.Role == WeaponRole.Primary)
             {
@@ -2348,11 +2824,21 @@ namespace Groundfire
 
         private void FitEquipment(EquipmentDef def)
         {
+            FitEquipmentForKey(def, EquipmentLoadoutStore.KeyForCurrentVehicle());
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): keyed FIT — the SHIP STATS panel fits
+        /// equipment onto the selected vehicle, which is not always
+        /// the current one. The Equipment tab keeps calling
+        /// FitEquipment (current vehicle).
+        /// </summary>
+        private void FitEquipmentForKey(EquipmentDef def, string key)
+        {
             if (def == null)
             {
                 return;
             }
-            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
             bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id);
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)

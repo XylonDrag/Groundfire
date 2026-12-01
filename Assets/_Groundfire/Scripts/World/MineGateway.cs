@@ -48,6 +48,14 @@ namespace Groundfire
     ///                           centre junction must NOT bounce the
     ///                           player back to the surface — only
     ///                           driving into the gate ring does.
+    ///                           2026-12-01 (Jesse): clearly marked
+    ///                           — a tall cyan light column through
+    ///                           the ring (the sky gate's marker
+    ///                           style) + bigger rim beacons, and a
+    ///                           DEST / AUTO destination underground
+    ///                           ("Mine Exit — Surface", see
+    ///                           TargetLockSystem), so the HUD marks
+    ///                           it with distance too.
     ///   Surface return ...... (40, ground, -20), yaw 0 deg — 20 m
     ///                           south of the shaft mouth, facing it;
     ///                           clear of the 5 m mouth trigger.
@@ -529,7 +537,11 @@ namespace Groundfire
             discMr.sharedMaterial = returnDiscMat;
 
             // 4 rim beacons (emissive cyan), so the gate is
-            // findable in the dark.
+            // findable in the dark. 2026-12-01 (Jesse): the way
+            // home must read from across the mine — these are
+            // bigger than the space gates' beacons (0.55 m
+            // spheres, not 0.35 m), and the column below carries
+            // the long-range cue.
             Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
             for (int i = 0; i < 4; i++)
             {
@@ -540,10 +552,33 @@ namespace Groundfire
                 beacon.name = "ReturnBeacon" + i;
                 beacon.transform.SetParent(root.transform, false);
                 beacon.transform.localPosition = bp;
-                beacon.transform.localScale = new Vector3(0.35f, 0.35f, 0.35f);
+                beacon.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
                 UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
                 beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
             }
+
+            // 2026-12-01 (Jesse): a tall cyan light column
+            // through the ring, floor to ceiling — the ground
+            // gate's own marker style (JumpGateSystem's light
+            // column, tunnel scale: 12 m, the floor-to-ceiling
+            // height, radius 1.2 m). The ring + disc + beacons
+            // read up close; the column reads down the whole
+            // tunnel, and the HUD station label (the DEST list
+            // entry) reads from anywhere in the mine. The root
+            // sits at the portal (14, -500, 0), so local y 0 is
+            // the floor and local y 12 is the ceiling (-488 m).
+            // Alpha 0.10, a touch stronger than the sky gate's
+            // 0.06 — the mine is dark and the column is small.
+            // No collider: the column must never block the drive
+            // through the ring.
+            GameObject column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            column.name = "ReturnGateColumn";
+            column.transform.SetParent(root.transform, false);
+            column.transform.localPosition = new Vector3(0f, 6f, 0f);
+            column.transform.localScale = new Vector3(2.4f, 6f, 2.4f);
+            UnityEngine.Object.Destroy(column.GetComponent<Collider>());
+            column.GetComponent<MeshRenderer>().sharedMaterial =
+                JumpGateSystem.MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.10f));
 
             // The return trigger: 3.5 m sphere in the middle of the
             // disc, 3.2 m up — only a deliberate drive-through fires.

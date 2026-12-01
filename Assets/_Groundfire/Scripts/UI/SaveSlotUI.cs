@@ -459,7 +459,12 @@ namespace Groundfire
             Hide();
         }
 
-        private static string SlotDetailLine(SaveData data)
+        /// <summary>
+        /// One-line summary of a slot's save for the row detail
+        /// text. Public so the hangar save picker (GarageUI) shows
+        /// the same occupancy info as this screen (2026-12-01).
+        /// </summary>
+        public static string SlotDetailLine(SaveData data)
         {
             string vehicle = VehicleNameForSave(data);
             string story = data.storyStep >= 6 ? "Story complete" : "Story " + data.storyStep + "/6";

@@ -386,6 +386,10 @@ namespace Groundfire
         /// <summary>
         /// Player shot: raycast from the camera-centre crosshair (§2).
         /// Respects the fire-rate cooldown; no-ops while cooling down.
+        /// 2026-12-01 (Jesse): manual aim — with the TARGET toggle
+        /// on, the ray goes through the dragged crosshair instead
+        /// (MobileControls.ManualAimViewport) and the lock
+        /// aim-assist below is skipped.
         /// 2026-11-30 aim assist: with a player-held NPC lock
         /// (TargetLockSystem), the ray bends onto the locked target
         /// when it is within 15° of the crosshair AND inside the
@@ -409,10 +413,27 @@ namespace Groundfire
             {
                 return;
             }
-            Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            // 2026-12-01 (Jesse): manual aim (TARGET toggle) — the
+            // ray goes through the dragged crosshair instead of
+            // screen centre, and the lock aim-assist is skipped:
+            // the crosshair is the authority while manual aim is
+            // on. The ray needs no hit — it fires along the ray
+            // through the crosshair even when it hits nothing in
+            // range — and the never-shoot-backward clamp below
+            // still applies.
+            Ray ray;
+            if (MobileControls.ManualAimOn)
+            {
+                Vector2 aimViewport = MobileControls.ManualAimViewport;
+                ray = cam.ViewportPointToRay(new Vector3(aimViewport.x, aimViewport.y, 0f));
+            }
+            else
+            {
+                ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            }
             Vector3 dir = ray.direction;
             TargetLockSystem targetLock = TargetLockSystem.Instance;
-            if (targetLock != null && targetLock.HasNpcLock)
+            if (!MobileControls.ManualAimOn && targetLock != null && targetLock.HasNpcLock)
             {
                 NpcAI locked = targetLock.LockedNpc;
                 if (locked != null)

@@ -9,19 +9,18 @@ namespace Groundfire
     /// <summary>
     /// Garage hangar view (2026-11-29, Jesse): when the player enters
     /// a garage, their current vehicle is shown standing inside the
-    /// sci-fi hangar (Galaxy on Fire 2 style), with the garage tab UI
+    /// military aircraft shelter, with the garage tab UI
     /// over it and a LEAVE button to exit the hangar.
     ///
     /// How it works:
-    /// - The hangar GLB (Resources/Hangar/sci-fi_hanger_81_sz16.glb,
+    /// - The hangar GLB (Resources/Hangar/military_hangar.glb,
     ///   stored as .glb.bytes so Unity imports it as a TextAsset)
     ///   is loaded once through RuntimeGlbLoader.LoadGlbParts — one
-    ///   mesh per part, each with its own material. The parts path
-    ///   is what understands KHR_materials_pbrSpecularGlossiness,
-    ///   which carries ALL of this file's colour data (its
-    ///   pbrMetallicRoughness is empty — the single-mesh path would
-    ///   ship it grey). The giant Background backdrop plane is
-    ///   skipped by node name.
+    ///   mesh per part, each with its own material (standard
+    ///   pbrMetallicRoughness; all 8 materials are double-sided so
+    ///   the arch reads from inside). Parts named with "Window"
+    ///   are skipped by name (the shelter has none — the live
+    ///   preview screens take the walls instead).
     /// - The hangar comes to the vehicle, NOT the other way round:
     ///   the player vehicle is NEVER moved. GameManager.SaveGame
     ///   stores the vehicle position, and GarageZone saves right
@@ -82,7 +81,7 @@ namespace Groundfire
     /// </summary>
     public class HangarView : MonoBehaviour
     {
-        public const string HangarResourcePath = "Hangar/sci-fi_hanger_81_sz16.glb";
+        public const string HangarResourcePath = "Hangar/military_hangar.glb";
 
         /// <summary>Garage panel covers the right half; the hangar
         /// camera renders the left half.</summary>
@@ -92,22 +91,23 @@ namespace Groundfire
         public const float HangarFov = 50f;
 
         // The loader (RuntimeGlbLoader) applies the GLB's full node
-        // chain — including the root nodes' `matrix` transforms —
-        // and outputs metres (scale 1). Measured from the file:
-        // net node scale is 0.7509 (the x100 node scale is cancelled
-        // by the 0.01 matrix on the "Sci-Fi Hanger.fbx" node and the
-        // 0.7509 matrix on the "Sketchfab_model" root), so the built
-        // mesh is ALREADY in metres: interior ~24.7 m wide (X
-        // +/-12.33) x ~28.3 m long (Z +/-14.14), floor top at
-        // -4.02 m, ceiling ~8.15 m above the floor. Do NOT scale the
-        // model by 0.01 here — that was the original bug: it shrank
-        // the hangar to a 0.25 m dollhouse around the car's tyres
-        // (the floor offset self-corrected, so only the size was
-        // wrong). The Batmobile (5.69 m) and the Mammoth (7.5 m)
-        // both fit with clear space around them.
+        // chain and outputs metres (scale 1). 2026-12-01 (Jesse:
+        // every garage a real military ship hangar): the interior
+        // is the "Aircraft Shelter" by vinish.dev (CC BY 4.0,
+        // https://vinish.dev/free-3d-models/military-base-kit),
+        // rescaled x1.7 and made double-sided so the arch reads
+        // from inside. Measured from the file: the built mesh is
+        // ALREADY in metres — interior 30.6 m wide (X +/-15.3) x
+        // 45.9 m long (Z -17..+28.9), arch 23.9 m wide x 11.53 m
+        // tall x 30.6 m deep (Z -15.3..+15.3), floor top at 0.37 m,
+        // doors at Z +17, back wall at Z -15.3. Do NOT scale the
+        // model here — the GLB was baked at the right size. The
+        // SeaQuest (27 m, the longest ship) fits inside the arch
+        // with ~1.8 m clear at each end; the Batmobile (5 m) sits
+        // in the middle of the same bay.
         // Fallback floor-top (metres) if no Floor part is found —
         // the measured value from the shipped file.
-        private const float FallbackFloorTop = -4.02f;
+        private const float FallbackFloorTop = 0.37f;
 
         public bool IsShown { get; private set; }
 
@@ -291,31 +291,36 @@ namespace Groundfire
         // or the moon — including the flyers, animals, traffic ships
         // and submersibles that are actually out there (no staged
         // populations: the cameras render the live scene). The
-        // cameras render on a timer (5 Hz for the screen behind the
-        // vehicle, 1 Hz for the other), never every frame, and only
-        // while the hangar is shown.
+        // cameras stay enabled the whole time the hangar is shown,
+        // rendering live into their RenderTextures every frame
+        // (see RefreshWindowViews) — the 2026-12-01 one-frame
+        // enable per refresh never populated the textures on the
+        // phone, so the screens read as flat dark wall.
         private const int WindowTextureWidth = 640;
         private const int WindowTextureHeight = 360;
-        private const float WindowRefreshInterval = 0.2f;
 
-        // Back screen: exactly over the GLB's own window opening
-        // (20.1 x 4.5 m at local y 1.77..6.27, z -14.03), grown by
-        // 0.2 m a side so the opening stays covered at oblique
-        // angles. The model's chrome trim protrudes in front of it
-        // and frames it like a real window. Front screen: above
-        // the hangar doors (doors top out at y 1.34), so a window
-        // stays behind the vehicle from the back half of the orbit
-        // too. At near-exact side angles a screen is hidden
+        // 2026-12-01 military hangar: the shelter has no window
+        // openings of its own — the back wall is solid concrete
+        // and the front is the sliding doors — so the live screens
+        // sit just inside each wall as windows onto the world
+        // outside. Back screen: 19 x 4.5 m at y 1.77..6.27, z
+        // -15.25 (0.05 m inside the back wall at -15.3; the arch
+        // cross-section there is ~24 m wide, so the screen fits
+        // with room to spare). Front screen: 15 x 3.5 m at y
+        // 2.0..5.5, z +16.95 (0.05 m inside the doors at +17,
+        // so it stays behind a 27 m SeaQuest's nose at +13.5).
+        // Frames sit 0.03 m behind their screens. At near-exact
+        // side angles a screen is hidden
         // (UpdateWindowScreenEdgeOnVisibility) instead of
         // collapsing to a thin bright bar in front of the ship.
-        private static readonly Vector3 BackWindowScreenSize = new Vector3(20.5f, 4.9f, 1f);
-        private static readonly Vector3 BackWindowScreenPos = new Vector3(0f, 4.02f, -13.95f);
-        private static readonly Vector3 BackWindowFrameSize = new Vector3(21.3f, 5.7f, 1f);
-        private static readonly Vector3 BackWindowFramePos = new Vector3(0f, 4.02f, -13.98f);
+        private static readonly Vector3 BackWindowScreenSize = new Vector3(19f, 4.5f, 1f);
+        private static readonly Vector3 BackWindowScreenPos = new Vector3(0f, 4.02f, -15.25f);
+        private static readonly Vector3 BackWindowFrameSize = new Vector3(19.4f, 5f, 1f);
+        private static readonly Vector3 BackWindowFramePos = new Vector3(0f, 4.02f, -15.28f);
         private static readonly Vector3 FrontWindowScreenSize = new Vector3(15f, 3.5f, 1f);
-        private static readonly Vector3 FrontWindowScreenPos = new Vector3(0f, 3.75f, 13.85f);
+        private static readonly Vector3 FrontWindowScreenPos = new Vector3(0f, 3.75f, 16.95f);
         private static readonly Vector3 FrontWindowFrameSize = new Vector3(15.8f, 4.3f, 1f);
-        private static readonly Vector3 FrontWindowFramePos = new Vector3(0f, 3.75f, 13.88f);
+        private static readonly Vector3 FrontWindowFramePos = new Vector3(0f, 3.75f, 16.98f);
 
         private Camera backWindowCamera;
         private Camera frontWindowCamera;
@@ -333,20 +338,7 @@ namespace Groundfire
         // frame) are hidden while |dot(camera forward, screen
         // normal)| is under this. 0.15 = ~8.6 deg off edge-on.
         private const float WindowEdgeOnHideDot = 0.15f;
-        private float windowRefreshTimer;
-        private int windowRefreshTick;
         private bool windowsBuilt;
-
-        /// <summary>
-        /// 2026-12-01 (Jesse): the frame in which each window camera
-        /// was enabled for a refresh (-1 = not enabled). The cameras
-        /// are rendered by the pipeline for exactly one frame (see
-        /// RequestWindowRender) and switched off again the next
-        /// LateUpdate, so the 5 Hz / 1 Hz throttle survives without
-        /// a second full-rate scene render.
-        /// </summary>
-        private int backWindowEnabledFrame = -1;
-        private int frontWindowEnabledFrame = -1;
 
         // 2026-11-30 (Jesse): GoF2-style parked ships — bays around
         // the featured vehicle. Front bays sit ahead of it (the
@@ -470,6 +462,7 @@ namespace Groundfire
             ApplyEnvironmentLighting();
             hangarRoot.SetActive(true);
 
+            chaseCamera.RestoreOwnShipRenderers();
             chaseCamera.enabled = false;
             mainCamera.rect = new Rect(0f, 0f, HangarViewportWidth, 1f);
             mainCamera.fieldOfView = HangarFov;
@@ -565,20 +558,18 @@ namespace Groundfire
             CurrentEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
             // 2026-12-01 (Jesse): the preview-window cameras are
-            // switched off outright on close, so one enabled for a
-            // refresh can never keep rendering every frame after the
-            // garage is gone (hangarRoot going inactive would stop
-            // them too; this is the explicit half).
+            // switched off outright on close, so they never keep
+            // rendering after the garage is gone (hangarRoot going
+            // inactive would stop them too; this is the explicit
+            // half).
             if (backWindowCamera != null)
             {
                 backWindowCamera.enabled = false;
             }
-            backWindowEnabledFrame = -1;
             if (frontWindowCamera != null)
             {
                 frontWindowCamera.enabled = false;
             }
-            frontWindowEnabledFrame = -1;
             if (hangarRoot != null)
             {
                 hangarRoot.SetActive(false);
@@ -617,6 +608,35 @@ namespace Groundfire
             mainCamera.transform.position = cameraPos;
             mainCamera.transform.LookAt(lookAt);
             cameraSnapped = true;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): the hangar spin is driven HERE, in
+        /// Update — not in LateUpdate. The vehicle never visibly
+        /// rotated on the phone even though the SPIN button toggled
+        /// and the SPINNING label showed, and the whole spin chain
+        /// checks out statically: the toggle writes spinAutoActive,
+        /// ApplySpin advances spinYawOffset and writes the Body
+        /// child's local yaw (the Body carries the visible mesh),
+        /// nothing in the tree overwrites the Body's local
+        /// rotation, the camera framing is fixed, and the game is
+        /// NOT paused in the garage (only PauseMenu / PhotoMode
+        /// ever set timeScale 0). So the LateUpdate-only drive was
+        /// the remaining failure point: Update is the phase every
+        /// other live system uses while docked (VehicleController,
+        /// NPCs, MobileControls), so the turntable advances there.
+        /// The camera snap / lerp stays in LateUpdate, where it
+        /// belongs (after all movement), and frames the
+        /// already-spun vehicle. Guarded by IsShown so the spin
+        /// can never run on a vehicle driving in the world.
+        /// </summary>
+        private void Update()
+        {
+            if (!IsShown || shownVehicle == null)
+            {
+                return;
+            }
+            ApplySpin();
         }
 
         private void LateUpdate()
@@ -680,8 +700,8 @@ namespace Groundfire
             UpdateOrbitDrag();
             UpdatePanDrag();
             UpdateSpinDrag();
-            ApplySpin();
-            UpdateWindowViews();
+            // 2026-12-01: the spin itself runs in Update(), not
+            // here — see Update() for why.
             Vector3 cameraPos;
             Vector3 lookAt;
             FramingWithPan(out cameraPos, out lookAt);
@@ -997,14 +1017,17 @@ namespace Groundfire
 
         /// <summary>
         /// Applies the spin to the featured vehicle's VISIBLE
-        /// mesh. Runs in LateUpdate. The spin turns the Body
-        /// child's local yaw (or the preview model, when one is
-        /// shown — the live Body's renderers are hidden then), so
-        /// it can never be undone by VehicleController re-asserting
-        /// the root's heading for the frame. The controller's
-        /// heading, and therefore the world facing on exit, is
-        /// never changed. Falls back to the root when a vehicle
-        /// has no Body child.
+        /// mesh. Runs in Update (2026-12-01: moved out of
+        /// LateUpdate — the spin never rotated on the phone from
+        /// LateUpdate even though the toggle and label worked;
+        /// Update is the phase that provably ticks while docked).
+        /// The spin turns the Body child's local yaw (or the
+        /// preview model, when one is shown — the live Body's
+        /// renderers are hidden then), so it can never be undone
+        /// by VehicleController re-asserting the root's heading
+        /// for the frame. The controller's heading, and therefore
+        /// the world facing on exit, is never changed. Falls back
+        /// to the root when a vehicle has no Body child.
         /// </summary>
         private void ApplySpin()
         {
@@ -1014,7 +1037,19 @@ namespace Groundfire
             }
             if (spinAutoActive)
             {
-                spinYawOffset += SpinAutoDegreesPerSecond * Time.deltaTime;
+                // Unscaled time: the turntable is UI, not
+                // gameplay — it keeps turning even if the game
+                // is ever paused or frozen while docked.
+                spinYawOffset += SpinAutoDegreesPerSecond * Time.unscaledDeltaTime;
+            }
+            // The Body may have been rebuilt under us since
+            // Show() (repaint / switch / mod reload) — a stale
+            // cached reference goes Unity-null, so re-resolve
+            // before choosing the branch instead of trusting
+            // the cache.
+            if (previewRoot == null && spinBody == null)
+            {
+                ResolveSpinBody();
             }
             // Preview shown: spin the preview model (parented at
             // local origin, base rotation identity) instead of the
@@ -1379,6 +1414,12 @@ namespace Groundfire
             // at the live vehicle's current spun angle instead of
             // snapping back to zero.
             go.transform.localRotation = Quaternion.Euler(0f, spinYawOffset, 0f);
+            // 2026-12-01 GoF2 exhaust: the preview runs the engine,
+            // so the plumes are visible while the user inspects the
+            // model (the parked bay fillers never call this — parked
+            // ships don't run engines — and the live vehicle stays
+            // flameless while parked, its engine off).
+            VehicleBuilder.ShowDisplayExhaust(go);
             previewRoot = go;
             PreviewVehicleId = builtInId;
             PreviewModId = modId;
@@ -1525,7 +1566,10 @@ namespace Groundfire
         /// Vehicle length in metres, from the root BoxCollider the
         /// builder adds (Batmobile 5.7, Duster 4.3, Bulwark 4.5,
         /// DeLorean 4.3, Mammoth 7.5, mod vehicles from their def).
-        /// </summary>
+        /// WORLD length: the collider size is local, so it is
+        /// multiplied by the root scale — a model at 2x in Model
+        /// Settings frames at twice the distance, or it would
+        /// overflow the view (2026-12-01, per-model scale).</summary>
         public static float VehicleLength(Transform vehicle)
         {
             if (vehicle == null)
@@ -1535,17 +1579,22 @@ namespace Groundfire
             BoxCollider box = vehicle.GetComponent<BoxCollider>();
             if (box != null && box.size.z > 0.5f)
             {
-                return box.size.z;
+                return box.size.z * vehicle.lossyScale.z;
             }
             return 5.7f;
         }
 
         /// <summary>Camera distance for a vehicle of this length:
-        /// 1.55x the length, clamped to the 8.5–12.5 m showroom range.
-        /// Batmobile 5.7 m -> 8.8 m; Mammoth 7.5 m -> 11.6 m.</summary>
+        /// 1.55x the length, clamped to the 8.5–60 m showroom range.
+        /// Batmobile 5.7 m -> 8.8 m; Mammoth 7.5 m -> 11.6 m. The
+        /// top of the range used to be 12.5 m — raised for the
+        /// per-model scale (2026-12-01): a 2x Batmobile is 11.4 m
+        /// and needs 17.7 m, a 27 m SeaQuest needs 41.9 m.
+        /// Unscaled vehicles never reach past 11.6 m, so their
+        /// framing is byte-identical.</summary>
         public static float FramingDistance(float vehicleLength)
         {
-            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 12.5f);
+            return Mathf.Clamp(vehicleLength * 1.55f, 8.5f, 60f);
         }
 
         /// <summary>
@@ -1581,7 +1630,7 @@ namespace Groundfire
                 fwd.Normalize();
             }
             FramingForForward(vehicle.position, fwd, VehicleLength(vehicle),
-                yawOffsetDeg, out cameraPos, out lookAt);
+                yawOffsetDeg, out cameraPos, out lookAt, vehicle.lossyScale.y);
         }
 
         /// <summary>
@@ -1590,9 +1639,13 @@ namespace Groundfire
         /// heading instead of the vehicle's live forward — the
         /// hangar uses this with the heading captured at Show()
         /// so a spinning vehicle turns under a fixed camera.
+        /// heightScale (2026-12-01, per-model scale): the look-at
+        /// height follows the model's vertical scale, so a 2x ship
+        /// is framed on its centre, not its keel.
         /// </summary>
         private static void FramingForForward(Vector3 vehiclePosition, Vector3 forward,
-            float vehicleLength, float yawOffsetDeg, out Vector3 cameraPos, out Vector3 lookAt)
+            float vehicleLength, float yawOffsetDeg, out Vector3 cameraPos, out Vector3 lookAt,
+            float heightScale = 1f)
         {
             float dist = FramingDistance(vehicleLength);
             Vector3 fwd = forward;
@@ -1605,7 +1658,7 @@ namespace Groundfire
             cameraPos = vehiclePosition
                 + horiz
                 + Vector3.up * (dist * 0.32f);
-            lookAt = vehiclePosition + Vector3.up * 0.8f;
+            lookAt = vehiclePosition + Vector3.up * (0.8f * heightScale);
         }
 
         // ------------------------------------------------------------------
@@ -1873,7 +1926,7 @@ namespace Groundfire
             backWindowCamera = CreateWindowCamera("HangarWindowCameraBack",
                 new Vector3(0f, 4.5f, -16.6f), Quaternion.Euler(-12f, 180f, 0f), backWindowRT);
             frontWindowCamera = CreateWindowCamera("HangarWindowCameraFront",
-                new Vector3(0f, 4.5f, 16.6f), Quaternion.Euler(-12f, 0f, 0f), frontWindowRT);
+                new Vector3(0f, 4.5f, 18.5f), Quaternion.Euler(-12f, 0f, 0f), frontWindowRT);
             backWindowScreenGO = CreateWindowScreen("HangarWindowBack", BackWindowScreenSize, BackWindowScreenPos, 0f, backWindowRT);
             backWindowFrameGO = CreateWindowScreen("HangarWindowBackFrame", BackWindowFrameSize, BackWindowFramePos, 0f, null);
             frontWindowScreenGO = CreateWindowScreen("HangarWindowFront", FrontWindowScreenSize, FrontWindowScreenPos, 180f, frontWindowRT);
@@ -1899,13 +1952,15 @@ namespace Groundfire
             go.transform.localPosition = localPos;
             go.transform.localRotation = localRot;
             Camera cam = go.AddComponent<Camera>();
-            // 2026-12-01 (Jesse): starts disabled — it is enabled for
-            // exactly one frame per refresh (see RequestWindowRender)
-            // so the pipeline renders it into its RenderTexture.
-            // The original manual cam.Render() on a never-enabled
-            // camera left the textures black on the phone, so the
-            // screens read as flat dark wall and the preview window
-            // never showed; pipeline rendering is the supported path.
+            // 2026-12-01 (Jesse): starts disabled — RefreshWindowViews
+            // enables it for the whole garage visit so the pipeline
+            // renders it into its RenderTexture every frame. The
+            // original manual cam.Render() on a never-enabled camera
+            // left the textures black on the phone, and the one-frame
+            // enable per refresh that replaced it never populated
+            // them either, so the screens read as flat dark wall and
+            // the preview window never showed; a camera left enabled
+            // is the supported path.
             cam.enabled = false;
             // 60 degrees vertical, tilted 12 degrees up: the frame
             // holds ground (animals, terrain, water) at the bottom
@@ -2022,12 +2077,20 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Renders both window views right now (Show, so neither
-        /// screen starts black): copies the main camera's far plane
-        /// to the window cameras first, so the space dock's planet
-        /// and the moon's plain stay in frame. Enables both cameras
-        /// for the Show frame's render pass (see RequestWindowRender);
-        /// UpdateWindowViews switches them off again next frame.
+        /// Starts both window views (Show, so neither screen starts
+        /// black): copies the main camera's far plane to the window
+        /// cameras first, so the space dock's planet and the moon's
+        /// plain stay in frame, then leaves both cameras enabled
+        /// for the whole visit so the pipeline renders the live
+        /// outside view into the RenderTextures every frame (Hide
+        /// switches them off again). The 2026-12-01 one-frame
+        /// enable per refresh never populated the textures on the
+        /// phone — a camera enabled in LateUpdate for a single
+        /// frame evidently never reached that frame's render pass
+        /// under this URP build on Android, so the screens stayed
+        /// black; a camera left enabled is the supported live-feed
+        /// pattern. Cost is two 640x360 scene renders per frame
+        /// while docked, in a static menu state.
         /// </summary>
         private void RefreshWindowViews()
         {
@@ -2046,112 +2109,13 @@ namespace Groundfire
                     frontWindowCamera.farClipPlane = mainCamera.farClipPlane;
                 }
             }
-            windowRefreshTimer = 0f;
-            windowRefreshTick = 0;
-            RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
-            RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
-        }
-
-        /// <summary>
-        /// Throttled live refresh (LateUpdate, only while shown):
-        /// the screen behind the vehicle re-renders at 5 Hz, the
-        /// other one at 1 Hz. The landscape barely moves between
-        /// frames, and the day/night cycle is 300 s — 5 Hz keeps
-        /// flyers, traffic and the light current without a second
-        /// full-rate scene render. A camera enabled for a refresh is
-        /// switched off again here once its frame has rendered (see
-        /// DisableRenderedWindowCamera), so each refresh costs
-        /// exactly one render.
-        /// </summary>
-        private void UpdateWindowViews()
-        {
-            if (!windowsBuilt || !IsShown)
+            if (backWindowCamera != null)
             {
-                return;
+                backWindowCamera.enabled = true;
             }
-            DisableRenderedWindowCamera(backWindowCamera, ref backWindowEnabledFrame);
-            DisableRenderedWindowCamera(frontWindowCamera, ref frontWindowEnabledFrame);
-            windowRefreshTimer += Time.deltaTime;
-            if (windowRefreshTimer < WindowRefreshInterval)
+            if (frontWindowCamera != null)
             {
-                return;
-            }
-            windowRefreshTimer = 0f;
-            windowRefreshTick++;
-            bool backActive = IsBackWindowActive();
-            if (backActive)
-            {
-                RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
-            }
-            else
-            {
-                RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
-            }
-            if (windowRefreshTick % 5 == 0)
-            {
-                if (backActive)
-                {
-                    RequestWindowRender(frontWindowCamera, ref frontWindowEnabledFrame);
-                }
-                else
-                {
-                    RequestWindowRender(backWindowCamera, ref backWindowEnabledFrame);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Which screen sits behind the featured vehicle right now:
-        /// the main camera on the front (+Z) half of the hangar
-        /// looks at the back (-Z) screen, and vice versa.
-        /// </summary>
-        private bool IsBackWindowActive()
-        {
-            if (mainCamera == null || hangarRoot == null)
-            {
-                return true;
-            }
-            Vector3 localCam = hangarRoot.transform.InverseTransformPoint(mainCamera.transform.position);
-            return localCam.z >= 0f;
-        }
-
-        /// <summary>
-        /// 2026-12-01 (Jesse): asks the pipeline to render one window
-        /// camera into its RenderTexture. The camera is enabled for
-        /// exactly this frame's render pass (LateUpdate runs before
-        /// the render pass, so a camera enabled here renders once
-        /// before DisableRenderedWindowCamera switches it off in the
-        /// next LateUpdate) and the frame is recorded so the disable
-        /// never lands in the same frame it was enabled. This replaces
-        /// the manual cam.Render() on a never-enabled camera, which
-        /// left the textures black on the phone — the screens read as
-        /// flat dark wall and the preview window never showed. The
-        /// manual call was the only Camera.Render() in the project,
-        /// with no in-project proof it worked under this URP build.
-        /// </summary>
-        private static void RequestWindowRender(Camera cam, ref int enabledFrame)
-        {
-            if (cam == null || cam.targetTexture == null)
-            {
-                return;
-            }
-            cam.enabled = true;
-            enabledFrame = Time.frameCount;
-        }
-
-        /// <summary>
-        /// Switches a window camera off again once its refresh frame
-        /// has rendered (frameCount has advanced past the frame it was
-        /// enabled in). A camera enabled this same frame is left
-        /// alone — it has not rendered yet.
-        /// </summary>
-        private static void DisableRenderedWindowCamera(Camera cam, ref int enabledFrame)
-        {
-            if (cam != null && cam.enabled && enabledFrame >= 0
-                && Time.frameCount > enabledFrame)
-            {
-                cam.enabled = false;
-                enabledFrame = -1;
+                frontWindowCamera.enabled = true;
             }
         }
 

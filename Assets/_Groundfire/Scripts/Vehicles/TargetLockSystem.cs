@@ -44,7 +44,10 @@ namespace Groundfire
     /// (never across the return-portal edge); already underground
     /// it just drives the tunnels, and a surface station picked
     /// underground refuses with a toast (drive through the return
-    /// portal first). Arrival lands the vehicle
+    /// portal first) — while the mine exit itself, the return
+    /// portal at (14, -500, 0), is listed underground as "Mine
+    /// Exit — Surface" and the autopilot drives through the ring
+    /// to the surface. Arrival lands the vehicle
     /// (ground / rig / sky pad) or just disengages (water pad,
     /// space dock — there is no landing there); the garage prompt
     /// is already showing because the zone trigger fired on entry.
@@ -88,6 +91,26 @@ namespace Groundfire
 
         private static TargetLockSystem instance;
         public static TargetLockSystem Instance { get { return instance; } }
+
+        /// <summary>
+        /// 2026-12-01 DEST fix: this copy's own controller, cached
+        /// in Awake — the only reliable way to tell the player
+        /// vehicle's copy from an NPC copy (see
+        /// ResolvePlayerSystem). IsPlayerVehicle cannot be the
+        /// test: it is the same !isRaider lie (true on NPC
+        /// controllers too).
+        /// </summary>
+        private VehicleController ownController;
+
+        /// <summary>
+        /// 2026-12-01 DEST fix: true only while this copy rides on
+        /// the vehicle GameManager currently owns as the player
+        /// vehicle. Resolved every frame in Update (see
+        /// ResolvePlayerSystem) — never in Awake, where
+        /// GameManager.PlayerVehicle still points at the previous
+        /// vehicle (or null on the first build).
+        /// </summary>
+        private bool isPlayerSystem;
 
         /// <summary>The locked NPC, or null. Read by the missile
         /// system and the gun's aim assist (the turrets ignore it —
@@ -135,6 +158,11 @@ namespace Groundfire
             // drives/flys into) — the autopilot's final waypoint.
             public Vector3 Position;
             public float ArriveRadius;
+            // 2026-12-01 (Jesse): true for the synthetic mine-exit
+            // destination (not a garage zone) — EngageStation
+            // appends the drive-through waypoint past the ring for
+            // it (see AppendMineExitDriveThrough).
+            public bool IsMineExit;
         }
 
         /// <summary>2026-11-30: one LOCK-cycle entry — a live NPC,
@@ -149,13 +177,13 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// The twenty-four autopilot destinations, discovered from the
+        /// The autopilot destinations, discovered from the
         /// live GarageZone components — the same triggers that open
         /// the garage, so the autopilot always aims at the real
         /// pad, never a stale constant. Rebuilt on every AUTO tap
-        /// (16 objects; the zones are all built by then). The space
-        /// dock's zone carries Town = Dusthaven (placeholder), so it
-        /// is classified by POSITION (x &gt; 4000 = space), not by
+        /// (the zones are all built by then). The space dock's zone
+        /// carries Town = Dusthaven (placeholder), so it is classified
+        /// by POSITION (x &gt; 4000 = space), not by
         /// TownId — the check lives inside the Dusthaven case, so
         /// the east ocean stations (x 4000-4200, all underwater)
         /// are never mistaken for the space dock (x 8000, y 262).
@@ -164,8 +192,11 @@ namespace Groundfire
         /// to the moon pad first and names it "Moon Station" —
         /// otherwise AUTO would list two "Space Station" entries
         /// and CycleStationLock's name match could never advance
-        /// past the first one. Names are unique across the
-        /// twenty-four.
+        /// past the first one. Names are unique across the list.
+        /// 2026-12-01 (Jesse): while the player is underground a
+        /// twenty-fifth entry is appended below — the mine exit
+        /// ("Mine Exit — Surface"), a synthetic destination, not
+        /// a garage zone.
         /// </summary>
         private static List<StationDestination> BuildStationList()
         {
@@ -329,6 +360,31 @@ namespace Groundfire
                 }
                 list.Add(dest);
             }
+            // 2026-12-01 (Jesse): the mine exit — a synthetic
+            // destination, not a garage zone, so it is appended
+            // here rather than discovered above. Underground
+            // only: on the surface the mine stations already
+            // route through the mouth, and there is no exit to
+            // list. Kind.Mine routes it through BuildMineRoute
+            // (the tunnel grid); IsMineExit makes EngageStation
+            // append the drive-through waypoint past the ring,
+            // so the autopilot carries the player through the
+            // portal instead of stopping short of it. Because it
+            // lives in this list, AUTO cycles it, the DEST picker
+            // lists it and the HUD marks it — one entry, three
+            // surfaces. The name must stay unique (see the
+            // CycleStationLock name match).
+            if (MineGateway.IsUnderground)
+            {
+                list.Add(new StationDestination
+                {
+                    Name = MineExitDestinationName,
+                    Kind = StationKind.Mine,
+                    Position = MineGateway.ReturnGatewayPosition,
+                    ArriveRadius = 5f,
+                    IsMineExit = true
+                });
+            }
             return list;
         }
 
@@ -382,7 +438,16 @@ namespace Groundfire
 
         private void Awake()
         {
-            instance = this;
+            ownController = GetComponent<VehicleController>();
+            // 2026-12-01 DEST fix: do NOT claim Instance here.
+            // Every NPC vehicle carries a copy of this system
+            // (VehicleBuilder passes isPlayer = !isRaider, so
+            // NpcSpawner builds get it), and claiming here let
+            // each NPC spawn overwrite Instance and each NPC
+            // despawn null it — DEST row taps read Instance and
+            // silently did nothing while it was null. The claim
+            // now happens in Update, only for the player
+            // vehicle's copy (see ResolvePlayerSystem).
             BuildStationMarker();
             BuildNpcMarker();
         }
@@ -404,7 +469,13 @@ namespace Groundfire
             {
                 Destroy(npcMarker);
             }
-            ClearLockHud();
+            // 2026-12-01 DEST fix: only the player vehicle's copy
+            // clears the lock HUD — an NPC copy despawning must
+            // not wipe the player's TARGET / LOCKING line.
+            if (isPlayerSystem)
+            {
+                ClearLockHud();
+            }
         }
 
         private void BuildStationMarker()
@@ -449,9 +520,83 @@ namespace Groundfire
             npcMarker.SetActive(false);
         }
 
+        /// <summary>
+        /// 2026-12-01 DEST fix — ROOT CAUSE (Jesse's video, build
+        /// #7): every NPC vehicle carries a TargetLockSystem.
+        /// VehicleBuilder.AttachCommonComponents receives
+        /// isPlayer = !isRaider, so NpcSpawner / MoonNpcSpawner
+        /// builds (isRaider = false) get the player-only lock,
+        /// missile and turret systems. Each copy's Awake overwrote
+        /// the static Instance and each copy's OnDestroy nulled it
+        /// when that NPC despawned — so Instance flickered between
+        /// the player's system, the newest NPC's system and null
+        /// as 40 NPCs spawned / despawned. AUTO and LOCK kept
+        /// working (they run through the player's own component
+        /// Update, never through Instance), but DEST row taps read
+        /// TargetLockSystem.Instance (MobileControls
+        /// .OnDestRowTapped): while Instance was null the tap
+        /// closed the picker and silently skipped the engage — no
+        /// toast, no autopilot — exactly the video (Goldfield
+        /// ~7.2 s and Rustport ~11.0 s fail; Water Station ~13.1 s
+        /// works, when Instance happened to be live). The fix:
+        /// only the copy riding on GameManager's player vehicle
+        /// owns Instance and runs; NPC copies stand down on their
+        /// first Update and can never null it. Resolved here, in
+        /// Update, because in Awake PlayerVehicle still points at
+        /// the previous vehicle (or null on the first build).
+        /// Returns false while PlayerVehicle is unassigned, so the
+        /// caller skips the frame and retries next frame.
+        /// (The NPC missile / turret copies share the same
+        /// !isRaider root cause but are left alone: NPC turrets
+        /// currently fire with the player's fitted turret and
+        /// removing them would change combat — a separate call.)
+        /// </summary>
+        private bool ResolvePlayerSystem()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return false;
+            }
+            isPlayerSystem = ownController != null
+                && ownController == gameManager.PlayerVehicle;
+            return true;
+        }
+
         private void Update()
         {
             markerPulseTime += Time.deltaTime;
+            // 2026-12-01 DEST fix (root cause): only the player
+            // vehicle's copy owns the lock. NPC copies stand down
+            // here and never claim Instance, so a DEST row tap
+            // always reaches the live player system.
+            if (!ResolvePlayerSystem())
+            {
+                return;
+            }
+            if (!isPlayerSystem)
+            {
+                if (instance == this)
+                {
+                    instance = null;
+                }
+                if (stationMarker != null)
+                {
+                    Destroy(stationMarker);
+                    stationMarker = null;
+                }
+                if (npcMarker != null)
+                {
+                    Destroy(npcMarker);
+                    npcMarker = null;
+                }
+                enabled = false;
+                return;
+            }
+            if (instance != this)
+            {
+                instance = this;
+            }
             if (controller == null)
             {
                 controller = GameManager.Instance != null
@@ -879,6 +1024,20 @@ namespace Groundfire
                 // BuildMineRoute — Manhattan via junctions, never
                 // across the return-portal edge).
                 waypoints = BuildMineRoute(controller.transform.position, station.Position);
+                if (station.IsMineExit)
+                {
+                    // The exit's final waypoint must sit PAST the
+                    // ring: EngageAutopilot clamps the arrive
+                    // radius to 5 m, but the return trigger only
+                    // fires within ~3 m of the portal centre, so a
+                    // route ending AT the ring would stop short
+                    // and never jump. The appended waypoint
+                    // continues 6 m past the ring in the direction
+                    // of travel, so the vehicle drives through it
+                    // and the teleport fires mid-route.
+                    waypoints = AppendMineExitDriveThrough(
+                        waypoints, controller.transform.position);
+                }
             }
             else if (station.Kind == StationKind.Mine)
             {
@@ -909,7 +1068,10 @@ namespace Groundfire
                     gateExpectSpace = false;
                 }
             }
-            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace);
+            // 2026-12-01 (Jesse): auto-dock at 2x — every station
+            // route is a docking run except the mine exit portal,
+            // which ends at the return portal, not a hangar.
+            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace, !station.IsMineExit);
             if (!controller.IsAutopilotActive)
             {
                 pendingMineStation = null;
@@ -949,6 +1111,14 @@ namespace Groundfire
         /// gate on the ground side, the return gate in space).</summary>
         public const string JumpgateDestinationName = "Jumpgate";
 
+        /// <summary>2026-12-01 (Jesse): the mine exit as an
+        /// autopilot destination — the return portal at
+        /// (14, -500, 0), listed while the player is underground
+        /// so DEST / AUTO can drive the player out of the mine.
+        /// Named for what it is (the way back to land), not for
+        /// the ring.</summary>
+        public const string MineExitDestinationName = "Mine Exit — Surface";
+
         /// <summary>One picker row: a station from the live list,
         /// or the jump gate. Position is the autopilot's final
         /// waypoint (the garage-zone centre / the gate centre), so
@@ -961,13 +1131,53 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-01 mine exit: one waypoint 6 m past the return
+        /// portal, in the direction the route arrives from — the
+        /// previous waypoint, or the player's position when the
+        /// route is a single direct drive (the east-of-portal
+        /// fallback in BuildMineRoute). The portal is the route's
+        /// last waypoint; the drive-through point turns it into an
+        /// intermediate one, so the autopilot steers through the
+        /// ring instead of arriving short of it (see EngageStation).
+        /// </summary>
+        private static Vector3[] AppendMineExitDriveThrough(Vector3[] route, Vector3 from)
+        {
+            if (route == null || route.Length == 0)
+            {
+                return route;
+            }
+            Vector3 portal = route[route.Length - 1];
+            Vector3 previous = route.Length > 1 ? route[route.Length - 2] : from;
+            Vector3 dir = portal - previous;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.001f)
+            {
+                // Standing on the portal: exit east, the normal
+                // direction out of the centre junction.
+                dir = Vector3.right;
+            }
+            dir.Normalize();
+            Vector3[] extended = new Vector3[route.Length + 1];
+            for (int i = 0; i < route.Length; i++)
+            {
+                extended[i] = route[i];
+            }
+            extended[route.Length] = portal + dir * 6f;
+            return extended;
+        }
+
+        /// <summary>
         /// The picker's list, built from the same live source AUTO
         /// cycles (BuildStationList): every dockable station the
         /// game has right now — the eight towns, rig, sky station, south
         /// water station, the three floating stations, the five deep
         /// stations, the space dock, the moon station and the three
         /// mine stations — nearest first, plus the jump gate last
-        /// (GoF2's popup order).
+        /// (GoF2's popup order). Underground the mine exit
+        /// ("Mine Exit — Surface") is in the station list instead,
+        /// and the jump gate row is left out: it would point at the
+        /// ground gate 800 m above the mine, which has no route
+        /// from down here (EngageJumpgate refuses underground).
         /// Nothing is hardcoded, so a station added later shows up
         /// here without a code change.
         /// </summary>
@@ -996,15 +1206,21 @@ namespace Groundfire
                     IsJumpgate = false
                 });
             }
-            bool inSpace = JumpGateSystem.IsInSpace;
-            list.Add(new AutopilotDestination
+            // Underground the exit is already in the station list
+            // above (sorted by distance); the ground gate has no
+            // route from the mine, so no Jumpgate row at all.
+            if (!MineGateway.IsUnderground)
             {
-                Name = JumpgateDestinationName,
-                Position = inSpace
-                    ? JumpGateSystem.ReturnGatePosition
-                    : JumpGateSystem.GroundGatePosition,
-                IsJumpgate = true
-            });
+                bool inSpace = JumpGateSystem.IsInSpace;
+                list.Add(new AutopilotDestination
+                {
+                    Name = JumpgateDestinationName,
+                    Position = inSpace
+                        ? JumpGateSystem.ReturnGatePosition
+                        : JumpGateSystem.GroundGatePosition,
+                    IsJumpgate = true
+                });
+            }
             return list;
         }
 
@@ -1046,6 +1262,125 @@ namespace Groundfire
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("DESTINATION NOT FOUND", 1.5f);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): DOCK button — dock at a hangar.
+        /// Down on the pad inside a garage zone, dock right there
+        /// (the zone's own dock: garage opens, welcome-home line,
+        /// autosave). Otherwise engage the autopilot to the NEAREST
+        /// reachable garage and let the arrival stamp +
+        /// IsReadyToDock open it — the same EngageStation path
+        /// AUTO / DEST use, so mode-correct routing, the
+        /// sky-station arrival gate, the mine-exit route and
+        /// underwater behaviour all apply unchanged. DOCK is an
+        /// explicit request, so it docks like an autopilot arrival
+        /// regardless of the AUTODOCK toggle. Nearest = nearest by
+        /// 3D distance (the DEST picker's sort), skipping stations
+        /// with no route from here — underground to a surface /
+        /// space station, or space to a mine station (EngageStation's
+        /// own rules, pre-filtered here so a refused station never
+        /// flashes its toast on the way to a reachable one). The
+        /// synthetic mine exit is not a garage and is never a DOCK
+        /// target. No live player vehicle = a toast, no action.
+        /// </summary>
+        public void DockNearestGarage()
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                }
+                return;
+            }
+            Vector3 myPos = controller.transform.position;
+            // Garages only, nearest-first — the mine exit is a
+            // portal, not a hangar.
+            List<StationDestination> stations = BuildStationList();
+            List<StationDestination> garages = new List<StationDestination>();
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (!stations[i].IsMineExit)
+                {
+                    garages.Add(stations[i]);
+                }
+            }
+            garages.Sort(delegate (StationDestination a, StationDestination b)
+            {
+                float da = Vector3.Distance(a.Position, myPos);
+                float db = Vector3.Distance(b.Position, myPos);
+                return da.CompareTo(db);
+            });
+            if (garages.Count == 0)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO HANGAR IN REACH", 2f);
+                }
+                return;
+            }
+            // In place: the nearest garage's dock radius already
+            // contains the vehicle, and it is down on the pad
+            // (IsReadyToDock — the same gate ShouldAutoDock uses,
+            // so DOCK never opens the garage mid-air under the sky
+            // disc). The zone is matched by position, the same way
+            // EngageDestination matches a picker row.
+            StationDestination nearest = garages[0];
+            if (Vector3.Distance(nearest.Position, myPos) <= nearest.ArriveRadius
+                && controller.IsReadyToDock)
+            {
+                GarageZone[] zones = FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
+                for (int i = 0; i < zones.Length; i++)
+                {
+                    if (zones[i] != null && zones[i].transform.position == nearest.Position)
+                    {
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage("DOCKED — " + nearest.Name, 2f);
+                        }
+                        zones[i].DockNow();
+                        return;
+                    }
+                }
+                // No zone at that position (should not happen —
+                // the list is built from the zones): fall through
+                // to the travel path below, which re-engages the
+                // same pad.
+            }
+            // Otherwise: nearest reachable garage. Reachability is
+            // EngageStation's own refusal rules, checked here first
+            // (see the doc comment above).
+            bool startUnderground = MineGateway.IsUnderground;
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            for (int i = 0; i < garages.Count; i++)
+            {
+                StationDestination station = garages[i];
+                if (startUnderground && station.Kind != StationKind.Mine)
+                {
+                    continue;
+                }
+                if (startInSpace && station.Kind == StationKind.Mine)
+                {
+                    continue;
+                }
+                if (EngageStation(station))
+                {
+                    return;
+                }
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("NO HANGAR IN REACH", 2f);
             }
         }
 

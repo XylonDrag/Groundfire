@@ -151,7 +151,7 @@ namespace Groundfire
     // (2026-12-01 spacecommander paint: every distinct (hull, colours)
     // combination from Jesse's screenshots gets its own version —
     // same hull/stats as its base, suffixed display name);
-    // tanker1 / Drive-1 start at 245+ if they ever land.
+    // tanker1 / Drive-1 start at 246+ if they ever land.
         Zephyr = 217, VolNoor = 218, MoonRover = 219, MoonHauler = 220, SeaQuest = 221,
     // 2026-12-01 spacecommander variants: 23 colour variants of the 19
     // painted SC hulls APPENDED (never insert - the int values are stored
@@ -170,7 +170,19 @@ namespace Groundfire
         SCRodanSolar = 237, SCRodanCopper = 238,
         SCGorillaCrimson = 239, SCGorillaJade = 240,
         SCRhinoCrimson = 241, SCRhinoJade = 242,
-        SCBrontoGold = 243, SCMuleSlate = 244 }
+        SCBrontoGold = 243, SCMuleSlate = 244,
+        // 2026-12-01 mech: SCMech = 245 — the Space Commander Mech
+        // (Mech_12, misc folder), hull-paneled watertight.
+        // 2026-12-01 Jesse ships: the 12 website/pCloud mod vehicles
+        // + the 3 Discord ships as BUILT-IN ships (never insert -
+        // the int values are stored in saves). Values 246..260;
+        // tanker1 / Drive-1 start at 261+ if they ever land.
+        SCMech = 245, BatwingFlash = 246, BatwingArkhamAsylum = 247,
+        BatwingBatplane1985 = 248, BatwingShadowbot = 249,
+        BatwingTAS = 250, BatwingForever = 251, BatwingJLCrisis = 252,
+        BatwingTDKR = 253, BatwingArkhamKnight = 254, Batwing1989 = 255,
+        InnerspaceXForm = 256, StarFury = 257, ShadowShip = 258,
+        VoidNecro = 259, VoidCommandShip = 260 }
 
     public static class WorldData
     {

@@ -203,6 +203,16 @@ namespace Groundfire
             CreditsUI.Instance.Show();
         }
 
+        private void OnOptionsClicked()
+        {
+            OptionsMenu.Instance.Show();
+        }
+
+        private void OnModelSettingsClicked()
+        {
+            ModelSettingsMenu.Instance.Show();
+        }
+
         // ---------- code-built UI (legacy UnityEngine.UI only) ----------
 
         private void BuildUI()
@@ -282,7 +292,7 @@ namespace Groundfire
             RectTransform scrimRect = scrimGO.GetComponent<RectTransform>();
             scrimRect.anchorMin = new Vector2(0.5f, 0.5f);
             scrimRect.anchorMax = new Vector2(0.5f, 0.5f);
-            scrimRect.anchoredPosition = new Vector2(0f, -88f);
+            scrimRect.anchoredPosition = new Vector2(0f, -96f);
             scrimRect.sizeDelta = new Vector2(440f, 360f);
 
             // 2026-11-30 (Jesse, screenshot): the button stack
@@ -293,48 +303,82 @@ namespace Groundfire
             // pitch, shifted up: CREDITS bottom clears the footer
             // on 16:9, 19.5:9 and 21:9, and CONTINUE top clears
             // the subtitle.
-            continueButton = CreateButton(canvasObj.transform, "ContinueButton", "CONTINUE", 26);
+            // 2026-12-01 (Jesse): OPTIONS joins the stack (6th
+            // button) — the stack tightens to 52-tall buttons on a
+            // 62 px pitch so OPTIONS bottom still clears the footer
+            // on 19.5:9, and the scrim grows to 378 to cover it.
+            // 2026-12-01 (Jesse): MODEL SETTINGS joins the stack
+            // (7th button) — the stack tightens again, to 44-tall
+            // buttons on a 52 px pitch: MODEL SETTINGS bottom sits
+            // at -274, 12 units clear of the footer top on 19.5:9
+            // (-286) and 2 clear on 21:9 (-276); CONTINUE top at
+            // 82 still clears the subtitle bottom (96 on 19.5:9).
+            // The scrim recentres to -96 at 360 tall to cover the
+            // whole 7-button stack.
+            continueButton = CreateButton(canvasObj.transform, "ContinueButton", "CONTINUE", 24);
             RectTransform continueRect = continueButton.GetComponent<RectTransform>();
             continueRect.anchorMin = new Vector2(0.5f, 0.5f);
             continueRect.anchorMax = new Vector2(0.5f, 0.5f);
-            continueRect.anchoredPosition = new Vector2(0f, 48f);
-            continueRect.sizeDelta = new Vector2(340f, 56f);
+            continueRect.anchoredPosition = new Vector2(0f, 60f);
+            continueRect.sizeDelta = new Vector2(340f, 44f);
             continueButton.onClick.AddListener(OnContinueClicked);
 
-            Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 26);
+            Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 24);
             RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
             newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
             newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
-            newGameRect.anchoredPosition = new Vector2(0f, -20f);
-            newGameRect.sizeDelta = new Vector2(340f, 56f);
+            newGameRect.anchoredPosition = new Vector2(0f, 8f);
+            newGameRect.sizeDelta = new Vector2(340f, 44f);
             newGameButton.onClick.AddListener(OnNewGameClicked);
 
-            Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 26);
+            Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 24);
             RectTransform quitRect = quitButton.GetComponent<RectTransform>();
             quitRect.anchorMin = new Vector2(0.5f, 0.5f);
             quitRect.anchorMax = new Vector2(0.5f, 0.5f);
-            quitRect.anchoredPosition = new Vector2(0f, -88f);
-            quitRect.sizeDelta = new Vector2(340f, 56f);
+            quitRect.anchoredPosition = new Vector2(0f, -44f);
+            quitRect.sizeDelta = new Vector2(340f, 44f);
             quitButton.onClick.AddListener(OnQuitClicked);
 
             // 2026-11-28: mod browser (mod system) — below QUIT.
-            Button modsButton = CreateButton(canvasObj.transform, "ModsButton", "MODS", 26);
+            Button modsButton = CreateButton(canvasObj.transform, "ModsButton", "MODS", 24);
             RectTransform modsRect = modsButton.GetComponent<RectTransform>();
             modsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modsRect.anchoredPosition = new Vector2(0f, -156f);
-            modsRect.sizeDelta = new Vector2(340f, 56f);
+            modsRect.anchoredPosition = new Vector2(0f, -96f);
+            modsRect.sizeDelta = new Vector2(340f, 44f);
             modsButton.onClick.AddListener(OnModsClicked);
 
             // 2026-11-29: credits (authors of every downloaded asset +
             // non-commercial / fan-made content) — below MODS.
-            Button creditsButton = CreateButton(canvasObj.transform, "CreditsButton", "CREDITS", 26);
+            Button creditsButton = CreateButton(canvasObj.transform, "CreditsButton", "CREDITS", 24);
             RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
             creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
             creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            creditsRect.anchoredPosition = new Vector2(0f, -224f);
-            creditsRect.sizeDelta = new Vector2(340f, 56f);
+            creditsRect.anchoredPosition = new Vector2(0f, -148f);
+            creditsRect.sizeDelta = new Vector2(340f, 44f);
             creditsButton.onClick.AddListener(OnCreditsClicked);
+
+            // 2026-12-01 (Jesse): options (movement input + audio) —
+            // below CREDITS, same style. Opens the shared OptionsMenu
+            // over this menu.
+            Button optionsButton = CreateButton(canvasObj.transform, "OptionsButton", "OPTIONS", 24);
+            RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
+            optionsRect.anchorMin = new Vector2(0.5f, 0.5f);
+            optionsRect.anchorMax = new Vector2(0.5f, 0.5f);
+            optionsRect.anchoredPosition = new Vector2(0f, -200f);
+            optionsRect.sizeDelta = new Vector2(340f, 44f);
+            optionsButton.onClick.AddListener(OnOptionsClicked);
+
+            // 2026-12-01 (Jesse): model settings (paint + scale for
+            // every built-in model, one by one) — below OPTIONS, same
+            // style. Opens the ModelSettingsMenu over this menu.
+            Button modelSettingsButton = CreateButton(canvasObj.transform, "ModelSettingsButton", "MODEL SETTINGS", 24);
+            RectTransform modelSettingsRect = modelSettingsButton.GetComponent<RectTransform>();
+            modelSettingsRect.anchorMin = new Vector2(0.5f, 0.5f);
+            modelSettingsRect.anchorMax = new Vector2(0.5f, 0.5f);
+            modelSettingsRect.anchoredPosition = new Vector2(0f, -252f);
+            modelSettingsRect.sizeDelta = new Vector2(340f, 44f);
+            modelSettingsButton.onClick.AddListener(OnModelSettingsClicked);
 
             Text footer = CreateText(canvasObj.transform, "Footer",
                 "Touch controls  •  Drive with the left stick, FIRE with the right thumb", 16,

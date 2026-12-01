@@ -109,6 +109,18 @@ namespace Groundfire
         /// doc). True would let turrets provoke neutrals.</summary>
         public const bool TargetNeutrals = false;
 
+        /// <summary>2026-12-01 (Jesse): TURRET on/off toggle — the
+        /// player can silence the fitted turret(s) from the touch
+        /// button (MobileControls) or the T key in the editor
+        /// (InputProvider). On by default: turrets fire exactly as
+        /// before. Off: no acquire/track/fire at all (timers still
+        /// tick so a tracer/flash never sticks, same as the hangar
+        /// gate below). Session toggle, not persisted — same as
+        /// AUTO FIRE. This system is attached only to the PLAYER
+        /// vehicle (VehicleBuilder, isPlayer = true), so the toggle
+        /// can never silence an NPC: NPCs never get one.</summary>
+        public static bool TurretEnabled = true;
+
         private const float TracerLifetime = 0.08f;
         private const float FlashLifetime = 0.05f;
 
@@ -358,7 +370,21 @@ namespace Groundfire
             // kept shooting enemies while the player browsed the
             // garage. Timers above still tick so a flash/tracer never
             // sticks; acquire/track/fire are all skipped here.
-            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            // 2026-12-01 (Jesse): same gate on the main menu — the
+            // world stays live behind the menu and the stock
+            // Hammerhead would otherwise keep firing at raiders
+            // while the menu is up (the "turret firing" on the menu).
+            if ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing))
+            {
+                turret.Target = null;
+                return;
+            }
+
+            // 2026-12-01 (Jesse): TURRET toggle off — same skip as
+            // the hangar gate (no acquire/track/fire; timers above
+            // still tick so a flash/tracer never sticks).
+            if (!TurretEnabled)
             {
                 turret.Target = null;
                 return;
@@ -519,7 +545,11 @@ namespace Groundfire
             // turret (AudioManager.PlayTurretFire) — Hammerheads,
             // L'ksaar and the heavy turrets each play their own
             // GoF2 turret sound.
-            AudioManager.PlayTurretFire(def, 0.35f);
+            // 2026-12-01 (Jesse): mix — the turret sat on top of the
+            // music. 0.15 keeps it clearly audible but under the
+            // 0.42 cruise music (was 0.35, nearly the music's own
+            // level, and it repeats several times a second).
+            AudioManager.PlayTurretFire(def, 0.15f);
         }
     }
 }

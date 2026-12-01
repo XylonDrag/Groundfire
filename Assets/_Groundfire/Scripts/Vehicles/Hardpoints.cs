@@ -564,10 +564,13 @@ namespace Groundfire
                             new Vector3(0.0000f, 2.1800f, 0.0000f),
                             new Vector3(0.0000f, 2.0300f, -1.7500f),
                         },
-                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        // 2 engine mounts (measured 2026-12-01: the stern-centre
+                        // default floated 1.69 m off the hull — the real engines
+                        // are the two rear side pods, X +/-2.40, root Y 1.37, Z -3.45).
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.0000f, 1.1700f, -3.3500f),
+                            new Vector3(-2.4000f, 1.3700f, -3.4500f),
+                            new Vector3(2.4000f, 1.3700f, -3.4500f),
                         },
                         // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
                         ExhaustPorts = new Vector3[]
@@ -620,46 +623,6 @@ namespace Groundfire
                         // 6 gun muzzles (_Muzzle tips, measured).
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(0.5400f, 1.5500f, 5.0200f),
-                            new Vector3(-0.6000f, 1.5500f, 5.0200f),
-                            new Vector3(0.5400f, 1.5500f, 4.8300f),
-                            new Vector3(-0.6000f, 1.5500f, 4.8300f),
-                            new Vector3(-0.0000f, 1.3600f, 4.5300f),
-                            new Vector3(-3.1900f, 4.2200f, 2.1600f),
-                        },
-                        // 1 missile mounts.
-                        SecondaryMounts = new Vector3[]
-                        {
-                            new Vector3(-0.0000f, 3.6300f, 1.6900f),
-                        },
-                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
-                        TurretMounts = new Vector3[]
-                        {
-                            new Vector3(0.0000f, 5.9900f, 0.0000f),
-                            new Vector3(0.0000f, 5.5600f, -1.7500f),
-                        },
-                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
-                        EngineMounts = new Vector3[]
-                        {
-                            new Vector3(0.0000f, 3.0700f, -3.3500f),
-                        },
-                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
-                        ExhaustPorts = new Vector3[]
-                        {
-                            new Vector3(-2.6400f, 0.0600f, -2.4500f),
-                            new Vector3(2.6400f, 0.0600f, -2.4500f),
-                        },
-                    };
-                case VehicleId.SCQuad:
-                case VehicleId.SCQuadAzure:
-                case VehicleId.SCQuadCrimson:
-                case VehicleId.SCQuadGold:
-                case VehicleId.SCQuadJade:
-                    return new HardpointSet
-                    {
-                        // 6 gun muzzles (_Muzzle tips, measured).
-                        PrimaryMounts = new Vector3[]
-                        {
                             new Vector3(0.6000f, 1.4500f, 4.8100f),
                             new Vector3(-0.6200f, 1.4500f, 4.8100f),
                             new Vector3(0.0200f, 4.7300f, 4.4700f),
@@ -688,6 +651,46 @@ namespace Groundfire
                         {
                             new Vector3(-2.5100f, 0.0600f, -2.4500f),
                             new Vector3(2.5100f, 0.0600f, -2.4500f),
+                        },
+                    };
+                case VehicleId.SCQuad:
+                case VehicleId.SCQuadAzure:
+                case VehicleId.SCQuadCrimson:
+                case VehicleId.SCQuadGold:
+                case VehicleId.SCQuadJade:
+                    return new HardpointSet
+                    {
+                        // 6 gun muzzles (_Muzzle tips, measured).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5400f, 1.5500f, 5.0200f),
+                            new Vector3(-0.6000f, 1.5500f, 5.0200f),
+                            new Vector3(0.5400f, 1.5500f, 4.8300f),
+                            new Vector3(-0.6000f, 1.5500f, 4.8300f),
+                            new Vector3(-0.0000f, 1.3600f, 4.5300f),
+                            new Vector3(-3.1900f, 4.2200f, 2.1600f),
+                        },
+                        // 1 missile mounts.
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0000f, 3.6300f, 1.6900f),
+                        },
+                        // Slot 1 = dorsal mid-ship, slot 2 = dorsal rear (ESTIMATED — no Turret GOs in the prefab).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 5.9900f, 0.0000f),
+                            new Vector3(0.0000f, 5.5600f, -1.7500f),
+                        },
+                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.0700f, -3.3500f),
+                        },
+                        // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-2.6400f, 0.0600f, -2.4500f),
+                            new Vector3(2.6400f, 0.0600f, -2.4500f),
                         },
                     };
                 case VehicleId.SCApocalypse:
@@ -827,10 +830,13 @@ namespace Groundfire
                             new Vector3(-0.0000f, 1.5400f, 0.6100f),
                             new Vector3(0.0000f, 2.3200f, -2.1200f),
                         },
-                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        // 2 engine mounts (measured 2026-12-01: the stern-centre
+                        // default floated 0.78 m off the hull — the real engines
+                        // are the two rearmost top cylinders, X +/-2.38, root Y 2.11, Z -4.23).
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.0000f, 1.3200f, -4.1000f),
+                            new Vector3(-2.3800f, 2.1100f, -4.2300f),
+                            new Vector3(2.3800f, 2.1100f, -4.2300f),
                         },
                         // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
                         ExhaustPorts = new Vector3[]
@@ -935,6 +941,548 @@ namespace Groundfire
                         {
                             new Vector3(-1.7900f, 0.0600f, -4.5500f),
                             new Vector3(1.7900f, 0.0600f, -4.5500f),
+                        },
+                    };
+                case VehicleId.SCMech:
+                    return new HardpointSet
+                    {
+                        // 4 gun muzzles (prow flanks + upper prow, measured from the mesh).
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.9500f, -0.2000f, 9.2000f),
+                            new Vector3(0.9500f, -0.2000f, 9.2000f),
+                            new Vector3(-1.6000f, 0.6000f, 8.0000f),
+                            new Vector3(1.6000f, 0.6000f, 8.0000f),
+                        },
+                        // 1 missile mount (dorsal spine, measured).
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.6900f, 0.5000f),
+                        },
+                        // Slot 1 = dorsal mid-ship (highest centreline point),
+                        // slot 2 = dorsal rear (measured — no Turret GOs in the source).
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.8700f, -1.6500f),
+                            new Vector3(0.0000f, 1.5500f, -7.0000f),
+                        },
+                        // 6 engine mounts (4 central bank + 2 side pods, measured from the rear face).
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.0000f, 2.8625f, -9.7700f),
+                            new Vector3(1.0000f, 2.8625f, -9.7700f),
+                            new Vector3(-2.0000f, 2.8625f, -9.7700f),
+                            new Vector3(2.0000f, 2.8625f, -9.7700f),
+                            new Vector3(-6.0000f, 4.3625f, -8.5500f),
+                            new Vector3(6.0000f, 4.3625f, -8.5500f),
+                            new Vector3(-6.0000f, 1.1925f, -8.5500f),
+                            new Vector3(6.0000f, 1.1925f, -8.5500f),
+                        },
+                        // 6 underside jets, one per engine mount.
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.0000f, 0.0600f, -9.8500f),
+                            new Vector3(1.0000f, 0.0600f, -9.8500f),
+                            new Vector3(-2.0000f, 0.0600f, -9.8500f),
+                            new Vector3(2.0000f, 0.0600f, -9.8500f),
+                            new Vector3(-6.0000f, 0.0600f, -8.5500f),
+                            new Vector3(6.0000f, 0.0600f, -8.5500f),
+                        },
+                    };
+                case VehicleId.BatwingFlash:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4212f, 0.2699f, 2.9211f),
+                            new Vector3(-0.4212f, 0.2699f, 2.9211f),
+                            new Vector3(-3.3603f, 0.2338f, 2.8850f),
+                            new Vector3(3.3603f, 0.2338f, 2.8850f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.9356f, 0.3120f, 0.7762f),
+                            new Vector3(0.9867f, 0.3120f, 0.8514f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.7431f, 0.3932f, -2.6383f),
+                            new Vector3(0.7431f, 0.3932f, -2.6383f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.8080f, 0.4173f, -0.6318f),
+                            new Vector3(1.8080f, 0.4173f, -0.6318f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.8080f, 0.0600f, -0.6318f),
+                            new Vector3(1.8080f, 0.0600f, -0.6318f),
+                        },
+                    };
+                case VehicleId.BatwingArkhamAsylum:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1023f, 0.4631f, 2.0758f),
+                            new Vector3(-0.1023f, 0.4631f, 2.0758f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1023f, 0.2947f, 2.0758f),
+                            new Vector3(-0.1023f, 0.2947f, 2.0758f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.7671f, 0.6918f, -2.4458f),
+                            new Vector3(0.7671f, 0.6918f, -2.4458f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.5704f, 0.5925f, -1.6486f),
+                            new Vector3(-1.5704f, 0.5925f, -1.6486f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.5704f, 0.0600f, -1.6486f),
+                            new Vector3(-1.5704f, 0.0600f, -1.6486f),
+                        },
+                    };
+                case VehicleId.BatwingBatplane1985:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.1672f, 0.2980f, -0.0090f),
+                            new Vector3(-1.1672f, 0.2980f, -0.0090f),
+                            new Vector3(0.0000f, 0.2619f, 2.9903f),
+                            new Vector3(-2.1540f, 0.2980f, -0.5686f),
+                            new Vector3(2.1540f, 0.2980f, -0.5686f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-1.6757f, 0.2860f, -0.3339f),
+                            new Vector3(1.6757f, 0.2860f, -0.3339f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(-0.1594f, 0.2679f, -2.2593f),
+                            new Vector3(0.1594f, 0.2679f, -2.2593f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.4543f, 0.4514f, 0.0241f),
+                            new Vector3(0.4543f, 0.4514f, 0.0241f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.4543f, 0.0600f, 0.0241f),
+                            new Vector3(0.4543f, 0.0600f, 0.0241f),
+                        },
+                    };
+                case VehicleId.BatwingShadowbot:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5030f, 0.0119f, 2.5111f),
+                            new Vector3(-0.5030f, 0.0119f, 2.5111f),
+                            new Vector3(-2.9358f, 0.7706f, -1.2865f),
+                            new Vector3(2.9358f, 0.7706f, -1.2865f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-2.9358f, 0.4654f, -1.2865f),
+                            new Vector3(2.9358f, 0.4654f, -1.2865f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.2200f, -2.7173f),
+                            new Vector3(0.0000f, 1.2200f, -1.7173f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.8390f, 1.1664f, -2.0575f),
+                            new Vector3(-1.8390f, 1.1664f, -2.0575f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.8390f, 0.0600f, -2.0575f),
+                            new Vector3(-1.8390f, 0.0600f, -2.0575f),
+                        },
+                    };
+                case VehicleId.BatwingTAS:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3069f, 0.3318f, 2.3766f),
+                            new Vector3(-0.3069f, 0.3318f, 2.3766f),
+                            new Vector3(-0.2497f, 0.1332f, 0.5957f),
+                            new Vector3(0.2497f, 0.1332f, 0.5957f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1203f, 0.2867f, 1.5583f),
+                            new Vector3(-0.1203f, 0.2867f, 1.5583f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.2084f, -1.4621f),
+                            new Vector3(0.0000f, 0.2084f, -0.4621f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.2274f, 0.2927f, -0.3159f),
+                            new Vector3(1.2274f, 0.2927f, -0.3159f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.2274f, 0.0600f, -0.3159f),
+                            new Vector3(1.2274f, 0.0600f, -0.3159f),
+                        },
+                    };
+                case VehicleId.BatwingForever:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3369f, 0.0495f, 1.8321f),
+                            new Vector3(-0.3369f, 0.0495f, 1.8321f),
+                            new Vector3(-1.0439f, 0.1788f, 2.0607f),
+                            new Vector3(1.0439f, 0.1788f, 2.0607f),
+                            new Vector3(-1.0740f, 0.1367f, 2.9903f),
+                            new Vector3(1.1041f, 0.1367f, 2.9602f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.1457f, 1.6937f),
+                            new Vector3(-0.4813f, 0.3383f, -0.0030f),
+                            new Vector3(0.4813f, 0.3383f, -0.0030f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.5037f, -0.9386f),
+                            new Vector3(0.0000f, 0.5037f, 0.0614f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.2936f, 0.2992f, -0.0812f),
+                            new Vector3(1.3056f, 0.2992f, -0.0812f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.2936f, 0.0600f, -0.0812f),
+                            new Vector3(1.3056f, 0.0600f, -0.0812f),
+                        },
+                    };
+                case VehicleId.BatwingJLCrisis:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2410f, 0.4400f, 2.3253f),
+                            new Vector3(-0.2410f, 0.4400f, 2.3253f),
+                            new Vector3(-2.3253f, 0.1358f, 2.8494f),
+                            new Vector3(2.3253f, 0.1358f, 2.8494f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.2653f, 1.8012f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.4400f, -2.1626f),
+                            new Vector3(0.0000f, 0.4400f, -1.1626f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.9578f, 0.4280f, -0.3012f),
+                            new Vector3(0.9578f, 0.4280f, -0.3012f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.9578f, 0.0600f, -0.3012f),
+                            new Vector3(0.9578f, 0.0600f, -0.3012f),
+                        },
+                    };
+                case VehicleId.BatwingTDKR:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4724f, 1.0900f, 2.5878f),
+                            new Vector3(-0.4724f, 1.0900f, 2.5878f),
+                            new Vector3(-0.6379f, 1.3759f, 1.8265f),
+                            new Vector3(0.6379f, 1.3759f, 1.8265f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.2197f, 1.1000f, 2.5878f),
+                            new Vector3(0.2197f, 0.8643f, 2.5878f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2052f, 0.9000f),
+                            new Vector3(0.0000f, 1.5400f, -1.2000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.7914f, 1.9506f, 0.4393f),
+                            new Vector3(-0.7914f, 1.9506f, 0.4393f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.7914f, 0.0600f, 0.4393f),
+                            new Vector3(-0.7914f, 0.0600f, 0.4393f),
+                        },
+                    };
+                case VehicleId.BatwingArkhamKnight:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.0531f, 0.3479f, 1.1273f),
+                            new Vector3(-1.0093f, 0.3479f, 1.1273f),
+                            new Vector3(2.0870f, 0.4999f, 0.2372f),
+                            new Vector3(-2.0432f, 0.4999f, 0.2372f),
+                            new Vector3(0.4724f, 0.3045f, 2.8369f),
+                            new Vector3(-0.4286f, 0.3045f, 2.8369f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.9134f, 0.5080f, 0.3403f),
+                            new Vector3(-1.8696f, 0.5080f, 0.3403f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0219f, 0.5948f, -0.8293f),
+                            new Vector3(0.0219f, 0.5948f, 0.1707f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.4842f, 0.8065f, -0.1428f),
+                            new Vector3(1.5280f, 0.8065f, -0.1428f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.4842f, 0.0600f, -0.1428f),
+                            new Vector3(1.5280f, 0.0600f, -0.1428f),
+                        },
+                    };
+                case VehicleId.Batwing1989:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5352f, 0.7999f, 1.9760f),
+                            new Vector3(-0.5352f, 0.7999f, 1.9760f),
+                            new Vector3(-1.8971f, 0.6936f, 2.1304f),
+                            new Vector3(1.8971f, 0.6936f, 2.1304f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.3087f, 0.3402f, -0.3945f),
+                            new Vector3(0.3087f, 0.3402f, -0.3945f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.2401f, 0.8137f, -2.0343f),
+                            new Vector3(0.3774f, 0.8137f, -1.9451f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(2.2676f, 0.7313f, 0.0206f),
+                            new Vector3(-2.2676f, 0.7313f, 0.0206f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.2676f, 0.0600f, 0.0206f),
+                            new Vector3(-2.2676f, 0.0600f, 0.0206f),
+                        },
+                    };
+                case VehicleId.InnerspaceXForm:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.9266f, 0.4865f, 0.4774f),
+                            new Vector3(-1.9266f, 0.4865f, 0.4774f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.3172f, 2.9153f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.9944f, -2.3093f),
+                            new Vector3(0.4707f, 0.9876f, -2.5158f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.3950f, 0.8353f, -1.0734f),
+                            new Vector3(-1.3984f, 0.8353f, -1.0734f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.3950f, 0.0600f, -1.0734f),
+                            new Vector3(-1.3984f, 0.0600f, -1.0734f),
+                        },
+                    };
+                case VehicleId.StarFury:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1535f, 2.3700f, 3.0015f),
+                            new Vector3(-0.1535f, 2.3700f, 3.0015f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.4859f, 3.4696f, 0.0000f),
+                            new Vector3(-1.4859f, 3.4696f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.3111f, 0.7429f),
+                            new Vector3(0.0000f, 3.2500f, 1.5700f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(4.8000f, 4.4500f, -2.9500f),
+                            new Vector3(-4.8000f, 4.4500f, -2.9500f),
+                            new Vector3(4.8000f, 0.2800f, -2.9500f),
+                            new Vector3(-4.8000f, 0.2800f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(4.8000f, 0.0600f, -2.9500f),
+                            new Vector3(-4.8000f, 0.0600f, -2.9500f),
+                            new Vector3(4.8000f, 0.0600f, -2.9500f),
+                            new Vector3(-4.8000f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.ShadowShip:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2500f, 2.1000f, 2.9000f),
+                            new Vector3(-1.2500f, 2.1000f, 2.9000f),
+                            new Vector3(3.0000f, 2.0500f, 2.8000f),
+                            new Vector3(-3.0000f, 2.0500f, 2.8000f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.8000f, 2.5000f, 0.5000f),
+                            new Vector3(-0.8000f, 2.5000f, 0.5000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.8400f, 0.5000f),
+                            new Vector3(0.0000f, 2.7300f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-1.8300f, 2.9100f, -2.9500f),
+                            new Vector3(0.7300f, 2.8000f, -2.4000f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.8300f, 0.0600f, -2.9500f),
+                            new Vector3(0.7300f, 0.0600f, -2.4000f),
+                        },
+                    };
+                case VehicleId.VoidNecro:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1560f, 0.4008f, 3.1074f),
+                            new Vector3(-0.3144f, 0.4008f, 3.1074f),
+                            new Vector3(0.6129f, 0.6609f, -1.8681f),
+                            new Vector3(-0.6129f, 0.6609f, -1.8681f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0678f, 0.0600f, 0.1131f),
+                            new Vector3(-0.6084f, 0.8441f, -0.4003f),
+                            new Vector3(0.4772f, 0.8441f, -0.4003f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.5586f, 1.5203f, -1.5967f),
+                            new Vector3(-0.6626f, 1.5203f, -1.5967f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(-0.0656f, 0.9526f, -2.4154f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.0656f, 0.0600f, -2.4154f),
+                        },
+                    };
+                case VehicleId.VoidCommandShip:
+                    // 2026-12-01 Jesse ships: mounts measured from the mesh
+                    // (mod.json / ships.json values, root space).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3000f, 0.9500f, 2.9000f),
+                            new Vector3(-0.3000f, 0.9500f, 2.9000f),
+                            new Vector3(0.5500f, 1.0500f, 2.5500f),
+                            new Vector3(-0.5500f, 1.0500f, 2.5500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5000f, 1.0500f, 0.2000f),
+                            new Vector3(-0.5000f, 1.0500f, 0.2000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3200f, -1.5000f),
+                            new Vector3(0.0000f, 1.2900f, -0.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.7500f, 0.7500f, -2.9500f),
+                            new Vector3(-0.7500f, 0.7500f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.7500f, 0.0600f, -2.9500f),
+                            new Vector3(-0.7500f, 0.0600f, -2.9500f),
                         },
                     };
                 case VehicleId.Gof3Inouac600:
@@ -1410,7 +1958,7 @@ namespace Groundfire
                         },
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.00f, 1.44f, -2.50f),
+                            new Vector3(0.00f, 0.71f, -2.50f),
                         },
                         // 2 underside jets (narrow hull — rear pair only).
                         ExhaustPorts = new Vector3[]
@@ -1624,33 +2172,37 @@ namespace Groundfire
                     // mounts measured from the converted OBJ bounds
                     // (W 1.25 x H 0.90 x L 9.00 m, nose +Z, vehicle
                     // space: mesh centre at GroundOffset 0.45).
+                    // 2026-12-01 (Jesse): 3x scale — all mounts x3
+                    // (mesh now W 3.76 x H 2.71 x L 27.00 m, centre
+                    // at GroundOffset 1.35; mounts are root-space so
+                    // plain x3 is exact).
                     return new HardpointSet
                     {
                         PrimaryMounts = new Vector3[]
-                        {
-                            new Vector3(0.31f, 0.50f, 4.05f),
-                            new Vector3(-0.31f, 0.50f, 4.05f),
-                        },
-                        SecondaryMounts = new Vector3[]
-                        {
-                            new Vector3(0.25f, 0.60f, 2.25f),
-                            new Vector3(-0.25f, 0.60f, 2.25f),
-                        },
-                        TurretMounts = new Vector3[]
-                        {
-                            new Vector3(0.00f, 0.95f, 1.50f),
-                            new Vector3(0.00f, 0.95f, -2.25f),
-                        },
-                        EngineMounts = new Vector3[]
-                        {
-                            new Vector3(0.00f, 0.40f, -4.50f),
-                        },
-                        // 2 underside jets (narrow hull — rear pair).
-                        ExhaustPorts = new Vector3[]
-                        {
-                            new Vector3(0.31f, 0.06f, -2.25f),
-                            new Vector3(-0.31f, 0.06f, -2.25f),
-                        },
+                    {
+                        new Vector3(0.93f, 1.50f, 12.15f),
+                        new Vector3(-0.93f, 1.50f, 12.15f),
+                    },
+                    SecondaryMounts = new Vector3[]
+                    {
+                        new Vector3(0.75f, 1.80f, 6.75f),
+                        new Vector3(-0.75f, 1.80f, 6.75f),
+                    },
+                    TurretMounts = new Vector3[]
+                    {
+                        new Vector3(0.00f, 2.85f, 4.50f),
+                        new Vector3(0.00f, 2.85f, -6.75f),
+                    },
+                    EngineMounts = new Vector3[]
+                    {
+                        new Vector3(0.00f, 1.20f, -13.50f),
+                    },
+                    // 2 underside jets (narrow hull — rear pair).
+                    ExhaustPorts = new Vector3[]
+                    {
+                        new Vector3(0.93f, 0.18f, -6.75f),
+                        new Vector3(-0.93f, 0.18f, -6.75f),
+                    },
                     };
                 case VehicleId.SCHawk:
                     return new HardpointSet
@@ -1917,10 +2469,13 @@ namespace Groundfire
                             new Vector3(0.0000f, 2.9400f, 0.0000f),
                             new Vector3(0.0000f, 2.7300f, -2.7500f),
                         },
-                        // 1 engine mounts (stern default — no Engine GOs in the prefab).
+                        // 2 engine mounts (measured 2026-12-01: the stern-centre
+                        // default floated 0.85 m off the hull — the real engines
+                        // are the two rearmost lobes, X +/-1.24, root Y 2.04, Z -5.47).
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0.0000f, 1.5400f, -5.3500f),
+                            new Vector3(-1.2400f, 2.0400f, -5.4700f),
+                            new Vector3(1.2400f, 2.0400f, -5.4700f),
                         },
                         // 2 underside jets, one per engine mount (ESTIMATED stern pair — no Engine GOs in the prefab).
                         ExhaustPorts = new Vector3[]
@@ -1997,12 +2552,39 @@ namespace Groundfire
                     // 2026-11-29 gof2ships: converted GoF2 stock ships derive
                     // their hardpoints from the REAL GoF2 mounts (weapons_hd.bin,
                     // see Gof2ShipSpecs.Hardpoints) — the Mammoth defaults would
-                    // float the guns/turrets/exhaust off a 6 m ship. (The
-                    // garagevehicles ids 5..19 still fall through to the Mammoth
-                    // defaults here — that is their agent's gap to close, not this patch's.)
+                    // float the guns/turrets/exhaust off a 6 m ship.
                     if (Gof2ShipSpecs.IsImported(id))
                     {
                         return Gof2ShipSpecs.Hardpoints(id);
+                    }
+                    // 2026-12-01 exhaust placement: vehicles with no measured
+                    // engine mounts (GoF1 ships, GLB garage cars, Magic School
+                    // Buses, Zephyr / VolNoor / MoonRover / MoonHauler) get
+                    // their engine mount from their OWN spec — rear centre at
+                    // the model's own ground offset and half-length — instead
+                    // of the Mammoth (0, 1.0, -3.55), which floats off short
+                    // ships and buries into long ones. Guns / turrets / ports
+                    // stay the Mammoth defaults (exhaust only).
+                    Vector3 engineMount = new Vector3(0f, 1.0f, -3.55f);
+                    GarageVehicleSpec spec = GarageVehicleSpecs.Get(id);
+                    if (spec != null && spec.Length > 0f)
+                    {
+                        engineMount = new Vector3(0f, spec.GroundOffset, -spec.FrontZ);
+                    }
+                    // 2026-12-01: six models whose rear is sloped or open at
+                    // the mount height, so -FrontZ floats 0.5-0.9 m behind
+                    // the rear face (measured against the mesh). Override
+                    // with the measured rear-face z at the mount height
+                    // (MoonHauler's bed is open at the centreline, so its
+                    // mount sits on the bed-floor rear edge instead).
+                    switch (id)
+                    {
+                        case VehicleId.RetroCar: engineMount = new Vector3(0f, 0.72f, -1.70f); break;
+                        case VehicleId.Corvette: engineMount = new Vector3(0f, 0.74f, -2.00f); break;
+                        case VehicleId.MagicSchoolBus: engineMount = new Vector3(0f, 1.01f, -1.92f); break;
+                        case VehicleId.Rhino: engineMount = new Vector3(0f, 1.26f, -2.41f); break;
+                        case VehicleId.Skanarr: engineMount = new Vector3(0f, 0.97f, -1.76f); break;
+                        case VehicleId.MoonHauler: engineMount = new Vector3(0f, 1.98f, -3.53f); break;
                     }
                     return new HardpointSet
                     {
@@ -2023,7 +2605,7 @@ namespace Groundfire
                         },
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, 1.0f, -3.55f),
+                            engineMount,
                         },
                         ExhaustPorts = new Vector3[]
                         {

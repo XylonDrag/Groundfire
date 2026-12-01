@@ -18,8 +18,8 @@ namespace Groundfire
     /// "Author unknown".
     ///
     /// Authors verified from each file's own metadata (GLB asset.extras
-    /// or the Sketchfab page): Sci-Fi Hanger — dylanheyes (CC-BY-4.0);
-    /// Chernovan Nemesis — Swiss_Fox (CC-BY-NC-4.0); Lamborghini Terzo
+    /// or the Sketchfab page): Aircraft Shelter (garage hangar) —
+    /// vinish.dev (CC-BY-4.0); Chernovan Nemesis — Swiss_Fox (CC-BY-NC-4.0); Lamborghini Terzo
     /// Millennio — SDC PERFORMANCE (CC-BY-NC-4.0); Merc Hovercar and
     /// Cyberpunk Hovercar — Karol Miklas (CC-BY-SA-4.0); Flying Car —
     /// skartemka (CC-BY-4.0); Sci-fi Car — Scarecrow_original
@@ -155,6 +155,17 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Ground Fire — default gameplay music", "Jesse", "Made with Suno", "",
                 "\"Ground Fire\" by Jesse, played during gameplay for every vehicle without its own track"),
+            // 2026-12-01 (Jesse): the seaQuest DSV opening theme
+            // (the pilot "To Be or Not to Be" opening credits),
+            // played for the SeaQuest submarine. The file's own ID3
+            // tags name no composer, so the composer was verified
+            // from the show's records instead: John Debney composed
+            // the seaQuest DSV main title theme and won the 1994
+            // Emmy for Outstanding Individual Achievement in Main
+            // Title Theme Music for it (Emmys.com / Wikipedia).
+            new CreditEntry("MUSIC",
+                "seaQuest DSV — Opening Theme (The Pilot: To Be or Not to Be)", "John Debney", "seaQuest DSV", "",
+                "Opening theme from the TV series, played for the SeaQuest submarine"),
             // 2026-12-01 (Jesse): the water splash, played when the
             // vehicle enters or leaves the water. vinish.dev is
             // already credited under DOWNLOADED MODELS for the mine
@@ -182,14 +193,11 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Space Commander: War and Trade — ships",
                 "Home Net Games", "Space Commander: War and Trade", "",
-                "26 ships — data from the game's own files (package com.HomeNetGames.SpaceCommander). The docking voice line is credited separately under MUSIC. Firing sound effects (laser, ion, plasma, rocket launch) are also from the game's own files."),
+                "27 ships — data from the game's own files (package com.HomeNetGames.SpaceCommander). The Mech (Mech_12 from the game's misc folder) was paneled watertight from the game's own mesh. The docking voice line is credited separately under MUSIC. Firing sound effects (laser, ion, plasma, rocket launch) are also from the game's own files."),
             new CreditEntry("SOURCE GAMES",
                 "Deep (Deep 3D Submarine Odyssey) — submarines, weapons, equipment, crush depth",
                 "Fishlabs Entertainment GmbH", "Deep 3D Submarine Odyssey", "",
                 "11 submarines, 16 weapons, 25 equipment items, and the crush-depth mechanic — data from the game's own files (\"Designed and developed by FISHLABS Entertainment GmbH\", 2007). The harpoon firing sound is also from the game's own files (data/sound/harpoon.amr, 2007)"),
-            new CreditEntry("DOWNLOADED MODELS",
-                "Sci-Fi Hanger", "dylanheyes", "CC-BY-4.0",
-                "https://sketchfab.com/3d-models/sci-fi-hanger-8f10be0e8b5644e1845a2a5f12af5d6c", ""),
             new CreditEntry("DOWNLOADED MODELS",
                 "1989 Batmobile", "kulonee", "CC-BY",
                 "https://sketchfab.com/3d-models/batmobile-jet-car-1989-2e82d07ed190408e95cdb406c44aefec",
@@ -254,6 +262,51 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Magic School Bus", "Jesse", "Non-commercial fan work", "",
                 "Model made by Jesse — author stripped by a trimesh re-export of the source file"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "The Flash Movie Batwing", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "ARKHAM ASYLUM BATWING", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "THE BATPLANE", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "THE BATJET SHADOWBOT", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Batman TAS Batwing", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Batman Forever Batwing", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "JL CRISIS ON INFINITE EARTHS BATWING", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "TDKR THE BAT", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "ARKHAM KNIGHT BATWING", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "1989 Batwing", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "INNERSPACE X FORM", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Star Fury", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Babylon 5 Shadow Ship", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Void Necro", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Void Command Ship", "Jesse", "Non-commercial fan work", "",
+                "Model made by Jesse"),
             // 2026-11-30 (Jesse: land/sky/space creatures + asteroids,
             // real 3D models — every model credited here).
             new CreditEntry("DOWNLOADED MODELS",
@@ -320,6 +373,16 @@ namespace Groundfire
                 "Park Tree (rooftop / terrace tree)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/low-poly-city",
                 "Park tree used for rooftop and terrace trees"),
+            // 2026-12-01 (Jesse: every garage a real military ship
+            // hangar). The garage interior is the Aircraft Shelter
+            // from vinish.dev's Military Base Kit — arched concrete
+            // shelter with sliding corrugated doors, roof vents and
+            // apron, rescaled x1.7 so the longest ship (SeaQuest,
+            // 27 m) fits inside.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Aircraft Shelter (garage hangar interior)", "vinish.dev", "CC-BY 4.0",
+                "https://vinish.dev/free-3d-models/military-base-kit",
+                "Arched concrete aircraft shelter used as the interior of every garage hangar"),
             // 2026-11-30 (Jesse: replace code-written models with real
             // models). Vegetation + props — trees, rocks, grass, crates,
             // signs, coral, kelp. Licenses verified from the source

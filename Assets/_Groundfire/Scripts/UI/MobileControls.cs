@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UI;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Groundfire
 {
@@ -60,10 +62,12 @@ namespace Groundfire
     /// the old left-edge pitch UP / DOWN buttons are gone.
     /// (2026-11-29) LOOK — tap toggle, right-edge column above USE:
     /// turns ChaseCamera free-look on/off (drag to orbit, pinch to
-    /// zoom); the button recolors while free-look is on, same pattern
-    /// as FLY. While free-look is on, CAM does nothing (the guard is
-    /// in ChaseCamera.NextCameraMode). CAM cycles ChaseFar → ChaseNear
-    /// → Cockpit → ChaseFar (2026-11-29). BOOST is a charge meter
+    /// zoom through the full range — 2026-12-01, all the way in to
+    /// just outside the hull, all the way out to 30 m); the button
+    /// recolors while free-look is on, same pattern as FLY. CAM
+    /// cycles ChaseFar → ChaseNear → Cockpit → HighRear → ChaseFar
+    /// (2026-11-29, HighRear added 2026-12-01); CAM turns free-look
+    /// off first, so it always moves. BOOST is a charge meter
     /// (2026-11-29): a thin bar under the BOOST button shows the
     /// charge; the button greys while the meter is locked out.
     ///
@@ -83,7 +87,7 @@ namespace Groundfire
     /// (verified against the on-disk W1 file):
     ///   float  JoystickSteer     (-1..1, + = right)
     ///   float  JoystickThrottle  (-1..1, + = up/throttle, - = reverse)
-    ///   bool   FireHeld          (FIRE held)
+    ///   bool   FireHeld          (FIRE held, or AUTO FIRE latched on — 2026-12-01)
     ///   bool   BrakeHeld         (BRAKE button held)
     ///   bool   BoostHeld         (BOOST button held — v5)
     ///   bool   ConsumeInteractPressed()  (edge: INTERACT tapped, cleared on read)
@@ -125,14 +129,56 @@ namespace Groundfire
 
         public const float JoystickDeadZone = 0.15f;
 
-        /// <summary>InputProvider reads: -1 (left) .. 1 (right).</summary>
-        public float JoystickSteer { get; private set; }
+        /// <summary>InputProvider reads: -1 (left) .. 1 (right). In
+        /// Gyroscope movement mode this returns the tilt steer
+        /// instead of the stick position (see GyroSteer).</summary>
+        public float JoystickSteer
+        {
+            get { return UseGyroSteering ? GyroSteer() : joystickSteer; }
+            private set { joystickSteer = value; }
+        }
+        private float joystickSteer;
 
-        /// <summary>InputProvider reads: +1 full throttle (up) .. -1 reverse (down).</summary>
-        public float JoystickThrottle { get; private set; }
+        /// <summary>InputProvider reads: +1 full throttle (up) .. -1 reverse (down).
+        /// In Gyroscope movement mode this returns the tilt throttle
+        /// instead of the stick position (see GyroThrottle).</summary>
+        public float JoystickThrottle
+        {
+            get { return UseGyroSteering ? GyroThrottle() : joystickThrottle; }
+            private set { joystickThrottle = value; }
+        }
+        private float joystickThrottle;
 
-        /// <summary>InputProvider reads: FIRE button held.</summary>
-        public bool FireHeld { get; private set; }
+        /// <summary>InputProvider reads: FIRE button held, OR the
+        /// AUTO FIRE toggle is latched on (2026-12-01, Jesse) —
+        /// either way the primaries fire through the same
+        /// VehicleWeapon path (same aim, ranges, garage gate).</summary>
+        public bool FireHeld { get { return fireHeld || autoFireOn; } private set { fireHeld = value; } }
+        private bool fireHeld;
+
+        /// <summary>2026-12-01 (Jesse): manual aim — VehicleWeapon
+        /// and HUD read this. While on, the crosshair follows a
+        /// drag anywhere on empty screen (ManualAimViewport) and
+        /// the primaries fire toward it; while off, today's lock /
+        /// straight-ahead aim. Defaults to centre (0.5, 0.5) with
+        /// no instance yet, so a shot before the controls exist
+        /// still fires straight ahead.</summary>
+        public static bool ManualAimOn { get { return instance != null && instance.manualAimOn; } }
+        public static Vector2 ManualAimViewport
+        {
+            get { return instance != null ? instance.manualAimViewport : new Vector2(0.5f, 0.5f); }
+        }
+
+        /// <summary>2026-12-01 (Jesse): editor-side toggle for the
+        /// touch TARGET button (InputProvider, A key) — routes
+        /// through the instance so the toast + button recolor run.</summary>
+        public static void ToggleManualAimFromEditor()
+        {
+            if (instance != null)
+            {
+                instance.SetManualAim(!instance.manualAimOn);
+            }
+        }
 
         /// <summary>InputProvider reads: BRAKE button held.</summary>
         public bool BrakeHeld { get; private set; }
@@ -219,6 +265,22 @@ namespace Groundfire
         private RectTransform joystickRingRect;
         private RectTransform joystickKnobRect;
         private ChaseCamera cachedCamera;
+        // 2026-12-01 (Jesse): swipe to dodge — one-finger horizontal
+        // flick tracking. Only one candidate touch at a time; it is
+        // the touch that began on empty screen (see
+        // TouchBeganOnControl), and it dies the moment it is too slow
+        // to be a flick, goes mostly vertical, or lifts — so taps and
+        // slow drags never dodge. While LOOK (free-look) is on the
+        // camera owns every touch instead (see UpdateSwipeToDodge).
+        private int swipeTouchId = -1;
+        private Vector2 swipeStartPos;
+        private float swipeStartTime;
+        /// <summary>Minimum horizontal travel for a flick (px).</summary>
+        private const float SwipeMinDistancePx = 80f;
+        /// <summary>A flick must cover the distance within this long (s).</summary>
+        private const float SwipeMaxDurationS = 0.4f;
+        /// <summary>Horizontal must beat vertical by this factor.</summary>
+        private const float SwipeHorizontalDominance = 1.5f;
         // v5: FLY button, recolored while flying (polled from the
         // player vehicle's IsFlying — the toggle itself lives in
         // VehicleController, read via InputProvider.FlyPressed).
@@ -247,6 +309,13 @@ namespace Groundfire
         private GameObject destPickerObj;
         private Transform destPickerContent;
         private ScrollRect destPickerScroll;
+        // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
+        // hangar (TargetLockSystem.DockNearestGarage): garage opens
+        // at once when already down on the pad inside a zone, else
+        // the autopilot takes the vehicle to the nearest reachable
+        // garage and docks on arrival. Same canvas as DEST, so it
+        // hides with the rest of the touch controls.
+        private Button dockButton;
         // 2026-11-30 (Jesse): SELF-DESTRUCT — tap button above STOP
         // + two-step confirm dialog. The dialog root is a child of
         // this canvas, so it hides with the rest of the touch controls
@@ -261,6 +330,10 @@ namespace Groundfire
         private int selfDestructStep;
         private static readonly Color SelfDestructIdleColor = new Color(0.45f, 0.08f, 0.10f, 0.85f);
         private static readonly Color SelfDestructActiveColor = new Color(0.60f, 0.12f, 0.14f, 0.90f);
+        // 2026-12-01 (Jesse): DOCK button colours — teal-green
+        // garage tint, so DOCK reads apart from dark DEST beside it.
+        private static readonly Color DockIdleColor = new Color(0.08f, 0.42f, 0.38f, 0.85f);
+        private static readonly Color DockActiveColor = new Color(0.14f, 0.60f, 0.54f, 0.90f);
         // 2026-11-30 (Jesse): AUTODOCK — tap toggle button above
         // SELF-DESTRUCT. When on, entering any garage/station zone
         // opens the garage by itself (GarageZone reads this flag).
@@ -270,6 +343,221 @@ namespace Groundfire
         private bool autoDockButtonActive;
         private const string AutoDockPrefKey = "Groundfire.AutoDockEnabled";
         public static bool AutoDockEnabled { get; private set; }
+        // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
+        // hangar turns the toggle off for 10 s so the garage does
+        // not re-open at once while the vehicle still stands in
+        // the zone, then turns it back on. Only when it was on
+        // before leaving: an explicit off stays off. A manual tap
+        // during the window wins and cancels the pending restore
+        // (see OnAutoDockTapped). Real elapsed time
+        // (Time.realtimeSinceStartup) so pause can never stretch
+        // the window.
+        private const float AutoDockRestoreDelaySeconds = 10f;
+        private static bool autoDockRestorePending;
+        private static float autoDockRestoreAt;
+        // 2026-12-01 (Jesse): Options menu — movement input choice:
+        // the virtual joystick (Buttons, default) or gyroscope tilt
+        // steering (Gyroscope). Persisted in PlayerPrefs, same
+        // pattern as AUTODOCK. Gyro maps tilt onto the SAME steer /
+        // throttle the stick feeds InputProvider, so driving /
+        // flying / diving all respond; only the stick itself hides
+        // in gyro mode (FIRE, MISSILE, FLY, DEST and the rest stay
+        // as buttons). A device with no gyroscope falls back to
+        // Buttons — SetMovementInput stores Buttons in that case,
+        // so the persisted choice stays truthful.
+        public enum MovementInput { Buttons, Gyroscope }
+        public const string MovementInputPrefKey = "Groundfire.MovementInput";
+        public static MovementInput CurrentMovementInput { get; private set; }
+        public static bool GyroscopeSupported { get { return SystemInfo.supportsGyroscope; } }
+        // True only when tilt steering is really driving the
+        // getters: gyro mode selected, a gyro exists, and a level
+        // calibration has landed (the Update poll retries the
+        // calibration until the first gravity reading arrives).
+        private bool UseGyroSteering
+        {
+            get { return CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope && gyroCalibrated; }
+        }
+        private Vector3 gyroReference = Vector3.zero;
+        private bool gyroCalibrated;
+        private bool gyroEnabled;
+        // Full deflection at ~38 deg of tilt from level.
+        private const float GyroTiltGain = 1.6f;
+
+        /// <summary>Options menu: pick the movement input. Persists
+        /// immediately; enables/disables the gyro sensor and hides
+        /// or shows the stick. Safe to call before MobileControls
+        /// exists — the choice is restored in Awake.</summary>
+        public static void SetMovementInput(MovementInput mode)
+        {
+            if (mode == MovementInput.Gyroscope && !SystemInfo.supportsGyroscope)
+            {
+                mode = MovementInput.Buttons;
+            }
+            CurrentMovementInput = mode;
+            PlayerPrefs.SetInt(MovementInputPrefKey, (int)mode);
+            PlayerPrefs.Save();
+            if (instance != null)
+            {
+                instance.ApplyMovementInput();
+            }
+        }
+
+        /// <summary>Options menu: re-centre the gyro — the phone's
+        /// current tilt becomes level. Safe to call before
+        /// MobileControls exists (no-op then); the Update poll also
+        /// calibrates automatically when gyro mode is first enabled.</summary>
+        public static void CalibrateGyro()
+        {
+            if (instance != null)
+            {
+                instance.CalibrateGyroNow();
+            }
+        }
+
+        private void ApplyMovementInput()
+        {
+            bool useGyro = CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope;
+            if (useGyro && !gyroEnabled)
+            {
+                Input.gyro.enabled = true;
+                gyroEnabled = true;
+            }
+            else if (!useGyro && gyroEnabled)
+            {
+                Input.gyro.enabled = false;
+                gyroEnabled = false;
+                gyroCalibrated = false;
+            }
+            if (useGyro)
+            {
+                CalibrateGyroNow();
+            }
+            ResetJoystick();
+            UpdateJoystickVisibility();
+        }
+
+        private void CalibrateGyroNow()
+        {
+            if (!SystemInfo.supportsGyroscope)
+            {
+                return;
+            }
+            Vector3 g = Input.gyro.gravity;
+            if (g.sqrMagnitude < 0.25f)
+            {
+                return; // No reading yet — the Update poll retries.
+            }
+            gyroReference = g.normalized;
+            gyroCalibrated = true;
+        }
+
+        private void UpdateJoystickVisibility()
+        {
+            bool showStick = CurrentMovementInput != MovementInput.Gyroscope || !SystemInfo.supportsGyroscope;
+            if (joystickRingRect != null && joystickRingRect.gameObject.activeSelf != showStick)
+            {
+                // The knob is a child of the ring, so hiding the ring
+                // hides both — and the JoystickHandler with it, so no
+                // drag can arrive while tilt steering is active.
+                joystickRingRect.gameObject.SetActive(showStick);
+            }
+        }
+
+        // Tilt steering (2026-12-01, Jesse): the gyro's gravity
+        // vector, in device space. Calibrate stores the gravity
+        // direction at level; steering is the in-plane rotation of
+        // gravity since calibration — the cross-product z is the
+        // sine of the roll angle, signed so rolling the top of the
+        // phone right steers right — and throttle is the change in
+        // the out-of-screen gravity component — tilting the top of
+        // the phone forward accelerates. Both use the stick's 0.15
+        // dead zone and -1..1 range. Orientation-free: only the
+        // change since calibration matters, so landscape-left and
+        // landscape-right both work. Hold the phone upright when
+        // calibrating; calibrated flat, the throttle has almost no
+        // travel (the out-of-screen component barely changes).
+        private float GyroSteer()
+        {
+            if (!gyroCalibrated)
+            {
+                return 0f;
+            }
+            Vector3 g = Input.gyro.gravity;
+            if (g.sqrMagnitude < 0.25f)
+            {
+                return 0f;
+            }
+            float roll = Vector3.Cross(gyroReference, g.normalized).z * GyroTiltGain;
+            return ApplyGyroDeadZone(roll);
+        }
+
+        private float GyroThrottle()
+        {
+            if (!gyroCalibrated)
+            {
+                return 0f;
+            }
+            Vector3 g = Input.gyro.gravity;
+            if (g.sqrMagnitude < 0.25f)
+            {
+                return 0f;
+            }
+            float pitch = (gyroReference.z - g.normalized.z) * GyroTiltGain;
+            return ApplyGyroDeadZone(pitch);
+        }
+
+        private static float ApplyGyroDeadZone(float value)
+        {
+            if (Mathf.Abs(value) < JoystickDeadZone)
+            {
+                return 0f;
+            }
+            return Mathf.Clamp(value, -1f, 1f);
+        }
+        // 2026-12-01 (Jesse): AUTO FIRE — tap toggle directly above
+        // FIRE. While on, primaries fire continuously through the
+        // exact same path as holding FIRE (FireHeld ORs this in, so
+        // VehicleWeapon sees no difference) — same aim, ranges,
+        // and garage / dialogue gates. Primaries only: missiles
+        // (tap edge) and turrets (own logic) are untouched.
+        // Auto-off on garage open, vehicle destruction, and
+        // vehicle switch (Update poll + SetVisible).
+        private Button autoFireButton;
+        private bool autoFireOn;
+        private VehicleController lastAutoFireVehicle;
+        private static readonly Color AutoFireIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color AutoFireActiveColor = new Color(0.95f, 0.35f, 0.15f, 0.90f);
+        // 2026-12-01 (Jesse): TURRET — tap toggle for the player's
+        // fitted turret(s). On by default (VehicleTurretSystem.
+        // TurretEnabled); off = turrets silent. Bright gold while
+        // on (the turret tracer / muzzle-flash colour), dark while
+        // off — same toggle language as AUTODOCK / STOP / AUTO
+        // FIRE. Session toggle, not persisted; unlike AUTO FIRE it
+        // has no auto-off — the hangar gate already suppresses fire
+        // while docked, and the choice survives garage visits and
+        // vehicle switches. Editor key U lives in InputProvider.
+        private Button turretButton;
+        private bool turretButtonOn = true;
+        private static readonly Color TurretIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color TurretActiveColor = new Color(0.95f, 0.75f, 0.15f, 0.90f);
+        // 2026-12-01 (Jesse): MANUAL AIM — tap toggle for drag-to-aim
+        // primary fire. On = the crosshair follows a drag anywhere
+        // on empty screen and the primaries fire toward it
+        // (VehicleWeapon reads ManualAimViewport); off = today's
+        // lock / straight-ahead aim. Session toggle, not persisted.
+        // Auto-off on autopilot engage, garage open, vehicle
+        // destroyed / switched (Update poll + SetVisible), same
+        // gates as AUTO FIRE. Editor key A lives in InputProvider.
+        private Button manualAimButton;
+        private bool manualAimOn;
+        private Vector2 manualAimViewport = new Vector2(0.5f, 0.5f);
+        private VehicleController lastManualAimVehicle;
+        private int aimTouchId = -1;
+        private Vector2 aimStartViewport = new Vector2(0.5f, 0.5f);
+        private static readonly Color ManualAimIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color ManualAimActiveColor = new Color(0.15f, 0.85f, 1.00f, 0.90f);
+        private static readonly Vector2 ManualAimViewportMin = new Vector2(0.06f, 0.06f);
+        private static readonly Vector2 ManualAimViewportMax = new Vector2(0.94f, 0.94f);
         // 2026-11-30 (Jesse): STOP — tap toggle button, left of
         // BRAKE. Dark crimson idle; bright red while latched, so
         // the stopped state reads at a glance (same pattern as
@@ -337,7 +625,14 @@ namespace Groundfire
             // 2026-11-30 (Jesse): AUTODOCK toggle, restored before
             // BuildUI so the button is coloured correctly on open.
             AutoDockEnabled = PlayerPrefs.GetInt(AutoDockPrefKey, 0) == 1;
+            // 2026-12-01 (Jesse): Options menu — movement input
+            // choice, restored the same way (default Buttons).
+            CurrentMovementInput = (MovementInput)PlayerPrefs.GetInt(MovementInputPrefKey, 0);
             BuildUI();
+            // Apply the restored choice (gyro on + stick hidden when
+            // Gyroscope was saved) — after BuildUI so the joystick
+            // exists for UpdateJoystickVisibility.
+            ApplyMovementInput();
             SetVisible(false);
         }
 
@@ -372,6 +667,24 @@ namespace Groundfire
         // while the autopilot is engaged.
         private void Update()
         {
+            // 2026-12-01 (Jesse): AUTODOCK off-on-leave — the 10 s
+            // restore is checked before the visibility early return,
+            // so it can never stall while the controls are hidden
+            // (garage / pause / photo mode). Fires on real elapsed
+            // time; the restore is the same setter the manual tap
+            // uses, so the button recolors and toasts exactly as if
+            // the player had tapped it back on. After the window
+            // the toggle is simply on again — normal zone rules
+            // apply from there (driving back into a zone docks;
+            // a zone whose autoDockedThisEntry is still set from
+            // the visit just left does not re-open while the
+            // vehicle still stands in it).
+            if (autoDockRestorePending
+                && Time.realtimeSinceStartup >= autoDockRestoreAt)
+            {
+                autoDockRestorePending = false;
+                SetAutoDockEnabled(true, true);
+            }
             if (!IsVisible)
             {
                 return;
@@ -410,6 +723,72 @@ namespace Groundfire
                     UpdateAutoButton(autoActive);
                 }
             }
+            // 2026-12-01 (Jesse): AUTO FIRE auto-off — the latch
+            // must never survive a state where firing is suppressed
+            // or the ship has changed: garage open (the garage does
+            // NOT hide these controls, so SetVisible can't catch
+            // it), vehicle destroyed, or vehicle switched (buying
+            // / respawn builds a new PlayerVehicle instance).
+            // The vehicle reference is tracked every frame whether
+            // the latch is on or off — otherwise the first poll
+            // after switching it on would see a stale reference
+            // and kill it at once. SetVisible(false) clears the
+            // latch too, so the pause / main-menu / photo-mode
+            // hides are covered as well.
+            if (autoFireButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool vehicleChanged = vehicle != lastAutoFireVehicle;
+                lastAutoFireVehicle = vehicle;
+                if (autoFireOn && (vehicleChanged || vehicle == null || GarageUI.GarageOpen))
+                {
+                    ClearAutoFireSilent();
+                }
+            }
+            // 2026-12-01 (Jesse): TURRET — the button must stay
+            // truthful even when the flag flips elsewhere (the
+            // editor T key in InputProvider). No auto-off: the
+            // hangar gate suppresses fire while docked and the
+            // choice is a session preference, like AUTODOCK.
+            if (turretButton != null)
+            {
+                bool turretOn = VehicleTurretSystem.TurretEnabled;
+                if (turretOn != turretButtonOn)
+                {
+                    UpdateTurretButton(turretOn);
+                }
+            }
+            // 2026-12-01 (Jesse): MANUAL AIM auto-off — engaging
+            // the autopilot (AUTO / DEST / DOCK) turns manual aim
+            // off, and so do garage open, vehicle destroyed and
+            // vehicle switched (same gates as AUTO FIRE). Silent —
+            // the player didn't tap anything.
+            if (manualAimButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                bool vehicleChanged = vehicle != lastManualAimVehicle;
+                lastManualAimVehicle = vehicle;
+                if (manualAimOn && (vehicleChanged || vehicle == null || GarageUI.GarageOpen
+                    || vehicle.IsAutopilotActive))
+                {
+                    ClearManualAimSilent();
+                }
+            }
+            // 2026-12-01 (Jesse): gyroscope steering — the stick
+            // hides while tilt steering is active (same poll pattern
+            // as DIVE / ASCEND). Calibration retries here until the
+            // first gravity reading arrives (right after enabling,
+            // the sensor may still report zero for a frame or two).
+            if (CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope)
+            {
+                if (!gyroCalibrated)
+                {
+                    CalibrateGyroNow();
+                }
+            }
+            UpdateJoystickVisibility();
             // 2026-11-30: DIVE / ASCEND are dive-only — show them
             // while the player vehicle is diving, hide them
             // otherwise (same poll pattern as the FLY recolor). A
@@ -585,6 +964,351 @@ namespace Groundfire
                     ApplySpeedSliderVisuals(fraction);
                 }
             }
+            // 2026-12-01 (Jesse): swipe to dodge — polled last, after
+            // the visibility early return above, so it can never fire
+            // from a menu, the pause screen, photo mode, or while the
+            // controls are hidden. The garage does NOT hide these
+            // controls, so the garage / dialogue / destroyed gates
+            // live in VehicleController.TryStartDodge instead.
+            UpdateSwipeToDodge();
+            UpdateManualAimDrag();
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): swipe to dodge — a fast horizontal
+        /// flick anywhere on empty screen sidesteps the vehicle left
+        /// or right (VehicleController.TryStartDodge). Read straight
+        /// from Touchscreen.current, the same source ChaseCamera's
+        /// free-look uses — no UI element is involved, so the gesture
+        /// works while the player is holding FIRE or steering with
+        /// the other hand (each touch is tracked by its own id).
+        /// Separation from the other gestures, in order:
+        /// - LOOK (free-look) on: the camera owns every touch — a
+        ///   drag orbits, a pinch zooms — so the dodge is skipped
+        ///   entirely while it is on (a flick there is an orbit, not
+        ///   a dodge; LOOK off to dodge). The candidate is cleared
+        ///   so a touch that started before LOOK turned on cannot
+        ///   fire afterwards.
+        /// - Buttons: a touch that began on a tap Button, a hold
+        ///   button or the speed slider is never a candidate (same
+        ///   three-component rule as ChaseCamera.TouchBeganOnButton,
+        ///   plus the joystick ring rect — steering drags must never
+        ///   dodge). The joystick check is skipped while the stick is
+        ///   hidden (gyro mode), so a bottom-left flick dodges there.
+        /// - Pinch: a flick is single-finger by construction — only
+        ///   the candidate touch is tracked, and a second finger
+        ///   (pinch) is a different touch id that is simply ignored.
+        /// - Tap vs flick: the candidate must travel at least
+        ///   SwipeMinDistancePx horizontally within
+        ///   SwipeMaxDurationS of its start, with horizontal beating
+        ///   vertical by SwipeHorizontalDominance — a tap lifts
+        ///   before the distance, a slow drag runs out the clock, a
+        ///   mostly-vertical drag fails dominance. One dodge per
+        ///   touch (the candidate is consumed on fire); the 1.5 s
+        ///   cooldown in the controller stops spam.
+        /// </summary>
+        private void UpdateSwipeToDodge()
+        {
+            if (IsFreeLookOn())
+            {
+                swipeTouchId = -1;
+                return;
+            }
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen == null)
+            {
+                return;
+            }
+            foreach (TouchControl touch in touchscreen.touches)
+            {
+                int id = touch.touchId.ReadValue();
+                TouchPhase phase = touch.phase.ReadValue();
+                if (phase == TouchPhase.Ended || phase == TouchPhase.Canceled)
+                {
+                    if (id == swipeTouchId)
+                    {
+                        swipeTouchId = -1;
+                    }
+                    continue;
+                }
+                if (phase == TouchPhase.Began)
+                {
+                    if (swipeTouchId >= 0)
+                    {
+                        continue;
+                    }
+                    Vector2 startPos = touch.position.ReadValue();
+                    if (TouchBeganOnControl(startPos))
+                    {
+                        continue;
+                    }
+                    swipeTouchId = id;
+                    swipeStartPos = startPos;
+                    swipeStartTime = Time.realtimeSinceStartup;
+                    continue;
+                }
+                if (id != swipeTouchId || phase != TouchPhase.Moved)
+                {
+                    continue;
+                }
+                Vector2 delta = touch.position.ReadValue() - swipeStartPos;
+                float elapsed = Time.realtimeSinceStartup - swipeStartTime;
+                // Too slow to be a flick: a slow drag is never a
+                // dodge, however far it travels.
+                if (elapsed > SwipeMaxDurationS)
+                {
+                    swipeTouchId = -1;
+                    continue;
+                }
+                if (Mathf.Abs(delta.x) < SwipeMinDistancePx)
+                {
+                    continue;
+                }
+                // Mostly vertical: a look-around / scroll-style drag,
+                // not a dodge — kill the candidate so it cannot fire
+                // later in the same touch.
+                if (Mathf.Abs(delta.x) < SwipeHorizontalDominance * Mathf.Abs(delta.y))
+                {
+                    swipeTouchId = -1;
+                    continue;
+                }
+                // 2026-12-01 (Jesse): a flick that dodges must
+                // never also move the crosshair — if this touch
+                // was dragging the aim, put the crosshair back
+                // where the touch began and release the drag.
+                if (id == aimTouchId)
+                {
+                    manualAimViewport = aimStartViewport;
+                    aimTouchId = -1;
+                }
+                // Fire once per touch.
+                swipeTouchId = -1;
+                GameManager gameManager = GameManager.Instance;
+                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                if (vehicle != null)
+                {
+                    vehicle.TryStartDodge(Mathf.Sign(delta.x));
+                }
+            }
+        }
+
+        // 2026-12-01 (Jesse): MANUAL AIM tap — toggles drag-to-aim
+        // primary fire. While on, a drag anywhere on empty screen
+        // moves the crosshair (UpdateManualAimDrag) and the
+        // primaries fire toward it; while off, today's lock /
+        // straight-ahead aim returns. Session toggle, not persisted.
+        internal void OnManualAimTapped()
+        {
+            SetManualAim(!manualAimOn);
+            AudioManager.PlayClick();
+        }
+
+        private void SetManualAim(bool on)
+        {
+            if (manualAimOn == on)
+            {
+                return;
+            }
+            manualAimOn = on;
+            UpdateManualAimButton(on);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(on
+                    ? "Manual aim on — drag to move the crosshair"
+                    : "Manual aim off", 2f);
+            }
+        }
+
+        /// <summary>2026-12-01 (Jesse): silent manual-aim clear for
+        /// the automatic off-conditions (autopilot engaged, garage
+        /// open, vehicle destroyed / switched, controls hidden) —
+        /// no toast, the player didn't tap anything. Safe to call
+        /// when the button is null or the latch is already off.</summary>
+        private void ClearManualAimSilent()
+        {
+            if (!manualAimOn)
+            {
+                return;
+            }
+            manualAimOn = false;
+            aimTouchId = -1;
+            UpdateManualAimButton(false);
+        }
+
+        private void UpdateManualAimButton(bool on)
+        {
+            if (manualAimButton == null)
+            {
+                return;
+            }
+            Color color = on ? ManualAimActiveColor : ManualAimIdleColor;
+            Image image = manualAimButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = manualAimButton.colors;
+            colors.normalColor = color;
+            manualAimButton.colors = colors;
+        }
+
+        /// <summary>
+        /// 2026-12-01 (Jesse): manual aim drag — while the TARGET
+        /// toggle is on, one finger dragging anywhere on empty
+        /// screen moves the crosshair (and the primaries' aim
+        /// point) freely; the crosshair follows the finger. Read
+        /// straight from Touchscreen.current, the same source the
+        /// swipe-to-dodge and free-look use — no UI element is
+        /// involved, so the drag works while the player is holding
+        /// FIRE or steering with the other hand (each touch is
+        /// tracked by its own id). The drag only moves the
+        /// crosshair; firing itself is unchanged (FIRE / AUTO FIRE
+        /// still decide WHEN the guns shoot).
+        /// Separation from the other gestures, in order:
+        /// - LOOK (free-look) on: the camera owns every touch, so
+        ///   the drag is skipped entirely while it is on (same as
+        ///   the dodge). The candidate is cleared so a touch that
+        ///   started before LOOK turned on cannot move the
+        ///   crosshair afterwards.
+        /// - Buttons / stick / slider: a touch that began on a
+        ///   control is never a candidate (TouchBeganOnControl —
+        ///   the same rule the dodge uses), so a stick drag, a
+        ///   button tap or a slider drag never moves the crosshair.
+        /// - Pinch: only the claimed touch is tracked; a second
+        ///   finger is a different touch id and is ignored.
+        /// - Dodge: a fast horizontal flick dodges instead — when
+        ///   the dodge fires for this touch (UpdateSwipeToDodge,
+        ///   which runs first each frame), the crosshair is put
+        ///   back where the touch began and the drag is released,
+        ///   so a dodge never also moves the crosshair.
+        /// - Autopilot: starting an aim drag while the autopilot
+        ///   is on disengages it exactly like any other fresh
+        ///   input (same "Autopilot off" toast as the dodge);
+        ///   engaging the autopilot turns manual aim off instead
+        ///   (Update poll), so the two never fight.
+        /// The crosshair is clamped 6% inside every screen edge so
+        /// the "+" stays fully visible; the aim ray itself needs no
+        /// hit — VehicleWeapon fires along the ray through the
+        /// crosshair, and its never-shoot-backward clamp still
+        /// applies when the camera looks behind the vehicle.
+        /// </summary>
+        private void UpdateManualAimDrag()
+        {
+            if (IsFreeLookOn())
+            {
+                aimTouchId = -1;
+                return;
+            }
+            if (!manualAimOn)
+            {
+                aimTouchId = -1;
+                return;
+            }
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen == null)
+            {
+                return;
+            }
+            foreach (TouchControl touch in touchscreen.touches)
+            {
+                int id = touch.touchId.ReadValue();
+                TouchPhase phase = touch.phase.ReadValue();
+                if (phase == TouchPhase.Ended || phase == TouchPhase.Canceled)
+                {
+                    if (id == aimTouchId)
+                    {
+                        aimTouchId = -1;
+                    }
+                    continue;
+                }
+                if (phase == TouchPhase.Began)
+                {
+                    if (aimTouchId >= 0)
+                    {
+                        continue;
+                    }
+                    Vector2 startPos = touch.position.ReadValue();
+                    if (TouchBeganOnControl(startPos))
+                    {
+                        continue;
+                    }
+                    aimTouchId = id;
+                    aimStartViewport = manualAimViewport;
+                    // An aim drag is a player takeover — it
+                    // disengages the autopilot like any other
+                    // fresh input (same toast as the dodge).
+                    GameManager gameManager = GameManager.Instance;
+                    VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+                    if (vehicle != null && vehicle.IsAutopilotActive)
+                    {
+                        vehicle.DisengageAutopilot();
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage("Autopilot off", 1.5f);
+                        }
+                    }
+                    continue;
+                }
+                if (id != aimTouchId || phase != TouchPhase.Moved)
+                {
+                    continue;
+                }
+                Vector2 pos = touch.position.ReadValue();
+                float x = Mathf.Clamp(pos.x / Screen.width, ManualAimViewportMin.x, ManualAimViewportMax.x);
+                float y = Mathf.Clamp(pos.y / Screen.height, ManualAimViewportMin.y, ManualAimViewportMax.y);
+                manualAimViewport = new Vector2(x, y);
+            }
+        }
+
+        /// <summary>
+        /// True when a touch began on a control that owns its own
+        /// behaviour, so it must never become a dodge candidate.
+        /// Same rule as ChaseCamera.TouchBeganOnButton (tap Button,
+        /// hold button, speed slider — the DEST picker blocker is a
+        /// Button, so a swipe over the picker is refused too), plus
+        /// the joystick ring: steering drags begin there, and the
+        /// ring's JoystickHandler is not a Button, so the raycast
+        /// alone would miss it. The knob is a child inside the ring
+        /// rect, so the rect covers it. Skipped while the stick is
+        /// hidden (gyro mode) — a bottom-left flick dodges there.
+        /// </summary>
+        private bool TouchBeganOnControl(Vector2 screenPosition)
+        {
+            if (joystickRingRect != null && joystickRingRect.gameObject.activeSelf
+                && RectTransformUtility.RectangleContainsScreenPoint(joystickRingRect, screenPosition))
+            {
+                return true;
+            }
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem == null)
+            {
+                return false;
+            }
+            PointerEventData data = new PointerEventData(eventSystem);
+            data.position = screenPosition;
+            List<RaycastResult> results = new List<RaycastResult>();
+            eventSystem.RaycastAll(data, results);
+            for (int i = 0; i < results.Count; i++)
+            {
+                GameObject go = results[i].gameObject;
+                if (go == null)
+                {
+                    continue;
+                }
+                if (go.GetComponent<UnityEngine.UI.Button>() != null)
+                {
+                    return true;
+                }
+                if (go.GetComponent<HoldButtonHandler>() != null)
+                {
+                    return true;
+                }
+                if (go.GetComponent<SpeedSliderHandler>() != null)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void UpdateFlyButton()
@@ -724,22 +1448,69 @@ namespace Groundfire
             autoDockButton.colors = colors;
         }
 
-        /// <summary>2026-11-30 (Jesse): AUTODOCK tap — toggles the
-        /// auto-dock preference, saves it, and recolors the button.
-        /// GarageZone reads the flag live; autopilot arrivals
-        /// auto-dock whether this is on or off.</summary>
-        private void OnAutoDockTapped()
+        /// <summary>2026-12-01 (Jesse): AUTODOCK off-on-leave —
+        /// the one setter for the preference: flips the flag,
+        /// persists it, and recolors the button — the same path
+        /// the manual tap uses, so the button always shows the
+        /// real state. Null-safe before the controls are built:
+        /// the flag still flips and BuildUI recolors from it.</summary>
+        private static void SetAutoDockEnabled(bool enabled, bool showToast)
         {
-            AutoDockEnabled = !AutoDockEnabled;
-            PlayerPrefs.SetInt(AutoDockPrefKey, AutoDockEnabled ? 1 : 0);
+            AutoDockEnabled = enabled;
+            PlayerPrefs.SetInt(AutoDockPrefKey, enabled ? 1 : 0);
             PlayerPrefs.Save();
-            UpdateAutoDockButton(AutoDockEnabled);
-            if (HUD.IsCreated)
+            if (Instance != null)
             {
-                HUD.Instance.ShowMessage(AutoDockEnabled
+                Instance.UpdateAutoDockButton(enabled);
+            }
+            if (showToast && HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(enabled
                     ? "Autodock on — garages open as you arrive"
                     : "Autodock off", 2f);
             }
+        }
+
+        /// <summary>2026-12-01 (Jesse): AUTODOCK off-on-leave —
+        /// called by GarageUI.CloseGarage when the player leaves
+        /// a hangar. Was on: switch it off and schedule the
+        /// restore 10 s out, so the player can drive clear of
+        /// the zone before the garage can re-open. Was already
+        /// off inside a window (left, opened the garage again
+        /// by hand, left again): restart the window from this
+        /// leave instead of restoring on the first leave's
+        /// clock. Was off with nothing pending: the player
+        /// turned it off deliberately — leave it off. This only
+        /// flips the toggle; it never docks anything itself, so
+        /// re-entering a zone inside the window cannot dock the
+        /// player — GarageZone reads the flag live, and the
+        /// autopilot-arrival stamp path (which docks regardless
+        /// of the toggle) is untouched.</summary>
+        public static void OnLeftGarage()
+        {
+            if (AutoDockEnabled)
+            {
+                SetAutoDockEnabled(false, false);
+                autoDockRestorePending = true;
+                autoDockRestoreAt = Time.realtimeSinceStartup + AutoDockRestoreDelaySeconds;
+            }
+            else if (autoDockRestorePending)
+            {
+                autoDockRestoreAt = Time.realtimeSinceStartup + AutoDockRestoreDelaySeconds;
+            }
+        }
+
+        /// <summary>2026-11-30 (Jesse): AUTODOCK tap — toggles the
+        /// auto-dock preference, saves it, and recolors the button.
+        /// GarageZone reads the flag live; autopilot arrivals
+        /// auto-dock whether this is on or off.
+        /// 2026-12-01 (Jesse): a manual tap during the
+        /// off-on-leave window wins — the pending auto-restore
+        /// is cancelled and the player's choice stands.</summary>
+        private void OnAutoDockTapped()
+        {
+            autoDockRestorePending = false;
+            SetAutoDockEnabled(!AutoDockEnabled, true);
         }
 
         /// <summary>§10 API. Called by GameManager on start.</summary>
@@ -763,6 +1534,16 @@ namespace Groundfire
                 // the garage / pause menu / photo mode.
                 CloseSelfDestructDialog();
                 FireHeld = false;
+                // 2026-12-01 (Jesse): AUTO FIRE latches off with
+                // the rest (pause / garage / main menu / photo
+                // mode) — it must never still be on when the
+                // controls come back.
+                ClearAutoFireSilent();
+                lastAutoFireVehicle = null;
+                // 2026-12-01 (Jesse): MANUAL AIM latches off with
+                // the rest, same as AUTO FIRE.
+                ClearManualAimSilent();
+                lastManualAimVehicle = null;
                 BrakeHeld = false;
                 BoostHeld = false;
                 // 2026-11-30: DIVE / ASCEND hold state resets with
@@ -909,6 +1690,15 @@ namespace Groundfire
         // (TargetLockSystem; nearest first, past the last clears).
         private void OnLockTapped()
         {
+            // 2026-12-01 (Jesse): tapping LOCK while manual aim
+            // is on turns manual aim off and returns to lock aim —
+            // the crosshair is the authority only while manual aim
+            // holds it; the lock cycle itself still runs, so one
+            // tap both exits manual aim and picks the next target.
+            if (manualAimOn)
+            {
+                SetManualAim(false);
+            }
             lockPressed = true;
             AudioManager.PlayClick();
         }
@@ -941,18 +1731,20 @@ namespace Groundfire
             }
             if (cachedCamera != null)
             {
-                // While free-look is on this is a no-op (guarded in
-                // ChaseCamera.NextCameraMode): CAM does nothing
-                // until LOOK is tapped off.
+                // 2026-12-01 (Jesse): CAM always moves — it turns
+                // free-look off first and then cycles (the guard used
+                // to make CAM a silent no-op while LOOK was on).
                 ChaseCamera.CameraMode before = cachedCamera.Mode;
                 cachedCamera.NextCameraMode();
                 if (cachedCamera.Mode != before && HUD.IsCreated)
                 {
                     string modeName = cachedCamera.Mode == ChaseCamera.CameraMode.Cockpit
                         ? "Cockpit view"
-                        : cachedCamera.Mode == ChaseCamera.CameraMode.ChaseNear
-                            ? "Camera: Near"
-                            : "Camera: Far";
+                        : cachedCamera.Mode == ChaseCamera.CameraMode.HighRear
+                            ? "Camera: High Rear"
+                            : cachedCamera.Mode == ChaseCamera.CameraMode.ChaseNear
+                                ? "Camera: Near"
+                                : "Camera: Far";
                     HUD.Instance.ShowMessage(modeName, 1.5f);
                 }
             }
@@ -1087,6 +1879,106 @@ namespace Groundfire
             stopButton.colors = colors;
         }
 
+        // 2026-12-01 (Jesse): AUTO FIRE tap — latches the primaries
+        // on/off. While on, FireHeld reads true and VehicleWeapon
+        // fires exactly as if FIRE were held (same aim, ranges,
+        // garage / dialogue gates).
+        internal void OnAutoFireTapped()
+        {
+            SetAutoFire(!autoFireOn);
+            AudioManager.PlayClick();
+        }
+
+        private void SetAutoFire(bool on)
+        {
+            if (autoFireOn == on)
+            {
+                return;
+            }
+            autoFireOn = on;
+            UpdateAutoFireButton(on);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(on
+                    ? "Auto fire on — primaries fire automatically"
+                    : "Auto fire off", 2f);
+            }
+        }
+
+        /// <summary>2026-12-01 (Jesse): silent AUTO FIRE clear for
+        /// the automatic off-conditions (garage open, vehicle
+        /// destroyed / switched, controls hidden) — no toast, the
+        /// player didn't tap anything. Safe to call when the
+        /// button is null or the latch is already off.</summary>
+        private void ClearAutoFireSilent()
+        {
+            if (!autoFireOn)
+            {
+                return;
+            }
+            autoFireOn = false;
+            UpdateAutoFireButton(false);
+        }
+
+        private void UpdateAutoFireButton(bool on)
+        {
+            if (autoFireButton == null)
+            {
+                return;
+            }
+            Color color = on ? AutoFireActiveColor : AutoFireIdleColor;
+            Image image = autoFireButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = autoFireButton.colors;
+            colors.normalColor = color;
+            autoFireButton.colors = colors;
+        }
+
+        // 2026-12-01 (Jesse): TURRET tap — flips the player's
+        // fitted turret(s) on/off. The flag lives in
+        // VehicleTurretSystem (the only consumer); the toast + the
+        // button colour live here.
+        internal void OnTurretTapped()
+        {
+            SetTurretEnabled(!VehicleTurretSystem.TurretEnabled);
+            AudioManager.PlayClick();
+        }
+
+        private void SetTurretEnabled(bool on)
+        {
+            if (VehicleTurretSystem.TurretEnabled == on)
+            {
+                return;
+            }
+            VehicleTurretSystem.TurretEnabled = on;
+            UpdateTurretButton(on);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(on ? "Turret on" : "Turret off", 2f);
+            }
+        }
+
+        private void UpdateTurretButton(bool on)
+        {
+            turretButtonOn = on;
+            if (turretButton == null)
+            {
+                return;
+            }
+            Color color = on ? TurretActiveColor : TurretIdleColor;
+            Image image = turretButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = turretButton.colors;
+            colors.normalColor = color;
+            turretButton.colors = colors;
+        }
+
         // v5: BOOST hold button.
         internal void OnBoostChanged(bool held)
         {
@@ -1190,7 +2082,12 @@ namespace Groundfire
             GameObject ringObj = new GameObject("JoystickRing");
             ringObj.transform.SetParent(canvasObj.transform, false);
             Image ringImage = ringObj.AddComponent<Image>();
-            ringImage.color = new Color(1f, 1f, 1f, 0.18f);
+            // 2026-12-01 (Jesse): GoF2 joystick base — baked dark disc
+            // + steel concentric rings; the sprite carries its own
+            // alpha, so the tint stays white (the old 0.18 alpha
+            // made the rings unreadable).
+            ringImage.sprite = GoF2RoundButtonStyle.JoystickRing;
+            ringImage.color = Color.white;
             ringImage.raycastTarget = true;
             joystickRingRect = ringObj.GetComponent<RectTransform>();
             joystickRingRect.anchorMin = new Vector2(0f, 0f);
@@ -1205,7 +2102,10 @@ namespace Groundfire
             GameObject knobObj = new GameObject("JoystickKnob");
             knobObj.transform.SetParent(ringObj.transform, false);
             Image knobImage = knobObj.AddComponent<Image>();
-            knobImage.color = new Color(1f, 1f, 1f, 0.45f);
+            // 2026-12-01 (Jesse): GoF2 joystick knob — baked blue
+            // steel with four dark direction arrows.
+            knobImage.sprite = GoF2RoundButtonStyle.JoystickKnob;
+            knobImage.color = Color.white;
             knobImage.raycastTarget = false;
             joystickKnobRect = knobObj.GetComponent<RectTransform>();
             joystickKnobRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -1282,6 +2182,34 @@ namespace Groundfire
             destRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 552f);
             destButton.onClick.AddListener(OnDestTapped);
 
+            // 2026-12-01 (Jesse): DOCK — tap button 64 px beside
+            // DEST at the top of the left column (DEST spans
+            // safeLeft+78..+142; DOCK spans +158..+222, same y
+            // +520..+584, 16 px gap), clear of the joystick (top
+            // edge +180) and the top-left stats panel (bottom edge
+            // +612). Tap = dock at a hangar: already down on the
+            // pad inside a garage zone, the garage opens at once;
+            // otherwise the autopilot flies / drives / dives to
+            // the nearest reachable garage and docks on arrival
+            // (TargetLockSystem.DockNearestGarage — the same
+            // EngageStation path AUTO / DEST use). Teal-green idle
+            // tint so it reads apart from dark DEST beside it.
+            dockButton = CreateTapButton("DockButton", "DOCK", 64f);
+            RectTransform dockRect = dockButton.GetComponent<RectTransform>();
+            dockRect.anchorMin = new Vector2(0f, 0f);
+            dockRect.anchorMax = new Vector2(0f, 0f);
+            dockRect.anchoredPosition = new Vector2(safeLeft + 190f, safeBottom + 552f);
+            Image dockImage = dockButton.GetComponent<Image>();
+            if (dockImage != null)
+            {
+                dockImage.color = DockIdleColor;
+            }
+            ColorBlock dockColors = dockButton.colors;
+            dockColors.normalColor = DockIdleColor;
+            dockColors.highlightedColor = DockActiveColor;
+            dockButton.colors = dockColors;
+            dockButton.onClick.AddListener(OnDockTapped);
+
             // ---- FIRE (hold, ~90 px) + BRAKE (hold, ~80 px), bottom-right ----
             GameObject fireObj = CreateHoldButton("FireButton", "FIRE", 90f,
                 new Color(0.85f, 0.20f, 0.12f, 0.85f), 22);
@@ -1291,6 +2219,37 @@ namespace Groundfire
             fireRect.anchoredPosition = new Vector2(-(safeRight + 70f), safeBottom + 105f);
             HoldButtonHandler fireHold = fireObj.AddComponent<HoldButtonHandler>();
             fireHold.onHoldChanged = OnFireChanged;
+
+            // 2026-12-01 (Jesse): AUTO FIRE — tap toggle, 90x44,
+            // directly above FIRE in the same bottom-right column
+            // (x right 25–115, y 152–196 from the bottom): 2 px
+            // clear of FIRE's top edge (+150) and 2 px clear of the
+            // FLY column's bottom edge (+198, right-edge column x
+            // right 16–80) — the same overlap that forced the BOOST
+            // v6 move, so the strip is 44 px tall, not 64. One tap
+            // = primaries keep firing hands-off; one tap again =
+            // off. Bright orange-red while on (FIRE's colour
+            // family), dark while off — same toggle language as
+            // AUTODOCK / STOP. Editor key G lives in InputProvider.
+            autoFireButton = CreateTapButton("AutoFireButton", "AUTO FIRE", 90f);
+            RectTransform autoFireRect = autoFireButton.GetComponent<RectTransform>();
+            autoFireRect.anchorMin = new Vector2(1f, 0f);
+            autoFireRect.anchorMax = new Vector2(1f, 0f);
+            // CreateTapButton is square — 90x90 by default; this
+            // toggle is a 44 px strip above FIRE.
+            autoFireRect.sizeDelta = new Vector2(90f, 44f);
+            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
+            GoF2RoundButtonStyle.SetStrip(autoFireButton.gameObject);
+            autoFireRect.anchoredPosition = new Vector2(-(safeRight + 70f), safeBottom + 174f);
+            Text autoFireLabel = autoFireButton.GetComponentInChildren<Text>();
+            if (autoFireLabel != null)
+            {
+                // "AUTO FIRE" at the tap default 18 pt is ~88 px wide
+                // in a 90 px button — 14 pt fits it on one line.
+                autoFireLabel.fontSize = 14;
+            }
+            autoFireButton.onClick.AddListener(OnAutoFireTapped);
+            UpdateAutoFireButton(false);
 
             GameObject brakeObj = CreateHoldButton("BrakeButton", "BRAKE", 80f,
                 new Color(0.95f, 0.65f, 0.10f, 0.85f), 20);
@@ -1342,6 +2301,8 @@ namespace Groundfire
             // Same 80 px width as STOP below it (x right 230–310),
             // 64 px tall (y 173–237 from the bottom).
             selfDestructRect.sizeDelta = new Vector2(80f, 64f);
+            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
+            GoF2RoundButtonStyle.SetStrip(selfDestructButton.gameObject);
             selfDestructRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 205f);
             Image selfDestructImage = selfDestructButton.GetComponent<Image>();
             if (selfDestructImage != null)
@@ -1378,6 +2339,8 @@ namespace Groundfire
             // Same 80 px width as STOP / SELF-DESTRUCT below it
             // (x right 230–310), 64 px tall (y 275–339).
             autoDockRect.sizeDelta = new Vector2(80f, 64f);
+            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
+            GoF2RoundButtonStyle.SetStrip(autoDockButton.gameObject);
             autoDockRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 307f);
             Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
             if (autoDockLabel != null)
@@ -1407,6 +2370,8 @@ namespace Groundfire
             stealthRect.anchorMin = new Vector2(1f, 0f);
             stealthRect.anchorMax = new Vector2(1f, 0f);
             stealthRect.sizeDelta = new Vector2(80f, 64f);
+            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
+            GoF2RoundButtonStyle.SetStrip(stealthButton.gameObject);
             stealthRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 381f);
             stealthLabel = stealthButton.GetComponentInChildren<Text>();
             if (stealthLabel != null)
@@ -1418,6 +2383,66 @@ namespace Groundfire
             }
             stealthButton.onClick.AddListener(OnStealthTapped);
             stealthButton.gameObject.SetActive(false);
+
+            // 2026-12-01 (Jesse): TURRET — tap toggle, 80x44,
+            // directly above STEALTH in the same bottom-right
+            // column (x right 230–310, y 419–463 from the bottom):
+            // 6 px of clear space above STEALTH's top edge (+413)
+            // and 5 px below the tracker panel's bottom edge (+468,
+            // top-right, HUD.cs: tracker 360x168 at top-right),
+            // clear of MISSILE / ROLL (x right 140–220), the FLY
+            // column (x right 16–80) and the speed slider (x right
+            // 330–370). One tap = fitted turret(s) on/off (on by
+            // default); bright gold while on, dark while off. The
+            // button stays visible with no turret fitted — tapping
+            // it then just flips a flag nothing reads. Editor key U
+            // lives in InputProvider.
+            turretButton = CreateTapButton("TurretButton", "TURRET", 80f);
+            RectTransform turretRect = turretButton.GetComponent<RectTransform>();
+            turretRect.anchorMin = new Vector2(1f, 0f);
+            turretRect.anchorMax = new Vector2(1f, 0f);
+            // CreateTapButton is square — 80x80 by default; this
+            // toggle is a 44 px strip above STEALTH.
+            turretRect.sizeDelta = new Vector2(80f, 44f);
+            turretRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 441f);
+            Text turretLabel = turretButton.GetComponentInChildren<Text>();
+            if (turretLabel != null)
+            {
+                // "TURRET" at the tap default 18 pt is ~66 px wide
+                // in an 80 px button — 14 pt fits it with room.
+                turretLabel.fontSize = 14;
+            }
+            turretButton.onClick.AddListener(OnTurretTapped);
+            UpdateTurretButton(VehicleTurretSystem.TurretEnabled);
+
+            // 2026-12-01 (Jesse): TARGET — tap toggle, 64 px, in
+            // the right-edge column below FLY (FLY spans centre
+            // -98..-162; TARGET spans -178..-242, 16 px gap, same
+            // x right 16–80): clear of FIRE (top edge +150 from
+            // the bottom), the MISSILE / ROLL column (x right
+            // 140–220), the speed slider (x right 330–370) and the
+            // tracker panel (bottom edge +468). One tap = manual
+            // aim on/off (bright cyan while on, dark while off):
+            // drag anywhere on empty screen to move the crosshair
+            // and the primaries fire toward it — driving, flying
+            // and diving. Lives on this canvas, so it hides with
+            // the rest of the controls in the garage / pause /
+            // photo mode / main menu. Editor key A lives in
+            // InputProvider.
+            manualAimButton = CreateTapButton("TargetButton", "TARGET", 64f);
+            RectTransform manualAimRect = manualAimButton.GetComponent<RectTransform>();
+            manualAimRect.anchorMin = new Vector2(1f, 0.5f);
+            manualAimRect.anchorMax = new Vector2(1f, 0.5f);
+            manualAimRect.anchoredPosition = new Vector2(-(safeRight + 48f), -210f);
+            Text manualAimLabel = manualAimButton.GetComponentInChildren<Text>();
+            if (manualAimLabel != null)
+            {
+                // "TARGET" at the tap default 18 pt is ~66 px wide
+                // in a 64 px button — 14 pt fits it on one line.
+                manualAimLabel.fontSize = 14;
+            }
+            manualAimButton.onClick.AddListener(OnManualAimTapped);
+            UpdateManualAimButton(false);
 
             // v5: BOOST — hold button, ~80 px. Held = top speed x1.75,
             // acceleration x1.5. (Fuel drain x3 was here until
@@ -1467,6 +2492,8 @@ namespace Groundfire
             rollRect.anchorMin = new Vector2(1f, 0f);
             rollRect.anchorMax = new Vector2(1f, 0f);
             rollRect.sizeDelta = new Vector2(80f, 64f);
+            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
+            GoF2RoundButtonStyle.SetStrip(rollButton.gameObject);
             rollRect.anchoredPosition = new Vector2(-(safeRight + 180f), safeBottom + 387f);
             rollButton.onClick.AddListener(OnRollTapped);
             rollButton.gameObject.SetActive(false);
@@ -2183,6 +3210,30 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-01 (Jesse): DOCK tap — dock at a hangar
+        // (TargetLockSystem.DockNearestGarage). Closes the DEST
+        // picker first (same as AUTO: a picker left open would
+        // offer a second, stale choice) and clears stale held
+        // input (same block OnDestRowTapped uses: held input
+        // would kill the fresh autopilot engagement the next
+        // frame through the "any input disengages" guard).
+        private void OnDockTapped()
+        {
+            AudioManager.PlayClick();
+            CloseDestPicker();
+            FireHeld = false;
+            BrakeHeld = false;
+            SetStopLatched(false);
+            BoostHeld = false;
+            DiveHeld = false;
+            AscendHeld = false;
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.DockNearestGarage();
+            }
+        }
+
         // 2026-11-30 (Jesse): FREEZE tap — photo mode / action freeze
         // (GoF2-style). PhotoMode guards the entry (not over the pause
         // menu / garage / dialogue / main menu, needs a player vehicle).
@@ -2200,6 +3251,10 @@ namespace Groundfire
             Image image = go.AddComponent<Image>();
             image.color = color;
             image.raycastTarget = true;
+            // 2026-12-01 (Jesse): GoF2-style round button — tinted
+            // centre + baked-steel ring child (GoF2RoundButtonStyle).
+            image.sprite = GoF2RoundButtonStyle.Centre;
+            GoF2RoundButtonStyle.AddRing(go);
             RectTransform rect = go.GetComponent<RectTransform>();
             rect.sizeDelta = new Vector2(size, size);
             Text labelText = CreateLabel(go.transform, label, fontSize);
@@ -2217,6 +3272,11 @@ namespace Groundfire
             go.transform.SetParent(canvasObj.transform, false);
             Image image = go.AddComponent<Image>();
             image.color = new Color(0.12f, 0.14f, 0.18f, 0.80f);
+            // 2026-12-01 (Jesse): GoF2-style round button — tinted
+            // centre + baked-steel ring child (GoF2RoundButtonStyle).
+            // The ColorBlock tints still drive states; the ring stays steel.
+            image.sprite = GoF2RoundButtonStyle.Centre;
+            GoF2RoundButtonStyle.AddRing(go);
             Button button = go.AddComponent<Button>();
             ColorBlock colors = button.colors;
             colors.normalColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);

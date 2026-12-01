@@ -56,6 +56,15 @@ namespace Groundfire
         public Vector3[] turretMounts;
         public Vector3[] engineMounts;
         public Vector3[] exhaustPorts;
+        // 2026-12-01 exhaust (Model Settings): the mod's own exhaust
+        // — colour as "#RRGGBB" (or "RRGGBB"), shape 0 Tapered / 1
+        // Straight / 2 Needle / 3 Flared, length in metres, radius in
+        // metres (0 = derive from the nozzle). All optional; absent
+        // means the GoF2 defaults (red/pink, tapered, 1.20 m).
+        public string exhaustColor;
+        public int exhaustShape;
+        public float exhaustLength;
+        public float exhaustRadius;
     }
 
     /// <summary>
@@ -124,6 +133,20 @@ namespace Groundfire
         public Vector3[] TurretMounts;
         public Vector3[] EngineMounts;
         public Vector3[] ExhaustPorts;
+
+        /// <summary>
+        /// Exhaust from mod.json (2026-12-01, Model Settings): the
+        /// mod's own exhaust colour / shape / length / radius. The
+        /// per-model PlayerPrefs store (VehicleExhaustStore) overrides
+        /// these when the user customises the mod; otherwise the mod
+        /// plays its own exhaust. HasExhaust is false when mod.json
+        /// carries no exhaust at all (GoF2 defaults then apply).
+        /// </summary>
+        public bool HasExhaust;
+        public string ExhaustColor;
+        public int ExhaustShape;
+        public float ExhaustLength;
+        public float ExhaustRadius;
 
         /// <summary>
         /// Base-colour texture embedded in the GLB itself (set by
@@ -669,7 +692,10 @@ namespace Groundfire
             def.Accel = json != null && json.accel > 0f ? json.accel : 16f;
             def.TurnRate = json != null && json.turnRate > 0f ? json.turnRate : 1.2f;
             def.MaxHealth = json != null && json.maxHealth > 0f ? json.maxHealth : 100f;
-            def.CargoCapacity = json != null && json.cargoCapacity > 0 ? json.cargoCapacity : 6;
+            // 2026-12-01 (Jesse): every ship's cargo hold is 2,000 —
+            // the mod.json value is ignored, same as the built-in
+            // table (VehicleData.BaseCargoCapacity).
+            def.CargoCapacity = VehicleData.BaseCargoCapacity;
             def.WeaponName = json != null && !string.IsNullOrEmpty(json.weaponName) ? json.weaponName : "Light MG";
             def.WeaponDamage = json != null && json.weaponDamage > 0f ? json.weaponDamage : 8f;
             def.WeaponFireRate = json != null && json.weaponFireRate > 0f ? json.weaponFireRate : 8f;
@@ -710,6 +736,16 @@ namespace Groundfire
                 : null;
             def.EngineMounts = json != null ? json.engineMounts : null;
             def.ExhaustPorts = json != null ? json.exhaustPorts : null;
+            // 2026-12-01 exhaust: parsed verbatim when present.
+            // exhaustLength / exhaustRadius of 0 mean "not set"
+            // (the GoF2 default length / derived radius apply);
+            // a missing colour means the default red/pink.
+            def.HasExhaust = json != null && (!string.IsNullOrEmpty(json.exhaustColor)
+                || json.exhaustLength > 0f || json.exhaustRadius > 0f);
+            def.ExhaustColor = json != null ? json.exhaustColor : null;
+            def.ExhaustShape = json != null ? json.exhaustShape : 0;
+            def.ExhaustLength = json != null ? json.exhaustLength : 0f;
+            def.ExhaustRadius = json != null ? json.exhaustRadius : 0f;
             return def;
         }
 
