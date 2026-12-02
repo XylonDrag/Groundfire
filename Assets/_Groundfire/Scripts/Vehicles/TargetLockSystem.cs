@@ -168,6 +168,11 @@ namespace Groundfire
             // the same Dusthaven placeholder town, so the Kind
             // filter in the Leg 2 lookup is load-bearing).
             public TownId Town;
+            // 2026-12-02 (galaxy map, build 22 — Kahdor
+            // cross-world): which homeworld this station lives
+            // in. BuildStationListForWorld tags every row it
+            // returns, so Kahdor can list both worlds.
+            public WorldId World;
             // 2026-12-01 (Jesse): true for the synthetic mine-exit
             // destination (not a garage zone) — EngageStation
             // appends the drive-through waypoint past the ring for
@@ -208,11 +213,10 @@ namespace Groundfire
         /// ("Mine Exit — Surface"), a synthetic destination, not
         /// a garage zone.
         /// 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-        /// list is WORLD-FILTERED — only zones in the player's
-        /// current world (GameManager.CurrentWorld, by position x;
-        /// the worlds are 20 km apart, so the split is clean).
-        /// DEST stays current-world-only (cross-world DEST is
-        /// build 6). The 22 Vossk towns get their own cases with
+        /// list is WORLD-FILTERED — only zones in the queried
+        /// world (by position x; the worlds are 20 km apart, so
+        /// the split is clean). DEST stays current-world-only
+        /// (cross-world DEST is build 6). The 22 Vossk towns get their own cases with
         /// " — Vossk" names; the VosskDusthaven case mirrors the
         /// Terran placeholder classification (moon pad (28750,
         /// 350, 650), space dock (28000, 262, 0), real town
@@ -220,6 +224,17 @@ namespace Groundfire
         /// misclassify the Vossk town itself.
         /// </summary>
         private static List<StationDestination> BuildStationList()
+        {
+            return BuildStationListForWorld(GameManager.CurrentWorld);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+        /// the world-parameterized list. DEST / AUTO / DOCK read
+        /// the current world through BuildStationList(); Kahdor
+        /// reads both worlds through GetKahdorDestinations().
+        /// </summary>
+        private static List<StationDestination> BuildStationListForWorld(WorldId world)
         {
             List<StationDestination> list = new List<StationDestination>();
             GarageZone[] zones = FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
@@ -233,14 +248,15 @@ namespace Groundfire
                 Vector3 pos = zone.transform.position;
                 // 2026-12-02 (galaxy map, build 18): world filter
                 // — a station in the other world is never a
-                // destination here (DEST is current-world-only).
-                if (WorldData.WorldForX(pos.x) != GameManager.CurrentWorld)
+                // destination here.
+                if (WorldData.WorldForX(pos.x) != world)
                 {
                     continue;
                 }
                 StationDestination dest = new StationDestination
                 {
                     Town = zone.Town,
+                    World = world,
                     Position = pos,
                     ArriveRadius = zone.Radius
                 };
@@ -527,9 +543,13 @@ namespace Groundfire
                     // 2026-12-02 (galaxy map, build 18): the exit
                     // is this world's return portal — the Terran
                     // ring (14, -500, 0) or the Vossk ring (20014,
-                    // -500, 0), whichever mine the player is in.
-                    Position = MineGateway.ReturnGatewayPositionFor(GameManager.CurrentWorld),
+                    // -500, 0). Build 22 queries the list per
+                    // world, so Kahdor gets one row per world
+                    // while underground (the other world's row is
+                    // its surface return point).
+                    Position = MineGateway.ReturnGatewayPositionFor(world),
                     ArriveRadius = 5f,
+                    World = world,
                     IsMineExit = true
                 });
             }
@@ -1338,9 +1358,22 @@ namespace Groundfire
             // gate): this world's end of the inter-world link.
             // NOT IsJumpgate — the autopilot flies TO the ring
             // (EngageInterWorldGate) instead of taking the
-            // return/ground gate leg, and Kahdor must not see
-            // it at all (its cross-world gate row is build 6).
+            // return/ground gate leg. DEST's row is this world's
+            // ring; Kahdor's own gate row (build 22) is the
+            // OTHER world's ring, arrived at 40 m short.
             public bool IsInterWorldGate;
+            // 2026-12-02 (galaxy map, build 22 — Kahdor
+            // cross-world): which homeworld this row lives in.
+            // DEST rows are always the current world; Kahdor
+            // rows span both. The arrival sets CurrentWorld to
+            // this first, then teleports per kind.
+            public WorldId World;
+            // 2026-12-02 (galaxy map, build 22): true for the
+            // synthetic mine-exit row ("Mine Exit — Surface") —
+            // Kahdor matches it by this flag, not by name, so
+            // the other world's row can carry its " — Vossk"
+            // suffix without breaking the arrival.
+            public bool IsMineExit;
             // The station's kind from BuildStationList — the HUD
             // filters markers by it. The jump gate's Kind is
             // zone-side: Space = the return gate, Ground = the
@@ -1467,7 +1500,9 @@ namespace Groundfire
                     Name = stations[i].Name,
                     Position = stations[i].Position,
                     IsJumpgate = false,
-                    Kind = stations[i].Kind
+                    Kind = stations[i].Kind,
+                    World = GameManager.CurrentWorld,
+                    IsMineExit = stations[i].IsMineExit
                 });
             }
             // Underground the exit is already in the station list
@@ -1493,7 +1528,8 @@ namespace Groundfire
                     // 250, -180) or Vossk (28250, 250, -180).
                     Position = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld),
                     IsJumpgate = true,
-                    Kind = StationKind.Space
+                    Kind = StationKind.Space,
+                    World = GameManager.CurrentWorld
                 });
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
@@ -1511,10 +1547,149 @@ namespace Groundfire
                     Position = JumpGateSystem.InterWorldGatePositionFor(GameManager.CurrentWorld),
                     IsJumpgate = false,
                     IsInterWorldGate = true,
-                    Kind = StationKind.Space
+                    Kind = StationKind.Space,
+                    World = GameManager.CurrentWorld
                 });
             }
             return list;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+        /// the KAHDOR picker's list. Unlike DEST (current world
+        /// only), Kahdor sees BOTH homeworlds — the drive reaches
+        /// anywhere in the entire Vossk homeworld, and back.
+        /// Zone rules apply per world: rows in the player's
+        /// current world keep DEST's rules (underground ⇒ mine
+        /// rows only; on land/sea ⇒ no space rows; in space ⇒
+        /// everything), but rows in the OTHER world are never
+        /// zone-filtered — the cross-world teleport leaves the
+        /// zone by definition, and BeginJump's refusals only
+        /// apply same-world (a Vossk town from the Terran mine,
+        /// a Vossk mine from Terran space, both work). The
+        /// inter-world gate is one row, the other world's end,
+        /// named for where it goes ("Vossk Gate" in Terran) —
+        /// Kahdor arrives 40 m short of it, facing it, so it
+        /// never teleports into the trigger. The return-gate
+        /// ("Jumpgate") row exists per world; the other world's
+        /// carries a " — Vossk" / " — Terran" suffix, like the
+        /// mine-exit row. Vossk rows only appear once the Vossk
+        /// world is built (first travel / gate jump builds it);
+        /// before that the list is Terran-only, exactly as today.
+        /// Stations sort nearest-first across both worlds, then
+        /// the gate rows, like DEST's stations-then-gate order.
+        /// </summary>
+        public static List<AutopilotDestination> GetKahdorDestinations()
+        {
+            List<AutopilotDestination> list = new List<AutopilotDestination>();
+            List<StationDestination> stations = new List<StationDestination>();
+            stations.AddRange(BuildStationListForWorld(GameManager.CurrentWorld));
+            // The other world, once it exists — its zones are
+            // discovered live, so an unbuilt world contributes
+            // nothing (its synthetic rows are gated on the same
+            // flag below).
+            WorldId otherWorld = GameManager.CurrentWorld == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk;
+            bool otherBuilt = otherWorld == WorldId.Terran || VosskWorld.IsBuilt;
+            if (otherBuilt)
+            {
+                stations.AddRange(BuildStationListForWorld(otherWorld));
+            }
+            Vector3 myPos = Vector3.zero;
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                myPos = gameManager.PlayerVehicle.transform.position;
+            }
+            stations.Sort(delegate (StationDestination a, StationDestination b)
+            {
+                float da = Vector3.Distance(a.Position, myPos);
+                float db = Vector3.Distance(b.Position, myPos);
+                return da.CompareTo(db);
+            });
+            bool inSpace = JumpGateSystem.IsInSpace;
+            bool underground = MineGateway.IsUnderground;
+            for (int i = 0; i < stations.Count; i++)
+            {
+                StationDestination station = stations[i];
+                if (station.World == GameManager.CurrentWorld)
+                {
+                    // Same-world rows keep DEST's zone rules.
+                    if (underground && station.Kind != StationKind.Mine)
+                    {
+                        continue;
+                    }
+                    if (!inSpace && station.Kind == StationKind.Space)
+                    {
+                        continue;
+                    }
+                }
+                // Cross-world rows are never zone-filtered.
+                string name = station.Name;
+                if (station.IsMineExit && station.World != GameManager.CurrentWorld)
+                {
+                    // Two "Mine Exit — Surface" rows would be
+                    // identical in the picker — the other world's
+                    // carries its world suffix (the arrival
+                    // matches by IsMineExit, not by name).
+                    name = MineExitDestinationName + " — " + station.World.ToString();
+                }
+                list.Add(new AutopilotDestination
+                {
+                    Name = name,
+                    Position = station.Position,
+                    IsJumpgate = false,
+                    IsInterWorldGate = false,
+                    Kind = station.Kind,
+                    World = station.World,
+                    IsMineExit = station.IsMineExit
+                });
+            }
+            // Return-gate rows, one per world: the current world's
+            // keeps DEST's space-only rule; the other world's is
+            // always offered — the cross-world teleport leaves
+            // the zone by definition.
+            AddKahdorJumpgateRow(list, GameManager.CurrentWorld, inSpace);
+            if (otherBuilt)
+            {
+                AddKahdorJumpgateRow(list, otherWorld, true);
+            }
+            // The inter-world gate itself, other world's end:
+            // arrive 40 m short of it, facing it (see
+            // KahdorJump.TeleportToDestination).
+            if (otherBuilt)
+            {
+                list.Add(new AutopilotDestination
+                {
+                    Name = InterWorldGateDestinationName(GameManager.CurrentWorld),
+                    Position = JumpGateSystem.InterWorldGatePositionFor(otherWorld),
+                    IsJumpgate = false,
+                    IsInterWorldGate = true,
+                    Kind = StationKind.Space,
+                    World = otherWorld,
+                    IsMineExit = false
+                });
+            }
+            return list;
+        }
+
+        private static void AddKahdorJumpgateRow(List<AutopilotDestination> list, WorldId world, bool include)
+        {
+            if (!include)
+            {
+                return;
+            }
+            list.Add(new AutopilotDestination
+            {
+                Name = world == GameManager.CurrentWorld
+                    ? JumpgateDestinationName
+                    : JumpgateDestinationName + " — " + world.ToString(),
+                Position = JumpGateSystem.ReturnGatePositionFor(world),
+                IsJumpgate = true,
+                IsInterWorldGate = false,
+                Kind = StationKind.Space,
+                World = world,
+                IsMineExit = false
+            });
         }
 
         /// <summary>

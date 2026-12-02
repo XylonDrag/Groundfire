@@ -690,6 +690,20 @@ namespace Groundfire
             // position heuristic applies. Old saves have no field
             // and read 0 = Terran, so they load exactly as before.
             CurrentWorld = data.currentWorld;
+            // 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+            // a Vossk save loaded directly must build the Vossk
+            // world BEFORE anything that needs it runs — the
+            // OnApplySaveData handlers below restore into the
+            // Vossk station / mine, and the spawn samples Vossk
+            // terrain. Every load path runs behind
+            // LoadingScreen.Run already ("Loading save…" /
+            // "Loading autosave…"), so the synchronous build
+            // happens under that screen; Terran loads are
+            // untouched (EnsureBuilt is a no-op when built).
+            if (data.currentWorld == WorldId.Vossk && !VosskWorld.IsBuilt)
+            {
+                VosskWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

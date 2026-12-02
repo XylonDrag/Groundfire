@@ -676,7 +676,9 @@ namespace Groundfire
                         Position = new Vector3(mouthXZ.x, groundY, mouthXZ.y),
                         IsJumpgate = false,
                         IsInterWorldGate = all[i].IsInterWorldGate,
-                        Kind = all[i].Kind
+                        Kind = all[i].Kind,
+                        World = all[i].World,
+                        IsMineExit = all[i].IsMineExit
                     });
                     continue;
                 }

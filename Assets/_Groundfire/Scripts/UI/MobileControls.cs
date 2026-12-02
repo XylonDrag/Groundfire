@@ -4533,20 +4533,16 @@ namespace Groundfire
                 Destroy(kahdorPickerContent.GetChild(i).gameObject);
             }
             List<TargetLockSystem.AutopilotDestination> destinations =
-                TargetLockSystem.GetAutopilotDestinations();
+                TargetLockSystem.GetKahdorDestinations();
             for (int i = 0; i < destinations.Count; i++)
             {
                 TargetLockSystem.AutopilotDestination dest = destinations[i];
-                // 2026-12-02 (galaxy map, build 20 — inter-world
-                // gate): the gate row is a DEST/autopilot row only.
-                // A Kahdor jump to the ring would teleport the
-                // player INTO its trigger and fire the jump by
-                // accident; the gate's proper Kahdor row (arrival
-                // 40 m short, facing it) is build 6's job.
-                if (dest.IsInterWorldGate)
-                {
-                    continue;
-                }
+                // 2026-12-02 (galaxy map, build 22 — Kahdor
+                // cross-world): the list is both worlds now, and
+                // the inter-world gate row IS a Kahdor row — it
+                // arrives 40 m short of the other world's gate,
+                // facing it, so it never teleports into the
+                // trigger (the old skip predates that row).
                 float dist = Vector3.Distance(dest.Position, fromPos);
                 string label = dest.Name + " — "
                     + Mathf.RoundToInt(dist).ToString("N0") + " m";

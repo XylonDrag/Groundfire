@@ -411,6 +411,22 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+        /// a Kahdor jump out of the mine to a non-mine destination
+        /// (same- or cross-world) leaves the underground state
+        /// behind. The gateway funnel normally clears the flag,
+        /// but a Kahdor arrival that is not a mine arrival never
+        /// runs a funnel — without this, IsUnderground would stay
+        /// true while the player drives on the surface (FLY
+        /// blocked, DEST showing mine rows). No rendering is tied
+        /// to the flag, so clearing it is just the bool.
+        /// </summary>
+        public static void ClearUnderground()
+        {
+            IsUnderground = false;
+        }
+
+        /// <summary>
         /// 2026-12-02 (Jesse): Kahdor jump — teleport the player
         /// to a mine station (or back to the surface return point)
         /// from anywhere. Same arrival shape as TeleportUnderground

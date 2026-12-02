@@ -7,8 +7,8 @@ namespace Groundfire
 /// <summary>
 /// 2026-12-02 (Jesse): Kahdor jump — the KAHDOR button's portal.
 /// Fit the Khador Drive (gof2_085) and the KAHDOR button appears
-/// on the HUD; tap it, pick a destination from the same list the
-/// DEST picker uses (TargetLockSystem.GetAutopilotDestinations),
+/// on the HUD; tap it, pick a destination from the Kahdor list
+/// (TargetLockSystem.GetKahdorDestinations — both homeworlds),
 /// and a spiraling portal opens 10 m ahead of the vehicle. The
 /// vehicle then flies itself through the portal (external input —
 /// the NPC steering path, the autopilot's steering formula) and
@@ -78,12 +78,12 @@ public class KahdorJump : MonoBehaviour
     /// <summary>
     /// Open the portal to the picked destination and fly the
     /// vehicle through it. No-op while a jump is already in
-    /// progress, or with no live player vehicle. The two
-    /// reachability refusals are the DEST autopilot's own (see
-    /// EngageStation): from space the mine is behind the return
-    /// gate, and underground nothing but the mine is reachable —
-    /// the picker filters already hide those rows, so these only
-    /// fire if the list and the world disagree.
+    /// progress, or with no live player vehicle. A jump to a
+    /// world that does not exist yet builds it first, behind
+    /// the loading screen (same shape as the map trip's
+    /// BuildVosskThenTravel) — the picker only offers Vossk
+    /// rows once the world is built, so that is a safety net
+    /// for a stale row, not the normal path.
     /// </summary>
     public void BeginJump(TargetLockSystem.AutopilotDestination dest)
     {
@@ -96,9 +96,49 @@ public class KahdorJump : MonoBehaviour
         {
             return;
         }
+        if (dest.World == WorldId.Vossk && !VosskWorld.IsBuilt)
+        {
+            StartCoroutine(BuildVosskThenJump(dest));
+            return;
+        }
+        BeginJumpNow(dest);
+    }
+
+    private IEnumerator BuildVosskThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+        BeginJumpNow(dest);
+    }
+
+    /// <summary>
+    /// The portal flight itself. The two reachability refusals
+    /// are the DEST autopilot's own (see EngageStation): from
+    /// space the mine is behind the return gate, and underground
+    /// nothing but the mine is reachable — the picker filters
+    /// already hide those rows, so these only fire if the list
+    /// and the world disagree. Cross-world they do not apply
+    /// at all: the teleport leaves the zone by definition, so
+    /// from Terran space a Vossk mine is reachable, and from
+    /// the Terran mine a Vossk town is reachable.
+    /// </summary>
+    private void BeginJumpNow(TargetLockSystem.AutopilotDestination dest)
+    {
+        if (JumpInProgress)
+        {
+            return;
+        }
+        VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+        if (vc == null)
+        {
+            return;
+        }
         bool inSpace = JumpGateSystem.IsInSpace;
         bool underground = MineGateway.IsUnderground;
-        if (inSpace && dest.Kind == TargetLockSystem.StationKind.Mine)
+        // 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+        // same-world only — a cross-world jump bypasses both
+        // refusals. Same-world behaviour is unchanged.
+        if (dest.World == GameManager.CurrentWorld && inSpace && dest.Kind == TargetLockSystem.StationKind.Mine)
         {
             if (HUD.IsCreated)
             {
@@ -106,7 +146,7 @@ public class KahdorJump : MonoBehaviour
             }
             return;
         }
-        if (underground && dest.Kind != TargetLockSystem.StationKind.Mine)
+        if (dest.World == GameManager.CurrentWorld && underground && dest.Kind != TargetLockSystem.StationKind.Mine)
         {
             if (HUD.IsCreated)
             {
@@ -197,12 +237,11 @@ public class KahdorJump : MonoBehaviour
     /// </summary>
     private void BuildPortal(Vector3 centre, Vector3 forward)
     {
-        // 2026-12-02 (galaxy map, build 21): the portal wears
-        // the world it opens in — green spiral / ring / beacons
-        // in Vossk. Build 5 is same-world only, so the portal's
-        // world is the current world; build 6 (cross-world
-        // Kahdor) will pass the destination instead.
-        WorldId world = GameManager.CurrentWorld;
+        // 2026-12-02 (galaxy map, build 22): the portal wears
+        // the world it opens into — green spiral / ring /
+        // beacons for a Vossk destination, cyan for Terran.
+        // Same-world jumps read the same world either way.
+        WorldId world = target.World;
         portalCentre = centre;
         portalForward = forward;
         portalRoot = new GameObject("KahdorPortal");
@@ -415,11 +454,15 @@ public class KahdorJump : MonoBehaviour
     }
 
     /// <summary>
-    /// Arrival, per destination kind. The mode is set BEFORE
+    /// Arrival, per destination kind. The WORLD is set before
     /// the teleport runs (same frame — coroutine code between
-    /// yields, no Update runs in between), so no follow step
-    /// can yank the vehicle back: a diver surfaces first
-    /// (ExitDiveToFly — FollowDive would clamp a teleported
+    /// yields, no Update runs in between), so every world-aware
+    /// lookup below (return gate, mine return point, space
+    /// clamp, theme) reads the destination world; the setter
+    /// applies the theme, and is a no-op when unchanged. The
+    /// mode is set before the teleport the same way, so no
+    /// follow step can yank the vehicle back: a diver surfaces
+    /// first (ExitDiveToFly — FollowDive would clamp a teleported
     /// diver to y = −1.5), a flyer lands first where the
     /// landing is legal, and the mine / space funnels set their
     /// own flags. No forced DockNow — the garage prompt /
@@ -433,6 +476,46 @@ public class KahdorJump : MonoBehaviour
             return;
         }
         float yaw = vc.transform.eulerAngles.y;
+        // 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
+        // the world first (see the doc comment above).
+        GameManager.CurrentWorld = target.World;
+        // Zone-flag handoff — the same-world refusals in
+        // BeginJump already prevent these combinations, but the
+        // cross-world jump bypasses them, so the arrival must
+        // leave exactly one zone flag set:
+        //  * a non-mine arrival from underground leaves the mine
+        //    (the mine flag has no rendering tied to it — the
+        //    gateway funnel is what normally clears it);
+        //  * a mine arrival from space leaves space first
+        //    (restore ground rendering at the current spot —
+        //    the gateway funnel never touches IsInSpace).
+        if (target.Kind != TargetLockSystem.StationKind.Mine && !target.IsMineExit && MineGateway.IsUnderground)
+        {
+            MineGateway.ClearUnderground();
+        }
+        if (target.Kind == TargetLockSystem.StationKind.Mine && JumpGateSystem.IsInSpace)
+        {
+            JumpGateSystem.TeleportPlayer(vc.transform.position, yaw, false);
+        }
+        if (target.IsInterWorldGate)
+        {
+            // The inter-world gate row: arrive 40 m short of the
+            // destination world's gate, facing it — arriving AT
+            // the centre would fire its trigger (sphere r14)
+            // and jump the player straight back. Flying, in
+            // space, like the Space-kind arrival below.
+            if (vc.IsDiving)
+            {
+                vc.ExitDiveToFly();
+            }
+            if (!vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionFor(target.World);
+            JumpGateSystem.TeleportPlayer(gatePos, JumpGateSystem.InterWorldGateArrivalYawFor(target.World), true);
+            return;
+        }
         if (target.IsJumpgate)
         {
             // The jumpgate row (space only): arrive 40 m short
@@ -446,25 +529,29 @@ public class KahdorJump : MonoBehaviour
             Vector3 gateForward = new Vector3(
                 Mathf.Sin(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad), 0f,
                 Mathf.Cos(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad));
-            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-            // return gate of THIS world's space — the Terran static
-            // would drop a Vossk-space Kahdor jump 20 km west, at
-            // the Terran gate. (Cross-world Kahdor is build 6; this
-            // is the same-world arrival, which must already be
-            // right.)
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy, build
+            // 22 cross-world): the return gate of the DESTINATION
+            // world's space — CurrentWorld was set to it above, so
+            // this is the Vossk gate for a Vossk jump. The Terran
+            // static would drop a Vossk-space jump 20 km west, at
+            // the Terran gate.
             Vector3 pos = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                 + gateForward * 40f;
             JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
             return;
         }
-        if (target.Name == TargetLockSystem.MineExitDestinationName)
+        if (target.IsMineExit)
         {
             // Mine exit (underground only): the surface return
             // point — the same pad the return portal delivers
-            // to (see MineGateway.TeleportToSurface).
-            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-            // return point of THIS world's mine — (40, -20) in
-            // Terran, (20040, -20) in Vossk.
+            // to (see MineGateway.TeleportToSurface). Matched by
+            // flag, not by name, so the other world's row can
+            // carry its " — Vossk" suffix.
+            // 2026-12-02 (galaxy map, build 22 — Kahdor
+            // cross-world): the return point of the DESTINATION
+            // world's mine — CurrentWorld was set to it above,
+            // so this is (20040, -20) for a Vossk exit, (40,
+            // -20) for a Terran one.
             Vector2 returnXZ = MineGateway.SurfaceReturnXZFor(GameManager.CurrentWorld);
             float groundY = TerrainGenerator.SampleHeight(returnXZ.x, returnXZ.y);
             Vector3 pos = new Vector3(returnXZ.x, groundY, returnXZ.y);
