@@ -2896,7 +2896,7 @@ namespace Groundfire
         /// None. HullRepair EffectValue is hull HP/s (Deep ReBuddy).
         /// KhadorDrive is checked by category too (Kind None — its
         /// effect is travel, not a stat).</summary>
-        private string EquipmentEffectSummary(EquipmentDef def)
+        internal static string EquipmentEffectSummary(EquipmentDef def)
         {
             if (def.Category == EquipmentCategory.Harpoon)
             {
@@ -2936,7 +2936,7 @@ namespace Groundfire
             }
         }
 
-        private string EquipmentCategoryLabel(EquipmentCategory category)
+        internal static string EquipmentCategoryLabel(EquipmentCategory category)
         {
             switch (category)
             {

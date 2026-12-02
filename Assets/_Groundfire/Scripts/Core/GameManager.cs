@@ -136,6 +136,10 @@ namespace Groundfire
             // environment (station, planet, return gate). Idempotent;
             // creates its own GameObject when the scene has none.
             JumpGateSystem.Ensure();
+            // 2026-12-02 (Jesse): sky ring obstacle course — the
+            // 15-ring zigzag at x = 1500, y = 120 (builds its own
+            // rings + popup / timer UI; owns its Update poll).
+            SkyRingCourse.Ensure();
             // 2026-11-30 mine gateway: desert mine-shaft entrance +
             // underground return gateway. Idempotent; creates its own
             // GameObject when the scene has none.

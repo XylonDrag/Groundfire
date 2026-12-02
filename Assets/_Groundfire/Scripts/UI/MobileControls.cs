@@ -711,6 +711,16 @@ namespace Groundfire
         // button stays visible as the abort tap.
         private Button kahdorButton;
         private bool kahdorButtonVisible;
+        // 2026-12-02 (Jesse): EQUIP button — opens the in-flight
+        // loadout panel (fitted equipment + cargo pool, fit /
+        // unequip while playing). Always available in gameplay
+        // (Update poll, same pattern as STEALTH / KAHDOR): hidden
+        // with HIDE BUTTONS, and hidden while the hangar is open
+        // (the hangar's own Equip tab covers it there). NOT in
+        // hideableButtons — the poll gates it, so the hide can
+        // never fight the poll's change-detection flag.
+        private Button equipButton;
+        private bool equipButtonVisible;
         // 2026-12-01 (Jesse): BOOST needs a fitted booster — the
         // button + charge bar hide entirely without one (Update
         // poll), so there is never a dead BOOST button on screen.
@@ -1123,6 +1133,22 @@ namespace Groundfire
                 {
                     kahdorButtonVisible = showKahdor;
                     kahdorButton.gameObject.SetActive(showKahdor);
+                }
+            }
+            // 2026-12-02 (Jesse): EQUIP — always available in
+            // gameplay (the loadout panel works flying, driving,
+            // diving, in space and in the mine), hidden with HIDE
+            // BUTTONS and while the hangar is open (the hangar's
+            // own Equip tab covers it there). Same self-heal
+            // pattern as STEALTH / KAHDOR above.
+            if (equipButton != null)
+            {
+                bool showEquip = !ButtonsHidden && !GarageUI.GarageOpen;
+                if (showEquip != equipButtonVisible
+                    || equipButton.gameObject.activeSelf != showEquip)
+                {
+                    equipButtonVisible = showEquip;
+                    equipButton.gameObject.SetActive(showEquip);
                 }
             }
             // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
@@ -1842,6 +1868,11 @@ namespace Groundfire
                 // dialog — a stale confirm must never reopen over
                 // the garage / pause menu / photo mode.
                 CloseSelfDestructDialog();
+                // 2026-12-02 (Jesse): same for the in-flight
+                // loadout panel and the ring course popup — both
+                // are gameplay-only modals, never over a menu.
+                LoadoutPanel.HideIfOpen();
+                SkyRingCourse.ClosePopup();
                 FireHeld = false;
                 // 2026-12-01 (Jesse): AUTO FIRE latches off with
                 // the rest (pause / garage / main menu / photo
@@ -3111,6 +3142,31 @@ namespace Groundfire
             kahdorButton.onClick.AddListener(OnKahdorTapped);
             kahdorButton.gameObject.SetActive(false);
 
+            // 2026-12-02 (Jesse): EQUIP button — tap = open the
+            // in-flight loadout panel (fitted equipment + cargo
+            // pool, fit / unequip while playing). Position: same
+            // toggles row as HIDE BUTTONS / HIDE LABELS / KAHDOR —
+            // centre (safeLeft+608, safeBottom+562), 84x80 as
+            // fitted (round: 84 is the 84x80 floor, and "EQUIP"
+            // at 14 pt is 43.6 px, which fits the 0.88x84 round
+            // fill). It sits between HIDE LABELS (ends 532.2) and
+            // KAHDOR (starts 684.75) with 33.8 / 34.75 px clear
+            // — see hud_layout_check.py. Created hidden; the poll
+            // shows it (same pattern as STEALTH / KAHDOR).
+            equipButton = CreateTapButton("EquipButton", "EQUIP", 64f);
+            RectTransform equipRect = equipButton.GetComponent<RectTransform>();
+            equipRect.anchorMin = new Vector2(0f, 0f);
+            equipRect.anchorMax = new Vector2(0f, 0f);
+            equipRect.anchoredPosition = new Vector2(safeLeft + 608f, safeBottom + 562f);
+            Text equipLabelText = equipButton.GetComponentInChildren<Text>();
+            if (equipLabelText != null)
+            {
+                equipLabelText.fontSize = 14;
+            }
+            FitButtonToLabel(equipButton.gameObject, 84f, StripLabelPad);
+            equipButton.onClick.AddListener(OnEquipTapped);
+            equipButton.gameObject.SetActive(false);
+
             // 2026-11-30 (Jesse): SPEED SLIDER — GoF2-style throttle,
             // vertical on the right edge, LEFT of the STOP button (STOP
             // spans x right 228–308; the slider spans 330–370) and clear
@@ -3448,7 +3504,10 @@ namespace Groundfire
             // 2026-12-02 (Jesse): the Kahdor picker is the same
             // modal shape, one picker at a time — opening DEST
             // closes it (and OpenKahdorPicker closes DEST back).
+            // Same for the loadout panel and the ring popup.
             CloseKahdorPicker();
+            LoadoutPanel.HideIfOpen();
+            SkyRingCourse.ClosePopup();
             RebuildDestPickerRows(vehicle.transform.position);
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
@@ -3997,6 +4056,46 @@ namespace Groundfire
         // KAHDOR tap: toggle the picker (same tap pattern as
         // DEST). While a jump is in progress the button is the
         // abort tap — the portal despawns and nothing teleports.
+        // 2026-12-02 (Jesse): EQUIP tap — toggle the in-flight
+        // loadout panel (fitted equipment + cargo pool, fit /
+        // unequip while playing). Opening it closes the pickers
+        // and the ring popup (one modal at a time); closing it is
+        // just the toggle.
+        private void OnEquipTapped()
+        {
+            AudioManager.PlayClick();
+            if (LoadoutPanel.IsOpen)
+            {
+                LoadoutPanel.HideIfOpen();
+            }
+            else
+            {
+                ClosePickers();
+                SkyRingCourse.ClosePopup();
+                LoadoutPanel.Show();
+            }
+        }
+
+        // 2026-12-02 (Jesse): closes the DEST and Kahdor pickers
+        // (and the self-destruct dialog, which is the same shape)
+        // — the loadout panel and the ring course use it so only
+        // one modal is ever open at a time.
+        public void ClosePickers()
+        {
+            CloseDestPicker();
+            CloseKahdorPicker();
+            CloseSelfDestructDialog();
+        }
+
+        // 2026-12-02 (Jesse): is any modal picker open — the
+        // ring course uses it to hold its popup while one is.
+        public bool IsPickerOpen()
+        {
+            return (destPickerObj != null && destPickerObj.activeSelf)
+                || (kahdorPickerObj != null && kahdorPickerObj.activeSelf)
+                || (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf);
+        }
+
         private void OnKahdorTapped()
         {
             AudioManager.PlayClick();
@@ -4048,7 +4147,10 @@ namespace Groundfire
                 return false;
             }
             // One picker at a time — opening KAHDOR closes DEST.
+            // Same for the loadout panel and the ring popup.
             CloseDestPicker();
+            LoadoutPanel.HideIfOpen();
+            SkyRingCourse.ClosePopup();
             RebuildKahdorPickerRows(vehicle.transform.position);
             kahdorPickerObj.SetActive(true);
             if (kahdorPickerScroll != null)
