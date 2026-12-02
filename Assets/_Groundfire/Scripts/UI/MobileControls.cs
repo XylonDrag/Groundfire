@@ -428,11 +428,14 @@ namespace Groundfire
         // sortingOrder 140 (above KAHDOR 130, DEST 120, garage
         // 100), data-driven rows from GalaxyTravel.Homeworlds, so
         // the third, fourth, … homeworlds slot in by appending to
-        // that list. The map button is poll-gated like EQUIP
-        // (NOT in hideableButtons): always visible in gameplay,
-        // hidden with HIDE BUTTONS and while the hangar is open.
+        // that list. The map buttons (GALAXY MAP + WORLD MAP)
+        // are poll-gated like EQUIP (NOT in hideableButtons):
+        // always visible in gameplay, hidden with HIDE BUTTONS
+        // and while the hangar is open.
         private Button mapButton;
         private bool mapButtonVisible;
+        private Button worldMapButton;
+        private bool worldMapButtonVisible;
         private GameObject galaxyMapPicker;
         private Transform galaxyMapContent;
         private ScrollRect galaxyMapScroll;
@@ -1234,6 +1237,20 @@ namespace Groundfire
                 {
                     mapButtonVisible = showMap;
                     mapButton.gameObject.SetActive(showMap);
+                }
+            }
+            // 2026-12-02 (Jesse): WORLD MAP button — same poll
+            // gating as the galaxy map button (NOT in
+            // hideableButtons): HIDE BUTTONS hides it, the hangar
+            // hides it, and the poll can never fight the hide.
+            if (worldMapButton != null)
+            {
+                bool showWorldMap = !ButtonsHidden && !GarageUI.GarageOpen;
+                if (showWorldMap != worldMapButtonVisible
+                    || worldMapButton.gameObject.activeSelf != showWorldMap)
+                {
+                    worldMapButtonVisible = showWorldMap;
+                    worldMapButton.gameObject.SetActive(showWorldMap);
                 }
             }
             // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
@@ -3433,30 +3450,71 @@ namespace Groundfire
                 -(safeRight + 96f + freezeRect.sizeDelta.x * 0.5f),
                 -(safeTop + 48f));
 
-            // 2026-12-02 (Jesse): MAP button — tap = open the
-            // galaxy map (tap a homeworld to fly there). Position:
-            // same top-right row as PAUSE / FREEZE, 16 px left of
-            // FREEZE — centre (safeRight+235, safeTop+48), 84x80
-            // as fitted (round: 84 is the 84x80 floor, and "MAP"
-            // at 14 pt is 30.3 px, which fits the 0.88x84 round
-            // fill with room to spare). 10 px clear of FREEZE on
-            // the right and of the tracker panel on the left — see
-            // hud_layout_check.py. NOT in hideableButtons: it
-            // stays visible like DEST (the Update poll gates it,
-            // so the hide can never fight the poll's flag).
-            mapButton = CreateTapButton("MapButton", "MAP", 64f);
+            // 2026-12-02 (Jesse): GALAXY MAP button — tap = open
+            // the galaxy map (tap a homeworld to fly there).
+            // Renamed from "MAP" (build 36) so the two map
+            // buttons read apart. POSITION: same top row as
+            // PAUSE / FREEZE, but NOT beside FREEZE — the DEST
+            // picker X sits at x 866–910 in this row (its panel
+            // is 560 wide, centred), so a button beside FREEZE
+            // would cover it ("no button covers any other
+            // button"). The pair instead sits in the free top
+            // stretch, right edge 10 px left of the tracker
+            // panel (x 818), GALAXY MAP on the right. Centre
+            // recentred on the fitted width (the FREEZE
+            // pattern). SIZE: CreateTapButton's internal 18 pt
+            // fit already grows both map buttons to the 120 cap,
+            // so they are 120x80 strips (like HIDE BUTTONS) and
+            // the 14 pt labels (90.3 / 86.3 px) fit the 112 px
+            // strip fill with room; the 14 pt refit below is a
+            // no-op on width today and guards the intent. NOT in
+            // hideableButtons: it stays visible like DEST (the
+            // Update poll gates it, so the hide can never fight
+            // the poll's flag). See hud_layout_check.py.
+            mapButton = CreateTapButton("MapButton", "GALAXY MAP", 64f);
             RectTransform mapRect = mapButton.GetComponent<RectTransform>();
             mapRect.anchorMin = new Vector2(1f, 1f);
             mapRect.anchorMax = new Vector2(1f, 1f);
-            mapRect.anchoredPosition = new Vector2(-(safeRight + 235f), -(safeTop + 48f));
+            mapRect.anchoredPosition = new Vector2(-(safeRight + 522f), -(safeTop + 48f));
             Text mapLabelText = mapButton.GetComponentInChildren<Text>();
             if (mapLabelText != null)
             {
                 mapLabelText.fontSize = 14;
             }
-            FitButtonToLabel(mapButton.gameObject, 84f, StripLabelPad);
+            FitButtonToLabel(mapButton.gameObject, 150f, 20f);
+            // Recentre on the fitted width: right edge 10 px left of the tracker panel.
+            mapRect.anchoredPosition = new Vector2(
+                -(safeRight + 462f + mapRect.sizeDelta.x * 0.5f),
+                -(safeTop + 48f));
             mapButton.onClick.AddListener(OnMapTapped);
             mapButton.gameObject.SetActive(false);
+
+            // 2026-12-02 (Jesse): WORLD MAP button — tap = open
+            // the world map (where you are in the current
+            // homeworld). Position: same top row, 12 px left of
+            // GALAXY MAP — right edge 462 + galaxy width + 12
+            // from the right edge, centre recentred on the
+            // fitted widths (the FREEZE pattern). Same 120x80
+            // strip shape and 14 pt label as GALAXY MAP, same
+            // poll gating, so HIDE BUTTONS and the hangar hide
+            // it the same way.
+            worldMapButton = CreateTapButton("WorldMapButton", "WORLD MAP", 64f);
+            RectTransform worldMapRect = worldMapButton.GetComponent<RectTransform>();
+            worldMapRect.anchorMin = new Vector2(1f, 1f);
+            worldMapRect.anchorMax = new Vector2(1f, 1f);
+            worldMapRect.anchoredPosition = new Vector2(-(safeRight + 654f), -(safeTop + 48f));
+            Text worldMapLabelText = worldMapButton.GetComponentInChildren<Text>();
+            if (worldMapLabelText != null)
+            {
+                worldMapLabelText.fontSize = 14;
+            }
+            FitButtonToLabel(worldMapButton.gameObject, 150f, 20f);
+            // Recentre on the fitted widths: right edge 12 px left of GALAXY MAP.
+            worldMapRect.anchoredPosition = new Vector2(
+                -(safeRight + 462f + mapRect.sizeDelta.x + 12f + worldMapRect.sizeDelta.x * 0.5f),
+                -(safeTop + 48f));
+            worldMapButton.onClick.AddListener(OnWorldMapTapped);
+            worldMapButton.gameObject.SetActive(false);
 
             // 2026-12-02 (Jesse): HIDE BUTTONS toggle — tap = hide
             // every gameplay button except the joystick, FIRE, DEST
@@ -4548,6 +4606,7 @@ namespace Groundfire
             return (destPickerObj != null && destPickerObj.activeSelf)
                 || (kahdorPickerObj != null && kahdorPickerObj.activeSelf)
                 || (galaxyMapPicker != null && galaxyMapPicker.activeSelf)
+                || (WorldMapUI.IsCreated && WorldMapUI.Instance.IsOpen)
                 || (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf);
         }
 
@@ -4788,6 +4847,32 @@ namespace Groundfire
             OpenGalaxyMap();
         }
 
+        // WORLD MAP tap: toggle the world map (same tap pattern
+        // as the galaxy map). One modal at a time — opening it
+        // closes the galaxy map, and the galaxy map closes it.
+        // No vehicle check: the map still shows the towns with
+        // the arrow hidden (Open handles a missing vehicle), and
+        // the button only shows in gameplay anyway. A failed
+        // build toasts "WORLD MAP unavailable" instead of doing
+        // nothing — the build-24 lesson from the MAP button.
+        private void OnWorldMapTapped()
+        {
+            AudioManager.PlayClick();
+            if (WorldMapUI.IsCreated && WorldMapUI.Instance.IsOpen)
+            {
+                WorldMapUI.Instance.Close();
+                return;
+            }
+            CloseGalaxyMap();
+            if (!WorldMapUI.Instance.Open())
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("WORLD MAP unavailable", 1.5f);
+                }
+            }
+        }
+
         private bool OpenGalaxyMap()
         {
             GameManager gameManager = GameManager.Instance;
@@ -4823,18 +4908,20 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("MAP unavailable", 1.5f);
+                    HUD.Instance.ShowMessage("GALAXY MAP unavailable", 1.5f);
                 }
                 return false;
             }
             // One modal at a time — opening the map closes the
-            // pickers, the loadout panel and the ring popup.
-            // (Build 24: guarded like OpenDestPicker — a throw
-            // here used to kill the open silently.)
+            // pickers, the world map, the loadout panel and the
+            // ring popup. (Build 24: guarded like
+            // OpenDestPicker — a throw here used to kill the open
+            // silently.)
             try
             {
                 CloseDestPicker();
                 CloseKahdorPicker();
+                CloseWorldMap();
                 LoadoutPanel.HideIfOpen();
                 SkyRingCourse.ClosePopup();
                 RebuildGalaxyMapRows();
@@ -4846,7 +4933,7 @@ namespace Groundfire
                 Debug.LogException(e);
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("MAP unavailable", 1.5f);
+                    HUD.Instance.ShowMessage("GALAXY MAP unavailable", 1.5f);
                 }
                 return false;
             }
@@ -4863,6 +4950,19 @@ namespace Groundfire
             if (galaxyMapPicker != null)
             {
                 galaxyMapPicker.SetActive(false);
+            }
+            // One modal at a time — every CloseGalaxyMap call
+            // site (garage/pause/photo mode, the pickers, the
+            // ring course) closes the world map too, so the two
+            // maps can never sit open together or over a menu.
+            CloseWorldMap();
+        }
+
+        private void CloseWorldMap()
+        {
+            if (WorldMapUI.IsCreated)
+            {
+                WorldMapUI.Instance.Close();
             }
         }
 

@@ -1,0 +1,968 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// WORLD MAP (build 36, Jesse): a top-down (x/z) schematic of the
+    /// homeworld the player is standing in — "where you are on a map
+    /// in relation to the whole world that you are in".
+    ///
+    /// Full-screen overlay in the galaxy-map picker's style (own
+    /// Canvas, dim blocker that closes on tap, X close button, title):
+    /// the ocean rect as the background, the land rect drawn on it
+    /// with its shoreline edge, every town and station in the current
+    /// world as a dot + name label coloured by the same kind rules
+    /// the HUD station markers use (HUD.StationMarkerColor), a live
+    /// player arrow showing position AND heading, the autopilot
+    /// destination (gold ◆) and the tracked mission target (gold ★,
+    /// the build-32 language). The jump gate and the stunt area sit
+    /// outside the drawn rect, so they are labelled edge markers,
+    /// never fake positions inside it. The CD2 stunt area (plan
+    /// origin world x 60000, rect x 32,000–92,000) is ~27 km east of
+    /// the ocean's east edge — drawing it to scale would crush the
+    /// homeworld to a sliver, so it is an edge marker instead
+    /// ("STUNT AREA ▶"); the Terran stunt gate itself (-450, -450)
+    /// IS inside the land rect and gets a real dot.
+    ///
+    /// VIEW-ONLY: no tap-to-travel — DEST already does travel.
+    /// Does NOT pause the game (same as the galaxy map).
+    ///
+    /// WIRING (MobileControls.cs, build 36): the WORLD MAP button
+    /// calls Toggle() (closing the galaxy map first); the GALAXY MAP
+    /// button / OpenGalaxyMap closes this map first; SetVisible(false)
+    /// closes it with the rest of the modals; IsPickerOpen() counts
+    /// it open (ring-course prompts hold while any modal is open).
+    /// The map button poll (show = !ButtonsHidden && !GarageOpen)
+    /// is what hides the button with HIDE BUTTONS — the same
+    /// pattern as the MAP button, NOT the hideableButtons list.
+    /// </summary>
+    public class WorldMapUI : MonoBehaviour
+    {
+        private static WorldMapUI instance;
+        public static WorldMapUI Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("WorldMapUI");
+                    instance = go.AddComponent<WorldMapUI>();
+                }
+                return instance;
+            }
+        }
+
+        public static bool IsCreated { get { return instance != null; } }
+
+        public bool IsOpen { get { return mapRoot != null && mapRoot.activeSelf; } }
+
+        // Panel 800x640 on the 1280x720 reference canvas. Map area:
+        // 12 px side padding, title + subtitle eat 78 px at the top,
+        // legend 34 px at the bottom → 776 x 528. The ocean rect
+        // (10000 x 7700 m) fits at scale 0.0686 → 686 x 528 px; the
+        // land rect (6000 x 3700) lands centred (2000 m ocean margin
+        // on every side, so both rects share a centre).
+        private const float PanelWidth = 800f;
+        private const float PanelHeight = 640f;
+        private const float MapAreaSidePad = 12f;
+        private const float MapAreaTop = 78f;
+        private const float MapAreaBottom = 34f;
+        private const float OceanWidthM = 10000f;
+        private const float OceanHeightM = 7700f;
+        private const float DotSize = 14f;
+        private const int LabelFontSize = 13;
+        private const float LabelHeight = 20f;
+        private const float LabelGap = 8f;
+        private const float LabelMinGapY = 20f;
+
+        private static readonly Color PanelColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+        private static readonly Color OceanColor = new Color(0.05f, 0.16f, 0.28f, 1f);
+        private static readonly Color LandColor = new Color(0.23f, 0.27f, 0.20f, 1f);
+        private static readonly Color LandEdgeColor = new Color(0.55f, 0.60f, 0.42f, 1f);
+        private static readonly Color AccentColor = new Color(1f, 0.72f, 0.15f, 1f);
+        private static readonly Color GoldColor = new Color(1f, 0.80f, 0.10f, 1f);
+        private static readonly Color PaleGoldColor = new Color(1f, 0.90f, 0.55f, 1f);
+        private static readonly Color StuntGateColor = new Color(1f, 0.25f, 0.80f, 1f);
+        private static readonly Color GateEdgeColor = new Color(0.60f, 0.90f, 1f, 1f);
+        private static readonly Color OffMapColor = new Color(0.70f, 0.70f, 0.70f, 1f);
+
+        private GameObject mapRoot;
+        private Text subtitleText;
+        private RectTransform mapAreaRect;
+        private RectTransform oceanRect;
+        private float mapScale;
+        private float mapPixelW;
+        private float mapPixelH;
+        private WorldId shownWorld = WorldId.Terran;
+        private float shownWorldOffsetX;
+
+        // Per-open dot/label objects (rebuilt on Open + world change).
+        private readonly List<GameObject> dotObjects = new List<GameObject>();
+        private readonly List<LabelEntry> labelEntries = new List<LabelEntry>();
+
+        // Live markers, built once with the chrome, repositioned.
+        private Text playerArrowText;
+        private Text playerYouText;
+        private RectTransform playerArrowRect;
+        private Text destMarkerText;
+        private Text destLabelText;
+        private Text missionMarkerText;
+        private Text missionLabelText;
+        private string lastDestLabel = "\u0001";
+        private string lastMissionLabel = "\u0001";
+
+        private float markerTimer;
+        private float worldCheckTimer;
+
+        private struct LabelEntry
+        {
+            public Text label;
+            public RectTransform rect;
+            public Vector2 dotPos;
+            public bool labelOnLeft;
+            public float width;
+        }
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+        }
+
+        /// <summary>Open the map for the world the player is in.
+        /// Builds the chrome on first use; false if the build
+        /// throws (caller toasts "WORLD MAP unavailable").</summary>
+        public bool Open()
+        {
+            if (mapRoot == null)
+            {
+                try
+                {
+                    Build();
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[WorldMapUI] Build failed: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                    if (mapRoot != null)
+                    {
+                        Destroy(mapRoot);
+                        mapRoot = null;
+                    }
+                    return false;
+                }
+            }
+            if (mapRoot == null)
+            {
+                return false;
+            }
+            shownWorld = CurrentPlayerWorld();
+            RebuildDots();
+            UpdateSubtitle();
+            mapRoot.SetActive(true);
+            RefreshMarkers(true);
+            return true;
+        }
+
+        public void Close()
+        {
+            if (mapRoot != null)
+            {
+                mapRoot.SetActive(false);
+            }
+        }
+
+        public void Toggle()
+        {
+            if (IsOpen)
+            {
+                Close();
+            }
+            else
+            {
+                Open();
+            }
+        }
+
+        private WorldId CurrentPlayerWorld()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                return WorldData.WorldForX(gm.PlayerVehicle.transform.position.x);
+            }
+            return GameManager.CurrentWorld;
+        }
+
+        private void Update()
+        {
+            if (mapRoot == null || !mapRoot.activeSelf)
+            {
+                return;
+            }
+            UpdatePlayerArrow();
+            markerTimer += Time.unscaledDeltaTime;
+            if (markerTimer >= 0.25f)
+            {
+                markerTimer = 0f;
+                RefreshMarkers(false);
+            }
+            worldCheckTimer += Time.unscaledDeltaTime;
+            if (worldCheckTimer >= 0.5f)
+            {
+                worldCheckTimer = 0f;
+                WorldId now = CurrentPlayerWorld();
+                if (now != shownWorld)
+                {
+                    shownWorld = now;
+                    RebuildDots();
+                    UpdateSubtitle();
+                }
+            }
+        }
+
+        // ---------- chrome (galaxy-map picker shape) ----------
+
+        private void Build()
+        {
+            mapRoot = new GameObject("WorldMap");
+            mapRoot.transform.SetParent(transform, false);
+            Canvas canvas = mapRoot.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 140;
+            CanvasScaler scaler = mapRoot.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+            mapRoot.AddComponent<GraphicRaycaster>();
+            RectTransform rootRect = mapRoot.AddComponent<RectTransform>();
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = Vector2.zero;
+            rootRect.offsetMax = Vector2.zero;
+
+            // Dim blocker: taps outside the panel close the map.
+            GameObject blockerObj = new GameObject("WorldMapBlocker");
+            blockerObj.transform.SetParent(mapRoot.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(Close);
+
+            // Centred panel.
+            GameObject panelObj = new GameObject("WorldMapPanel");
+            panelObj.transform.SetParent(mapRoot.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = PanelColor;
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            Text titleText = CreateLabel(panelObj.transform, "WORLD MAP", 22);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(0f, 36f);
+
+            subtitleText = CreateLabel(panelObj.transform, string.Empty, 14);
+            subtitleText.color = AccentColor;
+            RectTransform subRect = subtitleText.rectTransform;
+            subRect.anchorMin = new Vector2(0f, 1f);
+            subRect.anchorMax = new Vector2(1f, 1f);
+            subRect.pivot = new Vector2(0.5f, 1f);
+            subRect.anchoredPosition = new Vector2(0f, -50f);
+            subRect.sizeDelta = new Vector2(0f, 22f);
+
+            // X button, top-right of the panel — plain builder
+            // (Image + Button + Text, no label measuring, no baked
+            // style), the build-24 lesson from the DEST/KAHDOR/MAP
+            // pickers: the measuring path used to kill the open.
+            Button closeButton = CreateCloseButton(panelObj.transform, "WorldMapClose");
+            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+            closeRect.anchorMin = new Vector2(1f, 1f);
+            closeRect.anchorMax = new Vector2(1f, 1f);
+            closeRect.pivot = new Vector2(1f, 1f);
+            closeRect.anchoredPosition = new Vector2(-10f, -10f);
+            closeButton.onClick.AddListener(Close);
+
+            // Legend, bottom of the panel.
+            Text legendText = CreateLabel(panelObj.transform,
+                "Amber towns · Blue sky · Cyan water · Violet deep · Orange mine · ★ Mission · ◆ Destination", 12);
+            legendText.color = new Color(0.80f, 0.82f, 0.85f, 1f);
+            RectTransform legendRect = legendText.rectTransform;
+            legendRect.anchorMin = new Vector2(0f, 0f);
+            legendRect.anchorMax = new Vector2(1f, 0f);
+            legendRect.pivot = new Vector2(0.5f, 0f);
+            legendRect.anchoredPosition = new Vector2(0f, 8f);
+            legendRect.sizeDelta = new Vector2(0f, 20f);
+
+            // Map area: full width inside the panel, title above,
+            // legend below. The ocean rect fits here (see header).
+            GameObject mapAreaObj = new GameObject("WorldMapArea");
+            mapAreaObj.transform.SetParent(panelObj.transform, false);
+            mapAreaRect = mapAreaObj.AddComponent<RectTransform>();
+            mapAreaRect.anchorMin = Vector2.zero;
+            mapAreaRect.anchorMax = Vector2.one;
+            mapAreaRect.offsetMin = new Vector2(MapAreaSidePad, MapAreaBottom);
+            mapAreaRect.offsetMax = new Vector2(-MapAreaSidePad, -MapAreaTop);
+            float areaW = PanelWidth - MapAreaSidePad * 2f;
+            float areaH = PanelHeight - MapAreaTop - MapAreaBottom;
+            mapScale = Mathf.Min(areaW / OceanWidthM, areaH / OceanHeightM);
+            mapPixelW = OceanWidthM * mapScale;
+            mapPixelH = OceanHeightM * mapScale;
+
+            // Ocean background (the whole drawn rect).
+            GameObject oceanObj = new GameObject("Ocean");
+            oceanObj.transform.SetParent(mapAreaRect, false);
+            Image oceanImage = oceanObj.AddComponent<Image>();
+            oceanImage.color = OceanColor;
+            oceanRect = oceanObj.GetComponent<RectTransform>();
+            oceanRect.anchorMin = new Vector2(0.5f, 0.5f);
+            oceanRect.anchorMax = new Vector2(0.5f, 0.5f);
+            oceanRect.pivot = new Vector2(0.5f, 0.5f);
+            oceanRect.sizeDelta = new Vector2(mapPixelW, mapPixelH);
+            oceanRect.anchoredPosition = Vector2.zero;
+
+            // Land rect, centred in the ocean rect (2000 m margin
+            // on every side), with a pale edge so the shoreline
+            // reads as a line, not a colour step.
+            float landW = (WorldData.LandMaxX - WorldData.LandMinX) * mapScale;
+            float landH = (WorldData.LandMaxZ - WorldData.LandMinZ) * mapScale;
+            GameObject edgeObj = new GameObject("LandEdge");
+            edgeObj.transform.SetParent(mapAreaRect, false);
+            Image edgeImage = edgeObj.AddComponent<Image>();
+            edgeImage.color = LandEdgeColor;
+            RectTransform edgeRect = edgeObj.GetComponent<RectTransform>();
+            edgeRect.anchorMin = new Vector2(0.5f, 0.5f);
+            edgeRect.anchorMax = new Vector2(0.5f, 0.5f);
+            edgeRect.pivot = new Vector2(0.5f, 0.5f);
+            edgeRect.sizeDelta = new Vector2(landW + 6f, landH + 6f);
+            edgeRect.anchoredPosition = Vector2.zero;
+            GameObject landObj = new GameObject("Land");
+            landObj.transform.SetParent(mapAreaRect, false);
+            Image landImage = landObj.AddComponent<Image>();
+            landImage.color = LandColor;
+            RectTransform landRect = landObj.GetComponent<RectTransform>();
+            landRect.anchorMin = new Vector2(0.5f, 0.5f);
+            landRect.anchorMax = new Vector2(0.5f, 0.5f);
+            landRect.pivot = new Vector2(0.5f, 0.5f);
+            landRect.sizeDelta = new Vector2(landW, landH);
+            landRect.anchoredPosition = Vector2.zero;
+
+            // Live markers, built once, repositioned in Update.
+            playerArrowText = CreateLabel(mapAreaRect, "▲", 26);
+            playerArrowText.color = Color.white;
+            AddOutline(playerArrowText);
+            playerArrowRect = playerArrowText.rectTransform;
+            playerArrowRect.anchorMin = new Vector2(0.5f, 0.5f);
+            playerArrowRect.anchorMax = new Vector2(0.5f, 0.5f);
+            playerArrowRect.pivot = new Vector2(0.5f, 0.5f);
+            playerArrowRect.sizeDelta = new Vector2(30f, 30f);
+            playerYouText = CreateLabel(mapAreaRect, "YOU", 12);
+            AddOutline(playerYouText);
+            RectTransform youRect = playerYouText.rectTransform;
+            youRect.anchorMin = new Vector2(0.5f, 0.5f);
+            youRect.anchorMax = new Vector2(0.5f, 0.5f);
+            youRect.pivot = new Vector2(0.5f, 0.5f);
+            youRect.sizeDelta = new Vector2(60f, 16f);
+
+            destMarkerText = CreateLabel(mapAreaRect, "◆", 22);
+            destMarkerText.color = GoldColor;
+            AddOutline(destMarkerText);
+            RectTransform destRect = destMarkerText.rectTransform;
+            destRect.anchorMin = new Vector2(0.5f, 0.5f);
+            destRect.anchorMax = new Vector2(0.5f, 0.5f);
+            destRect.pivot = new Vector2(0.5f, 0.5f);
+            destRect.sizeDelta = new Vector2(26f, 26f);
+            destLabelText = CreateLabel(mapAreaRect, string.Empty, LabelFontSize);
+            destLabelText.color = PaleGoldColor;
+            AddOutline(destLabelText);
+            destLabelText.alignment = TextAnchor.MiddleLeft;
+            RectTransform destLabelRect = destLabelText.rectTransform;
+            destLabelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            destLabelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            destLabelRect.pivot = new Vector2(0f, 0.5f);
+            destLabelRect.sizeDelta = new Vector2(10f, LabelHeight);
+
+            missionMarkerText = CreateLabel(mapAreaRect, "★", 24);
+            missionMarkerText.color = GoldColor;
+            AddOutline(missionMarkerText);
+            RectTransform missionRect = missionMarkerText.rectTransform;
+            missionRect.anchorMin = new Vector2(0.5f, 0.5f);
+            missionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            missionRect.pivot = new Vector2(0.5f, 0.5f);
+            missionRect.sizeDelta = new Vector2(28f, 28f);
+            missionLabelText = CreateLabel(mapAreaRect, string.Empty, LabelFontSize);
+            missionLabelText.color = PaleGoldColor;
+            AddOutline(missionLabelText);
+            missionLabelText.alignment = TextAnchor.MiddleLeft;
+            RectTransform missionLabelRect = missionLabelText.rectTransform;
+            missionLabelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            missionLabelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            missionLabelRect.pivot = new Vector2(0f, 0.5f);
+            missionLabelRect.sizeDelta = new Vector2(10f, LabelHeight);
+
+            mapRoot.SetActive(false);
+        }
+
+        private void UpdateSubtitle()
+        {
+            if (subtitleText == null)
+            {
+                return;
+            }
+            subtitleText.text = shownWorld == WorldId.Vossk
+                ? "VOSSK HOMEWORLD"
+                : "TERRAN HOMEWORLD";
+        }
+
+        // ---------- dots (rebuilt on Open + world change) ----------
+
+        private void RebuildDots()
+        {
+            for (int i = dotObjects.Count - 1; i >= 0; i--)
+            {
+                if (dotObjects[i] != null)
+                {
+                    Destroy(dotObjects[i]);
+                }
+            }
+            dotObjects.Clear();
+            labelEntries.Clear();
+            shownWorldOffsetX = WorldData.WorldOffsetFor(shownWorld);
+            if (mapAreaRect == null)
+            {
+                return;
+            }
+
+            // Every town and station in this world, from TownId —
+            // the same positions the game builds from, so the map
+            // can never disagree with the world. Mine stations are
+            // underground but they ARE in the world (same x/z as
+            // the sky pad for Mine Central — the label de-overlap
+            // below staggers them apart).
+            for (int t = 0; t < 44; t++)
+            {
+                TownId town = (TownId)t;
+                if (WorldData.WorldOf(town) != shownWorld)
+                {
+                    continue;
+                }
+                Vector3 pos = WorldData.TownPos(town);
+                string name = MissionText.TownName(town);
+                AddDot(pos, name, StationColor(name, pos));
+            }
+
+            // Terran stunt gate (-450, -450): inside the land rect,
+            // so it gets a real dot. No Vossk stunt gate exists.
+            if (shownWorld == WorldId.Terran)
+            {
+                Vector3 gatePos = new Vector3(
+                    StuntGate.TerranGateXZ.x, 0f, StuntGate.TerranGateXZ.y);
+                AddDot(gatePos, "STUNT GATE", StuntGateColor);
+            }
+
+            // Jump gate: off-map east in both worlds (Terran
+            // 8800, Vossk 28800). Labelled edge marker, never a
+            // fake position inside the rect.
+            Vector3 jumpPos = JumpGateSystem.InterWorldGatePosition
+                + new Vector3(shownWorldOffsetX, 0f, 0f);
+            AddEdgeMarker(jumpPos,
+                TargetLockSystem.InterWorldGateDestinationName(shownWorld),
+                GateEdgeColor);
+
+            // Stunt area itself: far east off-map (rect x
+            // 32,000–92,000). Edge marker at the Terran gate's
+            // map height; Terran only.
+            if (shownWorld == WorldId.Terran)
+            {
+                AddEdgeMarker(new Vector3(60000f, 0f, -450f),
+                    "STUNT AREA", StuntGateColor);
+            }
+
+            // Space + Moon stations, only while in space (the
+            // same visibility rule as the DEST list): their
+            // positions are off the drawn rect, so edge markers.
+            if (JumpGateSystem.IsInSpace)
+            {
+                List<TargetLockSystem.AutopilotDestination> dests =
+                    TargetLockSystem.GetAutopilotDestinations();
+                if (dests != null)
+                {
+                    for (int i = 0; i < dests.Count; i++)
+                    {
+                        TargetLockSystem.AutopilotDestination dest = dests[i];
+                        if (dest.Kind != TargetLockSystem.StationKind.Space
+                            || dest.IsJumpgate || dest.IsMission)
+                        {
+                            continue;
+                        }
+                        AddEdgeMarker(dest.Position, dest.Name,
+                            StationColor(dest.Name, dest.Position));
+                    }
+                }
+            }
+
+            DeoverlapLabels();
+        }
+
+        private void AddDot(Vector3 worldPos, string name, Color color)
+        {
+            Vector2 p = MapTransform(worldPos);
+            GameObject dotObj = new GameObject("Dot_" + name);
+            dotObj.transform.SetParent(mapAreaRect, false);
+            Image dotImage = dotObj.AddComponent<Image>();
+            dotImage.sprite = GoF2RoundButtonStyle.Centre;
+            dotImage.color = color;
+            dotImage.raycastTarget = false;
+            RectTransform dotRect = dotObj.GetComponent<RectTransform>();
+            dotRect.anchorMin = new Vector2(0.5f, 0.5f);
+            dotRect.anchorMax = new Vector2(0.5f, 0.5f);
+            dotRect.pivot = new Vector2(0.5f, 0.5f);
+            dotRect.sizeDelta = new Vector2(DotSize, DotSize);
+            dotRect.anchoredPosition = p;
+            dotObjects.Add(dotObj);
+
+            Text label = CreateLabel(mapAreaRect, name, LabelFontSize);
+            AddOutline(label);
+            label.alignment = TextAnchor.MiddleLeft;
+            RectTransform labelRect = label.rectTransform;
+            labelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            labelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            labelRect.pivot = new Vector2(0f, 0.5f);
+            float width = label.preferredWidth + 6f;
+            labelRect.sizeDelta = new Vector2(width, LabelHeight);
+            bool onLeft = p.x > mapPixelW * 0.2f;
+            labelRect.pivot = onLeft ? new Vector2(1f, 0.5f) : new Vector2(0f, 0.5f);
+            label.alignment = onLeft ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            float lx = onLeft
+                ? p.x - DotSize * 0.5f - LabelGap
+                : p.x + DotSize * 0.5f + LabelGap;
+            labelRect.anchoredPosition = new Vector2(lx, p.y);
+            labelEntries.Add(new LabelEntry
+            {
+                label = label,
+                rect = labelRect,
+                dotPos = p,
+                labelOnLeft = onLeft,
+                width = width,
+            });
+            dotObjects.Add(label.gameObject);
+        }
+
+        private void AddEdgeMarker(Vector3 worldPos, string name, Color color)
+        {
+            // Clamp the point into the drawn rect (inset 18 px),
+            // then label it with an arrow in the direction of the
+            // real position — the marker sits on the edge, the
+            // arrow says which way to go.
+            float ox = WorldData.OceanMinXFor(shownWorld);
+            float oz = WorldData.OceanMinZFor(shownWorld);
+            float ex = WorldData.OceanMaxXFor(shownWorld);
+            float ez = WorldData.OceanMaxZFor(shownWorld);
+            float cx = Mathf.Clamp(worldPos.x, ox, ex);
+            float cz = Mathf.Clamp(worldPos.z, oz, ez);
+            Vector2 p = MapTransform(new Vector3(cx, 0f, cz));
+            float inset = 18f;
+            p.x = Mathf.Clamp(p.x, -mapPixelW * 0.5f + inset, mapPixelW * 0.5f - inset);
+            p.y = Mathf.Clamp(p.y, -mapPixelH * 0.5f + inset, mapPixelH * 0.5f - inset);
+            string arrow;
+            float dx = worldPos.x - cx;
+            float dz = worldPos.z - cz;
+            if (Mathf.Abs(dx) >= Mathf.Abs(dz))
+            {
+                arrow = dx > 0f ? " ▶" : " ◀";
+            }
+            else
+            {
+                arrow = dz > 0f ? " ▲" : " ▼";
+            }
+            string text = name + arrow;
+            Text label = CreateLabel(mapAreaRect, text, LabelFontSize);
+            label.color = color;
+            AddOutline(label);
+            RectTransform labelRect = label.rectTransform;
+            labelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            labelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            labelRect.pivot = new Vector2(0.5f, 0.5f);
+            labelRect.sizeDelta = new Vector2(label.preferredWidth + 6f, LabelHeight);
+            labelRect.anchoredPosition = p;
+            dotObjects.Add(label.gameObject);
+        }
+
+        /// <summary>Label de-overlap (AABB, not just y): two
+        /// labels only conflict when their x-ranges ALSO
+        /// overlap. A plain y-cascade (the HUD's
+        /// SeparateStationMarkers shape) is wrong here — the
+        /// desert cluster has 7 labels on one y and 3 more
+        /// within 150 m, and the cascade shoves the northern
+        /// labels clean off the map into one pile at the top
+        /// edge. Sweep up from the bottom, pushing a label
+        /// above every x-overlapping label below it; if the
+        /// stack runs past the top, shift it down and sweep
+        /// back down. The longest x-overlapping chain is ~11
+        /// labels (220 px) against 504 px of map height, so
+        /// the stack always fits. The desert cluster needs
+        /// it — Oil Rig, Water Station, South/Abyss Deep and
+        /// Mine Central all sit within ~150 m of each other,
+        /// and Mine Central shares the sky pad's exact x/z.</summary>
+        private void DeoverlapLabels()
+        {
+            if (labelEntries.Count == 0)
+            {
+                return;
+            }
+            List<LabelEntry> sorted = new List<LabelEntry>(labelEntries);
+            sorted.Sort(delegate (LabelEntry a, LabelEntry b)
+            {
+                return a.rect.anchoredPosition.y.CompareTo(b.rect.anchoredPosition.y);
+            });
+            float minY = -mapPixelH * 0.5f + LabelHeight * 0.5f + 2f;
+            float maxY = mapPixelH * 0.5f - LabelHeight * 0.5f - 2f;
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                Vector2 pos = sorted[i].rect.anchoredPosition;
+                float x0 = LabelX0(sorted[i]);
+                float x1 = x0 + sorted[i].width;
+                for (int j = 0; j < i; j++)
+                {
+                    float jx0 = LabelX0(sorted[j]);
+                    float jx1 = jx0 + sorted[j].width;
+                    if (x0 >= jx1 || jx0 >= x1)
+                    {
+                        continue;
+                    }
+                    float jy = sorted[j].rect.anchoredPosition.y;
+                    if (pos.y - jy < LabelMinGapY)
+                    {
+                        pos.y = jy + LabelMinGapY;
+                    }
+                }
+                pos.y = Mathf.Clamp(pos.y, minY, maxY);
+                // A shove can push a label off the side it sits
+                // on — clamp it back inside the drawn rect.
+                float halfW = sorted[i].width * 0.5f;
+                pos.x = Mathf.Clamp(pos.x,
+                    -mapPixelW * 0.5f + halfW, mapPixelW * 0.5f - halfW);
+                sorted[i].rect.anchoredPosition = pos;
+            }
+            // If the stack ran past the top, shift everything
+            // down by the excess and sweep back down so no
+            // x-overlapping pair is closer than the gap.
+            float topY = sorted[sorted.Count - 1].rect.anchoredPosition.y;
+            if (topY > maxY)
+            {
+                float shift = topY - maxY;
+                for (int i = 0; i < sorted.Count; i++)
+                {
+                    Vector2 pos = sorted[i].rect.anchoredPosition;
+                    pos.y -= shift;
+                    sorted[i].rect.anchoredPosition = pos;
+                }
+                for (int i = sorted.Count - 2; i >= 0; i--)
+                {
+                    Vector2 pos = sorted[i].rect.anchoredPosition;
+                    float x0 = LabelX0(sorted[i]);
+                    float x1 = x0 + sorted[i].width;
+                    for (int j = sorted.Count - 1; j > i; j--)
+                    {
+                        float jx0 = LabelX0(sorted[j]);
+                        float jx1 = jx0 + sorted[j].width;
+                        if (x0 >= jx1 || jx0 >= x1)
+                        {
+                            continue;
+                        }
+                        float jy = sorted[j].rect.anchoredPosition.y;
+                        if (jy - pos.y < LabelMinGapY)
+                        {
+                            pos.y = jy - LabelMinGapY;
+                        }
+                    }
+                    pos.y = Mathf.Max(pos.y, minY);
+                    sorted[i].rect.anchoredPosition = pos;
+                }
+            }
+        }
+
+        /// <summary>Left edge of a label's rect, from its
+        /// anchored pivot: left-side labels pivot on their
+        /// right edge, right-side labels on their left.</summary>
+        private static float LabelX0(LabelEntry entry)
+        {
+            float pivotX = entry.rect.anchoredPosition.x;
+            return entry.labelOnLeft ? pivotX - entry.width : pivotX;
+        }
+
+        /// <summary>World (x, z) → anchored position in the map
+        /// area (centre-anchored, north = up).</summary>
+        private Vector2 MapTransform(Vector3 worldPos)
+        {
+            float ox = WorldData.OceanMinXFor(shownWorld);
+            float oz = WorldData.OceanMinZFor(shownWorld);
+            float px = (worldPos.x - ox) * mapScale - mapPixelW * 0.5f;
+            float py = (worldPos.z - oz) * mapScale - mapPixelH * 0.5f;
+            return new Vector2(px, py);
+        }
+
+        /// <summary>Station-kind colours — the HUD's
+        /// StationMarkerColor values, copied so the map and the
+        /// HUD markers always agree (Vossk reads green whatever
+        /// its kind, build 21).</summary>
+        private static Color StationColor(string name, Vector3 position)
+        {
+            string baseName = name;
+            const string vosskSuffix = " — Vossk";
+            bool isVossk = baseName != null
+                && baseName.EndsWith(vosskSuffix, System.StringComparison.Ordinal);
+            if (isVossk)
+            {
+                baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
+            }
+            if (isVossk)
+            {
+                return new Color(0.30f, 0.95f, 0.45f, 1f);
+            }
+            if (baseName == "Moon Station")
+            {
+                return new Color(0.92f, 0.93f, 0.96f, 1f);
+            }
+            if (baseName == "Space Station")
+            {
+                return new Color(0.55f, 1f, 0.60f, 1f);
+            }
+            if (baseName == "Sky Station")
+            {
+                return new Color(0.55f, 0.85f, 1f, 1f);
+            }
+            if (baseName == "Mine Central" || baseName == "West Drift"
+                || baseName == "East Drift"
+                || baseName == TargetLockSystem.MineExitDestinationName)
+            {
+                return new Color(1f, 0.55f, 0.15f, 1f);
+            }
+            if (baseName.IndexOf("Deep", System.StringComparison.Ordinal) >= 0)
+            {
+                return new Color(0.72f, 0.55f, 1f, 1f);
+            }
+            if (baseName.IndexOf("Water", System.StringComparison.Ordinal) >= 0
+                || position.y < -1f)
+            {
+                return new Color(0.35f, 0.80f, 1f, 1f);
+            }
+            return AccentColor;
+        }
+
+        // ---------- live markers ----------
+
+        private void UpdatePlayerArrow()
+        {
+            if (playerArrowText == null)
+            {
+                return;
+            }
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                playerArrowText.gameObject.SetActive(false);
+                playerYouText.gameObject.SetActive(false);
+                return;
+            }
+            Transform t = gm.PlayerVehicle.transform;
+            Vector3 pos = t.position;
+            float ox = WorldData.OceanMinXFor(shownWorld);
+            float oz = WorldData.OceanMinZFor(shownWorld);
+            float ex = WorldData.OceanMaxXFor(shownWorld);
+            float ez = WorldData.OceanMaxZFor(shownWorld);
+            bool onMap = pos.x >= ox && pos.x <= ex && pos.z >= oz && pos.z <= ez;
+            Vector2 p = MapTransform(pos);
+            float inset = 14f;
+            p.x = Mathf.Clamp(p.x, -mapPixelW * 0.5f + inset, mapPixelW * 0.5f - inset);
+            p.y = Mathf.Clamp(p.y, -mapPixelH * 0.5f + inset, mapPixelH * 0.5f - inset);
+            playerArrowRect.anchoredPosition = p;
+            // Yaw 0 faces +z (north, up on the map); yaw 90 faces
+            // +x (east, right). The arrow glyph points up at
+            // rotation 0, so rotate it by −yaw.
+            float yaw = t.eulerAngles.y;
+            playerArrowRect.localEulerAngles = new Vector3(0f, 0f, -yaw);
+            playerArrowText.color = onMap ? Color.white : OffMapColor;
+            playerArrowText.gameObject.SetActive(true);
+            RectTransform youRect = playerYouText.rectTransform;
+            youRect.anchoredPosition = new Vector2(p.x, p.y - 22f);
+            playerYouText.text = onMap ? "YOU" : "YOU — OFF MAP";
+            playerYouText.gameObject.SetActive(true);
+        }
+
+        private void RefreshMarkers(bool force)
+        {
+            Vector3? destPos = null;
+            string destName = null;
+            TargetLockSystem targetLock = TargetLockSystem.Instance;
+            GameManager gm = GameManager.Instance;
+            bool autopilotActive = gm != null && gm.PlayerVehicle != null
+                && gm.PlayerVehicle.GetComponent<VehicleController>() != null
+                && gm.PlayerVehicle.GetComponent<VehicleController>().IsAutopilotActive;
+            if (targetLock != null && targetLock.HasStationLock && autopilotActive)
+            {
+                destPos = targetLock.StationTargetPosition;
+                destName = LookupDestinationName(destPos.Value);
+            }
+
+            Vector3? missionPos = null;
+            string missionLabel = null;
+            if (ObjectiveMarker.IsCreated)
+            {
+                ObjectiveMarker objective = ObjectiveMarker.Instance;
+                if (objective != null && objective.HasObjective)
+                {
+                    missionPos = objective.CurrentObjectivePosition;
+                    missionLabel = objective.CurrentObjectiveLabel;
+                    if (missionLabel != null && missionLabel.Length > 30)
+                    {
+                        missionLabel = missionLabel.Substring(0, 27) + "...";
+                    }
+                }
+            }
+
+            // One point for both: show only the mission star.
+            if (destPos.HasValue && missionPos.HasValue
+                && Vector3.Distance(destPos.Value, missionPos.Value) < 150f)
+            {
+                destPos = null;
+                destName = null;
+            }
+
+            if (destMarkerText != null)
+            {
+                bool showDest = destPos.HasValue;
+                destMarkerText.gameObject.SetActive(showDest);
+                destLabelText.gameObject.SetActive(showDest);
+                if (showDest)
+                {
+                    destMarkerText.rectTransform.anchoredPosition =
+                        MapTransform(destPos.Value);
+                    string text = "DEST: " + (destName ?? "DEST");
+                    if (force || text != lastDestLabel)
+                    {
+                        lastDestLabel = text;
+                        destLabelText.text = text;
+                        destLabelText.rectTransform.sizeDelta =
+                            new Vector2(destLabelText.preferredWidth + 6f, LabelHeight);
+                    }
+                    destLabelText.rectTransform.anchoredPosition =
+                        MapTransform(destPos.Value) + new Vector2(16f, 0f);
+                }
+            }
+            if (missionMarkerText != null)
+            {
+                bool showMission = missionPos.HasValue;
+                missionMarkerText.gameObject.SetActive(showMission);
+                missionLabelText.gameObject.SetActive(showMission);
+                if (showMission)
+                {
+                    missionMarkerText.rectTransform.anchoredPosition =
+                        MapTransform(missionPos.Value);
+                    string text = missionLabel ?? string.Empty;
+                    if (force || text != lastMissionLabel)
+                    {
+                        lastMissionLabel = text;
+                        missionLabelText.text = text;
+                        missionLabelText.rectTransform.sizeDelta =
+                            new Vector2(missionLabelText.preferredWidth + 6f, LabelHeight);
+                    }
+                    missionLabelText.rectTransform.anchoredPosition =
+                        MapTransform(missionPos.Value) + new Vector2(16f, 0f);
+                }
+            }
+        }
+
+        private static string LookupDestinationName(Vector3 position)
+        {
+            List<TargetLockSystem.AutopilotDestination> dests =
+                TargetLockSystem.GetAutopilotDestinations();
+            if (dests != null)
+            {
+                for (int i = 0; i < dests.Count; i++)
+                {
+                    if (Vector3.Distance(dests[i].Position, position) < 1f)
+                    {
+                        return dests[i].Name;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // ---------- small builders (self-contained) ----------
+
+        /// <summary>Self-contained label builder (same pattern as
+        /// SkyRingCourse.CreateLabel): Arial, white, MiddleCenter,
+        /// not a raycast target.</summary>
+        private static Text CreateLabel(Transform parent, string text, int fontSize)
+        {
+            GameObject labelObj = new GameObject("WorldMapLabel");
+            labelObj.transform.SetParent(parent, false);
+            Text label = labelObj.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            label.text = text;
+            label.fontSize = fontSize;
+            label.color = Color.white;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        private static void AddOutline(Text label)
+        {
+            Outline outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = Color.black;
+            outline.effectDistance = new Vector2(1f, -1f);
+        }
+
+        /// <summary>Plain 44x44 close button (Image + Button +
+        /// Text "X", no label measuring) — the build-24 lesson:
+        /// the measuring path used to kill the open.</summary>
+        private static Button CreateCloseButton(Transform parent, string name)
+        {
+            GameObject buttonObj = new GameObject(name);
+            buttonObj.transform.SetParent(parent, false);
+            Image buttonImage = buttonObj.AddComponent<Image>();
+            buttonImage.color = new Color(0.2f, 0.22f, 0.28f, 1f);
+            buttonImage.sprite = GoF2RoundButtonStyle.Centre;
+            Button button = buttonObj.AddComponent<Button>();
+            RectTransform buttonRect = buttonObj.GetComponent<RectTransform>();
+            buttonRect.sizeDelta = new Vector2(44f, 44f);
+            GameObject textObj = new GameObject("X");
+            textObj.transform.SetParent(buttonObj.transform, false);
+            Text text = textObj.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.text = "X";
+            text.fontSize = 20;
+            text.color = Color.white;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
+            RectTransform textRect = textObj.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = Vector2.zero;
+            textRect.offsetMax = Vector2.zero;
+            return button;
+        }
+    }
+}
