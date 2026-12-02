@@ -20,8 +20,10 @@
 // the game still plays a sound instead of going silent.
 //
 // Per-vehicle music (2026-11-29): the medley plays ONLY while the
-// player is driving the 1989 Batmobile (built-in, no mod vehicle
-// selected). Every other vehicle gets the default futuristic
+// player is driving the 1989 Batmobile — or, since 2026-12-01
+// (Jesse), the built-in 1989 Batwing (Batwing1989 = 255, same
+// medley, same rule). Both are built-in, no mod vehicle selected.
+// Every other vehicle gets the default futuristic
 // cyberpunk track — a 30 s synthesized loop rendered in code, in the
 // same style as the battle loop (four-on-the-floor kick, driving
 // synthwave bass, sharp arpeggio, dark detuned pad; Dm – Bb – Gm –
@@ -1200,8 +1202,9 @@ namespace Groundfire
         }
 
         /// <summary>Which track the player should hear right now:
-        /// the medley only while driving the 1989 Batmobile (built-in
-        /// vehicle, no mod vehicle selected); the Batman Forever
+        /// the medley only while driving the 1989 Batmobile or the
+        /// 1989 Batwing (built-in vehicles, no mod vehicle selected);
+        /// the Batman Forever
         /// fanfare whenever the Batman Forever Batwing mod vehicle
         /// is equipped (flying or driving — it loops and never swaps
         /// back on landing); the Back to the Future theme whenever
@@ -1241,7 +1244,16 @@ namespace Groundfire
             bool isBatmobile = gameManager != null
                 && gameManager.CurrentVehicle == VehicleId.Batmobile
                 && ModManager.SelectedDef == null;
-            if (isBatmobile)
+            // 2026-12-01 (Jesse): the 1989 Batwing plays the same
+            // track as the 1989 Batmobile — the Batman 1989 Battle
+            // Medley. Built-in only (Batwing1989 = 255), same
+            // SelectedDef == null guard as the Batmobile, so a mod
+            // vehicle never matches it here; per-mod music (checked
+            // below) still wins for an imported 1989 Batwing mod.
+            bool isBatwing1989 = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.Batwing1989
+                && ModManager.SelectedDef == null;
+            if (isBatmobile || isBatwing1989)
             {
                 return medleyClip != null ? medleyClip : battleClip;
             }
@@ -1332,7 +1344,8 @@ namespace Groundfire
             {
                 // 2026-11-29 fix1: Jesse's track — the 1989 Batman
                 // battle medley (Resources/Audio/Batman1989BattleMedley.mp3)
-                // is the Batmobile's music, looped.
+                // is the Batmobile's music, looped — and, since
+                // 2026-12-01, the built-in 1989 Batwing's too.
                 medleyClip = Resources.Load<AudioClip>("Audio/Batman1989BattleMedley");
                 if (medleyClip == null)
                 {

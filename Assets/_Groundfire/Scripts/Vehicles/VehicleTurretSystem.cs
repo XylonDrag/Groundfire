@@ -77,6 +77,15 @@ namespace Groundfire
         /// turret engages as soon as a hostile exists.</summary>
         public const float TurretRange = 3000f;
 
+        // 2026-12-02 (Jesse): turret fire is only audible near the
+        // player. NPC turrets fight NPCs out to 6600 m, and the old
+        // flat-volume shot sounded exactly as loud from 6 km away
+        // as the player's own turrets — incoming fire from too far
+        // away. Full volume inside the 100 m player-fire cap, fading
+        // linearly to silent at 500 m (the range Jesse named).
+        private const float TurretAudibleFullRange = 100f;
+        private const float TurretAudibleMaxRange = 500f;
+
         /// <summary>
         /// This turret's engagement range: the fitted turret's GoF2
         /// range (WeaponLoadoutStore.FittedTurret, same lookup
@@ -549,7 +558,32 @@ namespace Groundfire
             // music. 0.15 keeps it clearly audible but under the
             // 0.42 cruise music (was 0.35, nearly the music's own
             // level, and it repeats several times a second).
-            AudioManager.PlayTurretFire(def, 0.15f);
+            // 2026-12-02 (Jesse): distance-attenuated turret fire
+            // (see TurretAudibleFullRange above). The player's own
+            // turrets sit metres from the camera, so they are always
+            // full volume; an NPC turret fighting another NPC fades
+            // out with distance and is silent past 500 m. The shot
+            // itself still fires at full range — only what the
+            // player hears changes.
+            float turretVolume = 0.15f;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                float distToPlayer = Vector3.Distance(transform.position, cam.transform.position);
+                if (distToPlayer >= TurretAudibleMaxRange)
+                {
+                    turretVolume = 0f;
+                }
+                else if (distToPlayer > TurretAudibleFullRange)
+                {
+                    turretVolume = 0.15f * (1f - (distToPlayer - TurretAudibleFullRange)
+                        / (TurretAudibleMaxRange - TurretAudibleFullRange));
+                }
+            }
+            if (turretVolume > 0f)
+            {
+                AudioManager.PlayTurretFire(def, turretVolume);
+            }
         }
     }
 }

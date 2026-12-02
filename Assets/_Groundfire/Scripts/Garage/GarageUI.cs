@@ -2394,6 +2394,20 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-01 (Jesse): colour wheel — any colour the
+            // 16-colour palette doesn't have. Opens the shared
+            // ColorWheelPicker; APPLY paints exactly like a palette
+            // tap on the currently selected region (SC) or the
+            // recolour target, keeping the current strength.
+            GameObject customRow = AddRow(64f);
+            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonNormal, OpenColorWheel);
+            AddFixedSize(customButton.gameObject, 0f, 56f);
+            LayoutElement customSize = customButton.GetComponent<LayoutElement>();
+            if (customSize != null)
+            {
+                customSize.flexibleWidth = 1f;
+            }
+
             GameObject resetRow = AddRow(64f);
             Button resetButton = CreateButton(resetRow.transform, "RESET TO DEFAULT", 20, sellColor, OnPaintReset);
             AddFixedSize(resetButton.gameObject, 0f, 56f);
@@ -2424,7 +2438,61 @@ namespace Groundfire
             AddFixedSize(swatch.gameObject, 120f, 56f);
         }
 
-        private void OnPaintPaletteColor(Color color, string colorName)
+        // Colour the wheel starts on: the selected SC region's
+        // current colour, else the recolour target (white when
+        // unpainted) — so opening the wheel never jumps the paint.
+        private Color CurrentPaintColor()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                return Color.white;
+            }
+            string key = VehiclePaintStore.KeyForCurrentVehicle();
+            PaintSave saved = VehiclePaintStore.Get(key);
+            if (VehiclePaint.IsSpaceCommanderCurrent())
+            {
+                if (saved != null && saved.mode == 0)
+                {
+                    return paintSelectedSlot == 0 ? new Color(saved.r0, saved.g0, saved.b0)
+                        : paintSelectedSlot == 1 ? new Color(saved.r1, saved.g1, saved.b1)
+                        : new Color(saved.r2, saved.g2, saved.b2);
+                }
+                Color hull;
+                Color accent;
+                Color panels;
+                if (VehiclePaint.TryGetCurrentScColors(gameManager.PlayerVehicle.gameObject, out hull, out accent, out panels))
+                {
+                    return paintSelectedSlot == 0 ? hull : paintSelectedSlot == 1 ? accent : panels;
+                }
+                return paintSelectedSlot == 0 ? VehiclePaint.DefaultHull
+                    : paintSelectedSlot == 1 ? VehiclePaint.DefaultAccent
+                    : VehiclePaint.DefaultPanels;
+            }
+            if (saved != null && saved.mode == 1)
+            {
+                return new Color(saved.hueR, saved.hueG, saved.hueB);
+            }
+            if (saved != null && saved.mode == 0)
+            {
+                return new Color(saved.r0, saved.g0, saved.b0);
+            }
+            return Color.white;
+        }
+
+        private void OpenColorWheel()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null || garageCanvas == null)
+            {
+                return;
+            }
+            ColorWheelPicker.Show(garageCanvas.transform, CurrentPaintColor(), delegate (Color picked)
+            {
+                OnPaintPaletteColor(picked, "custom colour", true);
+            });
+        }
+
+        private void OnPaintPaletteColor(Color color, string colorName, bool preserveStrength = false)
         {
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || gameManager.PlayerVehicle == null)
@@ -2482,6 +2550,12 @@ namespace Groundfire
             }
             else
             {
+                // A palette tap is a full-strength repaint; the
+                // strength buttons dial it back afterwards. A wheel
+                // APPLY keeps the strength already set — the wheel
+                // is a colour picker, not a strength reset.
+                float keepStrength = (preserveStrength && paint != null && paint.mode == 1)
+                    ? paint.strength : 1f;
                 if (paint == null || paint.mode != 1)
                 {
                     paint = new PaintSave();
@@ -2490,9 +2564,7 @@ namespace Groundfire
                 paint.hueR = color.r;
                 paint.hueG = color.g;
                 paint.hueB = color.b;
-                // A palette tap is a full-strength repaint; the
-                // strength buttons dial it back afterwards.
-                paint.strength = 1f;
+                paint.strength = keepStrength;
                 VehiclePaintStore.Set(key, paint);
                 VehiclePaint.ApplyPaint(gameManager.PlayerVehicle.gameObject, paint);
                 ShowMessage("Repainted " + colorName.ToLowerInvariant() + ".");

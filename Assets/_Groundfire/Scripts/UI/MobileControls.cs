@@ -12,14 +12,15 @@ namespace Groundfire
     /// Touch controls (W4, DESIGN.md §13) — the PRIMARY input path.
     /// Singleton, builds its own touch Canvas IN CODE (sorting order 50,
     /// above the HUD's 10), safe-area aware, landscape phone layout:
-    /// fixed bottom-left virtual joystick (ring ~140 px, knob ~60 px,
+    /// fixed bottom-left virtual joystick (ring ~178 px, knob ~76 px,
     /// dead zone 0.15; up = throttle, down = brake-reverse, left/right =
-    /// steer), bottom-right FIRE (hold, ~90 px) + BRAKE (hold, ~80 px) +
+    /// steer), bottom-right FIRE (hold, ~90 px) + BRAKE (hold, ~84 px) +
     /// BOOST (hold, ~80 px, above BRAKE — v6, moved from above FIRE
     /// because that spot overlapped the FLY button on Jesse's phone) +
     /// MISSILE (tap, ~80 px, above BOOST — 2026-11-29, lock-on
-    /// missiles), right-edge INTERACT / CAM / MISSIONS / FLY (tap, v5), PAUSE
-    /// top-right. (2026-11-30) LOCK + AUTO — tap toggles stacked above
+    /// missiles), right-edge CAM / MISSIONS / FLY (tap, v5) + TARGET,
+    /// USE + LOOK bottom-centre-left beside the joystick (2026-12-02),
+    /// PAUSE top-right. (2026-11-30) LOCK + AUTO — tap toggles stacked above
     /// the joystick on the left edge: LOCK cycles the NPC target lock,
     /// AUTO cycles the station lock and engages the autopilot; both
     /// recolor while their lock holds (same pattern as FLY / LOOK).
@@ -39,12 +40,13 @@ namespace Groundfire
     /// (Jesse): when on, entering any garage/station zone opens the
     /// garage by itself (GarageZone reads the flag); autopilot
     /// arrivals auto-dock whether it is on or off. Persisted.
-    /// (2026-11-30) DIVE + ASCEND — hold buttons stacked above AUTO
-    /// on the same left column: straight vertical movement while
-    /// diving, at the dive cruise speed (DIVE = down, ASCEND = up).
-    /// Hidden unless the player vehicle is diving (polled in Update,
-    /// same pattern as the FLY recolor) — on the ground or in the air
-    /// they do not exist. Editor keys X / C live in InputProvider.
+    /// (2026-11-30) DIVE + ASCEND — hold buttons side by side above
+    /// AUTO on the left (2026-12-02, was stacked): straight vertical
+    /// movement while diving, at the dive cruise speed (DIVE = down,
+    /// ASCEND = up). Hidden unless the player vehicle is diving
+    /// (polled in Update, same pattern as the FLY recolor) — on the
+    /// ground or in the air they do not exist. Editor keys X / C
+    /// live in InputProvider.
     /// (2026-11-30) SPEED SLIDER — GoF2-style throttle, vertical on
     /// the right edge (left of the STOP button): drag up to go faster,
     /// down to slow down, bottom = stop. It sets the target speed as
@@ -60,8 +62,9 @@ namespace Groundfire
     /// (2026-11-29) While flying, the joystick's vertical
     /// axis is pitch (push up = climb, pull down = descend, 2–400 m);
     /// the old left-edge pitch UP / DOWN buttons are gone.
-    /// (2026-11-29) LOOK — tap toggle, right-edge column above USE:
-    /// turns ChaseCamera free-look on/off (drag to orbit, pinch to
+    /// (2026-11-29) LOOK — tap toggle, bottom-centre-left beside USE
+    /// (2026-12-02, was the right-edge column above USE): turns
+    /// ChaseCamera free-look on/off (drag to orbit, pinch to
     /// zoom through the full range — 2026-12-01, all the way in to
     /// just outside the hull, all the way out to 30 m); the button
     /// recolors while free-look is on, same pattern as FLY. CAM
@@ -343,6 +346,28 @@ namespace Groundfire
         private bool autoDockButtonActive;
         private const string AutoDockPrefKey = "Groundfire.AutoDockEnabled";
         public static bool AutoDockEnabled { get; private set; }
+        // 2026-12-02 (Jesse): HIDE BUTTONS toggle — hides every
+        // gameplay button except the joystick, FIRE, DEST and this
+        // toggle itself, so the player can fly / drive with a clean
+        // screen and still steer, shoot and pick a destination.
+        // Persisted in PlayerPrefs (default shown). The static flag
+        // mirrors it so HUD can gate the tracker Abandon ✕ buttons
+        // even before this instance's Awake has run.
+        private const string HideButtonsPrefKey = "Groundfire.HideButtons";
+        public static bool ButtonsHidden { get; private set; }
+        private Button hideButtonsButton;
+        private Text hideButtonsLabel;
+        private readonly List<GameObject> hideableButtons = new List<GameObject>();
+        // 2026-12-02 (Jesse): HIDE LABELS toggle — hides the word
+        // labels (name + distance) of every destination marker;
+        // the marker icons (◆/▶/◀/▲/▼) stay visible so the player
+        // can still see where things are. Persisted in
+        // PlayerPrefs (default shown). The static flag mirrors it
+        // so HUD can read the state when composing marker text.
+        private const string HideLabelsPrefKey = "Groundfire.HideDestinationLabels";
+        public static bool DestinationLabelsHidden { get; private set; }
+        private Button hideLabelsButton;
+        private Text hideLabelsLabel;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -628,6 +653,13 @@ namespace Groundfire
             // 2026-12-01 (Jesse): Options menu — movement input
             // choice, restored the same way (default Buttons).
             CurrentMovementInput = (MovementInput)PlayerPrefs.GetInt(MovementInputPrefKey, 0);
+            // 2026-12-02 (Jesse): HIDE BUTTONS toggle, restored
+            // the same way (default shown); applied at the end of
+            // BuildUI, once the toggle exists.
+            ButtonsHidden = PlayerPrefs.GetInt(HideButtonsPrefKey, 0) == 1;
+            // 2026-12-02 (Jesse): HIDE LABELS toggle, restored
+            // the same way (default shown).
+            DestinationLabelsHidden = PlayerPrefs.GetInt(HideLabelsPrefKey, 0) == 1;
             BuildUI();
             // Apply the restored choice (gyro on + stick hidden when
             // Gyroscope was saved) — after BuildUI so the joystick
@@ -799,7 +831,10 @@ namespace Groundfire
             {
                 GameManager gameManager = GameManager.Instance;
                 VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
-                bool diving = vehicle != null && vehicle.IsDiving;
+                // 2026-12-02 (Jesse): HIDE BUTTONS gates them too —
+                // the poll, not a forced SetActive, so hiding can
+                // never fight this block's change-detection flag.
+                bool diving = vehicle != null && vehicle.IsDiving && !ButtonsHidden;
                 if (diving != diveButtonsVisible)
                 {
                     diveButtonsVisible = diving;
@@ -820,7 +855,10 @@ namespace Groundfire
             {
                 GameManager gameManager = GameManager.Instance;
                 VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
-                bool flying = vehicle != null && vehicle.IsFlying;
+                // 2026-12-02 (Jesse): HIDE BUTTONS gates it too (see
+                // the DIVE / ASCEND block above for why the poll does
+                // this instead of a forced SetActive).
+                bool flying = vehicle != null && vehicle.IsFlying && !ButtonsHidden;
                 if (flying != rollButtonVisible)
                 {
                     rollButtonVisible = flying;
@@ -856,7 +894,10 @@ namespace Groundfire
                 VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
                 float dummyDuration;
                 float dummyRecharge;
-                bool fitted = EquipmentEffects.CloakForCurrentVehicle(out dummyDuration, out dummyRecharge);
+                // 2026-12-02 (Jesse): HIDE BUTTONS gates it too (see
+                // the DIVE / ASCEND block above for why the poll does
+                // this instead of a forced SetActive).
+                bool fitted = EquipmentEffects.CloakForCurrentVehicle(out dummyDuration, out dummyRecharge) && !ButtonsHidden;
                 if (fitted != stealthButtonVisible)
                 {
                     stealthButtonVisible = fitted;
@@ -925,7 +966,12 @@ namespace Groundfire
             // dead boost can never disagree.
             if (boostButtonImage != null && boostBarObj != null)
             {
-                bool hasBooster = EquipmentEffects.HasFittedBooster();
+                // 2026-12-02 (Jesse): HIDE BUTTONS gates them too —
+                // the button and its charge bar hide as a pair, the
+                // same as the no-booster case (see the DIVE / ASCEND
+                // block above for why the poll does this instead of
+                // a forced SetActive).
+                bool hasBooster = EquipmentEffects.HasFittedBooster() && !ButtonsHidden;
                 if (hasBooster != boostButtonsVisible)
                 {
                     boostButtonsVisible = hasBooster;
@@ -1513,6 +1559,119 @@ namespace Groundfire
             SetAutoDockEnabled(!AutoDockEnabled, true);
         }
 
+        // 2026-12-02 (Jesse): HIDE BUTTONS tap — flip the hidden
+        // state, persist it, and apply it at once.
+        private void OnHideButtonsTapped()
+        {
+            AudioManager.PlayClick();
+            SetButtonsHidden(!ButtonsHidden);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE BUTTONS toggle. Hides every
+        /// gameplay button except the joystick, FIRE, DEST and the
+        /// toggle itself; tap again restores them. The state
+        /// persists in PlayerPrefs, so a restart opens in the state
+        /// the player left. Conditional buttons (DIVE / ASCEND /
+        /// ROLL / STEALTH / BOOST) are gated by the Update poll,
+        /// not forced here. Momentary holds (FIRE / BRAKE / BOOST /
+        /// DIVE / ASCEND) are cleared on hide — HoldButtonHandler
+        /// has no OnDisable, so a hold left down while its button
+        /// deactivates would otherwise stick forever with the
+        /// button hidden. Latches (AUTO FIRE, manual aim) are NOT
+        /// cleared: they are states, not holds, and keep running
+        /// while hidden. Autopilot keeps running while hidden too
+        /// — AUTO hides, the run does not stop (the autopilot state
+        /// lives in TargetLockSystem / VehicleController, not in
+        /// the button, and nothing on the hide path touches it).
+        /// </summary>
+        private void SetButtonsHidden(bool hidden)
+        {
+            ButtonsHidden = hidden;
+            PlayerPrefs.SetInt(HideButtonsPrefKey, hidden ? 1 : 0);
+            PlayerPrefs.Save();
+            if (hidden)
+            {
+                FireHeld = false;
+                BrakeHeld = false;
+                BoostHeld = false;
+                DiveHeld = false;
+                AscendHeld = false;
+            }
+            ApplyButtonsHidden();
+            UpdateHideButtonsLabel();
+        }
+
+        private void ApplyButtonsHidden()
+        {
+            if (hideableButtons != null)
+            {
+                foreach (GameObject go in hideableButtons)
+                {
+                    if (go != null)
+                    {
+                        go.SetActive(!ButtonsHidden);
+                    }
+                }
+            }
+            // The tracker panel's Abandon ✕ buttons live on the HUD
+            // canvas, not this one — they are buttons, so they hide
+            // with the rest; the panel text stays readable.
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetTrackerButtonsVisible(!ButtonsHidden);
+            }
+        }
+
+        private void UpdateHideButtonsLabel()
+        {
+            if (hideButtonsLabel != null)
+            {
+                hideButtonsLabel.text = ButtonsHidden ? "SHOW BUTTONS" : "HIDE BUTTONS";
+            }
+        }
+
+        // 2026-12-02 (Jesse): HIDE LABELS tap — flip the label
+        // state, persist it, and apply it at once.
+        private void OnHideLabelsTapped()
+        {
+            AudioManager.PlayClick();
+            SetDestinationLabelsHidden(!DestinationLabelsHidden);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE LABELS toggle. Hides only the
+        /// word text (name + distance) of every destination marker;
+        /// the marker icons stay visible. The state persists in
+        /// PlayerPrefs, so a restart opens in the state the player
+        /// left. HUD picks the change up on its next marker-text
+        /// refresh (forced at once below, so the toggle feels
+        /// instant). The labels state is independent of the
+        /// buttons-hidden state: hiding the buttons also hides
+        /// this toggle (it is a HUD button), but the labels stay
+        /// in whatever state they were in, and the toggle works
+        /// again as soon as the buttons are shown.
+        /// </summary>
+        private void SetDestinationLabelsHidden(bool hidden)
+        {
+            DestinationLabelsHidden = hidden;
+            PlayerPrefs.SetInt(HideLabelsPrefKey, hidden ? 1 : 0);
+            PlayerPrefs.Save();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.InvalidateStationMarkerText();
+            }
+            UpdateHideLabelsLabel();
+        }
+
+        private void UpdateHideLabelsLabel()
+        {
+            if (hideLabelsLabel != null)
+            {
+                hideLabelsLabel.text = DestinationLabelsHidden ? "SHOW LABELS" : "HIDE LABELS";
+            }
+        }
+
         /// <summary>§10 API. Called by GameManager on start.</summary>
         public void SetVisible(bool visible)
         {
@@ -1807,7 +1966,11 @@ namespace Groundfire
             JoystickThrottle = value.y;
             if (joystickKnobRect != null)
             {
-                joystickKnobRect.anchoredPosition = value * (radius - 30f);
+                // Knob travel stops with the knob's edge at the
+                // ring's edge: radius minus half the knob (38 at
+                // the GoF2 size), not the old hardcoded 30.
+                float knobHalf = joystickKnobRect.sizeDelta.x * 0.5f;
+                joystickKnobRect.anchoredPosition = value * (radius - knobHalf);
             }
         }
 
@@ -2079,6 +2242,16 @@ namespace Groundfire
             float safeTop = (Screen.height - Screen.safeArea.yMax) / Screen.height * 720f;
 
             // ---- Virtual joystick, bottom-left (fixed) ----
+            // 2026-12-02 (Jesse): GoF2-sized — the ring is 178 px
+            // across (GoF2's own stick is ~24.7% of screen height
+            // in Jesse's GoF2 shots 187/188: ~230 px on a 945 px
+            // tall screen; 0.247 x 720 = 178), knob 76 px in the
+            // same proportion (60 x 178/140). Centre unchanged, so
+            // the top edge (safeBottom+199) still clears LOCK's
+            // bottom edge (+210) by 11 px. The drag radius comes
+            // from the ring size at runtime (JoystickHandler), so
+            // full deflection is still the ring edge — same
+            // steering feel, bigger pad.
             GameObject ringObj = new GameObject("JoystickRing");
             ringObj.transform.SetParent(canvasObj.transform, false);
             Image ringImage = ringObj.AddComponent<Image>();
@@ -2094,7 +2267,7 @@ namespace Groundfire
             joystickRingRect.anchorMax = new Vector2(0f, 0f);
             joystickRingRect.pivot = new Vector2(0.5f, 0.5f);
             joystickRingRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 110f);
-            joystickRingRect.sizeDelta = new Vector2(140f, 140f);
+            joystickRingRect.sizeDelta = new Vector2(178f, 178f);
             JoystickHandler joystick = ringObj.AddComponent<JoystickHandler>();
             joystick.owner = this;
             joystick.ringRect = joystickRingRect;
@@ -2110,15 +2283,18 @@ namespace Groundfire
             joystickKnobRect = knobObj.GetComponent<RectTransform>();
             joystickKnobRect.anchorMin = new Vector2(0.5f, 0.5f);
             joystickKnobRect.anchorMax = new Vector2(0.5f, 0.5f);
-            joystickKnobRect.sizeDelta = new Vector2(60f, 60f);
+            joystickKnobRect.sizeDelta = new Vector2(76f, 76f);
             joystickKnobRect.anchoredPosition = Vector2.zero;
 
             // 2026-11-30: LOCK + AUTO (tap, 64 px), stacked above
             // the joystick on the left edge — the left thumb owns
             // them, same as the stick. Joystick top edge is
-            // safeBottom+180; LOCK spans +218..+282, AUTO +298..+362,
-            // clear of the stick and of the top-left stats panel.
-            // LOCK cycles the NPC target lock (nearest first, past
+            // safeBottom+199; LOCK spans +210..+290, AUTO +300..+380
+            // (10 px gaps), clear of the stick and of the top-left stats panel.
+            // 2026-12-02 (Jesse): both are 84x80 now (the BRAKE
+            // floor) — AUTO moved up 10 (centre +330 -> +340) so
+            // its bottom edge (+300) keeps 10 px clear of LOCK's
+            // top edge (+290). LOCK cycles the NPC target lock (nearest first, past
             // the last clears — red while a lock holds); AUTO cycles
             // the station lock and engages the autopilot (blue while
             // engaged). Editor keys T / Y live in InputProvider.
@@ -2128,30 +2304,33 @@ namespace Groundfire
             lockRect.anchorMax = new Vector2(0f, 0f);
             lockRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 250f);
             lockButton.onClick.AddListener(OnLockTapped);
+            FitButtonToLabel(lockButton.gameObject, 120f, ButtonLabelPad);
 
             autoButton = CreateTapButton("AutoButton", "AUTO", 64f);
             RectTransform autoRect = autoButton.GetComponent<RectTransform>();
             autoRect.anchorMin = new Vector2(0f, 0f);
             autoRect.anchorMax = new Vector2(0f, 0f);
-            autoRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 330f);
+            autoRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 340f);
             autoButton.onClick.AddListener(OnAutoTapped);
+            FitButtonToLabel(autoButton.gameObject, 120f, ButtonLabelPad);
 
-            // 2026-11-30 (Jesse): DIVE + ASCEND (hold, 64 px),
-            // stacked above AUTO on the same left column — the left
-            // thumb owns them, same as the stick. AUTO spans
-            // safeBottom+298..+362; DIVE spans +372..+436, ASCEND
-            // +446..+510 (10 px gaps), clear of the top-left stats
-            // panel (bottom edge safeBottom+612). DIVE = straight
-            // down, ASCEND = straight up, both at the dive cruise
-            // speed, both dive-only: they start hidden and the
-            // Update poll shows them only while the player vehicle
-            // is diving. Editor keys X / C live in InputProvider.
+            // 2026-12-02 (Jesse): DIVE + ASCEND are 84x80 now (the
+            // BRAKE floor) and sit SIDE BY SIDE on one row — DIVE
+            // at the column centre, ASCEND 94 px right of it (10 px
+            // gap) — both spanning +390..+470. Stacked, the five
+            // left-column buttons would run to +650 and hit the
+            // stats panel (bottom edge +612); side by side the
+            // column ends at DEST/DOCK +480..+560 with 52 px to
+            // spare. Both at the dive cruise speed, both dive-only:
+            // they start hidden and the Update poll shows them only
+            // while the player vehicle is diving. Editor keys X / C
+            // live in InputProvider.
             diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
                 new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
             RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
             diveRect.anchorMin = new Vector2(0f, 0f);
             diveRect.anchorMax = new Vector2(0f, 0f);
-            diveRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 404f);
+            diveRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 430f);
             HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
             diveHold.onHoldChanged = OnDiveChanged;
             diveButtonObj.SetActive(false);
@@ -2161,16 +2340,18 @@ namespace Groundfire
             RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
             ascendRect.anchorMin = new Vector2(0f, 0f);
             ascendRect.anchorMax = new Vector2(0f, 0f);
-            ascendRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 478f);
+            ascendRect.anchoredPosition = new Vector2(safeLeft + 204f, safeBottom + 430f);
             HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
 
             // 2026-11-30 (Jesse): DEST — GoF2-style destination
-            // picker, tap button 64 px at the top of the left
-            // column. ASCEND spans safeBottom+446..+510; DEST spans
-            // +520..+584 (10 px gap), clear of the top-left stats
-            // panel (bottom edge safeBottom+612). Tap = open the
+            // picker, tap button at the top of the left column.
+            // 2026-12-02 (Jesse): DEST + DOCK are 84x80 now (the
+            // BRAKE floor) and sit side by side on one row — DEST
+            // at the column centre, DOCK 94 px right of it (10 px
+            // gap) — both spanning +480..+560, 52 px clear of the
+            // stats panel (bottom edge +612). Tap = open the
             // popup listing every place the autopilot can take you
             // (stations nearest-first + Jumpgate, GoF2's popup);
             // tap again = close it. The popup itself is built at
@@ -2179,18 +2360,16 @@ namespace Groundfire
             RectTransform destRect = destButton.GetComponent<RectTransform>();
             destRect.anchorMin = new Vector2(0f, 0f);
             destRect.anchorMax = new Vector2(0f, 0f);
-            destRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 552f);
+            destRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 520f);
             destButton.onClick.AddListener(OnDestTapped);
             FitButtonToLabel(destButton.gameObject, 76f, ButtonLabelPad);
 
-            // 2026-12-01 (Jesse): DOCK — tap button 64 px beside
-            // DEST at the top of the left column (DEST spans
-            // safeLeft+78..+142; DOCK spans +164..+228, same y
-            // +520..+584, 22 px gap), clear of the joystick (top
-            // edge +180) and the top-left stats panel (bottom edge
-            // +612). 2026-12-01: DOCK sits 6 px further right than
-            // before (+196, was +190) so a label-grown DEST still
-            // keeps ~10 px clear of it. Tap = dock at a hangar: already down on the
+            // 2026-12-01 (Jesse): DOCK — tap button beside DEST at
+            // the top of the left column (DEST spans
+            // safeLeft+68..+152; DOCK spans +162..+246, same y
+            // +480..+560, 10 px gap), clear of the joystick (top
+            // edge +199) and the top-left stats panel (bottom edge
+            // +612). Tap = dock at a hangar: already down on the
             // pad inside a garage zone, the garage opens at once;
             // otherwise the autopilot flies / drives / dives to
             // the nearest reachable garage and docks on arrival
@@ -2201,7 +2380,7 @@ namespace Groundfire
             RectTransform dockRect = dockButton.GetComponent<RectTransform>();
             dockRect.anchorMin = new Vector2(0f, 0f);
             dockRect.anchorMax = new Vector2(0f, 0f);
-            dockRect.anchoredPosition = new Vector2(safeLeft + 196f, safeBottom + 552f);
+            dockRect.anchoredPosition = new Vector2(safeLeft + 204f, safeBottom + 520f);
             Image dockImage = dockButton.GetComponent<Image>();
             if (dockImage != null)
             {
@@ -2226,12 +2405,15 @@ namespace Groundfire
 
             // 2026-12-01 (Jesse): AUTO FIRE — tap toggle, 90x36,
             // directly above FIRE in the same bottom-right column
-            // (x right 25–115, y 160–196 from the bottom): 10 px
+            // (x right 23–113, y 160–240 from the bottom): 10 px
             // clear of FIRE's top edge (+150) and 10 px clear of
-            // the TARGET strip's bottom edge (+206). The strip is
-            // 36 px tall, not 44 — the 2026-12-01 label-fit reflow
-            // needed the room so TARGET fits between AUTO FIRE and
-            // FLY with 10 px gaps on both sides. One tap
+            // the TARGET strip's bottom edge (+250). 2026-12-02
+            // (Jesse): the BRAKE floor made it 90x80 (a round
+            // button now, not a strip) and moved it up (centre
+            // +178 -> +200) so its bottom edge (+160) keeps 10 px
+            // clear of FIRE's top edge; its centre sits 2 px right
+            // of FIRE's (x right 68, was 70) so its left edge keeps
+            // 10 px clear of BOOST (90.4 px wide from its label).
             // = primaries keep firing hands-off; one tap again =
             // off. Bright orange-red while on (FIRE's colour
             // family), dark while off — same toggle language as
@@ -2245,7 +2427,7 @@ namespace Groundfire
             autoFireRect.sizeDelta = new Vector2(90f, 36f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(autoFireButton.gameObject);
-            autoFireRect.anchoredPosition = new Vector2(-(safeRight + 70f), safeBottom + 178f);
+            autoFireRect.anchoredPosition = new Vector2(-(safeRight + 68f), safeBottom + 200f);
             Text autoFireLabel = autoFireButton.GetComponentInChildren<Text>();
             if (autoFireLabel != null)
             {
@@ -2253,7 +2435,10 @@ namespace Groundfire
                 // in a 90 px button — 14 pt fits it on one line.
                 autoFireLabel.fontSize = 14;
             }
-            FitButtonToLabel(autoFireButton.gameObject, 90f, StripLabelPad);
+            // 2026-12-02 (Jesse): full 16 px pad, not the strip
+            // 12 — as a round 90x80 button the label (74.4 px)
+            // needs the wider pad to clear the ring (90.4 px).
+            FitButtonToLabel(autoFireButton.gameObject, 92f, ButtonLabelPad);
             autoFireButton.onClick.AddListener(OnAutoFireTapped);
             UpdateAutoFireButton(false);
 
@@ -2269,15 +2454,24 @@ namespace Groundfire
             // further left than before (centre x right 168, was
             // 180) so label-grown BRAKE / BOOST / MISSILE keep
             // ~10 px clear of the STOP column on the left and FIRE
-            // on the right. Cap: BRAKE may grow to 86 px wide.
+            // on the right. 2026-12-02 (Jesse): BRAKE is the
+            // minimum every gameplay button is sized to — 84x80
+            // as built (83.8 wide from its label fit, floored to
+            // 84). Cap: BRAKE may grow to 86 px wide.
             FitButtonToLabel(brakeObj, 86f, ButtonLabelPad);
 
             // 2026-11-30 (Jesse): STOP — tap toggle button, ~80 px,
             // left of BRAKE in the same bottom-right row (x right
-            // 228–308, y 55–135 from the bottom): clear of FIRE (x
-            // right 25–115), BRAKE (128–208), BOOST / MISSILE above
+            // 228–312, y 18–98 from the bottom): clear of FIRE (x
+            // right 25–115), BRAKE (126–210), BOOST / MISSILE above
             // BRAKE, the right-edge column (x right 16–80, y 198+)
-            // and the joystick (bottom-left). One tap latches the
+            // and the joystick (bottom-left). 2026-12-02 (Jesse):
+            // the whole STOP column moved DOWN to the bottom edge
+            // (STOP centre +95 -> +58) — five 80 px buttons + 10 px
+            // gaps need 440 px, and the tracker panel's bottom
+            // edge (+468) leaves no room above; the column now
+            // ends at TURRET's top edge (+458), 10 px under the
+            // panel. One tap latches the
             // stop — standstill on the ground, hover in place in
             // the air, hold still at depth diving, hover in place
             // in space — and the vehicle stays stopped until any
@@ -2288,14 +2482,15 @@ namespace Groundfire
             RectTransform stopRect = stopButton.GetComponent<RectTransform>();
             stopRect.anchorMin = new Vector2(1f, 0f);
             stopRect.anchorMax = new Vector2(1f, 0f);
-            stopRect.anchoredPosition = new Vector2(-(safeRight + 268f), safeBottom + 95f);
+            stopRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 58f);
             stopButton.onClick.AddListener(OnStopTapped);
+            FitButtonToLabel(stopButton.gameObject, 120f, ButtonLabelPad);
             UpdateStopButton(StopLatched);
 
             // 2026-11-30 (Jesse): SELF-DESTRUCT — tap button, 80x64,
             // directly above STOP in the same bottom-right column
-            // (x right 228–308, y 173–237 from the bottom): 38 px of
-            // clear space above STOP's top edge (+135), clear of FIRE
+            // (x right 224–316, y 108–188 from the bottom): 10 px of
+            // clear space above STOP's top edge (+98), clear of FIRE
             // / BRAKE / BOOST / MISSILE (x right 25–220) and of the
             // speed slider (x right 330–370). Deliberately NOT in the
             // hold-button row — it is a tap, a different size, a
@@ -2315,7 +2510,7 @@ namespace Groundfire
             selfDestructRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(selfDestructButton.gameObject);
-            selfDestructRect.anchoredPosition = new Vector2(-(safeRight + 268f), safeBottom + 205f);
+            selfDestructRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 148f);
             Image selfDestructImage = selfDestructButton.GetComponent<Image>();
             if (selfDestructImage != null)
             {
@@ -2332,14 +2527,18 @@ namespace Groundfire
                 // in an 80 px button — 14 pt fits both lines.
                 selfDestructLabel.fontSize = 14;
             }
-            FitButtonToLabel(selfDestructButton.gameObject, 92f, StripLabelPad);
+            // 2026-12-02 (Jesse): full 16 px pad, not the strip
+            // 12 — as a round 92x80 button the widest label line
+            // ("DESTRUCT", 76.2 px) needs the wider pad to clear
+            // the ring.
+            FitButtonToLabel(selfDestructButton.gameObject, 92f, ButtonLabelPad);
             selfDestructButton.onClick.AddListener(OnSelfDestructTapped);
 
             // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
             // directly above SELF-DESTRUCT in the same bottom-right
-            // column (x right 228–308, y 275–339 from the bottom):
-            // 38 px of clear space above SELF-DESTRUCT's top edge
-            // (+237), clear of MISSILE (x right 128–208), the FLY
+            // column (x right 222–318, y 198–278 from the bottom):
+            // 10 px of clear space above SELF-DESTRUCT's top edge
+            // (+188), clear of MISSILE (x right 128–208), the FLY
             // column (x right 16–80) and the speed slider (x right
             // 330–370). Tap = toggle auto-dock on/off (blue while
             // on, dark while off, same as AUTO). Lives on this
@@ -2354,7 +2553,7 @@ namespace Groundfire
             autoDockRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(autoDockButton.gameObject);
-            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 268f), safeBottom + 307f);
+            autoDockRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 238f);
             Text autoDockLabel = autoDockButton.GetComponentInChildren<Text>();
             if (autoDockLabel != null)
             {
@@ -2362,15 +2561,18 @@ namespace Groundfire
                 // in an 80 px button — 14 pt fits it on one line.
                 autoDockLabel.fontSize = 14;
             }
-            FitButtonToLabel(autoDockButton.gameObject, 94f, StripLabelPad);
+            // 2026-12-02 (Jesse): full 16 px pad, cap 96 — as a
+            // round 95 px button the label (79.1 px) needs the
+            // wider pad and the extra width to clear the ring.
+            FitButtonToLabel(autoDockButton.gameObject, 96f, ButtonLabelPad);
             autoDockButton.onClick.AddListener(OnAutoDockTapped);
             UpdateAutoDockButton(AutoDockEnabled);
 
             // 2026-12-01 (Jesse): STEALTH — tap button, 80x64,
             // directly above AUTODOCK in the same bottom-right
-            // column (x right 228–308, y 349–413 from the bottom):
+            // column (x right 228–312, y 288–368 from the bottom):
             // 10 px of clear space above AUTODOCK's top edge
-            // (+339), 55 px clear of the tracker panel's bottom
+            // (+278), 100 px clear of the tracker panel's bottom
             // edge (+468), clear of MISSILE / ROLL (x right
             // 128–208) and of the speed slider (x right 330–370).
             // One tap = invisible for the fitted cloak's GoF2
@@ -2386,7 +2588,7 @@ namespace Groundfire
             stealthRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(stealthButton.gameObject);
-            stealthRect.anchoredPosition = new Vector2(-(safeRight + 268f), safeBottom + 381f);
+            stealthRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 328f);
             stealthLabel = stealthButton.GetComponentInChildren<Text>();
             if (stealthLabel != null)
             {
@@ -2401,9 +2603,9 @@ namespace Groundfire
 
             // 2026-12-01 (Jesse): TURRET — tap toggle, 80x44,
             // directly above STEALTH in the same bottom-right
-            // column (x right 228–308, y 419–463 from the bottom):
-            // 6 px of clear space above STEALTH's top edge (+413)
-            // and 5 px below the tracker panel's bottom edge (+468,
+            // column (x right 228–312, y 378–458 from the bottom):
+            // 10 px of clear space above STEALTH's top edge (+368)
+            // and 10 px below the tracker panel's bottom edge (+468,
             // top-right, HUD.cs: tracker 440x168 at top-right),
             // clear of MISSILE / ROLL (x right 128–208), the FLY
             // column (x right 16–80) and the speed slider (x right
@@ -2419,7 +2621,7 @@ namespace Groundfire
             // CreateTapButton is square — 80x80 by default; this
             // toggle is a 44 px strip above STEALTH.
             turretRect.sizeDelta = new Vector2(80f, 44f);
-            turretRect.anchoredPosition = new Vector2(-(safeRight + 268f), safeBottom + 441f);
+            turretRect.anchoredPosition = new Vector2(-(safeRight + 270f), safeBottom + 418f);
             Text turretLabel = turretButton.GetComponentInChildren<Text>();
             if (turretLabel != null)
             {
@@ -2433,19 +2635,22 @@ namespace Groundfire
 
             // 2026-12-01 (Jesse): TARGET — tap toggle, 72x36
             // strip in the right-edge column between AUTO FIRE and
-            // FLY (centre 224 from the bottom, spans 206–242):
-            // 10 px clear of AUTO FIRE's top edge (+196, above
+            // FLY (centre 290 from the bottom, spans 250–330):
+            // 10 px clear of AUTO FIRE's top edge (+240, above
             // FIRE's top edge +150) and 10 px clear of FLY's
-            // bottom edge (+252). Right edge pinned at x right 16.
-            // Before this it was a 64 px circle centred on FIRE's
-            // top edge — the two overlapped by 32 px and the label
-            // sat on the FIRE disc (screenshot 212). The column
-            // above moved up for it (FLY -76, TASK -2, CAM +74,
-            // USE +158, LOOK +238) and AUTO FIRE shrank to 36
-            // tall, so every gap in this cluster is 10 px. Clear of
-            // the MISSILE / ROLL column (x right 128–208), the
-            // speed slider (x right 330–370) and the tracker panel
-            // (bottom edge +468).
+            // bottom edge (+340). Right edge pinned at x right 16.
+            // 2026-12-02 (Jesse): the BRAKE floor made it 84x80
+            // (a round button now) and moved it up (centre +224
+            // -> +290) so its bottom edge (+250) keeps 10 px clear
+            // of AUTO FIRE's top edge (+240). Before this it was a
+            // 64 px circle centred on FIRE's top edge — the two
+            // overlapped by 32 px and the label sat on the FIRE
+            // disc (screenshot 212). The column above moved up for
+            // it (FLY -76, TASK -2, CAM +74, USE +158, LOOK +238)
+            // and AUTO FIRE shrank to 36 tall, so every gap in this
+            // cluster is 10 px. Clear of the MISSILE / ROLL column
+            // (x right 128–208), the speed slider (x right 330–370)
+            // and the tracker panel (bottom edge +468).
             // One tap = manual aim on/off (bright cyan while on,
             // dark while off): drag anywhere on empty screen to
             // move the crosshair and the primaries fire toward it
@@ -2457,12 +2662,12 @@ namespace Groundfire
             RectTransform manualAimRect = manualAimButton.GetComponent<RectTransform>();
             manualAimRect.anchorMin = new Vector2(1f, 0.5f);
             manualAimRect.anchorMax = new Vector2(1f, 0.5f);
-            // 72x36 strip, centre 224 from the bottom (spans
-            // 206–242): 10 px clear of AUTO FIRE (+196) below
-            // and FLY (+252) above. Right edge pinned at x right 16.
+            // 72x36 strip, centre 290 from the bottom (spans
+            // 250–330): 10 px clear of AUTO FIRE (+240) below
+            // and FLY (+340) above. Right edge pinned at x right 16.
             manualAimRect.sizeDelta = new Vector2(72f, 36f);
             GoF2RoundButtonStyle.SetStrip(manualAimButton.gameObject);
-            manualAimRect.anchoredPosition = new Vector2(-(safeRight + 52f), -136f);
+            manualAimRect.anchoredPosition = new Vector2(-(safeRight + 58f), -70f);
             Text manualAimLabel = manualAimButton.GetComponentInChildren<Text>();
             if (manualAimLabel != null)
             {
@@ -2511,8 +2716,8 @@ namespace Groundfire
 
             // 2026-12-01 (Jesse): ROLL — tap button, 80x64, directly
             // above MISSILE in the same column (x right 128–208,
-            // y 355–419 from the bottom): 10 px of clear space above
-            // MISSILE's top edge (+345), 49 px clear of the tracker
+            // y 355–435 from the bottom): 10 px of clear space above
+            // MISSILE's top edge (+345), 33 px clear of the tracker
             // panel's bottom edge (+468, top-right), clear of the FLY
             // column (x right 16–80) and the speed slider (x right
             // 330–370). One tap = one full 360° barrel roll while
@@ -2526,7 +2731,7 @@ namespace Groundfire
             rollRect.sizeDelta = new Vector2(80f, 64f);
             // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
             GoF2RoundButtonStyle.SetStrip(rollButton.gameObject);
-            rollRect.anchoredPosition = new Vector2(-(safeRight + 168f), safeBottom + 387f);
+            rollRect.anchoredPosition = new Vector2(-(safeRight + 168f), safeBottom + 395f);
             rollButton.onClick.AddListener(OnRollTapped);
             FitButtonToLabel(rollButton.gameObject, 104f, StripLabelPad);
             rollButton.gameObject.SetActive(false);
@@ -2560,55 +2765,86 @@ namespace Groundfire
             boostBarFillRect.anchoredPosition = Vector2.zero;
             boostBarFillRect.sizeDelta = new Vector2(80f, 10f);
 
-            // ---- Right edge: INTERACT / CAM / MISSIONS (tap buttons, 64 px) ----
-            // 2026-11-29: LOOK sits ABOVE USE in this column (y +238):
-            // 16 px gap above USE's top edge (+190) and 10 px below
-            // PAUSE's bottom edge (+280); clear of FIRE/BRAKE/BOOST
-            // (bottom-right, y <= 245 from the bottom) and of the
-            // joystick (bottom-left).
+            // ---- Right edge: FLY only now (tap button, 64 px) ----
+            // 2026-12-02 (Jesse): TASK + CAM used to sit in this
+            // column above FLY (TASK +430..+510, CAM +520..+600)
+            // but the MISSIONS tracker panel (bottom edge +468)
+            // sits over that stretch, so TASK covered the bottom
+            // row's Abandon ✕ and CAM covered the top two rows' ✕
+            // buttons — and Jesse ruled that no button may cover
+            // any other button. TASK + CAM now live in their own
+            // column left of the speed slider (see below), clear
+            // of the panel entirely; FLY stays here alone, 10 px
+            // clear of TARGET below it (+330) and PAUSE above it.
             Button lookButton = CreateTapButton("LookButton", "LOOK", 64f);
             RectTransform lookRect = lookButton.GetComponent<RectTransform>();
-            lookRect.anchorMin = new Vector2(1f, 0.5f);
-            lookRect.anchorMax = new Vector2(1f, 0.5f);
-            lookRect.anchoredPosition = new Vector2(-(safeRight + 48f), 238f);
+            lookRect.anchorMin = new Vector2(0f, 0f);
+            lookRect.anchorMax = new Vector2(0f, 0f);
+            lookRect.anchoredPosition = new Vector2(safeLeft + 377f, safeBottom + 100f);
             lookButton.onClick.AddListener(OnLookTapped);
             this.lookButton = lookButton;
+            FitButtonToLabel(lookButton.gameObject, 120f, ButtonLabelPad);
 
+            // 2026-12-02 (Jesse): USE + LOOK moved here from the
+            // right-edge column — bottom-centre-left, between the
+            // joystick (right edge +199) and the drive panel (left
+            // edge 470): USE spans x +241..+325, LOOK +335..+419
+            // (10 px gap), both y +60..+140, 23 px clear of the
+            // garage prompt (+163) above them. Same buttons, same
+            // behaviour, left-thumb reachable.
             Button interactButton = CreateTapButton("InteractButton", "USE", 64f);
             RectTransform interactRect = interactButton.GetComponent<RectTransform>();
-            interactRect.anchorMin = new Vector2(1f, 0.5f);
-            interactRect.anchorMax = new Vector2(1f, 0.5f);
-            interactRect.anchoredPosition = new Vector2(-(safeRight + 48f), 158f);
+            interactRect.anchorMin = new Vector2(0f, 0f);
+            interactRect.anchorMax = new Vector2(0f, 0f);
+            interactRect.anchoredPosition = new Vector2(safeLeft + 283f, safeBottom + 100f);
             interactButton.onClick.AddListener(OnInteractTapped);
+            FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
 
+            // 2026-12-02 (Jesse): CAM + TASK live in their own
+            // column left of the speed slider — NOT in the
+            // right-edge column, where they sat over the MISSIONS
+            // tracker panel and covered its Abandon ✕ buttons.
+            // No button may cover any other button. Centres
+            // x +854 (spans +812..+896): 2 px clear of the target
+            // panel's right edge (+810) and of the slider label
+            // (+898), 14 px clear of the slider track (+910).
+            // CAM centre +420 (spans +380..+460): 8 px clear of
+            // the tracker panel's bottom edge (+468). TASK centre
+            // +330 (spans +290..+370): 10 px clear of CAM below
+            // it. Both keep the BRAKE floor (84x80) and their
+            // labels; TASK still collapses the panel from here.
             Button camButton = CreateTapButton("CamButton", "CAM", 64f);
             RectTransform camRect = camButton.GetComponent<RectTransform>();
-            camRect.anchorMin = new Vector2(1f, 0.5f);
-            camRect.anchorMax = new Vector2(1f, 0.5f);
-            camRect.anchoredPosition = new Vector2(-(safeRight + 48f), 74f);
+            camRect.anchorMin = new Vector2(1f, 0f);
+            camRect.anchorMax = new Vector2(1f, 0f);
+            camRect.anchoredPosition = new Vector2(-(safeRight + 426f), safeBottom + 420f);
             camButton.onClick.AddListener(OnCameraTapped);
+            FitButtonToLabel(camButton.gameObject, 120f, ButtonLabelPad);
 
             Button missionsButton = CreateTapButton("MissionsButton", "TASK", 64f);
             RectTransform missionsRect = missionsButton.GetComponent<RectTransform>();
-            missionsRect.anchorMin = new Vector2(1f, 0.5f);
-            missionsRect.anchorMax = new Vector2(1f, 0.5f);
-            missionsRect.anchoredPosition = new Vector2(-(safeRight + 48f), -2f);
+            missionsRect.anchorMin = new Vector2(1f, 0f);
+            missionsRect.anchorMax = new Vector2(1f, 0f);
+            missionsRect.anchoredPosition = new Vector2(-(safeRight + 426f), safeBottom + 330f);
             missionsButton.onClick.AddListener(OnMissionsTapped);
+            FitButtonToLabel(missionsButton.gameObject, 120f, ButtonLabelPad);
 
-            // v5: FLY — tap toggle, 64 px, right-edge column below TASK.
-            // Tap = rise to hover altitude (~14 m); tap again = land.
-            // The button recolors while flying (Update polls IsFlying).
-            // 2026-12-01: this column moved up (FLY -76, TASK -2,
-            // CAM +74, USE +158, LOOK +238) so the TARGET strip fits
-            // between AUTO FIRE and FLY with 10 px gaps — see TARGET above.
-            // (CAM sits at +74, not +78, so its top edge stays 2 px
-            // below the widened MISSIONS panel's bottom edge.)
+            // v5: FLY — tap toggle, 64 px, right-edge column on its
+            // own now (TASK + CAM moved left of the speed slider,
+            // 2026-12-02 — they covered the tracker panel's Abandon
+            // ✕ buttons). Tap = rise to hover altitude (~14 m);
+            // tap again = land. The button recolors while flying
+            // (Update polls IsFlying).
+            // 2026-12-02 (Jesse): this column moved up (FLY centre
+            // +380, TASK +470, CAM +560) so TARGET (top edge +330)
+            // keeps its 10 px gap under FLY — see TARGET above.
             flyButton = CreateTapButton("FlyButton", "FLY", 64f);
             RectTransform flyRect = flyButton.GetComponent<RectTransform>();
             flyRect.anchorMin = new Vector2(1f, 0.5f);
             flyRect.anchorMax = new Vector2(1f, 0.5f);
-            flyRect.anchoredPosition = new Vector2(-(safeRight + 48f), -76f);
+            flyRect.anchoredPosition = new Vector2(-(safeRight + 58f), 20f);
             flyButton.onClick.AddListener(OnFlyTapped);
+            FitButtonToLabel(flyButton.gameObject, 120f, ButtonLabelPad);
 
             // ---- PAUSE, top-right ----
             Button pauseButton = CreateTapButton("PauseButton", "II", 64f);
@@ -2636,6 +2872,64 @@ namespace Groundfire
             freezeRect.anchoredPosition = new Vector2(
                 -(safeRight + 96f + freezeRect.sizeDelta.x * 0.5f),
                 -(safeTop + 48f));
+
+            // 2026-12-02 (Jesse): HIDE BUTTONS toggle — tap = hide
+            // every gameplay button except the joystick, FIRE, DEST
+            // and this toggle; tap again = bring them all back. The
+            // label shows the action ("HIDE BUTTONS" while shown,
+            // "SHOW BUTTONS" while hidden). Position: upper-left,
+            // right of DEST / DOCK (right edge +246) and below the
+            // stats panel (bottom edge +612) — centre (safeLeft+340,
+            // safeBottom+562), 130x80 as fitted to "SHOW BUTTONS"
+            // (the wider label, 14 pt like the other long-label
+            // buttons). Created with the wider label so the fit
+            // never clips when the label swaps; the toggle itself is
+            // never hidden, or the player could not bring the
+            // buttons back.
+            hideButtonsButton = CreateTapButton("HideButtonsButton", "SHOW BUTTONS", 64f);
+            RectTransform hideButtonsRect = hideButtonsButton.GetComponent<RectTransform>();
+            hideButtonsRect.anchorMin = new Vector2(0f, 0f);
+            hideButtonsRect.anchorMax = new Vector2(0f, 0f);
+            hideButtonsRect.anchoredPosition = new Vector2(safeLeft + 340f, safeBottom + 562f);
+            Text hideButtonsLabelText = hideButtonsButton.GetComponentInChildren<Text>();
+            if (hideButtonsLabelText != null)
+            {
+                // "SHOW BUTTONS" at the tap default 18 pt is ~147 px
+                // wide — 14 pt fits it in the 130 px button.
+                hideButtonsLabelText.fontSize = 14;
+            }
+            hideButtonsLabel = hideButtonsLabelText;
+            FitButtonToLabel(hideButtonsButton.gameObject, 140f, ButtonLabelPad);
+            hideButtonsButton.onClick.AddListener(OnHideButtonsTapped);
+
+            // 2026-12-02 (Jesse): HIDE LABELS toggle — tap = hide
+            // the word labels of every destination marker (icons
+            // stay); tap again = bring the words back. The label
+            // shows the action ("HIDE LABELS" while shown,
+            // "SHOW LABELS" while hidden). Position: same row as
+            // HIDE BUTTONS, 10 px to its right — centre
+            // (safeLeft+474, safeBottom+562), 116.4x80 as fitted
+            // to "SHOW LABELS" (the wider label, 14 pt like the
+            // other long-label buttons). Created with the wider
+            // label so the fit never clips when the label swaps.
+            // Like every other gameplay button it hides with HIDE
+            // BUTTONS (see hideableButtons below); the label state
+            // itself is unaffected.
+            hideLabelsButton = CreateTapButton("HideLabelsButton", "SHOW LABELS", 64f);
+            RectTransform hideLabelsRect = hideLabelsButton.GetComponent<RectTransform>();
+            hideLabelsRect.anchorMin = new Vector2(0f, 0f);
+            hideLabelsRect.anchorMax = new Vector2(0f, 0f);
+            hideLabelsRect.anchoredPosition = new Vector2(safeLeft + 474f, safeBottom + 562f);
+            Text hideLabelsLabelText = hideLabelsButton.GetComponentInChildren<Text>();
+            if (hideLabelsLabelText != null)
+            {
+                // "SHOW LABELS" at the tap default 18 pt is ~129 px
+                // wide — 14 pt fits it in the 116.4 px button.
+                hideLabelsLabelText.fontSize = 14;
+            }
+            hideLabelsLabel = hideLabelsLabelText;
+            FitButtonToLabel(hideLabelsButton.gameObject, 140f, ButtonLabelPad);
+            hideLabelsButton.onClick.AddListener(OnHideLabelsTapped);
 
             // 2026-11-30 (Jesse): SPEED SLIDER — GoF2-style throttle,
             // vertical on the right edge, LEFT of the STOP button (STOP
@@ -2705,6 +2999,47 @@ namespace Groundfire
 
             BuildDestPicker();
             BuildSelfDestructDialog();
+
+            // 2026-12-02 (Jesse): HIDE BUTTONS — the always-visible
+            // gameplay buttons this toggle hides. Conditional ones
+            // (DIVE / ASCEND / ROLL / STEALTH / BOOST) are NOT
+            // listed: the Update poll gates them with !ButtonsHidden
+            // instead, so the hide can never fight the poll's
+            // change-detection flags (a forced SetActive here would
+            // leave the flag stale and the button stuck hidden or
+            // shown). FIRE, DEST, the joystick and the toggle itself
+            // stay visible by design and are not listed either; the
+            // DEST picker and self-destruct dialog are modals, not
+            // HUD buttons.
+            hideableButtons.Add(lockButton.gameObject);
+            hideableButtons.Add(autoButton.gameObject);
+            hideableButtons.Add(dockButton.gameObject);
+            hideableButtons.Add(autoFireButton.gameObject);
+            hideableButtons.Add(brakeObj);
+            hideableButtons.Add(stopButton.gameObject);
+            hideableButtons.Add(selfDestructButton.gameObject);
+            hideableButtons.Add(autoDockButton.gameObject);
+            hideableButtons.Add(turretButton.gameObject);
+            hideableButtons.Add(manualAimButton.gameObject);
+            hideableButtons.Add(missileButton.gameObject);
+            hideableButtons.Add(lookButton.gameObject);
+            hideableButtons.Add(interactButton.gameObject);
+            hideableButtons.Add(camButton.gameObject);
+            hideableButtons.Add(missionsButton.gameObject);
+            hideableButtons.Add(flyButton.gameObject);
+            hideableButtons.Add(pauseButton.gameObject);
+            hideableButtons.Add(freezeButton.gameObject);
+            // 2026-12-02 (Jesse): the HIDE LABELS toggle hides
+            // with the rest — it is a HUD button, not one of the
+            // stay-visible three (joystick, FIRE, DEST) plus the
+            // HIDE BUTTONS toggle. Its label state is independent
+            // and is untouched by the hide.
+            hideableButtons.Add(hideLabelsButton.gameObject);
+            // Apply the restored choice (Awake) so a restart opens
+            // in the state the player left.
+            ApplyButtonsHidden();
+            UpdateHideButtonsLabel();
+            UpdateHideLabelsLabel();
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup
@@ -3307,8 +3642,24 @@ namespace Groundfire
         // neighbours. If the label still needs more than the cap,
         // the button stops at the cap and warns — an overlap is
         // never shipped silently.
+        // 2026-12-02 (Jesse): every gameplay button is at least
+        // BRAKE-sized. BRAKE as built is 83.8 px wide (its 20 pt
+        // label is 67.8 px, +16 pad) x 80 px tall, so the floor is
+        // 84x80 — a button is never smaller than BRAKE in either
+        // dimension, and a button whose label needs more keeps
+        // growing past the floor (the floor is a minimum, not a
+        // cap; the label-fit cap is raised to at least the floor).
+        // The floor also fixes the height, so the old wide strips
+        // (AUTO FIRE 90x36, TARGET 72x36, SELF-DESTRUCT 80x64
+        // ...) are ~square now — the style follows the final
+        // shape: a real pill only when clearly wider than tall
+        // (1.3x), otherwise the round pair (the 2:1 strip sprite
+        // would squash at 84x80 — elliptical corners, ring
+        // thicker top/bottom than sides).
         private const float ButtonLabelPad = 16f;
         private const float StripLabelPad = 12f;
+        private const float MinButtonWidth = 84f;
+        private const float MinButtonHeight = 80f;
 
         private static void FitButtonToLabel(GameObject buttonRoot, float maxWidth, float padX)
         {
@@ -3327,33 +3678,47 @@ namespace Groundfire
             {
                 return;
             }
+            // The floor beats the cap: a label-fit cap below the
+            // BRAKE size (DEST / DOCK / TARGET cap 76) must not
+            // hold a button under the minimum.
+            float cap = Mathf.Max(maxWidth, MinButtonWidth);
             bool isStrip = rect.sizeDelta.x > rect.sizeDelta.y + 0.5f;
             float fillW = isStrip ? rect.sizeDelta.x - 8f : rect.sizeDelta.x * 0.88f;
             float need = textW + padX;
+            float newW = rect.sizeDelta.x;
             if (need > fillW)
             {
                 // Grow only, never shrink: a button that already
                 // fits stays exactly as built (shrinking the width
                 // of a round button would stretch its disc into an
                 // ellipse). maxWidth caps the growth.
-                float newW = Mathf.Min(need, maxWidth);
-                if (newW > rect.sizeDelta.x)
-                {
-                    rect.sizeDelta = new Vector2(newW, rect.sizeDelta.y);
-                    if (newW > rect.sizeDelta.y + 0.5f)
-                    {
-                        GoF2RoundButtonStyle.SetStrip(buttonRoot);
-                    }
-                }
+                newW = Mathf.Min(need, cap);
             }
-            isStrip = rect.sizeDelta.x > rect.sizeDelta.y + 0.5f;
-            fillW = isStrip ? rect.sizeDelta.x - 8f : rect.sizeDelta.x * 0.88f;
+            newW = Mathf.Max(newW, MinButtonWidth);
+            float newH = Mathf.Max(rect.sizeDelta.y, MinButtonHeight);
+            if (newW != rect.sizeDelta.x || newH != rect.sizeDelta.y)
+            {
+                rect.sizeDelta = new Vector2(newW, newH);
+            }
+            // Style follows the final shape, not the build-time
+            // one: a strip button that the floor made ~square
+            // goes back to the round pair.
+            bool finalStrip = newW > newH * 1.3f;
+            if (finalStrip)
+            {
+                GoF2RoundButtonStyle.SetStrip(buttonRoot);
+            }
+            else
+            {
+                GoF2RoundButtonStyle.SetRound(buttonRoot);
+            }
+            fillW = finalStrip ? newW - 8f : newW * 0.88f;
             if (textW > fillW - 4f)
             {
                 Debug.LogWarning("[MobileControls] Button '" + buttonRoot.name
                     + "' label '" + label.text + "' is " + textW.ToString("F1")
-                    + " px wide in a " + rect.sizeDelta.x.ToString("F1")
-                    + " px button (cap " + maxWidth.ToString("F1")
+                    + " px wide in a " + newW.ToString("F1")
+                    + " px button (cap " + cap.ToString("F1")
                     + " px) — text touches the ring; neighbours leave no room to grow it further.");
             }
         }

@@ -150,6 +150,9 @@ namespace Groundfire
         private System.Collections.Generic.List<TargetLockSystem.AutopilotDestination> markerStations;
         private float markerRefreshTimer;
         private float markerTextTimer;
+        // The zone the marker list was last built for — a flip
+        // forces an immediate rebuild (see UpdateStationMarkers).
+        private bool markerInSpace;
 
         private float refreshTimer;
         private float toastTimer;
@@ -317,9 +320,20 @@ namespace Groundfire
         /// children of the HUD canvas, so garage / main menu /
         /// photo mode hide them with the rest of the HUD, and
         /// they are hidden explicitly while paused or with no
-        /// live player vehicle. No mode gating: they show while
-        /// driving, flying, diving (the deep stations are dive
-        /// targets) and in space (Space Station + Moon Station).
+        /// live player vehicle. Zone gating (2026-12-01, Jesse):
+        /// in space only the space stations and the jump gate
+        /// show; anywhere else the space stations stay hidden
+        /// and everything else shows, and the jump gate has no
+        /// marker at all (not visible from land or ocean).
+        /// Underwater and the mine are not-space, so they follow
+        /// the land rule. The zone test is
+        /// JumpGateSystem.IsInSpace — the same flag the jump, the
+        /// autopilot and the moon drive use — never a second
+        /// position test. The moon counts as space (the
+        /// flag is only cleared by jumping home or by the
+        /// grounded-in-the-ground-world safety net, which the
+        /// moon at x 8750 never trips), so the Moon Station
+        /// marker stays visible while standing on the moon.
         /// Positions update every frame (no allocation — only
         /// anchoredPosition writes); the name/distance text
         /// refreshes at 4 Hz and is only written when it changes.
@@ -353,6 +367,17 @@ namespace Groundfire
                 return;
             }
 
+            // Zone flip: rebuild the marker list immediately
+            // instead of waiting for the 1 s refresh, so a jump
+            // never shows the other zone's stations for a frame.
+            // State-based (not event-based), so a flip that
+            // happened while the HUD was hidden is still caught
+            // on the next visible frame.
+            if (JumpGateSystem.IsInSpace != markerInSpace)
+            {
+                markerInSpace = JumpGateSystem.IsInSpace;
+                markerStations = null;
+            }
             markerRefreshTimer += Time.unscaledDeltaTime;
             if (markerRefreshTimer >= StationMarkerRefreshInterval
                 || markerStations == null)
@@ -431,8 +456,16 @@ namespace Groundfire
                 // needs the label's real width (see halfLabelW).
                 if (refreshText || firstShow)
                 {
-                    string text = glyph + " " + dest.Name + "\n"
-                        + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                    // 2026-12-02 (Jesse): HIDE LABELS — words
+                    // hidden means the glyph alone: the diamond /
+                    // arrow still marks the destination, the name
+                    // and distance are gone. The clamp below reads
+                    // the label's real width, so a glyph-only
+                    // label centres on a much narrower rect.
+                    string text = MobileControls.DestinationLabelsHidden
+                        ? glyph
+                        : glyph + " " + dest.Name + "\n"
+                            + Mathf.RoundToInt(dist).ToString("N0") + " m";
                     if (text != markerLastText[i])
                     {
                         markerLastText[i] = text;
@@ -578,6 +611,20 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-01 (Jesse): zone visibility, one Kind
+            // filter on the game's own classification (see
+            // TargetLockSystem.StationKind). In space only the
+            // space stations show — the Space Station, the Moon
+            // Station and the jump gate (return gate). Anywhere
+            // else the space stations stay hidden and everything
+            // else shows. The gate has no row in the source list
+            // outside space at all (Jesse: not visible from land
+            // or ocean), so there is nothing to filter here — the
+            // Kind test below is only what keeps the space
+            // stations out of the land list. Underground there is
+            // no gate row in the source list at all, so nothing
+            // shows there.
+            bool inSpace = JumpGateSystem.IsInSpace;
             // On the surface all three mine stations are reached
             // through the one mouth, so they would stack three
             // labels on the same point — keep just the first (Mine
@@ -587,7 +634,13 @@ namespace Groundfire
             bool mineMarkerAdded = false;
             for (int i = 0; i < all.Count; i++)
             {
-                if (all[i].IsJumpgate)
+                if (inSpace
+                    && all[i].Kind != TargetLockSystem.StationKind.Space)
+                {
+                    continue;
+                }
+                if (!inSpace
+                    && all[i].Kind == TargetLockSystem.StationKind.Space)
                 {
                     continue;
                 }
@@ -605,7 +658,8 @@ namespace Groundfire
                         Name = all[i].Name,
                         Position = new Vector3(MineGateway.SurfaceEntranceXZ.x, groundY,
                             MineGateway.SurfaceEntranceXZ.y),
-                        IsJumpgate = false
+                        IsJumpgate = false,
+                        Kind = all[i].Kind
                     });
                     continue;
                 }
@@ -635,6 +689,19 @@ namespace Groundfire
                     markerObjs[i].SetActive(false);
                 }
             }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE LABELS — force the marker
+        /// text to recompose on the next frame, so flipping the
+        /// toggle takes effect at once instead of waiting for the
+        /// 4 Hz text refresh. Called by MobileControls when the
+        /// toggle is tapped; markers created after a flip already
+        /// read the static flag on their first show.
+        /// </summary>
+        public void InvalidateStationMarkerText()
+        {
+            markerTextTimer = StationMarkerTextInterval;
         }
 
         /// <summary>
@@ -874,6 +941,12 @@ namespace Groundfire
                 {
                     MissionInstance mission = manager.ActiveMissions[i];
                     trackerRows[i].SetActive(true);
+                    // 2026-12-02 (Jesse): HIDE BUTTONS — the ✕ hides
+                    // with the rest of the buttons even if this HUD
+                    // was built after the toggle was applied (Awake
+                    // order is undefined, so this refresh is the
+                    // backstop for MobileControls' direct call).
+                    trackerAbandonButtons[i].gameObject.SetActive(!MobileControls.ButtonsHidden);
                     trackerTexts[i].text = (mission.isStory ? "★ " : "")
                         + mission.ProgressText();
                     MissionInstance captured = mission;
@@ -900,6 +973,28 @@ namespace Groundfire
             if (trackerPanel != null)
             {
                 trackerPanel.SetActive(expanded);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE BUTTONS toggle — the tracker
+        /// panel's Abandon ✕ buttons are buttons, so they hide with
+        /// the rest of the gameplay buttons; the panel text stays
+        /// readable. Called from MobileControls. Rows with no mission
+        /// stay hidden via their row GameObject either way.
+        /// </summary>
+        public void SetTrackerButtonsVisible(bool visible)
+        {
+            if (trackerAbandonButtons == null)
+            {
+                return;
+            }
+            for (int i = 0; i < trackerAbandonButtons.Length; i++)
+            {
+                if (trackerAbandonButtons[i] != null)
+                {
+                    trackerAbandonButtons[i].gameObject.SetActive(visible);
+                }
             }
         }
 

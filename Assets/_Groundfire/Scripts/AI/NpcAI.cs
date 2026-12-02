@@ -169,16 +169,25 @@ namespace Groundfire
         // hostile npcs is still too far") — at 250 m a car is ~8 px
         // on a phone, still effectively invisible. At 100 m a car
         // is ~20 px: the shooter is visible before the first shot
-        // lands. Fire decision (Chase -> Attack),
+        // lands.
+        // 2026-12-02 (Jesse): the 100 m cap was still too far —
+        // "Change the 100 meter shots to 10 meters. From the
+        // NPCs." NPC FIRE AT THE PLAYER was capped at 10 m, then
+        // the same day (Jesse): "change the primary shooting
+        // range of the NPCs to 20 meters." It is now capped at
+        // 20 m: at 20 m the shooter is still clearly visible
+        // before the first shot lands, so a shot can never come
+        // from a vehicle the player hasn't seen.
+        // Fire decision (Chase -> Attack),
         // raycast (WeaponRange) and falloff (FalloffDistance) are
-        // all 100 m; AttackExitRange is 110 m (100 + 10%
+        // all 20 m; AttackExitRange is 22 m (20 + 10%
         // hysteresis, the same pattern as the target lock's break
         // range) — the range at which a hostile drops back to
         // Chase, never a firing range: the raycast still stops at
-        // 100 m. The hostile-faction on-sight aggro gate in
-        // CheckFactionHostility follows AttackRange (100 m), so a
-        // Hostile-standing NPC still chases in from far and arrives
-        // visibly before the first shot lands. Acquire / approach
+        // 20 m. The hostile-faction on-sight aggro gate in
+        // CheckFactionHostility follows AttackRange (20 m), so a
+        // Hostile-standing NPC only turns hostile once it is
+        // close to the player. Acquire / approach
         // is NOT capped: hostiles still close in from far (a
         // provoked or Hostile-standing NPC chases with no distance
         // lose-gate). Defend keeps the old 2700 m / 2970 m
@@ -187,19 +196,19 @@ namespace Groundfire
         // DesiredMin / DesiredMax are NOT weapon ranges — they are
         // the close-quarters dogfight band the NPC holds while
         // strafing (GoF2 publishes no equivalent), so they stay
-        // 3 m / 40 m: the NPC opens fire at 100 m and closes to
+        // 3 m / 40 m: the NPC opens fire at 20 m and closes to
         // the band while firing. Falloff is dead by construction
-        // (the raycast stops at 100 m, so shotHit.distance can
-        // never exceed FalloffDistance) — it is set to 100 m so
+        // (the raycast stops at 20 m, so shotHit.distance can
+        // never exceed FalloffDistance) — it is set to 20 m so
         // the number agrees with the rest of the chain.
-        private const float AttackRange = 100f;
-        private const float AttackExitRange = 110f;
+        private const float AttackRange = 20f;
+        private const float AttackExitRange = 22f;
         private const float DesiredMinRange = 3f;
         private const float DesiredMaxRange = 40f;
-        private const float WeaponRange = 100f;
-        private const float FalloffDistance = 100f;
+        private const float WeaponRange = 20f;
+        private const float FalloffDistance = 20f;
         // Defend-state range (NPC-vs-NPC only): the pre-cap GoF2
-        // values, deliberately untouched by the 100 m player-fire
+        // values, deliberately untouched by the 20 m player-fire
         // cap — a defender still scans, chases and shoots hostiles
         // out to 2700 m, and its shots never damage the player.
         private const float DefendRange = 2700f;
@@ -210,8 +219,8 @@ namespace Groundfire
         // (lead by shot travel time = distance / ProjectileSpeed)
         // inside an error cone, and the hit is resolved when the
         // shot would arrive — so a player driving straight is hit
-        // and a player who jinks is missed. At 100 m the travel
-        // time is 0.33 s, so the lead on a 48 m/s target is 16 m.
+        // and a player who jinks is missed. At 20 m the travel
+        // time is 0.07 s, so the lead on a 48 m/s target is 3.2 m.
         private const float ProjectileSpeed = 300f; // m/s, nominal shot speed for the lead
         private const float MaxAimErrorDeg = 1.5f; // half-angle error cone on every shot
 
@@ -292,6 +301,11 @@ namespace Groundfire
         private float turnRateDeg = 90f;
         private float cruiseSpeed = 13f;
         private float chaseSpeed = 25f;
+        // 2026-12-02 (Jesse): flyers never fly sideways — AirThrustTowards
+        // remembers whether the NPC is currently thrusting backward
+        // (target behind) so the thrust direction never chatters at
+        // the forward/backward boundary.
+        private bool airReverse;
         private float damagePerShot = 2f;
         private float currentHealth;
         private float maxHealth;
@@ -1307,7 +1321,7 @@ namespace Groundfire
             Vector3 toPlayer = playerTransform.position - transform.position;
             if (IsFlyer)
             {
-                MoveAirTowards(toPlayer, chaseSpeed, dt, true);
+                MoveAirTowards(toPlayer, chaseSpeed, dt);
             }
             else
             {
@@ -1603,7 +1617,8 @@ namespace Groundfire
         /// Flyer steering toward an arbitrary 3D point: yaw toward it
         /// at the turn rate, hold the point's altitude, level hull.
         /// Mirrors MoveAirTowards but takes a target point instead of
-        /// always chasing the player's position.
+        /// always chasing the player's position. Thrust is always
+        /// along the hull axis (AirThrustTowards) — never sideways.
         /// </summary>
         private void MoveAirToPoint(Vector3 target, float targetSpeed, float dt)
         {
@@ -1611,14 +1626,7 @@ namespace Groundfire
             Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
             if (flat.sqrMagnitude > 0.01f)
             {
-                Vector3 direction = flat.normalized;
-                currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
-                Vector3 position = transform.position;
-                position += direction * currentSpeed * dt;
-                position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
-                position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
-                transform.position = position;
-                TurnHeadingTowards(YawOf(direction), dt);
+                AirThrustTowards(flat, targetSpeed, dt);
             }
 
             Vector3 pos = transform.position;
@@ -1628,6 +1636,43 @@ namespace Groundfire
             Quaternion targetRotation = Quaternion.Euler(0f, headingDeg, 0f);
             transform.rotation = Quaternion.Slerp(
                 transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): NPC flyers NEVER fly sideways. Thrust is
+        /// always along the hull's forward axis: yaw toward the desired
+        /// heading at the NPC's turn rate, then fly forward along the
+        /// heading — or backward when the target is behind — until the
+        /// turn brings it ahead. A direction change is a U-turn, never
+        /// a slide. Hysteresis (reverse past 100 deg off, forward
+        /// inside 80 deg) keeps the thrust direction from chattering
+        /// at the boundary; between 80 and 100 deg the previous mode
+        /// holds. Speed ramp (20 m/s^2 toward targetSpeed) and the
+        /// world clamp are unchanged, and the turn rate is the NPC's
+        /// own per-vehicle turnRateDeg (GoF2 ship turn rate, default
+        /// 90 deg/s) — no new value.
+        /// </summary>
+        private void AirThrustTowards(Vector3 flatDirection, float targetSpeed, float dt)
+        {
+            Vector3 direction = flatDirection.normalized;
+            float desiredYaw = YawOf(direction);
+            TurnHeadingTowards(desiredYaw, dt);
+            float angle = Mathf.DeltaAngle(headingDeg, desiredYaw);
+            if (angle > 100f || angle < -100f)
+            {
+                airReverse = true;
+            }
+            else if (angle > -80f && angle < 80f)
+            {
+                airReverse = false;
+            }
+            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
+            Vector3 thrust = ForwardFromHeading() * (airReverse ? -1f : 1f);
+            Vector3 position = transform.position;
+            position += thrust * currentSpeed * dt;
+            position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
+            position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+            transform.position = position;
         }
 
         private void UpdateFiring(float dt, bool hasSight)
@@ -1727,7 +1772,7 @@ namespace Groundfire
             }
 
             // Defenders keep the pre-cap range (DefendRange) — the
-            // 100 m cap is fire at the player only, never NPC-vs-NPC.
+            // 20 m cap is fire at the player only, never NPC-vs-NPC.
             float rayRange = defending ? DefendRange : WeaponRange;
             RaycastHit shotHit;
             Vector3 endPoint;
@@ -2058,25 +2103,18 @@ namespace Groundfire
         }
 
         // Flyers steer in the air: yaw toward the target, hold altitude
-        // toward the target's height + 6 m, level hull.
-        private void MoveAirTowards(Vector3 toTarget, float targetSpeed, float dt, bool faceMovement)
+        // toward the target's height + 6 m, level hull. Thrust is
+        // always along the hull axis (AirThrustTowards, 2026-12-02) —
+        // never sideways. The old faceMovement parameter is gone: a
+        // flyer that moves without facing its travel direction would
+        // be sliding sideways, which Jesse forbade — the one caller
+        // (UpdateChase) always faced movement anyway.
+        private void MoveAirTowards(Vector3 toTarget, float targetSpeed, float dt)
         {
             Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
-            float flatDist = flat.magnitude;
-            if (flatDist > 0.01f)
+            if (flat.magnitude > 0.01f)
             {
-                Vector3 direction = flat / flatDist;
-                currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
-                Vector3 position = transform.position;
-                position += direction * currentSpeed * dt;
-                position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
-                position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
-                transform.position = position;
-
-                if (faceMovement)
-                {
-                    TurnHeadingTowards(YawOf(direction), dt);
-                }
+                AirThrustTowards(flat, targetSpeed, dt);
             }
 
             float targetAlt = playerTransform != null

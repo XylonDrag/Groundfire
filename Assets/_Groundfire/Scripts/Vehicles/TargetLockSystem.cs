@@ -148,7 +148,10 @@ namespace Groundfire
 
         public bool HasStationLock { get; private set; }
 
-        private enum StationKind { Ground, Sky, Water, Space, Mine }
+        // 2026-12-01 (Jesse): public so the HUD can filter station
+        // markers by zone (space vs ground) — the kind is the
+        // game's own classification from BuildStationList.
+        public enum StationKind { Ground, Sky, Water, Space, Mine }
 
         private sealed class StationDestination
         {
@@ -900,7 +903,9 @@ namespace Groundfire
         /// <summary>
         /// AUTO tap: cycle the stations nearest-first and engage
         /// the autopilot to the picked one at once; past the last
-        /// station the autopilot disengages.
+        /// station the autopilot disengages. Outside space the
+        /// Space / Moon Station are not in the cycle either (see
+        /// the filter below — same rule as the DEST picker list).
         /// </summary>
         private void CycleStationLock()
         {
@@ -909,6 +914,30 @@ namespace Groundfire
                 return;
             }
             List<StationDestination> stations = BuildStationList();
+            // 2026-12-02 (Jesse): AUTO cycles the same set the
+            // DEST picker shows, so the Space Station and Moon
+            // Station drop out of the cycle outside space too —
+            // same rule as GetAutopilotDestinations, same flag.
+            // In space the full list cycles as before.
+            if (!JumpGateSystem.IsInSpace)
+            {
+                stations.RemoveAll(delegate (StationDestination s)
+                {
+                    return s.Kind == StationKind.Space;
+                });
+            }
+            // 2026-12-02 (Jesse): underground, AUTO cycles only
+            // mine destinations too — same rule as the picker list.
+            // Without this the cycle would walk every surface
+            // station and toast a refusal for each one before
+            // reaching a mine station.
+            if (MineGateway.IsUnderground)
+            {
+                stations.RemoveAll(delegate (StationDestination s)
+                {
+                    return s.Kind != StationKind.Mine;
+                });
+            }
             if (stations.Count == 0)
             {
                 if (HUD.IsCreated)
@@ -1128,6 +1157,11 @@ namespace Groundfire
             public string Name;
             public Vector3 Position;
             public bool IsJumpgate;
+            // The station's kind from BuildStationList — the HUD
+            // filters markers by it. The jump gate's Kind is
+            // zone-side: Space = the return gate, Ground = the
+            // ground gate (see GetAutopilotDestinations).
+            public StationKind Kind;
         }
 
         /// <summary>
@@ -1173,7 +1207,22 @@ namespace Groundfire
         /// water station, the three floating stations, the five deep
         /// stations, the space dock, the moon station and the three
         /// mine stations — nearest first, plus the jump gate last
-        /// (GoF2's popup order). Underground the mine exit
+        /// (GoF2's popup order) — but only while in space
+        /// (2026-12-01, Jesse: "Jump gate should not be visible
+        /// from land or ocean"). The Space Station and Moon Station
+        /// rows are left out the same way outside space (2026-12-02,
+        /// Jesse: "the space station and moon station should not be
+        /// in the destination list from the land or sea") — they come
+        /// back once the player is in space, and the moon counts as
+        /// space, so Moon Station still shows there. AUTO's cycle
+        /// (CycleStationLock) applies the same rule to its own copy
+        /// of the list. Underground only the mine destinations show
+        /// — Mine Central, West Drift, East Drift and Mine Exit —
+        /// Surface (2026-12-02, Jesse: "In the mine only the mine
+        /// stations and the mine center and the mine exit should be
+        /// visible in the mine") — and the HUD markers read this
+        /// same list, so they follow without a second filter.
+        /// Underground the mine exit
         /// ("Mine Exit — Surface") is in the station list instead,
         /// and the jump gate row is left out: it would point at the
         /// ground gate 800 m above the mine, which has no route
@@ -1197,28 +1246,67 @@ namespace Groundfire
                 float db = Vector3.Distance(b.Position, myPos);
                 return da.CompareTo(db);
             });
+            // 2026-12-02 (Jesse): three zone branches, one flag
+            // each — underground only mine destinations, in space
+            // everything (Space included), on land or sea everything
+            // except the space stations. The branches never leak
+            // into each other: the mine exit is appended by
+            // BuildStationList only while underground, and the
+            // jump gate row below only while in space.
+            bool inSpace = JumpGateSystem.IsInSpace;
+            bool underground = MineGateway.IsUnderground;
             for (int i = 0; i < stations.Count; i++)
             {
+                // 2026-12-02 (Jesse): "In the mine only the mine
+                // stations and the mine center and the mine exit
+                // should be visible in the mine." All four mine
+                // entries carry Kind.Mine (Mine Central, West
+                // Drift, East Drift, Mine Exit — Surface), so one
+                // kind test keeps exactly them. The HUD markers
+                // read this same list, so this hides them there
+                // too — no separate marker filter needed.
+                if (underground && stations[i].Kind != StationKind.Mine)
+                {
+                    continue;
+                }
+                // 2026-12-02 (Jesse): the Space Station and Moon
+                // Station are not destinations from land or sea —
+                // same rule as the jump gate below. They return
+                // once the player is in space; the moon counts as
+                // space, so Moon Station still shows there.
+                if (!inSpace && stations[i].Kind == StationKind.Space)
+                {
+                    continue;
+                }
                 list.Add(new AutopilotDestination
                 {
                     Name = stations[i].Name,
                     Position = stations[i].Position,
-                    IsJumpgate = false
+                    IsJumpgate = false,
+                    Kind = stations[i].Kind
                 });
             }
             // Underground the exit is already in the station list
             // above (sorted by distance); the ground gate has no
             // route from the mine, so no Jumpgate row at all.
-            if (!MineGateway.IsUnderground)
+            // 2026-12-01 (Jesse): no Jumpgate row outside space
+            // either — the gate is not visible from land or ocean,
+            // so the row is added only while in space, pointing at
+            // the return gate. The HUD markers and the DEST picker
+            // both read this one list, so one condition hides the
+            // gate in both places. An autopilot already en route
+            // to the gate is unaffected: EngageJumpgate captured
+            // the gate position as its own waypoint at engagement,
+            // and the list is only consulted when picking a new
+            // destination.
+            if (!MineGateway.IsUnderground && JumpGateSystem.IsInSpace)
             {
-                bool inSpace = JumpGateSystem.IsInSpace;
                 list.Add(new AutopilotDestination
                 {
                     Name = JumpgateDestinationName,
-                    Position = inSpace
-                        ? JumpGateSystem.ReturnGatePosition
-                        : JumpGateSystem.GroundGatePosition,
-                    IsJumpgate = true
+                    Position = JumpGateSystem.ReturnGatePosition,
+                    IsJumpgate = true,
+                    Kind = StationKind.Space
                 });
             }
             return list;

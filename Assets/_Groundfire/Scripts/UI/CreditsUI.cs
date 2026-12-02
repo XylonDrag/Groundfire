@@ -289,9 +289,19 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "ARKHAM KNIGHT BATWING", "Jesse", "Non-commercial fan work", "",
                 "Model made by Jesse"),
+            // 2026-12-02 (Jesse found it himself: the 1989 Batwing
+            // came from "BatWing" by perceval-66 on Sketchfab, CC BY 4.0.
+            // Proven by the triangle count — 11,196 on Sketchfab vs
+            // 11,166 in Jesse's file (30 degenerate tris lost in the
+            // .3ds -> GLB -> .aem -> OBJ conversion) — plus matching
+            // distinctive geometry: flat front belly with no front pods,
+            // side gun barrel, scalloped dorsal fins, white canopy.
+            // The WarVet model was ruled out: it has two large front
+            // engine pods Jesse's model does not have.)
             new CreditEntry("DOWNLOADED MODELS",
-                "1989 Batwing", "Jesse", "Non-commercial fan work", "",
-                "Model made by Jesse"),
+                "1989 Batwing", "perceval-66", "CC BY 4.0",
+                "https://sketchfab.com/3d-models/batwing-c7ebb741717b40b38ea2ac25cf4941e2",
+                "BatWing model by perceval-66 (CC BY 4.0); Groundfire mod by Jesse"),
             new CreditEntry("DOWNLOADED MODELS",
                 "INNERSPACE X FORM", "Jesse", "Non-commercial fan work", "",
                 "Model made by Jesse"),

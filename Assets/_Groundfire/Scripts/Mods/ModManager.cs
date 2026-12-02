@@ -60,7 +60,7 @@ namespace Groundfire
         // — colour as "#RRGGBB" (or "RRGGBB"), shape 0 Tapered / 1
         // Straight / 2 Needle / 3 Flared, length in metres, radius in
         // metres (0 = derive from the nozzle). All optional; absent
-        // means the GoF2 defaults (red/pink, tapered, 1.20 m).
+        // means the defaults (yellow, tapered, 1.20 m).
         public string exhaustColor;
         public int exhaustShape;
         public float exhaustLength;
@@ -738,8 +738,8 @@ namespace Groundfire
             def.ExhaustPorts = json != null ? json.exhaustPorts : null;
             // 2026-12-01 exhaust: parsed verbatim when present.
             // exhaustLength / exhaustRadius of 0 mean "not set"
-            // (the GoF2 default length / derived radius apply);
-            // a missing colour means the default red/pink.
+            // (the default length / derived radius apply);
+            // a missing colour means the default yellow.
             def.HasExhaust = json != null && (!string.IsNullOrEmpty(json.exhaustColor)
                 || json.exhaustLength > 0f || json.exhaustRadius > 0f);
             def.ExhaustColor = json != null ? json.exhaustColor : null;

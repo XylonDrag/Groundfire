@@ -36,12 +36,16 @@ namespace Groundfire
     /// same sprites to PNG for visual checks (mock_hud.png).
     ///
     /// Wiring: MobileControls.CreateHoldButton / CreateTapButton
-    /// apply the round centre + ring; the five non-square buttons
-    /// (AUTO FIRE 90x44, SELF-DESTRUCT / AUTODOCK / STEALTH / ROLL
-    /// 80x64) swap to the rounded-rect strip pair via SetStrip.
-    /// Any future button built with those two creators gets the
-    /// treatment automatically. Sizes, positions, hit areas and all
-    /// button colours are unchanged.
+    /// apply the round centre + ring; a button clearly wider than
+    /// tall swaps to the rounded-rect strip pair via SetStrip
+    /// (FitButtonToLabel decides by the final shape, 1.3x). Since
+    /// 2026-12-02 every gameplay button is at least 84x80 (the
+    /// BRAKE floor), no HUD button is a strip any more — the old
+    /// wide strips (AUTO FIRE 90x36, TARGET 72x36, SELF-DESTRUCT
+    /// / AUTODOCK / STEALTH / ROLL 80x64) are ~square and use the
+    /// round pair again (SetRound). Any future button built with
+    /// those two creators gets the treatment automatically. Sizes,
+    /// positions, hit areas and all button colours are unchanged.
     /// </summary>
     public static class GoF2RoundButtonStyle
     {
@@ -125,9 +129,40 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Swaps a round button to the rounded-rect strip pair
-        /// (AUTO FIRE 90x44, SELF-DESTRUCT / AUTODOCK / STEALTH /
-        /// ROLL 80x64). Call after the sizeDelta override.
+        /// Swaps a rounded-rect strip button back to the round pair
+        /// (the 2:1 strip sprite squashes at near-square sizes —
+        /// elliptical corners, uneven ring — so a button that ends
+        /// up about as tall as wide uses the round pair instead).
+        /// Call after the sizeDelta override.
+        /// </summary>
+        public static void SetRound(GameObject buttonRoot)
+        {
+            if (buttonRoot == null)
+            {
+                return;
+            }
+            Image centreImage = buttonRoot.GetComponent<Image>();
+            if (centreImage != null)
+            {
+                centreImage.sprite = Centre;
+            }
+            Transform ringTransform = buttonRoot.transform.Find("Ring");
+            if (ringTransform != null)
+            {
+                Image ringImage = ringTransform.GetComponent<Image>();
+                if (ringImage != null)
+                {
+                    ringImage.sprite = Ring;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Swaps a round button to the rounded-rect strip pair.
+        /// Only for buttons clearly wider than tall (FitButtonToLabel
+        /// calls this when width > 1.3x height); a near-square
+        /// button keeps the round pair (SetRound). Call after the
+        /// sizeDelta override.
         /// </summary>
         public static void SetStrip(GameObject buttonRoot)
         {

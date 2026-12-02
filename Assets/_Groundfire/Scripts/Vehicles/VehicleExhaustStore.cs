@@ -16,10 +16,11 @@ namespace Groundfire
     ///
     /// Stored as one string per model: "C:RRGGBB|S:0|L:1.20|R:0.22"
     /// (InvariantCulture, 2 decimals). Only written when the user
-    /// changes something; a model with no key gets the GoF2-style
-    /// defaults (red/pink, elongated tapered plume) — or, for a mod,
-    /// the exhaust the mod itself carries in mod.json, which the
-    /// store overrides when present (see GetEffective).
+    /// changes something; a model with no key gets its own default
+    /// colour (yellow, elongated tapered plume — Batwings red,
+    /// Batmobile blue, see DefaultColorFor) — or, for a mod, the exhaust the mod
+    /// itself carries in mod.json, which the store overrides when
+    /// present (see GetEffective).
     ///
     /// COLOR is the outer flame + nozzle-disc colour (free choice,
     /// any colour — the palette in Model Settings is the same 16
@@ -49,8 +50,39 @@ namespace Groundfire
 
         public const int ShapeCount = 4;
 
-        /// <summary>GoF2-style defaults: red/pink elongated plume.</summary>
-        public static readonly Color DefaultColor = new Color(1.0f, 0.16f, 0.38f);
+        /// <summary>Default exhaust colour: palette "Yellow"
+        /// (VehiclePaint.Palette[9], #F7E861), bright engine-flame
+        /// yellow. Changed 2026-12-01 (Jesse: "change the fallback
+        /// exhaust color to yellow") from the blue set the same day.
+        /// Single source of truth for the generic default —
+        /// DefaultSettings, FromModDef fallback, GetEffective
+        /// fallback and TryParseHex fallback all flow from here,
+        /// and VehicleController.FlameColor defaults to this.
+        /// Per-model defaults build on it via DefaultColorFor:
+        /// Batwings use BatwingDefaultColor, the Batmobile uses
+        /// BatmobileDefaultColor.</summary>
+        public static readonly Color DefaultColor = new Color(0.97f, 0.91f, 0.38f);
+
+        /// <summary>Batwing default exhaust colour: palette "Red"
+        /// (VehiclePaint.Palette[6], #E02121), a true red — not the
+        /// old GoF2 pink #FF2A55. Set 2026-12-01 (Jesse: "The
+        /// batwing exhaust should be red" — the photo-mode shot
+        /// showed the old pink/magenta glow). Applies to the 10
+        /// built-in Batwings (VehicleId 246-255) and to Batwing
+        /// mods (see IsBatwingMod); everything else keeps the
+        /// yellow DefaultColor (except the Batmobile — blue, see
+        /// BatmobileDefaultColor).</summary>
+        public static readonly Color BatwingDefaultColor = new Color(0.88f, 0.13f, 0.13f);
+
+        /// <summary>Batmobile default exhaust colour: palette "Blue"
+        /// (VehiclePaint.Palette[12], #1F59E0) — the blue Jesse
+        /// picked for the global default on 2026-12-01 before
+        /// switching the fallback to yellow later the same day.
+        /// Set 2026-12-01 (Jesse: "Change the default exhaust
+        /// for the 1989 Batmobile to blue"). Applies to the
+        /// built-in Batmobile only; Batwings stay red, everything
+        /// else keeps the yellow DefaultColor.</summary>
+        public static readonly Color BatmobileDefaultColor = new Color(0.12f, 0.35f, 0.88f);
         public const float DefaultLength = 1.20f;
         public const float MinLength = 0.10f;
         public const float MaxLength = 3.00f;
@@ -69,6 +101,144 @@ namespace Groundfire
         public static string KeyForMod(string modId)
         {
             return KeyPrefix + "mod:" + modId;
+        }
+
+        /// <summary>True for the 10 built-in Batwings (VehicleId
+        /// 246-255, Jesse's ships in build #9): Flash, Arkham
+        /// Asylum, Batplane 1985, Shadowbot, TAS, Forever, JL
+        /// Crisis, TDKR, Arkham Knight, 1989.</summary>
+        public static bool IsBatwing(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.BatwingFlash:
+                case VehicleId.BatwingArkhamAsylum:
+                case VehicleId.BatwingBatplane1985:
+                case VehicleId.BatwingShadowbot:
+                case VehicleId.BatwingTAS:
+                case VehicleId.BatwingForever:
+                case VehicleId.BatwingJLCrisis:
+                case VehicleId.BatwingTDKR:
+                case VehicleId.BatwingArkhamKnight:
+                case VehicleId.Batwing1989:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Default exhaust colour for a model: blue for
+        /// the Batmobile, red for Batwings, the yellow
+        /// DefaultColor for everything else.</summary>
+        public static Color DefaultColorFor(VehicleId id)
+        {
+            if (id == VehicleId.Batmobile)
+            {
+                return BatmobileDefaultColor;
+            }
+            return IsBatwing(id) ? BatwingDefaultColor : DefaultColor;
+        }
+
+        /// <summary>Default settings for a built-in model: the
+        /// per-model default colour, GoF2 shape/length.</summary>
+        public static VehicleExhaustSettings DefaultSettingsFor(VehicleId id)
+        {
+            VehicleExhaustSettings settings = new VehicleExhaustSettings();
+            settings.Color = DefaultColorFor(id);
+            return settings;
+        }
+
+        /// <summary>Name tokens identifying the 10 Batwing mods
+        /// from Jesse's site (the same ships as the built-ins):
+        /// "batwing" covers batwing_1989_gf, flash_batwing_gf,
+        /// forever_batwing_gf, tas_batwing_gf, jl_crisis_batwing_gf,
+        /// arkham_asylum_batwing_gf, arkham_knight_batwing_gf;
+        /// "batjet" covers batjet_shadowbot_gf, "batplane" covers
+        /// batplane_1985_gf, "the bat" covers tdkr_the_bat_gf.
+        /// Matched against the mod folder id and display name
+        /// (underscores treated as spaces, case-insensitive).</summary>
+        private static readonly string[] BatwingModTokens =
+            { "batwing", "batjet", "batplane", "the bat" };
+
+        private static bool MatchesBatwingToken(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+            string lowered = text.ToLowerInvariant().Replace('_', ' ');
+            for (int i = 0; i < BatwingModTokens.Length; i++)
+            {
+                if (lowered.Contains(BatwingModTokens[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>True when a mod is one of the Batwing mods:
+        /// its folder id or its display name carries a Batwing
+        /// token (see BatwingModTokens).</summary>
+        public static bool IsBatwingMod(ModVehicleDef def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+            return MatchesBatwingToken(def.Id) || MatchesBatwingToken(def.Name);
+        }
+
+        /// <summary>Default exhaust colour for a mod: red for
+        /// Batwing mods, the yellow DefaultColor otherwise.</summary>
+        public static Color DefaultColorForMod(ModVehicleDef def)
+        {
+            return IsBatwingMod(def) ? BatwingDefaultColor : DefaultColor;
+        }
+
+        /// <summary>Default settings for a mod: the per-model
+        /// default colour (red for Batwing mods), GoF2
+        /// shape/length. A mod.json exhaust still wins over this
+        /// — see FromModDef.</summary>
+        public static VehicleExhaustSettings DefaultSettingsForMod(ModVehicleDef def)
+        {
+            VehicleExhaustSettings settings = new VehicleExhaustSettings();
+            settings.Color = DefaultColorForMod(def);
+            return settings;
+        }
+
+        /// <summary>Default exhaust colour for an exhaust key:
+        /// parses the VehicleId out of a built-in key
+        /// ("Groundfire.ModelExhaust.Batwing1989"); mod keys
+        /// ("...mod:&lt;folder&gt;") match the folder id against
+        /// the Batwing tokens; anything unparseable defaults to
+        /// the yellow DefaultColor. Mirrors
+        /// VehicleScaleStore.DefaultScaleForKey.</summary>
+        public static Color DefaultColorForKey(string key)
+        {
+            if (!string.IsNullOrEmpty(key) && key.StartsWith(KeyPrefix))
+            {
+                string suffix = key.Substring(KeyPrefix.Length);
+                if (suffix.StartsWith("mod:"))
+                {
+                    return MatchesBatwingToken(suffix.Substring(4)) ? BatwingDefaultColor : DefaultColor;
+                }
+                VehicleId id;
+                if (System.Enum.TryParse<VehicleId>(suffix, out id))
+                {
+                    return DefaultColorFor(id);
+                }
+            }
+            return DefaultColor;
+        }
+
+        /// <summary>Default settings for an exhaust key (see
+        /// DefaultColorForKey).</summary>
+        public static VehicleExhaustSettings DefaultSettingsForKey(string key)
+        {
+            VehicleExhaustSettings settings = new VehicleExhaustSettings();
+            settings.Color = DefaultColorForKey(key);
+            return settings;
         }
 
         public static string ShapeName(ExhaustShape shape)
@@ -124,10 +294,11 @@ namespace Groundfire
         /// <summary>A mod's own exhaust (from mod.json) as settings,
         /// for use as the GetEffective fallback when building,
         /// previewing or editing that mod. A null def, or a mod with
-        /// no exhaust in its mod.json, gives the GoF2 defaults.</summary>
+        /// no exhaust in its mod.json, gives the model's defaults
+        /// (red for Batwing mods, yellow otherwise).</summary>
         public static VehicleExhaustSettings FromModDef(ModVehicleDef def)
         {
-            VehicleExhaustSettings settings = DefaultSettings();
+            VehicleExhaustSettings settings = def != null ? DefaultSettingsForMod(def) : DefaultSettings();
             if (def == null || !def.HasExhaust)
             {
                 return settings;
@@ -160,14 +331,14 @@ namespace Groundfire
         {
             if (string.IsNullOrEmpty(key))
             {
-                return fallback != null ? fallback.Clone() : DefaultSettings();
+                return fallback != null ? fallback.Clone() : DefaultSettingsForKey(key);
             }
             string stored = PlayerPrefs.GetString(key, string.Empty);
             if (string.IsNullOrEmpty(stored))
             {
-                return fallback != null ? fallback.Clone() : DefaultSettings();
+                return fallback != null ? fallback.Clone() : DefaultSettingsForKey(key);
             }
-            VehicleExhaustSettings settings = fallback != null ? fallback.Clone() : DefaultSettings();
+            VehicleExhaustSettings settings = fallback != null ? fallback.Clone() : DefaultSettingsForKey(key);
             ParseInto(stored, settings);
             return settings;
         }

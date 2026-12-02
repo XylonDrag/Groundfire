@@ -5,11 +5,22 @@ namespace Groundfire
     /// <summary>
     /// Per-model scale (2026-12-01, Jesse: Model Settings menu).
     /// Every model — built-in or mod-imported — gets its own size
-    /// multiplier, 0.25x-4x in 0.05 steps, default 1.0x — FREE, no
-    /// credits cost, and stored per model in PlayerPrefs (the
-    /// settings pattern, like the Options menu's movement/audio
-    /// choices — NOT in the save file, so a model's size follows
-    /// the player across saves, the way a setting should).
+    /// multiplier, 0.25x-4x in 0.05 steps — FREE, no credits cost,
+    /// and stored per model in PlayerPrefs (the settings pattern,
+    /// like the Options menu's movement/audio choices — NOT in the
+    /// save file, so a model's size follows the player across
+    /// saves, the way a setting should).
+    ///
+    /// DEFAULT is 1.0x for every model EXCEPT the 1989 Batmobile
+    /// and the 1989 Batwing, whose default is 2.30x (2026-12-01,
+    /// Jesse: "make the batmobile default scale the one in this
+    /// screenshot" — the Model Settings shot showing 2.30x;
+    /// 2026-12-01, Jesse: "The 1989 Batwing should be the same
+    /// scale as the 1989 Batmobile"). A model with no stored
+    /// key builds at its default; RESET deletes the key, so it
+    /// returns to the model's default, not to 1.0x. Stored values
+    /// always win over the default — a Batmobile already stored
+    /// at 2.30x is unaffected by the new default.
     ///
     /// The multiplier applies ON TOP of the staged base size:
     /// SeaQuest at 1.0x is its current 27 m (OBJ vertices x3 in
@@ -42,7 +53,42 @@ namespace Groundfire
         public const float Step = 0.05f;
         public const float DefaultScale = 1f;
 
+        /// <summary>1989 Batmobile and 1989 Batwing default scale
+        /// (2026-12-01, Jesse): both build at 2.30x unless the
+        /// player stored a different scale for them.</summary>
+        public const float BatmobileDefaultScale = 2.30f;
+
         private const string KeyPrefix = "Groundfire.ModelScale.";
+
+        /// <summary>Default scale for a model: 2.30x for the 1989
+        /// Batmobile and the 1989 Batwing, 1.0x for everything
+        /// else.</summary>
+        public static float DefaultScaleFor(VehicleId id)
+        {
+            return id == VehicleId.Batmobile || id == VehicleId.Batwing1989
+                ? BatmobileDefaultScale : DefaultScale;
+        }
+
+        /// <summary>Default scale for a scale key: parses the
+        /// VehicleId out of a built-in key ("Groundfire.ModelScale.
+        /// Batmobile"); mod keys ("...mod:&lt;folder&gt;") and anything
+        /// unparseable default to 1.0x.</summary>
+        public static float DefaultScaleForKey(string key)
+        {
+            if (!string.IsNullOrEmpty(key) && key.StartsWith(KeyPrefix))
+            {
+                string suffix = key.Substring(KeyPrefix.Length);
+                if (!suffix.StartsWith("mod:"))
+                {
+                    VehicleId id;
+                    if (System.Enum.TryParse<VehicleId>(suffix, out id))
+                    {
+                        return DefaultScaleFor(id);
+                    }
+                }
+            }
+            return DefaultScale;
+        }
 
         public static string KeyFor(VehicleId id)
         {
@@ -54,28 +100,34 @@ namespace Groundfire
             return KeyPrefix + "mod:" + modId;
         }
 
-        /// <summary>Scale for a model, 1.0 when never set. Always
-        /// clamped to the 0.25x-4x range.</summary>
+        /// <summary>Scale for a model: the stored value when set,
+        /// else the model's default (2.30x Batmobile / 1989
+        /// Batwing, 1.0x everything else). Always clamped to the
+        /// 0.25x-4x range. Stored values always win over the
+        /// default.</summary>
         public static float GetScale(string key)
         {
             if (string.IsNullOrEmpty(key))
             {
                 return DefaultScale;
             }
-            return Mathf.Clamp(PlayerPrefs.GetFloat(key, DefaultScale), MinScale, MaxScale);
+            return Mathf.Clamp(PlayerPrefs.GetFloat(key, DefaultScaleForKey(key)), MinScale, MaxScale);
         }
 
-        /// <summary>Scale for a model, 1.0 when never set. Always
-        /// clamped to the 0.25x-4x range.</summary>
+        /// <summary>Scale for a model: the stored value when set,
+        /// else the model's default. Always clamped to the 0.25x-4x
+        /// range.</summary>
         public static float GetScale(VehicleId id)
         {
             return GetScale(KeyFor(id));
         }
 
-        /// <summary>True when a model has a non-default scale.</summary>
+        /// <summary>True when a model has a scale different from
+        /// its own default (2.30x Batmobile / 1989 Batwing, 1.0x
+        /// others).</summary>
         public static bool HasCustomScale(string key)
         {
-            return !Mathf.Approximately(GetScale(key), DefaultScale);
+            return !Mathf.Approximately(GetScale(key), DefaultScaleForKey(key));
         }
 
         /// <summary>True when a model has a non-default scale.</summary>

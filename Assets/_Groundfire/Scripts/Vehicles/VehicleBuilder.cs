@@ -610,13 +610,13 @@ namespace Groundfire
             hp = VehicleHardpointStore.GetEffective(VehicleHardpointStore.KeyFor(id), hp);
             // 2026-12-01 Model Settings (Jesse): per-model exhaust
             // settings — FREE, PlayerPrefs (see VehicleExhaustStore).
-            // GoF2 defaults (red/pink, tapered, 1.20 m) when the model
-            // has no custom exhaust. Raiders (built as Duster /
-            // Mammoth) read the same key as the vehicle they stand
-            // in for.
+            // GoF2 defaults (yellow — Batwings red — tapered,
+            // 1.20 m) when the model has no custom exhaust. Raiders
+            // (built as Duster / Mammoth) read the same key as the
+            // vehicle they stand in for.
             VehicleExhaustStore.VehicleExhaustSettings exhaustSettings =
                 VehicleExhaustStore.GetEffective(VehicleExhaustStore.KeyFor(id),
-                    VehicleExhaustStore.DefaultSettings());
+                    VehicleExhaustStore.DefaultSettingsFor(id));
 
             Material tire = Mat("tire", new Color(0.08f, 0.08f, 0.08f));
             Material dark = Mat("dark", new Color(0.12f, 0.12f, 0.13f));

@@ -22,15 +22,19 @@
 // range on a phone (Jesse: "still getting shot at from long
 // range"), and the 250 m tightening was still too far (Jesse
 // 2026-11-30 23:00: "The attack range from hostile npcs is
-// still too far"). The fire chain (AttackRange, WeaponRange,
-// FalloffDistance) is all 100 m and AttackExitRange is 110 m
-// (100 + 10% hysteresis); acquire (DetectionRange 2700 m) and
+// still too far"). 2026-12-02 (Jesse): the 100 m cap was still
+// too far — "Change the 100 meter shots to 10 meters. From the
+// NPCs." The fire chain was capped at 10 m, then the same day
+// (Jesse): "change the primary shooting range of the NPCs to
+// 20 meters." The fire chain (AttackRange, WeaponRange,
+// FalloffDistance) is all 20 m and AttackExitRange is 22 m
+// (20 + 10% hysteresis); acquire (DetectionRange 2700 m) and
 // the chase-persistence gate (ChaseLoseRange 2970 m) are NOT
 // capped, so a raider still approaches from far and arrives
 // visibly before the first shot lands. DesiredMin/DesiredMax are NOT
 // weapon ranges — they are the close-quarters dogfight band held while
 // strafing (GoF2 publishes no equivalent), so they stay 25 m / 40 m:
-// the raider opens fire at 100 m and closes to the band while firing.
+// the raider opens fire at 20 m and closes to the band while firing.
 // If W2 later adds a VehicleWeapon.FireAt(Vector3) method, the fire call
 // in FireOnce() is the single place to switch over to it.
 //
@@ -88,10 +92,15 @@ namespace Groundfire
         // "still getting shot at from long range"); the 250 m
         // tightening was still too far (Jesse 2026-11-30 23:00:
         // "The attack range from hostile npcs is still too far").
-        // Fire decision (AttackRange), raycast (WeaponRange) and
-        // falloff (FalloffDistance) are all 100 m; AttackExitRange
-        // is 110 m (100 + 10% hysteresis) — the range at which a
-        // raider drops back to Chase, never a firing range.
+        // 2026-12-02 (Jesse): the 100 m cap was still too far —
+        // "Change the 100 meter shots to 10 meters. From the
+        // NPCs." The chain was capped at 10 m, then the same day
+        // (Jesse): "change the primary shooting range of the NPCs
+        // to 20 meters." Fire decision (AttackRange), raycast
+        // (WeaponRange) and falloff (FalloffDistance) are all 20 m;
+        // AttackExitRange is 22 m (20 + 10% hysteresis) — the
+        // range at which a raider drops back to Chase, never a
+        // firing range.
         // ChaseLoseRange DELIBERATELY stays 2970 m: it is the
         // chase-persistence gate in UpdateChase, not a firing
         // range — capping it at 550 m would make a raider that
@@ -101,8 +110,8 @@ namespace Groundfire
         // visibly before the first shot lands.
         private const float DetectionRange = 2700f;
         private const float ChaseLoseRange = 2970f;
-        private const float AttackRange = 100f;
-        private const float AttackExitRange = 110f;
+        private const float AttackRange = 20f;
+        private const float AttackExitRange = 22f;
         private const float DesiredMinRange = 25f;
         private const float DesiredMaxRange = 40f;
         private const float FleeHealthFraction = 0.2f;
@@ -110,10 +119,10 @@ namespace Groundfire
         private const float DespawnDistance = 300f;
         private const float BurstOnTime = 0.5f;
         private const float BurstOffTime = 1.0f;
-        private const float WeaponRange = 100f;
-        private const float FalloffDistance = 100f; // Dead falloff
-        // (2026-11-30, player-fire cap): with a 100 m raycast the
-        // falloff can never trigger — set to 100 m so the number
+        private const float WeaponRange = 20f;
+        private const float FalloffDistance = 20f; // Dead falloff
+        // (2026-11-30, player-fire cap): with a 20 m raycast the
+        // falloff can never trigger — set to 20 m so the number
         // agrees with the rest of the chain, not left at 2700 m.
         private const float FalloffMultiplier = 0.6f;
         // 2026-12-01 (Jesse): raiders do NOT auto-lock the player.
@@ -121,8 +130,8 @@ namespace Groundfire
         // by shot travel time = distance / ProjectileSpeed) inside
         // an error cone, and the hit is resolved when the shot would
         // arrive — so a player driving straight is hit and a player
-        // who jinks is missed. At 100 m the travel time is 0.33 s,
-        // so the lead on a 48 m/s target is 16 m.
+        // who jinks is missed. At 20 m the travel time is 0.07 s,
+        // so the lead on a 48 m/s target is 3.2 m.
         private const float ProjectileSpeed = 300f; // m/s, nominal shot speed for the lead
         private const float MaxAimErrorDeg = 1.5f; // half-angle error cone on every shot
 

@@ -55,7 +55,7 @@ namespace Groundfire
     /// (0.10–3.00 m, default 1.20 m) and RADIUS (0.05–1.00 m, or
     /// derived from the nozzle), stored per model in PlayerPrefs.
     /// The flame rendering (VehicleBuilder.AddRearExhaustFlame)
-    /// reads these at build time — GoF2 defaults (red/pink,
+    /// reads these at build time — defaults (yellow,
     /// elongated tapered plume) when a model has no custom exhaust,
     /// or the mod's own mod.json exhaust for a mod. The preview
     /// shows the flames. Applies next spawn.
@@ -366,12 +366,13 @@ namespace Groundfire
         }
 
         /// <summary>Exhaust fallback for the selection: the mod's
-        /// own mod.json exhaust, or the GoF2 defaults for a built-in.</summary>
+        /// own mod.json exhaust, or the model's defaults for a
+        /// built-in (red for Batwings, yellow otherwise).</summary>
         private VehicleExhaustStore.VehicleExhaustSettings SelectedExhaustFallback()
         {
             return SelectedIsMod
                 ? VehicleExhaustStore.FromModDef(selectedMod)
-                : VehicleExhaustStore.DefaultSettings();
+                : VehicleExhaustStore.DefaultSettingsFor(selectedId);
         }
 
         private VehicleExhaustStore.VehicleExhaustSettings SelectedEffectiveExhaust()
@@ -837,6 +838,15 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-01 (Jesse): colour wheel — any colour the
+            // 16-colour palette doesn't have. Opens the shared
+            // ColorWheelPicker; APPLY paints exactly like a palette
+            // tap on the currently selected region (SC) or the
+            // recolour target, keeping the current strength.
+            GameObject customRow = AddDetailRow(48f);
+            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonColor, OpenColorWheel);
+            FillRow(customButton.gameObject);
+
             GameObject resetRow = AddDetailRow(48f);
             Button resetButton = CreateButton(resetRow.transform, "RESET TO DEFAULT", 20, resetColor, OnPaintReset);
             FillRow(resetButton.gameObject);
@@ -868,7 +878,7 @@ namespace Groundfire
             FillRow(minusButton.gameObject);
             Button plusButton = CreateButton(stepperRow.transform, "+ 0.05", 20, buttonColor, delegate { OnScaleStep(VehicleScaleStore.Step); });
             FillRow(plusButton.gameObject);
-            Button resetScaleButton = CreateButton(stepperRow.transform, "RESET 1.00×", 20, resetColor, OnScaleReset);
+            Button resetScaleButton = CreateButton(stepperRow.transform, "RESET " + VehicleScaleStore.DefaultScaleForKey(SelectedScaleKey).ToString("0.00") + "×", 20, resetColor, OnScaleReset);
             FillRow(resetScaleButton.gameObject);
         }
 
@@ -1047,7 +1057,7 @@ namespace Groundfire
             AddDetailInfoRow("Engine exhaust, GoF2 style — bright glowing plumes from the engine nozzles (one plume per engine mount). Colour, shape, length and radius for this model only; the preview shows the flames. Changes apply next time this model spawns. FREE.");
             if (VehicleExhaustStore.HasOverrides(key))
             {
-                AddDetailInfoRow("Custom exhaust saved for this model — RESET EXHAUST below restores the GoF2 defaults"
+                AddDetailInfoRow("Custom exhaust saved for this model — RESET EXHAUST below restores the defaults"
                     + (SelectedIsMod ? " (or the mod's own mod.json exhaust)." : "."));
             }
 
@@ -1235,7 +1245,58 @@ namespace Groundfire
 
         // ---------- paint handlers (same store, same system as the hangar) ----------
 
-        private void OnPaintPaletteColor(Color color, string colorName)
+        // Colour the wheel starts on: the selected SC region's
+        // current colour, else the recolour target (white when
+        // unpainted) — so opening the wheel never jumps the paint.
+        private Color CurrentPaintColor()
+        {
+            string key = SelectedKey;
+            PaintSave saved = VehiclePaintStore.Get(key);
+            bool isSc = SelectedIsSc();
+            if (isSc)
+            {
+                if (saved != null && saved.mode == 0)
+                {
+                    return paintSelectedSlot == 0 ? new Color(saved.r0, saved.g0, saved.b0)
+                        : paintSelectedSlot == 1 ? new Color(saved.r1, saved.g1, saved.b1)
+                        : new Color(saved.r2, saved.g2, saved.b2);
+                }
+                Color hull;
+                Color accent;
+                Color panels;
+                if (previewRoot != null
+                    && VehiclePaint.TryGetCurrentScColors(previewRoot, out hull, out accent, out panels))
+                {
+                    return paintSelectedSlot == 0 ? hull : paintSelectedSlot == 1 ? accent : panels;
+                }
+                return paintSelectedSlot == 0 ? VehiclePaint.DefaultHull
+                    : paintSelectedSlot == 1 ? VehiclePaint.DefaultAccent
+                    : VehiclePaint.DefaultPanels;
+            }
+            if (saved != null && saved.mode == 1)
+            {
+                return new Color(saved.hueR, saved.hueG, saved.hueB);
+            }
+            if (saved != null && saved.mode == 0)
+            {
+                return new Color(saved.r0, saved.g0, saved.b0);
+            }
+            return Color.white;
+        }
+
+        private void OpenColorWheel()
+        {
+            if (menuObj == null)
+            {
+                return;
+            }
+            ColorWheelPicker.Show(menuObj.transform, CurrentPaintColor(), delegate (Color picked)
+            {
+                OnPaintPaletteColor(picked, "custom colour", true);
+            });
+        }
+
+        private void OnPaintPaletteColor(Color color, string colorName, bool preserveStrength = false)
         {
             string key = SelectedKey;
             PaintSave paint = VehiclePaintStore.Get(key);
@@ -1287,6 +1348,12 @@ namespace Groundfire
             }
             else
             {
+                // A palette tap is a full-strength repaint; the
+                // strength buttons dial it back afterwards. A wheel
+                // APPLY keeps the strength already set — the wheel
+                // is a colour picker, not a strength reset.
+                float keepStrength = (preserveStrength && paint != null && paint.mode == 1)
+                    ? paint.strength : 1f;
                 if (paint == null || paint.mode != 1)
                 {
                     paint = new PaintSave();
@@ -1295,9 +1362,7 @@ namespace Groundfire
                 paint.hueR = color.r;
                 paint.hueG = color.g;
                 paint.hueB = color.b;
-                // A palette tap is a full-strength repaint; the
-                // strength buttons dial it back afterwards.
-                paint.strength = 1f;
+                paint.strength = keepStrength;
             }
             VehiclePaintStore.Set(key, paint);
             ApplyPreviewPaint();
@@ -1462,7 +1527,8 @@ namespace Groundfire
             ScrollRect listArea;
             listArea = BuildScrollArea(panelGO.transform, 16f, 372f, 104f, 628f, out listContent);
             listScroll = listArea;
-            BuildScrollArea(panelGO.transform, 388f, 1084f, 104f, 572f, out detailContent);
+            BuildListScrollbar(panelGO.transform, listArea);
+            BuildScrollArea(panelGO.transform, 440f, 1084f, 104f, 572f, out detailContent);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22, buttonColor, OnCloseClicked);
             PlacePanel(closeButton.GetComponent<RectTransform>(), 884f, 1084f, 584f, 628f);
@@ -1579,6 +1645,56 @@ namespace Groundfire
             scroll.content = contentRect;
             content = contentGO.transform;
             return scroll;
+        }
+
+        // Visible scrollbar for the model list (2026-12-01, Jesse):
+        // the list holds ~260 rows but had no scrollbar, so users
+        // didn't know it scrolled. The track lives in the gutter
+        // between the list (ends 372) and the detail panel, which
+        // shifts right to 440 to make room. The list itself is
+        // untouched — narrowing it would have pushed the row name
+        // text (fixed 12..220 box) into the right-aligned tag text.
+        // "SCROLL" sits horizontally above the track: a rotated
+        // label was considered, but there is no rotated-text
+        // pattern in the UI code, and the horizontal word reads
+        // clearly at phone size. Always visible (Permanent) —
+        // auto-hide would defeat the point.
+        private void BuildListScrollbar(Transform panel, ScrollRect listArea)
+        {
+            Text scrollLabel = CreateText(panel, "SCROLL", 13, titleColor, TextAnchor.MiddleCenter);
+            PlacePanel(scrollLabel.rectTransform, 376f, 436f, 104f, 130f);
+
+            GameObject barGO = new GameObject("ListScrollbar", typeof(RectTransform));
+            barGO.transform.SetParent(panel, false);
+            Image trackImage = barGO.AddComponent<Image>();
+            trackImage.color = unselectedColor;
+            PlacePanel(barGO.GetComponent<RectTransform>(), 392f, 424f, 134f, 628f);
+            Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.transition = Selectable.Transition.None;
+
+            GameObject slidingGO = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingGO.transform.SetParent(barGO.transform, false);
+            RectTransform slidingRect = slidingGO.GetComponent<RectTransform>();
+            slidingRect.anchorMin = Vector2.zero;
+            slidingRect.anchorMax = Vector2.one;
+            slidingRect.offsetMin = Vector2.zero;
+            slidingRect.offsetMax = Vector2.zero;
+
+            GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
+            handleGO.transform.SetParent(slidingGO.transform, false);
+            Image handleImage = handleGO.AddComponent<Image>();
+            handleImage.color = buttonColor;
+            RectTransform handleRect = handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+
+            listArea.verticalScrollbar = scrollbar;
+            listArea.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         }
 
         private GameObject AddDetailRow(float height)

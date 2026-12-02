@@ -174,10 +174,11 @@ namespace Groundfire
 
         /// <summary>2026-12-01 GoF2 look: the outer plume's colour
         /// for THIS vehicle, from its exhaust settings (default
-        /// GoF2 red/pink). UpdateThrusterGlow drives the outer
-        /// flame + disc emission from this instead of the old
-        /// hardcoded splash blue.</summary>
-        public Color FlameColor { get; set; } = new Color(1.0f, 0.16f, 0.38f);
+        /// yellow — VehicleExhaustStore.DefaultColor; red for
+        /// Batwings, blue for the Batmobile). UpdateThrusterGlow
+        /// drives the outer flame + disc emission from this
+        /// instead of the old hardcoded splash blue.</summary>
+        public Color FlameColor { get; set; } = VehicleExhaustStore.DefaultColor;
 
         public VehicleData Data { get; private set; }
 
@@ -2704,7 +2705,8 @@ namespace Groundfire
         /// a rear flame now, and its materials (FlameBlueGlow /
         /// FlameOuterGlow / FlameCoreGlow, set by VehicleBuilder)
         /// need the same drive. The flame is driven in the model's
-        /// own exhaust colour (FlameColor, default GoF2 red/pink)
+        /// own exhaust colour (FlameColor, default yellow — red
+        /// for Batwings)
         /// at 2x the bar's emission level, with a white-hot core,
         /// hotter on BOOST.
         /// </summary>
@@ -2735,11 +2737,12 @@ namespace Groundfire
             if (FlameBlueGlow != null)
             {
                 // 2026-12-01 GoF2 look: the model's own exhaust
-                // colour (default red/pink), 2x the bar level — the
-                // flame is the brightest thing at the rear, not the
-                // bar. The old hardcoded splash blue (0.19, 0.40,
-                // 0.76) is gone; FlameColor carries the per-model
-                // setting (Model Settings exhaust colour).
+                // colour (default yellow — red for Batwings), 2x the
+                // bar level — the flame is the brightest thing at
+                // the rear, not the bar. The old hardcoded splash
+                // blue (0.19, 0.40, 0.76) is gone; FlameColor
+                // carries the per-model setting (Model Settings
+                // exhaust colour).
                 FlameBlueGlow.SetColor("_EmissionColor",
                     FlameColor * (level * 2f));
             }
