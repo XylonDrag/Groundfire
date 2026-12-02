@@ -2066,6 +2066,30 @@ namespace Groundfire
             return EngageMission(manager.TrackedMission);
         }
 
+        /// <summary>2026-12-02 (build 35, Jesse — DRIVE button):
+        /// the AUTO tap's engage step as a callable — tracked
+        /// mission first from rest, else the station cycle,
+        /// exactly as an AUTO tap would do it. DRIVE calls this
+        /// once the vehicle is grounded, so the trip engages from
+        /// the ground and drives (build #24 mode rule) instead
+        /// of flying.</summary>
+        public void AutoTap()
+        {
+            if (!TryEngageTrackedMission())
+            {
+                CycleStationLock();
+            }
+        }
+
+        /// <summary>2026-12-02 (build 35, Jesse — DRIVE button):
+        /// the off switch — disengage the autopilot and clear the
+        /// lock, the same as cycling AUTO past the last station
+        /// (ClearStationLock(true) toasts AUTOPILOT OFF).</summary>
+        public void CancelAutopilot()
+        {
+            ClearStationLock(true);
+        }
+
         /// <summary>
         /// 2026-12-01 (Jesse): DOCK button — dock at a hangar.
         /// Down on the pad inside a garage zone, dock right there

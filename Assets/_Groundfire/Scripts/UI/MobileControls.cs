@@ -201,8 +201,14 @@ namespace Groundfire
         public bool DiveHeld { get; private set; }
 
         /// <summary>2026-11-30 (Jesse): InputProvider reads: ASCEND
-        /// button held — straight up while diving.</summary>
-        public bool AscendHeld { get; private set; }
+        /// button held — straight up while diving.
+        /// 2026-12-02 (build 35): DRIVE's surfacing leg holds it
+        /// too (driveAscendHeld) — the same input through the same
+        /// getter, so a diving vehicle surfaces exactly like
+        /// holding ASCEND. The setter still writes the button's
+        /// own flag; the getter ORs the DRIVE hold in.</summary>
+        private bool ascendHeld;
+        public bool AscendHeld { get { return ascendHeld || driveAscendHeld; } private set { ascendHeld = value; } }
 
         /// <summary>2026-11-30 (Jesse): GoF2-style speed slider —
         /// InputProvider reads: the throttle fraction (0..1 of top
@@ -370,6 +376,25 @@ namespace Groundfire
         private bool lockButtonActive;
         private Button autoButton;
         private bool autoButtonActive;
+        // 2026-12-02 (build 35, Jesse): DRIVE button — auto-drive,
+        // the ground twin of FLY/AUTO. Tap = land first (or surface
+        // first while diving), then engage the autopilot from the
+        // ground, so the trip drives instead of flying.
+        // drivePending runs the land-then-engage sequence in the
+        // Update poll; driveEngaged marks a trip DRIVE started
+        // (cleared when the autopilot drops); driveLanded marks
+        // the landing so a player takeoff afterwards reads as a
+        // takeover and cancels; driveEngageDone keeps the engage
+        // step to one call; driveAscendHeld holds ASCEND for the
+        // surfacing leg (same input as the ASCEND button).
+        private Button driveButton;
+        private bool driveButtonActive;
+        private bool drivePending;
+        private bool driveEngaged;
+        private bool driveLanded;
+        private bool driveEngageDone;
+        private VehicleController lastDriveVehicle;
+        private bool driveAscendHeld;
         // 2026-11-30 (Jesse): GoF2-style destination picker —
         // DEST button + popup. The popup lists every autopilot
         // destination from TargetLockSystem's live list (stations
@@ -898,6 +923,32 @@ namespace Groundfire
                 if (autoActive != autoButtonActive)
                 {
                     UpdateAutoButton(autoActive);
+                }
+            }
+            if (driveButton != null)
+            {
+                // 2026-12-02 (build 35, Jesse): DRIVE — run the
+                // land-then-engage sequence while pending; keep the
+                // button truthful while a DRIVE trip runs (cleared
+                // when the autopilot drops, same as the trip ending).
+                if (drivePending)
+                {
+                    UpdateDrivePending();
+                }
+                else if (driveEngaged)
+                {
+                    GameManager driveGameManager = GameManager.Instance;
+                    VehicleController driveVehicle = driveGameManager != null
+                        ? driveGameManager.PlayerVehicle : null;
+                    if (driveVehicle == null || !driveVehicle.IsAutopilotActive)
+                    {
+                        driveEngaged = false;
+                    }
+                }
+                bool driveActive = drivePending || driveEngaged;
+                if (driveActive != driveButtonActive)
+                {
+                    UpdateDriveButton(driveActive);
                 }
             }
             // 2026-12-01 (Jesse): AUTO FIRE auto-off — the latch
@@ -1680,6 +1731,27 @@ namespace Groundfire
             autoButton.colors = colors;
         }
 
+        // 2026-12-02 (build 35, Jesse): DRIVE — same recolor
+        // pattern as AUTO (blue while a DRIVE trip runs or its
+        // land-then-engage sequence is pending, dark otherwise).
+        private void UpdateDriveButton(bool active)
+        {
+            driveButtonActive = active;
+            if (driveButton == null)
+            {
+                return;
+            }
+            Color color = active ? AutoActiveColor : AutoIdleColor;
+            Image image = driveButton.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = driveButton.colors;
+            colors.normalColor = color;
+            driveButton.colors = colors;
+        }
+
         // 2026-11-30 (Jesse): AUTODOCK — same recolor pattern as
         // AUTO (blue while on, dark while off).
         private void UpdateAutoDockButton(bool active)
@@ -2093,6 +2165,253 @@ namespace Groundfire
             // offer a second, stale choice, so it closes.
             CloseDestPicker();
             CloseKahdorPicker();
+        }
+
+        // 2026-12-02 (build 35, Jesse): DRIVE tap — auto-drive.
+        // Second tap cancels: a pending land-then-engage sequence
+        // stands down, and a running trip disengages through
+        // TargetLockSystem.CancelAutopilot — the same AUTOPILOT OFF
+        // as cycling AUTO past the last station. Otherwise start
+        // the sequence in the Update poll: land first if flying,
+        // surface first if diving, then engage the autopilot from
+        // the ground so the trip drives. Never teleports down;
+        // docking still waits on IsReadyToDock. The engage itself
+        // toasts AUTOPILOT — <name> when the trip starts.
+        private void OnDriveTapped()
+        {
+            AudioManager.PlayClick();
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vc = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vc == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return;
+            }
+            if (drivePending)
+            {
+                CancelDrivePending();
+                return;
+            }
+            if (vc.IsAutopilotActive)
+            {
+                TargetLockSystem targetLock = TargetLockSystem.Instance;
+                if (targetLock != null)
+                {
+                    targetLock.CancelAutopilot();
+                }
+                driveEngaged = false;
+                UpdateDriveButton(false);
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return;
+            }
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return;
+            }
+            if (JumpGateSystem.IsInSpace
+                && !SpaceEnvironment.IsOverMoonLandingPlain(vc.transform.position))
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Return through the jump gate first", 2.5f);
+                }
+                return;
+            }
+            // Diving over open water can never land — the ascent is
+            // vertical, so the surface point is this (x, z): say so
+            // now instead of climbing for a minute and failing.
+            if (vc.IsDiving && !CanLandHere(vc.transform.position))
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Can't land on water — fly to shore first", 2.5f);
+                }
+                return;
+            }
+            // Genuinely no destination at all — say so and drive
+            // nowhere (a plain AUTO tap here would toast NO STATIONS
+            // FOUND or cycle silently past refusals; DRIVE names
+            // the fix).
+            MissionManager missionManager = MissionManager.Instance;
+            bool hasDestination = (missionManager != null && missionManager.TrackedMission != null)
+                || TargetLockSystem.GetAutopilotDestinations().Count > 0;
+            if (!hasDestination)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("No destination — pick one with DEST", 2.5f);
+                }
+                return;
+            }
+            drivePending = true;
+            driveEngageDone = false;
+            driveLanded = false;
+            driveEngaged = false;
+            lastDriveVehicle = vc;
+            UpdateDriveButton(true);
+            if (HUD.IsCreated)
+            {
+                if (vc.IsDiving)
+                {
+                    HUD.Instance.ShowMessage("Surfacing, then auto-driving", 2f);
+                }
+                else if (vc.IsFlying)
+                {
+                    HUD.Instance.ShowMessage("Landing, then auto-driving", 2f);
+                }
+            }
+        }
+
+        // 2026-12-02 (build 35, Jesse): DRIVE's land-then-engage
+        // sequence, one step per frame in the Update poll. Diving:
+        // hold ASCEND (the same input as the ASCEND button) until
+        // FollowDive surfaces the vehicle into flight. Flying:
+        // ToggleFly once, then wait for the settle — driveLanded
+        // marks the landing, so a player takeoff afterwards reads
+        // as a takeover and cancels. Grounded: wait until down on
+        // the pad (IsReadyToDock), then engage once through the
+        // same AUTO-tap path (tracked mission first, else the
+        // station cycle), so the route builds as a ground route
+        // and only takes off where the route requires flight
+        // (build #24 rule). Cancels instead of fighting the
+        // player: garage opens, vehicle switches / dies, the
+        // player engages another trip, or the context turns
+        // invalid mid-sequence.
+        private void UpdateDrivePending()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vc = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vc == null || vc != lastDriveVehicle || vc.Health <= 0f)
+            {
+                CancelDrivePending();
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                CancelDrivePending();
+                return;
+            }
+            if (MineGateway.IsUnderground
+                || (JumpGateSystem.IsInSpace
+                    && !SpaceEnvironment.IsOverMoonLandingPlain(vc.transform.position)))
+            {
+                CancelDrivePending();
+                return;
+            }
+            // The player engaged another trip (AUTO / DEST / DOCK)
+            // while DRIVE was still landing — their trip wins.
+            if (vc.IsAutopilotActive)
+            {
+                CancelDrivePending();
+                return;
+            }
+            if (vc.IsDiving)
+            {
+                driveAscendHeld = true;
+                // A later landing is still ahead — reset the flag
+                // so the flying branch below can ToggleFly once.
+                driveLanded = false;
+                return;
+            }
+            driveAscendHeld = false;
+            if (vc.IsFlying)
+            {
+                // No land under this spot (open water, submerged
+                // pad) — landing would only dive again. Say so
+                // and stand down instead of ping-ponging.
+                if (!CanLandHere(vc.transform.position))
+                {
+                    CancelDrivePending();
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Can't land on water — fly to shore first", 2.5f);
+                    }
+                    return;
+                }
+                if (!driveLanded)
+                {
+                    vc.ToggleFly();
+                    driveLanded = true;
+                }
+                else
+                {
+                    // Flying again after DRIVE landed it — the
+                    // player took off (FLY tap). Takeover wins.
+                    CancelDrivePending();
+                }
+                return;
+            }
+            // Grounded: wait until down on the pad, then engage once.
+            if (!vc.IsReadyToDock)
+            {
+                return;
+            }
+            if (!driveEngageDone)
+            {
+                driveEngageDone = true;
+                TargetLockSystem targetLock = TargetLockSystem.Instance;
+                if (targetLock != null)
+                {
+                    targetLock.AutoTap();
+                }
+            }
+            if (vc.IsAutopilotActive)
+            {
+                // Engaged from the ground — the trip drives.
+                driveEngaged = true;
+                drivePending = false;
+                driveAscendHeld = false;
+                UpdateDriveButton(true);
+            }
+            else
+            {
+                // The engage refused (its own toast already said
+                // why — cross-world mission, refused station,
+                // no route).
+                CancelDrivePending();
+            }
+        }
+
+        // 2026-12-02 (build 35, Jesse): true when ToggleFly here
+        // would land on something instead of diving — on the land
+        // rect, or over a deck at or above the water (rig / bridge
+        // at 6 m; the 200 m sky disc is over land anyway). Open
+        // water and submerged pads (water station) are not landable:
+        // FollowGround would settle toward the seabed and the dive
+        // hook would throw the vehicle underwater.
+        private bool CanLandHere(Vector3 pos)
+        {
+            if (!OceanBuilder.IsOutsideLandRect(pos))
+            {
+                return true;
+            }
+            float deckY;
+            return OceanBuilder.TryDeckHeight(pos.x, pos.z, out deckY)
+                && deckY >= OceanBuilder.WaterY;
+        }
+
+        private void CancelDrivePending()
+        {
+            drivePending = false;
+            driveEngageDone = false;
+            driveLanded = false;
+            driveAscendHeld = false;
+            lastDriveVehicle = null;
+            UpdateDriveButton(false);
         }
 
         private void OnPauseTapped()
@@ -3068,6 +3387,25 @@ namespace Groundfire
             flyButton.onClick.AddListener(OnFlyTapped);
             FitButtonToLabel(flyButton.gameObject, 120f, ButtonLabelPad);
 
+            // 2026-12-02 (build 35, Jesse): DRIVE — auto-drive,
+            // the ground twin of FLY. Same 64 px tap button (84x80
+            // after the BRAKE floor), same tap pattern + click SFX,
+            // recolored while a DRIVE trip runs (Update poll, like
+            // AUTO). Position: canvas (750, 340) — the FLY column
+            // itself is full (TARGET 10 px below FLY, the tracker
+            // panel 48 px above it), so DRIVE sits at the foot of
+            // the TASK / CAM column: 20 px left of TASK, 14 px left
+            // of the speed slider, clear of the drive panel below
+            // (+160) and of the self-destruct modal's NO button
+            // (x 650–890, y 210–274) — see hud_layout_check.py.
+            driveButton = CreateTapButton("DriveButton", "DRIVE", 64f);
+            RectTransform driveRect = driveButton.GetComponent<RectTransform>();
+            driveRect.anchorMin = new Vector2(1f, 0f);
+            driveRect.anchorMax = new Vector2(1f, 0f);
+            driveRect.anchoredPosition = new Vector2(-(safeRight + 530f), safeBottom + 340f);
+            driveButton.onClick.AddListener(OnDriveTapped);
+            FitButtonToLabel(driveButton.gameObject, 120f, ButtonLabelPad);
+
             // ---- PAUSE, top-right ----
             Button pauseButton = CreateTapButton("PauseButton", "II", 64f);
             RectTransform pauseRect = pauseButton.GetComponent<RectTransform>();
@@ -3358,6 +3696,7 @@ namespace Groundfire
             hideableButtons.Add(camButton.gameObject);
             hideableButtons.Add(missionsButton.gameObject);
             hideableButtons.Add(flyButton.gameObject);
+            hideableButtons.Add(driveButton.gameObject);
             hideableButtons.Add(pauseButton.gameObject);
             hideableButtons.Add(freezeButton.gameObject);
             // 2026-12-02 (Jesse): the HIDE LABELS toggle hides
