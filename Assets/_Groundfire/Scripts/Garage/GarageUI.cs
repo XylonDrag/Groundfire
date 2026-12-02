@@ -3398,6 +3398,8 @@ namespace Groundfire
                     return dmg + "% gun damage, " + rate + "% fire rate";
                 case EquipmentEffectKind.Engine:
                     return "+" + def.EffectValue + "% top speed";
+                case EquipmentEffectKind.AntiCollision:
+                    return "Blocks " + def.EffectValue + "% collision damage";
                 default:
                     return "No stat effect in Groundfire";
             }
@@ -3429,6 +3431,7 @@ namespace Groundfire
                 case EquipmentCategory.TransfusionBeam: return "TRANSFUSION BEAMS";
                 case EquipmentCategory.ShieldInjector: return "SHIELD INJECTORS";
                 case EquipmentCategory.Engine: return "ENGINES";
+                case EquipmentCategory.AntiCollision: return "ANTI-COLLISION SHIELDS";
                 default: return category.ToString().ToUpper();
             }
         }

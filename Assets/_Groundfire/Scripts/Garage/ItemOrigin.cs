@@ -13,9 +13,10 @@ namespace Groundfire
     ///
     /// Derived from data already in the tree, never hand-typed per
     /// item: WeaponCatalogue / EquipmentCatalogue ids carry gof2_ /
-    /// gof1_ / deep_ prefixes (verified 2026-12-02: 80/18/16 weapons,
-    /// 66/3/28 equipment — every catalogue id matches one of the
-    /// three); CommodityData ids are 0-7 legacy (Groundfire's own
+    /// gof1_ / deep_ / gf_ prefixes (verified 2026-12-02: 80/18/16 weapons,
+    /// 66/3/28/4 equipment — every catalogue id matches one of the
+    /// four; gf_ is Groundfire-native, built in-game, like the legacy
+    /// commodities); CommodityData ids are 0-7 legacy (Groundfire's own
     /// hand-tuned goods from the design doc), 8-93 GoF2, 94-95 GoF1
     /// (Medicine, Gemstones), 96-133 Deep. No weapon, equipment or commodity is a
     /// download or Jesse-made, so those two vehicle categories never
@@ -133,6 +134,10 @@ namespace Groundfire
             if (id.StartsWith("deep_"))
             {
                 return Deep;
+            }
+            if (id.StartsWith("gf_"))
+            {
+                return BuiltInGame;
             }
             return Unknown;
         }

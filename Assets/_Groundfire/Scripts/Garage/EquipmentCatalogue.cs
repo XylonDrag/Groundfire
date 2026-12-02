@@ -12,13 +12,24 @@ namespace Groundfire
     public enum EquipmentCategory { Shield, Armour, Compressor, TractorBeam,
         Booster, RepairBot, Thruster, Scanner, KhadorDrive, MiningLaser, Cabin,
         Cloak, TimeExtender, EmergencySystem, WeaponMod, Signature, SpectralFilter,
-        GammaShield, RepairBeam, TransfusionBeam, ShieldInjector, Engine, Harpoon }
+        GammaShield, RepairBeam, TransfusionBeam, ShieldInjector, Engine, Harpoon,
+        // 2026-12-02 (build #45, Jesse): Groundfire-native anti-collision
+        // shields — their OWN category, not Shield, so fitting one never
+        // displaces the player's normal shield. Appended last so no
+        // existing enum value is renumbered.
+        AntiCollision }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
     /// is in the def's Notes, never faked as a stat.</summary>
     public enum EquipmentEffectKind { None, Shield, Armour, Compressor, Booster,
-        Thruster, Scanner, WeaponMod, Engine, HullRepair }
+        Thruster, Scanner, WeaponMod, Engine, HullRepair,
+        // 2026-12-02 (build #45, Jesse): % of collision damage blocked
+        // (EffectValue = percent, 100 = zero damage taken). Read by
+        // VehicleController.ApplyPlayerCollisionDamage via
+        // EquipmentEffects.AntiCollisionBlockPct() (player only,
+        // taken side only — the dealt tick is never reduced).
+        AntiCollision }
 
     /// <summary>
     /// One garage equipment item. Id is "gof2_&lt;items_42 index&gt;" — stable
@@ -73,6 +84,17 @@ namespace Groundfire
     ///     by VehicleHealth.Update, which reads
     ///     EquipmentEffects.HullRegenPerSec() (player only, skipped
     ///     while destroyed or docked).
+    ///   AntiCollision (Kind — Groundfire-native anti-collision
+    ///     shields only): EffectValue = % of collision damage
+    ///     blocked (25 / 50 / 75 / 100; 100 = zero damage taken).
+    ///     Applied by VehicleController.ApplyPlayerCollisionDamage
+    ///     (the player's collision intake, build #44's hook), which
+    ///     reads EquipmentEffects.AntiCollisionBlockPct() — player
+    ///     only, taken side only. Weapon damage, NPC fire and crush
+    ///     never pass through that intake. The damage the player
+    ///     DEALS in a collision is a separate call on the other
+    ///     ship's health (npcHealth.ApplyCollisionDamage) and is
+    ///     never reduced.
     /// Price is the Groundfire garage price, same formula as the weapons:
     /// clamp(round(minPrice / 50) to the nearest 10, [100, 20000]) — garage
     /// vehicles run 2,500-21,000 cr; GoF2 prices run to 3,093,750.
@@ -189,6 +211,16 @@ namespace Groundfire
     ///     HullRepair — a Groundfire-chosen rate, see above; the
     ///     VehicleHealth hook is still owed).
     ///   - TOTAL: 66 GoF2 + 3 GoF1 + 28 Deep = 97 entries.
+    ///   - PLUS the 4 Groundfire-native anti-collision shields
+    ///     (gf_001-004, 2026-12-02, Jesse — build #45): Fender /
+    ///     Buffer / Impact / Aegis Shield, blocking 25 / 50 / 75 /
+    ///     100% of collision damage taken (100% = zero damage).
+    ///     Groundfire-native — no source game, so ids are gf_&lt;index&gt;
+    ///     and the origin tag is "Built in-game" (ItemOrigin).
+    ///     Prices are a x3 Groundfire ladder (1,000 / 3,000 /
+    ///     9,000 / 27,000 cr) in the Shield family's geometric
+    ///     shape; Price == Gof2MinPrice (no source min price to
+    ///     audit, Deep-style). New total: 101 entries.
     ///   - Cross-checked against the GoF2 wiki (galaxyonfire.fandom.com) and
     ///     the namu wiki equipment tables: every wiki number agrees with the
     ///     bin except the mining-laser disputes flagged in Notes (stock GoF2 +
@@ -360,6 +392,22 @@ namespace Groundfire
             // while a ReBuddy Pro is fitted; applied by
             // VehicleHealth.Update (player only).
             new EquipmentDef("deep_043", 43, "ReBuddy Pro", EquipmentCategory.RepairBot, EquipmentEffectKind.HullRepair, 5, 0, 30185, 30185, "Deep auto-repair droid (equipment.txt 43; autonomously repairs the ship's hull; 27,000–33,370 cr). In Groundfire: +5 hull HP/s while fitted — a slow regen chosen here (Deep never established the rate; 5 HP/s is slow against 5,000+ HP hulls and below Deep's crush-tick damage, so it cannot tank the depth band). Needs the VehicleHealth hook to take effect."),
+            // --- Groundfire-native anti-collision shields (gf_001-004, ---
+            // --- 2026-12-02, Jesse — build #45). Own category ---
+            // --- (AntiCollision, NOT Shield — fitting one never ---
+            // --- displaces the normal shield), one fitted at a time, ---
+            // --- EffectValue = % of collision damage blocked, so the ---
+            // --- #25 auto-equip tier order (strongest EffectValue ---
+            // --- first) always picks the best owned tier. Prices are ---
+            // --- a x3 ladder (1,000 / 3,000 / 9,000 / 27,000 cr) in ---
+            // --- the Shield family's geometric shape; Price == ---
+            // --- Gof2MinPrice (no source min price, Deep-style). ---
+            // --- The damage the player DEALS in a collision is never ---
+            // --- reduced — only the damage taken is blocked. ---
+            new EquipmentDef("gf_001", 1, "Fender Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 25, 0, 1000, 1000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 25% of collision damage taken. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. Higher tiers block more — Aegis Shield blocks 100%: zero collision damage taken."),
+            new EquipmentDef("gf_002", 2, "Buffer Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 50, 0, 3000, 3000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 50% of collision damage taken. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. Higher tiers block more — Aegis Shield blocks 100%: zero collision damage taken."),
+            new EquipmentDef("gf_003", 3, "Impact Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 75, 0, 9000, 9000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 75% of collision damage taken. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. The top tier — Aegis Shield — blocks 100%: zero collision damage taken."),
+            new EquipmentDef("gf_004", 4, "Aegis Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 100, 0, 27000, 27000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 100% of collision damage taken — you take ZERO damage from collisions. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. The top tier of the anti-collision family."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;
@@ -420,6 +468,7 @@ namespace Groundfire
             public float GunFireRateMult;
             public float EnginePct;
             public float HullRegenPerSec;
+            public float CollisionBlockPct;
         }
 
         public static Effects ForVehicle(string vehicleKey)
@@ -466,6 +515,12 @@ namespace Groundfire
                         break;
                     case EquipmentEffectKind.HullRepair:
                         e.HullRegenPerSec += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.AntiCollision:
+                        // Highest fitted tier wins (one per category is
+                        // the fit rule, so several is only a defensive
+                        // case) — the tiers do NOT stack.
+                        e.CollisionBlockPct = Mathf.Max(e.CollisionBlockPct, def.EffectValue);
                         break;
                 }
             }
@@ -577,6 +632,22 @@ namespace Groundfire
         public static float HullRegenPerSec()
         {
             return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).HullRegenPerSec;
+        }
+
+        /// <summary>Collision damage blocked (%) from the fitted
+        /// anti-collision shield for the CURRENT vehicle (0 when
+        /// none fitted). 2026-12-02 (Jesse, build #45): four
+        /// Groundfire-native tiers — Fender 25 / Buffer 50 /
+        /// Impact 75 / Aegis 100. VehicleController.
+        /// ApplyPlayerCollisionDamage reads this for the player's
+        /// collision intake only; the damage the player deals in a
+        /// collision is a separate call and is never reduced.
+        /// Highest fitted tier wins (one per category is the fit
+        /// rule, so several is only a defensive case).</summary>
+        public static float AntiCollisionBlockPct()
+        {
+            float pct = ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).CollisionBlockPct;
+            return Mathf.Clamp(pct, 0f, 100f);
         }
 
         /// <summary>Gun damage multiplier from the fitted weapon mod for the

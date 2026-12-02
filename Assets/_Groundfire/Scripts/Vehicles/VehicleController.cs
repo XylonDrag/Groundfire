@@ -3571,14 +3571,30 @@ namespace Groundfire
         /// to scale it: the shield reduces what the PLAYER takes
         /// (tier 4 = zero) and never reduces what the player deals
         /// — the NPC tick above is always the full amount.
-        /// Weapon damage, NPC fire and crush never pass through
-        /// this method.
+        /// 2026-12-02 (build #45, Jesse): the fitted anti-collision
+        /// shield (EquipmentEffects.AntiCollisionBlockPct — Fender
+        /// 25 / Buffer 50 / Impact 75 / Aegis 100) blocks that
+        /// percentage of this tick before it reaches the pools;
+        /// Aegis (100%) takes zero collision damage. The block
+        /// applies ONLY here, on the taken side — the dealt tick
+        /// (npcHealth.ApplyCollisionDamage above) is a separate
+        /// call and is never scaled. Weapon damage, NPC fire and
+        /// crush never pass through this method.
         /// </summary>
         private void ApplyPlayerCollisionDamage(float amount)
         {
             if (health == null)
             {
                 return;
+            }
+            float blockPct = EquipmentEffects.AntiCollisionBlockPct();
+            if (blockPct >= 100f)
+            {
+                return;
+            }
+            if (blockPct > 0f)
+            {
+                amount *= 1f - blockPct / 100f;
             }
             health.ApplyCollisionDamage(amount);
         }

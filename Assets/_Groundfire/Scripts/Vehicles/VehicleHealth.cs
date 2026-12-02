@@ -283,6 +283,14 @@ namespace Groundfire
         /// shield first, then armour, then hull. Fully absorbed hits
         /// deal no hull damage and fire no OnDamaged. Blocked entirely
         /// while the player is in the garage (item 6).
+        /// NOTE (build #45): collision damage does NOT come through
+        /// here — it has its own silent entry, ApplyCollisionDamage
+        /// (no OnHit / OnDamaged, so a bump never counts toward the
+        /// 3-hit provoke rule), and the anti-collision shield scales
+        /// it at the player intake, VehicleController.
+        /// ApplyPlayerCollisionDamage — not here. Weapon damage, NPC
+        /// fire and crush all funnel through this method and are
+        /// never reduced by that shield.
         /// </summary>
         public void ApplyDamage(float amount)
         {
