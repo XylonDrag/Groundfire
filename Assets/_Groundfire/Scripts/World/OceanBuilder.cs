@@ -760,6 +760,45 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (build #31 — Jesse: Oil Rig plunge): the rig
+        /// approach disc — the rig deck (40x40 m at +6 m) plus a
+        /// 40 m margin around it, at or above deck height. The
+        /// deck only counts in GroundY at y &gt;= deckY - 0.5, so a
+        /// vehicle spiralling down just off the deck — the
+        /// autopilot's pure-pursuit orbit radius is up to ~37 m
+        /// across the roster, wider than the 20 m deck half-size
+        /// and the 20 m arrival sphere — would fall straight
+        /// through the water plane into a dive instead of landing
+        /// (the seabed under the rig is -30000 m). FollowAir uses
+        /// this as its descending floor near the rig, so the
+        /// descent stops at deck + 2 m and the arrival / landing
+        /// finishes on the deck. The 40 m margin contains every
+        /// ship's orbit (max ~37 m) with room; the nearest other
+        /// dive target, the WaterStation pad at (-150, -950), is
+        /// 180 m from the rig centre, so no real dive is blocked.
+        /// Below deck height this never fires, so flying under the
+        /// deck and diving beside the rig still works. Position-
+        /// routed like TryDeckHeight, so the Vossk rig (+20,000 m
+        /// X) gets the same disc.
+        /// </summary>
+        public const float RigApproachMargin = 40f;
+
+        public static bool TryRigApproachHeight(float x, float z, float y, out float deckY)
+        {
+            float offsetX = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
+            float dx = x - (RigCentre.x + offsetX);
+            float dz = z - RigCentre.y;
+            float r = RigDeckHalfSize + RigApproachMargin;
+            if (dx * dx + dz * dz <= r * r && y >= RigDeckY - 0.5f)
+            {
+                deckY = RigDeckY;
+                return true;
+            }
+            deckY = 0f;
+            return false;
+        }
+
+        /// <summary>
         /// True when the position is over a drivable deck/pad (2D).
         /// The vehicle controller's off-road check: decks count as
         /// road, so there is no x0.75 penalty on the bridge, the rig

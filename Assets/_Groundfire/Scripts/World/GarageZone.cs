@@ -6,6 +6,10 @@
 // and autosaves. 2026-11-30 (Jesse): auto-dock — the garage also
 // opens by itself when the player arrives by autopilot, or whenever
 // the AUTODOCK toggle is on; see ShouldAutoDock / Dock below.
+// 2026-12-02 (build #31 — Jesse): flying into a hangar IS intent
+// to dock — a player who entered the zone flying auto-docks once
+// landed on the pad, toggle or not (same IsReadyToDock gate, so
+// the garage never opens mid-air).
 //
 // 2026-11-30 (Jesse): docking autosaves to the DEDICATED autosave
 // file (groundfire_save_autosave.json) via
@@ -68,6 +72,15 @@ namespace Groundfire
         // still descending onto the pad, and the zone trigger only
         // fires once it is inside the sphere.
         private bool autoDockedThisEntry;
+        // 2026-12-02 (build #31 — Jesse): fly-in auto-dock — true
+        // when the player ENTERED this zone flying. Landing on the
+        // pad afterwards auto-docks regardless of the AUTODOCK
+        // toggle: flying into a hangar IS intent to dock. Read by
+        // ShouldAutoDock (after the IsReadyToDock gate, so the
+        // garage never opens mid-air). Reset on exit, like
+        // autoDockedThisEntry; a takeoff inside the zone never
+        // sets it (no re-entry, no fly-in).
+        private bool enteredFlying;
         private const float AutopilotArrivalWindowSeconds = 10f;
 
         private void Awake()
@@ -105,6 +118,13 @@ namespace Groundfire
             {
                 playerInside = true;
                 autoDockedThisEntry = false;
+                // 2026-12-02 (build #31 — Jesse): fly-in auto-dock
+                // — remember whether the player flew in (see the
+                // enteredFlying field). Driving / diving entries
+                // leave it false, so their rules are unchanged.
+                VehicleController controller = GameManager.Instance != null
+                    ? GameManager.Instance.PlayerVehicle : null;
+                enteredFlying = controller != null && controller.IsFlying;
                 promptTimer = 0f;
                 ShowPrompt();
             }
@@ -116,6 +136,7 @@ namespace Groundfire
             {
                 playerInside = false;
                 autoDockedThisEntry = false;
+                enteredFlying = false;
             }
         }
 
@@ -216,6 +237,13 @@ namespace Groundfire
         /// pulls a flying vehicle into the garage mid-air. Diving
         /// and space arrivals have no landing, so they dock as
         /// before. Manual INTERACT docking is untouched.
+        /// 2026-12-02 (build #31 — Jesse): flying into a hangar IS
+        /// intent to dock — a player who entered this zone flying
+        /// auto-docks once landed, toggle or not. The IsReadyToDock
+        /// gate above is what makes this safe: a flyer crossing
+        /// the zone at altitude never docks (still flying), and
+        /// the garage only opens once the vehicle is down on the
+        /// pad. Ground entries are unchanged (still toggle-gated).
         /// </summary>
         private bool ShouldAutoDock()
         {
@@ -224,6 +252,10 @@ namespace Groundfire
             if (controller != null && !controller.IsReadyToDock)
             {
                 return false;
+            }
+            if (enteredFlying)
+            {
+                return true;
             }
             if (MobileControls.AutoDockEnabled)
             {

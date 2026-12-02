@@ -814,6 +814,35 @@ namespace Groundfire
                 FlyTargetAltitude = 0f;
                 flyPitch = 0f;
                 flyTakeoffAssist = false;
+                // 2026-12-02 (build #31 — Jesse: Oil Rig plunge):
+                // landing under a low deck — a vehicle that flew in
+                // low over the water (below the 6 m rig deck) and
+                // lands has no deck under it in GroundY (the deck
+                // only counts at y >= deckY - 0.5), so FollowGround
+                // would lerp it down to the -30000 m seabed and the
+                // dive hook would throw it into the ocean instead
+                // of docking it — one frame after landing at y 3 m
+                // the vehicle is already 4.6 km down. A deck just
+                // overhead (within 8 m, low over the water — the
+                // rig / bridge decks at 6 m; the 200 m sky disc is
+                // never a landing snap) catches the landing
+                // instead: the vehicle steps up onto it, then
+                // FollowGround settles it on the deck and the
+                // fly-in auto-dock can fire. Flying into the water
+                // to dive never lands here — the dive hook converts
+                // it while still flying — and landing in open water
+                // (no deck overhead) still dives, as before.
+                float deckOverheadY;
+                if (OceanBuilder.TryDeckHeight(transform.position.x, transform.position.z, out deckOverheadY)
+                    && transform.position.y >= OceanBuilder.WaterY
+                    && deckOverheadY <= 10f
+                    && deckOverheadY - transform.position.y > 0.5f
+                    && deckOverheadY - transform.position.y <= 8f)
+                {
+                    Vector3 landedPos = transform.position;
+                    landedPos.y = deckOverheadY;
+                    transform.position = landedPos;
+                }
             }
             else
             {
@@ -2727,8 +2756,31 @@ namespace Groundfire
                 // (the pitch block's altitude check still uses the raw
                 // seabed height, so the push-down is never suppressed
                 // over the ocean in the first place).
+                // 2026-12-02 (build #31 — Jesse: Oil Rig plunge):
+                // except near the rig deck — the deck only counts
+                // in GroundY at y >= deckY - 0.5, so a vehicle
+                // spiralling down just off the 40x40 deck (the
+                // autopilot's orbit radius is up to ~37 m, wider
+                // than the deck) would fall through the water
+                // plane into a dive instead of landing (the seabed
+                // under the rig is -30000 m). Within the rig
+                // approach disc (deck + 40 m) and at or above deck
+                // height, the descending floor is the deck top +
+                // 2 m, so the descent stops at 8 m and the arrival
+                // / landing finishes on the deck. Below deck
+                // height the floor stays the seabed, so flying
+                // under the deck and diving beside the rig still
+                // works — and a vehicle that wants to dive just
+                // flies 60 m out first.
+                float rigDeckY;
+                float descendBaseY = rawGroundY;
+                if (overOcean && flyPitch < 0f
+                    && OceanBuilder.TryRigApproachHeight(pos.x, pos.z, pos.y, out rigDeckY))
+                {
+                    descendBaseY = Mathf.Max(descendBaseY, rigDeckY);
+                }
                 float minY = (overOcean && flyPitch < 0f)
-                    ? rawGroundY + FlyMinAltitude
+                    ? descendBaseY + FlyMinAltitude
                     : groundY + FlyMinAltitude;
                 float maxY = groundY + FlyMaxAltitude;
                 // (Edge case, documented: if the player cancels the
