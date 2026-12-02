@@ -1,0 +1,40 @@
+# Acquire the Unity manual activation file (.alf) — run ONCE per Unity version.
+#
+# This is step 1 of the game-ci license setup for a Unity Personal license:
+#   1. Run this workflow (Actions -> Acquire Unity license file -> Run).
+#   2. Download the .alf artifact it produces.
+#   3. Go to https://license.unity3d.com/manual, sign in as
+#      cylondraganthus@gmail.com, upload the .alf, download the .ulf.
+#   4. Put the .ulf contents into the repo secret UNITY_LICENSE (see
+#      setup-secrets.sh in this folder, or the repo Settings -> Secrets
+#      -> Actions page). Also set UNITY_EMAIL and UNITY_PASSWORD.
+#   5. After that, build-android.yml works. No secrets are needed to run
+#      THIS workflow — it only generates the fingerprint file.
+#
+# If the .ulf stops working (Unity rotates licenses, or the Unity version
+# changes), re-run this workflow and repeat steps 2-4.
+name: Acquire Unity license file
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  activation:
+    name: Request manual activation file
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Request activation file
+        id: getManualLicenseFile
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: 6000.0.23f1
+
+      - name: Upload activation file
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.getManualLicenseFile.outputs.filename }}
+          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          retention-days: 7

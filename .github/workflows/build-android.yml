@@ -1,0 +1,167 @@
+# Build Groundfire Android APK on GitHub Actions (game-ci)
+#
+# PREPARED 2026-12-02 — not yet installed in the repo. The parent copies
+# .github/workflows/ into XylonDrag/Groundfire after the #24 fix lands.
+#
+# WHY THIS EXISTS
+#   Unity Cloud Build free minutes are exhausted (Mac 103/100, Windows
+#   180/200) and Jesse chose to wait for the monthly reset (likely Jan 1,
+#   2027). This is the free fallback: GitHub Actions + game-ci.
+#
+# SIGNING — READ THIS FIRST, it decides whether the APK is usable:
+#   The project has NO custom keystore configured in PlayerSettings
+#   (androidUseCustomKeystore: 0, AndroidKeystoreName empty), and no
+#   release keystore exists anywhere in the workspace. Unity Cloud Build
+#   is signing with its "Auto-generated debug keystore" credentials set —
+#   a key Unity generated once and keeps in its own systems. There is NO
+#   documented way to download it from Unity.
+#   Consequence: an APK built here is signed with a DIFFERENT key and
+#   CANNOT install over Jesse's current build #19 without uninstalling
+#   first (which wipes his save — back it up via the in-game export
+#   before any uninstall). Two ways to use this workflow:
+#     1. Side-by-side TEST build: run with package_suffix "ci" — the APK
+#        becomes com.jesse.groundfire.ci and installs ALONGSIDE the main
+#        app, leaving the save untouched. Fresh save, but the fix can be
+#        tested. This is the recommended use until the key problem is
+#        solved.
+#     2. Real-package build (suffix empty): only useful after a
+#        one-time uninstall/reinstall, or after the original keystore is
+#        recovered and wired into the keystore secrets below.
+#   Long-term fix (one-time pain): create a proper release keystore,
+#   upload it to Unity Cloud Build AND to the ANDROID_KEYSTORE_* secrets
+#   here, accept one uninstall/reinstall to switch the installed app to
+#   the new key, and from then on UCB and CI builds share the key.
+#
+# VERSION CODE — the other install blocker:
+#   GroundfireBuild.BuildAndroid() hard-codes bundleVersionCode = 6.
+#   Android refuses to install a LOWER version code over a higher one
+#   (build #19 is 20). The "Set version code" step below patches the
+#   checked-out BuildScript.cs in CI only (never committed) to the
+#   version_code input (default 24 = the #24 build). Permanent fix for a
+#   future code agent: teach BuildAndroid to accept a -versionCode CLI
+#   argument instead of hard-coding 6.
+#
+# LICENSE (one-time setup, see README.md):
+#   Secrets UNITY_LICENSE (.ulf contents), UNITY_EMAIL, UNITY_PASSWORD.
+#   The .ulf comes from the activation.yml workflow + license.unity3d.com.
+#
+# COST (GitHub Free, private repo):
+#   $12/month included compute = 2,000 standard Linux (2-core) minutes.
+#   Cold build (no Library cache) ~50-90 min; warm build ~20-35 min.
+#   That is ~22-40 cold builds or ~55-100 warm builds a month — free.
+#   Runner disk is only 14 GB, so the free-disk-space step is mandatory:
+#   the Unity Android Docker image is ~7.3 GB and the Library is ~6.6 GB.
+#   Artifact storage on Free is 500 MB and the APK is ~471 MB, so
+#   retention is 2 days — download the APK promptly.
+name: Build Groundfire Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android bundle version code. Must be higher than the installed build's code (build #19 is 20; #24 will be 24)."
+        required: false
+        default: "24"
+        type: string
+      package_suffix:
+        description: "Optional package suffix for a side-by-side TEST build (e.g. 'ci' -> com.jesse.groundfire.ci). Leave empty for the real package name."
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # GitHub-hosted runners ship with ~14 GB free. The Unity Android
+      # image (~7.3 GB) + a ~6.6 GB Library + Gradle temp will not fit
+      # without this. The game-ci image carries its own Android SDK/NDK,
+      # so removing the runner's preinstalled SDK is safe.
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      # Library is ~6.6 GB (local tree) vs GitHub's 10 GB per-repo cache
+      # cap: it fits, but only just, and restore/save adds minutes each
+      # way. First build is always cold. If cache restores start failing
+      # or the cap is hit, drop this step and accept cold builds.
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+            Library-
+
+      # BuildAndroid hard-codes bundleVersionCode = 6 (two places) and
+      # the package name com.jesse.groundfire. Patch the CHECKOUT ONLY —
+      # nothing is committed back. See the header comment for why.
+      - name: Set version code (and optional package suffix)
+        run: |
+          sed -i "s/PlayerSettings\.Android\.bundleVersionCode = 6;/PlayerSettings.Android.bundleVersionCode = ${{ inputs.version_code }};/g" Assets/Editor/BuildScript.cs
+          grep -n "bundleVersionCode = ${{ inputs.version_code }}" Assets/Editor/BuildScript.cs
+          if [ -n "${{ inputs.package_suffix }}" ]; then
+            sed -i "s/PlayerSettings\.SetApplicationIdentifier(NamedBuildTarget\.Android, \"com\.jesse\.groundfire\");/PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, \"com.jesse.groundfire.${{ inputs.package_suffix }}\");/g" Assets/Editor/BuildScript.cs
+            grep -n "SetApplicationIdentifier" Assets/Editor/BuildScript.cs
+          fi
+
+      - name: Build Unity project (Android, IL2CPP, ARM64)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 6000.0.23f1
+          targetPlatform: Android
+          buildMethod: GroundfireBuild.BuildAndroid
+          # The build is dirty by design (the version-code patch above).
+          allowDirtyBuild: true
+          # -outputPath is required: BuildAndroid's default output path
+          # (/home/hatch/workspace/...) does not exist in the container.
+          # The APK lands at build/Groundfire.apk inside the workspace.
+          customParameters: -outputPath ./build/Groundfire.apk
+          # Keystore inputs are intentionally NOT set: no keystore is
+          # available (see header). Unity debug-signs the APK with a
+          # fresh container key. IF the original keystore is ever
+          # recovered, add these four lines (secrets ANDROID_KEYSTORE_*):
+          #   androidKeystoreName: groundfire.keystore
+          #   androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          #   androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          #   androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          #   androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          # NOTE: with a custom buildMethod those inputs only take effect
+          # if BuildAndroid reads the keystore CLI args — it currently
+          # does not. A one-line-per-setting change to BuildScript.cs is
+          # needed first (set PlayerSettings.Android.keystoreName etc.
+          # from GetArg("-keystoreName") and friends).
+
+      - name: Show APK
+        run: |
+          ls -lh build/
+          sha256sum build/Groundfire.apk
+
+      # 500 MB free artifact storage on GitHub Free and the APK is
+      # ~471 MB: retention 2 days, download promptly. A second retained
+      # artifact would blow the quota.
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Groundfire-Android-v${{ inputs.version_code }}${{ inputs.package_suffix != '' && format('-{0}', inputs.package_suffix) || '' }}
+          path: build/Groundfire.apk
+          retention-days: 2
+          if-no-files-found: error
