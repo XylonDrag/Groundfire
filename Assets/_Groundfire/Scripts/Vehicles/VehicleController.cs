@@ -535,6 +535,22 @@ namespace Groundfire
         /// <summary>Nose-up attitude held in the air (deg — the
         // same sign as the terrain pitch: negative is nose up).</summary>
         private const float HillJumpAirPitch = -8f;
+        // 2026-12-02 (build #27 — CD2 stunt loops): a true loop needs
+        // the vehicle to invert, but FollowGround clamps pitch to
+        // +-20 deg, so a vehicle cannot invert from height samples
+        // alone. The loop lock fixes that: entering a loop's bottom
+        // point at speed locks the vehicle to that loop (loopActive,
+        // loopIndex); GroundY then returns the circle height and
+        // FollowGround drives the pitch from the loop angle instead
+        // (loopAngle, unwrapped 0 -> 360 deg through the top, so the
+        // pitch runs continuously instead of snapping). The lock
+        // releases when the angle completes (360 deg full loop,
+        // 180 deg half-loop — the track ends at the top and the
+        // vehicle launches off it) or when the vehicle leaves the
+        // loop's track. Cleared on any teleport / snap, like airJumping.
+        private bool loopActive;
+        private int loopIndex = -1;
+        private float loopAngle;
         // 2026-12-01 (Jesse): barrel roll — one full 360° roll
         // around the forward axis. barrelRollTimer counts down
         // from BarrelRollDuration while a roll runs; the angle is
@@ -758,6 +774,11 @@ namespace Groundfire
             else
             {
                 flyTakeoffAssist = true;
+                // 2026-12-02 (build #27 — CD2 stunt loops): taking off
+                // ends a loop — FollowAir must not keep reading the
+                // loop height as its floor.
+                loopActive = false;
+                loopIndex = -1;
             }
         }
 
@@ -1100,6 +1121,19 @@ namespace Groundfire
             if (IsPlayerVehicle && MineGateway.IsUnderground)
             {
                 return MineGateway.UndergroundHeightAt(x, z);
+            }
+            // 2026-12-02 (build #27 — CD2 stunt loops): while the loop
+            // lock is active, the ground is the loop's circle (the
+            // branch comes from the loop angle, not from y — see
+            // StuntArea.LoopHeight). Outside the tube this falls
+            // through to the stunt/terrain height below.
+            if (IsPlayerVehicle && loopActive)
+            {
+                float loopY;
+                if (StuntArea.LoopHeight(loopIndex, x, z, loopAngle, out loopY))
+                {
+                    return loopY;
+                }
             }
             return GroundHeight.At(x, z, y);
         }
@@ -1731,6 +1765,8 @@ namespace Groundfire
                 // water now, not in the air over land.
                 airJumping = false;
                 airJumpVy = 0f;
+                loopActive = false;
+                loopIndex = -1;
                 if (IsPlayerVehicle)
                 {
                     AudioManager.PlaySplash();
@@ -1752,6 +1788,8 @@ namespace Groundfire
                     // exactly like driving in).
                     airJumping = false;
                     airJumpVy = 0f;
+                    loopActive = false;
+                    loopIndex = -1;
                     if (IsPlayerVehicle)
                     {
                         AudioManager.PlaySplash();
@@ -2296,6 +2334,17 @@ namespace Groundfire
                 // worlds). Z limits are identical in both worlds.
                 if (IsPlayerVehicle && MineGateway.IsUnderground)
                 {
+                }
+                // 2026-12-02 (build #27 — CD2 stunt area): no surface
+                // rect clamp in the stunt area — it is 60,000 x 50,000 m,
+                // far outside the land/ocean rects, and clamping to them
+                // would shove the player back to Terran/Vossk every
+                // frame. The stunt rect itself is the fence (the terrain
+                // ends at its edges); the gate is the way out.
+                else if (IsPlayerVehicle && StuntArea.Contains(pos.x, pos.z))
+                {
+                    pos.x = Mathf.Clamp(pos.x, StuntArea.RectMinX, StuntArea.RectMaxX);
+                    pos.z = Mathf.Clamp(pos.z, StuntArea.RectMinZ, StuntArea.RectMaxZ);
                 }
                 else if (IsPlayerVehicle && OceanBuilder.IsOutsideLandRect(pos))
                 {
@@ -3208,6 +3257,44 @@ namespace Groundfire
         private void FollowGround(Vector3 forward, float dt)
         {
             Vector3 pos = transform.position;
+            // 2026-12-02 (build #27 — CD2 stunt loops): the loop lock.
+            // Entry is checked when not locked (bottom point, heading
+            // in, at speed); while locked the angle is tracked unwrapped
+            // (0 -> 360 through the top). The lock releases when the
+            // angle completes (360 full loop, 180 half-loop — the track
+            // ends at the top) or when the vehicle leaves the tube.
+            // Player only, ground mode only (FLY is not blocked in the
+            // stunt area, but a flyer never enters a loop this way).
+            if (IsPlayerVehicle && !MineGateway.IsUnderground && !JumpGateSystem.IsInSpace)
+            {
+                if (!loopActive)
+                {
+                    int entry = StuntArea.TryLoopEntry(pos, forward, Speed);
+                    if (entry >= 0)
+                    {
+                        loopActive = true;
+                        loopIndex = entry;
+                        loopAngle = 0f;
+                    }
+                }
+                else
+                {
+                    loopAngle = StuntArea.LoopAngle(loopIndex, pos, loopAngle);
+                    bool half = StuntArea.LoopIsHalf(loopIndex);
+                    bool done = half ? loopAngle >= 180f : loopAngle >= 360f;
+                    float offTube;
+                    bool onTube = StuntArea.LoopHeight(loopIndex, pos.x, pos.z, loopAngle, out offTube);
+                    if (done || !onTube)
+                    {
+                        loopActive = false;
+                        loopIndex = -1;
+                        // Normalise the pitch back to [-180, 180] so the
+                        // normal pitch lerp does not swing the vehicle
+                        // through a full turn on exit (360 -> 0).
+                        pitch = Mathf.Repeat(pitch + 180f, 360f) - 180f;
+                    }
+                }
+            }
             // Decks win over terrain (GroundHeight.At): the vehicle
             // lands on the bridge deck, the rig deck, the sky pad
             // or the water pad instead of falling through to the
@@ -3226,6 +3313,8 @@ namespace Groundfire
                 groundSnapped = true;
                 airJumping = false;
                 airJumpVy = 0f;
+                loopActive = false;
+                loopIndex = -1;
             }
             else if (airJumping)
             {
@@ -3261,8 +3350,10 @@ namespace Groundfire
                 // share of the forward speed, clamped: faster over
                 // the crest (or a steeper crest) means more air.
                 // No launch crawling, reversing, underground, or
-                // on flat / downhill ground.
-                if (IsPlayerVehicle && !MineGateway.IsUnderground && Speed >= HillJumpMinSpeed)
+                // on flat / downhill ground. No launch on a loop
+                // either — the loop top would otherwise fire it
+                // mid-loop and throw the vehicle off the tube.
+                if (IsPlayerVehicle && !MineGateway.IsUnderground && !loopActive && Speed >= HillJumpMinSpeed)
                 {
                     float hAhead = GroundY(pos.x + forward.x * 4f, pos.z + forward.z * 4f, pos.y);
                     if (hFwd > groundY + 0.1f && hAhead < groundY - 0.2f)
@@ -3288,11 +3379,27 @@ namespace Groundfire
                 targetPitch = HillJumpAirPitch;
                 targetRoll = 0f;
             }
-            targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);
-            targetRoll = Mathf.Clamp(targetRoll, -20f, 20f);
+            if (loopActive)
+            {
+                // On a loop the pitch IS the loop angle (0 at the
+                // entry, 90 on the far face, 180 inverted at the top,
+                // 270 on the near face, 360 level at the exit) — the
+                // +-20 deg clamp below would flatten the loop, so it
+                // is skipped here. Roll stays level on the tube.
+                targetPitch = loopAngle;
+                targetRoll = 0f;
+            }
+            else
+            {
+                targetPitch = Mathf.Clamp(targetPitch, -20f, 20f);
+                targetRoll = Mathf.Clamp(targetRoll, -20f, 20f);
+            }
             float k = 1f - Mathf.Exp(-6f * dt);
-            pitch = Mathf.Lerp(pitch, targetPitch, k);
-            roll = Mathf.Lerp(roll, targetRoll, k);
+            // LerpAngle (not Lerp): the loop pitch runs 0 -> 360, so
+            // the wrap at the exit (360 -> 0) must take the short way.
+            // Identical to Lerp for the normal +-20 deg range.
+            pitch = Mathf.LerpAngle(pitch, targetPitch, k);
+            roll = Mathf.LerpAngle(roll, targetRoll, k);
             transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
         }
     }

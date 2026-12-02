@@ -140,6 +140,15 @@ namespace Groundfire
             {
                 return moonY;
             }
+            // 2026-12-02 (build #27 — CD2 stunt area): stunt ramps /
+            // decks / slopes win over the flat terrain. Loops are NOT
+            // answered here — the loop lock in VehicleController owns
+            // them, so a vehicle under a loop stays on the ground.
+            float stuntY;
+            if (StuntArea.TryStuntHeight(x, z, out stuntY))
+            {
+                return stuntY;
+            }
             float deckY;
             if (OceanBuilder.TryDeckHeight(x, z, out deckY))
             {
@@ -171,6 +180,19 @@ namespace Groundfire
             if (SpaceEnvironment.TryMoonHeight(x, z, out moonY))
             {
                 return moonY;
+            }
+            // 2026-12-02 (build #27 — CD2 stunt area): the y-aware
+            // stunt surfaces (ramps/decks/slopes). A ramp counts only
+            // when the vehicle is at or above it (minus StuntArea's
+            // ramp tolerance), so a vehicle on the ground under an
+            // elevated ramp stays on the ground instead of snapping up
+            // onto it; a deck counts only when at or above it (0.5 m),
+            // the same rule as the ocean decks above. Loops are NOT
+            // answered here (the loop lock in VehicleController owns them).
+            float stuntY;
+            if (StuntArea.TryStuntHeight(x, z, y, out stuntY))
+            {
+                return stuntY;
             }
             float deckY;
             if (OceanBuilder.TryDeckHeightAtY(x, z, y, out deckY))

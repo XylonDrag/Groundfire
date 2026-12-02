@@ -1,0 +1,366 @@
+// Groundfire — Crash Drive 2 stunt area gate (build #27, 2026-12-02, Jesse).
+// A gate pair between the Terran desert (near Dusthaven) and the stunt
+// area: drive through the Terran ring to reach the stunt tracks, drive
+// through the stunt ring to come home. Same recipe as the mine gateway
+// (MineGateway): a visible ring + trigger sphere, a cooldown, and the
+// teleport behind LoadingScreen.Run. The stunt area itself is built
+// lazily on the first trip (StuntArea.EnsureBuiltAsync) — never at
+// startup. NOT a TownId (WorldData.WorldOf classifies towns >= 22 as
+// Vossk, so a new TownId would misclassify); no DEST/MAP wiring here.
+// The gate is magenta so it never reads as the cyan space gate.
+using System.Collections;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public class StuntGate : MonoBehaviour
+    {
+        // Terran gate: open desert ~210 m NE of Dusthaven (-600,-600),
+        // clear of the spawn (-580,-580). Ring faces SW (yaw 225), toward
+        // the Dusthaven approach, like the ground gate.
+        public static readonly Vector2 TerranGateXZ = new Vector2(-450f, -450f);
+        public const float TerranGateYaw = 225f;
+
+        // Stunt return gate: east of the spine's south end (plan +80,+480),
+        // clear of the spine itself so arriving does not re-trigger it.
+        public static readonly Vector3 StuntGatePosition =
+            new Vector3(StuntArea.WorldX(80f), 0f, StuntArea.WorldZ(480f));
+        public const float StuntGateYaw = 0f;
+
+        // Arrival in the stunt area: the spine's south end (plan +16,+480),
+        // facing north (yaw 180) into the area — 2560 m west of the return
+        // gate, so there is no accidental re-trigger.
+        public static readonly Vector3 StuntArrivalPosition =
+            new Vector3(StuntArea.WorldX(16f), 0f, StuntArea.WorldZ(480f));
+        public const float StuntArrivalYaw = 180f;
+
+        // Arrival back in Terran: 40 m short of the Terran gate, facing it
+        // (the inter-world gate's rule — arriving AT the centre would fire
+        // its trigger and jump straight back; 40 m + the cooldown prevent it).
+        public static Vector3 TerranArrivalPosition
+        {
+            get
+            {
+                float yaw = TerranGateYaw * Mathf.Deg2Rad;
+                Vector3 forward = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+                Vector2 xz = TerranGateXZ - new Vector2(forward.x, forward.z) * 40f;
+                return new Vector3(xz.x, TerrainGenerator.SampleHeight(xz.x, xz.y), xz.y);
+            }
+        }
+        public const float TerranArrivalYaw = TerranGateYaw;
+
+        public const float GateRingRadius = 12f;
+        public const float GateTubeRadius = 1.5f;
+        public const float TriggerRadius = 5f;
+        private const float JumpCooldownSeconds = 5f;
+
+        // Magenta: distinct from the cyan space gates and the amber mine.
+        private static readonly Color GateDiscColor = new Color(1.0f, 0.2f, 0.8f, 0.25f);
+        private static readonly Color GateBeaconColor = new Color(1.0f, 0.2f, 0.8f);
+        private static readonly Color GateColumnColor = new Color(1.0f, 0.2f, 0.8f, 0.06f);
+
+        public static bool IsInStuntArea { get; private set; }
+
+        private static StuntGate instance;
+
+        private bool jumpInProgress;
+        private float jumpCooldownUntil;
+
+        private Material terranDiscMat;
+        private Material stuntDiscMat;
+
+        public static void Ensure()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("StuntGate");
+            instance = go.AddComponent<StuntGate>();
+        }
+
+        private void Awake()
+        {
+            instance = this;
+            BuildGate(TerranGateXZ, TerranGateYaw, "StuntGateTerran", false, out terranDiscMat);
+            BuildGate(new Vector2(StuntGatePosition.x, StuntGatePosition.z), StuntGateYaw,
+                "StuntGateReturn", true, out stuntDiscMat);
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.OnApplySaveData += OnApplySaveData;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+            GameManager.OnApplySaveData -= OnApplySaveData;
+        }
+
+        private void Update()
+        {
+            // Pulse the magenta discs slowly, so the gate reads as live.
+            float a = 0.20f + 0.08f * Mathf.Sin(Time.time * 1.4f);
+            if (terranDiscMat != null)
+            {
+                terranDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+            }
+            if (stuntDiscMat != null)
+            {
+                stuntDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+            }
+        }
+
+        /// <summary>Called by StuntGateTrigger at the Terran ring.</summary>
+        public void RequestEnter()
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil || IsInStuntArea)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
+            StartCoroutine(JumpRoutine(true));
+        }
+
+        /// <summary>Called by StuntGateTrigger at the stunt return ring.</summary>
+        public void RequestReturn()
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil || !IsInStuntArea)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
+            StartCoroutine(JumpRoutine(false));
+        }
+
+        private IEnumerator JumpRoutine(bool toStunt)
+        {
+            jumpInProgress = true;
+            if (toStunt)
+            {
+                // Build the area first (one step per frame, behind the
+                // loading bar); a failed build stops here with the
+                // player still in Terran.
+                yield return StartCoroutine(StuntArea.EnsureBuiltAsync());
+                if (StuntArea.LastBuildError != null)
+                {
+                    Debug.LogError("[StuntGate] Stunt area build failed at "
+                        + StuntArea.LastBuildError + " — jump cancelled.");
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("Stunt area failed to build — try again", 4f);
+                    }
+                    jumpInProgress = false;
+                    yield break;
+                }
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToStunt(), "Driving to the stunt area…"));
+            }
+            else
+            {
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToTerran(), "Driving home…"));
+            }
+            jumpInProgress = false;
+        }
+
+        private void TeleportToStunt()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            // Arrival is always driving: a flying entrant is landed first.
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            if (vc.IsAutopilotActive)
+            {
+                vc.DisengageAutopilot();
+            }
+            IsInStuntArea = true;
+            vc.transform.position = StuntArrivalPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, StuntArrivalYaw, 0f);
+            vc.SyncHeading();
+            vc.SnapToGround();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Stunt area — drive the tracks, mind the loops", 4f);
+            }
+        }
+
+        private void TeleportToTerran()
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            if (vc.IsAutopilotActive)
+            {
+                vc.DisengageAutopilot();
+            }
+            IsInStuntArea = false;
+            Vector3 arrival = TerranArrivalPosition;
+            vc.transform.position = arrival;
+            vc.transform.rotation = Quaternion.Euler(0f, TerranArrivalYaw, 0f);
+            vc.SyncHeading();
+            vc.SnapToGround();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Back in the Dustlands", 4f);
+            }
+        }
+
+        private void OnApplySaveData(SaveData data)
+        {
+            // A save in the stunt area restores there: build the area
+            // before anything that needs it runs (same shape as the
+            // Vossk save restore in GameManager). The load runs behind
+            // LoadingScreen.Run already, so the synchronous build happens
+            // under that screen; Terran/Vossk loads are untouched.
+            if (data == null || !StuntArea.Contains(data.playerPosition.x, data.playerPosition.z))
+            {
+                return;
+            }
+            IsInStuntArea = true;
+            StuntArea.EnsureBuilt();
+        }
+
+        // --- gate construction (JumpGateSystem.BuildGate recipe, ground scale) ---
+
+        private void BuildGate(Vector2 gateXZ, float yaw, string name, bool isReturn,
+            out Material discMat)
+        {
+            float groundY = TerrainGenerator.SampleHeight(gateXZ.x, gateXZ.y);
+            GameObject root = new GameObject(name);
+            root.transform.position = new Vector3(gateXZ.x, groundY, gateXZ.y);
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            // Torus ring, r12/tube 1.5, built in the XY plane (axis = local
+            // Z) so it stands vertical and the player drives through along
+            // local Z. Centre 12 m up, so its foot sits on the ground.
+            GameObject ring = new GameObject("Ring");
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
+            MeshFilter mf = ring.AddComponent<MeshFilter>();
+            mf.sharedMesh = JumpGateSystem.BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
+            MeshRenderer mr = ring.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+
+            // Magenta energy disc across the opening — the jump zone.
+            GameObject disc = new GameObject("Disc");
+            disc.transform.SetParent(root.transform, false);
+            disc.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
+            MeshFilter dmf = disc.AddComponent<MeshFilter>();
+            dmf.sharedMesh = JumpGateSystem.BuildDiscMesh(GateRingRadius - 1f, 32);
+            MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
+            discMat = JumpGateSystem.MakeTransparentUnlit(GateDiscColor);
+            dmr.sharedMaterial = discMat;
+
+            // 4 rim beacons (emissive magenta, glow:false so they stay full-bright).
+            Material beaconMat = WorldMaterials.GetEmissive(GateBeaconColor, false);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = 45f + i * 90f;
+                float rad = a * Mathf.Deg2Rad;
+                Vector3 bp = new Vector3(Mathf.Cos(rad) * GateRingRadius, GateRingRadius + Mathf.Sin(rad) * GateRingRadius, 0f);
+                GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                beacon.name = "Beacon" + i;
+                beacon.transform.SetParent(root.transform, false);
+                beacon.transform.localPosition = bp;
+                beacon.transform.localScale = new Vector3(1.2f, 1.2f, 1.2f);
+                UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
+                beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+            }
+
+            // Tall magenta light column through the ring — the gate reads
+            // from across the desert (the ground gate's own marker style).
+            // No collider: the column must never block the drive through.
+            GameObject column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            column.name = "GateColumn";
+            column.transform.SetParent(root.transform, false);
+            column.transform.localPosition = new Vector3(0f, 50f, 0f);
+            column.transform.localScale = new Vector3(3f, 50f, 3f);
+            UnityEngine.Object.Destroy(column.GetComponent<Collider>());
+            column.GetComponent<MeshRenderer>().sharedMaterial =
+                JumpGateSystem.MakeTransparentUnlit(GateColumnColor);
+
+            // The trigger: 5 m sphere at the ring's foot, 2 m up — only a
+            // deliberate drive-through fires it.
+            GameObject trigger = new GameObject("StuntGateTrigger");
+            trigger.transform.SetParent(root.transform, false);
+            trigger.transform.localPosition = new Vector3(0f, 2f, 0f);
+            StuntGateTrigger st = trigger.AddComponent<StuntGateTrigger>();
+            st.IsReturnGate = isReturn;
+        }
+    }
+
+    /// <summary>
+    /// Trigger for a stunt gate. Same recipe as MineGatewayTrigger
+    /// (sphere + kinematic Rigidbody; the vehicle has none): fires when
+    /// the player's vehicle enters the volume.
+    /// </summary>
+    public class StuntGateTrigger : MonoBehaviour
+    {
+        public bool IsReturnGate;
+
+        private StuntGate gate;
+
+        private void Awake()
+        {
+            SphereCollider col = gameObject.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = StuntGate.TriggerRadius;
+            Rigidbody rb = gameObject.GetComponent<Rigidbody>();
+            if (rb == null)
+            {
+                rb = gameObject.AddComponent<Rigidbody>();
+            }
+            rb.isKinematic = true;
+            rb.useGravity = false;
+        }
+
+        private void Start()
+        {
+            gate = UnityEngine.Object.FindFirstObjectByType<StuntGate>();
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            if (gate == null || GameManager.Instance == null)
+            {
+                return;
+            }
+            VehicleController vc = other.GetComponentInParent<VehicleController>();
+            if (vc == null || vc != GameManager.Instance.PlayerVehicle)
+            {
+                return;
+            }
+            if (IsReturnGate)
+            {
+                gate.RequestReturn();
+            }
+            else
+            {
+                gate.RequestEnter();
+            }
+        }
+    }
+}

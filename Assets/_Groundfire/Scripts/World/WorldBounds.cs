@@ -27,6 +27,15 @@ namespace Groundfire
                 return;
             }
             Vector3 p = target.position;
+            // 2026-12-02 (build #27 — CD2 stunt area): the stunt rect
+            // is far outside every ocean rect, so the edge check below
+            // would warn constantly there. The stunt area is its own
+            // region with its own fence (VehicleController clamps to
+            // the stunt rect) — no warning.
+            if (StuntArea.Contains(p.x, p.z))
+            {
+                return;
+            }
             // 2026-11-30 (Jesse: ocean on all sides): the warning
             // covers the playable rect — never inside the landmass
             // (land-rect edges don't warn while on land: crossing

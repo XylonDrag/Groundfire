@@ -170,6 +170,12 @@ namespace Groundfire
             // underground return gateway. Idempotent; creates its own
             // GameObject when the scene has none.
             MineGateway.Ensure();
+            // 2026-12-02 (build #27 — CD2 stunt area): the gate pair
+            // between the Terran desert (near Dusthaven) and the stunt
+            // area. Idempotent; creates its own GameObject when the
+            // scene has none. The area itself is built lazily on the
+            // first trip, never at startup.
+            StuntGate.Ensure();
             // 2026-11-30 underground mine world: tunnel grid, rock,
             // lights, railway, minerals. Idempotent; creates its own
             // GameObject when the scene has none.

@@ -88,6 +88,14 @@ namespace Groundfire
         // coords too, so its heights route the same way.)
         public static float SampleHeight(float x, float z)
         {
+            // 2026-12-02 (build #27 — CD2 stunt area): the stunt rect is
+            // flat desert (0 m). FIRST, before the Vossk routing below:
+            // WorldForX routes x >= 10000 to Vossk, so the stunt rect
+            // would otherwise sample Terran hills minus 20,000.
+            if (StuntArea.Contains(x, z))
+            {
+                return 0f;
+            }
             if (WorldData.WorldForX(x) == WorldId.Vossk)
             {
                 x -= WorldData.WorldOffsetX;
@@ -589,6 +597,75 @@ namespace Groundfire
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(WorldId.Vossk, Instance.transform, "Vossk");
             s_vosskBuilt = true;
+        }
+
+        // 2026-12-02 (build #27 — CD2 stunt area): the third terrain —
+        // a flat desert slab over the stunt rect (60,000 x 50,000 m at
+        // y = 0). Built lazily by StuntArea.EnsureBuilt on the first
+        // gate trip, never at startup. Unlike GenerateForWorld (fixed
+        // 6600x4300, 1025 heightmap, ~32 MB TerrainData), this one is
+        // flat, so it uses a tiny heightmap (33) and a single desert
+        // layer — the whole TerrainData is a few KB. The visual ground
+        // must match SampleHeight exactly (flat 0 in the rect), or the
+        // vehicle would drive above/below the visible ground.
+        private static bool s_stuntBuilt;
+        public static void EnsureStunt()
+        {
+            if (s_stuntBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureStunt before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            float width = StuntArea.RectMaxX - StuntArea.RectMinX;
+            float depth = StuntArea.RectMaxZ - StuntArea.RectMinZ;
+            TerrainData data = new TerrainData();
+            data.heightmapResolution = 33;
+            data.size = new Vector3(width, TerrainHeight, depth);
+            data.alphamapResolution = 32;
+            data.SetDetailResolution(32, 8);
+            float[,] heights = new float[33, 33];
+            float flat = HeightOffset / TerrainHeight;
+            for (int z = 0; z < 33; z++)
+            {
+                for (int x = 0; x < 33; x++)
+                {
+                    heights[z, x] = flat;
+                }
+            }
+            data.SetHeights(0, 0, heights);
+            TerrainLayer dust = MakeTextureLayer("DesertDust",
+                new Color(0.20f, 0.17f, 0.16f), new Vector2(200f, 200f));
+            data.terrainLayers = new TerrainLayer[] { dust };
+            float[,,] splat = new float[32, 32, 1];
+            for (int z = 0; z < 32; z++)
+            {
+                for (int x = 0; x < 32; x++)
+                {
+                    splat[z, x, 0] = 1f;
+                }
+            }
+            data.SetAlphamaps(0, 0, splat);
+
+            GameObject terrainObject = new GameObject("TerrainStunt");
+            terrainObject.transform.SetParent(Instance.transform, false);
+            terrainObject.transform.position = new Vector3(StuntArea.RectMinX, -HeightOffset, StuntArea.RectMinZ);
+            Terrain terrain = terrainObject.AddComponent<Terrain>();
+            terrain.terrainData = data;
+            terrain.drawInstanced = false;
+            Shader terrainShader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
+            if (terrainShader != null)
+            {
+                terrain.materialTemplate = new Material(terrainShader);
+            }
+            terrain.heightmapPixelError = 5f;
+            terrain.basemapDistance = 500f;
+            terrainObject.AddComponent<TerrainCollider>().terrainData = data;
+            s_stuntBuilt = true;
         }
 
         /// <summary>Flat-colour terrain layer: 1x1 white texture, remap = colour.</summary>
