@@ -262,7 +262,7 @@ namespace Groundfire
                     // salvaged cargo (Scrap) to the client station.
                     template = MakeDelivery(id, town, dest, CommodityId.Scrap,
                         rng.Next(3, 7), "Recovery: salvage the wreck",
-                        "Hunt down the wreck and salvage its cargo — deliver it to the garage in "
+                        "Hunt down the wreck and salvage its cargo — deliver it to the hangar in "
                         + MissionText.TownName(dest) + ".");
                     break;
 
@@ -326,7 +326,7 @@ namespace Groundfire
                     // (Machine Parts) to the client station.
                     template = MakeDelivery(id, town, dest, CommodityId.MachineParts,
                         rng.Next(3, 7), "Production: deliver the finished run",
-                        "I am in need of a certain product. Deliver the finished run to the garage in "
+                        "I am in need of a certain product. Deliver the finished run to the hangar in "
                         + MissionText.TownName(dest) + ".");
                     break;
 

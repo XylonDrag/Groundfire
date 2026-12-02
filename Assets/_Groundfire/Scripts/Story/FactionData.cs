@@ -287,7 +287,7 @@ namespace Groundfire
                     return "A breakaway human-Nivelian coalition from GOF2, featured in "
                         + "GOF3. Outer systems, rugged heavily armored ships, independent "
                         + "frontier governance. The Dustlands' three towns are a Midorian "
-                        + "protectorate — the garages, the council, and the marshals "
+                        + "protectorate — the hangars, the council, and the marshals "
                         + "are theirs.";
                 case FactionId.Pirates:
                     return "Decentralized space raiders and crime syndicates, found in "

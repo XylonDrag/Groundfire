@@ -83,7 +83,7 @@
 //     appended to the enum so old saves are unaffected) with a
 //     GarageZone trigger on its deck/pad (radius via the GarageZone
 //     Radius property). Driving/flying/diving into the zone shows the
-//     usual "Tap INTERACT — Enter Garage" prompt; INTERACT opens the
+//     usual "Tap INTERACT — Enter Hangar" prompt; INTERACT opens the
 //     same GarageUI with the same uniform roster and sections
 //     (vehicles, repair, upgrades, refuel, missions, mods, trading).
 //   * The deck/pad heights are honoured by the vehicle through
@@ -1614,7 +1614,21 @@ namespace Groundfire
             // the mine owns the fog/ambient while underground
             // (UndergroundMine.LateUpdate), so this branch is
             // gated out and the two never fight.
-            if (cam.transform.position.y < WaterY && !MineGateway.IsUnderground)
+            // 2026-12-02 (Jesse): dry land below the waterline —
+            // Timberfall's town base is -7 m, so the chase camera
+            // sits at ~-3.5 m on dry land there and the old
+            // cam.y < WaterY check painted the underwater look
+            // over a land hangar. The underwater look now needs
+            // the camera genuinely over water (outside the land
+            // rect) as well as below the surface; space / moon
+            // are excluded outright (IsInSpace).
+            Vector3 camPos = cam.transform.position;
+            bool overLand = camPos.x >= WorldData.LandMinX
+                && camPos.x <= WorldData.LandMaxX
+                && camPos.z >= WorldData.LandMinZ
+                && camPos.z <= WorldData.LandMaxZ;
+            if (camPos.y < WaterY && !MineGateway.IsUnderground
+                && !overLand && !JumpGateSystem.IsInSpace)
             {
                 RenderSettings.fogColor = UnderwaterFog;
                 RenderSettings.fogStartDistance = UnderwaterFogStart;

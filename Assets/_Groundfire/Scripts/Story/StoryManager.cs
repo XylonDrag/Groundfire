@@ -225,7 +225,7 @@ namespace Groundfire
             FactionStanding.ResetAll();
             string[] lines = new string[]
             {
-                "Rook. Good — you're here. I'm Mara, I run the Dusthaven garage — Midorian Confederation's last fuel stop out here.",
+                "Rook. Good — you're here. I'm Mara, I run the Dusthaven hangar — Midorian Confederation's last fuel stop out here.",
                 "You're Terran Federation, on loan to the frontier. The Iron Convoy is our lifeline — water and parts between the three towns. And the Rustjackals keep hitting it.",
                 "Their leader calls himself Vex. Runs with the pirate gangs out of the Neox Sector — Gr'Gath style. The council is hiring couriers to fight back, and your name came up.",
                 "First job's simple: four Food Rations to Iron Flats. Don't get shot. Welcome to the Dustlands, Rook.",
@@ -254,7 +254,7 @@ namespace Groundfire
                 "The convoy made it to Rustport. Every last crate. You did that, Rook.",
                 "Vex is running — not dead, just driven off. The Void rift collapsed when their raiders broke, and the Manticore Mercenaries arrived in time to collect the bounty on him.",
                 "Captain Sable sends her regards — her Leonid gunner and the Cyborg twins both say you're hired any time. The council paid your bonus: 1,000 credits.",
-                "A Bobolian patron in Rustport is buying the garage a round, and the Ceti and Occular traders are already arguing over salvage rights. As for the Old Ones cache Kess's relay pointed at… that's another story.",
+                "A Bobolian patron in Rustport is buying the hangar a round, and the Ceti and Occular traders are already arguing over salvage rights. As for the Old Ones cache Kess's relay pointed at… that's another story.",
                 "— To be continued… —",
             };
             if (DialogueUI.Instance != null)

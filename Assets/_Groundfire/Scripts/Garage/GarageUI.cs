@@ -247,7 +247,7 @@ namespace Groundfire
             shipStatsOpen = false;
             ShowTab(GarageTab.Vehicles);
             RefreshHeader();
-            ShowMessage("Welcome to the " + DisplayTownName(town) + " garage.");
+            ShowMessage("Welcome to the " + DisplayTownName(town) + " hangar.");
         }
 
         public void CloseGarage()
@@ -487,7 +487,7 @@ namespace Groundfire
             headerSize.minHeight = 60f;
             headerSize.flexibleHeight = 0f;
 
-            headerText = CreateText(headerGO.transform, "Garage", 22, textColor, TextAnchor.MiddleLeft);
+            headerText = CreateText(headerGO.transform, "Hangar", 22, textColor, TextAnchor.MiddleLeft);
             LayoutElement titleSize = headerText.gameObject.AddComponent<LayoutElement>();
             titleSize.flexibleWidth = 1f;
             titleSize.minHeight = 56f;
@@ -1016,7 +1016,7 @@ namespace Groundfire
         {
             if (headerText != null)
             {
-                headerText.text = "Garage — " + DisplayTownName(currentTown);
+                headerText.text = "Hangar — " + DisplayTownName(currentTown);
             }
             GameManager gameManager = GameManager.Instance;
             if (creditsText != null && gameManager != null)
@@ -1659,7 +1659,7 @@ namespace Groundfire
                     Debug.Log("[GarageUI] ShowVehiclesTab built 0 rows for filter "
                         + VehicleOrigin.Label(selectedVehicleCategory)
                         + " (contentRoot children: " + contentChildren + ").");
-                    AddInfoRow("No " + VehicleOrigin.Label(selectedVehicleCategory) + " vehicles at this garage.");
+                    AddInfoRow("No " + VehicleOrigin.Label(selectedVehicleCategory) + " vehicles at this hangar.");
                 }
                 else
                 {
@@ -3017,7 +3017,7 @@ namespace Groundfire
             }
             else
             {
-                ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). Unequip one to fit it.");
+                ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). It's in your cargo — fit it from the Equip tab after unequipping something.");
             }
         }
 
@@ -3151,7 +3151,7 @@ namespace Groundfire
             {
                 // Mod vehicles have no upgrade entries: their stats come
                 // from mod.json, not from VehicleSaveData levels.
-                AddInfoRow("Mod vehicles cannot be upgraded in the garage — edit the mod's mod.json stats instead.");
+                AddInfoRow("Mod vehicles cannot be upgraded in the hangar — edit the mod's mod.json stats instead.");
                 return;
             }
             AddUpgradeRow(UpgradeKind.Engine, "Engine", "+12% top speed per level");

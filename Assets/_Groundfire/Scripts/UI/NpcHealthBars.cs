@@ -39,7 +39,10 @@ namespace Groundfire
     /// meaningful. A pool whose max is 0 (no such NPC kind exists
     /// today) shows as an empty bar, never hidden. Damage order
     /// shield -&gt; armour -&gt; hull is VehicleHealth's own order, so
-    /// the bars drop in that order by construction.
+    /// the bars drop in that order by construction. Hostile to the
+    /// player (raiders incl. Vex, hostile-faction NPCs, police)
+    /// show all three bars RED (Jesse, 2026-12-02); neutrals and
+    /// friendlies keep the pool colours.
     ///
     /// Anchor: the bottom of the NPC's root BoxCollider (every
     /// VehicleBuilder branch and the police build add one), minus
@@ -100,6 +103,9 @@ namespace Groundfire
         private static readonly Color ArmourColor = new Color(0.85f, 0.55f, 0.25f, 1f);
         private static readonly Color HullColor = new Color(0.25f, 0.85f, 0.30f, 1f);
         private static readonly Color BarBgColor = new Color(0f, 0f, 0f, 0.6f);
+        // 2026-12-02 (Jesse): hostile NPCs show RED bars — the
+        // same red as the HUD hull flash (HUD.HullRedColor).
+        private static readonly Color HostileColor = new Color(1f, 0.20f, 0.15f, 1f);
 
         private sealed class BarGroup
         {
@@ -111,6 +117,9 @@ namespace Groundfire
             public float LastShield = -1f;
             public float LastArmour = -1f;
             public float LastHull = -1f;
+            // 2026-12-02 (Jesse): -1 = unknown, 0 = neutral /
+            // friendly (pool colours), 1 = hostile (all red).
+            public int LastHostile = -1;
         }
 
         private sealed class Entry
@@ -308,6 +317,20 @@ namespace Groundfire
                 }
 
                 SetGroupVisible(entry.Group, true);
+
+                // 2026-12-02 (Jesse): hostile to the player — all
+                // three bars red; neutral / friendly keep the pool
+                // colours. Change-checked like the fills.
+                int hostileState = IsHostileToPlayer(entry) ? 1 : 0;
+                if (entry.Group.LastHostile != hostileState)
+                {
+                    entry.Group.LastHostile = hostileState;
+                    bool hostile = hostileState == 1;
+                    entry.Group.ShieldFill.color = hostile ? HostileColor : ShieldColor;
+                    entry.Group.ArmourFill.color = hostile ? HostileColor : ArmourColor;
+                    entry.Group.HullFill.color = hostile ? HostileColor : HullColor;
+                }
+
                 entry.Group.Rect.anchoredPosition = new Vector2(
                     (sp.x - halfW) / scale, (sp.y - halfH) / scale);
                 SetFill(entry.Group.ShieldFill, ref entry.Group.LastShield,
@@ -317,6 +340,27 @@ namespace Groundfire
                 SetFill(entry.Group.HullFill, ref entry.Group.LastHull,
                     Fraction(health.Health, health.MaxHealth));
             }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): true when this NPC is hostile to
+        /// the player — raiders (incl. Vex) by definition, and
+        /// NpcAI with IsHostile set (hostile-faction NPCs once
+        /// they turn, provoked NPCs, and police, who only exist
+        /// to hunt the player). Defending allies and moon NPCs
+        /// are never hostile.
+        /// </summary>
+        private static bool IsHostileToPlayer(Entry entry)
+        {
+            if (entry.Raider != null)
+            {
+                return true;
+            }
+            if (entry.Npc != null)
+            {
+                return entry.Npc.IsHostile;
+            }
+            return false;
         }
 
         private static bool IsAiDead(Entry entry)

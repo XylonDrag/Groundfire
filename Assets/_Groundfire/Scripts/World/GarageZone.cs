@@ -257,8 +257,8 @@ namespace Groundfire
             // short toast refreshed about once a second while inside the zone.
             // Touch is primary; the E key is editor-only (see InputProvider).
             string prompt = InputProvider.UsingTouch
-                ? "Tap INTERACT — Enter Garage"
-                : "Press E — Enter Garage (editor)";
+                ? "Tap INTERACT — Enter Hangar"
+                : "Press E — Enter Hangar (editor)";
             HUD.Instance.ShowMessage(prompt, 1.1f);
         }
     }

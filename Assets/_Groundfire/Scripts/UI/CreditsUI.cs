@@ -376,9 +376,9 @@ namespace Groundfire
                 "https://poly.pizza/m/dIsZyy2FUY-",
                 "Stepped skyscraper used for city ring towers"),
             new CreditEntry("DOWNLOADED MODELS",
-                "Street Lamp (garage light pole)", "vinish.dev", "CC-BY 4.0",
+                "Street Lamp (hangar light pole)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/low-poly-city",
-                "Street lamp used for garage light poles"),
+                "Street lamp used for hangar light poles"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Park Tree (rooftop / terrace tree)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/low-poly-city",
@@ -390,9 +390,9 @@ namespace Groundfire
             // apron, rescaled x1.7 so the longest ship (SeaQuest,
             // 27 m) fits inside.
             new CreditEntry("DOWNLOADED MODELS",
-                "Aircraft Shelter (garage hangar interior)", "vinish.dev", "CC-BY 4.0",
+                "Aircraft Shelter (hangar interior)", "vinish.dev", "CC-BY 4.0",
                 "https://vinish.dev/free-3d-models/military-base-kit",
-                "Arched concrete aircraft shelter used as the interior of every garage hangar"),
+                "Arched concrete aircraft shelter used as the interior of every hangar"),
             // 2026-11-30 (Jesse: replace code-written models with real
             // models). Vegetation + props — trees, rocks, grass, crates,
             // signs, coral, kelp. Licenses verified from the source

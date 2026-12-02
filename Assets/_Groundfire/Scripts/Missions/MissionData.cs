@@ -369,7 +369,7 @@ namespace Groundfire
             switch (type)
             {
                 case MissionType.Delivery:
-                    return "Carry " + qty + " " + CommodityName(commodity) + " to the garage in "
+                    return "Carry " + qty + " " + CommodityName(commodity) + " to the hangar in "
                         + TownName(to) + ". Completes on arrival with the cargo aboard.";
                 case MissionType.Bounty:
                     return "Destroy " + qty + " raiders, anywhere in the Dustlands.";

@@ -1693,7 +1693,7 @@ namespace Groundfire
             // panel top is at 12 + 106 = 118; prompt centre 136
             // keeps it clear — 178 when the shield layout is up).
             garagePromptText = CreateText(canvasObj.transform, "GaragePrompt",
-                "Tap INTERACT — Enter Garage", 22, AccentColor, TextAnchor.MiddleCenter);
+                "Tap INTERACT — Enter Hangar", 22, AccentColor, TextAnchor.MiddleCenter);
             RectTransform promptRect = garagePromptText.rectTransform;
             promptRect.anchorMin = new Vector2(0.5f, 0f);
             promptRect.anchorMax = new Vector2(0.5f, 0f);
@@ -1710,7 +1710,7 @@ namespace Groundfire
             destroyedRect.anchorMax = new Vector2(0.5f, 0.5f);
             destroyedRect.sizeDelta = new Vector2(520f, 140f);
             destroyedText = CreateText(destroyedPanel.transform, "DestroyedText",
-                "Vehicle destroyed — respawning at the nearest garage…", 22,
+                "Vehicle destroyed — respawning at the nearest hangar…", 22,
                 TextColor, TextAnchor.MiddleCenter);
             RectTransform destroyedTextRect = destroyedText.rectTransform;
             destroyedTextRect.anchorMin = Vector2.zero;

@@ -246,7 +246,7 @@ namespace Groundfire
 
             string detail = occupied
                 ? SlotDetailLine(data) + "  •  Dock autosave"
-                : "Empty — dock at a garage or station to create one";
+                : "Empty — dock at a hangar or station to create one";
             Text detailText = CreateText(rowGO.transform, detail, 17, textColor, TextAnchor.MiddleLeft);
             RectTransform detailRect = detailText.rectTransform;
             detailRect.anchorMin = new Vector2(0f, 0f);
@@ -267,7 +267,7 @@ namespace Groundfire
             }
             if (!occupied)
             {
-                statusText.text = "No autosave yet — dock at a garage or station.";
+                statusText.text = "No autosave yet — dock at a hangar or station.";
                 return;
             }
             LoadAutosave();

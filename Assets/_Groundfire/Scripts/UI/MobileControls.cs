@@ -811,9 +811,38 @@ namespace Groundfire
                 autoDockRestorePending = false;
                 SetAutoDockEnabled(true, true);
             }
+            // 2026-12-02 (Jesse): the poll below is the only thing
+            // that shows the conditional buttons — if IsVisible
+            // ever drifts from the canvas (field says hidden while
+            // the canvas is showing), the early return would hide
+            // every poll-driven button with no way back. Re-sync
+            // from the canvas itself before gating.
+            if (canvasObj != null && canvasObj.activeSelf != IsVisible)
+            {
+                IsVisible = canvasObj.activeSelf;
+            }
             if (!IsVisible)
             {
                 return;
+            }
+            // 2026-12-02 (Jesse): HIDE BUTTONS reconciliation —
+            // the flag is the single source of truth. If any
+            // hideable button's real state disagrees with it (a
+            // missed transition, a stale flag, a rebuild), fix it
+            // now instead of waiting for the next tap: a tap must
+            // never be the only thing that can unstick the buttons.
+            // Nothing else writes these objects' active state, so
+            // this cannot fight any other visibility logic.
+            if (hideableButtons != null)
+            {
+                for (int i = 0; i < hideableButtons.Count; i++)
+                {
+                    GameObject go = hideableButtons[i];
+                    if (go != null && go.activeSelf == ButtonsHidden)
+                    {
+                        go.SetActive(!ButtonsHidden);
+                    }
+                }
             }
             if (flyButton != null)
             {
@@ -929,7 +958,9 @@ namespace Groundfire
                 // the poll, not a forced SetActive, so hiding can
                 // never fight this block's change-detection flag.
                 bool diving = vehicle != null && vehicle.IsDiving && !ButtonsHidden;
-                if (diving != diveButtonsVisible)
+                if (diving != diveButtonsVisible
+                    || diveButtonObj.activeSelf != diving
+                    || ascendButtonObj.activeSelf != diving)
                 {
                     diveButtonsVisible = diving;
                     diveButtonObj.SetActive(diving);
@@ -953,7 +984,8 @@ namespace Groundfire
                 // the DIVE / ASCEND block above for why the poll does
                 // this instead of a forced SetActive).
                 bool flying = vehicle != null && vehicle.IsFlying && !ButtonsHidden;
-                if (flying != rollButtonVisible)
+                if (flying != rollButtonVisible
+                    || rollButton.gameObject.activeSelf != flying)
                 {
                     rollButtonVisible = flying;
                     rollButton.gameObject.SetActive(flying);
@@ -992,7 +1024,8 @@ namespace Groundfire
                 // the DIVE / ASCEND block above for why the poll does
                 // this instead of a forced SetActive).
                 bool fitted = EquipmentEffects.CloakForCurrentVehicle(out dummyDuration, out dummyRecharge) && !ButtonsHidden;
-                if (fitted != stealthButtonVisible)
+                if (fitted != stealthButtonVisible
+                    || stealthButton.gameObject.activeSelf != fitted)
                 {
                     stealthButtonVisible = fitted;
                     stealthButton.gameObject.SetActive(fitted);
@@ -1066,7 +1099,9 @@ namespace Groundfire
                 // block above for why the poll does this instead of
                 // a forced SetActive).
                 bool hasBooster = EquipmentEffects.HasFittedBooster() && !ButtonsHidden;
-                if (hasBooster != boostButtonsVisible)
+                if (hasBooster != boostButtonsVisible
+                    || boostButtonImage.gameObject.activeSelf != hasBooster
+                    || boostBarObj.activeSelf != hasBooster)
                 {
                     boostButtonsVisible = hasBooster;
                     boostButtonImage.gameObject.SetActive(hasBooster);
@@ -1083,7 +1118,8 @@ namespace Groundfire
             if (kahdorButton != null)
             {
                 bool showKahdor = EquipmentEffects.HasFittedKhadorDrive() && !ButtonsHidden;
-                if (showKahdor != kahdorButtonVisible)
+                if (showKahdor != kahdorButtonVisible
+                    || kahdorButton.gameObject.activeSelf != showKahdor)
                 {
                     kahdorButtonVisible = showKahdor;
                     kahdorButton.gameObject.SetActive(showKahdor);
@@ -1622,7 +1658,7 @@ namespace Groundfire
             if (showToast && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage(enabled
-                    ? "Autodock on — garages open as you arrive"
+                    ? "Autodock on — hangars open as you arrive"
                     : "Autodock off", 2f);
             }
         }
@@ -3141,9 +3177,33 @@ namespace Groundfire
             speedSliderLabel = sliderLabelText;
             lastSpeedSliderFraction = SpeedSliderFraction;
 
-            BuildDestPicker();
-            BuildKahdorPicker();
-            BuildSelfDestructDialog();
+            // 2026-12-02 (Jesse): each modal builds on its own —
+            // a failure in one picker must never kill the others,
+            // the hideableButtons list, or the label sync below
+            // (a half-built UI hid the HIDE BUTTONS toggle's
+            // effect and left DEST dead with no message). The
+            // pickers rebuild on demand when first opened, so a
+            // failed build here is recoverable, not fatal.
+            try { BuildDestPicker(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                destPickerObj = null;
+                destPickerContent = null;
+            }
+            try { BuildKahdorPicker(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                kahdorPickerObj = null;
+                kahdorPickerContent = null;
+            }
+            try { BuildSelfDestructDialog(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                selfDestructDialogObj = null;
+            }
 
             // 2026-12-02 (Jesse): HIDE BUTTONS — the always-visible
             // gameplay buttons this toggle hides. Conditional ones
@@ -3364,6 +3424,25 @@ namespace Groundfire
             }
             if (destPickerObj == null || destPickerContent == null)
             {
+                // 2026-12-02 (Jesse): self-heal — if BuildUI
+                // failed to build the picker, build it on demand
+                // instead of refusing silently. DEST must never do
+                // nothing with no message.
+                if (destPickerObj != null)
+                {
+                    Destroy(destPickerObj);
+                    destPickerObj = null;
+                    destPickerContent = null;
+                }
+                try { BuildDestPicker(); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+            if (destPickerObj == null || destPickerContent == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
+                }
                 return false;
             }
             // 2026-12-02 (Jesse): the Kahdor picker is the same
@@ -3949,6 +4028,23 @@ namespace Groundfire
             }
             if (kahdorPickerObj == null || kahdorPickerContent == null)
             {
+                // 2026-12-02 (Jesse): self-heal — same on-demand
+                // rebuild as the DEST picker (see OpenDestPicker).
+                if (kahdorPickerObj != null)
+                {
+                    Destroy(kahdorPickerObj);
+                    kahdorPickerObj = null;
+                    kahdorPickerContent = null;
+                }
+                try { BuildKahdorPicker(); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+            if (kahdorPickerObj == null || kahdorPickerContent == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
+                }
                 return false;
             }
             // One picker at a time — opening KAHDOR closes DEST.

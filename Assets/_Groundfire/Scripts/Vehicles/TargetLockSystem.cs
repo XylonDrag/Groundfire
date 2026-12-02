@@ -1015,7 +1015,7 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
                 }
                 return false;
             }
@@ -1387,7 +1387,7 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
                 }
                 return;
             }
@@ -1494,7 +1494,7 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Close the garage first", 1.5f);
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
                 }
                 return;
             }
