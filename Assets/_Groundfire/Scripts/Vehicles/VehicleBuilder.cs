@@ -902,6 +902,20 @@ namespace Groundfire
                 // (Hardpoints.ForVehicle has the JesseShip cases).
                 frontZ = BuildJesseShipVehicle(root, id, hp.EngineMounts, exhaustSettings, out rearExhaust);
             }
+            else if (CrashDrive2VehicleSpecs.IsImported(id))
+            {
+                // 2026-12-02 crashdrive2: Crash Drive 2 vehicle
+                // (enums 261..295 — OBJ + _tex0 atlas PNG in
+                // Resources/<Name>/, build #23). See
+                // BuildCrashDrive2Vehicle. The rear turbine flame
+                // is built here (splash look, Mammoth pattern —
+                // null mats, not a main thruster); the fly-exhaust
+                // jets come from hp.ExhaustPorts via the central
+                // AddFlyExhaust call below. No thruster bar.
+                frontZ = BuildCrashDrive2Vehicle(root, id);
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.45f, null, null, false, exhaustSettings);
+            }
             else if (SpaceCommanderVehicleSpecs.IsImported(id))
             {
                 // 2026-11-29 spacecommander: Space Commander War and Trade ship
@@ -2583,6 +2597,94 @@ namespace Groundfire
         /// central AddFlyExhaust call. No thruster bar (ThrusterGlow null,
         /// like the DeLorean).
         /// </summary>
+        /// <summary>
+        /// 2026-12-02 crashdrive2: one Crash Drive 2 vehicle (enums
+        /// 261..295). OBJ + single _tex0 atlas PNG in
+        /// Resources/&lt;Name&gt;/ (build #23). The OBJ is Arwing-scale
+        /// (1994.4448 nose-to-tail, centred at origin, nose +Z) like
+        /// the DeLorean/Batmobile sources, so the Body child is scaled
+        /// by spec.BodyScale to real metres (DeLorean pattern) and
+        /// sits at spec.GroundOffset so the lowest point is at y = 0.
+        /// The atlas material is assigned to EVERY submesh (the OBJ
+        /// has 2-3 usemtl groups, all UV-mapped into the one atlas).
+        /// Collider from the spec's real-metre dims.
+        /// </summary>
+        private static float BuildCrashDrive2Vehicle(GameObject root, VehicleId id)
+        {
+            CrashDrive2VehicleSpec spec = CrashDrive2VehicleSpecs.Get(id);
+            if (spec == null)
+            {
+                Debug.LogError("[VehicleBuilder] No Crash Drive 2 spec for " + id + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(1.9f, 0.5f, 4.2f),
+                    MatMetal("cd2FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+                AddCollider(root, new Vector3(0f, 1.0f, 0f), new Vector3(2.1f, 1.7f, 4.5f));
+                return 2.25f;
+            }
+            Mesh mesh = Resources.Load<Mesh>(spec.ResourcePath + "/" + spec.ResourcePath);
+            if (mesh != null)
+            {
+                GameObject body = new GameObject("Body");
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.GroundOffset, 0f);
+                body.transform.localScale = new Vector3(spec.BodyScale, spec.BodyScale, spec.BodyScale);
+                MeshFilter filter = body.AddComponent<MeshFilter>();
+                filter.mesh = mesh;
+                MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = BuildCrashDrive2Materials(id, spec, mesh.subMeshCount);
+            }
+            else
+            {
+                Debug.LogError("[VehicleBuilder] Crash Drive 2 mesh not found at Resources/" + spec.ResourcePath + "/" + spec.ResourcePath + " — using fallback body.");
+                Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(spec.Width, spec.Height * 0.5f, spec.Length),
+                    MatMetal("cd2FallbackBody", new Color(0.55f, 0.55f, 0.58f), 0.5f, 0.5f));
+            }
+            Vector3 colliderCenter = new Vector3(0f, spec.Height * 0.5f, 0f);
+            Vector3 colliderSize = new Vector3(spec.Width, spec.Height, spec.Length);
+            AddCollider(root, colliderCenter, colliderSize);
+            return spec.FrontZ;
+        }
+
+        /// <summary>
+        /// Builds the Material[] for one Crash Drive 2 vehicle: one
+        /// URP Lit material from the single _tex0 atlas PNG (white
+        /// base colour, Base Map = the atlas), replicated to every
+        /// submesh — the OBJ's 2-3 usemtl groups are all UV-mapped
+        /// into the one atlas. Metallic 0.5 / smoothness 0.5, inside
+        /// the 0.6 metallic cap (no reflection probes in the runtime
+        /// world). Materials are NOT cached: each vehicle instance
+        /// gets its own set (the count is small — one vehicle at a time).
+        /// </summary>
+        private static Material[] BuildCrashDrive2Materials(VehicleId id, CrashDrive2VehicleSpec spec, int subMeshCount)
+        {
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for Crash Drive 2 vehicle " + id + ".");
+                return new Material[0];
+            }
+            int count = Mathf.Max(1, subMeshCount);
+            Material[] mats = new Material[count];
+            for (int i = 0; i < count; i++)
+            {
+                Material mat = new Material(shader);
+                mat.SetColor("_BaseColor", Color.white);
+                if (!string.IsNullOrEmpty(spec.BaseTexture))
+                {
+                    Texture2D diffuse = LoadVehicleTexture(spec.ResourcePath + "/" + spec.BaseTexture);
+                    if (diffuse != null)
+                    {
+                        mat.SetTexture("_BaseMap", diffuse);
+                    }
+                }
+                mat.SetFloat("_Metallic", 0.5f);
+                mat.SetFloat("_Smoothness", 0.5f);
+                mats[i] = mat;
+            }
+            return mats;
+        }
+
         private static float BuildGof2ShipVehicle(GameObject root, VehicleId id)
         {
             Gof2ShipSpec spec = Gof2ShipSpecs.Get(id);

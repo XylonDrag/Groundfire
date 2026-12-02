@@ -2557,6 +2557,48 @@ namespace Groundfire
                     {
                         return Gof2ShipSpecs.Hardpoints(id);
                     }
+                    // 2026-12-02 crashdrive2: the 35 Crash Drive 2
+                    // cars derive their mounts from their own spec
+                    // dims (real metres, origin at ground under the
+                    // model centre) — the Mammoth defaults would
+                    // float the guns/turrets/exhaust off a 1.5-6 m
+                    // car. Guns near the nose, turrets on the roof,
+                    // engine mount rear-centre, fly jets at the four
+                    // underside corners.
+                    CrashDrive2VehicleSpec cd2Spec = CrashDrive2VehicleSpecs.Get(id);
+                    if (cd2Spec != null)
+                    {
+                        float w = cd2Spec.Width, h = cd2Spec.Height, l = cd2Spec.Length;
+                        return new HardpointSet
+                        {
+                            PrimaryMounts = new Vector3[]
+                            {
+                                new Vector3(w * 0.30f, h * 0.75f, l * 0.48f),
+                                new Vector3(-w * 0.30f, h * 0.75f, l * 0.48f),
+                            },
+                            SecondaryMounts = new Vector3[]
+                            {
+                                new Vector3(w * 0.30f, h * 0.85f, l * 0.30f),
+                                new Vector3(-w * 0.30f, h * 0.85f, l * 0.30f),
+                            },
+                            TurretMounts = new Vector3[]
+                            {
+                                new Vector3(0f, h * 1.02f, l * 0.15f),
+                                new Vector3(0f, h * 1.02f, -l * 0.25f),
+                            },
+                            EngineMounts = new Vector3[]
+                            {
+                                new Vector3(0f, h * 0.35f, -l * 0.5f),
+                            },
+                            ExhaustPorts = new Vector3[]
+                            {
+                                new Vector3(-w * 0.35f, 0.06f, l * 0.35f),
+                                new Vector3(w * 0.35f, 0.06f, l * 0.35f),
+                                new Vector3(-w * 0.35f, 0.06f, -l * 0.35f),
+                                new Vector3(w * 0.35f, 0.06f, -l * 0.35f),
+                            },
+                        };
+                    }
                     // 2026-12-01 exhaust placement: vehicles with no measured
                     // engine mounts (GoF1 ships, GLB garage cars, Magic School
                     // Buses, Zephyr / VolNoor / MoonRover / MoonHauler) get

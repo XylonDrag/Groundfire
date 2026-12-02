@@ -1642,6 +1642,189 @@ namespace Groundfire
                     // to 2000 by the constructor, like every vehicle).
                     return new VehicleData(VehicleId.VoidCommandShip, "Void Command Ship",
                         0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
+// 2026-12-02 crashdrive2: Groundfire-designed prices — the CD2 APK has
+// NO price table, so these are PROPOSED (agent-proposed, not Jesse's
+// decision): price = 2000 + 3000*S, S = round avg of the four CD2
+// stats (top/acc/hdl/boost), .5 rounds up. Stats mapped from the CD2
+// APK (stunt_mechanics.md §6 / vehicle_data.json): TopSpeed = 22 +
+// 2.6*Top, Accel = 11 + 1.7*Acc, TurnRate = 0.9 + 0.09*Hdl,
+// MaxHealth = 150 + 30*Mass. CD2 Boost has no Groundfire VehicleData
+// counterpart (boost is universal) — it counts only toward S.
+                case VehicleId.CD2RustyTruck:
+                    // 2026-12-02 crashdrive2: Rusty Truck (CD2 vehicle_rusty_truck).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 0/0/0/0 (S=0).
+                    return new VehicleData(VehicleId.CD2RustyTruck, "Rusty Truck",
+                        2000, 22.0f, 11.0f, 0.90f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Taxi:
+                    // 2026-12-02 crashdrive2: Taxi (CD2 vehicle_taxi_car).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 0/0/0/0 (S=0).
+                    return new VehicleData(VehicleId.CD2Taxi, "Taxi",
+                        2000, 22.0f, 11.0f, 0.90f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2CargoTruck:
+                    // 2026-12-02 crashdrive2: Cargo Truck (CD2 vehicle_cargo_truck).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 0/0/0/0 (S=0).
+                    return new VehicleData(VehicleId.CD2CargoTruck, "Cargo Truck",
+                        2000, 22.0f, 11.0f, 0.90f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2EnergyCar:
+                    // 2026-12-02 crashdrive2: Energy Car (CD2 vehicle_energy_car).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 1/1/1/1 (S=1).
+                    return new VehicleData(VehicleId.CD2EnergyCar, "Energy Car",
+                        5000, 24.6f, 12.7f, 0.99f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2MuscleHazard:
+                    // 2026-12-02 crashdrive2: Muscle Hazard (CD2 vehicle_muscle_hazard).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 1/1/1/1 (S=1).
+                    return new VehicleData(VehicleId.CD2MuscleHazard, "Muscle Hazard",
+                        5000, 24.6f, 12.7f, 0.99f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2RallyCar:
+                    // 2026-12-02 crashdrive2: Rally Car (CD2 vehicle_rally_car).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 2/2/2/2 (S=2).
+                    return new VehicleData(VehicleId.CD2RallyCar, "Rally Car",
+                        8000, 27.2f, 14.4f, 1.08f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2GreenBuggy:
+                    // 2026-12-02 crashdrive2: Green Buggy (CD2 vehicle_buggy_green).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 2/2/2/2 (S=2).
+                    return new VehicleData(VehicleId.CD2GreenBuggy, "Green Buggy",
+                        8000, 27.2f, 14.4f, 1.08f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2EuroTruck:
+                    // 2026-12-02 crashdrive2: Euro Truck (CD2 vehicle_euro_truck).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 2/2/2/2 (S=2).
+                    return new VehicleData(VehicleId.CD2EuroTruck, "Euro Truck",
+                        8000, 27.2f, 14.4f, 1.08f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Bus:
+                    // 2026-12-02 crashdrive2: Bus (CD2 vehicle_bus).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 3/3/3/3 (S=3).
+                    return new VehicleData(VehicleId.CD2Bus, "Bus",
+                        11000, 29.8f, 16.1f, 1.17f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2MonsterTruck:
+                    // 2026-12-02 crashdrive2: Monster Truck (CD2 vehicle_monster_truck).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 3/3/3/3 (S=3).
+                    return new VehicleData(VehicleId.CD2MonsterTruck, "Monster Truck",
+                        11000, 29.8f, 16.1f, 1.17f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2VintageCar:
+                    // 2026-12-02 crashdrive2: Vintage Car (CD2 vehicle_vintage_car).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 4/4/4/4 (S=4).
+                    return new VehicleData(VehicleId.CD2VintageCar, "Vintage Car",
+                        14000, 32.4f, 17.8f, 1.26f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2BlueIndustrialTruck:
+                    // 2026-12-02 crashdrive2: Blue Industrial Truck (CD2 vehicle_industrial_truck_blue).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 4/4/4/4 (S=4).
+                    return new VehicleData(VehicleId.CD2BlueIndustrialTruck, "Blue Industrial Truck",
+                        14000, 32.4f, 17.8f, 1.26f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2WhiteLimousine:
+                    // 2026-12-02 crashdrive2: White Limousine (CD2 vehicle_limousine_white).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2WhiteLimousine, "White Limousine",
+                        17000, 35.0f, 19.5f, 1.35f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2IcecreamVan:
+                    // 2026-12-02 crashdrive2: Icecream Van (CD2 vehicle_icecream_van).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2IcecreamVan, "Icecream Van",
+                        17000, 35.0f, 19.5f, 1.35f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2PoliceCar:
+                    // 2026-12-02 crashdrive2: Police Car (CD2 vehicle_police_car).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2PoliceCar, "Police Car",
+                        17000, 35.0f, 19.5f, 1.35f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Ambulance:
+                    // 2026-12-02 crashdrive2: Ambulance (CD2 vehicle_ambulance).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 6/6/6/6 (S=6).
+                    return new VehicleData(VehicleId.CD2Ambulance, "Ambulance",
+                        20000, 37.6f, 21.2f, 1.44f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Schoolbus:
+                    // 2026-12-02 crashdrive2: Schoolbus (CD2 vehicle_schoolbus).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 6/6/6/6 (S=6).
+                    return new VehicleData(VehicleId.CD2Schoolbus, "Schoolbus",
+                        20000, 37.6f, 21.2f, 1.44f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2DiabloTruck:
+                    // 2026-12-02 crashdrive2: Diablo Truck (CD2 vehicle_diablo_truck).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 7/7/7/7 (S=7).
+                    return new VehicleData(VehicleId.CD2DiabloTruck, "Diablo Truck",
+                        23000, 40.2f, 22.9f, 1.53f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2RedIndustrialTruck:
+                    // 2026-12-02 crashdrive2: Red Industrial Truck (CD2 vehicle_industrial_truck_red).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 7/7/7/7 (S=7).
+                    return new VehicleData(VehicleId.CD2RedIndustrialTruck, "Red Industrial Truck",
+                        23000, 40.2f, 22.9f, 1.53f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2BlackLimousine:
+                    // 2026-12-02 crashdrive2: Black Limousine (CD2 vehicle_limousine_black).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 8/8/8/8 (S=8).
+                    return new VehicleData(VehicleId.CD2BlackLimousine, "Black Limousine",
+                        26000, 42.8f, 24.6f, 1.62f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2RedBuggy:
+                    // 2026-12-02 crashdrive2: Red Buggy (CD2 vehicle_buggy_red).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 8/8/8/8 (S=8).
+                    return new VehicleData(VehicleId.CD2RedBuggy, "Red Buggy",
+                        26000, 42.8f, 24.6f, 1.62f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2FireTruck:
+                    // 2026-12-02 crashdrive2: Fire Truck (CD2 vehicle_fire_truck).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 9/9/9/9 (S=9).
+                    return new VehicleData(VehicleId.CD2FireTruck, "Fire Truck",
+                        29000, 45.4f, 26.3f, 1.71f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2SWATVan:
+                    // 2026-12-02 crashdrive2: SWAT Van (CD2 vehicle_swat_van).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 9/9/9/9 (S=9).
+                    return new VehicleData(VehicleId.CD2SWATVan, "SWAT Van",
+                        29000, 45.4f, 26.3f, 1.71f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Hotrod:
+                    // 2026-12-02 crashdrive2: Hotrod (CD2 vehicle_vintage_hot).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 10/10/10/10 (S=10).
+                    return new VehicleData(VehicleId.CD2Hotrod, "Hotrod",
+                        32000, 48.0f, 28.0f, 1.80f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Coolbus:
+                    // 2026-12-02 crashdrive2: Coolbus (CD2 vehicle_monster_school).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 10/10/10/10 (S=10).
+                    return new VehicleData(VehicleId.CD2Coolbus, "Coolbus",
+                        32000, 48.0f, 28.0f, 1.80f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Tank:
+                    // 2026-12-02 crashdrive2: Tank (CD2 vehicle_tank).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 2/2/2/2 (S=2).
+                    return new VehicleData(VehicleId.CD2Tank, "Tank",
+                        8000, 27.2f, 14.4f, 1.08f, 330f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.CD2Jeep:
+                    // 2026-12-02 crashdrive2: Jeep (CD2 vehicle_jeep).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2Jeep, "Jeep",
+                        17000, 35.0f, 19.5f, 1.35f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Pimpmobile:
+                    // 2026-12-02 crashdrive2: Pimpmobile (CD2 vehicle_muscle_pimp).
+                    // CD2 stats: mass 0, top/acc/hdl/boost 6/6/6/6 (S=6).
+                    return new VehicleData(VehicleId.CD2Pimpmobile, "Pimpmobile",
+                        20000, 37.6f, 21.2f, 1.44f, 150f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2Snowplow:
+                    // 2026-12-02 crashdrive2: Snowplow (CD2 vehicle_snow_plow).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 9/9/9/9 (S=9).
+                    return new VehicleData(VehicleId.CD2Snowplow, "Snowplow",
+                        29000, 45.4f, 26.3f, 1.71f, 330f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2NewsVan:
+                    // 2026-12-02 crashdrive2: News Van (CD2 vehicle_news_van).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 3/3/3/3 (S=3).
+                    return new VehicleData(VehicleId.CD2NewsVan, "News Van",
+                        11000, 29.8f, 16.1f, 1.17f, 240f, 6, "Light MG", 10f, 8f);
+                case VehicleId.CD2TankFastfire:
+                    // 2026-12-02 crashdrive2: Tank Fastfire (CD2 vehicle_tank_fastfire).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2TankFastfire, "Tank Fastfire",
+                        17000, 35.0f, 19.5f, 1.35f, 330f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.CD2TankHeavy:
+                    // 2026-12-02 crashdrive2: Tank Heavy (CD2 vehicle_tank_heavy).
+                    // CD2 stats: mass 9, top/acc/hdl/boost 2/2/2/2 (S=2).
+                    return new VehicleData(VehicleId.CD2TankHeavy, "Tank Heavy",
+                        8000, 27.2f, 14.4f, 1.08f, 420f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.CD2TankLight:
+                    // 2026-12-02 crashdrive2: Tank Light (CD2 vehicle_tank_light).
+                    // CD2 stats: mass 3, top/acc/hdl/boost 10/8/8/8 (S=9).
+                    return new VehicleData(VehicleId.CD2TankLight, "Tank Light",
+                        29000, 48.0f, 24.6f, 1.62f, 240f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.CD2TankRegular:
+                    // 2026-12-02 crashdrive2: Tank Regular (CD2 vehicle_tank_regular).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 5/5/5/5 (S=5).
+                    return new VehicleData(VehicleId.CD2TankRegular, "Tank Regular",
+                        17000, 35.0f, 19.5f, 1.35f, 330f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.CD2TankSmasher:
+                    // 2026-12-02 crashdrive2: Tank Smasher (CD2 vehicle_tank_smasher).
+                    // CD2 stats: mass 6, top/acc/hdl/boost 10/10/10/10 (S=10).
+                    return new VehicleData(VehicleId.CD2TankSmasher, "Tank Smasher",
+                        32000, 48.0f, 28.0f, 1.80f, 330f, 6, "Cannon", 40f, 1.2f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

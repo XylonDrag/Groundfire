@@ -10,7 +10,7 @@ namespace Groundfire
     /// vehicle: the VehicleId enum bands encode the game (GoF2 22-80,
     /// GoF1 81-97, Space Commander 99-124, GoF3 125-203, Deep subs
     /// 204-214, GoF1 Zephyr/VolNoor 217-218, SC colour variants
-    /// 222-244), and the per-model
+    /// 222-244, Crash Drive 2 261-295), and the per-model
     /// authors for the garagevehicles band come from CreditsUI.cs
     /// (verified from each source GLB's own asset.extras). Only the
     /// 20 garagevehicles need explicit entries — everything else
@@ -35,7 +35,7 @@ namespace Groundfire
         public enum OriginCategory
         {
             All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
-            GoFAlliances, Downloaded, MadeByJesse, BuiltInGame,
+            GoFAlliances, CrashDrive2, Downloaded, MadeByJesse, BuiltInGame,
             ImportedMods, Unknown
         }
 
@@ -46,7 +46,8 @@ namespace Groundfire
             OriginCategory.All, OriginCategory.GoF2, OriginCategory.GoF1,
             OriginCategory.SpaceCommander, OriginCategory.GoF3Manticore,
             OriginCategory.Deep, OriginCategory.GoFAlliances,
-            OriginCategory.Downloaded, OriginCategory.MadeByJesse,
+            OriginCategory.CrashDrive2, OriginCategory.Downloaded,
+            OriginCategory.MadeByJesse,
             OriginCategory.BuiltInGame, OriginCategory.ImportedMods
         };
 
@@ -66,6 +67,7 @@ namespace Groundfire
                 case OriginCategory.GoF3Manticore: return "GoF3";
                 case OriginCategory.Deep: return "Deep";
                 case OriginCategory.GoFAlliances: return "GoF Alliances";
+                case OriginCategory.CrashDrive2: return "Crash Drive 2";
                 case OriginCategory.Downloaded: return "Downloaded";
                 case OriginCategory.MadeByJesse: return "Made by Jesse";
                 case OriginCategory.BuiltInGame: return "Built in-game";
@@ -90,6 +92,7 @@ namespace Groundfire
                 case "GoF3: Manticore": return OriginCategory.GoF3Manticore;
                 case "Deep": return OriginCategory.Deep;
                 case "GoF Alliances": return OriginCategory.GoFAlliances;
+                case "Crash Drive 2": return OriginCategory.CrashDrive2;
                 case "Made by Jesse": return OriginCategory.MadeByJesse;
                 case "Built in-game": return OriginCategory.BuiltInGame;
                 default:
@@ -210,6 +213,8 @@ namespace Groundfire
             if (v == 245) return "Space Commander: War and Trade";
             if (v >= 125 && v <= 203) return "GoF3: Manticore";
             if (v >= 204 && v <= 214) return "Deep";
+            // 2026-12-02 crashdrive2: enums 261..295.
+            if (v >= 261 && v <= 295) return "Crash Drive 2";
             if (v >= 217 && v <= 218) return "GoF1"; // Zephyr, VolNoor
             return "Origin unknown";
         }

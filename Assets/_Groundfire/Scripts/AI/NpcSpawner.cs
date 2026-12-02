@@ -399,6 +399,16 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-12-02 crashdrive2: traffic NPCs never use the
+                // Crash Drive 2 cars (enums 261..295). The picker
+                // serves BOTH the ground and the air spawns, and a
+                // taxi / bus / tank flying in the sky is wrong; the
+                // cars are garage-only until Jesse asks for CD2
+                // traffic (which would need a ground-only picker).
+                if ((int)id >= 261 && (int)id <= 295)
+                {
+                    continue;
+                }
                 VehicleData data = VehicleData.Get(id);
                 if (data != null && data.DisplayName != id.ToString())
                 {

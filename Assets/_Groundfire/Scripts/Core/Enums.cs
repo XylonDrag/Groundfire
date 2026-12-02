@@ -206,13 +206,30 @@ namespace Groundfire
         // 2026-12-01 Jesse ships: the 12 website/pCloud mod vehicles
         // + the 3 Discord ships as BUILT-IN ships (never insert -
         // the int values are stored in saves). Values 246..260;
-        // tanker1 / Drive-1 start at 261+ if they ever land.
+        // tanker1 / Drive-1 start at 296+ if they ever land.
         SCMech = 245, BatwingFlash = 246, BatwingArkhamAsylum = 247,
         BatwingBatplane1985 = 248, BatwingShadowbot = 249,
         BatwingTAS = 250, BatwingForever = 251, BatwingJLCrisis = 252,
         BatwingTDKR = 253, BatwingArkhamKnight = 254, Batwing1989 = 255,
         InnerspaceXForm = 256, StarFury = 257, ShadowShip = 258,
-        VoidNecro = 259, VoidCommandShip = 260 }
+        VoidNecro = 259, VoidCommandShip = 260,
+
+        // 2026-12-02 crashdrive2: 35 Crash Drive 2 vehicles APPENDED
+        // (never insert - the int values are stored in saves).
+        // Values 261..295; tanker1 / Drive-1 start at 296+ if they
+        // ever land.
+        CD2RustyTruck = 261, CD2Taxi = 262, CD2CargoTruck = 263,
+        CD2EnergyCar = 264, CD2MuscleHazard = 265, CD2RallyCar = 266,
+        CD2GreenBuggy = 267, CD2EuroTruck = 268, CD2Bus = 269,
+        CD2MonsterTruck = 270, CD2VintageCar = 271, CD2BlueIndustrialTruck = 272,
+        CD2WhiteLimousine = 273, CD2IcecreamVan = 274, CD2PoliceCar = 275,
+        CD2Ambulance = 276, CD2Schoolbus = 277, CD2DiabloTruck = 278,
+        CD2RedIndustrialTruck = 279, CD2BlackLimousine = 280, CD2RedBuggy = 281,
+        CD2FireTruck = 282, CD2SWATVan = 283, CD2Hotrod = 284,
+        CD2Coolbus = 285, CD2Tank = 286, CD2Jeep = 287,
+        CD2Pimpmobile = 288, CD2Snowplow = 289, CD2NewsVan = 290,
+        CD2TankFastfire = 291, CD2TankHeavy = 292, CD2TankLight = 293,
+        CD2TankRegular = 294, CD2TankSmasher = 295 }
 
     public static class WorldData
     {

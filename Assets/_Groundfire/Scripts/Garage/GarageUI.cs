@@ -1516,7 +1516,20 @@ namespace Groundfire
                 VehicleId.Gof3Vossk107Gold, VehicleId.Gof3Terran022Gold, VehicleId.Gof3Vossk122, VehicleId.Gof3Vossk122Shamash2,
                 VehicleId.Gof3Terran008Goldgorgon, VehicleId.Gof3Terran004Gold, VehicleId.Gof3Vossk108Gold, VehicleId.Gof3Vossk122Gold,
                 VehicleId.Gof3Vossk103Gold, VehicleId.Gof3Terran005Gold, VehicleId.Gof3Vossk109Gold, VehicleId.Gof3Terran006Gold,
-                VehicleId.Gof3Nivelian207Gold, VehicleId.Gof3Terran022, VehicleId.Gof3Nivelian207
+                VehicleId.Gof3Nivelian207Gold, VehicleId.Gof3Terran022, VehicleId.Gof3Nivelian207,
+                // 2026-12-02 crashdrive2: 35 Crash Drive 2 vehicles,
+                // price-ascending, appended after the full existing
+                // order. One uniform roster in every garage (Jesse:
+                // any vehicle he adds goes into EVERY garage).
+                VehicleId.CD2RustyTruck, VehicleId.CD2Taxi, VehicleId.CD2CargoTruck, VehicleId.CD2EnergyCar,
+                VehicleId.CD2MuscleHazard, VehicleId.CD2RallyCar, VehicleId.CD2GreenBuggy, VehicleId.CD2EuroTruck,
+                VehicleId.CD2Tank, VehicleId.CD2TankHeavy, VehicleId.CD2Bus, VehicleId.CD2MonsterTruck,
+                VehicleId.CD2NewsVan, VehicleId.CD2VintageCar, VehicleId.CD2BlueIndustrialTruck, VehicleId.CD2WhiteLimousine,
+                VehicleId.CD2IcecreamVan, VehicleId.CD2PoliceCar, VehicleId.CD2Jeep, VehicleId.CD2TankFastfire,
+                VehicleId.CD2TankRegular, VehicleId.CD2Ambulance, VehicleId.CD2Schoolbus, VehicleId.CD2Pimpmobile,
+                VehicleId.CD2DiabloTruck, VehicleId.CD2RedIndustrialTruck, VehicleId.CD2BlackLimousine, VehicleId.CD2RedBuggy,
+                VehicleId.CD2FireTruck, VehicleId.CD2SWATVan, VehicleId.CD2Snowplow, VehicleId.CD2TankLight,
+                VehicleId.CD2Hotrod, VehicleId.CD2Coolbus, VehicleId.CD2TankSmasher
             };
             // 2026-11-29 submarine: append the Deep submarines to the
             // display order. 2026-12-01 (Jesse): the subs now stock at
