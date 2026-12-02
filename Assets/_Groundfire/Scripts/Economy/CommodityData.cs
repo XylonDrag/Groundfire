@@ -237,7 +237,10 @@ namespace Groundfire
             { 1f, 0.9f, 1.2f, 1.4f, 1.3f, 1.5f },  // Luxuries
         };
 
-        private enum TradeCategory { Food, Medical, Drink, Industrial, Tech,
+        // 2026-12-02 (Jesse, build #33): internal so the hangar can
+        // filter the Trading tab by subcategory (CategoryOf below).
+        // Same assembly as the rest of the game, so internal is enough.
+        internal enum TradeCategory { Food, Medical, Drink, Industrial, Tech,
             Luxury, Hazard, Energy, Water, General }
 
         // One multiplier row per trade category (columns as above).
@@ -576,6 +579,41 @@ namespace Groundfire
                 return "Unknown";
             }
             return displayNames[index];
+        }
+
+        /// <summary>2026-12-02 (Jesse, build #33): the trade
+        /// category of a commodity, for the Trading subcategory
+        /// chips. Legacy ids 0-7 read General (placeholders, never
+        /// listed — BasePrice 0 skips them). Out-of-range ids also
+        /// read General instead of throwing.</summary>
+        internal static TradeCategory CategoryOf(CommodityId commodity)
+        {
+            int index = (int)commodity;
+            if (index < 0 || index >= categoryOf.Length)
+            {
+                return TradeCategory.General;
+            }
+            return categoryOf[index];
+        }
+
+        /// <summary>2026-12-02 (Jesse, build #33): chip label for
+        /// a trade category (same all-caps style as the equipment
+        /// category labels).</summary>
+        internal static string TradeCategoryLabel(TradeCategory category)
+        {
+            switch (category)
+            {
+                case TradeCategory.Food: return "FOOD";
+                case TradeCategory.Medical: return "MEDICAL";
+                case TradeCategory.Drink: return "DRINK";
+                case TradeCategory.Industrial: return "INDUSTRIAL";
+                case TradeCategory.Tech: return "TECH";
+                case TradeCategory.Luxury: return "LUXURY";
+                case TradeCategory.Hazard: return "HAZARD";
+                case TradeCategory.Energy: return "ENERGY";
+                case TradeCategory.Water: return "WATER";
+                default: return "GENERAL";
+            }
         }
     }
 }

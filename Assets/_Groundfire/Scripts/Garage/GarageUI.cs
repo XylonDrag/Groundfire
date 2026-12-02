@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -166,6 +167,36 @@ namespace Groundfire
         private ItemOriginFilter equipmentFilter = ItemOriginFilter.All;
         private ItemOriginFilter tradingFilter = ItemOriginFilter.All;
 
+        // 2026-12-02 (Jesse, build #33): subcategory filters on the
+        // Weapons / Equip / Trading tabs — one horizontally scrolling
+        // chip row under the origin chips, one chip per subcategory
+        // PRESENT in the current (origin-filtered) list, tapping a
+        // chip FILTERS the list to that subcategory so the user never
+        // has to scroll through everything. Same fixed-sibling
+        // pattern as the origin bars (never a row inside the content,
+        // so ClearContent never destroys them). One filter per tab,
+        // kept across tab switches like the origin filters, reset by
+        // OpenGarage. Null = All.
+        private GameObject weaponsSubcatBar;
+        private Transform weaponsSubcatContent;
+        private GameObject equipmentSubcatBar;
+        private Transform equipmentSubcatContent;
+        private GameObject tradingSubcatBar;
+        private Transform tradingSubcatContent;
+        private WeaponRole? selectedWeaponRole = null;
+        private EquipmentCategory? selectedEquipmentCategory = null;
+        private bool equipmentFittedOnly = false;
+        private CommodityData.TradeCategory? selectedTradingCategory = null;
+
+        // 2026-12-02 (Jesse, build #33): full-screen hangar view —
+        // the panel expands and the ship preview shrinks to a small
+        // live view (HangarView.SetCompactPreview). Reset to normal
+        // on every garage close; never persisted.
+        private RectTransform mainPanelRect;
+        private Button fullScreenButton;
+        private Text fullScreenButtonText;
+        private bool isFullScreen;
+
         private TownId currentTown = TownId.Dusthaven;
 
         /// <summary>
@@ -252,6 +283,15 @@ namespace Groundfire
             weaponsFilter = ItemOriginFilter.All;
             equipmentFilter = ItemOriginFilter.All;
             tradingFilter = ItemOriginFilter.All;
+            // 2026-12-02 (Jesse, build #33): same reset for the
+            // subcategory filters — every garage visit starts at All.
+            selectedWeaponRole = null;
+            selectedEquipmentCategory = null;
+            equipmentFittedOnly = false;
+            selectedTradingCategory = null;
+            // 2026-12-02 (Jesse, build #33): every garage visit
+            // starts in the normal split view.
+            SetFullScreen(false);
             // 2026-12-01 (Jesse): a ship-stats panel left open from
             // the last visit never survives into the next one.
             shipStatsOpen = false;
@@ -264,6 +304,12 @@ namespace Groundfire
         {
             bool wasOpen = GarageOpen;
             GarageOpen = false;
+            // 2026-12-02 (Jesse, build #33): the full-screen view
+            // never survives a garage close — the next visit starts
+            // in the normal split view. (Also restores the camera
+            // rect via HangarView, so a later HangarView.Show starts
+            // from the normal framing.)
+            SetFullScreen(false);
             // 2026-12-01 (Jesse): never strand the garage behind the
             // save picker — the shared picker (SaveSlotPicker) is
             // hidden here so a later garage open never finds it
@@ -410,6 +456,9 @@ namespace Groundfire
             mainRect.anchorMax = new Vector2(0.98f, 0.97f);
             mainRect.offsetMin = Vector2.zero;
             mainRect.offsetMax = Vector2.zero;
+            // 2026-12-02 (Jesse, build #33): kept so the full-screen
+            // toggle can widen the panel (SetFullScreen).
+            mainPanelRect = mainRect;
             VerticalLayoutGroup mainLayout = mainGO.AddComponent<VerticalLayoutGroup>();
             mainLayout.spacing = 6f;
             mainLayout.padding = new RectOffset(10, 10, 10, 10);
@@ -422,6 +471,9 @@ namespace Groundfire
             BuildTabRow(mainGO.transform);
             BuildVehicleFilterBar(mainGO.transform);
             BuildItemFilterBar(mainGO.transform);
+            // 2026-12-02 (Jesse, build #33): subcategory chip rows
+            // for the Weapons / Equip / Trading tabs.
+            BuildSubcatBars(mainGO.transform);
             BuildContentScroll(mainGO.transform);
             BuildTradingBar(mainGO.transform);
             BuildMessageBar(mainGO.transform);
@@ -456,6 +508,22 @@ namespace Groundfire
             LayoutElement destSize = destButton.gameObject.AddComponent<LayoutElement>();
             destSize.flexibleWidth = 1f;
             destSize.minHeight = 64f;
+
+            // 2026-12-02 (Jesse, build #33): FULL SCREEN lives here,
+            // not the header — the header is already over-full (its
+            // fixed widths leave ~84 px for the title, which already
+            // wraps to two lines in Jesse's screenshots) and the tab
+            // row holds 10 tabs with wrapping labels, so neither has
+            // room for another button. The bottom row has two flex
+            // buttons with room for a third. Font 20, not 24: at
+            // three-across, "NORMAL SCREEN" (~170 px at 24 pt) would
+            // clip in the ~184 px slot; at 20 pt it fits with room.
+            fullScreenButton = CreateButton(rowGO.transform, "FULL SCREEN", 20, buttonNormal,
+                delegate { SetFullScreen(!isFullScreen); });
+            LayoutElement fullScreenSize = fullScreenButton.gameObject.AddComponent<LayoutElement>();
+            fullScreenSize.flexibleWidth = 1f;
+            fullScreenSize.minHeight = 64f;
+            fullScreenButtonText = fullScreenButton.GetComponentInChildren<Text>();
 
             // 2026-11-29: LEAVE exits the hangar (same as CLOSE).
             Button leaveButton = CreateButton(rowGO.transform, "LEAVE", 24, leaveColor, CloseGarage);
@@ -914,6 +982,351 @@ namespace Groundfire
             RefreshTab();
         }
 
+        // ------------------------------------------------------------------
+        // Subcategory filter bars (Weapons / Equip / Trading tabs)
+        // ------------------------------------------------------------------
+
+        /// <summary>2026-12-02 (Jesse, build #33): tap detector for
+        /// the subcategory chips. A plain Button click inside a
+        /// ScrollRect is swallowed by scrolling (the DEST picker hit
+        /// this on 2026-12-01, and the #30 mission rows worked around
+        /// it the same way), so the chips carry no click listener —
+        /// this fires on a tap (down/up within 24 px) and lets drags
+        /// scroll the strip. The Button component stays for its
+        /// visuals and click SFX; its onClick list is empty, so a
+        /// tap can never double-fire the action.</summary>
+        private class ChipTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPos;
+            private const float TapMaxMovePx = 24f;
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPos = eventData.position;
+            }
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (onTap != null && Vector2.Distance(eventData.position, downPos) <= TapMaxMovePx)
+                {
+                    onTap();
+                }
+            }
+        }
+
+        private void BuildSubcatBars(Transform parent)
+        {
+            weaponsSubcatContent = BuildChipStrip(parent, "WeaponsSubcatBar", out weaponsSubcatBar);
+            equipmentSubcatContent = BuildChipStrip(parent, "EquipmentSubcatBar", out equipmentSubcatBar);
+            tradingSubcatContent = BuildChipStrip(parent, "TradingSubcatBar", out tradingSubcatBar);
+        }
+
+        /// <summary>2026-12-02 (Jesse, build #33): one horizontally
+        /// scrolling chip row, 60 px tall like the origin bar — a
+        /// single row, so the list loses no more vertical space than
+        /// the origin chips do. The strip scrolls instead of wrapping
+        /// (25 equipment chips would need 5 wrapped rows and eat the
+        /// list). Returns the content transform chips are added to.
+        /// </summary>
+        private Transform BuildChipStrip(Transform parent, string name, out GameObject stripGO)
+        {
+            stripGO = new GameObject(name, typeof(RectTransform));
+            stripGO.transform.SetParent(parent, false);
+            LayoutElement stripSize = stripGO.AddComponent<LayoutElement>();
+            stripSize.minHeight = 60f;
+            stripSize.flexibleHeight = 0f;
+            Image stripImage = stripGO.AddComponent<Image>();
+            stripImage.color = rowColor;
+            ScrollRect scroll = stripGO.AddComponent<ScrollRect>();
+            scroll.horizontal = true;
+            scroll.vertical = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.inertia = true;
+
+            GameObject viewportGO = new GameObject("Viewport", typeof(RectTransform));
+            viewportGO.transform.SetParent(stripGO.transform, false);
+            RectTransform viewportRect = viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            viewportGO.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0f);
+            viewportGO.AddComponent<RectMask2D>();
+            scroll.viewport = viewportRect;
+
+            GameObject contentGO = new GameObject("Content", typeof(RectTransform));
+            contentGO.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect = contentGO.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 0f);
+            contentRect.anchorMax = new Vector2(0f, 1f);
+            contentRect.pivot = new Vector2(0f, 0.5f);
+            contentRect.offsetMin = Vector2.zero;
+            contentRect.offsetMax = Vector2.zero;
+            HorizontalLayoutGroup contentLayout = contentGO.AddComponent<HorizontalLayoutGroup>();
+            contentLayout.spacing = 6f;
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = false;
+            contentLayout.childForceExpandHeight = true;
+            contentLayout.padding = new RectOffset(6, 6, 2, 2);
+            ContentSizeFitter fitter = contentGO.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+            scroll.content = contentRect;
+            stripGO.SetActive(false);
+            return contentGO.transform;
+        }
+
+        private static void ClearChildren(Transform parent)
+        {
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
+            }
+        }
+
+        private Button AddSubcatChip(Transform content, string label, bool active, System.Action onTap)
+        {
+            Button chip = CreateButton(content, label, 16, active ? tabActiveColor : buttonNormal, null);
+            ChipTapHandler tap = chip.gameObject.AddComponent<ChipTapHandler>();
+            tap.onTap = onTap;
+            LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+            chipSize.minHeight = 56f;
+            // 16 pt Arial runs ~10 px per character (capitals wider);
+            // 32 px of side padding keeps every label inside its chip.
+            chipSize.preferredWidth = 32f + label.Length * 10f;
+            return chip;
+        }
+
+        private void RefreshSubcatBars()
+        {
+            if (weaponsSubcatBar != null)
+            {
+                weaponsSubcatBar.SetActive(currentTab == GarageTab.Weapons);
+            }
+            if (equipmentSubcatBar != null)
+            {
+                equipmentSubcatBar.SetActive(currentTab == GarageTab.Equipment);
+            }
+            if (tradingSubcatBar != null)
+            {
+                tradingSubcatBar.SetActive(currentTab == GarageTab.Trading);
+            }
+            // Only the active tab's chips are rebuilt — the others
+            // rebuild when their tab opens (ShowTab calls this every
+            // time), so a chip never points at a category the current
+            // origin filter emptied.
+            if (currentTab == GarageTab.Weapons)
+            {
+                RefreshWeaponSubcats();
+            }
+            else if (currentTab == GarageTab.Equipment)
+            {
+                RefreshEquipmentSubcats();
+            }
+            else if (currentTab == GarageTab.Trading)
+            {
+                RefreshTradingSubcats();
+            }
+        }
+
+        private void RefreshWeaponSubcats()
+        {
+            if (weaponsSubcatContent == null)
+            {
+                return;
+            }
+            ClearChildren(weaponsSubcatContent);
+            WeaponRole[] roles = new WeaponRole[] { WeaponRole.Primary, WeaponRole.Secondary, WeaponRole.Turret };
+            string[] labels = new string[] { "PRIMARY", "SECONDARY", "TURRETS" };
+            int[] counts = new int[roles.Length];
+            for (int r = 0; r < roles.Length; r++)
+            {
+                foreach (WeaponDef def in WeaponCatalogue.ByRole(roles[r]))
+                {
+                    if (ItemOrigin.Passes(weaponsFilter, ItemOrigin.ForWeapon(def)))
+                    {
+                        counts[r]++;
+                    }
+                }
+            }
+            if (selectedWeaponRole.HasValue)
+            {
+                int i = System.Array.IndexOf(roles, selectedWeaponRole.Value);
+                if (i < 0 || counts[i] == 0)
+                {
+                    selectedWeaponRole = null;
+                }
+            }
+            AddSubcatChip(weaponsSubcatContent, "All", !selectedWeaponRole.HasValue,
+                delegate { SetWeaponSubcategory(null); });
+            for (int r = 0; r < roles.Length; r++)
+            {
+                if (counts[r] == 0)
+                {
+                    continue;
+                }
+                WeaponRole captured = roles[r];
+                AddSubcatChip(weaponsSubcatContent, labels[r] + " (" + counts[r] + ")",
+                    selectedWeaponRole.HasValue && selectedWeaponRole.Value == roles[r],
+                    delegate { SetWeaponSubcategory(captured); });
+            }
+        }
+
+        private void SetWeaponSubcategory(WeaponRole? role)
+        {
+            selectedWeaponRole = role;
+            RefreshSubcatBars();
+            RefreshTab();
+        }
+
+        private void RefreshEquipmentSubcats()
+        {
+            if (equipmentSubcatContent == null)
+            {
+                return;
+            }
+            ClearChildren(equipmentSubcatContent);
+            // Counts per category under the origin filter, in
+            // catalogue order (the same order the list shows them).
+            Dictionary<EquipmentCategory, int> counts = new Dictionary<EquipmentCategory, int>();
+            List<EquipmentCategory> order = new List<EquipmentCategory>();
+            for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.All[i];
+                if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                {
+                    continue;
+                }
+                int n;
+                counts.TryGetValue(def.Category, out n);
+                if (n == 0)
+                {
+                    order.Add(def.Category);
+                }
+                counts[def.Category] = n + 1;
+            }
+            string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
+            // A selection that no longer exists under this filter
+            // (or an empty FITTED) resets to All.
+            if (equipmentFittedOnly && fitted.Count == 0)
+            {
+                equipmentFittedOnly = false;
+            }
+            if (selectedEquipmentCategory.HasValue && !counts.ContainsKey(selectedEquipmentCategory.Value))
+            {
+                selectedEquipmentCategory = null;
+            }
+            AddSubcatChip(equipmentSubcatContent, "All",
+                !equipmentFittedOnly && !selectedEquipmentCategory.HasValue,
+                delegate { SetEquipmentSubcategory(null, false); });
+            if (fitted.Count > 0)
+            {
+                AddSubcatChip(equipmentSubcatContent, "FITTED (" + fitted.Count + ")", equipmentFittedOnly,
+                    delegate { SetEquipmentSubcategory(null, true); });
+            }
+            for (int i = 0; i < order.Count; i++)
+            {
+                EquipmentCategory category = order[i];
+                EquipmentCategory captured = category;
+                AddSubcatChip(equipmentSubcatContent,
+                    EquipmentCategoryLabel(category) + " (" + counts[category] + ")",
+                    !equipmentFittedOnly && selectedEquipmentCategory.HasValue
+                        && selectedEquipmentCategory.Value == category,
+                    delegate { SetEquipmentSubcategory(captured, false); });
+            }
+        }
+
+        private void SetEquipmentSubcategory(EquipmentCategory? category, bool fittedOnly)
+        {
+            selectedEquipmentCategory = category;
+            equipmentFittedOnly = fittedOnly;
+            RefreshSubcatBars();
+            RefreshTab();
+        }
+
+        private void RefreshTradingSubcats()
+        {
+            if (tradingSubcatContent == null)
+            {
+                return;
+            }
+            ClearChildren(tradingSubcatContent);
+            CommodityData.TradeCategory[] categories =
+                (CommodityData.TradeCategory[])System.Enum.GetValues(typeof(CommodityData.TradeCategory));
+            int[] counts = new int[categories.Length];
+            for (int c = 0; c < CommodityData.CommodityCount; c++)
+            {
+                CommodityId commodity = (CommodityId)c;
+                if (CommodityData.BasePrice(commodity) <= 0)
+                {
+                    continue;
+                }
+                if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity)))
+                {
+                    continue;
+                }
+                counts[(int)CommodityData.CategoryOf(commodity)]++;
+            }
+            if (selectedTradingCategory.HasValue
+                && counts[(int)selectedTradingCategory.Value] == 0)
+            {
+                selectedTradingCategory = null;
+            }
+            AddSubcatChip(tradingSubcatContent, "All", !selectedTradingCategory.HasValue,
+                delegate { SetTradingSubcategory(null); });
+            for (int i = 0; i < categories.Length; i++)
+            {
+                if (counts[i] == 0)
+                {
+                    continue;
+                }
+                CommodityData.TradeCategory captured = categories[i];
+                AddSubcatChip(tradingSubcatContent,
+                    CommodityData.TradeCategoryLabel(categories[i]) + " (" + counts[i] + ")",
+                    selectedTradingCategory.HasValue && selectedTradingCategory.Value == categories[i],
+                    delegate { SetTradingSubcategory(captured); });
+            }
+        }
+
+        private void SetTradingSubcategory(CommodityData.TradeCategory? category)
+        {
+            selectedTradingCategory = category;
+            RefreshSubcatBars();
+            RefreshTab();
+        }
+
+        /// <summary>2026-12-02 (Jesse, build #33): full-screen hangar
+        /// view — the panel widens from the right half (x 0.50–0.98)
+        /// to x 0.32–0.98 and the ship preview shrinks to the 0.32
+        /// strip (HangarView.SetCompactPreview: FOV 70, distance
+        /// ×1.15 — the framing sim proves the Batmobile/Duster fit at
+        /// every heading; the Mammoth is no worse than today's normal
+        /// view). The button label toggles to NORMAL SCREEN. No-op
+        /// when already in the requested mode; resets to normal on
+        /// garage close (CloseGarage) and open (OpenGarage); never
+        /// persisted.</summary>
+        private void SetFullScreen(bool fullScreen)
+        {
+            if (fullScreen == isFullScreen)
+            {
+                return;
+            }
+            isFullScreen = fullScreen;
+            if (mainPanelRect != null)
+            {
+                mainPanelRect.anchorMin = new Vector2(fullScreen ? 0.32f : 0.50f, 0.03f);
+            }
+            if (fullScreenButtonText != null)
+            {
+                fullScreenButtonText.text = fullScreen ? "NORMAL SCREEN" : "FULL SCREEN";
+            }
+            if (hangarView != null)
+            {
+                hangarView.SetCompactPreview(fullScreen);
+            }
+        }
+
         private void BuildMessageBar(Transform parent)
         {
             messageText = CreateText(parent, "", 20, messageColor, TextAnchor.MiddleLeft);
@@ -951,6 +1364,13 @@ namespace Groundfire
                     RefreshItemFilterBar();
                 }
             }
+            // 2026-12-02 (Jesse, build #33): subcategory chip rows
+            // ride with the origin bar — one per tab, only its own
+            // tab's row shows. Refreshing here covers origin changes
+            // (SetItemFilter → RefreshTab → ShowTab) and buy/fit
+            // rebuilds, so a chip never points at a category the
+            // current filter emptied.
+            RefreshSubcatBars();
             RefreshHeader();
             switch (tab)
             {
@@ -1946,17 +2366,28 @@ namespace Groundfire
             AddInfoRow("Weapons for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
             AddInfoRow("Galaxy on Fire weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Only the first fitted gun / missile type fires.");
 
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+            // 2026-12-02 (Jesse, build #33): a role subcategory
+            // shows only that role's fitted slots.
+            if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Primary)
             {
-                AddFittedWeaponRow(key, WeaponRole.Primary, slot, gameManager);
+                for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
+                {
+                    AddFittedWeaponRow(key, WeaponRole.Primary, slot, gameManager);
+                }
             }
-            for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+            if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Secondary)
             {
-                AddFittedWeaponRow(key, WeaponRole.Secondary, slot, gameManager);
+                for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
+                {
+                    AddFittedWeaponRow(key, WeaponRole.Secondary, slot, gameManager);
+                }
             }
-            for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+            if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Turret)
             {
-                AddFittedWeaponRow(key, WeaponRole.Turret, slot, gameManager);
+                for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
+                {
+                    AddFittedWeaponRow(key, WeaponRole.Turret, slot, gameManager);
+                }
             }
 
             AddWeaponRoleSection(WeaponRole.Primary,
@@ -1974,6 +2405,11 @@ namespace Groundfire
         /// is hidden instead of showing a bare header.</summary>
         private void AddWeaponRoleSection(WeaponRole role, string header, string key, GameManager gameManager)
         {
+            // 2026-12-02 (Jesse, build #33): role subcategory filter.
+            if (selectedWeaponRole.HasValue && role != selectedWeaponRole.Value)
+            {
+                return;
+            }
             List<WeaponDef> shown = new List<WeaponDef>();
             foreach (WeaponDef def in WeaponCatalogue.ByRole(role))
             {
@@ -2796,21 +3232,32 @@ namespace Groundfire
                 return;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
-            AddInfoRow("Equipment for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Galaxy on Fire 2 + GoF1 + Deep Odyssey equipment — buy once, fit to this vehicle. One per category, except compressors and cabins, which stack. Shields and armour add max hull; compressors add cargo; engines add top speed; boosters add boost speed; thrusters add turn rate; scanners add lock range; weapon mods trade gun damage for fire rate.");
-
             List<string> fitted = EquipmentLoadoutStore.FittedIds(key);
-            AddInfoRow("Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots + " equipment slots.");
-            if (fitted.Count == 0)
+            // 2026-12-02 (Jesse, build #33): a subcategory filter
+            // shows only its own rows — the info rows and the fitted
+            // block belong to the All view. FITTED shows only the
+            // fitted rows; a category shows only that category (its
+            // single header still fires from the loop below).
+            if (!selectedEquipmentCategory.HasValue)
             {
-                AddInfoRow("Nothing fitted.");
-            }
-            for (int i = 0; i < fitted.Count; i++)
-            {
-                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
-                if (def != null)
+                AddInfoRow("Equipment for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
+                AddInfoRow("Galaxy on Fire 2 + GoF1 + Deep Odyssey equipment — buy once, fit to this vehicle. One per category, except compressors and cabins, which stack. Shields and armour add max hull; compressors add cargo; engines add top speed; boosters add boost speed; thrusters add turn rate; scanners add lock range; weapon mods trade gun damage for fire rate.");
+                AddInfoRow("Fitted " + fitted.Count + " / " + EquipmentLoadoutStore.MaxEquipmentSlots + " equipment slots.");
+                if (fitted.Count == 0)
                 {
-                    AddFittedEquipmentRow(key, def);
+                    AddInfoRow("Nothing fitted.");
+                }
+                for (int i = 0; i < fitted.Count; i++)
+                {
+                    EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                    if (def != null)
+                    {
+                        AddFittedEquipmentRow(key, def);
+                    }
+                }
+                if (equipmentFittedOnly)
+                {
+                    return;
                 }
             }
 
@@ -2823,6 +3270,11 @@ namespace Groundfire
                 // below only fires for the first SHOWN item of a
                 // category, so a category with no shown items vanishes).
                 if (!ItemOrigin.Passes(equipmentFilter, ItemOrigin.ForEquipment(def)))
+                {
+                    continue;
+                }
+                // 2026-12-02 (Jesse, build #33): subcategory filter.
+                if (selectedEquipmentCategory.HasValue && def.Category != selectedEquipmentCategory.Value)
                 {
                     continue;
                 }
@@ -3253,6 +3705,12 @@ namespace Groundfire
                 // 2026-11-30 (Jesse): origin filter — a filtered-out
                 // commodity gets no row.
                 if (!ItemOrigin.Passes(tradingFilter, ItemOrigin.ForCommodity(commodity)))
+                {
+                    continue;
+                }
+                // 2026-12-02 (Jesse, build #33): subcategory filter.
+                if (selectedTradingCategory.HasValue
+                    && CommodityData.CategoryOf(commodity) != selectedTradingCategory.Value)
                 {
                     continue;
                 }

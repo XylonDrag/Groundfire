@@ -93,6 +93,19 @@ namespace Groundfire
         /// camera renders the left half.</summary>
         public const float HangarViewportWidth = 0.5f;
 
+        /// <summary>2026-12-02 (Jesse, build #33): full-screen hangar
+        /// view — the panel widens to x 0.32–0.98 and the ship preview
+        /// shrinks to this 0.32 strip. The strip's aspect (0.57) would
+        /// crop the ship at the normal FOV/distance, so compact mode
+        /// also widens the FOV to 70 and pulls the camera back ×1.15
+        /// (framing sim: Batmobile/Duster fit at every heading, the
+        /// Mammoth is no worse than today's normal view; a bigger
+        /// pull-back does NOT help — the barrel-vault pull binds first
+        /// and drags the camera closer again).</summary>
+        public const float CompactViewportWidth = 0.32f;
+        public const float CompactFov = 70f;
+        public const float CompactDistanceFactor = 1.15f;
+
         /// <summary>Showroom framing FOV (chase uses 60–72).</summary>
         public const float HangarFov = 50f;
 
@@ -209,6 +222,11 @@ namespace Groundfire
         private Camera mainCamera;
         private ChaseCamera chaseCamera;
         private Rect savedViewport = new Rect(0f, 0f, 1f, 1f);
+        // 2026-12-02 (Jesse, build #33): true while the hangar is in
+        // full-screen mode (small 0.32 preview strip). Set by
+        // GarageUI via SetCompactPreview; Show() applies it, so a
+        // toggle before the hangar opens still lands.
+        private bool compactPreview;
         private Transform shownVehicle;
         private bool savedHudVisible = true;
         private bool savedControlsVisible = true;
@@ -475,8 +493,14 @@ namespace Groundfire
 
             chaseCamera.RestoreOwnShipRenderers();
             chaseCamera.enabled = false;
-            mainCamera.rect = new Rect(0f, 0f, HangarViewportWidth, 1f);
-            mainCamera.fieldOfView = HangarFov;
+            // 2026-12-02 (Jesse, build #33): compact (full-screen)
+            // mode narrows the viewport and widens the FOV — see the
+            // constants above. Applied here too (not only in
+            // SetCompactPreview) so a toggle made while the hangar
+            // is closed still lands on the next Show().
+            mainCamera.rect = new Rect(0f, 0f,
+                compactPreview ? CompactViewportWidth : HangarViewportWidth, 1f);
+            mainCamera.fieldOfView = compactPreview ? CompactFov : HangarFov;
 
             if (HUD.IsCreated)
             {
@@ -527,6 +551,29 @@ namespace Groundfire
             RefreshParkedShips();
             SnapCameraToVehicle();
             return true;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse, build #33): full-screen hangar view —
+        /// narrows the camera to the 0.32 strip, widens the FOV to
+        /// 70 and reframes (distance ×1.15) so the ship still fits
+        /// the small view; called by GarageUI.SetFullScreen. While
+        /// the hangar is closed this only stores the flag — the
+        /// camera is the chase camera then, and its rect/FOV belong
+        /// to it; Show() applies the stored mode. Safe to call when
+        /// not shown.
+        /// </summary>
+        public void SetCompactPreview(bool compact)
+        {
+            compactPreview = compact;
+            if (mainCamera == null || !IsShown)
+            {
+                return;
+            }
+            mainCamera.rect = new Rect(0f, 0f,
+                compact ? CompactViewportWidth : HangarViewportWidth, 1f);
+            mainCamera.fieldOfView = compact ? CompactFov : HangarFov;
+            SnapCameraToVehicle();
         }
 
         /// <summary>
@@ -1275,8 +1322,14 @@ namespace Groundfire
             // fixed camera, showroom-turntable style. Framing from
             // the live forward would swing the camera around with
             // the vehicle and no spin would be visible.
+            // 2026-12-02 (Jesse, build #33): compact (full-screen)
+            // mode pulls the camera back ×1.15 so the ship still fits
+            // the narrow strip — see the framing sim (the vault pull
+            // binds past that, so a bigger factor only makes the
+            // camera end up closer again).
             FramingForForward(shownVehicle.position, framingForward,
-                VehicleLength(FeaturedTransform), orbitYawOffset, out cameraPos, out lookAt);
+                VehicleLength(FeaturedTransform), orbitYawOffset, out cameraPos, out lookAt,
+                1f, compactPreview ? CompactDistanceFactor : 1f);
             if (hangarRoot == null)
             {
                 return;
@@ -1662,9 +1715,9 @@ namespace Groundfire
         /// </summary>
         private static void FramingForForward(Vector3 vehiclePosition, Vector3 forward,
             float vehicleLength, float yawOffsetDeg, out Vector3 cameraPos, out Vector3 lookAt,
-            float heightScale = 1f)
+            float heightScale = 1f, float distanceFactor = 1f)
         {
-            float dist = FramingDistance(vehicleLength);
+            float dist = FramingDistance(vehicleLength) * distanceFactor;
             Vector3 fwd = forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 horiz = fwd * (dist * 0.82f) + right * (dist * 0.45f);
