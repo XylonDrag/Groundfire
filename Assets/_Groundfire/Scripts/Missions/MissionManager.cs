@@ -180,11 +180,21 @@ namespace Groundfire
             bool garageOpen = GarageUI.Instance != null && GarageUI.Instance.IsOpen;
             if (garageOpen && !wasGarageOpen)
             {
-                GameManager entryManager = GameManager.Instance;
-                if (entryManager != null)
+                // 2026-12-02 (build 30): the GARAGE's town, not
+                // GameManager.CurrentTown — CurrentTown only ever
+                // holds one of the 8 ground towns (NearestTown
+                // deliberately excludes stations), so a delivery
+                // to Oil Rig / Sky Station / a water or deep
+                // station could never settle: OnEnteredGarage was
+                // called with the nearest ground town and
+                // mission.to never matched. GarageUI knows the
+                // town it opened with.
+                TownId entryTown = TownId.Dusthaven;
+                if (GarageUI.Instance != null)
                 {
-                    OnEnteredGarage(entryManager.CurrentTown);
+                    entryTown = GarageUI.Instance.CurrentGarageTown;
                 }
+                OnEnteredGarage(entryTown);
             }
             if (!garageOpen)
             {
@@ -531,7 +541,26 @@ namespace Groundfire
             garageEntryDone = true;
             garageEntryTown = town;
 
+            TrySettleDeliveries(town);
+
+            GenerateBoard(town);
+            RefreshObjectives();
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 30): settle every delivery whose
+        /// destination is this town and whose cargo is aboard —
+        /// consumes the cargo and completes the mission (or starts
+        /// the story ambush phase for step 6). Returns true if
+        /// anything settled. No board regeneration, no per-visit
+        /// guard — safe to call on demand (mission-board tap while
+        /// already at the destination, cargo bought after docking).
+        /// OnEnteredGarage calls this, then regenerates the board.
+        /// </summary>
+        public bool TrySettleDeliveries(TownId town)
+        {
             EconomyManager economy = EconomyManager.Instance;
+            bool settled = false;
             for (int i = activeMissions.Count - 1; i >= 0; i--)
             {
                 MissionInstance mission = activeMissions[i];
@@ -548,6 +577,7 @@ namespace Groundfire
                     continue;
                 }
                 economy.AddCargo(mission.commodity, -mission.qty);
+                settled = true;
                 if (mission.hasSecondPhase)
                 {
                     // §6 step 6: delivery done, the ambush phase begins.
@@ -567,9 +597,7 @@ namespace Groundfire
                 }
                 CompleteMission(mission);
             }
-
-            GenerateBoard(town);
-            RefreshObjectives();
+            return settled;
         }
 
         /// <summary>

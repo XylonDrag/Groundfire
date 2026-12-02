@@ -167,6 +167,16 @@ namespace Groundfire
         private ItemOriginFilter tradingFilter = ItemOriginFilter.All;
 
         private TownId currentTown = TownId.Dusthaven;
+
+        /// <summary>
+        /// 2026-12-02 (build 30): the town this garage visit opened
+        /// with. GameManager.CurrentTown never holds a station town
+        /// (WorldData.NearestTown deliberately excludes stations),
+        /// so MissionManager reads the garage's town from here to
+        /// settle station deliveries on entry.
+        /// </summary>
+        public TownId CurrentGarageTown { get { return currentTown; } }
+
         private GarageTab currentTab = GarageTab.Vehicles;
         private CommodityId selectedCommodity = CommodityId.Scrap;
         private int selectedQtyMode = 1;

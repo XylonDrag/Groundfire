@@ -1739,6 +1739,69 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (build 30, Jesse): mission-board tap-to-travel —
+        /// engage the autopilot to a town's garage through the SAME
+        /// EngageStation path DEST / AUTO use (mode-aware routing, so
+        /// land → Oil Rig flies the water crossing and land → Sky
+        /// Station climbs). Matches by Town, not position, against
+        /// the live station list, current world only. The Dusthaven
+        /// placeholder (space dock / moon station carry Town =
+        /// Dusthaven) is disambiguated by distance to TownPos: the
+        /// real town garage sits at TownPos, the placeholders are
+        /// ~8 km away. No station in this world (cross-world
+        /// mission) = a toast telling the player to use the jump
+        /// gate or Kahdor, not a silent no-op. Garage open = the
+        /// same "Close the hangar first" guard EngageStation has —
+        /// callers close the hangar before calling this.
+        /// </summary>
+        public bool EngageTown(TownId town)
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return false;
+            }
+            List<StationDestination> stations = BuildStationList();
+            StationDestination best = null;
+            float bestDist = float.MaxValue;
+            Vector3 townPos = WorldData.TownPos(town);
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (stations[i].Town != town)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(stations[i].Position, townPos);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = stations[i];
+                }
+            }
+            if (best == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(MissionText.TownName(town)
+                        + " is in the other homeworld — use the jump gate or Kahdor.", 3f);
+                }
+                return false;
+            }
+            return EngageStation(best);
+        }
+
+        /// <summary>
         /// 2026-12-01 (Jesse): DOCK button — dock at a hangar.
         /// Down on the pad inside a garage zone, dock right there
         /// (the zone's own dock: garage opens, welcome-home line,

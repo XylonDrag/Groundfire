@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -185,16 +186,20 @@ namespace Groundfire
                 return;
             }
 
-            // Active missions first, with Abandon.
+            // Active missions first, with Abandon. Rows are tappable
+            // (2026-12-02, build 30): tap to travel to the mission's
+            // destination hangar.
             if (manager.ActiveMissions.Count > 0)
             {
                 CreateSectionLabel("ACTIVE (" + manager.ActiveMissions.Count + "/3)");
                 for (int i = 0; i < manager.ActiveMissions.Count; i++)
                 {
                     MissionInstance mission = manager.ActiveMissions[i];
+                    MissionInstance captured = mission;
                     CreateRow(mission.title, mission.description,
                         "+" + mission.reward + " cr  •  " + mission.ProgressText(),
-                        mission.isStory, "ABANDON", delegate { OnAbandonClicked(mission.id); });
+                        mission.isStory, "ABANDON", delegate { OnAbandonClicked(captured.id); },
+                        false, delegate { OnActiveMissionRowTapped(captured); });
                 }
             }
 
@@ -284,6 +289,62 @@ namespace Groundfire
             Refresh(CurrentTown);
         }
 
+        /// <summary>
+        /// 2026-12-02 (build 30, Jesse): tap an accepted mission to
+        /// travel to its destination hangar. Already AT the
+        /// destination hangar: no pointless trip — settle anything
+        /// deliverable right now (cargo bought after docking) and
+        /// show the mission's status. Otherwise: close the hangar
+        /// and engage the autopilot to the mission's destination
+        /// town through the same EngageStation path DEST uses
+        /// (mode-aware, so land → Oil Rig flies the water
+        /// crossing). A cross-world destination is refused with a
+        /// toast by EngageTown — use the jump gate or Kahdor.
+        /// </summary>
+        private void OnActiveMissionRowTapped(MissionInstance mission)
+        {
+            if (mission == null || MissionManager.Instance == null)
+            {
+                return;
+            }
+            TownId here = CurrentTown;
+            if (GarageUI.Instance != null)
+            {
+                here = GarageUI.Instance.CurrentGarageTown;
+            }
+            if (mission.to == here)
+            {
+                MissionManager.Instance.TrySettleDeliveries(here);
+                if (!MissionManager.Instance.IsMissionActive(mission.id))
+                {
+                    // Completed by the settle — CompleteMission
+                    // already toasted the reward.
+                    Refresh(CurrentTown);
+                    return;
+                }
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage(mission.ProgressText()
+                        + " — already at " + MissionText.TownName(here), 3f);
+                }
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                GarageUI.Instance.CloseGarage();
+            }
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem == null)
+            {
+                if (HUD.Instance != null)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            lockSystem.EngageTown(mission.to);
+        }
+
         private void CreateSectionLabel(string text)
         {
             Text label = CreateText(rowsContainer.transform, "Section", text, 20,
@@ -296,7 +357,7 @@ namespace Groundfire
 
         private void CreateRow(string title, string description, string meta,
             bool isStory, string buttonLabel, UnityEngine.Events.UnityAction onClick,
-            bool buttonDisabled = false)
+            bool buttonDisabled = false, System.Action onRowTap = null)
         {
             GameObject row = new GameObject("MissionRow");
             row.transform.SetParent(rowsContainer.transform, false);
@@ -339,6 +400,35 @@ namespace Groundfire
             if (onClick != null)
             {
                 button.onClick.AddListener(onClick);
+            }
+
+            if (onRowTap != null)
+            {
+                // 2026-12-02 (build 30): the row itself is tappable
+                // (tap-to-travel for accepted missions) — but the
+                // tap zone is a separate child covering ONLY the
+                // text area (right edge 140 px from the row's right
+                // edge, the same inset the texts use), so it never
+                // covers the ABANDON / ACCEPT button (x -128..-12).
+                // A tap on the button hits the button; a tap on
+                // the text hits this zone. The DestRowTapHandler
+                // pattern (pointer-down + pointer-up within 24 px)
+                // is used instead of a Button click, because inside
+                // a ScrollRect a thumb tap that drifts a few pixels
+                // scrolls the list and a Button click never fires
+                // (the DEST picker hit the same bug, 2026-12-01).
+                GameObject tapZone = new GameObject("RowTap");
+                tapZone.transform.SetParent(row.transform, false);
+                RectTransform tapRect = tapZone.AddComponent<RectTransform>();
+                tapRect.anchorMin = Vector2.zero;
+                tapRect.anchorMax = Vector2.one;
+                tapRect.offsetMin = Vector2.zero;
+                tapRect.offsetMax = new Vector2(-140f, 0f);
+                Image tapImage = tapZone.AddComponent<Image>();
+                tapImage.color = new Color(0f, 0f, 0f, 0f);
+                tapImage.raycastTarget = true;
+                MissionRowTapHandler tapHandler = tapZone.AddComponent<MissionRowTapHandler>();
+                tapHandler.onTap = onRowTap;
             }
         }
 
@@ -386,6 +476,44 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             return button;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 30): tap (not scroll) detection for
+        /// mission rows inside the board's ScrollRect — the same
+        /// pointer-down / pointer-up within 24 px pattern the DEST
+        /// picker uses (MobileControls.DestRowTapHandler), copied
+        /// here so the mission board does not depend on that
+        /// private nested class. A thumb tap drifts a few pixels;
+        /// a scroll moves far more.
+        /// </summary>
+        private class MissionRowTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPosition;
+            private bool down;
+
+            private const float TapMaxMovementPx = 24f;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPosition = eventData.position;
+                down = true;
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!down)
+                {
+                    return;
+                }
+                down = false;
+                if (onTap != null
+                    && Vector2.Distance(downPosition, eventData.position) <= TapMaxMovementPx)
+                {
+                    onTap();
+                }
+            }
         }
     }
 }
