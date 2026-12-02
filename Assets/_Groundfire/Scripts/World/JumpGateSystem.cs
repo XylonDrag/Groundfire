@@ -237,7 +237,7 @@ namespace Groundfire
             s_vosskBuilt = true;
             Vector3 vosskGate = GroundGatePositionFor(WorldId.Vossk);
             BuildGate(vosskGate, GroundGateYaw, "JumpGateGroundVossk", false, out instance.vosskGateDiscMat, WorldId.Vossk);
-            instance.BuildLightColumn(vosskGate, vosskGate.y);
+            instance.BuildLightColumn(vosskGate, vosskGate.y, WorldId.Vossk);
         }
 
         private void Awake()
@@ -288,12 +288,12 @@ namespace Groundfire
             if (groundGateDiscMat != null)
             {
                 float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
-                groundGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                groundGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Terran, a));
             }
             if (vosskGateDiscMat != null)
             {
                 float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
-                vosskGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                vosskGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Vossk, a));
             }
 
             // Safety net: a fresh New Game spawns grounded at
@@ -688,12 +688,12 @@ namespace Groundfire
             MeshFilter dmf = disc.AddComponent<MeshFilter>();
             dmf.sharedMesh = BuildDiscMesh(GateRingRadius - 1f, 32);
             MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
-            discMat = MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
+            discMat = MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
             dmr.sharedMaterial = discMat;
 
             // 4 rim beacons (emissive cyan, glow:false so they stay
             // full-bright — the day/night cycle never dims them).
-            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+            Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
             for (int i = 0; i < 4; i++)
             {
                 float a = 45f + i * 90f;
@@ -727,7 +727,7 @@ namespace Groundfire
         /// Ground gate only — the return gate is 300 m from the
         /// station and needs no beacon.
         /// </summary>
-        private void BuildLightColumn(Vector3 gatePos, float height)
+        private void BuildLightColumn(Vector3 gatePos, float height, WorldId world = WorldId.Terran)
         {
             GameObject col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             col.name = "GateBeaconColumn";
@@ -735,7 +735,7 @@ namespace Groundfire
             col.transform.localScale = new Vector3(6f, height * 0.5f, 6f);
             UnityEngine.Object.Destroy(col.GetComponent<Collider>());
             col.GetComponent<MeshRenderer>().sharedMaterial =
-                MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.06f));
+                MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), world));
         }
 
         // --- mesh builders ---

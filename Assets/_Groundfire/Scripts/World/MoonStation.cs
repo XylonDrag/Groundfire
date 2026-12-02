@@ -143,7 +143,14 @@ namespace Groundfire
         // one of those would pulse every window in the world
         // using that colour).
         private Material beaconMat;
-        private static readonly Color BeaconColour = new Color(0.4f, 1.8f, 2.2f);
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the beacon is cyan in Terran, green in Vossk.
+        private static Color BeaconColourFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.3f, 1.9f, 0.6f)
+                : new Color(0.4f, 1.8f, 2.2f);
+        }
 
         public static void Ensure()
         {
@@ -184,7 +191,7 @@ namespace Groundfire
             if (beaconMat != null)
             {
                 float pulse = 0.6f + 0.6f * (0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f));
-                beaconMat.SetColor("_EmissionColor", BeaconColour * pulse);
+                beaconMat.SetColor("_EmissionColor", BeaconColourFor(World) * pulse);
             }
         }
 
@@ -193,10 +200,10 @@ namespace Groundfire
             // Same palette as the space station (2026-11-29
             // graphics pass: hull metallic 0.35, no reflection
             // probes anywhere — bright hulls read black otherwise).
-            Material hull = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
-            Material hullDark = WorldMaterials.Get(new Color(0.25f, 0.28f, 0.32f), 0.3f, 0.6f);
-            Material solar = WorldMaterials.Get(new Color(0.05f, 0.15f, 0.45f), 0.25f, 0.85f);
-            Material windowMat = WorldMaterials.GetEmissive(new Color(1.6f, 1.28f, 0.64f), false);
+            Material hull = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), World), 0.35f, 0.65f);
+            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), World), 0.3f, 0.6f);
+            Material solar = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.05f, 0.15f, 0.45f), World), 0.25f, 0.85f);
+            Material windowMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 1.28f, 0.64f), World), false);
             Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
 
             // Landing pad: 30 m disc, top 5 cm above the plain
@@ -239,9 +246,9 @@ namespace Groundfire
             if (lit != null)
             {
                 beaconMat = new Material(lit);
-                beaconMat.SetColor("_BaseColor", BeaconColour);
+                beaconMat.SetColor("_BaseColor", BeaconColourFor(World));
                 beaconMat.EnableKeyword("_EMISSION");
-                beaconMat.SetColor("_EmissionColor", BeaconColour);
+                beaconMat.SetColor("_EmissionColor", BeaconColourFor(World));
             }
             AddPart(transform, PrimitiveType.Sphere, new Vector3(24f, 27.5f, 16f),
                 new Vector3(1.8f, 1.8f, 1.8f),
@@ -267,7 +274,7 @@ namespace Groundfire
             column.transform.localScale = new Vector3(6f, 150f, 6f);
             UnityEngine.Object.Destroy(column.GetComponent<Collider>());
             column.GetComponent<MeshRenderer>().sharedMaterial =
-                JumpGateSystem.MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.06f));
+                JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), World));
         }
 
         private static void AddPart(Transform parent, PrimitiveType type, Vector3 localPos, Vector3 localScale, Material mat, string name)

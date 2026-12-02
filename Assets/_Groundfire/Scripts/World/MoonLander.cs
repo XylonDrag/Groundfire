@@ -89,13 +89,17 @@ namespace Groundfire
         // AmbientCreatures pattern). Built nose +Z with the local
         // origin at ground contact (y = 0 is the plain surface).
         // ------------------------------------------------------------------
+        // 2026-12-02 (galaxy map, build 21): near-black (V 0.15,
+        // S 0.08) — ThemeColor passes it through unchanged in both
+        // worlds, so the shared static needs no world variant. A
+        // field initializer cannot read the instance World (CS0236).
         private static readonly Material DarkMat =
             WorldMaterials.Get(new Color(0.12f, 0.13f, 0.15f), 0.4f, 0.5f);
 
         private void BuildLander()
         {
-            Material hullMat = WorldMaterials.Get(new Color(0.80f, 0.60f, 0.20f), 0.6f, 0.6f);
-            Material accentMat = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.3f, 0.5f);
+            Material hullMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.80f, 0.60f, 0.20f), World), 0.6f, 0.6f);
+            Material accentMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), World), 0.3f, 0.5f);
             Mesh hullMesh = PropMeshUtil.Combine(new System.Collections.Generic.List<Matrix4x4>(new Matrix4x4[]
             {
                 // Descent stage.
@@ -135,7 +139,7 @@ namespace Groundfire
             AddPart(go.transform, accentMesh, accentMat);
             // Red beacon, not headlights.
             AddPart(go.transform, lightMesh,
-                WorldMaterials.GetEmissive(new Color(1.6f, 0.2f, 0.15f)));
+                WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 0.2f, 0.15f), World)));
             // No collider, no health, no AI — static scenery.
 
             // 135 m east of the plain centre (SpaceEnvironment's

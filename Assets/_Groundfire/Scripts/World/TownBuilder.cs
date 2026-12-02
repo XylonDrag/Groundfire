@@ -132,41 +132,91 @@ namespace Groundfire
         // use low metallic and get their shine from the sun's specular
         // on a smooth surface instead. Verified in the three.js preview
         // (metallic 0.85+ rendered black).
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // every named material gains a For(world) variant. The bare
+        // getters are the Terran theme (unchanged values);
+        // For(Vossk) returns the same recipe in the Vossk greens.
+        // The cache keys are colour-based, so both themes coexist
+        // and each world's combined meshes keep their own material.
+        // Cloud / star materials are shared and cycle-tinted, so
+        // they have no For variant.
+        public static Material GlassBlueFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.14f, 0.40f, 0.28f), 0.25f, 0.8f)
+                : Get(new Color(0.16f, 0.32f, 0.52f), 0.25f, 0.8f);
+        }
+
         public static Material GlassBlue
         {
-            get { return Get(new Color(0.16f, 0.32f, 0.52f), 0.25f, 0.8f); }
+            get { return GlassBlueFor(WorldId.Terran); }
+        }
+
+        public static Material GlassBlueLightFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.18f, 0.46f, 0.32f), 0.25f, 0.8f)
+                : Get(new Color(0.20f, 0.38f, 0.58f), 0.25f, 0.8f);
         }
 
         public static Material GlassBlueLight
         {
-            get { return Get(new Color(0.20f, 0.38f, 0.58f), 0.25f, 0.8f); }
+            get { return GlassBlueLightFor(WorldId.Terran); }
+        }
+
+        public static Material WarmWindowFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(new Color(0.65f, 1.0f, 0.30f))
+                : GetEmissive(new Color(1.0f, 0.58f, 0.20f));
         }
 
         public static Material WarmWindow
         {
-            get { return GetEmissive(new Color(1.0f, 0.58f, 0.20f)); }
+            get { return WarmWindowFor(WorldId.Terran); }
         }
 
         // 2026-11-29 cities DETAIL PASS: two more warm window tones so
         // the lit belts are not one flat colour — gold and rose, plus the
         // original amber. Towers pick one per belt by index, and one belt
         // in four stays dark (unlit glass) so the facades read lived-in.
+        public static Material WarmWindowGoldFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(new Color(0.75f, 1.0f, 0.35f))
+                : GetEmissive(new Color(1.0f, 0.72f, 0.30f));
+        }
+
         public static Material WarmWindowGold
         {
-            get { return GetEmissive(new Color(1.0f, 0.72f, 0.30f)); }
+            get { return WarmWindowGoldFor(WorldId.Terran); }
+        }
+
+        public static Material WarmWindowRoseFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(new Color(0.45f, 0.95f, 0.35f))
+                : GetEmissive(new Color(1.0f, 0.45f, 0.30f));
         }
 
         public static Material WarmWindowRose
         {
-            get { return GetEmissive(new Color(1.0f, 0.45f, 0.30f)); }
+            get { return WarmWindowRoseFor(WorldId.Terran); }
         }
 
         // 2026-11-29 cities DETAIL PASS: dark window mullions / frames
         // and antenna poles. Same low-metallic rule as the glass (0.1) —
         // no reflection probes, so nothing here may go high-metallic.
+        public static Material MullionDarkFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.08f, 0.14f, 0.10f), 0.1f, 0.4f)
+                : Get(new Color(0.10f, 0.12f, 0.16f), 0.1f, 0.4f);
+        }
+
         public static Material MullionDark
         {
-            get { return Get(new Color(0.10f, 0.12f, 0.16f), 0.1f, 0.4f); }
+            get { return MullionDarkFor(WorldId.Terran); }
         }
 
         // 2026-11-29 cities DETAIL PASS: rooftop beacons (red on the
@@ -178,14 +228,27 @@ namespace Groundfire
         // day and night. Stars no longer share BeaconWhite: they have
         // their own transparent material (StarMaterial) so the cycle
         // can fade them in at night and hide them by day.
+        public static Material BeaconRedFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(WorldTheme.VosskGreenAccent, false)
+                : GetEmissive(new Color(1.0f, 0.12f, 0.08f), false);
+        }
+
         public static Material BeaconRed
         {
-            get { return GetEmissive(new Color(1.0f, 0.12f, 0.08f), false); }
+            get { return BeaconRedFor(WorldId.Terran); }
+        }
+
+        public static Material BeaconWhiteFor(WorldId world)
+        {
+            // White is neutral — the same material in both worlds.
+            return GetEmissive(new Color(1.0f, 0.95f, 0.85f), false);
         }
 
         public static Material BeaconWhite
         {
-            get { return GetEmissive(new Color(1.0f, 0.95f, 0.85f), false); }
+            get { return BeaconWhiteFor(WorldId.Terran); }
         }
 
         // 2026-11-29 DAY/NIGHT CYCLE: the three cloud layers and the
@@ -214,29 +277,64 @@ namespace Groundfire
             get { return GetTransparentUnlit(new Color(1.0f, 1.0f, 1.0f, 0.0f)); }
         }
 
+        public static Material FrameWhiteFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.72f, 0.85f, 0.75f), 0.15f, 0.55f)
+                : Get(new Color(0.80f, 0.83f, 0.87f), 0.15f, 0.55f);
+        }
+
         public static Material FrameWhite
         {
-            get { return Get(new Color(0.80f, 0.83f, 0.87f), 0.15f, 0.55f); }
+            get { return FrameWhiteFor(WorldId.Terran); }
+        }
+
+        public static Material ArchSilverFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.75f, 0.88f, 0.78f), 0.35f, 0.7f)
+                : Get(new Color(0.85f, 0.88f, 0.92f), 0.35f, 0.7f);
         }
 
         public static Material ArchSilver
         {
-            get { return Get(new Color(0.85f, 0.88f, 0.92f), 0.35f, 0.7f); }
+            get { return ArchSilverFor(WorldId.Terran); }
+        }
+
+        public static Material NeonBlueFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(WorldTheme.VosskGreenAccent)
+                : GetEmissive(new Color(0.12f, 0.55f, 1.0f));
         }
 
         public static Material NeonBlue
         {
-            get { return GetEmissive(new Color(0.12f, 0.55f, 1.0f)); }
+            get { return NeonBlueFor(WorldId.Terran); }
+        }
+
+        public static Material DashWhiteFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? GetEmissive(new Color(0.45f, 0.95f, 0.55f))
+                : GetEmissive(new Color(0.55f, 0.80f, 1.0f));
         }
 
         public static Material DashWhite
         {
-            get { return GetEmissive(new Color(0.55f, 0.80f, 1.0f)); }
+            get { return DashWhiteFor(WorldId.Terran); }
+        }
+
+        public static Material TerraceGreenFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(WorldTheme.VosskGreenMid, 0f, 0.6f)
+                : Get(new Color(0.14f, 0.42f, 0.18f), 0f, 0.6f);
         }
 
         public static Material TerraceGreen
         {
-            get { return Get(new Color(0.14f, 0.42f, 0.18f), 0f, 0.6f); }
+            get { return TerraceGreenFor(WorldId.Terran); }
         }
 
         // 2026-11-30 model replacement: materials for the real building
@@ -244,14 +342,28 @@ namespace Groundfire
         // 0.462/0.130/0.068 linear -> sRGB); trunk is the Park Tree's
         // trunk (0.195/0.084/0.037 linear -> sRGB). Flat colours like
         // the rest of the city — no textures.
+        public static Material TowerBrickFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.42f, 0.52f, 0.36f), 0f, 0.6f)
+                : Get(new Color(0.71f, 0.40f, 0.29f), 0f, 0.6f);
+        }
+
         public static Material TowerBrick
         {
-            get { return Get(new Color(0.71f, 0.40f, 0.29f), 0f, 0.6f); }
+            get { return TowerBrickFor(WorldId.Terran); }
+        }
+
+        public static Material TowerTreeTrunkFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.38f, 0.42f, 0.22f), 0f, 0.6f)
+                : Get(new Color(0.48f, 0.32f, 0.21f), 0f, 0.6f);
         }
 
         public static Material TowerTreeTrunk
         {
-            get { return Get(new Color(0.48f, 0.32f, 0.21f), 0f, 0.6f); }
+            get { return TowerTreeTrunkFor(WorldId.Terran); }
         }
 
         // 2026-11-30 model replacement: the Poly Skyscraper's textured
@@ -260,6 +372,30 @@ namespace Groundfire
         // shared by every Poly tower; falls back to GlassBlue if the
         // texture or the shader is missing, so the city still builds.
         private static Material polyTowerMaterial;
+        private static Material polyTowerMaterialVossk;
+        public static Material PolyTowerFor(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                if (polyTowerMaterialVossk != null)
+                {
+                    return polyTowerMaterialVossk;
+                }
+                Material baseMat = PolyTower;
+                if (baseMat == null)
+                {
+                    return GlassBlueFor(world);
+                }
+                // Same texture, green-tinted base colour (a material
+                // colour multiply — no second texture needed).
+                polyTowerMaterialVossk = new Material(baseMat.shader);
+                polyTowerMaterialVossk.CopyPropertiesFromMaterial(baseMat);
+                polyTowerMaterialVossk.SetColor("_BaseColor", new Color(0.7f, 1.0f, 0.7f));
+                return polyTowerMaterialVossk;
+            }
+            return PolyTower;
+        }
+
         public static Material PolyTower
         {
             get
@@ -295,9 +431,16 @@ namespace Groundfire
             }
         }
 
+        public static Material RoadAsphaltFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? Get(new Color(0.04f, 0.07f, 0.05f), 0.3f, 0.95f)
+                : Get(new Color(0.05f, 0.05f, 0.07f), 0.3f, 0.95f);
+        }
+
         public static Material RoadAsphalt
         {
-            get { return Get(new Color(0.05f, 0.05f, 0.07f), 0.3f, 0.95f); }
+            get { return RoadAsphaltFor(WorldId.Terran); }
         }
 
         // Transparent URP Unlit, normal alpha blend (same recipe as
@@ -592,6 +735,71 @@ namespace Groundfire
         public static readonly Color FogColor = new Color(0.55f, 0.36f, 0.26f);
         public static readonly Color SunColor = new Color(1.0f, 0.52f, 0.26f);
 
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the homeworld the theme is currently applied for. The
+        // day/night cycle reads this in Start() so a Vossk save
+        // load gets Vossk keyframes from the first frame.
+        public static WorldId CurrentWorld { get; private set; } = WorldId.Terran;
+
+        // Canonical Vossk greens, measured from the real GoF2 Vossk
+        // FHD textures (HSoc / SKanarr / KSuukk / Nasrrk / NTirrk /
+        // BattleshipVossk): hulls dark teal-grey with green accents.
+        // The theme is the Vossk ship colours, not a flat green wash.
+        public static readonly Color VosskGreenMid = new Color(0.15f, 0.65f, 0.26f);    // #26A643
+        public static readonly Color VosskGreenAccent = new Color(0.13f, 0.94f, 0.38f); // #20F060
+        public static readonly Color VosskGreenDark = new Color(0.18f, 0.44f, 0.15f);   // #2E6F27
+
+        /// <summary>
+        /// Re-themes one Terran colour for the Vossk homeworld: the
+        /// hue rotates toward the Vossk green (120 deg) by 75% of
+        /// the shortest angular distance; saturation and value are
+        /// kept, so a bright orange becomes a bright green and a
+        /// dark blue becomes a dark teal-green. Near-neutrals
+        /// (saturation below 0.20) and near-black (value below
+        /// 0.12) pass through unchanged — steel, deck, white and
+        /// shadow stay steel, deck, white and shadow. HDR colours
+        /// (emissive values above 1) shift the same way: hue and
+        /// saturation come from the channel ratios and value is the
+        /// max channel, so the brightness survives the shift.
+        /// Terran is returned unchanged.
+        /// </summary>
+        public static Color ThemeColor(Color color, WorldId world)
+        {
+            if (world == WorldId.Terran)
+            {
+                return color;
+            }
+            Color.RGBToHSV(color, out float h, out float s, out float v);
+            if (s < 0.20f || v < 0.12f)
+            {
+                return color;
+            }
+            float target = 120f / 360f;
+            float d = target - h;
+            while (d > 0.5f) d -= 1f;
+            while (d < -0.5f) d += 1f;
+            float nh = h + d * 0.75f;
+            if (nh < 0f) nh += 1f;
+            else if (nh >= 1f) nh -= 1f;
+            Color shifted = Color.HSVToRGB(nh, s, v);
+            shifted.a = color.a;
+            return shifted;
+        }
+
+        /// <summary>
+        /// The pulsing gate-disc colour for a world (alpha set by
+        /// the pulsing caller): cyan in Terran, accent green in
+        /// Vossk. One helper so the disc pulsers (ground gates,
+        /// return / inter-world gates, mine return disc) can never
+        /// drift apart.
+        /// </summary>
+        public static Color GateDiscColor(WorldId world, float alpha)
+        {
+            return world == WorldId.Vossk
+                ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
+                : new Color(0.15f, 0.75f, 1.0f, alpha);
+        }
+
         // Sunset sun: low in the west (elevation 11 deg, azimuth 265 deg).
         // The light shines FROM the sun toward the scene, i.e. along
         // -sunDir; LookRotation points +Z along the travel direction.
@@ -616,20 +824,49 @@ namespace Groundfire
             return Quaternion.LookRotation(-sunDir, Vector3.up);
         }
 
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // ONE Procedural skybox material for the whole run. The
+        // day/night cycle holds a reference to it (DayNightCycle.
+        // Start), so a world switch must update THIS material's
+        // properties, never create a new one — a new material
+        // would leave the cycle driving the old, invisible one.
+        private static Material skyboxMaterial;
+
         public static void Apply()
         {
+            Apply(CurrentWorld);
+        }
+
+        /// <summary>
+        /// Applies one world's sunset state (the u = 0 keyframe):
+        /// skybox, fog, ambient and sun. The day/night cycle then
+        /// takes over from the same keyframe set on the next frame
+        /// (Start applies u = 0 synchronously), so these values
+        /// only stand for a single frame — they are the shifted
+        /// u = 0 keyframe values, rounded to two decimals.
+        /// </summary>
+        public static void Apply(WorldId world)
+        {
+            CurrentWorld = world;
+            bool vossk = world == WorldId.Vossk;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
             if (skyShader != null)
             {
-                sky = new Material(skyShader);
-                sky.SetFloat("_SunDisk", 2f);
+                if (skyboxMaterial == null)
+                {
+                    skyboxMaterial = new Material(skyShader);
+                    skyboxMaterial.SetFloat("_SunDisk", 2f);
+                    skyboxMaterial.SetFloat("_SunSizeConvergence", 3f);
+                }
+                sky = skyboxMaterial;
                 sky.SetFloat("_SunSize", 0.06f);
-                sky.SetFloat("_SunSizeConvergence", 3f);
                 sky.SetFloat("_AtmosphereThickness", 1.8f);
-                sky.SetColor("_SkyTint", new Color(0.16f, 0.28f, 0.55f));
-                sky.SetColor("_GroundColor", new Color(0.48f, 0.30f, 0.20f));
+                sky.SetColor("_SkyTint", vossk
+                    ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
+                sky.SetColor("_GroundColor", vossk
+                    ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", 1.3f);
                 RenderSettings.skybox = sky;
                 if (cam != null)
@@ -647,16 +884,21 @@ namespace Groundfire
                 }
             }
             RenderSettings.fog = true;
-            RenderSettings.fogColor = FogColor;
+            RenderSettings.fogColor = vossk
+                ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
-            RenderSettings.ambientSkyColor = new Color(0.28f, 0.30f, 0.44f);
-            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.38f, 0.30f);
-            RenderSettings.ambientGroundColor = new Color(0.14f, 0.11f, 0.11f);
+            RenderSettings.ambientSkyColor = vossk
+                ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
+            RenderSettings.ambientEquatorColor = vossk
+                ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
+            RenderSettings.ambientGroundColor = vossk
+                ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
             {
-                sun.color = SunColor;
+                sun.color = vossk
+                    ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
             // 2026-11-29 DAY/NIGHT CYCLE: starts at sunset (u = 0),
@@ -664,6 +906,29 @@ namespace Groundfire
             // 300 s. If the scene has no sun light the cycle still
             // drives sky/fog/ambient/glow.
             DayNightCycle.Start(sky, sun, cam);
+        }
+
+        /// <summary>
+        /// The one-call theme switch (galaxy map, build 21): sets
+        /// the world's sunset state and switches the day/night
+        /// cycle's keyframe set. Called by GameManager.CurrentWorld's
+        /// setter on every world change, so map travel, the gate
+        /// jump, respawn and save load all switch the theme the
+        /// same way. While in space the cycle is frozen and the
+        /// skybox/fog are the space rendering — only the keyframe
+        /// set switches, and the ground state applies when the
+        /// player lands (RestoreGroundRendering + the cycle).
+        /// </summary>
+        public static void ApplyWorldTheme(WorldId world)
+        {
+            CurrentWorld = world;
+            if (JumpGateSystem.IsInSpace)
+            {
+                DayNightCycle.SetWorld(world);
+                return;
+            }
+            Apply(world);
+            DayNightCycle.SetWorld(world);
         }
     }
 
@@ -897,6 +1162,69 @@ namespace Groundfire
                 new Color(0.98f, 0.82f, 0.68f), 1.00f, 0.00f, 280f, 1500f),
         };
 
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the Vossk keyframe set is the Terran set with every
+        // colour hue-shifted toward green (WorldTheme.ThemeColor)
+        // — same sun path, same timings, same fog distances, so
+        // the day/night rhythm is identical and only the palette
+        // changes. Built once from the Terran set, so the two can
+        // never drift apart. Declared after `keys` (static fields
+        // initialise in textual order).
+        private static readonly Keyframe[] vosskKeys = ShiftKeys(keys);
+
+        private static Keyframe[] ShiftKeys(Keyframe[] source)
+        {
+            Keyframe[] shifted = new Keyframe[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                Keyframe k = source[i];
+                shifted[i] = new Keyframe(k.u, k.lightElevDeg, k.lightAzimDeg, k.sunSize,
+                    k.exposure, k.atmosphere,
+                    WorldTheme.ThemeColor(k.skyTint, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.groundColor, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.fogColor, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.ambSky, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.ambEquator, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.ambGround, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.sunColor, WorldId.Vossk),
+                    k.sunIntensity, k.glowLevel,
+                    WorldTheme.ThemeColor(k.cloudTint, WorldId.Vossk),
+                    k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
+            }
+            return shifted;
+        }
+
+        // The world this cycle's keyframes belong to. Set from
+        // WorldTheme.CurrentWorld in Start() and by SetWorld() on
+        // travel — the keyframe set switches, the time of day does
+        // not reset.
+        private WorldId world = WorldId.Terran;
+
+        private Keyframe[] ActiveKeys
+        {
+            get { return world == WorldId.Vossk ? vosskKeys : keys; }
+        }
+
+        /// <summary>
+        /// Switches the keyframe set to a world's and re-applies at
+        /// the current time of day (no jump, no reset). A no-op
+        /// before the cycle exists — Start() reads
+        /// WorldTheme.CurrentWorld, which ApplyWorldTheme sets first.
+        /// </summary>
+        public static void SetWorld(WorldId newWorld)
+        {
+            if (instance == null)
+            {
+                return;
+            }
+            if (instance.world == newWorld)
+            {
+                return;
+            }
+            instance.world = newWorld;
+            instance.Apply((instance.time / CycleLengthSeconds) % 1f);
+        }
+
         private static DayNightCycle instance;
 
         private static readonly int SunSizeId = Shader.PropertyToID("_SunSize");
@@ -938,6 +1266,10 @@ namespace Groundfire
             instance.cloudHighBaseAlpha = instance.cloudHigh != null ? instance.cloudHigh.GetColor(BaseColorId).a : 0.15f;
             // A lock saved from a previous session applies from the
             // first frame; otherwise the cycle starts at sunset as before.
+            // 2026-12-02 (galaxy map, build 21): the keyframe set
+            // follows the world's theme — a Vossk save load starts
+            // on the green set, not the Terran one.
+            instance.world = WorldTheme.CurrentWorld;
             instance.time = LockMode == LockDay ? DayLockU * CycleLengthSeconds
                 : LockMode == LockNight ? NightLockU * CycleLengthSeconds : 0f;
             instance.Apply((instance.time / CycleLengthSeconds) % 1f);
@@ -962,25 +1294,28 @@ namespace Groundfire
             // Segment lookup. The last keyframe (u = 0.90, afternoon)
             // wraps to the sunset keyframe (keys[0], u = 1.00) so the
             // final 30 s warm back into sunset instead of freezing.
+            // 2026-12-02 (galaxy map, build 21): the active set is
+            // the current world's — Terran or Vossk.
+            Keyframe[] active = ActiveKeys;
             Keyframe a;
             Keyframe b;
             float t;
-            if (u >= keys[keys.Length - 1].u)
+            if (u >= active[active.Length - 1].u)
             {
-                a = keys[keys.Length - 1];
-                b = keys[0];
+                a = active[active.Length - 1];
+                b = active[0];
                 float span = 1f - a.u;
                 t = span > 0.0001f ? (u - a.u) / span : 0f;
             }
             else
             {
                 int i = 0;
-                while (i < keys.Length - 2 && u >= keys[i + 1].u)
+                while (i < active.Length - 2 && u >= active[i + 1].u)
                 {
                     i++;
                 }
-                a = keys[i];
-                b = keys[i + 1];
+                a = active[i];
+                b = active[i + 1];
                 float span = b.u - a.u;
                 t = span > 0.0001f ? (u - a.u) / span : 0f;
             }
@@ -1056,13 +1391,43 @@ namespace Groundfire
     }
 
     public class TownBuilder : MonoBehaviour
-    {        // v5: windows glow cyan (emissive, not dark glass).
-        private static readonly Color WindowColor = new Color(0.10f, 0.85f, 1.0f);
-        private static readonly Color RoofColor = new Color(0.07f, 0.08f, 0.10f);
-        private static readonly Color PoleColor = new Color(0.3f, 0.3f, 0.32f);
+    {
+        // v5: windows glow cyan (emissive, not dark glass).
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the town accent colours are world-aware — cyan in Terran,
+        // green in Vossk. Roof / pole are near-neutral, so the
+        // hue-shift leaves them unchanged.
+        private static Color WindowColorFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? WorldTheme.VosskGreenAccent
+                : new Color(0.10f, 0.85f, 1.0f);
+        }
+
+        private static Color RoofColorFor(WorldId world)
+        {
+            return WorldTheme.ThemeColor(new Color(0.07f, 0.08f, 0.10f), world);
+        }
+
+        private static Color PoleColorFor(WorldId world)
+        {
+            return WorldTheme.ThemeColor(new Color(0.3f, 0.3f, 0.32f), world);
+        }
+
         // v5: lamps glow cyan (was warm amber).
-        private static readonly Color LampColor = new Color(0.20f, 0.90f, 1.0f);
-        private static readonly Color SignColor = new Color(0.75f, 0.95f, 1.0f);
+        private static Color LampColorFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.20f, 0.95f, 0.45f)
+                : new Color(0.20f, 0.90f, 1.0f);
+        }
+
+        private static Color SignColorFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.75f, 1.0f, 0.80f)
+                : new Color(0.75f, 0.95f, 1.0f);
+        }
 
         // v5: garage bodies are dark gunmetal for all towns; town
         // identity is the neon trim (NeonColor), not the body.
@@ -1079,6 +1444,13 @@ namespace Groundfire
         // Stonepeak magenta-rose.
         private static Color NeonColor(TownId town)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green
+            // theme): every Vossk town's neon is the accent green
+            // — the homeworld reads as one faction, not eight.
+            if (WorldData.WorldOf(town) == WorldId.Vossk)
+            {
+                return WorldTheme.VosskGreenAccent;
+            }
             switch (town)
             {
                 case TownId.Dusthaven: return new Color(0.05f, 0.70f, 0.90f);
@@ -1089,16 +1461,6 @@ namespace Groundfire
                 case TownId.Canopy: return new Color(0.10f, 0.90f, 0.45f);
                 case TownId.Frostholm: return new Color(0.75f, 0.90f, 1.00f);
                 case TownId.Stonepeak: return new Color(0.90f, 0.25f, 0.60f);
-                // 2026-12-02 (build 17): the Vossk towns wear their
-                // Terran twin's neon (exact copy; build 5 re-themes).
-                case TownId.VosskDusthaven: return new Color(0.05f, 0.70f, 0.90f);
-                case TownId.VosskIronFlats: return new Color(0.45f, 0.30f, 0.85f);
-                case TownId.VosskRustport: return new Color(0.90f, 0.50f, 0.15f);
-                case TownId.VosskTimberfall: return new Color(0.15f, 0.75f, 0.30f);
-                case TownId.VosskGoldfield: return new Color(0.95f, 0.80f, 0.15f);
-                case TownId.VosskCanopy: return new Color(0.10f, 0.90f, 0.45f);
-                case TownId.VosskFrostholm: return new Color(0.75f, 0.90f, 1.00f);
-                case TownId.VosskStonepeak: return new Color(0.90f, 0.25f, 0.60f);
                 default: return new Color(0.05f, 0.70f, 0.90f);
             }
         }
@@ -1309,9 +1671,9 @@ namespace Groundfire
             for (int t = 0; t < 3; t++)
             {
                 PropMeshUtil.CreateCombined("CityGlassBlue" + taperSuffix[t] + nameSuffix, parent,
-                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 0], WorldMaterials.GlassBlue, true);
+                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 0], WorldMaterials.GlassBlueFor(world), true);
                 PropMeshUtil.CreateCombined("CityGlassBlueLight" + taperSuffix[t] + nameSuffix, parent,
-                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 1], WorldMaterials.GlassBlueLight, true);
+                    PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 1], WorldMaterials.GlassBlueLightFor(world), true);
             }
             // 2026-11-30 model replacement: one combined mesh per
             // (model part, material) for ALL towns. Glass bodies keep
@@ -1323,48 +1685,48 @@ namespace Groundfire
             if (useModels)
             {
                 PropMeshUtil.CreateCombined("CityApartmentGlass" + nameSuffix, parent,
-                    apartmentGlassMesh, modelLists.Glass[0, 0], WorldMaterials.GlassBlue, true);
+                    apartmentGlassMesh, modelLists.Glass[0, 0], WorldMaterials.GlassBlueFor(world), true);
                 PropMeshUtil.CreateCombined("CityApartmentGlassLight" + nameSuffix, parent,
-                    apartmentGlassMesh, modelLists.Glass[0, 1], WorldMaterials.GlassBlueLight, true);
+                    apartmentGlassMesh, modelLists.Glass[0, 1], WorldMaterials.GlassBlueLightFor(world), true);
                 PropMeshUtil.CreateCombined("CityApartmentWhite" + nameSuffix, parent,
-                    apartmentWhiteMesh, modelLists.White[0], WorldMaterials.FrameWhite, false);
+                    apartmentWhiteMesh, modelLists.White[0], WorldMaterials.FrameWhiteFor(world), false);
                 PropMeshUtil.CreateCombined("CityApartmentBrick" + nameSuffix, parent,
-                    apartmentBrickMesh, modelLists.Accent[0], WorldMaterials.TowerBrick, false);
+                    apartmentBrickMesh, modelLists.Accent[0], WorldMaterials.TowerBrickFor(world), false);
                 PropMeshUtil.CreateCombined("CityOfficeGlass" + nameSuffix, parent,
-                    officeGlassMesh, modelLists.Glass[1, 0], WorldMaterials.GlassBlue, true);
+                    officeGlassMesh, modelLists.Glass[1, 0], WorldMaterials.GlassBlueFor(world), true);
                 PropMeshUtil.CreateCombined("CityOfficeGlassLight" + nameSuffix, parent,
-                    officeGlassMesh, modelLists.Glass[1, 1], WorldMaterials.GlassBlueLight, true);
+                    officeGlassMesh, modelLists.Glass[1, 1], WorldMaterials.GlassBlueLightFor(world), true);
                 PropMeshUtil.CreateCombined("CityOfficeWhite" + nameSuffix, parent,
-                    officeWhiteMesh, modelLists.White[1], WorldMaterials.FrameWhite, false);
+                    officeWhiteMesh, modelLists.White[1], WorldMaterials.FrameWhiteFor(world), false);
                 PropMeshUtil.CreateCombined("CityOfficeRed" + nameSuffix, parent,
-                    officeRedMesh, modelLists.Accent[1], WorldMaterials.BeaconRed, false);
+                    officeRedMesh, modelLists.Accent[1], WorldMaterials.BeaconRedFor(world), false);
                 PropMeshUtil.CreateCombined("CityPolyTower" + nameSuffix, parent,
-                    polyTowerMesh, modelLists.PolyTower, WorldMaterials.PolyTower, true);
+                    polyTowerMesh, modelLists.PolyTower, WorldMaterials.PolyTowerFor(world), true);
                 PropMeshUtil.CreateCombined("CityStreetLampPole" + nameSuffix, parent,
-                    streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
+                    streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColorFor(world), 0.6f, 0.4f), false);
                 PropMeshUtil.CreateCombined("CityStreetLampGlow" + nameSuffix, parent,
-                    streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColor), false);
+                    streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColorFor(world)), false);
             }
             PropMeshUtil.CreateCombined("CityWarmWindows" + nameSuffix, parent, PropMeshUtil.Cube,
-                warmWindows, WorldMaterials.WarmWindow, false);
+                warmWindows, WorldMaterials.WarmWindowFor(world), false);
             PropMeshUtil.CreateCombined("CityWarmGold" + nameSuffix, parent, PropMeshUtil.Cube,
-                warmGold, WorldMaterials.WarmWindowGold, false);
+                warmGold, WorldMaterials.WarmWindowGoldFor(world), false);
             PropMeshUtil.CreateCombined("CityWarmRose" + nameSuffix, parent, PropMeshUtil.Cube,
-                warmRose, WorldMaterials.WarmWindowRose, false);
+                warmRose, WorldMaterials.WarmWindowRoseFor(world), false);
             PropMeshUtil.CreateCombined("CityFrameWhite" + nameSuffix, parent, PropMeshUtil.Cube,
-                frameWhite, WorldMaterials.FrameWhite, false);
+                frameWhite, WorldMaterials.FrameWhiteFor(world), false);
             PropMeshUtil.CreateCombined("CityNeonBlue" + nameSuffix, parent, PropMeshUtil.Cube,
-                neonBlue, WorldMaterials.NeonBlue, false);
+                neonBlue, WorldMaterials.NeonBlueFor(world), false);
             PropMeshUtil.CreateCombined("CityMullions" + nameSuffix, parent, PropMeshUtil.Cube,
-                mullions, WorldMaterials.MullionDark, false);
+                mullions, WorldMaterials.MullionDarkFor(world), false);
             PropMeshUtil.CreateCombined("CityBeaconRed" + nameSuffix, parent, PropMeshUtil.Cube,
-                beaconRed, WorldMaterials.BeaconRed, false);
+                beaconRed, WorldMaterials.BeaconRedFor(world), false);
             PropMeshUtil.CreateCombined("CityBeaconWhite" + nameSuffix, parent, PropMeshUtil.Cube,
-                beaconWhite, WorldMaterials.BeaconWhite, false);
+                beaconWhite, WorldMaterials.BeaconWhiteFor(world), false);
             PropMeshUtil.CreateCombined("CityTerraceSlabs" + nameSuffix, parent, PropMeshUtil.Cylinder,
-                terraceSlabs, WorldMaterials.FrameWhite, false);
+                terraceSlabs, WorldMaterials.FrameWhiteFor(world), false);
             PropMeshUtil.CreateCombined("CityNeonRings" + nameSuffix, parent, PropMeshUtil.Cylinder,
-                neonRings, WorldMaterials.NeonBlue, false);
+                neonRings, WorldMaterials.NeonBlueFor(world), false);
             // 2026-11-30 model replacement: rooftop-garden + hero-terrace
             // trees are real Park Trees (vinish.dev) when the models
             // loaded — the terraceGreen matrices (roof caps + hero
@@ -1375,35 +1737,35 @@ namespace Groundfire
                 modelLists.TreeGreen.AddRange(terraceGreen);
                 modelLists.TreeTrunk.AddRange(terraceGreen);
                 PropMeshUtil.CreateCombined("CityTerraceTree" + nameSuffix, parent,
-                    parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreen, false);
+                    parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreenFor(world), false);
                 PropMeshUtil.CreateCombined("CityTerraceTrunk" + nameSuffix, parent,
-                    parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunk, false);
+                    parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunkFor(world), false);
             }
             else
             {
                 PropMeshUtil.CreateCombined("CityTerraceGreen" + nameSuffix, parent, PropMeshUtil.Cone,
-                    terraceGreen, WorldMaterials.TerraceGreen, false);
+                    terraceGreen, WorldMaterials.TerraceGreenFor(world), false);
             }
             PropMeshUtil.CreateCombined("CityCrownFins" + nameSuffix, parent, PropMeshUtil.Cone,
-                crownFins, WorldMaterials.FrameWhite, false);
+                crownFins, WorldMaterials.FrameWhiteFor(world), false);
             // v5: windows are emissive cyan, not dark glass. (The
             // only entry used to be the garage door — gone with the
             // hangar-mesh exterior, 2026-12-02 — so this batch is
             // empty now and CreateCombined no-ops on it.)
             PropMeshUtil.CreateCombined("TownWindows" + nameSuffix, parent, PropMeshUtil.Cube,
-                windows, WorldMaterials.GetEmissive(WindowColor), false);
+                windows, WorldMaterials.GetEmissive(WindowColorFor(world)), false);
             PropMeshUtil.CreateCombined("TownRoofs" + nameSuffix, parent, PropMeshUtil.Cube,
-                roofs, WorldMaterials.Get(RoofColor), false);
+                roofs, WorldMaterials.Get(RoofColorFor(world)), false);
             PropMeshUtil.CreateCombined("TownLightPoles" + nameSuffix, parent, PropMeshUtil.Cylinder,
-                poles, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
+                poles, WorldMaterials.Get(PoleColorFor(world), 0.6f, 0.4f), false);
             // 2026-11-30 model replacement: lamps is empty when
             // useModels — the garage lamps are the StreetLamp model
             // (CityStreetLampGlow above); the cube list is the
             // procedural fallback and no-ops on empty.
             PropMeshUtil.CreateCombined("TownLamps" + nameSuffix, parent, PropMeshUtil.Cube,
-                lamps, WorldMaterials.GetEmissive(LampColor), false);
+                lamps, WorldMaterials.GetEmissive(LampColorFor(world)), false);
             PropMeshUtil.CreateCombined("TownSigns" + nameSuffix, parent, PropMeshUtil.Cube,
-                signs, WorldMaterials.Get(SignColor), false);
+                signs, WorldMaterials.Get(SignColorFor(world)), false);
             // v5: one neon-trim mesh per town (town accent colour).
             // 2026-11-30 (Jesse: new towns): all 8 towns; indexed by
             // (int)town, not by position in this array.
@@ -1712,7 +2074,7 @@ namespace Groundfire
             Quaternion shelterRot = Quaternion.Euler(0f,
                 HangarExterior.ShelterYawDegrees(garageYaw), 0f);
             HangarExterior.Build(townRoot.transform, town.ToString() + "_Garage",
-                shelterPos, shelterRot);
+                shelterPos, shelterRot, WorldData.WorldOf(town));
 
             // Garage trigger zone moves with the building, beside the road.
             GameObject zoneObject = new GameObject("GarageZone");

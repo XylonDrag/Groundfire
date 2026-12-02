@@ -415,12 +415,22 @@ namespace Groundfire
         private System.Collections.Generic.List<Material> returnGateDiscMats =
             new System.Collections.Generic.List<Material>();
 
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // each disc\'s world, in the same order as returnGateDiscMats
+        // — the pulse colour is cyan in Terran, accent green in Vossk.
+        private System.Collections.Generic.List<WorldId> returnGateDiscWorlds =
+            new System.Collections.Generic.List<WorldId>();
+
         // 2026-12-02 (galaxy map, build 20 — inter-world gate):
         // the inter-world rings' discs, pulsed in Update with
         // the same recipe as the return gates' (own material
         // instances, not the shared cache).
         private System.Collections.Generic.List<Material> interWorldGateDiscMats =
             new System.Collections.Generic.List<Material>();
+
+        // 2026-12-02 (galaxy map, build 21): same, for the inter-world rings.
+        private System.Collections.Generic.List<WorldId> interWorldGateDiscWorlds =
+            new System.Collections.Generic.List<WorldId>();
 
         public static void Ensure()
         {
@@ -680,7 +690,7 @@ namespace Groundfire
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
             MeshRenderer mr = planet.AddComponent<MeshRenderer>();
             Material planetMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            planetMat.SetTexture("_BaseMap", BuildPlanetTexture());
+            planetMat.SetTexture("_BaseMap", BuildPlanetTexture(world));
             planetMat.SetFloat("_Metallic", 0f);
             planetMat.SetFloat("_Smoothness", 0.4f);
             mr.sharedMaterial = planetMat;
@@ -693,19 +703,19 @@ namespace Groundfire
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
             MeshRenderer amr = atmo.AddComponent<MeshRenderer>();
-            amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(new Color(0.4f, 0.7f, 1.0f, 0.08f));
+            amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
         }
 
-        private Texture2D BuildPlanetTexture()
+        private Texture2D BuildPlanetTexture(WorldId world)
         {
             int w = 512;
             int h = 256;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             tex.wrapMode = TextureWrapMode.Repeat;
-            Color ocean = new Color(0.05f, 0.25f, 0.55f);
-            Color land = new Color(0.25f, 0.45f, 0.18f);
-            Color desert = new Color(0.55f, 0.45f, 0.25f);
-            Color ice = new Color(0.9f, 0.93f, 0.95f);
+            Color ocean = world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -863,7 +873,7 @@ namespace Groundfire
             mf.sharedMesh = mesh;
             MeshRenderer mr = moon.AddComponent<MeshRenderer>();
             Material moonMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            moonMat.SetTexture("_BaseMap", BuildMoonTexture());
+            moonMat.SetTexture("_BaseMap", BuildMoonTexture(world));
             moonMat.SetFloat("_Metallic", 0f);
             moonMat.SetFloat("_Smoothness", 0.9f);
             mr.sharedMaterial = moonMat;
@@ -884,7 +894,7 @@ namespace Groundfire
             // 7 rocks, d 150–235 m, radius 3–7 m — seated on the
             // terrain function, not the old radial profile, so they
             // follow the relief and the shoulder craters.
-            Material rockMat = WorldMaterials.Get(new Color(0.32f, 0.32f, 0.33f), 0f, 0.9f);
+            Material rockMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.32f, 0.32f, 0.33f), world), 0f, 0.9f);
             for (int i = 0; i < 7; i++)
             {
                 float a = (float)rng.NextDouble() * Mathf.PI * 2f;
@@ -919,8 +929,8 @@ namespace Groundfire
             col.transform.localScale = new Vector3(6f, 150f, 6f);
             UnityEngine.Object.Destroy(col.GetComponent<Collider>());
             col.GetComponent<MeshRenderer>().sharedMaterial =
-                JumpGateSystem.MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.06f));
-            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+                JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), world));
+            Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
             GameObject foot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             foot.name = "MoonBeaconFoot";
             foot.transform.SetParent(moon.transform, false);
@@ -948,7 +958,7 @@ namespace Groundfire
             }
         }
 
-        private Texture2D BuildMoonTexture()
+        private Texture2D BuildMoonTexture(WorldId world)
         {
             int w = 512;
             int h = 256;
@@ -982,7 +992,7 @@ namespace Groundfire
                     float n = 0.6f * Noise2(u * 6f, v * 6f)
                         + 0.4f * Noise2(u * 14f + 3.7f, v * 14f + 1.3f);
                     float g = 0.42f + (n - 0.5f) * 0.35f;
-                    Color c = new Color(g, g, g * 1.02f);
+                    Color c = world == WorldId.Vossk ? new Color(g * 0.92f, g * 1.06f, g * 0.96f) : new Color(g, g, g * 1.02f);
                     for (int i = 0; i < craterCount; i++)
                     {
                         // Wrap in u so craters crossing the seam
@@ -1020,10 +1030,10 @@ namespace Groundfire
             // space either — hull metallic cut 0.6/0.55 -> 0.35/0.3
             // (same black-reading rule as the vehicles), solar panels
             // glossier (0.85) for a GoF2 deep-blue panel sheen.
-            Material hull = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
-            Material hullDark = WorldMaterials.Get(new Color(0.25f, 0.28f, 0.32f), 0.3f, 0.6f);
-            Material solar = WorldMaterials.Get(new Color(0.05f, 0.15f, 0.45f), 0.25f, 0.85f);
-            Material windowMat = WorldMaterials.GetEmissive(new Color(1.6f, 1.28f, 0.64f), false);
+            Material hull = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.35f, 0.65f);
+            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
+            Material solar = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.05f, 0.15f, 0.45f), world), 0.25f, 0.85f);
+            Material windowMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 1.28f, 0.64f), world), false);
             Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
 
             // Central spine, 140 m long along X.
@@ -1095,6 +1105,7 @@ namespace Groundfire
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
+                returnGateDiscWorlds.Add(world);
             }
         }
 
@@ -1118,6 +1129,7 @@ namespace Groundfire
             if (discMat != null)
             {
                 interWorldGateDiscMats.Add(discMat);
+                interWorldGateDiscWorlds.Add(world);
             }
         }
 
@@ -1131,7 +1143,7 @@ namespace Groundfire
                 if (discMat != null)
                 {
                     float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
-                    discMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                    discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(returnGateDiscWorlds[i], a));
                 }
             }
             // Same pulse for the inter-world rings' discs.
@@ -1141,7 +1153,7 @@ namespace Groundfire
                 if (discMat != null)
                 {
                     float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
-                    discMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                    discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(interWorldGateDiscWorlds[i], a));
                 }
             }
         }

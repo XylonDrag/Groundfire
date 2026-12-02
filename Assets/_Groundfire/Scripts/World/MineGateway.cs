@@ -215,8 +215,15 @@ namespace Groundfire
         // pair (2026-12-02, build 18).
         private readonly System.Collections.Generic.List<Material> shaftGlowMats =
             new System.Collections.Generic.List<Material>();
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // each pulsed material's world, in the same order — the
+        // shaft glow is amber in Terran, green in Vossk.
+        private readonly System.Collections.Generic.List<WorldId> shaftGlowWorlds =
+            new System.Collections.Generic.List<WorldId>();
         private readonly System.Collections.Generic.List<Material> returnDiscMats =
             new System.Collections.Generic.List<Material>();
+        private readonly System.Collections.Generic.List<WorldId> returnDiscWorlds =
+            new System.Collections.Generic.List<WorldId>();
 
         public static void Ensure()
         {
@@ -284,7 +291,7 @@ namespace Groundfire
                 if (mat != null)
                 {
                     float a = 0.30f + 0.12f * Mathf.Sin(Time.time * 1.2f);
-                    mat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+                    mat.SetColor("_BaseColor", WorldTheme.ThemeColor(new Color(1.0f, 0.55f, 0.15f, a), shaftGlowWorlds[i]));
                 }
             }
             for (int i = 0; i < returnDiscMats.Count; i++)
@@ -293,7 +300,7 @@ namespace Groundfire
                 if (mat != null)
                 {
                     float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
-                    mat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                    mat.SetColor("_BaseColor", WorldTheme.GateDiscColor(returnDiscWorlds[i], a));
                 }
             }
         }
@@ -521,7 +528,7 @@ namespace Groundfire
 
             // Stone collar: 4 boxes around a 5x5 m opening, 0.8 m
             // tall, 1 m thick — the framed mouth in the ground.
-            Material stoneMat = WorldMaterials.Get(new Color(0.42f, 0.38f, 0.33f), 0f, 0.6f);
+            Material stoneMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.42f, 0.38f, 0.33f), world), 0f, 0.6f);
             List<Matrix4x4> collar = new List<Matrix4x4>();
             collar.Add(Matrix4x4.TRS(new Vector3(0f, 0.4f, -3f), Quaternion.identity, new Vector3(7f, 0.8f, 1f)));
             collar.Add(Matrix4x4.TRS(new Vector3(0f, 0.4f, 3f), Quaternion.identity, new Vector3(7f, 0.8f, 1f)));
@@ -550,16 +557,17 @@ namespace Groundfire
             glow.transform.localPosition = new Vector3(0f, -3.4f, 0f);
             glow.transform.localScale = new Vector3(4.6f, 0.1f, 4.6f);
             UnityEngine.Object.Destroy(glow.GetComponent<Collider>());
-            Material shaftGlow = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.35f));
+            Material shaftGlow = JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(1.0f, 0.55f, 0.15f, 0.35f), world));
             glow.GetComponent<MeshRenderer>().sharedMaterial = shaftGlow;
             shaftGlowMats.Add(shaftGlow);
+            shaftGlowWorlds.Add(world);
 
             // Headframe: four timber legs sloping inward from the
             // collar corners to a top platform 11 m up, cross braces
             // on both faces, a steel top beam, a sheave wheel and an
             // amber beacon on top. No colliders — the mouth must stay
             // drivable and the legs stand outside the 5 m opening.
-            Material timberMat = WorldMaterials.Get(new Color(0.45f, 0.32f, 0.18f), 0f, 0.6f);
+            Material timberMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.45f, 0.32f, 0.18f), world), 0f, 0.6f);
             Material steelMat = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
             List<Matrix4x4> legs = new List<Matrix4x4>();
             Vector3[] feet = new Vector3[]
@@ -605,7 +613,7 @@ namespace Groundfire
             UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
             wheel.GetComponent<MeshRenderer>().sharedMaterial = steelMat;
 
-            Material beaconMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.55f, 0.15f), false);
+            Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.0f, 0.55f, 0.15f), world), false);
             GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             beacon.name = "HeadframeBeacon";
             beacon.transform.SetParent(root.transform, false);
@@ -667,9 +675,10 @@ namespace Groundfire
             MeshFilter discMf = disc.AddComponent<MeshFilter>();
             discMf.sharedMesh = JumpGateSystem.BuildDiscMesh(2.85f, 32);
             MeshRenderer discMr = disc.AddComponent<MeshRenderer>();
-            Material returnDisc = JumpGateSystem.MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
+            Material returnDisc = JumpGateSystem.MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
             discMr.sharedMaterial = returnDisc;
             returnDiscMats.Add(returnDisc);
+            returnDiscWorlds.Add(world);
 
             // 4 rim beacons (emissive cyan), so the gate is
             // findable in the dark. 2026-12-01 (Jesse): the way
@@ -677,7 +686,7 @@ namespace Groundfire
             // bigger than the space gates' beacons (0.55 m
             // spheres, not 0.35 m), and the column below carries
             // the long-range cue.
-            Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+            Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
             for (int i = 0; i < 4; i++)
             {
                 float a = 45f + i * 90f;
@@ -713,7 +722,7 @@ namespace Groundfire
             column.transform.localScale = new Vector3(2.4f, 6f, 2.4f);
             UnityEngine.Object.Destroy(column.GetComponent<Collider>());
             column.GetComponent<MeshRenderer>().sharedMaterial =
-                JumpGateSystem.MakeTransparentUnlit(new Color(0.2f, 0.8f, 1.0f, 0.10f));
+                JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.10f), world));
 
             // The return trigger: 3.5 m sphere in the middle of the
             // disc, 3.2 m up — only a deliberate drive-through fires.

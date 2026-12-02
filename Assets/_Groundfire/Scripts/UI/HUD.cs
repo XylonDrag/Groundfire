@@ -750,9 +750,18 @@ namespace Groundfire
             // theme is build 5, not this one).
             string baseName = name;
             const string vosskSuffix = " — Vossk";
-            if (baseName != null && baseName.EndsWith(vosskSuffix, System.StringComparison.Ordinal))
+            bool isVossk = baseName != null && baseName.EndsWith(vosskSuffix, System.StringComparison.Ordinal);
+            if (isVossk)
             {
                 baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
+            }
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // every Vossk station marker reads green, whatever its
+            // kind — the HUD chrome stays gold, only the markers
+            // (and the galaxy map row) go green.
+            if (isVossk)
+            {
+                return new Color(0.30f, 0.95f, 0.45f, 1f);
             }
             if (baseName == "Moon Station")
             {

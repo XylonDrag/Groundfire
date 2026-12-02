@@ -198,15 +198,43 @@ namespace Groundfire
         private const float FollowLightY = -489.2f;
         private const float FollowLightRange = 45f;
         private const float FollowLightIntensity = 6f;
-        private static readonly Color FollowLightColour = new Color(1.0f, 0.75f, 0.45f);
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the mine's fog / ambient / lamps follow the instance's
+        // world — green fog and green lamps in the Vossk mine.
+        private static Color FollowLightColourFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.45f, 1.0f, 0.55f)
+                : new Color(1.0f, 0.75f, 0.45f);
+        }
 
         // Underground atmosphere (LateUpdate override, see header).
-        private static readonly Color MineFogColour = new Color(0.05f, 0.04f, 0.03f);
+        private static Color MineFogColourFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.03f, 0.07f, 0.03f)
+                : new Color(0.05f, 0.04f, 0.03f);
+        }
         private const float MineFogStart = 8f;
         private const float MineFogEnd = 240f;
-        private static readonly Color MineAmbientSky = new Color(0.10f, 0.09f, 0.08f);
-        private static readonly Color MineAmbientEquator = new Color(0.08f, 0.07f, 0.06f);
-        private static readonly Color MineAmbientGround = new Color(0.05f, 0.04f, 0.03f);
+        private static Color MineAmbientSkyFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.07f, 0.12f, 0.07f)
+                : new Color(0.10f, 0.09f, 0.08f);
+        }
+        private static Color MineAmbientEquatorFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.06f, 0.10f, 0.06f)
+                : new Color(0.08f, 0.07f, 0.06f);
+        }
+        private static Color MineAmbientGroundFor(WorldId world)
+        {
+            return world == WorldId.Vossk
+                ? new Color(0.03f, 0.06f, 0.03f)
+                : new Color(0.05f, 0.04f, 0.03f);
+        }
         // Sun leak mitigation (see header): the cycle re-sets the
         // full intensity every frame, so this scale is re-applied
         // every frame and never accumulates.
@@ -443,12 +471,12 @@ namespace Groundfire
             {
                 return;
             }
-            RenderSettings.fogColor = MineFogColour;
+            RenderSettings.fogColor = MineFogColourFor(World);
             RenderSettings.fogStartDistance = MineFogStart;
             RenderSettings.fogEndDistance = MineFogEnd;
-            RenderSettings.ambientSkyColor = MineAmbientSky;
-            RenderSettings.ambientEquatorColor = MineAmbientEquator;
-            RenderSettings.ambientGroundColor = MineAmbientGround;
+            RenderSettings.ambientSkyColor = MineAmbientSkyFor(World);
+            RenderSettings.ambientEquatorColor = MineAmbientEquatorFor(World);
+            RenderSettings.ambientGroundColor = MineAmbientGroundFor(World);
             // Sun leak: main-light shadows are off, so the sun
             // shines through the ceiling — dim it to 12% while
             // underground (the cycle re-sets full intensity every
@@ -492,7 +520,7 @@ namespace Groundfire
             if (tex != null)
             {
                 mat.SetTexture("_BaseMap", tex);
-                mat.SetColor("_BaseColor", Color.white);
+                mat.SetColor("_BaseColor", World == WorldId.Vossk ? new Color(0.8f, 1.0f, 0.8f) : Color.white);
             }
             else
             {
@@ -510,9 +538,9 @@ namespace Groundfire
 
         private void BuildRock()
         {
-            Material floorMat = MakeRockMaterial("Rock031", new Color(0.32f, 0.30f, 0.28f));
-            Material wallMat = MakeRockMaterial("Rock062", new Color(0.30f, 0.28f, 0.26f));
-            Material ceilingMat = MakeRockMaterial("Rock063", new Color(0.28f, 0.27f, 0.25f));
+            Material floorMat = MakeRockMaterial("Rock031", WorldTheme.ThemeColor(new Color(0.32f, 0.30f, 0.28f), World));
+            Material wallMat = MakeRockMaterial("Rock062", WorldTheme.ThemeColor(new Color(0.30f, 0.28f, 0.26f), World));
+            Material ceilingMat = MakeRockMaterial("Rock063", WorldTheme.ThemeColor(new Color(0.28f, 0.27f, 0.25f), World));
 
             // Floor: one 2000x14 m strip per tunnel, world-based UVs
             // (tile every 10 m). The E-W strips sit 0.02 m higher
@@ -728,8 +756,8 @@ namespace Groundfire
             // Bulb material is emissive with glow=false (never
             // dimmed by the day/night cycle — like the aviation
             // beacons), so the mine reads the same day and night.
-            Material rodMat = WorldMaterials.Get(new Color(0.25f, 0.23f, 0.20f), 0.35f, 0.5f);
-            Material bulbMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.72f, 0.35f), false);
+            Material rodMat = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.23f, 0.20f), World), 0.35f, 0.5f);
+            Material bulbMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.0f, 0.72f, 0.35f), World), false);
             List<Matrix4x4> rods = new List<Matrix4x4>();
             List<Matrix4x4> cages = new List<Matrix4x4>();
             List<Matrix4x4> bulbs = new List<Matrix4x4>();
@@ -784,7 +812,7 @@ namespace Groundfire
                 go.transform.position = new Vector3(0f, FollowLightY, 0f);
                 Light light = go.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = FollowLightColour;
+                light.color = FollowLightColourFor(World);
                 light.intensity = FollowLightIntensity;
                 light.range = FollowLightRange;
                 light.shadows = LightShadows.None;
@@ -1062,7 +1090,7 @@ namespace Groundfire
                 {
                     new Color(0.45f, 0.46f, 0.48f), // Cast
                     new Color(0.62f, 0.64f, 0.67f), // Steel
-                    new Color(0.75f, 0.15f, 0.12f), // Paint_Red
+                    WorldTheme.ThemeColor(new Color(0.75f, 0.15f, 0.12f), World), // Paint_Red
                     new Color(0.92f, 0.92f, 0.90f), // Paint_White
                     new Color(0.08f, 0.08f, 0.08f), // Paint_Black
                     new Color(0.55f, 0.55f, 0.55f), // Paint_Grey
@@ -1101,12 +1129,12 @@ namespace Groundfire
                 new Color[]
                 {
                     new Color(0.62f, 0.64f, 0.67f), // Steel
-                    new Color(0.85f, 0.65f, 0.15f), // Buffer_Beam
-                    new Color(0.75f, 0.15f, 0.12f), // Paint_Red
+                    WorldTheme.ThemeColor(new Color(0.85f, 0.65f, 0.15f), World), // Buffer_Beam
+                    WorldTheme.ThemeColor(new Color(0.75f, 0.15f, 0.12f), World), // Paint_Red
                     new Color(0.08f, 0.08f, 0.08f), // Paint_Black
-                    new Color(0.80f, 0.10f, 0.08f), // Glow_Red
+                    WorldTheme.ThemeColor(new Color(0.80f, 0.10f, 0.08f), World), // Glow_Red
                 },
-                null, null, 10, new Color(0.80f, 0.10f, 0.08f));
+                null, null, 10, WorldTheme.ThemeColor(new Color(0.80f, 0.10f, 0.08f), World));
             List<Matrix4x4> stops = new List<Matrix4x4>(spurStops);
             stops.Add(TrackMatrix(0f, -994f, 0f, 0.9525f));
             stops.Add(TrackMatrix(0f, 994f, 180f, 0.9525f));

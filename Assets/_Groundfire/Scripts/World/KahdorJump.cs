@@ -64,6 +64,9 @@ public class KahdorJump : MonoBehaviour
     private bool savedSpeedSliderValid;
 
     private static Texture2D spiralTexture;
+    // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+    // a second cached spiral for the Vossk world.
+    private static Texture2D spiralTextureVossk;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle }
 
@@ -194,6 +197,12 @@ public class KahdorJump : MonoBehaviour
     /// </summary>
     private void BuildPortal(Vector3 centre, Vector3 forward)
     {
+        // 2026-12-02 (galaxy map, build 21): the portal wears
+        // the world it opens in — green spiral / ring / beacons
+        // in Vossk. Build 5 is same-world only, so the portal's
+        // world is the current world; build 6 (cross-world
+        // Kahdor) will pass the destination instead.
+        WorldId world = GameManager.CurrentWorld;
         portalCentre = centre;
         portalForward = forward;
         portalRoot = new GameObject("KahdorPortal");
@@ -214,7 +223,7 @@ public class KahdorJump : MonoBehaviour
         spiralDisc.transform.localScale = new Vector3(PortalDiscSize, PortalDiscSize, 1f);
         UnityEngine.Object.Destroy(spiralDisc.GetComponent<Collider>());
         spiralDiscMat = JumpGateSystem.MakeTransparentUnlit(Color.white);
-        spiralDiscMat.SetTexture("_BaseMap", GetSpiralTexture());
+        spiralDiscMat.SetTexture("_BaseMap", GetSpiralTexture(world));
         spiralDisc.GetComponent<MeshRenderer>().sharedMaterial = spiralDiscMat;
 
         innerRing = new GameObject("InnerRing");
@@ -222,9 +231,9 @@ public class KahdorJump : MonoBehaviour
         MeshFilter innerFilter = innerRing.AddComponent<MeshFilter>();
         innerFilter.mesh = JumpGateSystem.BuildTorusMesh(PortalInnerRadius, PortalInnerTube, 24, 8);
         MeshRenderer innerRenderer = innerRing.AddComponent<MeshRenderer>();
-        innerRenderer.sharedMaterial = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+        innerRenderer.sharedMaterial = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
 
-        Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+        Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
         for (int i = 0; i < 4; i++)
         {
             float a = 45f + i * 90f;
@@ -248,9 +257,19 @@ public class KahdorJump : MonoBehaviour
     /// the circle and between the arms. The disc spins it in
     /// the flight loop; the texture itself never changes.
     /// </summary>
-    private static Texture2D GetSpiralTexture()
+    private static Texture2D GetSpiralTexture(WorldId world)
     {
-        if (spiralTexture != null)
+        // The Vossk spiral is a second cached texture — cyan
+        // centre fading to violet at the rim in Terran, green
+        // centre fading to dark green at the rim in Vossk.
+        if (world == WorldId.Vossk)
+        {
+            if (spiralTextureVossk != null)
+            {
+                return spiralTextureVossk;
+            }
+        }
+        else if (spiralTexture != null)
         {
             return spiralTexture;
         }
@@ -276,7 +295,9 @@ public class KahdorJump : MonoBehaviour
                 float arm = Mathf.Clamp01(wave * 0.5f + 0.5f);
                 float core = Mathf.Clamp01(1f - r * 0.7f);
                 float brightness = 0.25f + 0.75f * arm * core;
-                Color col = Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
+                Color col = world == WorldId.Vossk
+                    ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
+                    : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
                 byte a = (byte)(Mathf.Clamp01(brightness) * 255f);
                 pixels[idx] = new Color32(
                     (byte)(Mathf.Clamp01(col.r) * 255f),
@@ -287,7 +308,14 @@ public class KahdorJump : MonoBehaviour
         }
         tex.SetPixels32(pixels);
         tex.Apply();
-        spiralTexture = tex;
+        if (world == WorldId.Vossk)
+        {
+            spiralTextureVossk = tex;
+        }
+        else
+        {
+            spiralTexture = tex;
+        }
         return tex;
     }
 

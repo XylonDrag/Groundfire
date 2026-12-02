@@ -208,7 +208,7 @@ namespace Groundfire
             public Color Emissive;
         }
 
-        public static StructureModelSpec GetSpec(string name)
+        public static StructureModelSpec GetSpec(string name, WorldId world = WorldId.Terran)
         {
             StructureModelSpec s = new StructureModelSpec();
             s.Name = name;
@@ -346,6 +346,20 @@ namespace Groundfire
                     Debug.LogError("[StructureModels] Unknown structure model: " + name);
                     break;
             }
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the Vossk structures wear the same models with their
+            // accent colours hue-shifted to green (orange paint,
+            // yellow, red, amber accent, blue solar/glass); the
+            // neutrals (steel, deck, white, dark, regolith, alloy)
+            // pass through the shift unchanged.
+            if (world == WorldId.Vossk && s.Colors != null)
+            {
+                for (int i = 0; i < s.Colors.Length; i++)
+                {
+                    s.Colors[i] = WorldTheme.ThemeColor(s.Colors[i], world);
+                }
+                s.Emissive = WorldTheme.ThemeColor(s.Emissive, world);
+            }
             return s;
         }
 
@@ -429,9 +443,9 @@ namespace Groundfire
         /// missing model never breaks the build.
         /// </summary>
         public static GameObject Place(Transform parent, string name, string objName,
-            Vector3 pos, float yawDeg)
+            Vector3 pos, float yawDeg, WorldId world = WorldId.Terran)
         {
-            StructureModelSpec spec = GetSpec(name);
+            StructureModelSpec spec = GetSpec(name, world);
             Mesh mesh = LoadMesh(name);
             if (mesh == null)
             {
@@ -516,6 +530,9 @@ namespace Groundfire
 
         // Underwater fog (LateUpdate override — see the header).
         private static readonly Color UnderwaterFog = new Color(0.02f, 0.08f, 0.16f);
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // the Vossk ocean is green underwater too.
+        private static readonly Color UnderwaterFogVossk = new Color(0.02f, 0.10f, 0.05f);
         private const float UnderwaterFogStart = 0f;
         private const float UnderwaterFogEnd = 55f;
 
@@ -814,8 +831,14 @@ namespace Groundfire
         // the Vossk ocean; suffix names the Vossk bands.
         private void BuildWater(float offsetX, string nameSuffix)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the Vossk ocean is green water, same recipe.
+            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            Color waterColor = world == WorldId.Vossk
+                ? new Color(0.05f, 0.35f, 0.15f)
+                : new Color(0.04f, 0.22f, 0.45f);
             Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.SetColor("_BaseColor", new Color(0.04f, 0.22f, 0.45f));
+            mat.SetColor("_BaseColor", waterColor);
             mat.SetFloat("_Metallic", 0.1f);
             mat.SetFloat("_Smoothness", 0.85f);
             // Double-sided: the surface must read from below too
@@ -897,10 +920,11 @@ namespace Groundfire
         // coords, which routes by position to the Vossk copy.
         private void BuildSeabedExtension(float offsetX, string nameSuffix)
         {
-            BuildSeabedBand("OceanSeabedSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -1000f);
-            BuildSeabedBand("OceanSeabedNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3300f, WorldData.OceanMaxZ);
-            BuildSeabedBand("OceanSeabedWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3300f + offsetX, -1000f, 3300f);
-            BuildSeabedBand("OceanSeabedEast" + nameSuffix, 3300f + offsetX, WorldData.OceanMaxX + offsetX, -1000f, 3300f);
+            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            BuildSeabedBand("OceanSeabedSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -1000f, world);
+            BuildSeabedBand("OceanSeabedNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3300f, WorldData.OceanMaxZ, world);
+            BuildSeabedBand("OceanSeabedWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3300f + offsetX, -1000f, 3300f, world);
+            BuildSeabedBand("OceanSeabedEast" + nameSuffix, 3300f + offsetX, WorldData.OceanMaxX + offsetX, -1000f, 3300f, world);
         }
 
         // One seabed mesh over (xMin..xMax, zMin..zMax), sampled
@@ -911,7 +935,7 @@ namespace Groundfire
         // rows the other way (z -1000 -> -2700) with (a, b, d) /
         // (b, e, d). IndexFormat.UInt32: the south/north bands are
         // ~281k verts, past the 65k UInt16 limit.
-        private void BuildSeabedBand(string name, float xMin, float xMax, float zMin, float zMax)
+        private void BuildSeabedBand(string name, float xMin, float xMax, float zMin, float zMax, WorldId world)
         {
             int cols = Mathf.RoundToInt((xMax - xMin) / 7.8f) + 1;
             int rows = Mathf.RoundToInt((zMax - zMin) / 7.8f) + 1;
@@ -961,7 +985,7 @@ namespace Groundfire
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial =
-                WorldMaterials.Get(new Color(0.08f, 0.10f, 0.13f), 0.05f, 0.4f);
+                WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.08f, 0.10f, 0.13f), world), 0.05f, 0.4f);
         }
 
         private static Texture2D BuildNoiseTexture(int size, int seed)
@@ -985,6 +1009,9 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildBridge(float offsetX, string nameSuffix)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the bridge's neon / rails follow this world's theme.
+            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
             // Deck samples every 10 m from the approach road end to
             // the rig deck edge, Y from BridgeDeckHeightAt (ramp then
             // flat +6 m).
@@ -996,11 +1023,11 @@ namespace Groundfire
                 float z = BridgeNorthEnd.y - i * (length / steps);
                 samples.Add(new Vector3(offsetX, BridgeDeckHeightAt(z), z));
             }
-            BuildDeckRibbon(samples, BridgeDeckWidth, "BridgeDeck" + nameSuffix, WorldMaterials.RoadAsphalt);
-            BuildDeckGlow(samples, BridgeDeckWidth, nameSuffix);
-            BuildDeckRails(samples, BridgeDeckWidth, nameSuffix);
-            BuildDeckSlab(samples, BridgeDeckWidth, nameSuffix);
-            BuildPiers(samples, nameSuffix);
+            BuildDeckRibbon(samples, BridgeDeckWidth, "BridgeDeck" + nameSuffix, WorldMaterials.RoadAsphaltFor(world));
+            BuildDeckGlow(samples, BridgeDeckWidth, nameSuffix, world);
+            BuildDeckRails(samples, BridgeDeckWidth, nameSuffix, world);
+            BuildDeckSlab(samples, BridgeDeckWidth, nameSuffix, world);
+            BuildPiers(samples, nameSuffix, world);
         }
 
         // Flat ribbon along explicit (x, y, z) samples — the deck is
@@ -1054,7 +1081,7 @@ namespace Groundfire
 
         // Neon edge lines on the deck (same double-line recipe as the
         // road glow, at the deck height + 0.03 m).
-        private void BuildDeckGlow(List<Vector3> samples, float width, string nameSuffix)
+        private void BuildDeckGlow(List<Vector3> samples, float width, string nameSuffix, WorldId world)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -1107,13 +1134,13 @@ namespace Groundfire
             GameObject go = new GameObject("BridgeDeckGlow" + nameSuffix);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+            go.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
 
         // Guardrails on the deck edges (vertical ribbons, 0.9 m tall,
         // both windings so they read from either side) + a neon strip
         // on the inner face.
-        private void BuildDeckRails(List<Vector3> samples, float width, string nameSuffix)
+        private void BuildDeckRails(List<Vector3> samples, float width, string nameSuffix, WorldId world)
         {
             List<Vector3> railVerts = new List<Vector3>();
             List<int> railTris = new List<int>();
@@ -1158,7 +1185,7 @@ namespace Groundfire
             GameObject railObject = new GameObject("BridgeRails" + nameSuffix);
             railObject.transform.SetParent(transform, false);
             railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
-            railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilver;
+            railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilverFor(world);
             Mesh neonMesh = new Mesh();
             neonMesh.name = "BridgeRailNeon" + nameSuffix;
             neonMesh.SetVertices(neonVerts);
@@ -1169,13 +1196,13 @@ namespace Groundfire
             GameObject neonObject = new GameObject("BridgeRailNeon" + nameSuffix);
             neonObject.transform.SetParent(transform, false);
             neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
-            neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+            neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
 
         // Deck slab: one box per 10 m segment, 0.8 m thick under the
         // ribbon, so the deck reads as a solid structure from the
         // side and from the water — not a paper strip.
-        private void BuildDeckSlab(List<Vector3> samples, float width, string nameSuffix)
+        private void BuildDeckSlab(List<Vector3> samples, float width, string nameSuffix, WorldId world)
         {
             List<Matrix4x4> boxes = new List<Matrix4x4>();
             for (int i = 1; i < samples.Count; i++)
@@ -1189,14 +1216,14 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(width, 0.8f, len + 0.2f)));
             }
             PropMeshUtil.CreateCombined("BridgeSlab" + nameSuffix, transform, PropMeshUtil.Cube,
-                boxes, WorldMaterials.Get(new Color(0.32f, 0.34f, 0.38f), 0.3f, 0.6f), false);
+                boxes, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.32f, 0.34f, 0.38f), world), 0.3f, 0.6f), false);
         }
 
         // Support piers: cylinders from the seabed up to the slab
         // underside, every ~25 m. The seabed under the bridge is the
         // gentle -8..-25 m shelf (the trench is at x -150, clear of
         // the bridge), so piers are 15-30 m tall.
-        private void BuildPiers(List<Vector3> samples, string nameSuffix)
+        private void BuildPiers(List<Vector3> samples, string nameSuffix, WorldId world)
         {
             List<Matrix4x4> piers = new List<Matrix4x4>();
             for (int i = 2; i < samples.Count - 1; i += 2)
@@ -1222,7 +1249,7 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(2.4f, height, 2.4f)));
             }
             PropMeshUtil.CreateCombined("BridgePiers" + nameSuffix, transform, PropMeshUtil.Cylinder,
-                piers, WorldMaterials.Get(new Color(0.32f, 0.34f, 0.38f), 0.3f, 0.6f), false);
+                piers, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.32f, 0.34f, 0.38f), world), 0.3f, 0.6f), false);
         }
 
         // One vertical quad (a0-a1-b1-b0) with both windings (same
@@ -1259,6 +1286,9 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildRig(float offsetX, string nameSuffix, TownId rigTown)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the rig's neon / beacons / flare follow this world's theme.
+            WorldId world = WorldData.WorldOf(rigTown);
             GameObject rigRoot = new GameObject("OilRig" + nameSuffix);
             // 2026-12-02 (build 17): cx/cz are the rig centre in
             // this world (Vossk = Terran + 20,000 m on X).
@@ -1272,7 +1302,7 @@ namespace Groundfire
                 new Vector3(cx, RigDeckY - 1.5f, cz),
                 Quaternion.identity, new Vector3(40f, 3f, 40f)));
             PropMeshUtil.CreateCombined("RigDeck" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
-                deck, WorldMaterials.Get(new Color(0.25f, 0.27f, 0.31f), 0.4f, 0.6f), false);
+                deck, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.27f, 0.31f), world), 0.4f, 0.6f), false);
 
             // Legs: 4 cylinders at the deck corners, down to the seabed.
             List<Matrix4x4> legs = new List<Matrix4x4>();
@@ -1295,7 +1325,7 @@ namespace Groundfire
                 }
             }
             PropMeshUtil.CreateCombined("RigLegs" + nameSuffix, rigRoot.transform, PropMeshUtil.Cylinder,
-                legs, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
+                legs, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.5f, 0.5f), false);
 
             // Derrick on its own platform east of the deck (kept off
             // the deck so the hangar view never clips it): stacked
@@ -1312,7 +1342,7 @@ namespace Groundfire
             plat.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY - 1f, platZ),
                 Quaternion.identity, new Vector3(10f, 2f, 10f)));
             PropMeshUtil.CreateCombined("RigDerrickPlatform" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
-                plat, WorldMaterials.Get(new Color(0.25f, 0.27f, 0.31f), 0.4f, 0.6f), false);
+                plat, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.27f, 0.31f), world), 0.4f, 0.6f), false);
             List<Matrix4x4> platLegs = new List<Matrix4x4>();
             foreach (float s in new float[] { -3f, 3f })
             {
@@ -1323,7 +1353,7 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(2f, height, 2f)));
             }
             PropMeshUtil.CreateCombined("RigDerrickLegs" + nameSuffix, rigRoot.transform, PropMeshUtil.Cylinder,
-                platLegs, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
+                platLegs, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.5f, 0.5f), false);
             // Derrick: real models (3DAssets.dev, Offshore Oil Rig
             // pack, CC0) — drill floor + 3 lattice sections + crown
             // block, stacked as in the pack's starter scene (8 m
@@ -1338,15 +1368,15 @@ namespace Groundfire
             // + pumpjack leaves the corners open). Platform + legs
             // above are unchanged.
             StructureModels.Place(rigRoot.transform, "DrillFloor", "RigDrillFloor" + nameSuffix,
-                new Vector3(platX, RigDeckY + 3.02f, platZ), 0f);
+                new Vector3(platX, RigDeckY + 3.02f, platZ), 0f, world);
             StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection1" + nameSuffix,
-                new Vector3(platX, RigDeckY + 4.42f, platZ), 0f);
+                new Vector3(platX, RigDeckY + 4.42f, platZ), 0f, world);
             StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection2" + nameSuffix,
-                new Vector3(platX, RigDeckY + 12.42f, platZ), 0f);
+                new Vector3(platX, RigDeckY + 12.42f, platZ), 0f, world);
             StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection3" + nameSuffix,
-                new Vector3(platX, RigDeckY + 20.42f, platZ), 0f);
+                new Vector3(platX, RigDeckY + 20.42f, platZ), 0f, world);
             StructureModels.Place(rigRoot.transform, "CrownBlock", "RigCrownBlock" + nameSuffix,
-                new Vector3(platX, RigDeckY + 25.16f, platZ), 0f);
+                new Vector3(platX, RigDeckY + 25.16f, platZ), 0f, world);
             // Flare boom: artist models — two inclined lattice
             // truss sections + pipe tip, running +X from the deck's
             // east edge (base at x +18, 2 m inside the edge) and
@@ -1357,17 +1387,17 @@ namespace Groundfire
             // tip (was at the derrick top, (28, 39.5, -850) — now
             // (42.5, 18.7, -858), past the tip's far end).
             StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom1" + nameSuffix,
-                new Vector3(cx + 23.14f, RigDeckY + 3.69f, cz - 8f), 90f);
+                new Vector3(cx + 23.14f, RigDeckY + 3.69f, cz - 8f), 90f, world);
             StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom2" + nameSuffix,
-                new Vector3(cx + 33.14f, RigDeckY + 9.69f, cz - 8f), 90f);
+                new Vector3(cx + 33.14f, RigDeckY + 9.69f, cz - 8f), 90f, world);
             StructureModels.Place(rigRoot.transform, "FlareBoomTip", "RigFlareTip" + nameSuffix,
-                new Vector3(cx + 39.91f, RigDeckY + 12.69f, cz - 8f), 90f);
+                new Vector3(cx + 39.91f, RigDeckY + 12.69f, cz - 8f), 90f, world);
             List<Matrix4x4> flareBall = new List<Matrix4x4>();
             flareBall.Add(Matrix4x4.TRS(
                 new Vector3(cx + 42.5f, RigDeckY + 12.7f, cz - 8f),
                 Quaternion.identity, new Vector3(1.6f, 1.6f, 1.6f)));
             PropMeshUtil.CreateCombined("RigFlareBall" + nameSuffix, rigRoot.transform, PropMeshUtil.Sphere,
-                flareBall, WorldMaterials.GetEmissive(new Color(1f, 0.6f, 0.15f)), false);
+                flareBall, WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1f, 0.6f, 0.15f), world)), false);
 
             // Crane: artist model (J-Toastie "Crane", CC-BY 3.0)
             // — a tower crane, not a pedestal crane: lattice mast
@@ -1380,20 +1410,20 @@ namespace Groundfire
             // hangs at x +3.3, the counter-jib tip at x +19.8
             // (just inside the deck edge).
             StructureModels.Place(rigRoot.transform, "PedestalCrane", "RigCrane" + nameSuffix,
-                new Vector3(cx + 8.5f, RigDeckY + 5.97f, cz + 14f), 90f);
+                new Vector3(cx + 8.5f, RigDeckY + 5.97f, cz + 14f), 90f, world);
 
             // Deck buildings: artist model (Quaternius "Container
             // Small", CC0) — two container modules at the old
             // building spots, doors on the +X ends facing the deck
             // centre, each with a flat roof panel on top.
             StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding1" + nameSuffix,
-                new Vector3(cx - 12f, RigDeckY + 1.92f, cz - 12f), 0f);
+                new Vector3(cx - 12f, RigDeckY + 1.92f, cz - 12f), 0f, world);
             StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding1Roof" + nameSuffix,
-                new Vector3(cx - 12f, RigDeckY + 4.04f, cz - 12f), 0f);
+                new Vector3(cx - 12f, RigDeckY + 4.04f, cz - 12f), 0f, world);
             StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding2" + nameSuffix,
-                new Vector3(cx - 12f, RigDeckY + 1.92f, cz + 10f), 0f);
+                new Vector3(cx - 12f, RigDeckY + 1.92f, cz + 10f), 0f, world);
             StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding2Roof" + nameSuffix,
-                new Vector3(cx - 12f, RigDeckY + 4.04f, cz + 10f), 0f);
+                new Vector3(cx - 12f, RigDeckY + 4.04f, cz + 10f), 0f, world);
 
             // Perimeter neon + corner beacons (red, full-bright like
             // the aviation beacons — they stay lit day and night).
@@ -1407,7 +1437,7 @@ namespace Groundfire
             neon.Add(Matrix4x4.TRS(new Vector3(cx + 19.8f, RigDeckY + 0.2f, cz),
                 Quaternion.identity, new Vector3(0.3f, 0.35f, 40f)));
             PropMeshUtil.CreateCombined("RigNeon" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
-                neon, WorldMaterials.NeonBlue, false);
+                neon, WorldMaterials.NeonBlueFor(world), false);
             List<Matrix4x4> beacons = new List<Matrix4x4>();
             foreach (float sx in new float[] { -19f, 19f })
             {
@@ -1419,7 +1449,7 @@ namespace Groundfire
                 }
             }
             PropMeshUtil.CreateCombined("RigBeacons" + nameSuffix, rigRoot.transform, PropMeshUtil.Sphere,
-                beacons, WorldMaterials.BeaconRed, false);
+                beacons, WorldMaterials.BeaconRedFor(world), false);
 
             // Garage trigger on the deck (same garage, same roster).
             CreateGarageZone(rigRoot.transform, rigTown,
@@ -1431,6 +1461,8 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildSkyStation(float offsetX, string nameSuffix, TownId skyTown)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme).
+            WorldId world = WorldData.WorldOf(skyTown);
             GameObject skyRoot = new GameObject("SkyStation" + nameSuffix);
             skyRoot.transform.SetParent(transform, false);
             Vector3 c = SkyStationCentre + new Vector3(offsetX, 0f, 0f);
@@ -1440,14 +1472,14 @@ namespace Groundfire
             disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
                 Quaternion.identity, new Vector3(SkyPadRadius * 2f, 2f, SkyPadRadius * 2f)));
             PropMeshUtil.CreateCombined("SkyPlatform" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
-                disc, WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.4f, 0.6f), false);
+                disc, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.4f, 0.6f), false);
 
             // Neon rim ring (thin cylinder, slightly wider than the disc).
             List<Matrix4x4> rim = new List<Matrix4x4>();
             rim.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 0.1f, c.z),
                 Quaternion.identity, new Vector3(SkyPadRadius * 2f + 0.6f, 0.4f, SkyPadRadius * 2f + 0.6f)));
             PropMeshUtil.CreateCombined("SkyRim" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
-                rim, WorldMaterials.NeonBlue, false);
+                rim, WorldMaterials.NeonBlueFor(world), false);
 
             // Control tower at the north rim (kept low and at the rim
             // so the hangar view rarely clips it — phone-test watch
@@ -1457,7 +1489,7 @@ namespace Groundfire
             // centre (-Z). Its glass cupola glows cyan like the old
             // SkyTowerGlass (emissive in the spec).
             StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTower" + nameSuffix,
-                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f);
+                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f, world);
 
             // Beacon mast at the south rim + red beacon + a faint
             // vertical beam so the station is findable from the ground.
@@ -1465,17 +1497,17 @@ namespace Groundfire
             mast.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 6f, c.z - 15f),
                 Quaternion.identity, new Vector3(0.6f, 12f, 0.6f)));
             PropMeshUtil.CreateCombined("SkyMast" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
-                mast, WorldMaterials.ArchSilver, false);
+                mast, WorldMaterials.ArchSilverFor(world), false);
             List<Matrix4x4> beacon = new List<Matrix4x4>();
             beacon.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 12.6f, c.z - 15f),
                 Quaternion.identity, new Vector3(1.2f, 1.2f, 1.2f)));
             PropMeshUtil.CreateCombined("SkyBeacon" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
-                beacon, WorldMaterials.BeaconRed, false);
+                beacon, WorldMaterials.BeaconRedFor(world), false);
             List<Matrix4x4> beam = new List<Matrix4x4>();
             beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
                 Quaternion.identity, new Vector3(3f, 80f, 3f)));
             PropMeshUtil.CreateCombined("SkyBeam" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
-                beam, WorldMaterials.GetTransparentUnlit(new Color(0.25f, 0.6f, 1f, 0.10f)), false);
+                beam, WorldMaterials.GetTransparentUnlit(WorldTheme.ThemeColor(new Color(0.25f, 0.6f, 1f, 0.10f), world)), false);
 
             // Perimeter lights around the rim.
             List<Matrix4x4> rimLights = new List<Matrix4x4>();
@@ -1487,7 +1519,7 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
             }
             PropMeshUtil.CreateCombined("SkyRimLights" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
-                rimLights, WorldMaterials.NeonBlue, false);
+                rimLights, WorldMaterials.NeonBlueFor(world), false);
 
             // Garage trigger on the pad (dock: fly into the pad zone
             // and INTERACT — same garage, same roster).
@@ -1503,6 +1535,8 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildWaterStation(float offsetX, string nameSuffix, TownId waterTown)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme).
+            WorldId world = WorldData.WorldOf(waterTown);
             GameObject waterRoot = new GameObject("WaterStation" + nameSuffix);
             waterRoot.transform.SetParent(transform, false);
             Vector2 pc = WaterPadCentre + new Vector2(offsetX, 0f);
@@ -1512,7 +1546,7 @@ namespace Groundfire
             pad.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY - 1f, pc.y),
                 Quaternion.identity, new Vector3(40f, 2f, 40f)));
             PropMeshUtil.CreateCombined("WaterPad" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
-                pad, WorldMaterials.Get(new Color(0.22f, 0.24f, 0.28f), 0.4f, 0.6f), false);
+                pad, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.22f, 0.24f, 0.28f), world), 0.4f, 0.6f), false);
 
             // Habitat dome WEST of the pad (kept off the pad so the
             // hangar view never clips it), floating with the station
@@ -1524,24 +1558,24 @@ namespace Groundfire
             // airlock detail.
             Vector3 domeCentre = new Vector3(pc.x - 35f, WaterStationCentre.y, pc.y);
             StructureModels.Place(waterRoot.transform, "DomeHabitat", "WaterDome" + nameSuffix,
-                new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f);
+                new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f, world);
             List<Matrix4x4> walkway = new List<Matrix4x4>();
             walkway.Add(Matrix4x4.TRS(new Vector3(pc.x - 26f, WaterPadY - 0.5f, pc.y),
                 Quaternion.identity, new Vector3(12f, 1f, 4f)));
             PropMeshUtil.CreateCombined("WaterWalkway" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
-                walkway, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.4f, 0.5f), false);
+                walkway, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.4f, 0.5f), false);
 
             // Dock tower on the pad's west edge + cyan beacon. Real
             // model (same pack, CC0) — communications relay mast,
             // 10 m tall, base on the pad top; the beacon moves from
             // padY + 12.6 to padY + 10.6 (the mast top).
             StructureModels.Place(waterRoot.transform, "RelayMast", "WaterTower" + nameSuffix,
-                new Vector3(pc.x - 16f, WaterPadY + 4.99f, pc.y), 0f);
+                new Vector3(pc.x - 16f, WaterPadY + 4.99f, pc.y), 0f, world);
             List<Matrix4x4> towerBeacon = new List<Matrix4x4>();
             towerBeacon.Add(Matrix4x4.TRS(new Vector3(pc.x - 16f, WaterPadY + 10.6f, pc.y),
                 Quaternion.identity, new Vector3(1.4f, 1.4f, 1.4f)));
             PropMeshUtil.CreateCombined("WaterTowerBeacon" + nameSuffix, waterRoot.transform, PropMeshUtil.Sphere,
-                towerBeacon, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
+                towerBeacon, WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.20f, 0.85f, 1f), world)), false);
 
             // Perimeter neon on the pad edge.
             List<Matrix4x4> neon = new List<Matrix4x4>();
@@ -1550,7 +1584,7 @@ namespace Groundfire
             neon.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY + 0.2f, pc.y + 19.8f),
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
             PropMeshUtil.CreateCombined("WaterPadNeon" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
-                neon, WorldMaterials.NeonBlue, false);
+                neon, WorldMaterials.NeonBlueFor(world), false);
 
             // Garage trigger on the pad (dock: dive onto the pad and
             // INTERACT — same garage, same roster).
@@ -1578,6 +1612,9 @@ namespace Groundfire
         // they drift past, not a lit path.
         private void BuildGuideBeacons(float offsetX, string nameSuffix)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the trench beacons glow green in Vossk.
+            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
             List<Matrix4x4> posts = new List<Matrix4x4>();
             List<Matrix4x4> lights = new List<Matrix4x4>();
             float[] zs = new float[] { -705f, -750f, -795f, -840f, -885f, -930f };
@@ -1607,9 +1644,9 @@ namespace Groundfire
                     Quaternion.identity, new Vector3(2f, 2f, 2f)));
             }
             PropMeshUtil.CreateCombined("TrenchBeaconPosts" + nameSuffix, transform, PropMeshUtil.Cylinder,
-                posts, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
+                posts, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.5f, 0.5f), false);
             PropMeshUtil.CreateCombined("TrenchBeaconLights" + nameSuffix, transform, PropMeshUtil.Sphere,
-                lights, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
+                lights, WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.20f, 0.85f, 1f), world)), false);
         }
 
         // ------------------------------------------------------------------
@@ -1723,12 +1760,22 @@ namespace Groundfire
             if (camPos.y < WaterY && !MineGateway.IsUnderground
                 && !overLand && !JumpGateSystem.IsInSpace)
             {
-                RenderSettings.fogColor = UnderwaterFog;
+                // 2026-12-02 (galaxy map, build 21 — Vossk green
+                // theme): the fog follows the CAMERA's world — the
+                // fog is about where the camera is submerged, and
+                // the camera can be over the Vossk ocean while the
+                // player is still in Terran airspace (and vice versa).
+                bool vosskWater = WorldData.WorldForX(camPos.x) == WorldId.Vossk;
+                Color uwFog = vosskWater ? UnderwaterFogVossk : UnderwaterFog;
+                RenderSettings.fogColor = uwFog;
                 RenderSettings.fogStartDistance = UnderwaterFogStart;
                 RenderSettings.fogEndDistance = UnderwaterFogEnd;
-                RenderSettings.ambientSkyColor = new Color(0.02f, 0.06f, 0.12f);
-                RenderSettings.ambientEquatorColor = new Color(0.02f, 0.05f, 0.10f);
-                RenderSettings.ambientGroundColor = new Color(0.01f, 0.02f, 0.04f);
+                RenderSettings.ambientSkyColor = vosskWater
+                    ? new Color(0.02f, 0.08f, 0.04f) : new Color(0.02f, 0.06f, 0.12f);
+                RenderSettings.ambientEquatorColor = vosskWater
+                    ? new Color(0.02f, 0.07f, 0.03f) : new Color(0.02f, 0.05f, 0.10f);
+                RenderSettings.ambientGroundColor = vosskWater
+                    ? new Color(0.01f, 0.03f, 0.02f) : new Color(0.01f, 0.02f, 0.04f);
                 // Underwater background: solid dark-blue clear (see
                 // the field comment above). Transition-guarded so the
                 // pre-dive clear state is saved once and restored
@@ -1742,7 +1789,7 @@ namespace Groundfire
                     underwaterClearActive = true;
                 }
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = UnderwaterFog;
+                cam.backgroundColor = uwFog;
             }
             else
             {

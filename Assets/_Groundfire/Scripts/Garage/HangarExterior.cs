@@ -111,6 +111,10 @@ namespace Groundfire
         private static bool cacheFailed;
         private static List<GlbPart> cacheParts;
         private static Material[] cacheMaterials;
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // a second material set with the green-tinted shelter
+        // paints, so the Vossk exteriors match the interior.
+        private static Material[] cacheMaterialsVossk;
         private static float cacheFloorTop;
 
         /// <summary>
@@ -136,7 +140,7 @@ namespace Groundfire
         /// the zone and the garage UI still work).
         /// </summary>
         public static GameObject Build(Transform parent, string name,
-            Vector3 position, Quaternion rotation)
+            Vector3 position, Quaternion rotation, WorldId world = WorldId.Terran)
         {
             EnsureCache();
             if (cacheFailed || cacheParts == null)
@@ -172,7 +176,10 @@ namespace Groundfire
                 MeshFilter filter = go.AddComponent<MeshFilter>();
                 filter.sharedMesh = part.Mesh;
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = cacheMaterials[i];
+                // Vossk exteriors wear the green-tinted set.
+                renderer.sharedMaterial = world == WorldId.Vossk
+                    ? cacheMaterialsVossk[i]
+                    : cacheMaterials[i];
                 // Structural shell blocks the player like the old
                 // cube did (VehicleController.ResolveCollisions
                 // pushes out of any non-trigger collider). The
@@ -252,12 +259,16 @@ namespace Groundfire
             cacheParts = parts;
             cacheFloorTop = HangarView.MeasureHangarFloorTop(parts);
             cacheMaterials = new Material[parts.Count];
+            cacheMaterialsVossk = new Material[parts.Count];
             for (int i = 0; i < parts.Count; i++)
             {
                 GlbPart part = parts[i];
                 cacheMaterials[i] = HangarView.BuildHangarMaterial(
                     part != null ? part.Material : null,
                     part != null ? part.Name : null);
+                cacheMaterialsVossk[i] = HangarView.BuildHangarMaterial(
+                    part != null ? part.Material : null,
+                    part != null ? part.Name : null, WorldId.Vossk);
             }
             cacheLoaded = true;
             Debug.Log("[HangarExterior] Loaded " + parts.Count + " parts, floor top "

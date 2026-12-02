@@ -286,6 +286,9 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildStation(TownId town, Vector3 padCentre)
         {
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the Vossk stations wear green neon / beacons.
+            WorldId world = WorldData.WorldOf(town);
             GameObject root = new GameObject(town.ToString());
             root.transform.SetParent(transform, false);
             float padY = padCentre.y;
@@ -297,7 +300,7 @@ namespace Groundfire
             pad.Add(Matrix4x4.TRS(new Vector3(px, padY - 1f, pz),
                 Quaternion.identity, new Vector3(40f, 2f, 40f)));
             PropMeshUtil.CreateCombined(town + "Pad", root.transform, PropMeshUtil.Cube,
-                pad, WorldMaterials.Get(new Color(0.22f, 0.24f, 0.28f), 0.4f, 0.6f), false);
+                pad, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.22f, 0.24f, 0.28f), world), 0.4f, 0.6f), false);
 
             // Habitat dome WEST of the pad (kept off the pad so the
             // hangar view never clips it), floating with the station
@@ -309,24 +312,24 @@ namespace Groundfire
             // airlock detail.
             Vector3 domeCentre = new Vector3(px - 35f, padY, pz);
             StructureModels.Place(root.transform, "DomeHabitat", town + "Dome",
-                new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f);
+                new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f, world);
             List<Matrix4x4> walkway = new List<Matrix4x4>();
             walkway.Add(Matrix4x4.TRS(new Vector3(px - 26f, padY - 0.5f, pz),
                 Quaternion.identity, new Vector3(12f, 1f, 4f)));
             PropMeshUtil.CreateCombined(town + "Walkway", root.transform, PropMeshUtil.Cube,
-                walkway, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.4f, 0.5f), false);
+                walkway, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.30f, 0.32f, 0.36f), world), 0.4f, 0.5f), false);
 
             // Dock tower on the pad's west edge + cyan beacon. Real
             // model (same pack, CC0) — communications relay mast,
             // 10 m tall, base on the pad top; the beacon moves from
             // padY + 12.6 to padY + 10.6 (the mast top).
             StructureModels.Place(root.transform, "RelayMast", town + "Tower",
-                new Vector3(px - 16f, padY + 4.99f, pz), 0f);
+                new Vector3(px - 16f, padY + 4.99f, pz), 0f, world);
             List<Matrix4x4> towerBeacon = new List<Matrix4x4>();
             towerBeacon.Add(Matrix4x4.TRS(new Vector3(px - 16f, padY + 10.6f, pz),
                 Quaternion.identity, new Vector3(1.4f, 1.4f, 1.4f)));
             PropMeshUtil.CreateCombined(town + "TowerBeacon", root.transform, PropMeshUtil.Sphere,
-                towerBeacon, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
+                towerBeacon, WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.20f, 0.85f, 1f), world)), false);
 
             // Perimeter neon on the pad edge.
             List<Matrix4x4> neon = new List<Matrix4x4>();
@@ -335,7 +338,7 @@ namespace Groundfire
             neon.Add(Matrix4x4.TRS(new Vector3(px, padY + 0.2f, pz + 19.8f),
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
             PropMeshUtil.CreateCombined(town + "PadNeon", root.transform, PropMeshUtil.Cube,
-                neon, WorldMaterials.NeonBlue, false);
+                neon, WorldMaterials.NeonBlueFor(world), false);
 
             // Garage trigger on the pad (dock: dive onto the pad and
             // INTERACT — same garage, same roster).

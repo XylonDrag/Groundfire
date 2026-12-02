@@ -197,7 +197,7 @@ namespace Groundfire
         {
             instance = this;
             BuildRoadsForWorld(transform, RoadPolylines,
-                WorldData.GroundTownsFor(WorldId.Terran), "");
+                WorldData.GroundTownsFor(WorldId.Terran), "", WorldId.Terran);
         }
 
         // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
@@ -219,7 +219,7 @@ namespace Groundfire
             s_vosskBuilt = true;
             GameObject go = new GameObject("RoadBuilderVossk");
             instance.BuildRoadsForWorld(go.transform, VosskRoadPolylines,
-                WorldData.GroundTownsFor(WorldId.Vossk), "Vossk");
+                WorldData.GroundTownsFor(WorldId.Vossk), "Vossk", WorldId.Vossk);
         }
 
         public static bool IsOnRoad(Vector3 pos)
@@ -358,7 +358,7 @@ namespace Groundfire
             }
         }
 
-        private void BuildRoadsForWorld(Transform parent, Vector2[][] polylines, TownId[] towns, string nameSuffix)
+        private void BuildRoadsForWorld(Transform parent, Vector2[][] polylines, TownId[] towns, string nameSuffix, WorldId world)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -384,21 +384,21 @@ namespace Groundfire
             // 2026-11-29 cities rework: dark glossy asphalt (wet look)
             // like reference image 3 — the low warm sun gives it the
             // golden reflections from the image.
-            renderer.sharedMaterial = WorldMaterials.RoadAsphalt;
+            renderer.sharedMaterial = WorldMaterials.RoadAsphaltFor(world);
 
             // v5: glowing cyan edge lines (futuristic planet). Two narrow
             // emissive ribbons flanking the ribbon, 0.03 m above it so
             // they never z-fight. Same polylines, one extra draw call.
-            BuildGlowStrips(polylines, parent, nameSuffix);
+            BuildGlowStrips(polylines, parent, nameSuffix, world);
             // 2026-11-29 garage approach road: driveway ribbons + glow.
-            BuildDriveways(towns, parent, nameSuffix);
+            BuildDriveways(towns, parent, nameSuffix, world);
             // 2026-11-29 cities rework (reference image 3): dashed centre
             // markings, silver arches with neon, guardrails with neon,
             // planters with greenery. Routes/layout unchanged.
-            BuildCenterDashes(polylines, parent, nameSuffix);
-            BuildArches(polylines, towns, parent, nameSuffix);
-            BuildGuardrails(polylines, towns, parent, nameSuffix);
-            BuildPlanters(polylines, towns, parent, nameSuffix);
+            BuildCenterDashes(polylines, parent, nameSuffix, world);
+            BuildArches(polylines, towns, parent, nameSuffix, world);
+            BuildGuardrails(polylines, towns, parent, nameSuffix, world);
+            BuildPlanters(polylines, towns, parent, nameSuffix, world);
         }
 
         // 2026-11-29 garage approach road: one 6 m asphalt ribbon per
@@ -409,7 +409,7 @@ namespace Groundfire
         // terrain is fully flat within 60 m of each town centre and the
         // branch is at 55 m, so the whole driveway sits on flat ground.
         // One combined mesh per material for all eight driveways.
-        private void BuildDriveways(TownId[] towns, Transform parent, string nameSuffix)
+        private void BuildDriveways(TownId[] towns, Transform parent, string nameSuffix, WorldId world)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -436,7 +436,7 @@ namespace Groundfire
             GameObject drivewayObject = new GameObject("Driveways" + nameSuffix);
             drivewayObject.transform.SetParent(parent, false);
             drivewayObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            drivewayObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.RoadAsphalt;
+            drivewayObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.RoadAsphaltFor(world);
 
             Mesh glowMesh = new Mesh();
             glowMesh.name = "DrivewayGlow" + nameSuffix;
@@ -448,10 +448,10 @@ namespace Groundfire
             GameObject glowObject = new GameObject("DrivewayGlow" + nameSuffix);
             glowObject.transform.SetParent(parent, false);
             glowObject.AddComponent<MeshFilter>().sharedMesh = glowMesh;
-            glowObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+            glowObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
 
-        private void BuildGlowStrips(Vector2[][] polylines, Transform parent, string nameSuffix)
+        private void BuildGlowStrips(Vector2[][] polylines, Transform parent, string nameSuffix, WorldId world)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -476,14 +476,14 @@ namespace Groundfire
             MeshRenderer renderer = glowObject.AddComponent<MeshRenderer>();
             // 2026-11-29 cities rework: neon blue edge lines, same blue
             // family as the tower neon (was cyan).
-            renderer.sharedMaterial = WorldMaterials.NeonBlue;
+            renderer.sharedMaterial = WorldMaterials.NeonBlueFor(world);
         }
 
         // 2026-11-29 cities rework (reference image 3): glowing
         // blue-white dashed centre markings. Walked at 1 m steps along
         // both polylines; a dash is 3.5 m on, 4.5 m off (8 m period).
         // One combined mesh, 0.03 m above the road surface.
-        private void BuildCenterDashes(Vector2[][] polylines, Transform parent, string nameSuffix)
+        private void BuildCenterDashes(Vector2[][] polylines, Transform parent, string nameSuffix, WorldId world)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -544,7 +544,7 @@ namespace Groundfire
             GameObject dashObject = new GameObject("RoadDashes" + nameSuffix);
             dashObject.transform.SetParent(parent, false);
             dashObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            dashObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.DashWhite;
+            dashObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.DashWhiteFor(world);
         }
 
         // 2026-11-29 cities rework (reference image 3): silver arches
@@ -552,7 +552,7 @@ namespace Groundfire
         // its inner arc. Skipped within 60 m of a town centre so the
         // garage plazas stay open. Posts stand just outside the road
         // edge; the arc apex is ~9.5 m up — well clear of any vehicle.
-        private void BuildArches(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
+        private void BuildArches(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix, WorldId world)
         {
             List<Matrix4x4> silver = new List<Matrix4x4>();
             List<Matrix4x4> neon = new List<Matrix4x4>();
@@ -625,9 +625,9 @@ namespace Groundfire
                 }
             }
             PropMeshUtil.CreateCombined("RoadArches" + nameSuffix, parent, PropMeshUtil.Cube,
-                silver, WorldMaterials.ArchSilver, false);
+                silver, WorldMaterials.ArchSilverFor(world), false);
             PropMeshUtil.CreateCombined("RoadArchNeon" + nameSuffix, parent, PropMeshUtil.Cube,
-                neon, WorldMaterials.NeonBlue, false);
+                neon, WorldMaterials.NeonBlueFor(world), false);
         }
 
         // 2026-11-29 cities rework (reference image 3): metallic
@@ -636,7 +636,7 @@ namespace Groundfire
         // Skipped within 40 m of a town centre so the garage plazas stay
         // open. Both windings are emitted so the rails read from either
         // side of the road.
-        private void BuildGuardrails(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
+        private void BuildGuardrails(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix, WorldId world)
         {
             List<Vector3> railVerts = new List<Vector3>();
             List<int> railTris = new List<int>();
@@ -699,7 +699,7 @@ namespace Groundfire
             GameObject railObject = new GameObject("RoadRails" + nameSuffix);
             railObject.transform.SetParent(parent, false);
             railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
-            railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilver;
+            railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilverFor(world);
             Mesh neonMesh = new Mesh();
             neonMesh.name = "RoadRailNeon" + nameSuffix;
             neonMesh.SetVertices(neonVerts);
@@ -710,15 +710,15 @@ namespace Groundfire
             GameObject neonObject = new GameObject("RoadRailNeon" + nameSuffix);
             neonObject.transform.SetParent(parent, false);
             neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
-            neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
+            neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlueFor(world);
             PropMeshUtil.CreateCombined("RoadRailPosts" + nameSuffix, parent, PropMeshUtil.Cube,
-                posts, WorldMaterials.ArchSilver, false);
+                posts, WorldMaterials.ArchSilverFor(world), false);
         }
 
         // 2026-11-29 cities rework (reference image 3): planters with
         // greenery at intervals along the road edges, alternating sides,
         // outside the town plazas.
-        private void BuildPlanters(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
+        private void BuildPlanters(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix, WorldId world)
         {
             List<Matrix4x4> boxes = new List<Matrix4x4>();
             List<Matrix4x4> bushes = new List<Matrix4x4>();
@@ -760,11 +760,11 @@ namespace Groundfire
                 }
             }
             PropMeshUtil.CreateCombined("RoadPlanterBoxes" + nameSuffix, parent, PropMeshUtil.Cube,
-                boxes, WorldMaterials.FrameWhite, false);
+                boxes, WorldMaterials.FrameWhiteFor(world), false);
             PropMeshUtil.CreateCombined("RoadPlanterBushes" + nameSuffix, parent, PropMeshUtil.Sphere,
-                bushes, WorldMaterials.TerraceGreen, false);
+                bushes, WorldMaterials.TerraceGreenFor(world), false);
             PropMeshUtil.CreateCombined("RoadPlanterTrees" + nameSuffix, parent, PropMeshUtil.Cone,
-                trees, WorldMaterials.TerraceGreen, false);
+                trees, WorldMaterials.TerraceGreenFor(world), false);
         }
 
         // Samples a polyline every ~10 m (same step as the road ribbon).

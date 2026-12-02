@@ -155,6 +155,12 @@ namespace Groundfire
         }
 
         private GameObject hangarRoot;
+        // 2026-12-02 (galaxy map, build 21): the interior shelter
+        // is built once and shared by every hangar visit, so its
+        // parts keep BOTH worlds' materials and Show swaps them.
+        private System.Collections.Generic.List<MeshRenderer> hangarPartRenderers;
+        private System.Collections.Generic.List<Material> hangarPartMaterialsTerran;
+        private System.Collections.Generic.List<Material> hangarPartMaterialsVossk;
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
@@ -463,6 +469,8 @@ namespace Groundfire
 
             PlaceHangar(vehicle);
             ApplyEnvironmentLighting();
+            ApplyHangarTheme(GameManager.CurrentWorld);
+            UpdateSpinButtonVisual();
             hangarRoot.SetActive(true);
 
             chaseCamera.RestoreOwnShipRenderers();
@@ -1182,9 +1190,12 @@ namespace Groundfire
             }
             if (spinButtonImage != null)
             {
+                // 2026-12-02 (galaxy map, build 21): the teal
+                // SPIN button reads green in a Vossk hangar.
+                bool vossk = GameManager.CurrentWorld == WorldId.Vossk;
                 spinButtonImage.color = spinAutoActive
-                    ? new Color(0.05f, 0.45f, 0.55f, 1f)
-                    : new Color(0.08f, 0.30f, 0.38f, 1f);
+                    ? (vossk ? new Color(0.05f, 0.55f, 0.25f, 1f) : new Color(0.05f, 0.45f, 0.55f, 1f))
+                    : (vossk ? new Color(0.08f, 0.38f, 0.20f, 1f) : new Color(0.08f, 0.30f, 0.38f, 1f));
             }
         }
 
@@ -1803,7 +1814,18 @@ namespace Groundfire
                 MeshFilter filter = go.AddComponent<MeshFilter>();
                 filter.mesh = part.Mesh;
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = BuildHangarMaterial(part.Material, part.Name);
+                Material terranMat = BuildHangarMaterial(part.Material, part.Name);
+                Material vosskMat = BuildHangarMaterial(part.Material, part.Name, WorldId.Vossk);
+                if (hangarPartRenderers == null)
+                {
+                    hangarPartRenderers = new System.Collections.Generic.List<MeshRenderer>();
+                    hangarPartMaterialsTerran = new System.Collections.Generic.List<Material>();
+                    hangarPartMaterialsVossk = new System.Collections.Generic.List<Material>();
+                }
+                hangarPartRenderers.Add(renderer);
+                hangarPartMaterialsTerran.Add(terranMat);
+                hangarPartMaterialsVossk.Add(vosskMat);
+                renderer.sharedMaterial = GameManager.CurrentWorld == WorldId.Vossk ? vosskMat : terranMat;
                 // The sun lights the interior through the walls (no
                 // shadow casting), so the hangar never goes dark; the
                 // floor receives the vehicle's shadow to ground it.
@@ -1892,6 +1914,31 @@ namespace Groundfire
         /// only the colour moves, so the featured vehicle is lit
         /// just as strongly everywhere.
         /// </summary>
+        // 2026-12-02 (galaxy map, build 21): swap the interior
+        // shelter's materials to the current world's set (built
+        // once in EnsureBuilt — no runtime re-tint, no reload).
+        private void ApplyHangarTheme(WorldId world)
+        {
+            if (hangarPartRenderers == null)
+            {
+                return;
+            }
+            System.Collections.Generic.List<Material> mats =
+                world == WorldId.Vossk ? hangarPartMaterialsVossk : hangarPartMaterialsTerran;
+            if (mats == null)
+            {
+                return;
+            }
+            for (int i = 0; i < hangarPartRenderers.Count; i++)
+            {
+                MeshRenderer renderer = hangarPartRenderers[i];
+                if (renderer != null && i < mats.Count && mats[i] != null)
+                {
+                    renderer.sharedMaterial = mats[i];
+                }
+            }
+        }
+
         private void ApplyEnvironmentLighting()
         {
             Color keyTint;
@@ -1931,6 +1978,14 @@ namespace Groundfire
                     rimTint = new Color(0.45f, 0.65f, 1f);
                     break;
             }
+            // 2026-12-02 (galaxy map, build 21): the showroom rig
+            // reads green inside a Vossk hangar.
+            if (GameManager.CurrentWorld == WorldId.Vossk)
+            {
+                keyTint = WorldTheme.ThemeColor(keyTint, WorldId.Vossk);
+                fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Vossk);
+                rimTint = WorldTheme.ThemeColor(rimTint, WorldId.Vossk);
+            }
             if (keySpotLight != null)
             {
                 keySpotLight.color = keyTint;
@@ -1969,7 +2024,7 @@ namespace Groundfire
         /// sinks into it. The lift keeps it dark and glossy while
         /// letting the fill lights model the floor.
         /// </summary>
-        internal static Material BuildHangarMaterial(GlbMaterial g, string partName)
+        internal static Material BuildHangarMaterial(GlbMaterial g, string partName, WorldId world = WorldId.Terran)
         {
             Shader shader = VehicleBuilder.FindLitShader();
             if (shader == null)
@@ -1986,6 +2041,10 @@ namespace Groundfire
                 metallic = 0.3f;
                 smoothness = 0.7f;
             }
+            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+            // the shelter's paints shift green in Vossk (the
+            // Floor lift is near-neutral, so it passes through).
+            baseColor = WorldTheme.ThemeColor(baseColor, world);
             Material mat = new Material(shader);
             mat.SetColor("_BaseColor", baseColor);
             if (g != null && g.BaseMap != null)
@@ -2003,7 +2062,8 @@ namespace Groundfire
             if (g != null && g.Emissive.maxColorComponent > 0.01f)
             {
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", g.Emissive);
+                // Orange floor light strips go green in Vossk.
+                mat.SetColor("_EmissionColor", WorldTheme.ThemeColor(g.Emissive, world));
                 if (g.EmissiveMap != null)
                 {
                     mat.SetTexture("_EmissionMap", g.EmissiveMap);

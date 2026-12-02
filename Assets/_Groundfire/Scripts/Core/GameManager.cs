@@ -61,10 +61,28 @@ namespace Groundfire
         // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
         // the homeworld the player is currently in. Static, same
         // shape as JumpGateSystem.IsInSpace / MineGateway.IsUnderground
-        // — read from everywhere without an instance. Public setter:
-        // the inter-world gate (build 4) and Kahdor (build 6) set it
-        // on travel, before the teleport. Default Terran (enum 0).
-        public static WorldId CurrentWorld { get; set; }
+        // — read from everywhere without an instance. Default Terran (enum 0).
+        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
+        // a full property, not an auto-property: changing worlds
+        // applies the new world's theme (sky / fog / ambient /
+        // sun + the day/night cycle's keyframe set) in the same
+        // assignment, so map travel, the gate jump, respawn and
+        // save load all switch the theme the same way. Setting
+        // the same world again is a no-op.
+        private static WorldId currentWorld = WorldId.Terran;
+        public static WorldId CurrentWorld
+        {
+            get { return currentWorld; }
+            set
+            {
+                if (currentWorld == value)
+                {
+                    return;
+                }
+                currentWorld = value;
+                WorldTheme.ApplyWorldTheme(value);
+            }
+        }
         public float PlaytimeSeconds { get; private set; }
 
         // Fuel of the live vehicle; the saved value while no vehicle exists.
