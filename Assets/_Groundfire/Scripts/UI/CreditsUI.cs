@@ -174,6 +174,15 @@ namespace Groundfire
                 "Water - Big Splash", "vinish.dev", "CC BY 4.0",
                 "https://vinish.dev/free-sound-effects",
                 "Sound effects by vinish.dev (https://vinish.dev/free-sound-effects), CC BY 4.0 — heavy cannonball splash, played on every water enter/exit transition"),
+            // 2026-12-02 (Jesse): takeoff roar for the drive-to-fly
+            // sound — real F-16 takeoff recording. No free Harrier
+            // recording exists (Wikimedia Commons / Freesound /
+            // Openverse searched); this is the closest free
+            // military-jet takeoff, CC0.
+            new CreditEntry("SOUND EFFECTS",
+                "F16 takeoff 1", "Sandermotions", "CC0",
+                "https://freesound.org/people/Sandermotions/sounds/275990/",
+                "F-16 fighter jet takeoff recording, trimmed to the spool-up into full roar (7 s) — played when a vehicle goes from driving to fly mode"),
             // 2026-11-30 (Jesse: credit every game we use data from,
             // to the original creators). Each creator below was
             // verified from that game's own files — package/bundle

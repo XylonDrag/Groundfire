@@ -1489,7 +1489,18 @@ namespace Groundfire
             }
             if (liftClip == null)
             {
-                liftClip = MakeClip("GroundfireLift", RenderLift());
+                // 2026-12-02 (Jesse): real F-16 takeoff roar replaces
+                // the synthesized lift cue (Freesound, Sandermotions,
+                // CC0 — trimmed to the spool-up into full roar). No
+                // free Harrier recording exists (Wikimedia Commons /
+                // Freesound / Openverse searched); this is the closest
+                // free military-jet takeoff. Falls back to the
+                // synthesized clip if the file is missing.
+                liftClip = LoadWeaponClip("HarrierTakeoff");
+                if (liftClip == null)
+                {
+                    liftClip = MakeClip("GroundfireLift", RenderLift());
+                }
             }
             if (landClip == null)
             {
