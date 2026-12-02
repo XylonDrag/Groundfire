@@ -13,6 +13,11 @@
 #
 # If the .ulf stops working (Unity rotates licenses, or the Unity version
 # changes), re-run this workflow and repeat steps 2-4.
+#
+# NOTE (2026-12-02): game-ci/unity-request-activation-file@v2 is dead
+# ("This action is no longer supported") — this workflow generates the
+# .alf directly with the Unity editor CLI (-createManualActivationFile)
+# inside the unityci Docker image instead. No game-ci action is used here.
 name: Acquire Unity license file
 
 on:
@@ -27,14 +32,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Request activation file
-        id: getManualLicenseFile
-        uses: game-ci/unity-request-activation-file@v2
-        with:
-          unityVersion: 6000.0.23f1
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" unityci/editor:ubuntu-6000.0.23f1-android-3 /opt/Unity/Editor/Unity -batchmode -nographics -quit -createManualActivationFile /workspace/Unity_v6000.0.23f1.alf -logFile -
+          ls -la "$GITHUB_WORKSPACE"/Unity_v6000.0.23f1.alf
 
       - name: Upload activation file
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.getManualLicenseFile.outputs.filename }}
-          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          name: Unity_v6000.0.23f1.alf
+          path: Unity_v6000.0.23f1.alf
           retention-days: 7
