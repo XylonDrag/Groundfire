@@ -280,11 +280,14 @@ namespace Groundfire
         // a box — the ceiling drops steeply toward the sides, so
         // the rectangular clamp above is NOT enough on its own: it
         // lets the camera poke through the curved roof for long
-        // vehicles. The Batmobile at its 2.30x default is 13.11 m
-        // and frames from 20.3 m, so the camera ended up outside
+        // vehicles. The Batmobile at its 2.30x default was 13.11 m
+        // and framed from 20.3 m, so the camera ended up outside
         // the roof (1.1 m from the concrete) and the whole hangar
         // view was the Arch's beige concrete — screenshot 226 at
-        // Rustport, vehicle invisible. Ceiling measured from the
+        // Rustport, vehicle invisible. (2026-12-02: the Batmobile
+        // default is now 1.725x, 9.83 m — it frames closer, so
+        // this vault check has even more room; the 2.30x figure
+        // above is the incident as it happened.) Ceiling measured from the
         // shipped GLB (hangar-local, floor y = 0; identical at
         // every z, it is a true barrel): x = 0 -> 10.08 m,
         // x = 3 -> 9.67, x = 5 -> 8.91, x = 7 -> 7.63,
