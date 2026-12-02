@@ -45,13 +45,27 @@ namespace Groundfire
     /// pinch range barely moved) — and keeps looking at the vehicle.
     /// 2026-11-30 (Jesse): touch ANYWHERE in look mode — a drag
     /// starting anywhere on screen orbits except when it began
-    /// on a real Button (tap/hold controls still work); the joystick
-    /// does not steer while free-look is on (MobileControls guards it),
-    /// so looking never fights driving. Turning free-look off returns
-    /// to the camera mode it was in before (free-look never changes
-    /// distanceIndex, IsCockpit, IsHighRear or IsVeryFar). 2026-12-01 (Jesse):
+    /// on a real Button (tap/hold controls still work). 2026-12-02
+    /// (Jesse, build 42): the joystick still STEERS while free-look
+    /// is on — drive while looking. A drag starting on the stick
+    /// steers the vehicle and is excluded from the orbit
+    /// (TouchBeganOnButton), so steering never fights the camera.
+    /// Turning free-look off returns to the camera mode it was in
+    /// before (free-look never changes distanceIndex, IsCockpit,
+    /// IsHighRear or IsVeryFar). 2026-12-01 (Jesse):
     /// CAM turns free-look off first and then cycles, so it always
     /// moves (it used to be a silent no-op while free-look was on).
+    ///
+    /// ZOOM BUTTONS (2026-12-02, Jesse, build 42): +/− HUD buttons
+    /// step the camera distance 1 m per tap (AdjustZoom) — "+" =
+    /// farther out, "−" = closer in. In the chase modes the step
+    /// moves a session-only offset on top of the mode's base
+    /// distance (9 / 6 / 10 / 18 m); the offset travels across CAM
+    /// mode changes and resets when the game restarts. In free-look
+    /// the buttons move the same freeLookDistance the pinch moves.
+    /// Clamped to the free-look range (just outside the hull ..
+    /// 30 m); in cockpit mode there is no distance, so the buttons
+    /// do nothing there.
     /// Pitch is clamped 5°–80° on the ground and
     /// −80°–80° while flying (2026-11-29: Jesse asked to look UNDER
     /// the vehicle in fly mode — the camera may drop below the
@@ -171,6 +185,15 @@ namespace Groundfire
         public const float VeryFarHeight = 7f;
         // 2026-12-01 (Jesse): LOOK pinch outer limit — all the way out.
         public const float FreeLookMaxDistance = 30f;
+        // 2026-12-02 (Jesse, build 42): +/− zoom buttons — one tap
+        // steps the camera distance this far. 1 m ≈ a 20 px pinch
+        // (PinchDistancePerPixel 0.05), a "little at a time" step.
+        public const float ZoomStep = 1f;
+        // Session-only zoom offset on top of the mode's base chase
+        // distance (0 = the mode's own framing). It travels across
+        // CAM mode changes and resets when the game restarts — it is
+        // never written to PlayerPrefs.
+        private float zoomOffset;
         private float freeLookYaw;
         private float freeLookPitch = 25f;
         private float freeLookDistance = FarDistance;
@@ -278,6 +301,8 @@ namespace Groundfire
                 // pulled back to 18 m / 7 m.
                 float rearDistance = IsVeryFar ? VeryFarDistance : HighRearDistance;
                 float rearHeight = IsVeryFar ? VeryFarHeight : HighRearHeight;
+                // 2026-12-02 (Jesse, build 42): +/− zoom offset.
+                ApplyZoom(ref rearDistance, ref rearHeight);
                 Vector3 targetForward = target.forward;
                 targetForward.y = 0f;
                 if (targetForward.sqrMagnitude < 0.001f)
@@ -321,9 +346,13 @@ namespace Groundfire
                 targetForward.Normalize();
                 Quaternion orbit = Quaternion.AngleAxis(orbitYaw, Vector3.up);
                 Vector3 offsetDir = orbit * -targetForward;
+                // 2026-12-02 (Jesse, build 42): +/− zoom offset.
+                float chaseDistance = CurrentDistance;
+                float chaseHeight = CurrentHeight;
+                ApplyZoom(ref chaseDistance, ref chaseHeight);
                 desiredPos = target.position
-                    + offsetDir * CurrentDistance
-                    + Vector3.up * CurrentHeight;
+                    + offsetDir * chaseDistance
+                    + Vector3.up * chaseHeight;
 
                 float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                 desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
@@ -502,6 +531,111 @@ namespace Groundfire
             freeLookDistance = Mathf.Clamp(
                 freeLookDistance - pinchDeltaPixels * PinchDistancePerPixel,
                 minDist, maxDist);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse, build 42): +/− zoom buttons — step the
+        /// camera distance a little at a time (delta &gt; 0 = farther
+        /// out, delta &lt; 0 = closer in; one tap passes ZoomStep).
+        /// In cockpit mode there is no distance, so this does
+        /// nothing (no toast, no error). In free-look it moves the
+        /// same freeLookDistance the pinch moves, so buttons and
+        /// pinch agree. In the chase modes it moves the session-only
+        /// zoomOffset on top of the mode's base distance — the
+        /// offset travels across CAM mode changes and resets when
+        /// the game restarts. Clamped to the free-look range (just
+        /// outside the hull .. FreeLookMaxDistance); a tap already
+        /// at a limit does nothing (no snap). Public so
+        /// MobileControls can drive it from the +/− buttons.
+        /// </summary>
+        public void AdjustZoom(float deltaMetres)
+        {
+            if (IsCockpit)
+            {
+                return;
+            }
+            float minDist, maxDist;
+            FreeLookDistanceRange(out minDist, out maxDist);
+            if (FreeLookEnabled)
+            {
+                freeLookDistance = Mathf.Clamp(
+                    freeLookDistance + deltaMetres, minDist, maxDist);
+                return;
+            }
+            float baseDist = BaseChaseDistance();
+            // Start from the CLAMPED effective distance, not the raw
+            // base + offset: after a CAM mode change the stored
+            // offset can put the raw value past a limit (e.g. zoomed
+            // fully out in Near, then VeryFar), and starting raw
+            // would strand the offset — the first tap the other way
+            // would collapse it silently, or a fully-zoomed-in offset
+            // would never let the user zoom back out. The clamped
+            // start keeps every tap worth exactly 1 m, and a tap
+            // already at a limit lands on the same offset (a no-op).
+            // Never closer than the mode's own default framing or
+            // the hull limit, whichever is nearer — a user-scaled
+            // giant whose hull limit sits past its base distance
+            // simply cannot zoom in (no snap outwards).
+            float lo = Mathf.Min(minDist, baseDist);
+            float effective = ClampChaseDistance(baseDist);
+            float next = Mathf.Clamp(effective + deltaMetres, lo, maxDist);
+            zoomOffset = next - baseDist;
+        }
+
+        /// <summary>
+        /// Base chase distance for the current mode (the distance the
+        /// +/− zoom offset sits on top of).
+        /// </summary>
+        private float BaseChaseDistance()
+        {
+            if (IsVeryFar)
+            {
+                return VeryFarDistance;
+            }
+            if (IsHighRear)
+            {
+                return HighRearDistance;
+            }
+            return CurrentDistance;
+        }
+
+        /// <summary>
+        /// The +/− zoom offset applied to a mode's base chase
+        /// distance: the clamped effective distance. With no offset
+        /// the base is returned exactly — the mode's own framing
+        /// never changes for a vehicle whose hull limit sits past
+        /// its base distance. Otherwise the distance clamps to the
+        /// free-look range, with the nearer-of-base-or-hull floor
+        /// (see AdjustZoom). Shared by ApplyZoom and AdjustZoom so
+        /// the two can never disagree about the current distance.
+        /// </summary>
+        private float ClampChaseDistance(float baseDist)
+        {
+            if (Mathf.Approximately(zoomOffset, 0f))
+            {
+                return baseDist;
+            }
+            float minDist, maxDist;
+            FreeLookDistanceRange(out minDist, out maxDist);
+            return Mathf.Clamp(
+                baseDist + zoomOffset, Mathf.Min(minDist, baseDist), maxDist);
+        }
+
+        /// <summary>
+        /// Applies the +/− zoom offset to a chase distance/height
+        /// pair, in place. The height scales in proportion so the
+        /// camera's pitch angle stays the same (the framing pulls
+        /// straight back or pushes straight in).
+        /// </summary>
+        private void ApplyZoom(ref float distance, ref float height)
+        {
+            if (Mathf.Approximately(zoomOffset, 0f) || distance <= 0.001f)
+            {
+                return;
+            }
+            float clamped = ClampChaseDistance(distance);
+            height = height * (clamped / distance);
+            distance = clamped;
         }
 
         /// <summary>
@@ -810,12 +944,13 @@ namespace Groundfire
         /// 2026-11-30 (Jesse): touch ANYWHERE in look mode — a touch
         /// is only refused if it BEGAN on a real Button (tap/hold
         /// controls still work: LOOK, CAM, FLY, FIRE, ...). Drags
-        /// starting on the joystick, HUD panels or empty screen all
-        /// orbit the camera — no dead zones. (MobileControls ignores
-        /// joystick drags while free-look is on, so steering never
-        /// fights the orbit.) While pinching, orbit deltas are
-        /// ignored; when the pinch ends, the surviving finger resumes
-        /// orbiting from its current position (no jump).
+        /// starting on HUD panels or empty screen orbit the camera
+        /// — no dead zones. 2026-12-02 (Jesse, build 42): a drag
+        /// starting on the joystick steers the vehicle instead (drive
+        /// while looking) — it is excluded from the orbit below, so
+        /// steering never fights the camera. While pinching, orbit
+        /// deltas are ignored; when the pinch ends, the surviving
+        /// finger resumes orbiting from its current position (no jump).
         /// </summary>
         private void HandleFreeLookTouch()
         {
@@ -905,10 +1040,18 @@ namespace Groundfire
         /// on a tap Button, a hold button (MobileControls
         /// .HoldButtonHandler) or the speed slider (MobileControls
         /// .SpeedSliderHandler) — those keep their own behaviour in
-        /// look mode. Everything else (joystick ring, HUD panels,
-        /// empty screen) is free for the camera orbit. RaycastAll is
-        /// used instead of IsPointerOverGameObject so the check can
-        /// tell buttons apart from the rest of the UI.
+        /// look mode. Everything else (HUD panels, empty screen) is
+        /// free for the camera orbit. 2026-12-02 (Jesse, build 42):
+        /// a drag starting on the joystick ring steers the vehicle
+        /// (drive while looking), so it is excluded too — the ring's
+        /// JoystickHandler is not a Button, so the raycast alone
+        /// would miss it (same reason MobileControls'
+        /// TouchBeganOnControl checks the ring rect).
+        /// GetComponentInParent covers the knob child as well (its
+        /// raycastTarget is false, so the ring itself is normally
+        /// what the raycast hits). RaycastAll is used instead of
+        /// IsPointerOverGameObject so the check can tell buttons
+        /// apart from the rest of the UI.
         /// </summary>
         private static bool TouchBeganOnButton(EventSystem eventSystem, Vector2 screenPosition)
         {
@@ -936,6 +1079,10 @@ namespace Groundfire
                     return true;
                 }
                 if (go.GetComponent<MobileControls.SpeedSliderHandler>() != null)
+                {
+                    return true;
+                }
+                if (go.GetComponentInParent<MobileControls.JoystickHandler>() != null)
                 {
                     return true;
                 }

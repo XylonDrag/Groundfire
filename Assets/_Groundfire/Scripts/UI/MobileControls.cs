@@ -388,6 +388,11 @@ namespace Groundfire
         // step to one call; driveAscendHeld holds ASCEND for the
         // surfacing leg (same input as the ASCEND button).
         private Button driveButton;
+        // 2026-12-02 (Jesse, build 42): +/− camera zoom buttons —
+        // step the chase camera distance 1 m per tap
+        // (ChaseCamera.AdjustZoom). "+" = farther out, "−" = closer in.
+        private Button zoomPlusButton;
+        private Button zoomMinusButton;
         private bool driveButtonActive;
         private bool drivePending;
         private bool driveEngaged;
@@ -2467,6 +2472,37 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-02 (Jesse, build 42): +/− zoom taps — step the
+        // camera distance 1 m per tap (ChaseCamera.AdjustZoom).
+        // "+" = farther out, "−" = closer in. In cockpit mode the
+        // call is a no-op (no distance to change); in free-look it
+        // moves the same distance the pinch moves.
+        private void OnZoomPlusTapped()
+        {
+            AudioManager.PlayClick();
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            if (cachedCamera != null)
+            {
+                cachedCamera.AdjustZoom(ChaseCamera.ZoomStep);
+            }
+        }
+
+        private void OnZoomMinusTapped()
+        {
+            AudioManager.PlayClick();
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            if (cachedCamera != null)
+            {
+                cachedCamera.AdjustZoom(-ChaseCamera.ZoomStep);
+            }
+        }
+
         // 2026-11-29: LOOK tap toggles ChaseCamera free-look. The
         // button recolors immediately here and stays in sync via the
         // Update poll (the camera is the source of truth).
@@ -3379,6 +3415,37 @@ namespace Groundfire
             camButton.onClick.AddListener(OnCameraTapped);
             FitButtonToLabel(camButton.gameObject, 120f, ButtonLabelPad);
 
+            // 2026-12-02 (Jesse, build 42): +/− camera zoom — step
+            // the camera distance 1 m per tap (ChaseCamera.
+            // AdjustZoom). "−" left, "+" right: "+" = farther out
+            // (more of the world in view), "−" = closer in. Same
+            // 64 px tap button (84x80 after the BRAKE floor), same
+            // tap pattern + click SFX. Position: centres (666, 472)
+            // and (760, 472), left of CAM above DRIVE — 10 px clear
+            // of CAM to the right, 10 px clear of the KAHDOR row
+            // above, 52 px clear of DRIVE below, 14 px clear of the
+            // target panel (top 418) below. Accepted transient
+            // overlaps (not buttons — the layout script does not
+            // model them): the crush-depth line (diving only) and
+            // the bounds warning (world edge only) both cross this
+            // patch; they are text lines, never buttons, and the
+            // zoom buttons draw above the HUD canvas.
+            zoomMinusButton = CreateTapButton("ZoomMinusButton", "-", 64f);
+            RectTransform zoomMinusRect = zoomMinusButton.GetComponent<RectTransform>();
+            zoomMinusRect.anchorMin = new Vector2(1f, 0f);
+            zoomMinusRect.anchorMax = new Vector2(1f, 0f);
+            zoomMinusRect.anchoredPosition = new Vector2(-(safeRight + 614f), safeBottom + 472f);
+            zoomMinusButton.onClick.AddListener(OnZoomMinusTapped);
+            FitButtonToLabel(zoomMinusButton.gameObject, 120f, ButtonLabelPad);
+
+            zoomPlusButton = CreateTapButton("ZoomPlusButton", "+", 64f);
+            RectTransform zoomPlusRect = zoomPlusButton.GetComponent<RectTransform>();
+            zoomPlusRect.anchorMin = new Vector2(1f, 0f);
+            zoomPlusRect.anchorMax = new Vector2(1f, 0f);
+            zoomPlusRect.anchoredPosition = new Vector2(-(safeRight + 520f), safeBottom + 472f);
+            zoomPlusButton.onClick.AddListener(OnZoomPlusTapped);
+            FitButtonToLabel(zoomPlusButton.gameObject, 120f, ButtonLabelPad);
+
             Button missionsButton = CreateTapButton("MissionsButton", "TASK", 64f);
             RectTransform missionsRect = missionsButton.GetComponent<RectTransform>();
             missionsRect.anchorMin = new Vector2(1f, 0f);
@@ -3752,6 +3819,11 @@ namespace Groundfire
             hideableButtons.Add(lookButton.gameObject);
             hideableButtons.Add(interactButton.gameObject);
             hideableButtons.Add(camButton.gameObject);
+            // 2026-12-02 (Jesse, build 42): +/− zoom buttons hide
+            // with the rest (gameplay HUD only — the hangar preview
+            // camera is separate and untouched).
+            hideableButtons.Add(zoomMinusButton.gameObject);
+            hideableButtons.Add(zoomPlusButton.gameObject);
             hideableButtons.Add(missionsButton.gameObject);
             hideableButtons.Add(flyButton.gameObject);
             hideableButtons.Add(driveButton.gameObject);
@@ -5377,8 +5449,13 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-11-30 (Jesse): touch-anywhere look — while free-look is
-        /// on, the camera claims every non-button touch, so the joystick
-        /// must not steer at the same time (it would fight the orbit).
+        /// on, the camera claims every non-button touch. 2026-12-02
+        /// (Jesse, build 42): the joystick is the one exception — it
+        /// still steers in look mode (drive while looking); ChaseCamera
+        /// excludes stick drags from the orbit, so steering never
+        /// fights it. Swipe-to-dodge and manual aim stay suppressed
+        /// in look mode (their Update gates below) — a flick or an
+        /// aim drag there is an orbit, not a dodge / aim.
         /// </summary>
         internal bool IsFreeLookOn()
         {
@@ -5389,27 +5466,26 @@ namespace Groundfire
             return cachedCamera != null && cachedCamera.FreeLookEnabled;
         }
 
-        /// <summary>Joystick pointer handling (down / drag / up).</summary>
-        private class JoystickHandler : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+        /// <summary>Joystick pointer handling (down / drag / up).
+        /// Internal (not private) so ChaseCamera can tell stick drags
+        /// apart from the rest of the UI for its touch-anywhere rule
+        /// (same reason HoldButtonHandler is internal). 2026-12-02
+        /// (Jesse, build 42): the stick steers while free-look is on
+        /// (drive while looking) — the old IsFreeLookOn gates here
+        /// are gone; ChaseCamera excludes stick drags from the orbit
+        /// instead, so steering never fights the camera.</summary>
+        internal class JoystickHandler : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
         {
             public MobileControls owner;
             public RectTransform ringRect;
 
             public void OnPointerDown(PointerEventData eventData)
             {
-                if (owner != null && owner.IsFreeLookOn())
-                {
-                    return;
-                }
                 OnDrag(eventData);
             }
 
             public void OnDrag(PointerEventData eventData)
             {
-                if (owner != null && owner.IsFreeLookOn())
-                {
-                    return;
-                }
                 if (owner == null || ringRect == null)
                 {
                     return;
