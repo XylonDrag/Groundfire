@@ -109,6 +109,20 @@ namespace Groundfire
         /// frame so it paints, run the (synchronous) work, yield one
         /// frame, hide. Start it on the caller's MonoBehaviour:
         /// StartCoroutine(LoadingScreen.Run(() => { ... }, "Loading…")).
+        ///
+        /// 2026-12-02 (build 24 — the Vossk build hang): the work
+        /// used to run bare, so a throw inside it killed this
+        /// coroutine with the screen still up — the player sat on
+        /// a frozen loading screen ("Building the Vossk
+        /// homeworld…") with no way out. The screen now ALWAYS
+        /// hides (finally), and the exception is logged here.
+        /// The exception is NOT rethrown: a caller cannot catch
+        /// across a yield (C# forbids yield inside a try with a
+        /// catch), so a rethrow would kill the caller's coroutine
+        /// before its own failure handling (e.g. the save slot's
+        /// "could not be loaded" line, or the trip's
+        /// LastBuildError check). Callers detect the failure
+        /// through their own result flags.
         /// </summary>
         public static IEnumerator Run(Action work, string status)
         {
@@ -116,12 +130,53 @@ namespace Groundfire
             // One frame so the splash + bar actually render before
             // the synchronous load work blocks the main thread.
             yield return null;
-            if (work != null)
+            try
             {
-                work();
+                if (work != null)
+                {
+                    work();
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                Instance.Hide();
             }
             yield return null;
-            Instance.Hide();
+        }
+
+        /// <summary>
+        /// Coroutine wrapper for a load that is itself a coroutine
+        /// (the Vossk world build, split across frames so the bar
+        /// moves and the game never sits frozen on one frame — see
+        /// VosskWorld.EnsureBuiltAsync). Same hide guarantee as
+        /// Run: the screen always hides, even if the work throws.
+        /// An exception inside the work still propagates (the
+        /// caller cannot catch across a yield, and the work's own
+        /// per-step handling reports the failure through its
+        /// result flag) — but only after the screen is hidden.
+        /// </summary>
+        public static IEnumerator RunAsync(IEnumerator work, string status)
+        {
+            Instance.Show(status);
+            // One frame so the splash + bar actually render before
+            // the work starts.
+            yield return null;
+            try
+            {
+                if (work != null)
+                {
+                    yield return work;
+                }
+            }
+            finally
+            {
+                Instance.Hide();
+            }
+            yield return null;
         }
 
         private void SetVisible(bool visible)

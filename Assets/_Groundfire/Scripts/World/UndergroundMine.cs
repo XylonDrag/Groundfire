@@ -365,10 +365,11 @@ namespace Groundfire
             {
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("UndergroundMineVossk");
             go.AddComponent<UndergroundMine>();
+            s_vosskBuilt = true;
         }
 
         private void Awake()

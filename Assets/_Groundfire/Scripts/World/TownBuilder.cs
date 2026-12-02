@@ -1585,9 +1585,10 @@ namespace Groundfire
                 Debug.LogWarning("[TownBuilder] EnsureVossk before the Terran towns exist.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("TownBuilderVossk");
             instance.BuildTownsForWorld(WorldId.Vossk, go.transform, "Vossk");
+            s_vosskBuilt = true;
         }
 
         private void BuildTownsForWorld(WorldId world, Transform parent, string nameSuffix)

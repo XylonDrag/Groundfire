@@ -2582,10 +2582,24 @@ namespace Groundfire
             StartGalaxyTrip(target);
         }
 
+        // 2026-12-02 (build 24 — the Vossk build hang): the build
+        // runs one builder per frame through RunAsync, so the bar
+        // moves and the game never sits frozen on one frame; a
+        // failed builder stops the build with its name in
+        // LastBuildError, and the trip is refused instead of
+        // flying into a half-built world.
         private System.Collections.IEnumerator BuildVosskThenTravel(WorldId target)
         {
-            yield return StartCoroutine(LoadingScreen.Run(
-                () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
+            if (VosskWorld.LastBuildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld", 2.5f);
+                }
+                yield break;
+            }
             BeginGalaxyTravel(target);
         }
 

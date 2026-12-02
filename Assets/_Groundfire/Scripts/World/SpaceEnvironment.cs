@@ -464,8 +464,9 @@ namespace Groundfire
                 Debug.LogWarning("[SpaceEnvironment] EnsureVossk called before Ensure — building the Terran environment first.");
                 Ensure();
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             instance.BuildVossk();
+            s_vosskBuilt = true;
         }
 
         private void BuildVossk()
@@ -1545,10 +1546,11 @@ namespace Groundfire
             {
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("SpaceAsteroidsVossk");
             go.AddComponent<SpaceAsteroids>();
+            s_vosskBuilt = true;
         }
 
         private void Awake()
@@ -1906,10 +1908,11 @@ namespace Groundfire
             {
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("StationDockEnvironmentVossk");
             go.AddComponent<StationDockEnvironment>();
+            s_vosskBuilt = true;
         }
 
         private void Awake()

@@ -48,6 +48,8 @@
 // present it as one); no story in Vossk (free-roam + mission
 // boards); HUD chrome stays gold; the ring course gets copied over
 // too; everything the player owns carries over.
+using System;
+using System.Collections;
 using UnityEngine;
 
 namespace Groundfire
@@ -57,6 +59,27 @@ namespace Groundfire
     /// calls EnsureBuilt inside LoadingScreen.Run on first travel;
     /// until then the Vossk world does not exist and no build cost
     /// is paid at startup.
+    ///
+    /// 2026-12-02 (build 24 — the Vossk build hang, build 19):
+    /// the first travel to Vossk stuck on "Building the Vossk
+    /// homeworld…" forever. Two defects shared the blame, both
+    /// fixed here:
+    /// (1) the build ran synchronously on the main thread inside
+    /// LoadingScreen.Run, whose work() ran bare — any throw in
+    /// any of the 16 builders killed the coroutine with the
+    /// screen still up (and a half-built world marked built, see
+    /// (2)). The travel paths now use EnsureBuiltAsync instead:
+    /// one builder per frame, so the bar moves and the game
+    /// never sits frozen on a single frame, and a failed builder
+    /// stops the build with its name in LastBuildError instead
+    /// of stranding the player.
+    /// (2) s_built was set BEFORE the builders ran, so a failed
+    /// build was never retried and the world stayed half-built
+    /// while reporting built. It is now set only after every
+    /// builder succeeds — and every builder's own s_vosskBuilt
+    /// flag moved the same way (set after its build, not
+    /// before), so a retry re-runs exactly the builders that
+    /// never finished.
     /// </summary>
     public static class VosskWorld
     {
@@ -64,34 +87,139 @@ namespace Groundfire
 
         public static bool IsBuilt { get { return s_built; } }
 
+        /// <summary>
+        /// Name of the builder that failed the last build attempt,
+        /// or null when the last attempt succeeded (or none ran).
+        /// The travel paths check this after EnsureBuiltAsync
+        /// instead of assuming the world exists.
+        /// </summary>
+        public static string LastBuildError { get; private set; }
+
+        // The build, as one step per builder, in the order the
+        // header documents. Both the synchronous and the async
+        // entry points run this same list — never two copies of
+        // the order to drift apart.
+        private static readonly string[] s_stepNames = new string[]
+        {
+            "Terrain", "Ocean", "Towns", "Roads", "Props",
+            "OceanStations", "Space", "JumpGate", "MoonStation",
+            "MoonLander", "MoonNPCs", "MineGateway", "Mine",
+            "MineStations", "NPCs", "Creatures",
+        };
+
+        private static readonly Action[] s_stepRuns = new Action[]
+        {
+            TerrainGenerator.EnsureVossk,
+            OceanBuilder.EnsureVossk,
+            TownBuilder.EnsureVossk,
+            RoadBuilder.EnsureVossk,
+            PropPlacer.EnsureVossk,
+            OceanStations.EnsureVossk,
+            SpaceEnvironment.EnsureVossk,
+            JumpGateSystem.EnsureVossk,
+            MoonStation.EnsureVossk,
+            MoonLander.EnsureVossk,
+            MoonNpcSpawner.EnsureVossk,
+            MineGateway.EnsureVossk,
+            UndergroundMine.EnsureVossk,
+            MineStations.EnsureVossk,
+            NpcSpawner.EnsureVossk,
+            CreatureSpawner.EnsureVossk,
+        };
+
         public static void EnsureBuilt()
         {
             if (s_built)
             {
                 return;
             }
+            LastBuildError = null;
+            for (int i = 0; i < s_stepRuns.Length; i++)
+            {
+                // Throws on failure — s_built stays false, so the
+                // next attempt retries the builders that never
+                // finished (their own flags moved the same way).
+                RunStep(i);
+            }
             s_built = true;
-            TerrainGenerator.EnsureVossk();
-            OceanBuilder.EnsureVossk();
-            TownBuilder.EnsureVossk();
-            RoadBuilder.EnsureVossk();
-            PropPlacer.EnsureVossk();
-            OceanStations.EnsureVossk();
-            // 2026-12-02 (galaxy map, build 18 — Vossk copy):
-            // space / moon / mine / populations. OceanFishing's
-            // Vossk instance rides inside OceanBuilder.EnsureVossk
-            // (see OceanBuilder.BuildVosskWorld).
-            SpaceEnvironment.EnsureVossk();
-            JumpGateSystem.EnsureVossk();
-            MoonStation.EnsureVossk();
-            MoonLander.EnsureVossk();
-            MoonNpcSpawner.EnsureVossk();
-            MineGateway.EnsureVossk();
-            UndergroundMine.EnsureVossk();
-            MineStations.EnsureVossk();
-            NpcSpawner.EnsureVossk();
-            CreatureSpawner.EnsureVossk();
             Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
+        }
+
+        /// <summary>
+        /// The same build, one builder per frame, with the loading
+        /// bar advancing as builders complete. The travel paths
+        /// (map trip, gate jump) use this through
+        /// LoadingScreen.RunAsync — a slow build shows a moving
+        /// bar instead of a frozen screen, and a failed builder
+        /// stops the build with its name in LastBuildError. Never
+        /// throws: a failure is reported through LastBuildError
+        /// so the caller can refuse the trip instead of flying
+        /// into a half-built world.
+        /// </summary>
+        public static IEnumerator EnsureBuiltAsync()
+        {
+            if (s_built)
+            {
+                yield break;
+            }
+            LastBuildError = null;
+            for (int i = 0; i < s_stepRuns.Length; i++)
+            {
+                if (LoadingScreen.IsCreated)
+                {
+                    LoadingScreen.Instance.SetProgress(
+                        0.25f + 0.75f * i / s_stepRuns.Length,
+                        "Building the Vossk homeworld…");
+                }
+                if (!TryRunStep(i))
+                {
+                    LastBuildError = s_stepNames[i];
+                    yield break;
+                }
+                yield return null;
+            }
+            if (LoadingScreen.IsCreated)
+            {
+                LoadingScreen.Instance.SetProgress(1f, "Building the Vossk homeworld…");
+            }
+            s_built = true;
+            Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
+        }
+
+        // One builder, with its name and timing in the log — so a
+        // failure (or a suspiciously slow builder) identifies
+        // itself in any future log instead of hiding behind the
+        // generic "Building the Vossk homeworld…" screen.
+        private static void RunStep(int i)
+        {
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                s_stepRuns[i]();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[VosskWorld] Builder " + s_stepNames[i]
+                    + " failed after " + sw.ElapsedMilliseconds + " ms: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                throw;
+            }
+            Debug.Log("[VosskWorld] Builder " + s_stepNames[i]
+                + " done in " + sw.ElapsedMilliseconds + " ms.");
+        }
+
+        private static bool TryRunStep(int i)
+        {
+            try
+            {
+                RunStep(i);
+                return true;
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
         }
     }
 }

@@ -184,9 +184,10 @@ namespace Groundfire
                 Debug.LogWarning("[PropPlacer] EnsureVossk before the Terran props exist.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("PropPlacerVossk");
             instance.ScatterForWorld(go.transform, WorldData.WorldOffsetX, "Vossk");
+            s_vosskBuilt = true;
         }
 
         // Shifts a scatter list into the Vossk world — the scatter

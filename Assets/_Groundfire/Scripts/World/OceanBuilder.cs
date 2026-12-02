@@ -620,8 +620,9 @@ namespace Groundfire
                 Debug.LogWarning("[OceanBuilder] EnsureVossk before the Terran ocean exists.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             instance.BuildVosskWorld();
+            s_vosskBuilt = true;
         }
 
         private void BuildVosskWorld()

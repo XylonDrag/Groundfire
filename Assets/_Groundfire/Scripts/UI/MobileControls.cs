@@ -3444,9 +3444,9 @@ namespace Groundfire
             titleRect.anchoredPosition = new Vector2(0f, -14f);
             titleRect.sizeDelta = new Vector2(0f, 36f);
 
-            // X button, top-right of the panel.
-            Button closeButton = CreateTapButton("DestPickerClose", "X", 44f);
-            closeButton.transform.SetParent(panelObj.transform, false);
+            // X button, top-right of the panel (build 24: plain
+            // builder — see CreatePickerCloseButton).
+            Button closeButton = CreatePickerCloseButton(panelObj.transform, "DestPickerClose");
             RectTransform closeRect = closeButton.GetComponent<RectTransform>();
             closeRect.anchorMin = new Vector2(1f, 1f);
             closeRect.anchorMax = new Vector2(1f, 1f);
@@ -3558,7 +3558,12 @@ namespace Groundfire
                     destPickerContent = null;
                 }
                 try { BuildDestPicker(); }
-                catch (System.Exception e) { Debug.LogException(e); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildDestPicker failed on demand: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                }
             }
             if (destPickerObj == null || destPickerContent == null)
             {
@@ -3573,11 +3578,30 @@ namespace Groundfire
             // closes it (and OpenKahdorPicker closes DEST back).
             // Same for the galaxy map, the loadout panel and the
             // ring popup.
-            CloseKahdorPicker();
-            CloseGalaxyMap();
-            LoadoutPanel.HideIfOpen();
-            SkyRingCourse.ClosePopup();
-            RebuildDestPickerRows(vehicle.transform.position);
+            // 2026-12-02 (build 24): the close-other-modals +
+            // row-rebuild step runs guarded — a throw here (e.g.
+            // the destination list) used to kill the open
+            // silently, with no toast and no picker. It is now
+            // logged and reported with the same toast.
+            try
+            {
+                CloseKahdorPicker();
+                CloseGalaxyMap();
+                LoadoutPanel.HideIfOpen();
+                SkyRingCourse.ClosePopup();
+                RebuildDestPickerRows(vehicle.transform.position);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] OpenDestPicker failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
+                }
+                return false;
+            }
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
             {
@@ -4062,8 +4086,7 @@ namespace Groundfire
             titleRect.anchoredPosition = new Vector2(0f, -14f);
             titleRect.sizeDelta = new Vector2(0f, 36f);
 
-            Button closeButton = CreateTapButton("KahdorPickerClose", "X", 44f);
-            closeButton.transform.SetParent(panelObj.transform, false);
+            Button closeButton = CreatePickerCloseButton(panelObj.transform, "KahdorPickerClose");
             RectTransform closeRect = closeButton.GetComponent<RectTransform>();
             closeRect.anchorMin = new Vector2(1f, 1f);
             closeRect.anchorMax = new Vector2(1f, 1f);
@@ -4207,7 +4230,12 @@ namespace Groundfire
                     kahdorPickerContent = null;
                 }
                 try { BuildKahdorPicker(); }
-                catch (System.Exception e) { Debug.LogException(e); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildKahdorPicker failed on demand: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                }
             }
             if (kahdorPickerObj == null || kahdorPickerContent == null)
             {
@@ -4219,12 +4247,27 @@ namespace Groundfire
             }
             // One picker at a time — opening KAHDOR closes DEST.
             // Same for the galaxy map, the loadout panel and the
-            // ring popup.
-            CloseDestPicker();
-            CloseGalaxyMap();
-            LoadoutPanel.HideIfOpen();
-            SkyRingCourse.ClosePopup();
-            RebuildKahdorPickerRows(vehicle.transform.position);
+            // ring popup. (Build 24: guarded like OpenDestPicker —
+            // a throw here used to kill the open silently.)
+            try
+            {
+                CloseDestPicker();
+                CloseGalaxyMap();
+                LoadoutPanel.HideIfOpen();
+                SkyRingCourse.ClosePopup();
+                RebuildKahdorPickerRows(vehicle.transform.position);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] OpenKahdorPicker failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
+                }
+                return false;
+            }
             kahdorPickerObj.SetActive(true);
             if (kahdorPickerScroll != null)
             {
@@ -4308,9 +4351,9 @@ namespace Groundfire
             titleRect.anchoredPosition = new Vector2(0f, -14f);
             titleRect.sizeDelta = new Vector2(0f, 36f);
 
-            // X button, top-right of the panel.
-            Button closeButton = CreateTapButton("GalaxyMapClose", "X", 44f);
-            closeButton.transform.SetParent(panelObj.transform, false);
+            // X button, top-right of the panel (build 24: plain
+            // builder — see CreatePickerCloseButton).
+            Button closeButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapClose");
             RectTransform closeRect = closeButton.GetComponent<RectTransform>();
             closeRect.anchorMin = new Vector2(1f, 1f);
             closeRect.anchorMax = new Vector2(1f, 1f);
@@ -4408,7 +4451,12 @@ namespace Groundfire
                     galaxyMapContent = null;
                 }
                 try { BuildGalaxyMap(); }
-                catch (System.Exception e) { Debug.LogException(e); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildGalaxyMap failed on demand: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                }
             }
             if (galaxyMapPicker == null || galaxyMapContent == null)
             {
@@ -4420,11 +4468,27 @@ namespace Groundfire
             }
             // One modal at a time — opening the map closes the
             // pickers, the loadout panel and the ring popup.
-            CloseDestPicker();
-            CloseKahdorPicker();
-            LoadoutPanel.HideIfOpen();
-            SkyRingCourse.ClosePopup();
-            RebuildGalaxyMapRows();
+            // (Build 24: guarded like OpenDestPicker — a throw
+            // here used to kill the open silently.)
+            try
+            {
+                CloseDestPicker();
+                CloseKahdorPicker();
+                LoadoutPanel.HideIfOpen();
+                SkyRingCourse.ClosePopup();
+                RebuildGalaxyMapRows();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] OpenGalaxyMap failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("MAP unavailable", 1.5f);
+                }
+                return false;
+            }
             galaxyMapPicker.SetActive(true);
             if (galaxyMapScroll != null)
             {
@@ -4789,6 +4853,45 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             FitButtonToLabel(go, 120f, ButtonLabelPad);
+            return button;
+        }
+
+        // 2026-12-02 (build 24 — the DEST/KAHDOR/MAP
+        // "…unavailable" bug, build 19): all three pickers
+        // failed to build with the same toast, in BuildUI and
+        // on the on-demand retry. The picker builders share
+        // exactly one call with no working counterpart: the X
+        // button went through CreateTapButton, whose
+        // FitButtonToLabel reads Text.preferredWidth (and whose
+        // GoF2RoundButtonStyle bakes textures) — the working
+        // LoadoutPanel builder (same modal shape, opens fine)
+        // builds its X plain instead (CreatePanelButton: Image
+        // + Button + Text, no label measuring, no baked style).
+        // The picker X buttons are built plain here, the same
+        // shape: dark 44x44 button, white X, no measuring. If
+        // the pickers open again, the cause was in that chain;
+        // the ring can be re-added once it is proven, not
+        // before.
+        private Button CreatePickerCloseButton(Transform parent, string name)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = new Color(0.12f, 0.14f, 0.18f, 0.90f);
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.12f, 0.14f, 0.18f, 0.90f);
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(44f, 44f);
+            Text labelText = CreateLabel(go.transform, "X", 18);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
             return button;
         }
 

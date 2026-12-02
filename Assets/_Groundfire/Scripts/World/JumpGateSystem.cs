@@ -234,10 +234,11 @@ namespace Groundfire
                 Debug.LogWarning("[JumpGateSystem] EnsureVossk called before Ensure — building the Terran system first.");
                 Ensure();
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             Vector3 vosskGate = GroundGatePositionFor(WorldId.Vossk);
             BuildGate(vosskGate, GroundGateYaw, "JumpGateGroundVossk", false, out instance.vosskGateDiscMat, WorldId.Vossk);
             instance.BuildLightColumn(vosskGate, vosskGate.y, WorldId.Vossk);
+            s_vosskBuilt = true;
         }
 
         private void Awake()
@@ -429,17 +430,40 @@ namespace Groundfire
             StartCoroutine(InterWorldJumpRoutine(destination));
         }
 
+        // 2026-12-02 (build 24 — the Vossk build hang): the build
+        // runs one builder per frame through RunAsync, so the bar
+        // moves and the game never sits frozen on one frame; a
+        // failed builder stops the build with its name in
+        // LastBuildError, and the jump is refused instead of
+        // teleporting into a half-built world. jumpInProgress is
+        // reset in the finally — the old code left it stuck true
+        // forever when the build coroutine died, so the gate
+        // never worked again until restart.
         private IEnumerator InterWorldJumpRoutine(WorldId destination)
         {
             jumpInProgress = true;
-            if (destination == WorldId.Vossk && !VosskWorld.IsBuilt)
+            try
             {
-                yield return StartCoroutine(LoadingScreen.Run(
-                    () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+                if (destination == WorldId.Vossk && !VosskWorld.IsBuilt)
+                {
+                    yield return StartCoroutine(LoadingScreen.RunAsync(
+                        VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
+                    if (VosskWorld.LastBuildError != null)
+                    {
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld", 2.5f);
+                        }
+                        yield break;
+                    }
+                }
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportInterWorld(destination),
+                    "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
             }
-            yield return StartCoroutine(LoadingScreen.Run(() => TeleportInterWorld(destination),
-                "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
-            jumpInProgress = false;
+            finally
+            {
+                jumpInProgress = false;
+            }
         }
 
         private void TeleportInterWorld(WorldId destination)

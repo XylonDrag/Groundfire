@@ -216,10 +216,11 @@ namespace Groundfire
                 Debug.LogWarning("[RoadBuilder] EnsureVossk before the Terran roads exist.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             GameObject go = new GameObject("RoadBuilderVossk");
             instance.BuildRoadsForWorld(go.transform, VosskRoadPolylines,
                 WorldData.GroundTownsFor(WorldId.Vossk), "Vossk", WorldId.Vossk);
+            s_vosskBuilt = true;
         }
 
         public static bool IsOnRoad(Vector3 pos)

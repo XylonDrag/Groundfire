@@ -132,10 +132,11 @@ namespace Groundfire
             {
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("MoonStationVossk");
             go.AddComponent<MoonStation>();
+            s_vosskBuilt = true;
         }
 
         // Own material instance for the tower beacon (never a

@@ -201,11 +201,12 @@ namespace Groundfire
                 Debug.LogWarning("[OceanStations] EnsureVossk before the Terran stations exist.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             for (int i = 0; i < VosskStations.Length; i++)
             {
                 instance.BuildStation(VosskStations[i].Town, VosskStations[i].Pos);
             }
+            s_vosskBuilt = true;
         }
 
         private void Awake()

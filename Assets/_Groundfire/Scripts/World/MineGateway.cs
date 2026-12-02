@@ -254,9 +254,10 @@ namespace Groundfire
                 Debug.LogWarning("[MineGateway] EnsureVossk called before Ensure — building the Terran gateway first.");
                 Ensure();
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             instance.BuildSurfaceEntrance(WorldId.Vossk);
             instance.BuildReturnGateway(WorldId.Vossk);
+            s_vosskBuilt = true;
         }
 
         private void Awake()

@@ -586,8 +586,9 @@ namespace Groundfire
                 Debug.LogWarning("[TerrainGenerator] EnsureVossk before the Terran terrain exists.");
                 return;
             }
-            s_vosskBuilt = true;
+            // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(WorldId.Vossk, Instance.transform, "Vossk");
+            s_vosskBuilt = true;
         }
 
         /// <summary>Flat-colour terrain layer: 1x1 white texture, remap = colour.</summary>
