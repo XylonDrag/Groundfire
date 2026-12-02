@@ -18,6 +18,8 @@
 # ("This action is no longer supported") — this workflow generates the
 # .alf directly with the Unity editor CLI (-createManualActivationFile)
 # inside the unityci Docker image instead. No game-ci action is used here.
+# The editor binary is /opt/unity/Editor/Unity (lowercase — the image
+# config sets UNITY_PATH=/opt/unity); /opt/Unity/... does not exist.
 # The Free disk space step is mandatory: the runner has only ~14 GB free
 # and the Unity Android image is ~7.3 GB (the first attempt died with
 # "No space left on device" without it).
@@ -49,7 +51,7 @@ jobs:
 
       - name: Request activation file
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" unityci/editor:ubuntu-6000.0.23f1-android-3 /opt/Unity/Editor/Unity -batchmode -nographics -quit -createManualActivationFile /workspace/Unity_v6000.0.23f1.alf -logFile -
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" unityci/editor:ubuntu-6000.0.23f1-android-3 /opt/unity/Editor/Unity -batchmode -nographics -quit -createManualActivationFile /workspace/Unity_v6000.0.23f1.alf -logFile -
           ls -la "$GITHUB_WORKSPACE"/Unity_v6000.0.23f1.alf
 
       - name: Upload activation file
