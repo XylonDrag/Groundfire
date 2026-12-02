@@ -11,6 +11,16 @@
 // the pass machine; the standalone ground raiders in RaiderAI.cs
 // (Duster / Mammoth Vex) do not.
 //
+// 2026-12-02 (build #48, Jesse — NPCs clustered on the player):
+// the pass machine above was defeated by its own exit gate —
+// UpdateAttackAir dropped back to Chase past 22 m, so Break and
+// Reposition were unreachable and flyers yo-yoed in a ~20 m bubble
+// at player height instead of flying a full loop (the cluster in
+// Jesse's screenshot/video). While a pass is active the 22 m exit
+// no longer applies — see UpdateAttackAir. Separation (same build):
+// engaging NPCs keep 25 m apart — see SeparationOffset — so a
+// group spreads into distinct runs instead of one blob.
+//
 // NEUTRAL NPC (Jesse, 2026-11-29): roams the world — ground NPCs drive
 // the road triangle loop, air NPCs orbit a town at 12–25 m. Neutral by
 // default: it never attacks, never damages the player, and keeps
@@ -263,6 +273,22 @@ namespace Groundfire
         private const float RepositionDistanceMin = 150f;
         private const float RepositionDistanceMax = 250f;
         private const float RepositionReachDistance = 25f;
+        // Separation (2026-12-02, build #48, Jesse): engaging NPCs
+        // keep this centre-to-centre distance from each other.
+        // 30 m is wider than any roster ship, so two attackers can
+        // never overlap, and small enough that a group still fits
+        // around the player on distinct bearings. Calibrated by
+        // simulation (~/workspace/gof2_ground/build48/): 25 m
+        // settled at ~19.5 m on the ~21 m strafe ring (the Attack /
+        // Chase cycling at the 22 m exit keeps perturbing the ring),
+        // 30 m settles at ~23 m. The same value is used by RaiderAI
+        // (see NpcAI.SeparationOffset — one implementation, shared
+        // by both populations).
+        private const float SeparationRadius = 30f;
+        // How far an air aim point shifts at full repulsion (two
+        // NPCs on top of each other): a different pass lane, not a
+        // nudge — the pass lateral offset is only 15–30 m.
+        private const float SeparationAirOffset = 40f;
         private const float WorldHalfSize = 980f;
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the desert
@@ -965,14 +991,23 @@ namespace Groundfire
             Vector3 toTarget = defendTarget.position - transform.position;
             if (IsFlyer)
             {
-                MoveAirToPoint(defendTarget.position + Vector3.up * 6f, chaseSpeed, dt);
+                // 2026-12-02 (build #48): separated aim point, so
+                // several defenders converging on one hostile do not
+                // pile onto the same point.
+                MoveAirToPoint(SeparatedAimPoint(defendTarget.position + Vector3.up * 6f), chaseSpeed, dt);
             }
             else
             {
                 Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
                 if (flat.sqrMagnitude > 0.01f)
                 {
-                    MoveInDirection(flat, chaseSpeed, dt, true);
+                    // 2026-12-02 (build #48): separation + yield —
+                    // several defenders converging on one hostile
+                    // spread out instead of piling onto it.
+                    float speedFactor;
+                    Vector3 dir = SeparateGroundMove(transform.position, this,
+                        flat.normalized, flat.normalized, out speedFactor);
+                    MoveInDirection(dir, chaseSpeed * speedFactor, dt, true);
                 }
             }
 
@@ -1429,6 +1464,12 @@ namespace Groundfire
                 shotTimer = 0f;
                 // Flyers line up a GoF2 attack pass instead of closing
                 // in to hover above the player (see UpdateAttackAir).
+                // Ground NPCs keep the shared strafe side (+1) and the
+                // shared flip timing on purpose (2026-12-02, build
+                // #48): desynced flips would make the group cross
+                // head-on through the same ring. Spreading comes from
+                // separation + yield (SeparateGroundMove), not from
+                // desync.
                 if (IsFlyer)
                 {
                     BeginPass();
@@ -1439,18 +1480,36 @@ namespace Groundfire
             Vector3 toPlayer = playerTransform.position - transform.position;
             if (IsFlyer)
             {
-                MoveAirTowards(toPlayer, chaseSpeed, dt);
+                // 2026-12-02 (build #48): chase through a separated
+                // aim point — same altitude rule as MoveAirTowards
+                // (player height + 6 m), floored at terrain + 6 m so
+                // a flyer chasing a grounded player stays visibly
+                // airborne instead of skimming the dirt. MoveAirToPoint
+                // steers the same way, so MoveAirTowards is deleted.
+                Vector3 chaseAim = playerTransform.position;
+                chaseAim.y = Mathf.Max(chaseAim.y + 6f,
+                    TerrainGenerator.SampleHeight(chaseAim.x, chaseAim.z) + 6f);
+                MoveAirToPoint(SeparatedAimPoint(chaseAim), chaseSpeed, dt);
             }
             else
             {
                 toPlayer.y = 0f;
+                // 2026-12-02 (build #48): separation + yield — a
+                // ground NPC steers around other NPCs/raiders
+                // instead of converging on the player's exact
+                // position with the rest of the pack.
+                float speedFactor;
                 if (playerDistance < DesiredMinRange)
                 {
-                    MoveInDirection(-toPlayer, chaseSpeed * 0.5f, dt, true);
+                    Vector3 dir = SeparateGroundMove(transform.position, this,
+                        -toPlayer.normalized, toPlayer.normalized, out speedFactor);
+                    MoveInDirection(dir, chaseSpeed * 0.5f * speedFactor, dt, true);
                 }
                 else
                 {
-                    MoveInDirection(toPlayer, chaseSpeed, dt, true);
+                    Vector3 dir = SeparateGroundMove(transform.position, this,
+                        toPlayer.normalized, toPlayer.normalized, out speedFactor);
+                    MoveInDirection(dir, chaseSpeed * speedFactor, dt, true);
                 }
             }
         }
@@ -1526,11 +1585,18 @@ namespace Groundfire
                 radial = 1f;
             }
 
-            Vector3 moveDir = strafeDir + flatToPlayer.normalized * radial * 0.6f;
+            // 2026-12-02 (build #48): separation + yield — the
+            // strafe ring is shared, so without this every NPC
+            // orbits the same ring in lockstep and piles onto one
+            // point.
+            Vector3 baseDir = strafeDir + flatToPlayer.normalized * radial * 0.6f;
+            float speedFactor;
+            Vector3 moveDir = SeparateGroundMove(transform.position, this,
+                baseDir, flatToPlayer.normalized, out speedFactor);
             // Ground NPCs only now — flyers take the pass machine in
             // UpdateAttackAir (the old flyer strafe here is what
             // parked them just above the player).
-            MoveInDirection(moveDir, chaseSpeed * 0.6f, dt, false);
+            MoveInDirection(moveDir, chaseSpeed * 0.6f * speedFactor, dt, false);
 
             UpdateFiring(dt, hasSight);
         }
@@ -1555,11 +1621,6 @@ namespace Groundfire
                 return;
             }
 
-            if (!passActive)
-            {
-                BeginPass();
-            }
-
             bool hasSight = HasLineOfSight();
             if (hasSight)
             {
@@ -1570,14 +1631,27 @@ namespace Groundfire
                 loseSightTimer += dt;
             }
 
-            // Hostile NPCs never give up and never flee: they stay
-            // hostile until destroyed (the spawner despawns one only
-            // after it has been far away for a long time).
-            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            // 2026-12-02 (build #48, Jesse): the old exit below
+            // aborted every pass — it fired past 22 m, but the pass
+            // line runs 120 m past the player and the break 180 m,
+            // so Break and Reposition were unreachable and the flyer
+            // yo-yoed in a ~20 m bubble at player height (the cluster
+            // in Jesse's screenshot/video). While a pass is active
+            // the run is committed: no 22 m exit, no lost-sight exit
+            // — the pass cycles until the outer gates end it (cloak,
+            // player gone, death, or the spawner's far despawn past
+            // 300 m). Hostile NPCs never give up and never flee. The
+            // exit still applies on the first frame, before any pass
+            // is lined up (distance is <= 20 m there by the Chase
+            // gate, so only a stale lost-sight timer can fire it).
+            if (!passActive)
             {
-                CurrentState = NpcState.Chase;
-                passActive = false;
-                return;
+                if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+                {
+                    CurrentState = NpcState.Chase;
+                    return;
+                }
+                BeginPass();
             }
 
             Vector3 playerPos = playerTransform.position;
@@ -1589,7 +1663,7 @@ namespace Groundfire
             switch (passPhase)
             {
                 case PassPhase.Approach:
-                    MoveAirToPoint(PassAimPoint(), chaseSpeed, dt);
+                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), chaseSpeed, dt);
                     // Inside 120 m the run is committed: it is a pass.
                     if (flatDist <= PassCommitDistance)
                     {
@@ -1597,7 +1671,7 @@ namespace Groundfire
                     }
                     break;
                 case PassPhase.Pass:
-                    MoveAirToPoint(PassAimPoint(), chaseSpeed, dt);
+                    MoveAirToPoint(SeparatedAimPoint(PassAimPoint()), chaseSpeed, dt);
                     // 40 m past the player along the line: break away.
                     if (flatDist > 0.01f)
                     {
@@ -1613,7 +1687,7 @@ namespace Groundfire
                     break;
                 case PassPhase.Break:
                     // Keep running along the same line, then come around.
-                    MoveAirToPoint(BreakAimPoint(), chaseSpeed, dt);
+                    MoveAirToPoint(SeparatedAimPoint(BreakAimPoint()), chaseSpeed, dt);
                     if (flatDist > PassBreakDistance * 0.8f
                         || FlatDistance(transform.position, BreakAimPoint()) < 30f)
                     {
@@ -1622,7 +1696,7 @@ namespace Groundfire
                     }
                     break;
                 case PassPhase.Reposition:
-                    MoveAirToPoint(repositionPoint, chaseSpeed * 0.75f, dt);
+                    MoveAirToPoint(SeparatedAimPoint(repositionPoint), chaseSpeed * 0.75f, dt);
                     if (FlatDistance(transform.position, repositionPoint) < RepositionReachDistance)
                     {
                         BeginPass();
@@ -1731,12 +1805,156 @@ namespace Groundfire
             repositionPoint = point;
         }
 
+        // Separation (2026-12-02, build #48, Jesse): the snapshot
+        // both populations share. Refreshed at most once per frame
+        // (Time.frameCount) so 40 NPCs asking every frame still
+        // cost one list build, not one per NPC — GetAllLiveNpcs /
+        // GetLiveRaiders each return a fresh list.
+        private static readonly List<NpcAI> s_sepNpcs = new List<NpcAI>();
+        private static readonly List<RaiderAI> s_sepRaiders = new List<RaiderAI>();
+        private static int s_sepFrame = -1;
+
+        private static void RefreshSeparationSnapshot()
+        {
+            if (s_sepFrame == Time.frameCount)
+            {
+                return;
+            }
+            s_sepFrame = Time.frameCount;
+            s_sepNpcs.Clear();
+            s_sepNpcs.AddRange(NpcSpawner.GetAllLiveNpcs());
+            s_sepRaiders.Clear();
+            RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
+            if (raiderSpawner != null)
+            {
+                s_sepRaiders.AddRange(raiderSpawner.GetLiveRaiders());
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #48, Jesse): the separation push for one
+        /// engaging NPC — a flat (XZ) vector, unit-clamped, pointing
+        /// away from every other live NPC / raider within
+        /// SeparationRadius. Linear falloff (full push on top of each
+        /// other, zero at the radius), summed over neighbours. The
+        /// player is never a source (NPCs are supposed to approach
+        /// the player); moon rovers and practice targets are never
+        /// sources either (rovers drive fixed loops, dummies hold
+        /// position — neither can be pushed, and pushing attackers
+        /// away from a dummy would clear the range for no reason).
+        /// NPCs in the other world are 20,000 m away, so the
+        /// distance check excludes them for free.
+        /// </summary>
+        private static Vector3 ComputeSeparation(Vector3 pos, MonoBehaviour self)
+        {
+            RefreshSeparationSnapshot();
+            Vector3 push = Vector3.zero;
+            for (int i = 0; i < s_sepNpcs.Count; i++)
+            {
+                NpcAI npc = s_sepNpcs[i];
+                if (npc == null || (MonoBehaviour)npc == self
+                    || npc.CurrentState == NpcState.Dead
+                    || npc.IsMoonNpc || npc.IsPracticeTarget)
+                {
+                    continue;
+                }
+                push += RepulsionFrom(pos, npc.transform.position);
+            }
+            for (int i = 0; i < s_sepRaiders.Count; i++)
+            {
+                RaiderAI raider = s_sepRaiders[i];
+                if (raider == null || (MonoBehaviour)raider == self
+                    || raider.CurrentState == RaiderState.Dead)
+                {
+                    continue;
+                }
+                push += RepulsionFrom(pos, raider.transform.position);
+            }
+            if (push.sqrMagnitude > 1f)
+            {
+                push.Normalize();
+            }
+            return push;
+        }
+
+        private static Vector3 RepulsionFrom(Vector3 pos, Vector3 otherPos)
+        {
+            Vector3 away = new Vector3(pos.x - otherPos.x, 0f, pos.z - otherPos.z);
+            float dist = away.magnitude;
+            if (dist >= SeparationRadius || dist < 0.01f)
+            {
+                return Vector3.zero;
+            }
+            return away / dist * (1f - dist / SeparationRadius);
+        }
+
+        /// <summary>Separation push for an NpcAI (flat, unit-clamped).</summary>
+        public static Vector3 SeparationOffset(Vector3 pos, NpcAI self)
+        {
+            return ComputeSeparation(pos, self);
+        }
+
+        /// <summary>Separation push for a RaiderAI (flat, unit-clamped).</summary>
+        public static Vector3 SeparationOffset(Vector3 pos, RaiderAI self)
+        {
+            return ComputeSeparation(pos, self);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #48): one ground-steering rule, shared
+        /// by NpcAI and RaiderAI (Chase / Attack / Defend / Patrol).
+        /// Takes a base move direction and the direction toward the
+        /// steered-at target, and returns the direction with the
+        /// separation push applied, plus a speed factor (out).
+        /// Two parts, and both matter:
+        /// (a) the push's toward-target component is dropped, so a
+        /// neighbour can never shove an NPC into its target (the
+        /// player, a hostile, a waypoint);
+        /// (b) when the push opposes travel the NPC yields — the
+        /// speed factor drops toward 0.25 at full opposition.
+        /// Direction alone cannot spread a nose-to-tail pair:
+        /// MoveInDirection normalises and moves at fixed speed, so
+        /// a trailing NPC would otherwise keep ramming the leader's
+        /// tail at full speed forever. With the yield the leader
+        /// pulls away and the gap opens.
+        /// </summary>
+        public static Vector3 SeparateGroundMove(Vector3 pos, MonoBehaviour self,
+            Vector3 baseDir, Vector3 towardTarget, out float speedFactor)
+        {
+            Vector3 separation = ComputeSeparation(pos, self);
+            separation -= towardTarget * Mathf.Max(0f, Vector3.Dot(separation, towardTarget));
+            float against = baseDir.sqrMagnitude > 0.001f
+                ? -Vector3.Dot(baseDir.normalized, separation) : 0f;
+            speedFactor = 1f - 0.75f * Mathf.Clamp01(against);
+            return baseDir + separation;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #48): an air aim point shifted sideways
+        /// by the separation push, so two attackers never fly the
+        /// same pass line. No shift when no neighbour is within
+        /// SeparationRadius; full SeparationAirOffset when on top of
+        /// each other. The shift is flat (altitude untouched) and
+        /// re-clamped to the world.
+        /// </summary>
+        private Vector3 SeparatedAimPoint(Vector3 aim)
+        {
+            Vector3 push = SeparationOffset(transform.position, this);
+            if (push.sqrMagnitude < 0.0001f)
+            {
+                return aim;
+            }
+            aim += push * SeparationAirOffset;
+            aim.x = ClampWorldX(aim.x);
+            aim.z = ClampWorldZ(aim.z);
+            return aim;
+        }
+
         /// <summary>
         /// Flyer steering toward an arbitrary 3D point: yaw toward it
         /// at the turn rate, hold the point's altitude, level hull.
-        /// Mirrors MoveAirTowards but takes a target point instead of
-        /// always chasing the player's position. Thrust is always
-        /// along the hull axis (AirThrustTowards) — never sideways.
+        /// Thrust is always along the hull axis (AirThrustTowards)
+        /// — never sideways.
         /// </summary>
         private void MoveAirToPoint(Vector3 target, float targetSpeed, float dt)
         {
@@ -2237,33 +2455,11 @@ namespace Groundfire
             ApplyGroundFollow(dt);
         }
 
-        // Flyers steer in the air: yaw toward the target, hold altitude
-        // toward the target's height + 6 m, level hull. Thrust is
-        // always along the hull axis (AirThrustTowards, 2026-12-02) —
-        // never sideways. The old faceMovement parameter is gone: a
-        // flyer that moves without facing its travel direction would
-        // be sliding sideways, which Jesse forbade — the one caller
-        // (UpdateChase) always faced movement anyway.
-        private void MoveAirTowards(Vector3 toTarget, float targetSpeed, float dt)
-        {
-            Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
-            if (flat.magnitude > 0.01f)
-            {
-                AirThrustTowards(flat, targetSpeed, dt);
-            }
-
-            float targetAlt = playerTransform != null
-                ? playerTransform.position.y + 6f
-                : TerrainGenerator.SampleHeight(transform.position.x, transform.position.z) + groundAltitude;
-            Vector3 pos = transform.position;
-            pos.y = Mathf.Lerp(pos.y, targetAlt, Mathf.Clamp01(2f * dt));
-            transform.position = pos;
-
-            Quaternion targetRotation = Quaternion.Euler(0f, headingDeg, 0f);
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
-        }
-
+        // 2026-12-02 (build #48): MoveAirTowards is deleted — its
+        // one caller (UpdateChase, flyers) now chases through
+        // MoveAirToPoint with a separated aim point, which steers
+        // identically (AirThrustTowards + altitude lerp + level
+        // hull) and adds the terrain + 6 m floor.
         private void TurnHeadingTowards(float targetYawDeg, float dt)
         {
             headingDeg = Mathf.MoveTowardsAngle(headingDeg, targetYawDeg, turnRateDeg * dt);

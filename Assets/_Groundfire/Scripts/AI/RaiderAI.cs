@@ -112,6 +112,17 @@ namespace Groundfire
         // the next frame and never approach. DetectionRange stays
         // 2700 m so raiders still approach from far and arrive
         // visibly before the first shot lands.
+        //
+        // 2026-12-02 (build #48, Jesse — NPCs clustered on the
+        // player): ground raiders strafed the same 25–40 m ring in
+        // lockstep (all strafeDirection +1, strafeTimer 0, flipping
+        // every 2.5 s together) and chased the player's exact
+        // position, so a group piled onto one point. Separation
+        // (NpcAI.SeparationOffset — one implementation shared by
+        // both populations, 25 m) now steers every raider around
+        // other NPCs/raiders, and the strafe phase is randomised
+        // per raider on entering Attack. Fire range, damage and
+        // the 3-hit rule are untouched.
         private const float DetectionRange = 2700f;
         private const float ChaseLoseRange = 2970f;
         private const float AttackRange = 20f;
@@ -488,7 +499,14 @@ namespace Groundfire
 
             Vector3 toWaypoint = waypoint - transform.position;
             toWaypoint.y = 0f;
-            MoveInDirection(toWaypoint, PatrolSpeed, dt, true);
+            // 2026-12-02 (build #48): separation + yield — two
+            // raiders meeting at a shared patrol waypoint steer
+            // around each other instead of driving through the
+            // same point.
+            float speedFactor;
+            Vector3 dir = NpcAI.SeparateGroundMove(transform.position, this,
+                toWaypoint.normalized, toWaypoint.normalized, out speedFactor);
+            MoveInDirection(dir, PatrolSpeed * speedFactor, dt, true);
         }
 
         private void UpdateChase(float dt, float playerDistance)
@@ -520,19 +538,33 @@ namespace Groundfire
                 CurrentState = RaiderState.Attack;
                 burstTimer = 0f;
                 shotTimer = 0f;
+                // Ground raiders keep the shared strafe side (+1)
+                // and the shared flip timing on purpose (2026-12-02,
+                // build #48 — see NpcAI.UpdateChase): desynced flips
+                // would make the group cross head-on through the
+                // same ring. Spreading comes from separation + yield.
                 return;
             }
 
             Vector3 toPlayer = playerTransform.position - transform.position;
             toPlayer.y = 0f;
+            // 2026-12-02 (build #48): separation + yield — a raider
+            // steers around other NPCs/raiders instead of converging
+            // on the player's exact position with the rest of the
+            // pack.
+            float speedFactor;
             if (playerDistance < DesiredMinRange)
             {
                 // Too close: back off instead of ramming the player.
-                MoveInDirection(-toPlayer, topSpeed * 0.5f, dt, true);
+                Vector3 dir = NpcAI.SeparateGroundMove(transform.position, this,
+                    -toPlayer.normalized, toPlayer.normalized, out speedFactor);
+                MoveInDirection(dir, topSpeed * 0.5f * speedFactor, dt, true);
             }
             else
             {
-                MoveInDirection(toPlayer, topSpeed, dt, true);
+                Vector3 dir = NpcAI.SeparateGroundMove(transform.position, this,
+                    toPlayer.normalized, toPlayer.normalized, out speedFactor);
+                MoveInDirection(dir, topSpeed * speedFactor, dt, true);
             }
         }
 
@@ -595,8 +627,15 @@ namespace Groundfire
                 radial = 1f;
             }
 
-            Vector3 moveDir = strafeDir + toPlayer.normalized * radial * 0.6f;
-            MoveInDirection(moveDir, topSpeed * 0.6f, dt, false);
+            // 2026-12-02 (build #48): separation + yield — the
+            // strafe ring is shared, so without this every raider
+            // orbits the same ring in lockstep and piles onto one
+            // point.
+            Vector3 baseDir = strafeDir + toPlayer.normalized * radial * 0.6f;
+            float speedFactor;
+            Vector3 moveDir = NpcAI.SeparateGroundMove(transform.position, this,
+                baseDir, toPlayer.normalized, out speedFactor);
+            MoveInDirection(moveDir, topSpeed * 0.6f * speedFactor, dt, false);
             UpdateFiring(dt, hasSight);
         }
 
