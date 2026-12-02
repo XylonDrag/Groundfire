@@ -27,14 +27,16 @@ namespace Groundfire
     /// ≈ 37–39 s — 45 s leaves room for wobbles without ever
     /// being free. Faster / upgraded ships just have more margin.
     ///
-    /// FLOW: approaching any ring (within 70 m, while not in a
-    /// run, not docked / paused / in the hangar, not in space or
-    /// the mine) pops "Do you want to start the obstacle course?"
-    /// YES / NO. YES teleports the player to the course start
-    /// (flying, facing ring 1), disengages the autopilot, and the
-    /// run and timer begin. NO closes the popup and the player
-    /// keeps flying — the same ring does not re-prompt until the
-    /// player has flown more than 100 m away from it. Pass ALL 15
+    /// FLOW: flying within 500 m of the course start (while not
+    /// in a run, not docked / paused / in the hangar, not diving,
+    /// not in space or the mine) pops "Do you want to start the
+    /// obstacle course?" YES / NO. The start is marked by a tall
+    /// gold beam so the player can find it from afar. YES
+    /// teleports the player to the course start (flying, facing
+    /// ring 1), disengages the autopilot, and the run and timer
+    /// begin. NO closes the popup and the player keeps flying —
+    /// the course does not re-prompt until the player has flown
+    /// more than 1,000 m away from the start. Pass ALL 15
     /// rings without missing one AND inside 45 s → +10,000 credits
     /// (repeatable — every clean run pays). Miss a ring or run out
     /// of time → the run fails with a toast; retry via the popup.
@@ -70,10 +72,25 @@ namespace Groundfire
         public const float CourseTimeLimit = 45f;
         public const int RewardCredits = 10000;
 
-        private const float PopupRadius = 70f;
-        private const float PopupDismissDistance = 120f;
-        private const float RepromptClearDistance = 100f;
+        // 2026-12-02 (build #34, Jesse): the popup never fired —
+        // 70 m spheres around rings that sit ~100 m above normal
+        // cruise altitude (fly cruises at 14 m; the nearest a
+        // normally-flying player ever gets to a ring centre is
+        // 100.6 m). Same radii as the ground courses
+        // (StuntCourses): prompt on approach to the course START,
+        // dismiss once flown well past it, re-prompt only after
+        // leaving and coming back. Head-on, the 500 m zone gives
+        // 20.8 s at stock 48 m/s (11.9 s boosted) to read and tap.
+        private const float PopupRadius = 500f;
+        private const float PopupDismissDistance = 1200f;
+        private const float RepromptClearDistance = 1000f;
         private const float StartLeadDistance = 60f;
+
+        // Start beacon: gold pillar over the course start, ground
+        // to 300 m, so the start is findable from kilometres away
+        // (the 12 m rings are specks at 500 m).
+        private const float BeaconRadius = 2.5f;
+        private const float BeaconHeight = 300f;
 
         // Course line: x = 1500, z -500 .. +550, y = 120.
         private static readonly Vector3 CourseBase = new Vector3(1500f, 120f, -500f);
@@ -98,8 +115,14 @@ namespace Groundfire
         private GameObject popupObj;
         private Text timerText;
         private bool popupOpen;
-        private int popupRing = -1;
-        private int declinedRing = -1;
+        // 2026-12-02 (build #34): one decline flag for the whole
+        // course, not per ring — the prompt is gated on the course
+        // start now, so a per-ring flag has nothing to attach to.
+        private bool declined;
+
+        // Course start (the YES teleport destination): ring 1
+        // minus the 60 m lead, same expression StartRun uses.
+        private Vector3 courseStart;
 
         private void Awake()
         {
@@ -115,7 +138,9 @@ namespace Groundfire
             {
                 ringNormals[i] = RingNormal(i);
             }
+            courseStart = RingPosition(0) - RingNormal(0) * StartLeadDistance;
             BuildRings();
+            BuildBeacon();
             BuildUI();
             if (timerText != null)
             {
@@ -135,9 +160,12 @@ namespace Groundfire
             if (popupOpen)
             {
                 // Auto-dismiss if the player flies away, docks,
-                // pauses, or another modal takes over.
+                // pauses, or another modal takes over. Measured
+                // from the course start: flying on through the
+                // rings keeps the popup up (ring 15 is ~1,100 m
+                // from the start, inside the 1,200 m dismiss).
                 bool dismiss = vc == null || !CanPrompt()
-                    || Vector3.Distance(vc.transform.position, ringPositions[popupRing])
+                    || Vector3.Distance(vc.transform.position, courseStart)
                         > PopupDismissDistance;
                 if (dismiss)
                 {
@@ -150,32 +178,28 @@ namespace Groundfire
                 RunUpdate();
                 return;
             }
-            // Idle: a declined ring stops declining once the
-            // player has flown away from it.
-            if (declinedRing >= 0 && vc != null
-                && Vector3.Distance(vc.transform.position, ringPositions[declinedRing])
+            // Idle: a decline stops declining once the player has
+            // flown away from the course start.
+            if (declined && vc != null
+                && Vector3.Distance(vc.transform.position, courseStart)
                     > RepromptClearDistance)
             {
-                declinedRing = -1;
+                declined = false;
             }
-            if (vc == null || !CanPrompt())
+            if (vc == null || declined || !CanPrompt())
             {
                 return;
             }
-            int nearest = -1;
-            float nearestDist = PopupRadius;
-            for (int i = 0; i < RingCount; i++)
+            // 2026-12-02 (build #34): prompt on approach to the
+            // course START, not on proximity to any ring — the old
+            // 70 m ring spheres sat ~100 m above normal cruise
+            // altitude and could never fire (see the constants
+            // above). One prompt per approach: it opens once on
+            // entry, and NO / a finished run blocks it until the
+            // player leaves and comes back.
+            if (Vector3.Distance(vc.transform.position, courseStart) <= PopupRadius)
             {
-                float d = Vector3.Distance(vc.transform.position, ringPositions[i]);
-                if (d <= nearestDist)
-                {
-                    nearestDist = d;
-                    nearest = i;
-                }
-            }
-            if (nearest >= 0 && nearest != declinedRing)
-            {
-                OpenPopup(nearest);
+                OpenPopup();
             }
         }
 
@@ -211,6 +235,33 @@ namespace Groundfire
                 renderer.sharedMaterial = matIdle;
                 ringObjects[i] = ring;
                 ringRenderers[i] = renderer;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #34, Jesse): a gold pillar over the
+        /// course start, ground to 300 m — the start must be
+        /// findable from afar, and the 12 m rings are specks at
+        /// 500 m. Static world object like the rings themselves
+        /// (no per-frame work, no gating — from space or the mine
+        /// it is a speck like the rings). The cylinder primitive
+        /// carries a collider; it is destroyed so the beam can
+        /// never block a trigger, a raycast, or a shot.
+        /// </summary>
+        private void BuildBeacon()
+        {
+            GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beam.name = "RingCourse_StartBeam";
+            beam.transform.SetParent(transform, false);
+            beam.transform.localPosition = new Vector3(
+                courseStart.x, BeaconHeight * 0.5f, courseStart.z);
+            beam.transform.localScale = new Vector3(
+                BeaconRadius * 2f, BeaconHeight * 0.5f, BeaconRadius * 2f);
+            beam.GetComponent<Renderer>().sharedMaterial = matNext;
+            Collider beamCollider = beam.GetComponent<Collider>();
+            if (beamCollider != null)
+            {
+                Object.Destroy(beamCollider);
             }
         }
 
@@ -297,7 +348,7 @@ namespace Groundfire
             nextRing = 0;
             runElapsed = 0f;
             prevPlaneDist = Vector3.Dot(RingPosition(0) - start, normal);
-            declinedRing = -1;
+            declined = false;
             UpdateRingMaterials();
             if (timerText != null)
             {
@@ -393,27 +444,13 @@ namespace Groundfire
         private void EndRun()
         {
             runActive = false;
-            // Do not re-prompt for the ring the player is
-            // standing next to the moment the run ends — the
-            // declined flag clears once they fly 100 m away.
-            VehicleController vc = GameManager.Instance != null
-                ? GameManager.Instance.PlayerVehicle
-                : null;
-            if (vc != null)
-            {
-                int nearest = -1;
-                float nearestDist = float.MaxValue;
-                for (int i = 0; i < RingCount; i++)
-                {
-                    float d = Vector3.Distance(vc.transform.position, ringPositions[i]);
-                    if (d < nearestDist)
-                    {
-                        nearestDist = d;
-                        nearest = i;
-                    }
-                }
-                declinedRing = nearest;
-            }
+            // Do not re-prompt the moment the run ends — the
+            // player is standing on the course. The decline
+            // clears once they fly 1,000 m from the start; a
+            // completed run already ends ~1,100 m out, so it
+            // clears at once without re-prompting (the player is
+            // outside the 500 m prompt radius by then).
+            declined = true;
             if (timerText != null)
             {
                 timerText.gameObject.SetActive(false);
@@ -478,12 +515,20 @@ namespace Groundfire
             {
                 return false;
             }
+            // 2026-12-02 (build #34): no prompt underwater — a
+            // sky-course invitation makes no sense to a diver, and
+            // the south beach puts a surfaced diver within the
+            // 500 m start radius. Flying and driving both prompt;
+            // YES takes off and teleports either way.
+            if (vc.IsDiving)
+            {
+                return false;
+            }
             return true;
         }
 
-        private void OpenPopup(int ringIndex)
+        private void OpenPopup()
         {
-            popupRing = ringIndex;
             popupOpen = true;
             if (popupObj != null)
             {
@@ -494,7 +539,6 @@ namespace Groundfire
         private void ClosePopupInternal()
         {
             popupOpen = false;
-            popupRing = -1;
             if (popupObj != null)
             {
                 popupObj.SetActive(false);
@@ -510,7 +554,7 @@ namespace Groundfire
         private void OnPopupNo()
         {
             AudioManager.PlayClick();
-            declinedRing = popupRing;
+            declined = true;
             ClosePopupInternal();
         }
 
@@ -586,7 +630,7 @@ namespace Groundfire
             titleRect.sizeDelta = new Vector2(0f, 36f);
 
             Text questionText = CreateLabel(panel.transform,
-                "Do you want to start the obstacle course?\n15 rings — 45 seconds — 10,000 credits for a clean run.", 20);
+                "Do you want to start the obstacle course?\n15 rings — 45 seconds — 10,000 credits for a clean run.\nThe gold beam marks the course start.", 20);
             RectTransform questionRect = questionText.rectTransform;
             questionRect.anchorMin = new Vector2(0.5f, 0.5f);
             questionRect.anchorMax = new Vector2(0.5f, 0.5f);
