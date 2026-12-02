@@ -176,6 +176,13 @@ namespace Groundfire
             // scene has none. The area itself is built lazily on the
             // first trip, never at startup.
             StuntGate.Ensure();
+            // 2026-12-02 (build #28 — CD2 stunt courses): the nine
+            // ring-style ground courses in the stunt area (one per
+            // zone — proximity popup, sequential gates, +10,000 cr
+            // for a clean run). Idempotent; creates its own GameObject
+            // when the scene has none. The rings are built at once;
+            // the popup only opens inside the stunt area, grounded.
+            StuntCourses.Ensure();
             // 2026-11-30 underground mine world: tunnel grid, rock,
             // lights, railway, minerals. Idempotent; creates its own
             // GameObject when the scene has none.
