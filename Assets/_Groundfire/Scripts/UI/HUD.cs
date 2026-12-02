@@ -413,16 +413,10 @@ namespace Groundfire
                 bool onScreen = !behind
                     && sp.x >= margin && sp.x <= Screen.width - margin
                     && sp.y >= margin && sp.y <= Screen.height - margin;
-                float cx = Mathf.Clamp(dx, minX, maxX);
-                float cy = Mathf.Clamp(dy, minY, maxY);
                 string glyph;
                 if (onScreen)
                 {
                     glyph = "◆";
-                    // Float the label just above the station point
-                    // so it never covers the station itself; keep
-                    // the raised label inside the screen.
-                    cy = Mathf.Min(cy + 36f, maxY);
                 }
                 else if (Mathf.Abs(dx) > Mathf.Abs(dy))
                 {
@@ -433,12 +427,8 @@ namespace Groundfire
                     glyph = dy > 0f ? "▲" : "▼";
                 }
                 bool firstShow = !markerObjs[i].activeSelf;
-                markerObjs[i].SetActive(true);
-                RectTransform rect = markerTexts[i].rectTransform;
-                rect.anchoredPosition = new Vector2(cx / scale, cy / scale);
-                markerPosX[i] = cx;
-                markerPosY[i] = cy;
-                markerVisible[i] = true;
+                // Set the text BEFORE clamping: the clamp below
+                // needs the label's real width (see halfLabelW).
                 if (refreshText || firstShow)
                 {
                     string text = glyph + " " + dest.Name + "\n"
@@ -454,6 +444,30 @@ namespace Groundfire
                     markerTexts[i].color =
                         StationMarkerColor(dest.Name, dest.Position);
                 }
+                // 2026-12-01 (Jesse): edge-clamped markers clipped
+                // ("Moon Sta" — screenshot 212): the label is
+                // centred on the clamped point, so a long name ran
+                // past the screen edge. Clamp the CENTRE by the
+                // label's own half-width (from the runtime font,
+                // capped at the 150 px rect half-width), so the
+                // whole label stays on screen.
+                float halfLabelW = Mathf.Min(
+                    markerTexts[i].preferredWidth * 0.5f + 4f, 150f) * scale;
+                float cx = Mathf.Clamp(dx, minX + halfLabelW, maxX - halfLabelW);
+                float cy = Mathf.Clamp(dy, minY, maxY);
+                if (onScreen)
+                {
+                    // Float the label just above the station point
+                    // so it never covers the station itself; keep
+                    // the raised label inside the screen.
+                    cy = Mathf.Min(cy + 36f, maxY);
+                }
+                markerObjs[i].SetActive(true);
+                RectTransform rect = markerTexts[i].rectTransform;
+                rect.anchoredPosition = new Vector2(cx / scale, cy / scale);
+                markerPosX[i] = cx;
+                markerPosY[i] = cy;
+                markerVisible[i] = true;
             }
             // 2026-11-30: spread markers that clamped onto the
             // same screen-edge point before the frame is drawn.
@@ -1424,13 +1438,22 @@ namespace Groundfire
             boundsText.gameObject.SetActive(false);
 
             // Top-right: mission tracker (below the touch PAUSE button).
+            // 2026-12-01 (Jesse): widened 360 -> 440 — the longest
+            // delivery title ("Deliver 25 K'mirkk Toad Mutagen  0/25",
+            // ~305 px at 18 pt) wrapped and clipped in the 276 px
+            // text column. The 440 panel leaves a 356 px column.
+            // It stays clear of everything beside it: FREEZE /
+            // PAUSE sit above it (panel top 84, buttons end at 80),
+            // the speed slider is at a different height (panel
+            // bottom 468, slider top 360), and TURRET's top edge
+            // (463) keeps its 5 px gap under the panel's bottom.
             trackerPanel = CreatePanel(canvasObj.transform, "TrackerPanel", PanelColor);
             RectTransform trackerRect = trackerPanel.GetComponent<RectTransform>();
             trackerRect.anchorMin = new Vector2(1f, 1f);
             trackerRect.anchorMax = new Vector2(1f, 1f);
             trackerRect.pivot = new Vector2(1f, 1f);
             trackerRect.anchoredPosition = new Vector2(-12f, -84f);
-            trackerRect.sizeDelta = new Vector2(360f, 168f);
+            trackerRect.sizeDelta = new Vector2(440f, 168f);
             Text trackerTitle = CreateText(trackerPanel.transform, "TrackerTitle",
                 "MISSIONS", 18, AccentColor, TextAnchor.MiddleLeft);
             AnchorTextFull(trackerTitle, 10f, -6f, -10f, -30f);

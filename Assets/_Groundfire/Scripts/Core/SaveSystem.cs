@@ -50,6 +50,41 @@ namespace Groundfire
         // guarantee that docking can never overwrite slots 1–15.
         public const string AutosaveFileName = "groundfire_save_autosave.json";
 
+        // 2026-12-01 (Jesse): save import/export. Exported saves
+        // live in "<persistentDataPath>/SaveExports/" so the player
+        // can reach them from a file manager
+        // (Android/data/com.jesse.groundfire/files/SaveExports).
+        // The same folder is the import source, so an export
+        // round-trips. The autosave is never a slot, so it can
+        // never be exported through here.
+        public const string ExportFolderName = "SaveExports";
+
+        /// <summary>The folder exported saves are written to / read from.</summary>
+        public static string ExportFolderPath
+        {
+            get { return Application.persistentDataPath + "/" + ExportFolderName; }
+        }
+
+        /// <summary>
+        /// The export folder as the player sees it in a file manager:
+        /// the "/storage/emulated/0/" prefix is stripped on Android
+        /// so the label reads
+        /// "Android/data/com.jesse.groundfire/files/SaveExports".
+        /// </summary>
+        public static string ExportFolderDisplayPath
+        {
+            get
+            {
+                string path = ExportFolderPath;
+                const string androidRoot = "/storage/emulated/0/";
+                if (path.StartsWith(androidRoot))
+                {
+                    return path.Substring(androidRoot.Length);
+                }
+                return path;
+            }
+        }
+
         private const string HasSaveKey = "hasSave";
         private const string ActiveSlotKey = "activeSaveSlot";
         private const string AutosaveSourceSlotKey = "autosaveSourceSlot";
@@ -286,17 +321,26 @@ namespace Groundfire
             return TryLoadFromPath(SavePath, out data);
         }
 
-        private static bool TryLoadFromPath(string path, out SaveData data)
+        /// <summary>
+        /// Validates raw save JSON without touching any file: it
+        /// must parse as a SaveData, carry the current version, and
+        /// hold a non-null owned-vehicles list (the same contract a
+        /// load enforces — see DEVIATIONS.md). The JSON must also
+        /// actually contain the version and ownedVehicles fields:
+        /// JsonUtility silently fills missing fields from the class
+        /// initializers, so a parse alone cannot prove they were
+        /// present. Used by loads and by import validation alike.
+        /// </summary>
+        public static bool TryValidateSaveJson(string json, out SaveData data)
         {
             data = null;
             try
             {
-                if (!File.Exists(path))
+                if (string.IsNullOrEmpty(json))
                 {
                     return false;
                 }
-                string json = File.ReadAllText(path);
-                if (string.IsNullOrEmpty(json))
+                if (json.IndexOf("\"version\"") < 0 || json.IndexOf("\"ownedVehicles\"") < 0)
                 {
                     return false;
                 }
@@ -318,6 +362,130 @@ namespace Groundfire
                     return false;
                 }
                 return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSystem] Save validation failed: " + e.Message);
+                data = null;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Names of the .json files in the export folder (file names
+        /// only, sorted), for the import file list. Empty when the
+        /// folder does not exist or holds no saves. Never throws.
+        /// </summary>
+        public static string[] ListExportFiles()
+        {
+            try
+            {
+                if (!Directory.Exists(ExportFolderPath))
+                {
+                    return new string[0];
+                }
+                string[] paths = Directory.GetFiles(ExportFolderPath, "*.json");
+                string[] names = new string[paths.Length];
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    names[i] = Path.GetFileName(paths[i]);
+                }
+                Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+                return names;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSystem] Could not list export folder: " + e.Message);
+                return new string[0];
+            }
+        }
+
+        /// <summary>
+        /// Copies a slot's save file into the export folder. The
+        /// file keeps the slot's own name (groundfire_save.json for
+        /// slot 1, groundfire_save_slotNN.json otherwise); when that
+        /// name is already taken, _2, _3, _4 … is appended before
+        /// ".json" and the first free name wins. Only an occupied
+        /// (valid) slot exports — an empty or corrupt slot returns
+        /// false and writes nothing. On success exportedFileName
+        /// holds the name that was actually written.
+        /// </summary>
+        public static bool ExportSlotToFolder(int slot, out string exportedFileName)
+        {
+            exportedFileName = null;
+            try
+            {
+                slot = Mathf.Clamp(slot, 1, SlotCount);
+                if (PeekSlot(slot) == null)
+                {
+                    return false;
+                }
+                Directory.CreateDirectory(ExportFolderPath);
+                string baseName = FileNameForSlot(slot);
+                string nameNoExt = Path.GetFileNameWithoutExtension(baseName);
+                string candidate = baseName;
+                int n = 2;
+                while (File.Exists(ExportFolderPath + "/" + candidate))
+                {
+                    candidate = nameNoExt + "_" + n + ".json";
+                    n++;
+                }
+                File.Copy(SavePathForSlot(slot), ExportFolderPath + "/" + candidate);
+                exportedFileName = candidate;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Export failed: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Writes already-read JSON into a slot, after validating it
+        /// with TryValidateSaveJson. Returns false and writes nothing
+        /// when the JSON is not a valid Groundfire save, so a bad
+        /// file can never overwrite a slot. On success the slot-1
+        /// "has save" flag is set exactly as SaveToSlot does, so the
+        /// imported save is offered by CONTINUE. The caller sets the
+        /// active slot (same semantics as SaveGameToSlot).
+        /// </summary>
+        public static bool ImportSaveToSlot(string json, int slot)
+        {
+            try
+            {
+                slot = Mathf.Clamp(slot, 1, SlotCount);
+                SaveData data;
+                if (!TryValidateSaveJson(json, out data))
+                {
+                    return false;
+                }
+                File.WriteAllText(SavePathForSlot(slot), json);
+                if (slot == 1)
+                {
+                    PlayerPrefs.SetInt(HasSaveKey, 1);
+                    PlayerPrefs.Save();
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SaveSystem] Import failed: " + e.Message);
+                return false;
+            }
+        }
+
+        private static bool TryLoadFromPath(string path, out SaveData data)
+        {
+            data = null;
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return false;
+                }
+                string json = File.ReadAllText(path);
+                return TryValidateSaveJson(json, out data);
             }
             catch (Exception e)
             {

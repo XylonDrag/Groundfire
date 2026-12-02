@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -39,6 +40,18 @@ namespace Groundfire
     /// lesson: stencil Mask hides scroll content on the phone).
     /// No scene edit needed: the singleton creates itself lazily from
     /// the main menu / pause menu (same as CreditsUI).
+    ///
+    /// 2026-12-01 (Jesse): save IMPORT / EXPORT, Load mode only.
+    /// IMPORT and EXPORT buttons sit under the slot list. EXPORT
+    /// arms export mode — tap an occupied slot to copy its file to
+    /// "<persistentDataPath>/SaveExports/" (the autosave row never
+    /// exports); a taken name gets _2, _3 … before ".json". IMPORT
+    /// lists the .json files in that folder; the picked file is
+    /// validated before anything is written, then the shared
+    /// SaveSlotPicker (pick-only mode) chooses the target slot: an
+    /// empty slot asks once, an occupied slot asks TWICE, and any
+    /// No cancels with nothing written. A successful import makes
+    /// the target slot active, like SaveGameToSlot.
     /// </summary>
     public class SaveSlotUI : MonoBehaviour
     {
@@ -66,12 +79,26 @@ namespace Groundfire
         private GameObject contentObj;
         private GameObject confirmObj;
         private Text confirmText;
+        private Text confirmYesLabel;
+        private Text confirmNoLabel;
+        private Action pendingConfirmYes;
+        private Action pendingConfirmNo;
         private Text headerText;
         private Text statusText;
         private Font defaultFont;
         private Mode currentMode;
         private bool returnToPause;
-        private int pendingSlot = -1;
+
+        // 2026-12-01 (Jesse): save import/export, Load mode only.
+        private GameObject footerObj;
+        private Text exportPathText;
+        private Button exportButton;
+        private Text exportButtonLabel;
+        private bool exportMode;
+        private GameObject importObj;
+        private GameObject importContentObj;
+        private string pendingImportFileName;
+        private string pendingImportJson;
 
         private static readonly Color panelColor = new Color(0.10f, 0.10f, 0.12f, 0.97f);
         private static readonly Color dimColor = new Color(0.0f, 0.0f, 0.0f, 0.70f);
@@ -81,6 +108,7 @@ namespace Groundfire
         private static readonly Color rowColor = new Color(0.16f, 0.17f, 0.20f, 1.0f);
         private static readonly Color emptyRowColor = new Color(0.12f, 0.12f, 0.14f, 1.0f);
         private static readonly Color autosaveRowColor = new Color(0.13f, 0.20f, 0.28f, 1.0f);
+        private static readonly Color mutedColor = new Color(0.65f, 0.65f, 0.62f, 1.0f);
         private static readonly Color overwriteColor = new Color(0.75f, 0.20f, 0.12f, 1.0f);
 
         private void Awake()
@@ -109,10 +137,12 @@ namespace Groundfire
         {
             currentMode = mode;
             returnToPause = fromPause;
-            pendingSlot = -1;
-            if (confirmObj != null)
+            SetExportMode(false);
+            ClearPendingImport();
+            HideConfirm();
+            if (importObj != null)
             {
-                confirmObj.SetActive(false);
+                importObj.SetActive(false);
             }
             if (headerText != null)
             {
@@ -123,6 +153,16 @@ namespace Groundfire
                 statusText.text = mode == Mode.Load
                     ? "Tap a save to load it."
                     : "Tap an empty slot to start fresh, or an occupied slot to overwrite it.";
+            }
+            // Import/export exist in Load mode only — New Game has
+            // no save to export and no slot to import into.
+            if (footerObj != null)
+            {
+                footerObj.SetActive(mode == Mode.Load);
+            }
+            if (exportPathText != null)
+            {
+                exportPathText.gameObject.SetActive(mode == Mode.Load);
             }
             RebuildRows();
             IsShowing = true;
@@ -219,6 +259,12 @@ namespace Groundfire
 
         private void OnAutosaveClicked(bool occupied)
         {
+            if (exportMode)
+            {
+                // The autosave is not a slot — it can never export.
+                statusText.text = "The autosave cannot be exported — pick a numbered slot.";
+                return;
+            }
             if (!occupied)
             {
                 statusText.text = "No autosave yet — dock at a garage or station.";
@@ -273,6 +319,12 @@ namespace Groundfire
         {
             if (currentMode == Mode.Load)
             {
+                if (exportMode)
+                {
+                    // Export mode: the row is a pick, not a load.
+                    ExportSlot(slot);
+                    return;
+                }
                 if (!occupied)
                 {
                     statusText.text = "Slot " + slot + " is empty.";
@@ -288,12 +340,14 @@ namespace Groundfire
                 return;
             }
             // Occupied: ask for overwrite confirmation first.
-            pendingSlot = slot;
             SaveData data = SaveSystem.PeekSlot(slot);
-            confirmText.text = "Slot " + slot + " already has a save:\n"
+            int capturedSlot = slot;
+            ShowConfirm("Slot " + slot + " already has a save:\n"
                 + SlotDetailLine(data)
-                + "\n\nOverwrite it with a new game?";
-            confirmObj.SetActive(true);
+                + "\n\nOverwrite it with a new game?",
+                "OVERWRITE", "CANCEL",
+                () => StartNewGameInSlot(capturedSlot),
+                null);
         }
 
         /// <summary>
@@ -431,27 +485,260 @@ namespace Groundfire
             }, "Starting new game…");
         }
 
-        private void OnOverwriteConfirmed()
+        // ---------- two-button confirm (shared) ----------
+        //
+        // One confirm box, caller-supplied labels and actions.
+        // New Game overwrite is one caller; save import is the
+        // other (one confirm into an empty slot, two in sequence
+        // into an occupied one). Either action may be null — the
+        // box just closes. The Yes action runs AFTER the box hides,
+        // so a Yes that opens a second confirm (the occupied-slot
+        // double confirm) never stacks two boxes.
+
+        private void ShowConfirm(string text, string yesLabel, string noLabel, Action onYes, Action onNo)
+        {
+            pendingConfirmYes = onYes;
+            pendingConfirmNo = onNo;
+            confirmText.text = text;
+            if (confirmYesLabel != null)
+            {
+                confirmYesLabel.text = yesLabel;
+            }
+            if (confirmNoLabel != null)
+            {
+                confirmNoLabel.text = noLabel;
+            }
+            confirmObj.SetActive(true);
+        }
+
+        private void HideConfirm()
         {
             if (confirmObj != null)
             {
                 confirmObj.SetActive(false);
             }
-            int slot = pendingSlot;
-            pendingSlot = -1;
-            if (slot >= 1)
+            pendingConfirmYes = null;
+            pendingConfirmNo = null;
+        }
+
+        private void OnConfirmYesClicked()
+        {
+            Action yes = pendingConfirmYes;
+            HideConfirm();
+            if (yes != null)
             {
-                StartNewGameInSlot(slot);
+                yes();
             }
         }
 
-        private void OnOverwriteCancelled()
+        private void OnConfirmNoClicked()
         {
-            if (confirmObj != null)
+            Action no = pendingConfirmNo;
+            HideConfirm();
+            if (no != null)
             {
-                confirmObj.SetActive(false);
+                no();
             }
-            pendingSlot = -1;
+        }
+
+        // ---------- save export (2026-12-01, Jesse) ----------
+
+        private void OnExportButtonClicked()
+        {
+            if (currentMode != Mode.Load)
+            {
+                return;
+            }
+            if (exportMode)
+            {
+                // Second tap cancels export mode.
+                SetExportMode(false);
+                statusText.text = "Tap a save to load it.";
+                return;
+            }
+            SetExportMode(true);
+            statusText.text = "Tap an occupied slot to export it. Tap EXPORT again to cancel.";
+        }
+
+        private void SetExportMode(bool on)
+        {
+            exportMode = on;
+            if (exportButtonLabel != null)
+            {
+                exportButtonLabel.text = on ? "CANCEL EXPORT" : "EXPORT";
+            }
+        }
+
+        private void ExportSlot(int slot)
+        {
+            string exportedName;
+            if (!SaveSystem.ExportSlotToFolder(slot, out exportedName))
+            {
+                statusText.text = "Slot " + slot + " is empty — nothing to export.";
+                return;
+            }
+            SetExportMode(false);
+            statusText.text = "Exported " + exportedName + " to SaveExports.";
+            ShowHudToast("Exported " + exportedName + ".");
+        }
+
+        // ---------- save import (2026-12-01, Jesse) ----------
+
+        private void OnImportButtonClicked()
+        {
+            if (currentMode != Mode.Load)
+            {
+                return;
+            }
+            SetExportMode(false);
+            string[] files = SaveSystem.ListExportFiles();
+            if (files == null || files.Length == 0)
+            {
+                statusText.text = "No exported saves found — export a save first.";
+                return;
+            }
+            RebuildImportRows(files);
+            importObj.SetActive(true);
+        }
+
+        private void HideImportPanel()
+        {
+            if (importObj != null)
+            {
+                importObj.SetActive(false);
+            }
+        }
+
+        private void RebuildImportRows(string[] fileNames)
+        {
+            for (int i = importContentObj.transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(importContentObj.transform.GetChild(i).gameObject);
+            }
+            foreach (string fileName in fileNames)
+            {
+                string captured = fileName;
+                GameObject rowGO = new GameObject("ImportFileRow", typeof(RectTransform));
+                rowGO.transform.SetParent(importContentObj.transform, false);
+                Image rowImage = rowGO.AddComponent<Image>();
+                rowImage.color = rowColor;
+                Button button = rowGO.AddComponent<Button>();
+                ColorBlock colors = button.colors;
+                colors.normalColor = rowColor;
+                colors.highlightedColor = new Color(0.26f, 0.28f, 0.33f, 1.0f);
+                colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
+                button.colors = colors;
+                button.onClick.AddListener(AudioManager.PlayClick);
+                LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+                rowSize.minHeight = 56f;
+                rowSize.flexibleWidth = 1f;
+
+                Text fileText = CreateText(rowGO.transform, captured, 18, textColor, TextAnchor.MiddleLeft);
+                RectTransform fileRect = fileText.rectTransform;
+                fileRect.anchorMin = Vector2.zero;
+                fileRect.anchorMax = Vector2.one;
+                fileRect.offsetMin = new Vector2(14f, 0f);
+                fileRect.offsetMax = new Vector2(-14f, 0f);
+
+                button.onClick.AddListener(() => OnImportFilePicked(captured));
+            }
+        }
+
+        /// <summary>
+        /// A file was picked. It is validated BEFORE anything is
+        /// written and before the target slot is even asked for, so
+        /// a bad file can never reach a slot — or waste the player
+        /// on confirmations for a file that will be rejected.
+        /// </summary>
+        private void OnImportFilePicked(string fileName)
+        {
+            HideImportPanel();
+            string json = null;
+            try
+            {
+                json = File.ReadAllText(SaveSystem.ExportFolderPath + "/" + fileName);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveSlotUI] Could not read import file: " + e.Message);
+            }
+            SaveData data;
+            if (string.IsNullOrEmpty(json) || !SaveSystem.TryValidateSaveJson(json, out data))
+            {
+                statusText.text = "Not a valid Groundfire save — " + fileName + " was not imported.";
+                return;
+            }
+            pendingImportFileName = fileName;
+            pendingImportJson = json;
+            SaveSlotPicker.Instance.ShowPickSlot(OnImportTargetPicked);
+        }
+
+        /// <summary>
+        /// The target slot was picked (CLOSE on the picker cancels
+        /// with no callback, so reaching here always means a slot
+        /// was chosen). Empty slot: one confirmation. Occupied
+        /// slot: DOUBLE confirmation, in sequence — the import
+        /// proceeds only if the player taps Yes on BOTH. Any No
+        /// cancels cleanly and nothing is written.
+        /// </summary>
+        private void OnImportTargetPicked(int slot)
+        {
+            string fileName = pendingImportFileName;
+            if (string.IsNullOrEmpty(fileName) || string.IsNullOrEmpty(pendingImportJson))
+            {
+                return;
+            }
+            SaveData existing = SaveSystem.PeekSlot(slot);
+            if (existing == null)
+            {
+                ShowConfirm("Import " + fileName + " into slot " + slot + "?",
+                    "YES", "NO",
+                    () => DoImport(slot),
+                    ClearPendingImport);
+                return;
+            }
+            ShowConfirm("Slot " + slot + " already has a save:\n"
+                + SlotDetailLine(existing)
+                + "\n\nImporting will OVERWRITE it.",
+                "YES", "NO",
+                () => ShowConfirm("Are you sure? The existing save in slot " + slot
+                    + " will be permanently replaced and cannot be recovered.",
+                    "YES", "NO",
+                    () => DoImport(slot),
+                    ClearPendingImport),
+                ClearPendingImport);
+        }
+
+        private void DoImport(int slot)
+        {
+            string fileName = pendingImportFileName;
+            string json = pendingImportJson;
+            ClearPendingImport();
+            if (string.IsNullOrEmpty(json) || !SaveSystem.ImportSaveToSlot(json, slot))
+            {
+                statusText.text = "Import failed — the file could not be written.";
+                return;
+            }
+            // Same semantics as SaveGameToSlot: the imported slot
+            // becomes the active slot, so later saves follow it.
+            SaveSystem.SetActiveSlot(slot);
+            RebuildRows();
+            statusText.text = "Imported " + fileName + " into slot " + slot + ".";
+            ShowHudToast("Imported " + fileName + " into slot " + slot + ".");
+        }
+
+        private void ClearPendingImport()
+        {
+            pendingImportFileName = null;
+            pendingImportJson = null;
+        }
+
+        private void ShowHudToast(string message)
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage(message, 3f);
+            }
         }
 
         private void OnCloseClicked()
@@ -570,13 +857,56 @@ namespace Groundfire
 
             BuildContentScroll(mainGO.transform);
 
+            BuildFooterRow(mainGO.transform);
+
             statusText = CreateText(mainGO.transform, string.Empty, 18,
                 new Color(0.65f, 0.65f, 0.62f, 1f), TextAnchor.MiddleCenter);
             LayoutElement statusSize = statusText.gameObject.AddComponent<LayoutElement>();
             statusSize.minHeight = 26f;
             statusSize.flexibleWidth = 1f;
 
+            // 2026-12-01 (Jesse): where the exported files live, so
+            // the player can find them in a file manager. Load mode
+            // only (hidden in New Game mode, like the footer row).
+            exportPathText = CreateText(mainGO.transform,
+                "Exports: " + SaveSystem.ExportFolderDisplayPath, 15,
+                mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement pathSize = exportPathText.gameObject.AddComponent<LayoutElement>();
+            pathSize.minHeight = 22f;
+            pathSize.flexibleWidth = 1f;
+
             BuildConfirmPanel();
+            BuildImportPanel();
+        }
+
+        /// <summary>
+        /// IMPORT / EXPORT row under the slot list (Load mode only).
+        /// Same button style as the rest of the screen.
+        /// </summary>
+        private void BuildFooterRow(Transform parent)
+        {
+            footerObj = new GameObject("ImportExportRow", typeof(RectTransform));
+            footerObj.transform.SetParent(parent, false);
+            HorizontalLayoutGroup footerLayout = footerObj.AddComponent<HorizontalLayoutGroup>();
+            footerLayout.spacing = 12f;
+            footerLayout.childControlWidth = true;
+            footerLayout.childControlHeight = true;
+            footerLayout.childForceExpandWidth = true;
+            footerLayout.childForceExpandHeight = false;
+            LayoutElement footerSize = footerObj.AddComponent<LayoutElement>();
+            footerSize.minHeight = 56f;
+            footerSize.flexibleWidth = 1f;
+
+            Button importButton = CreateButton(footerObj.transform, "IMPORT", 20, buttonNormal, OnImportButtonClicked);
+            LayoutElement importSize = importButton.gameObject.AddComponent<LayoutElement>();
+            importSize.flexibleWidth = 1f;
+            importSize.minHeight = 56f;
+
+            exportButton = CreateButton(footerObj.transform, "EXPORT", 20, buttonNormal, OnExportButtonClicked);
+            exportButtonLabel = exportButton.GetComponentInChildren<Text>();
+            LayoutElement exportSize = exportButton.gameObject.AddComponent<LayoutElement>();
+            exportSize.flexibleWidth = 1f;
+            exportSize.minHeight = 56f;
         }
 
         private void BuildContentScroll(Transform parent)
@@ -643,7 +973,10 @@ namespace Groundfire
             RectTransform panelRect = panelGO.GetComponent<RectTransform>();
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(560f, 260f);
+            // 620x300 (was 560x260): the import overwrite confirm
+            // carries a full detail line plus the warning, and the
+            // text must not truncate.
+            panelRect.sizeDelta = new Vector2(620f, 300f);
             VerticalLayoutGroup panelLayout = panelGO.AddComponent<VerticalLayoutGroup>();
             panelLayout.spacing = 10f;
             panelLayout.padding = new RectOffset(16, 16, 16, 16);
@@ -669,17 +1002,116 @@ namespace Groundfire
             buttonsSize.minHeight = 56f;
             buttonsSize.flexibleWidth = 1f;
 
-            Button overwriteButton = CreateButton(buttonsGO.transform, "OVERWRITE", 20, overwriteColor, OnOverwriteConfirmed);
-            LayoutElement overwriteSize = overwriteButton.gameObject.AddComponent<LayoutElement>();
+            // Labels are re-written per use by ShowConfirm (the
+            // buttons say OVERWRITE/CANCEL for New Game, YES/NO for
+            // import), so both handlers are the shared generic pair.
+            Button yesButton = CreateButton(buttonsGO.transform, "OVERWRITE", 20, overwriteColor, OnConfirmYesClicked);
+            confirmYesLabel = yesButton.GetComponentInChildren<Text>();
+            LayoutElement overwriteSize = yesButton.gameObject.AddComponent<LayoutElement>();
             overwriteSize.flexibleWidth = 1f;
             overwriteSize.minHeight = 56f;
 
-            Button cancelButton = CreateButton(buttonsGO.transform, "CANCEL", 20, buttonNormal, OnOverwriteCancelled);
-            LayoutElement cancelSize = cancelButton.gameObject.AddComponent<LayoutElement>();
+            Button noButton = CreateButton(buttonsGO.transform, "CANCEL", 20, buttonNormal, OnConfirmNoClicked);
+            confirmNoLabel = noButton.GetComponentInChildren<Text>();
+            LayoutElement cancelSize = noButton.gameObject.AddComponent<LayoutElement>();
             cancelSize.flexibleWidth = 1f;
             cancelSize.minHeight = 56f;
 
             confirmObj.SetActive(false);
+        }
+
+        /// <summary>
+        /// Import file list: a centred box over a full-screen dim,
+        /// same pattern as the confirm box. Rows are the .json files
+        /// in the export folder; tap one to pick it. The panel is
+        /// only ever opened when the folder is non-empty.
+        /// </summary>
+        private void BuildImportPanel()
+        {
+            importObj = new GameObject("ImportPanel", typeof(RectTransform));
+            importObj.transform.SetParent(canvasObj.transform, false);
+            RectTransform importRect = importObj.GetComponent<RectTransform>();
+            importRect.anchorMin = Vector2.zero;
+            importRect.anchorMax = Vector2.one;
+            importRect.offsetMin = Vector2.zero;
+            importRect.offsetMax = Vector2.zero;
+            Image importDim = importObj.AddComponent<Image>();
+            importDim.color = new Color(0f, 0f, 0f, 0.60f);
+
+            GameObject panelGO = CreatePanel(importObj.transform, panelColor, "ImportBox");
+            RectTransform panelRect = panelGO.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(640f, 440f);
+            VerticalLayoutGroup panelLayout = panelGO.AddComponent<VerticalLayoutGroup>();
+            panelLayout.spacing = 10f;
+            panelLayout.padding = new RectOffset(16, 16, 16, 16);
+            panelLayout.childControlWidth = true;
+            panelLayout.childControlHeight = true;
+            panelLayout.childForceExpandWidth = true;
+            panelLayout.childForceExpandHeight = false;
+
+            Text titleText = CreateText(panelGO.transform, "IMPORT SAVE — CHOOSE FILE", 24, goldColor, TextAnchor.MiddleCenter);
+            LayoutElement titleSize = titleText.gameObject.AddComponent<LayoutElement>();
+            titleSize.minHeight = 34f;
+            titleSize.flexibleWidth = 1f;
+
+            Text hintText = CreateText(panelGO.transform, "Files in SaveExports — tap one to import it.", 17, mutedColor, TextAnchor.MiddleCenter);
+            LayoutElement hintSize = hintText.gameObject.AddComponent<LayoutElement>();
+            hintSize.minHeight = 24f;
+            hintSize.flexibleWidth = 1f;
+
+            GameObject scrollGO = new GameObject("ImportScroll", typeof(RectTransform), typeof(ScrollRect));
+            scrollGO.transform.SetParent(panelGO.transform, false);
+            ScrollRect scroll = scrollGO.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            LayoutElement scrollSize = scrollGO.AddComponent<LayoutElement>();
+            scrollSize.flexibleHeight = 1f;
+            scrollSize.flexibleWidth = 1f;
+            scrollSize.minHeight = 120f;
+
+            GameObject viewportGO = new GameObject("Viewport", typeof(RectTransform));
+            viewportGO.transform.SetParent(scrollGO.transform, false);
+            RectTransform viewportRect = viewportGO.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportGO.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            // RectMask2D, not stencil Mask — the Mask hid all scroll
+            // content on the phone (fix3 root cause, GarageUI).
+            viewportGO.AddComponent<RectMask2D>();
+
+            importContentObj = new GameObject("Content", typeof(RectTransform));
+            importContentObj.transform.SetParent(viewportGO.transform, false);
+            RectTransform contentRect = importContentObj.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout = importContentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter = importContentObj.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+
+            Button closeButton = CreateButton(panelGO.transform, "CLOSE", 20, buttonNormal, HideImportPanel);
+            LayoutElement closeSize = closeButton.gameObject.AddComponent<LayoutElement>();
+            closeSize.minHeight = 56f;
+            closeSize.flexibleWidth = 1f;
+
+            importObj.SetActive(false);
         }
 
         private GameObject CreatePanel(Transform parent, Color color, string name)

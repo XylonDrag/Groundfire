@@ -30,6 +30,10 @@ namespace Groundfire
     /// in the pause menu). CLOSE cancels with nothing written. The
     /// picker never touches the autosave file or any slot but the one
     /// tapped; story completion still calls AutosaveGame() only.
+    ///
+    /// 2026-12-01 (Jesse): pick-only mode for save import —
+    /// ShowPickSlot(onPicked) reports the tapped slot and saves
+    /// nothing; the caller owns the overwrite confirmations.
     /// </summary>
     public class SaveSlotPicker : MonoBehaviour
     {
@@ -67,7 +71,14 @@ namespace Groundfire
 
         private GameObject pickerObj;
         private Transform pickerContent;
+        private Text pickerTitleText;
+        private Text pickerStatusText;
         private Action<int> onSaved;
+        // 2026-12-01 (Jesse, save import): pick-only mode — the
+        // picker reports the tapped slot through onPicked and saves
+        // nothing. Set by ShowPickSlot, cleared by Hide.
+        private bool pickOnly;
+        private Action<int> onPicked;
 
         private void Awake()
         {
@@ -91,6 +102,43 @@ namespace Groundfire
         public void Show(Action<int> onSavedCallback)
         {
             onSaved = onSavedCallback;
+            pickOnly = false;
+            onPicked = null;
+            if (pickerTitleText != null)
+            {
+                pickerTitleText.text = "SAVE GAME — CHOOSE SLOT";
+            }
+            if (pickerStatusText != null)
+            {
+                pickerStatusText.text = "Tap a slot to save there. Saving to a different slot makes it the active slot.";
+            }
+            RebuildRows();
+            if (pickerObj != null)
+            {
+                pickerObj.SetActive(true);
+            }
+            IsShowing = true;
+        }
+
+        /// <summary>
+        /// Opens the picker as a slot CHOOSER (2026-12-01, Jesse —
+        /// save import): rows only report the tapped slot through
+        /// onPicked; nothing is saved. CLOSE cancels with no
+        /// callback. The title and status line say import, not save.
+        /// </summary>
+        public void ShowPickSlot(Action<int> onPickedCallback)
+        {
+            onPicked = onPickedCallback;
+            pickOnly = true;
+            onSaved = null;
+            if (pickerTitleText != null)
+            {
+                pickerTitleText.text = "IMPORT — CHOOSE TARGET SLOT";
+            }
+            if (pickerStatusText != null)
+            {
+                pickerStatusText.text = "Tap a slot to import into. Importing into an occupied slot will overwrite it.";
+            }
             RebuildRows();
             if (pickerObj != null)
             {
@@ -108,6 +156,8 @@ namespace Groundfire
             }
             IsShowing = false;
             onSaved = null;
+            pickOnly = false;
+            onPicked = null;
         }
 
         private void BuildUI()
@@ -161,6 +211,7 @@ namespace Groundfire
             headerSize.flexibleWidth = 1f;
 
             Text pickerTitleText = CreateText(headerGO.transform, "SAVE GAME — CHOOSE SLOT", 30, messageColor, TextAnchor.MiddleLeft);
+            this.pickerTitleText = pickerTitleText;
             LayoutElement pickerTitleSize = pickerTitleText.gameObject.AddComponent<LayoutElement>();
             pickerTitleSize.flexibleWidth = 1f;
 
@@ -218,6 +269,7 @@ namespace Groundfire
             Text statusText = CreateText(panelGO.transform,
                 "Tap a slot to save there. Saving to a different slot makes it the active slot.",
                 18, mutedColor, TextAnchor.MiddleCenter);
+            pickerStatusText = statusText;
             LayoutElement statusSize = statusText.gameObject.AddComponent<LayoutElement>();
             statusSize.minHeight = 26f;
             statusSize.flexibleWidth = 1f;
@@ -282,6 +334,18 @@ namespace Groundfire
 
         private void OnSlotPicked(int slot)
         {
+            if (pickOnly)
+            {
+                // Chooser mode (save import): report the slot, save
+                // nothing. The caller owns the overwrite confirms.
+                Action<int> pickCallback = onPicked;
+                Hide();
+                if (pickCallback != null)
+                {
+                    pickCallback(slot);
+                }
+                return;
+            }
             GameManager gameManager = GameManager.Instance;
             if (gameManager != null)
             {
