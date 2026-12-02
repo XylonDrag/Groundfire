@@ -183,6 +183,13 @@ namespace Groundfire
             // when the scene has none. The rings are built at once;
             // the popup only opens inside the stunt area, grounded.
             StuntCourses.Ensure();
+            // 2026-12-02 (build #29 — CD2 stunt scoring + controls):
+            // the CD2 point system (spins, flips, airtime, drift,
+            // gaps, clean landings — combo / multiplier / banking)
+            // and the stunt HUD. Idempotent; creates its own
+            // GameObject when the scene has none. Scores everywhere
+            // the player drives; gaps live in the stunt area.
+            StuntScoring.Ensure();
             // 2026-11-30 underground mine world: tunnel grid, rock,
             // lights, railway, minerals. Idempotent; creates its own
             // GameObject when the scene has none.

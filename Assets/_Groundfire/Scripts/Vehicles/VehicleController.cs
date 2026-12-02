@@ -236,6 +236,20 @@ namespace Groundfire
         /// </summary>
         public bool IsAutopilotActive { get { return autopilotActive; } }
 
+        /// <summary>Build #29: stunt state for StuntScoring — true
+        /// while the vehicle is in a hill-jump arc (airJumping) or
+        /// locked to a loop (loopActive). While loop-locked the
+        /// vehicle is ON the loop surface, not airborne.</summary>
+        public bool IsAirJumping { get { return airJumping; } }
+        public bool IsLoopLocked { get { return loopActive; } }
+        public int LoopIndex { get { return loopIndex; } }
+        /// <summary>Build #29: the air-control turn rates (deg/s,
+        /// CD2's turnSpeed.x/y) — the scoring system's flip/spin
+        /// source. Pitch > 0 is nose-down (frontflip), < 0 nose-up
+        /// (backflip).</summary>
+        public float StuntAirPitchRate { get { return stuntTurnX; } }
+        public float StuntAirYawRate { get { return stuntTurnY; } }
+
         /// <summary>
         /// 2026-11-30 (Jesse): the Time.time the autopilot last
         /// arrived at a station, or -1 when it never has.
@@ -551,6 +565,36 @@ namespace Groundfire
         private bool loopActive;
         private int loopIndex = -1;
         private float loopAngle;
+        // 2026-12-02 (build #29 — CD2 stunt controls): air control
+        // while airborne in ground mode (CD2 §5.2 ApplyTurning).
+        // stuntTurnX/Y are the turn rates (deg/s) the stick feeds;
+        // stuntAirPitch/Yaw are the unwrapped air rotation (deg) they
+        // integrate into; stuntAirSmooth ramps the landing-prediction
+        // auto-level (§5.4) in when no tilt is held. The rates are
+        // the scoring system's flip/spin source.
+        private float stuntTurnX;
+        private float stuntTurnY;
+        private float stuntAirPitch;
+        private float stuntAirYaw;
+        private float stuntAirSmooth;
+        /// <summary>CD2 §5.2: tilt/yaw accel 250 deg/s^2, decay
+        /// 1.5/s — terminal air-rotation rate ~167 deg/s, so a full
+        /// flip or spin takes ~2.16 s of held input.</summary>
+        private const float StuntAirTurnAccel = 250f;
+        private const float StuntAirTurnFriction = 1.5f;
+        /// <summary>CD2 §5.4: landing-prediction correction speed
+        /// (1.0/s exponential ease toward level).</summary>
+        private const float StuntAirLevelRate = 1f;
+        // 2026-12-02 (build #29 — CD2 stunt boost): the stunt-area
+        // boost profile (CD2 §7.2 — 100 units, 0.5/tick drain at
+        // 50 Hz = 4 s burn, 0.3/tick refill after 0.1 s idle =
+        // ~6.7 s to full, no lockout). On the 0..1 charge scale:
+        // drain 0.25/s, refill 0.15/s.
+        private const float StuntBoostDrainRate = 0.25f;
+        private const float StuntBoostRefillRate = 0.15f;
+        private const float StuntBoostIdleDelay = 0.1f;
+        private float stuntBoostIdleTimer;
+        private bool stuntBoostWasActive;
         // 2026-12-01 (Jesse): barrel roll — one full 360° roll
         // around the forward axis. barrelRollTimer counts down
         // from BarrelRollDuration while a roll runs; the angle is
@@ -779,6 +823,8 @@ namespace Groundfire
                 // loop height as its floor.
                 loopActive = false;
                 loopIndex = -1;
+                // Taking off also ends any air-control state (build #29).
+                ClearStuntAir();
             }
         }
 
@@ -1767,6 +1813,7 @@ namespace Groundfire
                 airJumpVy = 0f;
                 loopActive = false;
                 loopIndex = -1;
+                ClearStuntAir();
                 if (IsPlayerVehicle)
                 {
                     AudioManager.PlaySplash();
@@ -1790,6 +1837,7 @@ namespace Groundfire
                     airJumpVy = 0f;
                     loopActive = false;
                     loopIndex = -1;
+                    ClearStuntAir();
                     if (IsPlayerVehicle)
                     {
                         AudioManager.PlaySplash();
@@ -1972,6 +2020,14 @@ namespace Groundfire
             // bar shows the lockout counting down. The AudioManager
             // whoosh (rising edge of IsBoosting) and the thruster glow
             // follow automatically.
+            // 2026-12-02 (build #29 — CD2 stunt controls): in the
+            // stunt area BOOST is CD2's — 100 units, a 4 s burn,
+            // ~6.7 s refill after 0.1 s idle, no lockout, and no
+            // booster needed (every CD2 car boosts). Outside the
+            // area the Groundfire boost below is untouched. The
+            // stunt drain never starts a lockout: leaving the area
+            // mid-boost just stops boosting (stuntBoostWasActive).
+            bool inStuntArea = IsPlayerVehicle && StuntGate.IsInStuntArea;
             bool wantBoost = IsPlayerVehicle && InputProvider.BoostHeld
                 // 2026-12-01 (Jesse): BOOST only works with a
                 // booster fitted — a GoF2 booster (Linear +60% up
@@ -1981,8 +2037,30 @@ namespace Groundfire
                 // nothing fitted the BOOST button is hidden and
                 // this stays false, so IsBoosting can never become
                 // true and the charge / lockout never moves.
-                && EquipmentEffects.HasFittedBooster();
-            if (BoostLockedOut)
+                // (In the stunt area the booster is not needed —
+                // CD2's boost is on every car.)
+                && (inStuntArea || EquipmentEffects.HasFittedBooster());
+            if (inStuntArea)
+            {
+                if (wantBoost && BoostCharge > 0f)
+                {
+                    IsBoosting = true;
+                    BoostCharge = Mathf.Max(0f, BoostCharge - dt * StuntBoostDrainRate);
+                    stuntBoostIdleTimer = 0f;
+                    stuntBoostWasActive = true;
+                }
+                else
+                {
+                    IsBoosting = false;
+                    stuntBoostIdleTimer += dt;
+                    if (stuntBoostIdleTimer >= StuntBoostIdleDelay && BoostCharge < 1f)
+                    {
+                        BoostCharge = Mathf.Min(1f, BoostCharge + dt * StuntBoostRefillRate);
+                    }
+                    stuntBoostWasActive = false;
+                }
+            }
+            else if (BoostLockedOut)
             {
                 IsBoosting = false;
                 boostLockoutTimer += dt;
@@ -2003,19 +2081,22 @@ namespace Groundfire
                     BoostLockedOut = true;
                     boostLockoutTimer = 0f;
                 }
+                stuntBoostWasActive = false;
             }
             else
             {
-                // BOOST not held: if we were boosting, the
-                // release starts the lockout. If we never boosted,
-                // nothing changes.
-                if (IsBoosting)
+                // BOOST not held: if we were boosting under the
+                // Groundfire profile, the release starts the lockout.
+                // A stunt-profile boost never locks out. If we never
+                // boosted, nothing changes.
+                if (IsBoosting && !stuntBoostWasActive)
                 {
                     BoostLockedOut = true;
                     boostLockoutTimer = 0f;
                     BoostCharge = 0f;
                 }
                 IsBoosting = false;
+                stuntBoostWasActive = false;
             }
 
             // 2026-11-29 garage approach road: the driveway to each
@@ -3236,6 +3317,42 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Build #29: clears the stunt air-control state
+        /// (air yaw/pitch offsets and turn rates). Called wherever
+        /// airJumping is cleared (landing, snap, mode change, loop
+        /// entry) so a stale rotation never resumes.</summary>
+        private void ClearStuntAir()
+        {
+            stuntAirPitch = 0f;
+            stuntAirYaw = 0f;
+            stuntTurnX = 0f;
+            stuntTurnY = 0f;
+            stuntAirSmooth = 0f;
+        }
+
+        /// <summary>Build #29: landing hook — evaluates the clean
+        /// landing from the touchdown attitude (CD2 §3.6 thresholds),
+        /// tells the scoring system (the combo ends on every landing,
+        /// clean or not), then folds the air yaw into the heading so
+        /// the car keeps driving the way its nose points, and clears
+        /// the air state. Called from FollowGround's landing branch
+        /// while airJumpVy is still the impact speed.</summary>
+        private void EvaluateStuntLanding()
+        {
+            float tilt = Vector3.Angle(transform.up, Vector3.up);
+            float yawMis = Mathf.Abs(Mathf.DeltaAngle(0f, stuntAirYaw));
+            float speed = Mathf.Abs(Speed);
+            float totalSpeed = Mathf.Sqrt(speed * speed + airJumpVy * airJumpVy);
+            float vertShare = totalSpeed > 0.1f ? Mathf.Abs(airJumpVy) / totalSpeed : 1f;
+            bool clean = StuntScoring.EvaluateCleanLanding(tilt, yawMis, speed, vertShare);
+            if (StuntScoring.Instance != null)
+            {
+                StuntScoring.Instance.OnLanded(clean);
+            }
+            heading = Mathf.Repeat(heading + stuntAirYaw, 360f);
+            ClearStuntAir();
+        }
+
         /// <summary>
         /// Ground follow: Y from TerrainGenerator.SampleHeight, pitch/roll
         /// from terrain samples ahead/behind and left/right, all lerped
@@ -3275,11 +3392,21 @@ namespace Groundfire
                         loopActive = true;
                         loopIndex = entry;
                         loopAngle = 0f;
+                        // The loop owns the pitch from here (build #29).
+                        ClearStuntAir();
                     }
                 }
                 else
                 {
+                    float prevLoopAngle = loopAngle;
                     loopAngle = StuntArea.LoopAngle(loopIndex, pos, loopAngle);
+                    // Build #29: loop-top crossing fires GAP_LOOP (+250,
+                    // §4.1) — the angle passes 180 deg at the top.
+                    if (prevLoopAngle < 180f && loopAngle >= 180f
+                        && StuntScoring.Instance != null)
+                    {
+                        StuntScoring.Instance.OnLoopTop(loopIndex);
+                    }
                     bool half = StuntArea.LoopIsHalf(loopIndex);
                     bool done = half ? loopAngle >= 180f : loopAngle >= 360f;
                     float offTube;
@@ -3293,6 +3420,50 @@ namespace Groundfire
                         // through a full turn on exit (360 -> 0).
                         pitch = Mathf.Repeat(pitch + 180f, 360f) - 180f;
                     }
+                }
+            }
+            // 2026-12-02 (build #29 — CD2 stunt controls): air control
+            // while airborne in ground mode. CD2's ApplyTurning (§5.2):
+            // tilt (pitch) and steer (yaw) feed turn rates at 250
+            // deg/s^2 with 1.5/s decay (terminal ~167 deg/s). The
+            // stick's vertical axis is the tilt (up = nose down =
+            // frontflip, down = nose up = backflip) and the horizontal
+            // axis is the yaw spin — the same stick that steers on the
+            // ground, so no new button is needed. The rates are the
+            // scoring system's flip/spin source. The loop lock owns the
+            // pitch while looping, so this never runs inside a loop.
+            // With no tilt held, CD2's landing prediction (§5.4,
+            // tilt-only) eases the pitch back toward the hill-jump
+            // attitude (-8 deg) so the car lands upright unless the
+            // player holds the flip.
+            if (airJumping && !loopActive && IsPlayerVehicle)
+            {
+                float tiltInput = 0f;
+                float yawInput = 0f;
+                if (!autopilotActive && MobileControls.IsCreated
+                    && MobileControls.Instance.IsVisible && !GarageUI.GarageOpen)
+                {
+                    tiltInput = InputProvider.Throttle;
+                    yawInput = InputProvider.Steer;
+                }
+                stuntTurnX += tiltInput * StuntAirTurnAccel * dt;
+                stuntTurnY += yawInput * StuntAirTurnAccel * dt;
+                float airDecay = 1f - StuntAirTurnFriction * dt;
+                stuntTurnX *= airDecay;
+                stuntTurnY *= airDecay;
+                stuntAirPitch += stuntTurnX * dt;
+                stuntAirYaw += stuntTurnY * dt;
+                if (Mathf.Abs(tiltInput) < 0.1f)
+                {
+                    stuntAirSmooth = Mathf.Min(1f, stuntAirSmooth + dt);
+                    float nearestLevel = Mathf.Round(
+                        (stuntAirPitch - HillJumpAirPitch) / 360f) * 360f + HillJumpAirPitch;
+                    stuntAirPitch += (nearestLevel - stuntAirPitch)
+                        * StuntAirLevelRate * stuntAirSmooth * dt;
+                }
+                else
+                {
+                    stuntAirSmooth = 0f;
                 }
             }
             // Decks win over terrain (GroundHeight.At): the vehicle
@@ -3315,6 +3486,7 @@ namespace Groundfire
                 airJumpVy = 0f;
                 loopActive = false;
                 loopIndex = -1;
+                ClearStuntAir();
             }
             else if (airJumping)
             {
@@ -3335,6 +3507,16 @@ namespace Groundfire
                 if (pos.y <= groundY)
                 {
                     pos.y = groundY;
+                    // Build #29: landing — evaluate the clean landing
+                    // from the touchdown attitude (before the pitch
+                    // re-snaps below) and tell the scoring system
+                    // (the combo ends on every landing, clean or
+                    // not; nothing is ever lost). Folds the air yaw
+                    // into the heading and clears the air state.
+                    if (IsPlayerVehicle)
+                    {
+                        EvaluateStuntLanding();
+                    }
                     airJumping = false;
                     airJumpVy = 0f;
                 }
@@ -3362,6 +3544,14 @@ namespace Groundfire
                         airJumpVy = Mathf.Clamp(Speed * Mathf.Sin(slope),
                             HillJumpMinVy, HillJumpMaxVy);
                         airJumping = true;
+                        // Build #29: the air-control state starts from
+                        // the takeoff attitude (pitch) with no yaw
+                        // offset and no turn rate.
+                        stuntAirPitch = pitch;
+                        stuntAirYaw = 0f;
+                        stuntTurnX = 0f;
+                        stuntTurnY = 0f;
+                        stuntAirSmooth = 0f;
                     }
                 }
             }
@@ -3373,10 +3563,12 @@ namespace Groundfire
             float targetRoll = Mathf.Atan2(hRight - hLeft, 2.8f) * Mathf.Rad2Deg;
             if (airJumping)
             {
-                // In the air the terrain slope is meaningless — hold
-                // a slight nose-up and level wings instead of
-                // snapping to the falling ground below.
-                targetPitch = HillJumpAirPitch;
+                // In the air the terrain slope is meaningless — the
+                // pitch is the stunt air pitch (build #29: the takeoff
+                // attitude eased toward -8 deg with no input, the
+                // player's flips while the stick is held), and the
+                // wings stay level.
+                targetPitch = stuntAirPitch;
                 targetRoll = 0f;
             }
             if (loopActive)
@@ -3400,7 +3592,11 @@ namespace Groundfire
             // Identical to Lerp for the normal +-20 deg range.
             pitch = Mathf.LerpAngle(pitch, targetPitch, k);
             roll = Mathf.LerpAngle(roll, targetRoll, k);
-            transform.rotation = Quaternion.Euler(pitch, heading, roll + dodgeRoll);
+            // Build #29: the air yaw offset (spin) rides on the
+            // heading visually — the travel heading itself never
+            // changes in the air, and the offset folds into it on
+            // landing (EvaluateStuntLanding).
+            transform.rotation = Quaternion.Euler(pitch, heading + stuntAirYaw, roll + dodgeRoll);
         }
     }
 }

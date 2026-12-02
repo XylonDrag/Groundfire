@@ -1112,7 +1112,9 @@ namespace Groundfire
             // entirely (never a dead button). The poll picks up
             // garage fit / remove on close; the controller gates
             // IsBoosting the same way, so a hidden button and a
-            // dead boost can never disagree.
+            // dead boost can never disagree. Build #29: in the
+            // stunt area BOOST is CD2's — on every car, no booster
+            // needed — so the button shows there regardless.
             if (boostButtonImage != null && boostBarObj != null)
             {
                 // 2026-12-02 (Jesse): HIDE BUTTONS gates them too —
@@ -1120,7 +1122,8 @@ namespace Groundfire
                 // same as the no-booster case (see the DIVE / ASCEND
                 // block above for why the poll does this instead of
                 // a forced SetActive).
-                bool hasBooster = EquipmentEffects.HasFittedBooster() && !ButtonsHidden;
+                bool hasBooster = (EquipmentEffects.HasFittedBooster()
+                    || StuntGate.IsInStuntArea) && !ButtonsHidden;
                 if (hasBooster != boostButtonsVisible
                     || boostButtonImage.gameObject.activeSelf != hasBooster
                     || boostBarObj.activeSelf != hasBooster)

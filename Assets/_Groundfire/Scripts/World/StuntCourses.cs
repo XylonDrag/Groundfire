@@ -13,9 +13,13 @@ namespace Groundfire
     /// Gates are sequential — the next gate is the only one that
     /// counts. Passing ALL gates without missing one is a clean run:
     /// +10,000 credits (repeatable — every clean run pays, the sky
-    /// course's pattern). NO timer in this build (the 5-minute timer
-    /// and the target counts / quality scoring are the next build);
-    /// NO stunt controls either (the build after scoring).
+    /// course's pattern). Build #29 adds the 5-minute timer and a
+    /// stunt-score target (2,500 points per gate): the timer running
+    /// out fails the run, and beating the target on a clean run pays
+    /// a bonus of floor(score / 10,000) x 1,000 credits (CD2's
+    /// Event_Stunt reward). The stunt points themselves come from
+    /// StuntScoring (spins, flips, airtime, drift, gaps, clean
+    /// landings — banked continuously at banked / 50 cash).
     ///
     /// COURSES (plan SU; world = origin + plan*40; north = -Z):
     ///   1 Spine Sprint — entry spine, 6 gates north along x 0.
@@ -90,6 +94,17 @@ namespace Groundfire
         private const float PopupRadius = 500f;
         private const float PopupDismissDistance = 1200f;
         private const float RepromptClearDistance = 1000f;
+
+        // Build #29: 5-minute run timer + stunt-score target.
+        // Target = 2,500 points per gate (CD2's default event goal
+        // is 10,000 for a 2-minute event; a 5-minute course run
+        // scales it by gates). Bonus on a clean run that beats the
+        // target: floor(score / 10,000) x 1,000 credits (CD2's
+        // Event_Stunt reward formula, §8.3).
+        private const float CourseTimeSeconds = 300f;
+        private const int TargetPointsPerGate = 2500;
+        private const int BonusScoreStep = 10000;
+        private const int BonusCashPerStep = 1000;
 
         // Height band slack around a gate (metres): the player must be
         // inside [surface - 100, top + 400] at the crossing — generous
@@ -285,6 +300,8 @@ namespace Groundfire
         private int activeCourse = -1;
         private int nextGate;
         private float prevPlaneDist;
+        private float runTimeLeft;
+        private string lastStatusString;
 
         // --- popup state ---
         private GameObject popupObj;
@@ -528,6 +545,13 @@ namespace Groundfire
             runActive = true;
             activeCourse = course;
             nextGate = 0;
+            runTimeLeft = CourseTimeSeconds;
+            lastStatusString = null;
+            int target = courseGates[course].Length * TargetPointsPerGate;
+            if (StuntScoring.Instance != null)
+            {
+                StuntScoring.Instance.BeginCourseRun(target);
+            }
             Gate first = courseGates[course][0];
             prevPlaneDist = Vector3.Dot(first.Centre - start, first.Normal);
             declinedCourse = -1;
@@ -537,8 +561,8 @@ namespace Groundfire
                 statusText.gameObject.SetActive(true);
             }
             UpdateStatusText();
-            ShowToast(Courses[course].Name + " — drive through "
-                + courseGates[course].Length + " gates!", 3f);
+            ShowToast(Courses[course].Name + " — " + courseGates[course].Length
+                + " gates, 5:00 — score " + target.ToString("N0") + " stunt points!", 3f);
         }
 
         private void RunUpdate()
@@ -574,6 +598,16 @@ namespace Groundfire
                 FailRun("Course failed");
                 return;
             }
+            // Build #29: 5-minute timer — running out fails the run.
+            runTimeLeft -= Time.deltaTime;
+            if (runTimeLeft <= 0f)
+            {
+                runTimeLeft = 0f;
+                UpdateStatusText();
+                FailRun("Out of time — course failed");
+                return;
+            }
+            UpdateStatusText();
             // Plane crossing for the next gate only (gates are
             // sequential — the player must drive through them in
             // order). plane > 0: gate still ahead; plane <= 0:
@@ -628,12 +662,45 @@ namespace Groundfire
                 // AddCredits plays the reward chime.
                 gameManager.AddCredits(RewardCredits);
             }
-            ShowToast("COURSE COMPLETE — +10,000 credits", 4f);
+            // Build #29: the run's stunt score settles here — the
+            // open sequence banks at once so the score is final.
+            // Beating the target pays CD2's event bonus on top of
+            // the clean-run reward; missing it still pays the
+            // +10,000 (the clean run is the win — the target is
+            // the bonus, not a second fail condition).
+            int runScore = 0;
+            int target = courseGates[activeCourse].Length * TargetPointsPerGate;
+            if (StuntScoring.Instance != null)
+            {
+                runScore = StuntScoring.Instance.EndCourseRun(true);
+            }
+            if (runScore >= target)
+            {
+                int bonus = (runScore / BonusScoreStep) * BonusCashPerStep;
+                if (gameManager != null && bonus > 0)
+                {
+                    gameManager.AddCredits(bonus);
+                }
+                ShowToast("COURSE COMPLETE — +10,000 credits — TARGET SMASHED +"
+                    + bonus.ToString("N0") + "!", 4f);
+            }
+            else
+            {
+                ShowToast("COURSE COMPLETE — +10,000 credits (target "
+                    + target.ToString("N0") + " missed: " + runScore.ToString("N0") + ")", 4f);
+            }
             EndRun();
         }
 
         private void FailRun(string reason)
         {
+            // Build #29: a failed run just forgets the run — the open
+            // sequence banks on its own 3 s later, as always (nothing
+            // is ever lost).
+            if (StuntScoring.Instance != null)
+            {
+                StuntScoring.Instance.EndCourseRun(false);
+            }
             ShowToast(reason, 3f);
             EndRun();
         }
@@ -646,6 +713,8 @@ namespace Groundfire
             declinedCourse = activeCourse;
             runActive = false;
             activeCourse = -1;
+            runTimeLeft = 0f;
+            lastStatusString = null;
             if (statusText != null)
             {
                 statusText.gameObject.SetActive(false);
@@ -659,8 +728,25 @@ namespace Groundfire
             {
                 return;
             }
-            statusText.text = Courses[activeCourse].Name + " — GATE "
-                + (nextGate + 1) + "/" + courseGates[activeCourse].Length;
+            string text = Courses[activeCourse].Name + " — GATE "
+                + (nextGate + 1) + "/" + courseGates[activeCourse].Length
+                + "  —  " + FormatTime(runTimeLeft);
+            if (StuntScoring.Instance != null)
+            {
+                text += "  —  " + StuntScoring.Instance.CourseRunScore.ToString("N0")
+                    + "/" + StuntScoring.Instance.CourseRunTarget.ToString("N0");
+            }
+            if (text != lastStatusString)
+            {
+                lastStatusString = text;
+                statusText.text = text;
+            }
+        }
+
+        private static string FormatTime(float seconds)
+        {
+            int s = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            return (s / 60) + ":" + (s % 60).ToString("00");
         }
 
         // --- popup ---
@@ -726,9 +812,12 @@ namespace Groundfire
             popupOpen = true;
             if (questionText != null)
             {
+                int target = courseGates[courseIndex].Length * TargetPointsPerGate;
                 questionText.text = Courses[courseIndex].Name + "\n"
                     + courseGates[courseIndex].Length
-                    + " gates — 10,000 credits for a clean run.\nDrive through every gate in order — miss one and the run fails.";
+                    + " gates — 10,000 credits for a clean run.\n5:00 on the clock, target "
+                    + target.ToString("N0")
+                    + " stunt points.\nDrive through every gate in order — miss one and the run fails.";
             }
             if (popupObj != null)
             {
@@ -785,7 +874,8 @@ namespace Groundfire
             statusRect.anchorMax = new Vector2(0.5f, 1f);
             statusRect.pivot = new Vector2(0.5f, 1f);
             statusRect.anchoredPosition = new Vector2(0f, -64f);
-            statusRect.sizeDelta = new Vector2(560f, 36f);
+            // Build #29: widened for the timer + score/target line.
+            statusRect.sizeDelta = new Vector2(760f, 36f);
 
             // Popup root (full-screen, hidden until prompted).
             popupObj = new GameObject("StuntCoursePopup");

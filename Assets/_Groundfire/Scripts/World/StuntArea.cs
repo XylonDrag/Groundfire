@@ -754,5 +754,47 @@ namespace Groundfire
             // No colliders: drivable surfaces work via GroundHeight, and
             // piles/walls/blocks are visual only (like trees).
         }
+
+        /// <summary>Build #29: recolors the gap_corona prop nearest
+        /// a world position (a first gap hit turns it gold, §4.4).
+        /// The material is shared per type, so the prop gets its own
+        /// cloned material — the other corona keeps its colour. The
+        /// gold tints the corona's texture (URP Lit multiplies
+        /// _BaseColor over _BaseMap).</summary>
+        public static void RecolorGapCorona(Vector3 worldPos, Color color)
+        {
+            GameObject parent;
+            if (!s_parents.TryGetValue("StuntGaps", out parent) || parent == null)
+            {
+                return;
+            }
+            GameObject best = null;
+            float bestDist = float.MaxValue;
+            foreach (Transform child in parent.transform)
+            {
+                if (child.name != "gap_corona")
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(child.position, worldPos);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = child.gameObject;
+                }
+            }
+            if (best == null)
+            {
+                return;
+            }
+            MeshRenderer renderer = best.GetComponent<MeshRenderer>();
+            if (renderer == null || renderer.sharedMaterial == null)
+            {
+                return;
+            }
+            Material mat = new Material(renderer.sharedMaterial);
+            mat.SetColor("_BaseColor", color);
+            renderer.sharedMaterial = mat;
+        }
     }
 }
