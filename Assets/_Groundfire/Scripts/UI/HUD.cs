@@ -662,13 +662,18 @@ namespace Groundfire
                         continue;
                     }
                     mineMarkerAdded = true;
-                    float groundY = TerrainGenerator.SampleHeight(
-                        MineGateway.SurfaceEntranceXZ.x, MineGateway.SurfaceEntranceXZ.y);
+                    // 2026-12-02 (galaxy map, build 18 — Vossk
+                    // copy): the mouth is the STATION's world's —
+                    // (40, ground) in Terran, (20040, ground) in
+                    // Vossk. The Terran static would point a Vossk
+                    // mine marker 20 km west, at the wrong mouth.
+                    Vector2 mouthXZ = MineGateway.SurfaceEntranceXZFor(
+                        WorldData.WorldForX(all[i].Position.x));
+                    float groundY = TerrainGenerator.SampleHeight(mouthXZ.x, mouthXZ.y);
                     markerStations.Add(new TargetLockSystem.AutopilotDestination
                     {
                         Name = all[i].Name,
-                        Position = new Vector3(MineGateway.SurfaceEntranceXZ.x, groundY,
-                            MineGateway.SurfaceEntranceXZ.y),
+                        Position = new Vector3(mouthXZ.x, groundY, mouthXZ.y),
                         IsJumpgate = false,
                         Kind = all[i].Kind
                     });
@@ -687,8 +692,14 @@ namespace Groundfire
         /// </summary>
         private static bool IsMineStation(Vector3 position)
         {
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // underground-area test is per-world — the Terran
+            // |x| ≤ 1000 test returns false for Vossk mine pads at
+            // x ≈ 20000, so the Vossk mine markers would never get
+            // the mouth substitution above.
             return position.y == MineGateway.UndergroundFloorY
-                && MineGateway.IsInsideUndergroundArea(position.x, position.z);
+                && MineGateway.IsInsideUndergroundAreaFor(position.x, position.z,
+                    WorldData.WorldForX(position.x));
         }
 
         private void HideAllStationMarkers()
@@ -728,15 +739,29 @@ namespace Groundfire
         /// </summary>
         private static Color StationMarkerColor(string name, Vector3 position)
         {
-            if (name == "Moon Station")
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // Vossk stations carry the " — Vossk" suffix ("Moon
+            // Station — Vossk"), so the exact-name matches below
+            // would all miss and the mine names would fall through
+            // to the cyan water fallback instead of gateway amber.
+            // Strip the suffix and match on the base name — the
+            // Vossk markers get their twin's colour (the green
+            // theme is build 5, not this one).
+            string baseName = name;
+            const string vosskSuffix = " — Vossk";
+            if (baseName != null && baseName.EndsWith(vosskSuffix, System.StringComparison.Ordinal))
+            {
+                baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
+            }
+            if (baseName == "Moon Station")
             {
                 return new Color(0.92f, 0.93f, 0.96f, 1f);
             }
-            if (name == "Space Station")
+            if (baseName == "Space Station")
             {
                 return new Color(0.55f, 1f, 0.60f, 1f);
             }
-            if (name == "Sky Station")
+            if (baseName == "Sky Station")
             {
                 return new Color(0.55f, 0.85f, 1f, 1f);
             }
@@ -747,16 +772,16 @@ namespace Groundfire
             // pads would come out cyan like the dive stations.
             // 2026-12-01: the mine exit rides with them — it is
             // the mine's way out, not a dive target.
-            if (name == "Mine Central" || name == "West Drift" || name == "East Drift"
-                || name == TargetLockSystem.MineExitDestinationName)
+            if (baseName == "Mine Central" || baseName == "West Drift" || baseName == "East Drift"
+                || baseName == TargetLockSystem.MineExitDestinationName)
             {
                 return new Color(1f, 0.55f, 0.15f, 1f);
             }
-            if (name.IndexOf("Deep", System.StringComparison.Ordinal) >= 0)
+            if (baseName.IndexOf("Deep", System.StringComparison.Ordinal) >= 0)
             {
                 return new Color(0.72f, 0.55f, 1f, 1f);
             }
-            if (name.IndexOf("Water", System.StringComparison.Ordinal) >= 0
+            if (baseName.IndexOf("Water", System.StringComparison.Ordinal) >= 0
                 || position.y < -1f)
             {
                 return new Color(0.35f, 0.80f, 1f, 1f);

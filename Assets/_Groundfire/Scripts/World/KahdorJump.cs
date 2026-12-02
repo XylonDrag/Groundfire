@@ -418,7 +418,14 @@ public class KahdorJump : MonoBehaviour
             Vector3 gateForward = new Vector3(
                 Mathf.Sin(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad), 0f,
                 Mathf.Cos(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad));
-            Vector3 pos = JumpGateSystem.ReturnGatePosition + gateForward * 40f;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // return gate of THIS world's space — the Terran static
+            // would drop a Vossk-space Kahdor jump 20 km west, at
+            // the Terran gate. (Cross-world Kahdor is build 6; this
+            // is the same-world arrival, which must already be
+            // right.)
+            Vector3 pos = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
+                + gateForward * 40f;
             JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
             return;
         }
@@ -427,8 +434,12 @@ public class KahdorJump : MonoBehaviour
             // Mine exit (underground only): the surface return
             // point — the same pad the return portal delivers
             // to (see MineGateway.TeleportToSurface).
-            float groundY = TerrainGenerator.SampleHeight(MineGateway.SurfaceReturnXZ.x, MineGateway.SurfaceReturnXZ.y);
-            Vector3 pos = new Vector3(MineGateway.SurfaceReturnXZ.x, groundY, MineGateway.SurfaceReturnXZ.y);
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // return point of THIS world's mine — (40, -20) in
+            // Terran, (20040, -20) in Vossk.
+            Vector2 returnXZ = MineGateway.SurfaceReturnXZFor(GameManager.CurrentWorld);
+            float groundY = TerrainGenerator.SampleHeight(returnXZ.x, returnXZ.y);
+            Vector3 pos = new Vector3(returnXZ.x, groundY, returnXZ.y);
             MineGateway gateway = UnityEngine.Object.FindFirstObjectByType<MineGateway>();
             if (gateway != null)
             {

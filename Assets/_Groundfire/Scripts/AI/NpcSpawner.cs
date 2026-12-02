@@ -42,7 +42,72 @@ namespace Groundfire
 {
     public class NpcSpawner : MonoBehaviour
     {
-        public static NpcSpawner Instance { get; private set; }
+        private static readonly Dictionary<WorldId, NpcSpawner> s_instances =
+            new Dictionary<WorldId, NpcSpawner>();
+        public static NpcSpawner Instance
+        {
+            get { return InstanceFor(WorldId.Terran); }
+        }
+
+        public static NpcSpawner InstanceFor(WorldId world)
+        {
+            NpcSpawner found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
+        // population per world. Awake runs synchronously inside
+        // AddComponent, so EnsureVossk stages the world in
+        // s_createWorld first and Awake consumes it (same pattern as
+        // MoonNpcSpawner). The Terran instance is built by
+        // GameManager.Start with the default (Terran).
+        private static WorldId s_createWorld = WorldId.Terran;
+
+        /// <summary>Which world's ground/air population this spawns.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (InstanceFor(WorldId.Vossk) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("NpcSpawnerVossk");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// Snapshot of every live NPC in both worlds (ground + air +
+        /// police + both moons) — the list target lock, turrets and
+        /// missiles read. Callers that used NpcSpawner.Instance.
+        /// GetLiveNpcs() (Terran only) should use this instead when
+        /// the player can be in either world.
+        /// </summary>
+        public static List<NpcAI> GetAllLiveNpcs()
+        {
+            List<NpcAI> live = new List<NpcAI>();
+            foreach (NpcSpawner spawner in s_instances.Values)
+            {
+                if (spawner != null)
+                {
+                    live.AddRange(spawner.GetLiveNpcs());
+                }
+            }
+            return live;
+        }
+
+        /// <summary>Hides / restores every world's NPCs (GarageUI).</summary>
+        public static void SetGarageHiddenAll(bool hidden)
+        {
+            foreach (NpcSpawner spawner in s_instances.Values)
+            {
+                if (spawner != null)
+                {
+                    spawner.SetGarageHidden(hidden);
+                }
+            }
+        }
 
         // 2026-11-30 (Jesse): 5x neutral NPCs — 8 at a time (4 ground
         // + 4 air) became 40 (20 ground + 20 air). MaxActiveNpcs is
@@ -160,7 +225,7 @@ namespace Groundfire
                     live.Add(npc);
                 }
             }
-            MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+            MoonNpcSpawner moonSpawner = MoonNpcSpawner.InstanceFor(World);
             if (moonSpawner != null)
             {
                 List<NpcAI> moonLive = moonSpawner.GetLiveMoonNpcs();
@@ -351,18 +416,65 @@ namespace Groundfire
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World) && s_instances[World] != this)
             {
                 Destroy(gameObject);
                 return;
             }
 
-            Instance = this;
+            s_instances[World] = this;
+        }
+
+        private void OnDestroy()
+        {
+            NpcSpawner current;
+            if (s_instances.TryGetValue(World, out current) && current == this)
+            {
+                s_instances.Remove(World);
+            }
         }
 
         private void Update()
         {
             float now = Time.time;
+
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy):
+            // presence gate. The Vossk population only exists while
+            // the player is in the Vossk world — without this it
+            // would churn (spawn at Vossk points, far-despawn,
+            // respawn) from the moment EnsureVossk runs, even before
+            // the player ever visits. The first presence spawns the
+            // opening population (GameManager.Start only spawns the
+            // Terran one). Leaving clears the population quietly
+            // (MoonNpcSpawner pattern) and resets the retaliation
+            // flag — the PROVISIONAL reset rule (see
+            // TriggerVosskRetaliation): hostile while on the Vossk
+            // homeworld after a Vossk kill, resetting when the player
+            // leaves the Vossk world. Jesse has NOT specified the
+            // duration / reset — this is a guess for him to confirm
+            // or change. The Terran instance is ungated, as before
+            // (it already churns the same way in space / the mine).
+            if (World == WorldId.Vossk)
+            {
+                if (GameManager.CurrentWorld != WorldId.Vossk)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (vosskRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
 
             if (policePending && now >= policeDueTime)
             {
@@ -562,7 +674,19 @@ namespace Groundfire
             // 2026-11-29 (factions): neutral traffic flies as one of
             // the 4 major factions — Terran / Vossk / Nivelian /
             // Midorian. Marker + tracer take the faction colors.
-            npcAI.SetFaction(FactionData.PickRandomMajorFaction());
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // Vossk homeworld has ONLY Vossk NPCs (Jesse) — no
+            // Terran, Nivelian, Midorian or other-faction NPCs there.
+            // While the retaliation is active, fresh Vossk spawns
+            // start hostile with the rest of the population.
+            npcAI.SetFaction(World == WorldId.Vossk
+                ? FactionId.VosskEmpire
+                : FactionData.PickRandomMajorFaction());
+            npcAI.OwningSpawner = this;
+            if (World == WorldId.Vossk && vosskRetaliationActive)
+            {
+                npcAI.StartRetaliation();
+            }
             activeNpcs.Add(npcAI);
             if (garageHidden)
             {
@@ -629,6 +753,7 @@ namespace Groundfire
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
             npcAI.SetFaction(faction);
+            npcAI.OwningSpawner = this;
             npcAI.StartHostile();
             activeNpcs.Add(npcAI);
             if (garageHidden)
@@ -688,9 +813,21 @@ namespace Groundfire
         /// police response — unless the player is driving the police
         /// car (suppressed: "one of them") or a response is already
         /// running (one response at a time).
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): in the
+        /// Vossk world there is NO police response — Midorian
+        /// marshals are not Vossk NPCs (they would violate "only
+        /// Vossk NPCs") — the retaliation replaces it: destroying
+        /// one Vossk NPC turns the whole Vossk population hostile
+        /// (see TriggerVosskRetaliation).
         /// </summary>
         public void OnNeutralNpcDestroyed(NpcAI npc)
         {
+            if (World == WorldId.Vossk)
+            {
+                TriggerVosskRetaliation();
+                return;
+            }
+
             if (PlayerIsDrivingPoliceCar())
             {
                 return;
@@ -709,6 +846,89 @@ namespace Groundfire
 
             policePending = true;
             policeDueTime = Time.time + PoliceSpawnDelay;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk retaliation,
+        // Jesse: "if the player destroys one of them, they ALL
+        // attack the player"). Set by OnNeutralNpcDestroyed on the
+        // Vossk instance: every live Vossk NPC turns hostile at
+        // once, and every fresh Vossk spawn starts hostile while
+        // the flag is set (SpawnOne).
+        //
+        // RESET (PROVISIONAL — Jesse has NOT specified how long the
+        // hostility lasts or how it resets): the flag clears when
+        // the player leaves the Vossk world (Update's presence
+        // gate), and the live hostile population is cleared with
+        // it. FLAG LOUDLY in the build report as a guess for Jesse
+        // to confirm or change with one word — do NOT present it as
+        // his decision. Standing still applies on top: ~17 Vossk
+        // kills also push Vossk standing to Hostile (≤ -50), which
+        // makes Vossk NPCs attack on sight via
+        // NpcAI.CheckFactionHostility even without the flag — that
+        // is the global standing rule, not this flag.
+        private bool vosskRetaliationActive;
+
+        public bool VosskRetaliationActive
+        {
+            get { return vosskRetaliationActive; }
+        }
+
+        private void TriggerVosskRetaliation()
+        {
+            if (vosskRetaliationActive)
+            {
+                return;
+            }
+            vosskRetaliationActive = true;
+            PruneActive();
+            for (int i = 0; i < activeNpcs.Count; i++)
+            {
+                NpcAI npc = activeNpcs[i];
+                if (npc != null)
+                {
+                    npc.StartRetaliation();
+                }
+            }
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage("VOSSK — the empire turns on you!", 4f);
+            }
+        }
+
+        private void ClearRetaliation()
+        {
+            vosskRetaliationActive = false;
+        }
+
+        /// <summary>
+        /// Leaving the world: destroy every NPC quietly (no
+        /// explosion, no callbacks — this is leaving, not dying)
+        /// and drop every pending respawn + the police timer
+        /// (MoonNpcSpawner.ClearPopulation pattern).
+        /// </summary>
+        private void ClearPopulation()
+        {
+            for (int i = activeNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeNpcs[i];
+                if (npc != null)
+                {
+                    UnityEngine.Object.Destroy(npc.gameObject);
+                }
+            }
+            for (int i = activePolice.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activePolice[i];
+                if (npc != null)
+                {
+                    UnityEngine.Object.Destroy(npc.gameObject);
+                }
+            }
+            activeNpcs.Clear();
+            activePolice.Clear();
+            pendingRespawns.Clear();
+            policePending = false;
         }
 
         /// <summary>
@@ -848,6 +1068,7 @@ namespace Groundfire
                 // Confederation marshals. SetFaction records that and
                 // leaves the red marker + pale blue tracer alone.
                 policeAI.SetFaction(FactionId.MidorianConfederation);
+                policeAI.OwningSpawner = this;
                 activePolice.Add(policeAI);
                 if (garageHidden)
                 {
@@ -1147,6 +1368,18 @@ namespace Groundfire
         /// </summary>
         private void ScheduleRespawnWithRaiderRoll(float delay, bool isFlyer)
         {
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): NO
+            // raider roll in Vossk — raiders are hostile-from-spawn
+            // Pirates / Voids / Black Guard, none of them Vossk NPCs
+            // (Jesse: only Vossk NPCs in the Vossk world). Every
+            // Vossk respawn is a fresh neutral Vossk NPC (or a
+            // hostile one while the retaliation is active — SpawnOne
+            // handles that). Terran keeps the 15% roll, max 2.
+            if (World == WorldId.Vossk)
+            {
+                ScheduleRespawn(delay, isFlyer);
+                return;
+            }
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
             pending.IsFlyer = isFlyer;
@@ -1175,7 +1408,7 @@ namespace Groundfire
         private Vector3 PickRoadPoint()
         {
             Vector3 playerPosition = PlayerPosition();
-            Vector2 point = RoadBuilder.LoopPoints[0];
+            Vector2 point = RoadBuilder.LoopPointsFor(World)[0];
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector2 p = PickLengthWeightedRoadPoint();
@@ -1212,15 +1445,15 @@ namespace Groundfire
             return spawn;
         }
 
-        // One length-weighted random point on the full road network:
-        // pick a random distance along the total length of every
-        // polyline, then walk the segments until that distance is
-        // reached. A long road gets proportionally more NPCs; a
+        // One length-weighted random point on this world's road
+        // network: pick a random distance along the total length of
+        // every polyline, then walk the segments until that distance
+        // is reached. A long road gets proportionally more NPCs; a
         // short spur gets few. Falls back to the desert loop start
         // if the network is ever empty.
-        private static Vector2 PickLengthWeightedRoadPoint()
+        private Vector2 PickLengthWeightedRoadPoint()
         {
-            Vector2[][] polylines = RoadBuilder.AllRoadPolylines;
+            Vector2[][] polylines = RoadBuilder.AllRoadPolylinesFor(World);
             float totalLength = 0f;
             for (int p = 0; p < polylines.Length; p++)
             {
@@ -1232,7 +1465,7 @@ namespace Groundfire
             }
             if (totalLength <= 0f)
             {
-                return RoadBuilder.LoopPoints[0];
+                return RoadBuilder.LoopPointsFor(World)[0];
             }
 
             float target = UnityEngine.Random.value * totalLength;
@@ -1250,22 +1483,25 @@ namespace Groundfire
                     target -= segLen;
                 }
             }
-            return RoadBuilder.LoopPoints[0];
+            return RoadBuilder.LoopPointsFor(World)[0];
         }
 
         // 2026-11-30 (Jesse: new regions): flyers orbit all 8 towns.
         // Centres are the live WorldData positions — Stonepeak sits
         // at (2070, 2270), not the spec (2000, 2000), so these must
         // read WorldData, not local spec coordinates.
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the towns
+        // are this world's 8 ground towns (GroundTownsFor), so
+        // Vossk flyers orbit the Vossk towns, never the Terran ones.
         private Vector3 PickAirPoint(bool nearestTown = false)
         {
             Vector3 playerPosition = PlayerPosition();
-            Vector3[] towns = new Vector3[]
+            TownId[] groundTowns = WorldData.GroundTownsFor(World);
+            Vector3[] towns = new Vector3[groundTowns.Length];
+            for (int i = 0; i < groundTowns.Length; i++)
             {
-                WorldData.DusthavenPos, WorldData.IronFlatsPos, WorldData.RustportPos,
-                WorldData.TimberfallPos, WorldData.GoldfieldPos, WorldData.CanopyPos,
-                WorldData.FrostholmPos, WorldData.StonepeakPos
-            };
+                towns[i] = WorldData.TownPos(groundTowns[i]);
+            }
 
             // Police only: orbit the nearest town so the response
             // arrives from close by wherever the player is.

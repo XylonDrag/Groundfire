@@ -200,6 +200,17 @@ namespace Groundfire
         /// twenty-fifth entry is appended below — the mine exit
         /// ("Mine Exit — Surface"), a synthetic destination, not
         /// a garage zone.
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        /// list is WORLD-FILTERED — only zones in the player's
+        /// current world (GameManager.CurrentWorld, by position x;
+        /// the worlds are 20 km apart, so the split is clean).
+        /// DEST stays current-world-only (cross-world DEST is
+        /// build 6). The 22 Vossk towns get their own cases with
+        /// " — Vossk" names; the VosskDusthaven case mirrors the
+        /// Terran placeholder classification (moon pad (28750,
+        /// 350, 650), space dock (28000, 262, 0), real town
+        /// (19400, ground)) — the Terran x &gt; 4000 test would
+        /// misclassify the Vossk town itself.
         /// </summary>
         private static List<StationDestination> BuildStationList()
         {
@@ -213,6 +224,13 @@ namespace Groundfire
                     continue;
                 }
                 Vector3 pos = zone.transform.position;
+                // 2026-12-02 (galaxy map, build 18): world filter
+                // — a station in the other world is never a
+                // destination here (DEST is current-world-only).
+                if (WorldData.WorldForX(pos.x) != GameManager.CurrentWorld)
+                {
+                    continue;
+                }
                 StationDestination dest = new StationDestination
                 {
                     Position = pos,
@@ -349,6 +367,121 @@ namespace Groundfire
                         dest.Name = "East Drift";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-02 (galaxy map, build 18 — Vossk
+                    // copy): the 22 Vossk mirror towns — same kinds
+                    // as their Terran twins, names with the " —
+                    // Vossk" suffix (the garage header spells them
+                    // the same way). VosskDusthaven mirrors the
+                    // Terran placeholder classification: its zone
+                    // also stands in for the Vossk space dock
+                    // (28000, 262, 0) and the Vossk moon station
+                    // (28750, 350, 650) — the moon-pad proximity
+                    // check first (500 m cleanly separates the two
+                    // pads, ~1000 m apart), then x > 24000 for the
+                    // space dock (the real Vossk town sits at
+                    // x 19400; the Terran x > 4000 test would call
+                    // the town itself the space dock).
+                    case TownId.VosskDusthaven:
+                        if (Vector3.Distance(pos, MoonStation.PadPositionFor(WorldId.Vossk)) <= 500f)
+                        {
+                            dest.Name = "Moon Station — Vossk";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else if (pos.x > 24000f)
+                        {
+                            dest.Name = "Space Station — Vossk";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Dusthaven — Vossk";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.VosskIronFlats:
+                        dest.Name = "Iron Flats — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskRustport:
+                        dest.Name = "Rustport — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskOilRig:
+                        dest.Name = "Oil Rig — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskSkyStation:
+                        dest.Name = "Sky Station — Vossk";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.VosskWaterStation:
+                        dest.Name = "Water Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskWaterStationNorth:
+                        dest.Name = "North Water Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskWaterStationEast:
+                        dest.Name = "East Water Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskWaterStationWest:
+                        dest.Name = "West Water Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationNorth:
+                        dest.Name = "North Deep Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationEast:
+                        dest.Name = "East Deep Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationWest:
+                        dest.Name = "West Deep Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationSouth:
+                        dest.Name = "South Deep Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationAbyss:
+                        dest.Name = "Abyss Deep Station — Vossk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskTimberfall:
+                        dest.Name = "Timberfall — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskGoldfield:
+                        dest.Name = "Goldfield — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskCanopy:
+                        dest.Name = "Canopy — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskFrostholm:
+                        dest.Name = "Frostholm — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskStonepeak:
+                        dest.Name = "Stonepeak — Vossk";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VosskMineCentral:
+                        dest.Name = "Mine Central — Vossk";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.VosskMineWestDrift:
+                        dest.Name = "West Drift — Vossk";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.VosskMineEastDrift:
+                        dest.Name = "East Drift — Vossk";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -383,7 +516,11 @@ namespace Groundfire
                 {
                     Name = MineExitDestinationName,
                     Kind = StationKind.Mine,
-                    Position = MineGateway.ReturnGatewayPosition,
+                    // 2026-12-02 (galaxy map, build 18): the exit
+                    // is this world's return portal — the Terran
+                    // ring (14, -500, 0) or the Vossk ring (20014,
+                    // -500, 0), whichever mine the player is in.
+                    Position = MineGateway.ReturnGatewayPositionFor(GameManager.CurrentWorld),
                     ArriveRadius = 5f,
                     IsMineExit = true
                 });
@@ -400,10 +537,22 @@ namespace Groundfire
         /// without a code change; the explicit switch keeps the
         /// known stations spelled the way the game spells them
         /// everywhere else ("North Water Station", …).
+        /// 2026-12-02 (galaxy map, build 18): a Vossk town that
+        /// ever reaches this fallback keeps its " — Vossk" suffix
+        /// (the explicit switch covers all 22 today, so this is
+        /// only a safety net for a town added later).
         /// </summary>
         private static string StationDisplayName(TownId town)
         {
             string raw = town.ToString();
+            // 2026-12-02 (galaxy map, build 18): a Vossk town that
+            // ever reaches this fallback is named like the explicit
+            // cases — "Iron Flats — Vossk", not "Vossk Iron Flats".
+            bool isVossk = WorldData.WorldOf(town) == WorldId.Vossk;
+            if (isVossk && raw.StartsWith("Vossk", System.StringComparison.Ordinal))
+            {
+                raw = raw.Substring("Vossk".Length);
+            }
             System.Text.StringBuilder sb = new System.Text.StringBuilder(raw.Length + 4);
             for (int i = 0; i < raw.Length; i++)
             {
@@ -413,6 +562,10 @@ namespace Groundfire
                     sb.Append(' ');
                 }
                 sb.Append(c);
+            }
+            if (isVossk)
+            {
+                sb.Append(" — Vossk");
             }
             return sb.ToString();
         }
@@ -677,24 +830,23 @@ namespace Groundfire
         {
             Vector3 myPos = transform.position;
             List<LockCandidate> cycle = new List<LockCandidate>();
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null)
+            // 2026-12-02 (galaxy map, build 18): both worlds' live
+            // NPCs — TARGET cycles Vossk NPCs in Vossk. The range
+            // check below filters by distance anyway.
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
             {
-                List<NpcAI> npcs = spawner.GetLiveNpcs();
-                for (int i = 0; i < npcs.Count; i++)
+                NpcAI npc = npcs[i];
+                if (npc == null)
                 {
-                    NpcAI npc = npcs[i];
-                    if (npc == null)
-                    {
-                        continue;
-                    }
-                    float d = Vector3.Distance(npc.transform.position, myPos);
-                    if (d > CurrentLockRange)
-                    {
-                        continue;
-                    }
-                    cycle.Add(new LockCandidate { Npc = npc, Distance = d });
+                    continue;
                 }
+                float d = Vector3.Distance(npc.transform.position, myPos);
+                if (d > CurrentLockRange)
+                {
+                    continue;
+                }
+                cycle.Add(new LockCandidate { Npc = npc, Distance = d });
             }
             // The zone's gate, as one more candidate (see TryZoneGate).
             Vector3 gatePos;
@@ -794,9 +946,14 @@ namespace Groundfire
                 return false;
             }
             isReturn = JumpGateSystem.IsInSpace;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // zone's gate is this world's — the Terran return gate
+            // is 20 km from Vossk space, so the Terran static
+            // would point the LOCK at empty sky.
+            WorldId world = GameManager.CurrentWorld;
             gatePos = isReturn
-                ? JumpGateSystem.ReturnGatePosition
-                : JumpGateSystem.GroundGatePosition;
+                ? JumpGateSystem.ReturnGatePositionFor(world)
+                : JumpGateSystem.GroundGatePositionFor(world);
             return true;
         }
 
@@ -816,11 +973,11 @@ namespace Groundfire
             }
             if (valid)
             {
-                // Still in the spawner's live list — a despawned
+                // Still in a spawner's live list — a despawned
                 // NPC (removed from the list, object not yet
-                // destroyed) must not hold the lock.
-                NpcSpawner spawner = NpcSpawner.Instance;
-                valid = spawner == null || spawner.GetLiveNpcs().Contains(LockedNpc);
+                // destroyed) must not hold the lock. 2026-12-02
+                // (galaxy map, build 18): either world's list.
+                valid = NpcSpawner.GetAllLiveNpcs().Contains(LockedNpc);
             }
             if (valid)
             {
@@ -1304,7 +1461,10 @@ namespace Groundfire
                 list.Add(new AutopilotDestination
                 {
                     Name = JumpgateDestinationName,
-                    Position = JumpGateSystem.ReturnGatePosition,
+                    // 2026-12-02 (galaxy map, build 18): the return
+                    // gate of THIS world's space — Terran (8250,
+                    // 250, -180) or Vossk (28250, 250, -180).
+                    Position = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld),
                     IsJumpgate = true,
                     Kind = StationKind.Space
                 });
@@ -1513,9 +1673,14 @@ namespace Groundfire
                 return;
             }
             bool startInSpace = JumpGateSystem.IsInSpace;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // gate of THIS world's space — Terran return (8250,
+            // 250, -180) / ground (0, 300, 0), Vossk return (28250,
+            // 250, -180) / ground (20000, 300, 0).
+            WorldId world = GameManager.CurrentWorld;
             Vector3 gatePos = startInSpace
-                ? JumpGateSystem.ReturnGatePosition
-                : JumpGateSystem.GroundGatePosition;
+                ? JumpGateSystem.ReturnGatePositionFor(world)
+                : JumpGateSystem.GroundGatePositionFor(world);
             controller.EngageAutopilot(
                 new Vector3[] { gatePos }, 5f, 0, !startInSpace);
             if (!controller.IsAutopilotActive)
@@ -1574,9 +1739,19 @@ namespace Groundfire
         private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, bool startGrounded, Vector3 startPos)
         {
             List<Vector3> points = new List<Vector3>();
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // gate legs use THIS station's world's gates — the
+            // Terran return gate (8250, 250, -180) or the Vossk one
+            // (28250, 250, -180), the Terran ground gate (0, 300, 0)
+            // or the Vossk one (20000, 300, 0). The list is
+            // world-filtered, so the station's world is the
+            // player's world; read it from the station's position
+            // (the list, not CurrentWorld, is the source of truth
+            // here — EngageStation routes a listed station).
+            WorldId stationWorld = WorldData.WorldForX(station.Position.x);
             if (station.Kind != StationKind.Space && startInSpace)
             {
-                points.Add(JumpGateSystem.ReturnGatePosition);
+                points.Add(JumpGateSystem.ReturnGatePositionFor(stationWorld));
             }
             // 2026-12-01: a grounded start drives when the trip
             // starts on the land rect. For a ground destination
@@ -1655,8 +1830,14 @@ namespace Groundfire
                             // the column below. The south station's
                             // beach point is (-150, -700), at the
                             // trench mouth.
+                            // 2026-12-02 (galaxy map, build 18):
+                            // the clamp is the STATION's world's
+                            // land rect — the Terran clamp would put
+                            // a Vossk beach point at x 3000, 17 km
+                            // from the Vossk pad (the z range is
+                            // shared between the worlds).
                             float shoreX = Mathf.Clamp(station.Position.x,
-                                WorldData.LandMinX, WorldData.LandMaxX);
+                                WorldData.LandMinXFor(stationWorld), WorldData.LandMaxXFor(stationWorld));
                             float shoreZ = Mathf.Clamp(station.Position.z,
                                 WorldData.LandMinZ, WorldData.LandMaxZ);
                             float shoreY = TerrainGenerator.SampleHeight(shoreX, shoreZ);
@@ -1690,7 +1871,7 @@ namespace Groundfire
                 default: // Space
                     if (!startInSpace)
                     {
-                        points.Add(JumpGateSystem.GroundGatePosition);
+                        points.Add(JumpGateSystem.GroundGatePositionFor(stationWorld));
                     }
                     break;
             }
@@ -1752,6 +1933,22 @@ namespace Groundfire
         {
             float floorY = MineGateway.UndergroundFloorY;
             List<Vector3> points = new List<Vector3>();
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // tunnel grid is world-LOCAL — the same five lines in
+            // each mine, offset +20,000 m X in Vossk. Work in local
+            // coords (subtract this world's offset from from/to),
+            // run the grid unchanged, then add the offset back to
+            // every waypoint. Without this, a Vossk from.x ≈ 20000
+            // would snap to the Terran line 750 and the route would
+            // drive across the Terran mine 20 km away. The portal
+            // rule below then reads local x against the Terran
+            // portal x (14) in both worlds, which is correct in
+            // local coords.
+            float offsetX = WorldData.WorldOffsetFor(WorldData.WorldForX(from.x));
+            Vector3 localFrom = from - new Vector3(offsetX, 0f, 0f);
+            Vector3 localTo = to - new Vector3(offsetX, 0f, 0f);
+            from = localFrom;
+            to = localTo;
             // Nearest junction, reached along the player's current
             // tunnel: the nearer line wins (N-S tunnel when |dx| is
             // smaller, E-W tunnel otherwise).
@@ -1835,7 +2032,7 @@ namespace Groundfire
                 // edge is still connected): fall back to the
                 // station itself rather than stranding the player.
                 points.Add(new Vector3(to.x, floorY, to.z));
-                return points.ToArray();
+                return OffsetMineRoute(points, offsetX);
             }
             List<int> path = new List<int>();
             int node = goal;
@@ -1873,7 +2070,27 @@ namespace Groundfire
             {
                 points.Add(target);
             }
-            return points.ToArray();
+            return OffsetMineRoute(points, offsetX);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 18): BuildMineRoute works
+        /// in world-local coords — this adds the world's X offset
+        /// back to every waypoint, so a Vossk route drives the
+        /// Vossk tunnels. Terran offset is 0 (no-op there).
+        /// </summary>
+        private static Vector3[] OffsetMineRoute(List<Vector3> points, float offsetX)
+        {
+            if (offsetX == 0f)
+            {
+                return points.ToArray();
+            }
+            Vector3[] world = new Vector3[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                world[i] = points[i] + new Vector3(offsetX, 0f, 0f);
+            }
+            return world;
         }
 
         private static int NearestMineLineIndex(float v)
@@ -1964,13 +2181,16 @@ namespace Groundfire
         /// the shaft entrance), for the near-mouth check above and
         /// the HUD marker substitution. TerrainGenerator, not a
         /// constant: the mouth sits on sampled desert terrain.
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        /// mouth is the CURRENT world's — (40, ground) in Terran,
+        /// (20040, ground) in Vossk. The list is world-filtered,
+        /// so a mine trip is always to this world's mouth.
         /// </summary>
         private static Vector3 MineEntrancePosition()
         {
-            float groundY = TerrainGenerator.SampleHeight(
-                MineGateway.SurfaceEntranceXZ.x, MineGateway.SurfaceEntranceXZ.y);
-            return new Vector3(MineGateway.SurfaceEntranceXZ.x, groundY,
-                MineGateway.SurfaceEntranceXZ.y);
+            Vector2 mouthXZ = MineGateway.SurfaceEntranceXZFor(GameManager.CurrentWorld);
+            float groundY = TerrainGenerator.SampleHeight(mouthXZ.x, mouthXZ.y);
+            return new Vector3(mouthXZ.x, groundY, mouthXZ.y);
         }
 
         /// <summary>

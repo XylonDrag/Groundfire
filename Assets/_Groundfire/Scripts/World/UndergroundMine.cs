@@ -223,9 +223,15 @@ namespace Groundfire
         /// <summary>True when (x, z) is inside any tunnel corridor.</summary>
         public static bool IsInTunnel(float x, float z)
         {
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // tunnel lines are offset by the position's own world —
+            // Terran lines at x -750..750, Vossk lines at
+            // 19250..20750. Routing by position keeps the Terran
+            // result identical and the Vossk mine drivable.
+            float ox = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
             foreach (float c in Lines)
             {
-                if (Mathf.Abs(x - c) <= TunnelHalfWidth) return true;
+                if (Mathf.Abs(x - (c + ox)) <= TunnelHalfWidth) return true;
                 if (Mathf.Abs(z - c) <= TunnelHalfWidth) return true;
             }
             return false;
@@ -254,22 +260,30 @@ namespace Groundfire
         {
             float px = pos.x;
             float pz = pos.z;
-            float bestX = 0f;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // lines and the region ends follow the position's own
+            // world. Without this, a Vossk-mine player would be
+            // dragged back to the Terran lines (x -750..750) every
+            // frame. Terran positions route to offset 0, so Terran
+            // behaviour is unchanged.
+            float ox = WorldData.WorldOffsetFor(WorldData.WorldForX(px));
+            float bestX = ox;
             float bestZ = 0f;
             float bestDistSq = float.MaxValue;
             foreach (float c in Lines)
             {
-                // N-S line x = c: nearest point (c, clamped z).
+                float lineX = c + ox;
+                // N-S line x = lineX: nearest point (lineX, clamped z).
                 float cz = Mathf.Clamp(pz, -HalfExtent, HalfExtent);
-                float d = (px - c) * (px - c) + (pz - cz) * (pz - cz);
+                float d = (px - lineX) * (px - lineX) + (pz - cz) * (pz - cz);
                 if (d < bestDistSq)
                 {
                     bestDistSq = d;
-                    bestX = c;
+                    bestX = lineX;
                     bestZ = cz;
                 }
                 // E-W line z = c: nearest point (clamped x, c).
-                float cx = Mathf.Clamp(px, -HalfExtent, HalfExtent);
+                float cx = Mathf.Clamp(px, ox - HalfExtent, ox + HalfExtent);
                 d = (px - cx) * (px - cx) + (pz - c) * (pz - c);
                 if (d < bestDistSq)
                 {
@@ -285,7 +299,7 @@ namespace Groundfire
                 px = bestX + (px - bestX) * k;
                 pz = bestZ + (pz - bestZ) * k;
             }
-            pos.x = Mathf.Clamp(px, -HalfExtent + TunnelHalfWidth, HalfExtent - TunnelHalfWidth);
+            pos.x = Mathf.Clamp(px, ox - HalfExtent + TunnelHalfWidth, ox + HalfExtent - TunnelHalfWidth);
             pos.z = Mathf.Clamp(pz, -HalfExtent + TunnelHalfWidth, HalfExtent - TunnelHalfWidth);
         }
 
@@ -299,9 +313,48 @@ namespace Groundfire
             go.AddComponent<UndergroundMine>();
         }
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): a second
+        // mine under the Vossk world. The whole build is local
+        // geometry (children positioned in Terran-absolute local
+        // coords under the root), so the Vossk root is simply
+        // translated +20,000 m X and the entire mine — rock, track,
+        // lamps, carts, minerals — lands in the Vossk area. The one
+        // exception was the cart colliders, which were set by world
+        // position (fixed to localPosition below). The follow lights
+        // and the LateUpdate fog/sun only run for the instance whose
+        // world the player is actually underground in — otherwise
+        // both instances would follow the player and the sun would
+        // be dimmed twice per frame.
+        private static WorldId s_createWorld = WorldId.Terran;
+        private static bool s_vosskBuilt;
+
+        /// <summary>Which world's mine this instance is.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            s_vosskBuilt = true;
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("UndergroundMineVossk");
+            go.AddComponent<UndergroundMine>();
+        }
+
         private void Awake()
         {
-            instance = this;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (World == WorldId.Terran)
+            {
+                instance = this;
+            }
+            // The Vossk root is translated +20,000 m X BEFORE the
+            // build — every child is local geometry, so the whole
+            // mine lands in the Vossk area. Terran stays at origin.
+            transform.position = new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
             BuildRock();
             BuildLamps();
             BuildTrack();
@@ -312,7 +365,7 @@ namespace Groundfire
 
         private void OnDestroy()
         {
-            if (instance == this)
+            if (World == WorldId.Terran && instance == this)
             {
                 instance = null;
             }
@@ -323,10 +376,16 @@ namespace Groundfire
             // The four follow-lights ride the player (see the
             // header): ahead, behind, left, right, just under the
             // ceiling. Off the moment the player leaves the mine.
+            // 2026-12-02 (build 18): each instance only follows a
+            // player underground in ITS OWN world — the player's
+            // mine world is read from the player's x (Terran mine
+            // x -1000..1000, Vossk mine x 19000..21000), so the
+            // Terran lights never light the Vossk mine and vice versa.
             bool underground = MineGateway.IsUnderground;
             VehicleController player = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle : null;
-            bool on = underground && player != null;
+            bool on = underground && player != null
+                && WorldData.WorldForX(player.transform.position.x) == World;
             if (followLights == null)
             {
                 return;
@@ -370,7 +429,17 @@ namespace Groundfire
             // while underground (its LateUpdate), so the two never
             // fight; OceanBubbles' ambient bubbles are gated the
             // same way.
+            // 2026-12-02 (build 18): gated to this instance's own
+            // world as well — two instances running the sun dim
+            // would scale it twice per frame (0.12 x 0.12).
             if (!MineGateway.IsUnderground)
+            {
+                return;
+            }
+            VehicleController undergroundPlayer = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (undergroundPlayer == null
+                || WorldData.WorldForX(undergroundPlayer.transform.position.x) != World)
             {
                 return;
             }
@@ -1135,12 +1204,16 @@ namespace Groundfire
             }
             // BoxColliders so the vehicle bumps around a parked
             // cart instead of driving through it (the combined
-            // mesh itself has no collider).
+            // mesh itself has no collider). Local position, not
+            // world position — the combined mesh GO sits at the
+            // root's position, so a world position would put the
+            // Vossk cart colliders at the Terran carts (2026-12-02,
+            // build 18: the translated-root Vossk mine).
             for (int i = 0; i < positions.Length; i++)
             {
                 GameObject col = new GameObject("MineCartCollider" + i);
                 col.transform.SetParent(go.transform, false);
-                col.transform.position = positions[i];
+                col.transform.localPosition = positions[i];
                 col.transform.rotation = Quaternion.Euler(0f, yaws[i], 0f);
                 BoxCollider box = col.AddComponent<BoxCollider>();
                 box.center = new Vector3(0f, 0.5f, 0f);

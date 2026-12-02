@@ -165,6 +165,32 @@ namespace Groundfire
         // polylines added here are picked up automatically.
         public static Vector2[][] AllRoadPolylines { get { return RoadPolylines; } }
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the road
+        // network for a world — Terran reads the live Terran array,
+        // Vossk reads the Vossk array (same shape, offset +20,000 m
+        // X). NPC spawning picks length-weighted points from these.
+        public static Vector2[][] AllRoadPolylinesFor(WorldId world)
+        {
+            return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
+        }
+
+        /// <summary>The desert-loop triangle for a world — the Vossk loop is the Terran loop offset +20,000 m X.</summary>
+        public static Vector2[] LoopPointsFor(WorldId world)
+        {
+            if (world == WorldId.Terran)
+            {
+                return LoopPoints;
+            }
+            float ox = WorldData.WorldOffsetFor(world);
+            return new Vector2[]
+            {
+                new Vector2(LoopPoints[0].x + ox, LoopPoints[0].y),
+                new Vector2(LoopPoints[1].x + ox, LoopPoints[1].y),
+                new Vector2(LoopPoints[2].x + ox, LoopPoints[2].y),
+                new Vector2(LoopPoints[3].x + ox, LoopPoints[3].y),
+            };
+        }
+
         private static RoadBuilder instance;
 
         private void Awake()

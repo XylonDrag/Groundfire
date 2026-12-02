@@ -91,11 +91,36 @@ namespace Groundfire
             TownId.DeepStationSouth, TownId.DeepStationAbyss
         };
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        // nine Vossk mirror ocean stations (TownId values 27-35).
+        // Ocean boards are offered at Vossk ocean stations too —
+        // same missions, Vossk dest pools and grounds (see below).
+        public static readonly TownId[] VosskOceanTowns = new TownId[]
+        {
+            TownId.VosskWaterStation,
+            TownId.VosskWaterStationNorth, TownId.VosskWaterStationEast, TownId.VosskWaterStationWest,
+            TownId.VosskDeepStationNorth, TownId.VosskDeepStationEast, TownId.VosskDeepStationWest,
+            TownId.VosskDeepStationSouth, TownId.VosskDeepStationAbyss
+        };
+
+        /// <summary>The ocean towns of one world — the dest pool for ocean boards (a Vossk board never sends the player to a Terran station).</summary>
+        private static TownId[] OceanTownsFor(WorldId world)
+        {
+            return world == WorldId.Vossk ? VosskOceanTowns : OceanTowns;
+        }
+
         public static bool IsOceanTown(TownId town)
         {
             for (int i = 0; i < OceanTowns.Length; i++)
             {
                 if (OceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < VosskOceanTowns.Length; i++)
+            {
+                if (VosskOceanTowns[i] == town)
                 {
                     return true;
                 }
@@ -130,12 +155,19 @@ namespace Groundfire
         // stations (the -1000 m hubs), not the deep stations — it
         // is a hub contract, like Jack Dawn handing it out at
         // Darhoven in Deep.
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the four
+        // Vossk water stations offer it too (their hunt point sits
+        // over the Vossk whale grounds, see MakeNautilusHunt).
         public static bool IsNautilusOffered(TownId town)
         {
             return town == TownId.WaterStation
                 || town == TownId.WaterStationNorth
                 || town == TownId.WaterStationEast
-                || town == TownId.WaterStationWest;
+                || town == TownId.WaterStationWest
+                || town == TownId.VosskWaterStation
+                || town == TownId.VosskWaterStationNorth
+                || town == TownId.VosskWaterStationEast
+                || town == TownId.VosskWaterStationWest;
         }
 
         public static string DeepName(DeepType type)
@@ -235,9 +267,12 @@ namespace Groundfire
             string id = "ocean_" + (int)town + "_" + visits + "_" + slot + "_"
                 + DeepName(type).Replace(" ", "").ToLower();
             TownId dest = town;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // dest pool is the BOARD town's world's ocean towns.
+            TownId[] destPool = OceanTownsFor(WorldData.WorldOf(town));
             while (dest == town)
             {
-                dest = OceanTowns[rng.Next(OceanTowns.Length)];
+                dest = destPool[rng.Next(destPool.Length)];
             }
 
             MissionTemplate template;
@@ -249,7 +284,7 @@ namespace Groundfire
                     // system exists yet, so this is a grounds sweep
                     // (Scan): hold in the school while the lines
                     // are out. Target = a fish school.
-                    template = MakeScan(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                    template = MakeScan(id, town, dest, RandomGround(FishGrounds, town, rng),
                         400, "Fishing: work the grounds",
                         "You must provide me with a specified amount of sea creatures. "
                         + "Work the fishing grounds — hold position in the school while the lines are out.");
@@ -368,7 +403,7 @@ namespace Groundfire
                     // ensure that # % of them survive." Fish cannot
                     // die (no health), so the threat is the raiders:
                     // Bounty at the school.
-                    template = MakeBountyAt(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                    template = MakeBountyAt(id, town, dest, RandomGround(FishGrounds, town, rng),
                         rng.Next(2, 5), 400, 200,
                         "Defend fishes: guard the schools",
                         "You must defend the sea creatures in the fishing grounds — destroy the raiders "
@@ -381,7 +416,7 @@ namespace Groundfire
                     // killed (no health/colliders), so this is a
                     // cull sweep (Scan) at the school until a catch
                     // system lands.
-                    template = MakeScan(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                    template = MakeScan(id, town, dest, RandomGround(FishGrounds, town, rng),
                         400, "Attack fishes: cull the grounds",
                         "Kill all sea creatures of a certain kind in the fishing grounds — sweep the grounds "
                         + "and hold position while the cull runs.");
@@ -427,7 +462,7 @@ namespace Groundfire
             // whale grounds in the deep trench. No catch system
             // exists yet, so the hunt is a grounds sweep (Scan);
             // when catching lands it becomes a catch-count mission.
-            Vector3 grounds = WhaleGrounds[rng.Next(WhaleGrounds.Length)];
+            Vector3 grounds = RandomGround(WhaleGrounds, town, rng);
             MissionTemplate template = new MissionTemplate(NautilusMissionId, MissionType.Scan,
                 town, town, CommodityId.Scrap, 1,
                 MissionManager.ApplyReputationMultiplier(NautilusReward),
@@ -447,10 +482,16 @@ namespace Groundfire
             // 3 job-board missions to prove abilities.' The gate
             // (3 completions) is the mission's precondition; the
             // contract itself is a merc-rate bounty.
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // dest pool is the board town's world's ocean towns
+            // (see MakeOceanMission). The 3-completion gate stays
+            // shared across worlds (OceanMissionsCompleted counts
+            // ocean_ ids, which are town-scoped already).
+            TownId[] destPool = OceanTownsFor(WorldData.WorldOf(town));
             TownId dest = town;
             while (dest == town)
             {
-                dest = OceanTowns[rng.Next(OceanTowns.Length)];
+                dest = destPool[rng.Next(destPool.Length)];
             }
             MissionTemplate template = MakeBounty(MercMissionId, town, dest, 3, 900, 200, rng,
                 "Merc for a Day",
@@ -534,6 +575,23 @@ namespace Groundfire
                 p.x + (float)(rng.NextDouble() * 200.0 - 100.0),
                 p.y,
                 p.z + (float)(rng.NextDouble() * 200.0 - 100.0));
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): a random
+        /// fish/whale ground for the BOARD town's world — the
+        /// grounds arrays are Terran coords; a Vossk board's hunt
+        /// sits over the Vossk schools (+20,000 m X), not the
+        /// Terran ones 20 km away.
+        /// </summary>
+        private static Vector3 RandomGround(Vector3[] grounds, TownId boardTown, System.Random rng)
+        {
+            Vector3 p = grounds[rng.Next(grounds.Length)];
+            if (WorldData.WorldOf(boardTown) == WorldId.Vossk)
+            {
+                p.x += WorldData.WorldOffsetX;
+            }
+            return p;
         }
     }
 }

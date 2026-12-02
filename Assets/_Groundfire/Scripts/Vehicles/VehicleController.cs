@@ -2227,9 +2227,15 @@ namespace Groundfire
                 && SpaceEnvironment.TryMoonHeight(pos.x, pos.z, out _);
             if (IsPlayerVehicle && JumpGateSystem.IsInSpace && !moonGroundDrive)
             {
+                // 2026-12-02 (galaxy map, build 18 — Vossk copy):
+                // the space box is the CURRENT world's — the Terran
+                // static (centre 8000) would clamp a Vossk-space
+                // player (x ≈ 28000) back to Terran space the
+                // instant they arrived.
+                float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
                 pos.x = Mathf.Clamp(pos.x,
-                    JumpGateSystem.SpaceCenterX - JumpGateSystem.SpaceHalfExtent,
-                    JumpGateSystem.SpaceCenterX + JumpGateSystem.SpaceHalfExtent);
+                    spaceCenterX - JumpGateSystem.SpaceHalfExtent,
+                    spaceCenterX + JumpGateSystem.SpaceHalfExtent);
                 pos.z = Mathf.Clamp(pos.z,
                     -JumpGateSystem.SpaceHalfExtent,
                     JumpGateSystem.SpaceHalfExtent);
@@ -2288,8 +2294,16 @@ namespace Groundfire
                 }
                 else
                 {
+                    // 2026-12-02 (galaxy map, build 18 — Vossk
+                    // copy): NPCs/raiders keep the ±980 desert
+                    // clamp — of THEIR OWN desert. The Terran
+                    // ±980 box would drag every Vossk NPC to the
+                    // Terran desert the first frame they moved.
+                    // Routed by position, like NpcAI's clamps.
+                    WorldId npcWorld = WorldData.WorldForX(pos.x);
                     float halfSize = WorldData.WorldHalfSize;
-                    pos.x = Mathf.Clamp(pos.x, -halfSize, halfSize);
+                    float centreX = WorldData.WorldOffsetFor(npcWorld);
+                    pos.x = Mathf.Clamp(pos.x, centreX - halfSize, centreX + halfSize);
                     pos.z = Mathf.Clamp(pos.z, -halfSize, halfSize);
                 }
             }

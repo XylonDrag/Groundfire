@@ -323,35 +323,27 @@ namespace Groundfire
         /// 2026-12-01 (Jesse): hides / restores the outside traffic
         /// while the garage is open (see NpcSpawner / RaiderSpawner /
         /// MoonNpcSpawner / SpaceTraffic / SpaceCreatures /
-        /// CreatureSpawner SetGarageHidden). Null-safe: a source that
-        /// does not exist yet simply has nothing to hide.
+        /// CreatureSpawner SetGarageHiddenAll). Null-safe: a source
+        /// that does not exist yet simply has nothing to hide.
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): every
+        /// spawner hides ALL its instances (both worlds) — each
+        /// instance tracks its own hidden renderers, so hiding
+        /// both is safe and the Vossk population never shows
+        /// through the hangar walls. RaiderSpawner stays Terran
+        /// Instance (no raiders in Vossk — Jesse: only Vossk NPCs
+        /// there).
         /// </summary>
         private void SetOutsideVehiclesHidden(bool hidden)
         {
-            if (NpcSpawner.Instance != null)
-            {
-                NpcSpawner.Instance.SetGarageHidden(hidden);
-            }
+            NpcSpawner.SetGarageHiddenAll(hidden);
             if (RaiderSpawner.Instance != null)
             {
                 RaiderSpawner.Instance.SetGarageHidden(hidden);
             }
-            if (MoonNpcSpawner.Instance != null)
-            {
-                MoonNpcSpawner.Instance.SetGarageHidden(hidden);
-            }
-            if (SpaceTraffic.Instance != null)
-            {
-                SpaceTraffic.Instance.SetGarageHidden(hidden);
-            }
-            if (SpaceCreatures.Instance != null)
-            {
-                SpaceCreatures.Instance.SetGarageHidden(hidden);
-            }
-            if (CreatureSpawner.Instance != null)
-            {
-                CreatureSpawner.Instance.SetGarageHidden(hidden);
-            }
+            MoonNpcSpawner.SetGarageHiddenAll(hidden);
+            SpaceTraffic.SetGarageHiddenAll(hidden);
+            SpaceCreatures.SetGarageHiddenAll(hidden);
+            CreatureSpawner.SetGarageHiddenAll(hidden);
         }
 
         private void SetDimAlpha(float alpha)

@@ -94,7 +94,49 @@ namespace Groundfire
         public static readonly Vector3 PadPosition = new Vector3(8750f, 350f, 650f);
         public const float PadTopY = 350f;
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        // Vossk moon station is the same station at the +20,000 m
+        // X offset — pad (28750, 350, 650). The build is all local
+        // parts, so only the root position and the dock town change.
+        // Town = VosskDusthaven (the real Vossk twin — TownPos,
+        // GarageUI.TownName and MissionData.TownName all know it),
+        // so the moon garage lists as "Dusthaven — Vossk" and the
+        // Dusthaven placeholder classifier in TargetLockSystem can
+        // tell it from the Terran moon pad by proximity.
+        public static Vector3 MoonCentreFor(WorldId world)
+        {
+            return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 PadPositionFor(WorldId world)
+        {
+            return PadPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
         private static MoonStation instance;
+
+        // 2026-12-02 (build 18): Awake runs synchronously inside
+        // AddComponent, so EnsureVossk stages the world in
+        // s_createWorld first and Awake consumes it (same pattern
+        // as SpaceTraffic). The Terran instance is built by
+        // JumpGateSystem.Awake with the default (Terran).
+        private static WorldId s_createWorld = WorldId.Terran;
+        private static bool s_vosskBuilt;
+
+        /// <summary>Which world's moon this station sits on.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            s_vosskBuilt = true;
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("MoonStationVossk");
+            go.AddComponent<MoonStation>();
+        }
 
         // Own material instance for the tower beacon (never a
         // WorldMaterials.GetEmissive shared material — pulsing
@@ -115,8 +157,13 @@ namespace Groundfire
 
         private void Awake()
         {
-            instance = this;
-            transform.position = PadPosition;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (World == WorldId.Terran)
+            {
+                instance = this;
+            }
+            transform.position = PadPositionFor(World);
             BuildStation();
             BuildDockZone();
             gameObject.AddComponent<MoonDockEnvironment>();
@@ -124,7 +171,7 @@ namespace Groundfire
 
         private void OnDestroy()
         {
-            if (instance == this)
+            if (World == WorldId.Terran && instance == this)
             {
                 instance = null;
             }
@@ -241,12 +288,14 @@ namespace Groundfire
             // The pad IS a garage: same GarageZone trigger as the
             // town garages (INTERACT to open, uniform roster).
             // Town = Dusthaven — the space dock's placeholder, see
-            // the header note. Radius is the default
+            // the header note. Vossk: the Vossk twin (a real TownId
+            // with a real TownPos), so the moon garage lists and
+            // docks as Dusthaven — Vossk. Radius is the default
             // (WorldData.GarageRadius = 25 m) — do not override.
-            GameObject zone = new GameObject("MoonStationDockZone");
-            zone.transform.position = PadPosition;
+            GameObject zone = new GameObject(World == WorldId.Vossk ? "MoonStationDockZoneVossk" : "MoonStationDockZone");
+            zone.transform.position = PadPositionFor(World);
             GarageZone gz = zone.AddComponent<GarageZone>();
-            gz.Town = TownId.Dusthaven;
+            gz.Town = World == WorldId.Vossk ? TownId.VosskDusthaven : TownId.Dusthaven;
         }
     }
 
@@ -267,6 +316,17 @@ namespace Groundfire
     public class MoonDockEnvironment : MonoBehaviour
     {
         private bool setSpace;
+        private WorldId world;
+
+        private void Awake()
+        {
+            // The station this is attached to already set its World
+            // in its own Awake (this component is added by
+            // MoonStation.Awake, after World is set) — read it from
+            // the sibling component on the same GameObject.
+            MoonStation station = GetComponent<MoonStation>();
+            world = station != null ? station.World : WorldId.Terran;
+        }
 
         private void LateUpdate()
         {
@@ -275,7 +335,7 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
-            if (Vector3.Distance(p, MoonStation.PadPosition) <= WorldData.GarageRadius)
+            if (Vector3.Distance(p, MoonStation.PadPositionFor(world)) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Space);
                 setSpace = true;

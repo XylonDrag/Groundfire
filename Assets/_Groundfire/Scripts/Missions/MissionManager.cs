@@ -300,7 +300,14 @@ namespace Groundfire
                 // 2026-11-29: 0..6, not 0..3 — deliveries can now
                 // target the stations too (they complete on garage
                 // entry there, like town deliveries).
-                dest = (TownId)rng.Next(0, 6);
+                // 2026-12-02 (galaxy map, build 18 — Vossk copy):
+                // a Vossk board delivers between Vossk towns
+                // (22..27, the Vossk mirror of 0..5) — a Terran
+                // dest on a Vossk board would send the player 20 km
+                // back across the map for a 150 cr delivery.
+                int baseTown = WorldData.WorldOf(town) == WorldId.Vossk
+                    ? WorldData.VosskTownOffset : 0;
+                dest = (TownId)(baseTown + rng.Next(0, 6));
             }
             // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.
             // Delivery missions stay on the 8 legacy goods: delivery
@@ -322,6 +329,20 @@ namespace Groundfire
             int count = rng.Next(2, 6);
             int reward = ApplyReputationMultiplier(200 + 150 * count);
             Vector3 huntArea = RaiderSpawns[rng.Next(RaiderSpawns.Length)];
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // hunt area is the BOARD town's world's road — a Vossk
+            // bounty marks a Vossk road (+20,000 m X), not the
+            // Terran one. KNOWN WART (same class as the Terran
+            // ocean bounties): OnRaiderKilled counts ANY raider
+            // death globally with no proximity check, and there are
+            // no raiders in Vossk — a Vossk bounty completes by
+            // killing raiders anywhere (i.e. in Terran, after build
+            // 3 travel). Fixing that means a real hunt-area check
+            // or Vossk raiders; neither is invented here.
+            if (WorldData.WorldOf(town) == WorldId.Vossk)
+            {
+                huntArea.x += WorldData.WorldOffsetX;
+            }
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_bounty";
             MissionTemplate template = new MissionTemplate(id, MissionType.Bounty, town, town,
                 CommodityId.Scrap, count, reward, huntArea, false, 0);
@@ -337,6 +358,14 @@ namespace Groundfire
         private MissionTemplate MakeScan(TownId town, System.Random rng, int visits, int slot)
         {
             Vector3 point = ScanPoints[rng.Next(ScanPoints.Length)];
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // scan point is the BOARD town's world's land — a Vossk
+            // scan marks Vossk ground (+20,000 m X), not the Terran
+            // point 20 km away.
+            if (WorldData.WorldOf(town) == WorldId.Vossk)
+            {
+                point.x += WorldData.WorldOffsetX;
+            }
             int reward = ApplyReputationMultiplier(250);
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_scan";
             return new MissionTemplate(id, MissionType.Scan, town, town,

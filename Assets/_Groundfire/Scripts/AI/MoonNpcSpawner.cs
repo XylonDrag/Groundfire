@@ -82,7 +82,54 @@ namespace Groundfire
 {
     public class MoonNpcSpawner : MonoBehaviour
     {
-        public static MoonNpcSpawner Instance { get; private set; }
+        private static readonly Dictionary<WorldId, MoonNpcSpawner> s_instances =
+            new Dictionary<WorldId, MoonNpcSpawner>();
+        public static MoonNpcSpawner Instance
+        {
+            get { return InstanceFor(WorldId.Terran); }
+        }
+
+        public static MoonNpcSpawner InstanceFor(WorldId world)
+        {
+            MoonNpcSpawner found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one moon
+        // population per world. Awake runs synchronously inside
+        // AddComponent, so EnsureVossk stages the world in
+        // s_createWorld first and Awake consumes it (same pattern as
+        // NpcSpawner). The presence gate (PlayerNearMoon) already
+        // scopes each instance to its own moon, so the Vossk
+        // population only ever exists while the player is at the
+        // Vossk moon.
+        private static WorldId s_createWorld = WorldId.Terran;
+
+        /// <summary>Which world's moon this population lives on.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (InstanceFor(WorldId.Vossk) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("MoonNpcSpawnerVossk");
+            go.AddComponent<MoonNpcSpawner>();
+        }
+
+        /// <summary>Hides / restores every world's moon NPCs (GarageUI).</summary>
+        public static void SetGarageHiddenAll(bool hidden)
+        {
+            foreach (MoonNpcSpawner s in s_instances.Values)
+            {
+                if (s != null)
+                {
+                    s.SetGarageHidden(hidden);
+                }
+            }
+        }
 
         // Population — the ambient traffic's 7, unchanged.
         public const int MoonRoverCount = 5;
@@ -234,20 +281,23 @@ namespace Groundfire
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World) && s_instances[World] != this)
             {
                 Destroy(gameObject);
                 return;
             }
 
-            Instance = this;
+            s_instances[World] = this;
         }
 
         private void OnDestroy()
         {
-            if (Instance == this)
+            MoonNpcSpawner current;
+            if (s_instances.TryGetValue(World, out current) && current == this)
             {
-                Instance = null;
+                s_instances.Remove(World);
             }
         }
 
@@ -354,8 +404,9 @@ namespace Groundfire
         /// Spawns one moon NPC rover on its loop: the REAL rover
         /// model via the vehicle builder path (same mesh/materials
         /// as the drivable rover), NpcAI in moon mode, Terran
-        /// faction (lunar station crew). Returns null when the
-        /// vehicle could not be built.
+        /// faction (lunar station crew) — VosskEmpire on the Vossk
+        /// moon (Jesse: only Vossk NPCs in the Vossk world).
+        /// Returns null when the vehicle could not be built.
         /// </summary>
         public GameObject SpawnMoonNpc(VehicleId id, float loopRadius, float loopSpeed)
         {
@@ -382,9 +433,9 @@ namespace Groundfire
 
             npcObject.name = "MoonNPC_" + id.ToString() + "_" + activeMoonNpcs.Count;
             Vector3 plainCentre = new Vector3(
-                SpaceEnvironment.MoonCentre.x,
+                SpaceEnvironment.MoonCentreFor(World).x,
                 SpaceEnvironment.MoonTopY,
-                SpaceEnvironment.MoonCentre.z);
+                SpaceEnvironment.MoonCentreFor(World).z);
             Vector3 spawnPosition = new Vector3(
                 plainCentre.x + Mathf.Cos(angle) * loopRadius,
                 0f,
@@ -409,10 +460,18 @@ namespace Groundfire
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth,
                 true, loopRadius, loopSpeed);
-            // Lunar station crew — Terran Federation. The faction
-            // dresses the marker/tracer only: a destroyed moon
-            // rover costs no standing (see OnMoonNpcDestroyed).
-            npcAI.SetFaction(FactionId.TerranFederation);
+            // Lunar station crew — Terran Federation on the Terran
+            // moon, VosskEmpire on the Vossk moon (Jesse: only Vossk
+            // NPCs in the Vossk world). The faction dresses the
+            // marker/tracer only: a destroyed moon rover costs no
+            // standing (see OnMoonNpcDestroyed) — and a destroyed
+            // VOSSK moon rover does NOT trigger the Vossk ground
+            // retaliation either (2026-12-02, build 18 judgment call:
+            // the moon mirrors the Terran moon exemption — no police,
+            // no standing, no retaliation. One-word change to wire
+            // it if Jesse wants moon kills to count).
+            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : FactionId.TerranFederation);
+            npcAI.OwningMoonSpawner = this;
             activeMoonNpcs.Add(npcAI);
             if (garageHidden)
             {
@@ -470,9 +529,9 @@ namespace Groundfire
             // the rover's distance to the plain centre and the
             // ambient speed band for its kind instead.
             Vector3 plainCentre = new Vector3(
-                SpaceEnvironment.MoonCentre.x,
+                SpaceEnvironment.MoonCentreFor(World).x,
                 SpaceEnvironment.MoonTopY,
-                SpaceEnvironment.MoonCentre.z);
+                SpaceEnvironment.MoonCentreFor(World).z);
             Vector3 flat = npc.transform.position - plainCentre;
             flat.y = 0f;
             float radius = Mathf.Clamp(flat.magnitude, 62f, 118f);
@@ -527,8 +586,9 @@ namespace Groundfire
             }
 
             Vector3 playerPosition = gm.PlayerVehicle.transform.position;
-            float dx = playerPosition.x - SpaceEnvironment.MoonCentre.x;
-            float dz = playerPosition.z - SpaceEnvironment.MoonCentre.z;
+            Vector3 moon = SpaceEnvironment.MoonCentreFor(World);
+            float dx = playerPosition.x - moon.x;
+            float dz = playerPosition.z - moon.z;
             return dx * dx + dz * dz <= PresenceRadius * PresenceRadius;
         }
 

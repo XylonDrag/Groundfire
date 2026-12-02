@@ -264,6 +264,22 @@ namespace Groundfire
         private const float RepositionDistanceMax = 250f;
         private const float RepositionReachDistance = 25f;
         private const float WorldHalfSize = 980f;
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the desert
+        // clamp follows the position's own world — Terran ±980,
+        // Vossk 19020..20980. The z clamp never moves (both worlds
+        // span z -980..980). Every ±WorldHalfSize clamp in this file
+        // routes through these helpers.
+        private static float ClampWorldX(float x)
+        {
+            float offset = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
+            return Mathf.Clamp(x, offset - WorldHalfSize, offset + WorldHalfSize);
+        }
+
+        private static float ClampWorldZ(float z)
+        {
+            return Mathf.Clamp(z, -WorldHalfSize, WorldHalfSize);
+        }
         private const float GroundSampleStep = 1f;
         private const float MarkerBobAmplitude = 0.15f;
         private const float LightFlashInterval = 0.125f; // 4 Hz alternating
@@ -476,6 +492,23 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        /// spawner that owns this NPC. Set by NpcSpawner.SpawnOne /
+        /// SpawnHostileRaider / SpawnPolice (and by
+        /// MoonNpcSpawner.SpawnMoonNpc for moon NPCs, via
+        /// OwningMoonSpawner). Die / Despawn report to the owning
+        /// spawner — NOT always to NpcSpawner.Instance (the Terran
+        /// one): a Vossk NPC reporting to the Terran spawner would
+        // land in the wrong lists, trigger the wrong police
+        // response and queue a respawn in the wrong world. Falls
+        // back to the Terran singleton when unset (legacy spawns).
+        /// </summary>
+        public NpcSpawner OwningSpawner { get; set; }
+
+        /// <summary>Same ownership rule for moon NPCs (see OwningSpawner).</summary>
+        public MoonNpcSpawner OwningMoonSpawner { get; set; }
+
+        /// <summary>
         /// 2026-11-29 (factions): makes this NPC hostile from spawn —
         /// a Pirate / Void / Black Guard raider. Skips the 3-hit rule
         /// like police (OnHit returns early once wasHostile is
@@ -490,6 +523,20 @@ namespace Groundfire
             burstTimer = 0f;
             shotTimer = 0f;
             SetMarkerHostile();
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 18 — Vossk retaliation):
+        /// turns this NPC hostile as part of the faction-wide
+        /// retaliation (NpcSpawner.TriggerVosskRetaliation). Same
+        /// hostility as a provoked NPC (BecomeHostile: chase, heal
+        /// to the kill window, red marker) — but NOT StartHostile:
+        /// that sets IsRaider = true, which would corrupt the
+        /// raider counts and the kill-standing deltas.
+        /// </summary>
+        public void StartRetaliation()
+        {
+            BecomeHostile();
         }
 
         /// <summary>
@@ -789,33 +836,34 @@ namespace Groundfire
             RaiderAI bestRaider = null;
             float bestDist = float.MaxValue;
 
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null)
+            // 2026-12-02 (galaxy map, build 18): defence scans BOTH
+            // worlds' live NPCs — a Vossk defender next to a Vossk
+            // raider must see it, and a Terran defender must not
+            // chase a Vossk NPC 20 km away (the DefendRange check
+            // below filters by distance anyway).
+            System.Collections.Generic.List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
             {
-                System.Collections.Generic.List<NpcAI> npcs = spawner.GetLiveNpcs();
-                for (int i = 0; i < npcs.Count; i++)
+                NpcAI npc = npcs[i];
+                if (npc == null || npc == this || !npc.IsHostile
+                    || npc.CurrentState == NpcState.Dead)
                 {
-                    NpcAI npc = npcs[i];
-                    if (npc == null || npc == this || !npc.IsHostile
-                        || npc.CurrentState == NpcState.Dead)
-                    {
-                        continue;
-                    }
-                    VehicleHealth npcHealth = npc.GetComponent<VehicleHealth>();
-                    if (npcHealth != null && npcHealth.Destroyed)
-                    {
-                        continue;
-                    }
-                    float dist = Vector3.Distance(transform.position, npc.transform.position);
-                    if (dist > DefendRange || dist >= bestDist)
-                    {
-                        continue;
-                    }
-                    best = npc.transform;
-                    bestNpc = npc;
-                    bestRaider = null;
-                    bestDist = dist;
+                    continue;
                 }
+                VehicleHealth npcHealth = npc.GetComponent<VehicleHealth>();
+                if (npcHealth != null && npcHealth.Destroyed)
+                {
+                    continue;
+                }
+                float dist = Vector3.Distance(transform.position, npc.transform.position);
+                if (dist > DefendRange || dist >= bestDist)
+                {
+                    continue;
+                }
+                best = npc.transform;
+                bestNpc = npc;
+                bestRaider = null;
+                bestDist = dist;
             }
 
             RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
@@ -1154,20 +1202,24 @@ namespace Groundfire
             standDownBobPhase += dt;
             Vector3 pos = standDownPosition;
             pos.y += Mathf.Sin(standDownBobPhase * 2f) * 0.3f;
-            pos.x = Mathf.Clamp(pos.x, -WorldHalfSize, WorldHalfSize);
-            pos.z = Mathf.Clamp(pos.z, -WorldHalfSize, WorldHalfSize);
+            pos.x = ClampWorldX(pos.x);
+            pos.z = ClampWorldZ(pos.z);
             transform.position = pos;
         }
 
         private void SetupRoadLoop()
         {
             // Start at the nearest triangle corner, random direction.
+            // 2026-12-02 (galaxy map, build 18): the loop is this
+            // NPC's own world's loop (Vossk loop = Terran loop
+            // +20,000 m X) — a Vossk NPC must loop the Vossk roads.
             Vector3 pos = transform.position;
+            Vector2[] loop = RoadBuilder.LoopPointsFor(WorldData.WorldForX(pos.x));
             float best = float.MaxValue;
             loopIndex = 0;
             for (int i = 0; i < 3; i++)
             {
-                Vector2 corner = RoadBuilder.LoopPoints[i];
+                Vector2 corner = loop[i];
                 float dx = pos.x - corner.x;
                 float dz = pos.z - corner.y;
                 float d = dx * dx + dz * dz;
@@ -1191,10 +1243,15 @@ namespace Groundfire
         /// </summary>
         private void SetupMoonLoop(float radius, float speed)
         {
+            // 2026-12-02 (galaxy map, build 18): the loop centre is
+            // THIS rover's moon — the Terran constant would have
+            // sent a Vossk rover orbiting the Terran moon 20 km
+            // away on its first frame.
+            Vector3 moon = SpaceEnvironment.MoonCentreFor(WorldData.WorldForX(transform.position.x));
             moonLoopCentre = new Vector3(
-                SpaceEnvironment.MoonCentre.x,
+                moon.x,
                 SpaceEnvironment.MoonTopY,
-                SpaceEnvironment.MoonCentre.z);
+                moon.z);
             moonLoopRadius = Mathf.Max(10f, radius);
             moonLoopSpeed = Mathf.Max(0.5f, speed);
             moonLoopDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
@@ -1232,7 +1289,10 @@ namespace Groundfire
 
         private void UpdateRoadLoop(float dt)
         {
-            Vector2 corner = RoadBuilder.LoopPoints[loopIndex];
+            // 2026-12-02 (galaxy map, build 18): this NPC's own
+            // world's loop (see SetupRoadLoop).
+            Vector2[] loop = RoadBuilder.LoopPointsFor(WorldData.WorldForX(transform.position.x));
+            Vector2 corner = loop[loopIndex];
             Vector3 waypoint = new Vector3(corner.x, 0f, corner.y);
             // Stay on the road: pull the waypoint to the centreline.
             waypoint.y = TerrainGenerator.SampleHeight(waypoint.x, waypoint.z);
@@ -1240,8 +1300,8 @@ namespace Groundfire
             {
                 loopIndex = (loopIndex + loopDirection + 3) % 3;
                 waypoint = new Vector3(
-                    RoadBuilder.LoopPoints[loopIndex].x, 0f,
-                    RoadBuilder.LoopPoints[loopIndex].y);
+                    loop[loopIndex].x, 0f,
+                    loop[loopIndex].y);
                 waypoint.y = TerrainGenerator.SampleHeight(waypoint.x, waypoint.z);
             }
 
@@ -1575,8 +1635,8 @@ namespace Groundfire
             Vector3 aim = nearPoint + passDirection * PassOvershootDistance;
             aim.y = Mathf.Max(playerPos.y + 3f,
                 TerrainGenerator.SampleHeight(nearPoint.x, nearPoint.z) + 6f);
-            aim.x = Mathf.Clamp(aim.x, -WorldHalfSize, WorldHalfSize);
-            aim.z = Mathf.Clamp(aim.z, -WorldHalfSize, WorldHalfSize);
+            aim.x = ClampWorldX(aim.x);
+            aim.z = ClampWorldZ(aim.z);
             return aim;
         }
 
@@ -1587,8 +1647,8 @@ namespace Groundfire
             Vector3 aim = playerPos + passDirection * PassBreakDistance;
             aim.y = Mathf.Max(playerPos.y + 3f,
                 TerrainGenerator.SampleHeight(aim.x, aim.z) + 6f);
-            aim.x = Mathf.Clamp(aim.x, -WorldHalfSize, WorldHalfSize);
-            aim.z = Mathf.Clamp(aim.z, -WorldHalfSize, WorldHalfSize);
+            aim.x = ClampWorldX(aim.x);
+            aim.z = ClampWorldZ(aim.z);
             return aim;
         }
 
@@ -1606,8 +1666,8 @@ namespace Groundfire
             float distance = UnityEngine.Random.Range(RepositionDistanceMin, RepositionDistanceMax);
             Vector3 point = playerPos + new Vector3(
                 Mathf.Sin(bearing), 0f, Mathf.Cos(bearing)) * distance;
-            point.x = Mathf.Clamp(point.x, -WorldHalfSize, WorldHalfSize);
-            point.z = Mathf.Clamp(point.z, -WorldHalfSize, WorldHalfSize);
+            point.x = ClampWorldX(point.x);
+            point.z = ClampWorldZ(point.z);
             point.y = Mathf.Max(playerPos.y + UnityEngine.Random.Range(10f, 25f),
                 TerrainGenerator.SampleHeight(point.x, point.z) + 8f);
             repositionPoint = point;
@@ -1670,8 +1730,8 @@ namespace Groundfire
             Vector3 thrust = ForwardFromHeading() * (airReverse ? -1f : 1f);
             Vector3 position = transform.position;
             position += thrust * currentSpeed * dt;
-            position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
-            position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+            position.x = ClampWorldX(position.x);
+            position.z = ClampWorldZ(position.z);
             transform.position = position;
         }
 
@@ -2004,9 +2064,15 @@ namespace Groundfire
             // the ground spawner's lists, and its death must NOT
             // call the police, cost faction standing, or schedule
             // a ground respawn (see MoonNpcSpawner for the rules).
+            // 2026-12-02 (galaxy map, build 18): report to the
+            // OWNING spawner (set at spawn) — a Vossk NPC reporting
+            // to the Terran singleton would land in the wrong lists
+            // and trigger the wrong response. The fallback routes
+            // by this NPC's own position when no owner was set.
             if (IsMoonNpc)
             {
-                MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+                MoonNpcSpawner moonSpawner = OwningMoonSpawner
+                    ?? MoonNpcSpawner.InstanceFor(WorldData.WorldForX(transform.position.x));
                 if (moonSpawner != null)
                 {
                     moonSpawner.OnMoonNpcDestroyed(this);
@@ -2014,7 +2080,7 @@ namespace Groundfire
             }
             else
             {
-                NpcSpawner spawner = NpcSpawner.Instance;
+                NpcSpawner spawner = OwningSpawner ?? NpcSpawner.Instance;
                 if (spawner != null)
                 {
                     // A NEUTRAL NPC destroyed by the player calls the
@@ -2048,9 +2114,11 @@ namespace Groundfire
             // 2026-11-30 (moon NPCs): report to MoonNpcSpawner —
             // a moon despawn never schedules a respawn (the moon
             // population is presence-gated, not queue-gated).
+            // 2026-12-02 (build 18): owning spawner, same rule as Die.
             if (IsMoonNpc)
             {
-                MoonNpcSpawner moonSpawner = MoonNpcSpawner.Instance;
+                MoonNpcSpawner moonSpawner = OwningMoonSpawner
+                    ?? MoonNpcSpawner.InstanceFor(WorldData.WorldForX(transform.position.x));
                 if (moonSpawner != null)
                 {
                     moonSpawner.OnMoonNpcDespawned(this);
@@ -2058,7 +2126,7 @@ namespace Groundfire
             }
             else
             {
-                NpcSpawner spawner = NpcSpawner.Instance;
+                NpcSpawner spawner = OwningSpawner ?? NpcSpawner.Instance;
                 if (spawner != null)
                 {
                     spawner.OnNpcDespawned(this);
@@ -2088,8 +2156,8 @@ namespace Groundfire
                 // boundary instead.
                 if (!IsMoonNpc)
                 {
-                    position.x = Mathf.Clamp(position.x, -WorldHalfSize, WorldHalfSize);
-                    position.z = Mathf.Clamp(position.z, -WorldHalfSize, WorldHalfSize);
+                    position.x = ClampWorldX(position.x);
+                    position.z = ClampWorldZ(position.z);
                 }
                 transform.position = position;
 

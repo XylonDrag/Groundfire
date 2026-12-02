@@ -474,7 +474,13 @@ namespace Groundfire
 
         private void UpdateTrails(Vector3 camPos)
         {
-            IReadOnlyList<Transform> subs = CreatureSpawner.SubmersibleTransforms;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // subs are the camera's world's subs — Vossk subs get
+            // bubbles in the Vossk ocean, Terran subs in the Terran
+            // one. The camera's x routes the world (the two oceans
+            // are 20 km apart, so this is unambiguous).
+            IReadOnlyList<Transform> subs = CreatureSpawner.SubmersibleTransformsFor(
+                WorldData.WorldForX(camPos.x));
             if (subs == null)
             {
                 trailStates.Clear();

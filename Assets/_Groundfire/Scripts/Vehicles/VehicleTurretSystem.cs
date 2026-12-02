@@ -446,34 +446,32 @@ namespace Groundfire
             Transform best = null;
             float bestDist = float.MaxValue;
             float range = TurretRangeFor(turret);
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null)
+            // 2026-12-02 (galaxy map, build 18): both worlds' live
+            // NPCs — turrets in Vossk must see Vossk NPCs.
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
             {
-                List<NpcAI> npcs = spawner.GetLiveNpcs();
-                for (int i = 0; i < npcs.Count; i++)
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
                 {
-                    NpcAI npc = npcs[i];
-                    if (npc == null || npc.CurrentState == NpcState.Dead)
-                    {
-                        continue;
-                    }
-                    if (!TargetNeutrals && !npc.IsHostile && !npc.IsPolice)
-                    {
-                        continue;
-                    }
-                    VehicleHealth health = npc.GetComponent<VehicleHealth>();
-                    if (health != null && health.Destroyed)
-                    {
-                        continue;
-                    }
-                    float dist = Vector3.Distance(transform.position, npc.transform.position);
-                    if (dist > range || dist >= bestDist)
-                    {
-                        continue;
-                    }
-                    best = npc.transform;
-                    bestDist = dist;
+                    continue;
                 }
+                if (!TargetNeutrals && !npc.IsHostile && !npc.IsPolice)
+                {
+                    continue;
+                }
+                VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                if (health != null && health.Destroyed)
+                {
+                    continue;
+                }
+                float dist = Vector3.Distance(transform.position, npc.transform.position);
+                if (dist > range || dist >= bestDist)
+                {
+                    continue;
+                }
+                best = npc.transform;
+                bestDist = dist;
             }
             // Ground raiders (RaiderSpawner): hostile from spawn, the
             // only hostiles a driving player meets at game start

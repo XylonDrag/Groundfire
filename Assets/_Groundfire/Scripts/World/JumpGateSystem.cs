@@ -73,6 +73,41 @@ namespace Groundfire
         public const float GroundGateYaw = 225f;
 
         public const float SpaceCenterX = 8000f;
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the same
+        // positions mirrored at the +20,000 m X offset. The Terran
+        // statics above stay the canonical Terran values; every
+        // caller that can run in either world takes a WorldId and
+        // reads the For() form.
+        public static Vector3 GroundGatePositionFor(WorldId world)
+        {
+            return GroundGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 ReturnGatePositionFor(WorldId world)
+        {
+            return ReturnGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 StationPositionFor(WorldId world)
+        {
+            return StationPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 SpaceArrivalPositionFor(WorldId world)
+        {
+            return SpaceArrivalPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 GroundReturnPositionFor(WorldId world)
+        {
+            return GroundReturnPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static float SpaceCenterXFor(WorldId world)
+        {
+            return SpaceCenterX + WorldData.WorldOffsetFor(world);
+        }
         public const float SpaceCenterY = 250f;
         // 2026-11-30 (Jesse): space area = ground area — 600 -> 1000
         // (play box X 7000..9000, Z ±1000: 2000x2000 m, the same 4 km²
@@ -123,6 +158,7 @@ namespace Groundfire
         private float savedFarClipPlane;
 
         private Material groundGateDiscMat;
+        private Material vosskGateDiscMat;
 
         public static void Ensure()
         {
@@ -132,6 +168,32 @@ namespace Groundfire
             }
             GameObject go = new GameObject("JumpGateSystem");
             instance = go.AddComponent<JumpGateSystem>();
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the Vossk
+        // ground gate + light column, built lazily by
+        // VosskWorld.EnsureBuilt (build 3 wires it behind the first
+        // travel). The return gate, station and moon live in
+        // SpaceEnvironment.EnsureVossk. Same yaw and geometry as
+        // Terran — the Vossk gate faces the Vossk Dusthaven spawn
+        // the same way the Terran gate faces Terran Dusthaven.
+        private static bool s_vosskBuilt;
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureVossk called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            s_vosskBuilt = true;
+            Vector3 vosskGate = GroundGatePositionFor(WorldId.Vossk);
+            BuildGate(vosskGate, GroundGateYaw, "JumpGateGroundVossk", false, out instance.vosskGateDiscMat, WorldId.Vossk);
+            instance.BuildLightColumn(vosskGate, vosskGate.y);
         }
 
         private void Awake()
@@ -175,21 +237,29 @@ namespace Groundfire
 
         private void Update()
         {
-            // Pulse the ground gate's disc (own material instance —
-            // not the shared WorldMaterials cache, so the pulse
-            // touches nothing else; the return gate's disc is pulsed
-            // by SpaceEnvironment).
+            // Pulse the ground gates' discs (own material instances
+            // — not the shared WorldMaterials cache, so the pulse
+            // touches nothing else; the return gates' discs are
+            // pulsed by SpaceEnvironment).
             if (groundGateDiscMat != null)
             {
                 float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
                 groundGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
             }
+            if (vosskGateDiscMat != null)
+            {
+                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
+                vosskGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+            }
 
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
             // (statics survive a scene reload within the same run).
-            // If the player is grounded inside the ground world,
-            // drop back to ground mode.
+            // If the player is grounded inside either world's ground
+            // rect, drop back to ground mode. (2026-12-02, build 18:
+            // the old Terran-only |x| < 980 test never fired at
+            // x ≈ 20000, so a Vossk player landing below the pad
+            // would have stayed flagged in-space.)
             if (!IsInSpace)
             {
                 return;
@@ -200,8 +270,9 @@ namespace Groundfire
                 return;
             }
             Vector3 p = vc.transform.position;
+            float centreX = WorldData.WorldOffsetFor(WorldData.WorldForX(p.x));
             if (p.y < 50f
-                && Mathf.Abs(p.x) < WorldData.WorldHalfSize
+                && Mathf.Abs(p.x - centreX) < WorldData.WorldHalfSize
                 && Mathf.Abs(p.z) < WorldData.WorldHalfSize)
             {
                 IsInSpace = false;
@@ -210,7 +281,7 @@ namespace Groundfire
         }
 
         /// <summary>Called by JumpGateTrigger when the player flies into a ring.</summary>
-        public void RequestJump(bool toGround)
+        public void RequestJump(bool toGround, WorldId world)
         {
             if (jumpInProgress || Time.time < jumpCooldownUntil)
             {
@@ -226,24 +297,24 @@ namespace Groundfire
                 return;
             }
             jumpCooldownUntil = Time.time + 5f;
-            StartCoroutine(JumpRoutine(toGround));
+            StartCoroutine(JumpRoutine(toGround, world));
         }
 
-        private IEnumerator JumpRoutine(bool toGround)
+        private IEnumerator JumpRoutine(bool toGround, WorldId world)
         {
             jumpInProgress = true;
             if (toGround)
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToGround(), "Jumping home…"));
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToGround(world), "Jumping home…"));
             }
             else
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSpace(), "Jumping to orbit…"));
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSpace(world), "Jumping to orbit…"));
             }
             jumpInProgress = false;
         }
 
-        private void TeleportToSpace()
+        private void TeleportToSpace(WorldId world)
         {
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null)
@@ -252,7 +323,7 @@ namespace Groundfire
             }
             CaptureGroundRendering();
             IsInSpace = true;
-            vc.transform.position = SpaceArrivalPosition;
+            vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
             vc.SyncHeading();
             ApplySpaceRendering();
@@ -262,7 +333,7 @@ namespace Groundfire
             }
         }
 
-        private void TeleportToGround()
+        private void TeleportToGround(WorldId world)
         {
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null)
@@ -270,7 +341,7 @@ namespace Groundfire
                 return;
             }
             IsInSpace = false;
-            vc.transform.position = GroundReturnPosition;
+            vc.transform.position = GroundReturnPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, GroundReturnYaw, 0f);
             vc.SyncHeading();
             RestoreGroundRendering();
@@ -338,11 +409,23 @@ namespace Groundfire
             // heuristic. A Vossk save must never take the Terran
             // space restore — a Vossk GROUND save sits at x ~20000,
             // past SpaceZoneMinX, and would otherwise load the
-            // player at the Terran station, flying. (Build 2b adds
-            // the Vossk-space restore here: when the Vossk space
-            // exists, a Vossk space save restores to the Vossk
-            // station instead of returning here.)
-            if (data == null || data.currentWorld != WorldId.Terran || data.playerPosition.x <= SpaceZoneMinX)
+            // player at the Terran station, flying.
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): a
+            // Vossk space save restores to the Vossk station. The
+            // Vossk station box is x 27000–29000 and the Vossk
+            // ocean's east edge is 25000, so anything past 26000
+            // is unambiguously Vossk space.
+            if (data == null)
+            {
+                return;
+            }
+            if (data.currentWorld == WorldId.Vossk && data.playerPosition.x > 26000f)
+            {
+                IsInSpace = true;
+                StartCoroutine(RestoreSpaceAfterLoad(WorldId.Vossk));
+                return;
+            }
+            if (data.currentWorld != WorldId.Terran || data.playerPosition.x <= SpaceZoneMinX)
             {
                 return;
             }
@@ -351,10 +434,10 @@ namespace Groundfire
             // flying) — move it to the station, flying, in space
             // mode, one frame after the spawn finishes.
             IsInSpace = true;
-            StartCoroutine(RestoreSpaceAfterLoad());
+            StartCoroutine(RestoreSpaceAfterLoad(WorldId.Terran));
         }
 
-        private IEnumerator RestoreSpaceAfterLoad()
+        private IEnumerator RestoreSpaceAfterLoad(WorldId world)
         {
             yield return null; // let ApplySaveData's SpawnPlayerVehicle finish
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
@@ -364,7 +447,7 @@ namespace Groundfire
             }
             CaptureGroundRendering();
             IsInSpace = true;
-            vc.transform.position = SpaceArrivalPosition;
+            vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
             vc.SyncHeading();
             if (!vc.IsFlying)
@@ -462,7 +545,7 @@ namespace Groundfire
         /// player flies through. Returns the disc material (own
         /// instance, pulsed in Update).
         /// </summary>
-        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat)
+        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran)
         {
             GameObject root = new GameObject(name);
             root.transform.position = position;
@@ -510,6 +593,7 @@ namespace Groundfire
             trigger.transform.SetParent(root.transform, false);
             JumpGateTrigger jt = trigger.AddComponent<JumpGateTrigger>();
             jt.IsReturnGate = isReturnGate;
+            jt.World = world;
         }
 
         /// <summary>
@@ -640,6 +724,11 @@ namespace Groundfire
     {
         public bool IsReturnGate;
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
+        // world's gate this is. Set by BuildGate at build time; the
+        // jump lands the player at that world's arrival point.
+        public WorldId World = WorldId.Terran;
+
         private JumpGateSystem system;
 
         private void Awake()
@@ -676,7 +765,7 @@ namespace Groundfire
             {
                 return;
             }
-            system.RequestJump(IsReturnGate);
+            system.RequestJump(IsReturnGate, World);
         }
     }
 }

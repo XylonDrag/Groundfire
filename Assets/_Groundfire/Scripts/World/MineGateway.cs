@@ -133,6 +133,31 @@ namespace Groundfire
         public static readonly Vector2 SurfaceReturnXZ = new Vector2(40f, -20f);
         public const float SurfaceReturnYaw = 0f;
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the same
+        // layout mirrored at the +20,000 m X offset. The Terran
+        // statics above stay the canonical Terran values; every
+        // caller that can run in either world takes a WorldId and
+        // reads the For() form.
+        public static Vector2 SurfaceEntranceXZFor(WorldId world)
+        {
+            return SurfaceEntranceXZ + new Vector2(WorldData.WorldOffsetFor(world), 0f);
+        }
+
+        public static Vector3 UndergroundArrivalPositionFor(WorldId world)
+        {
+            return UndergroundArrivalPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 ReturnGatewayPositionFor(WorldId world)
+        {
+            return ReturnGatewayPosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector2 SurfaceReturnXZFor(WorldId world)
+        {
+            return SurfaceReturnXZ + new Vector2(WorldData.WorldOffsetFor(world), 0f);
+        }
+
         public const float UndergroundFloorY = -500f;
         public const float UndergroundHalfExtent = 1000f;
 
@@ -168,7 +193,14 @@ namespace Groundfire
 
         public static bool IsInsideUndergroundArea(float x, float z)
         {
-            return Mathf.Abs(x) <= UndergroundHalfExtent
+            return IsInsideUndergroundAreaFor(x, z, WorldId.Terran);
+        }
+
+        /// <summary>True when (x, z) is inside the given world's 2000x2000 underground area.</summary>
+        public static bool IsInsideUndergroundAreaFor(float x, float z, WorldId world)
+        {
+            float cx = WorldData.WorldOffsetFor(world);
+            return Mathf.Abs(x - cx) <= UndergroundHalfExtent
                 && Mathf.Abs(z) <= UndergroundHalfExtent;
         }
 
@@ -179,8 +211,12 @@ namespace Groundfire
 
         // Own material instances (pulsed in Update — never the shared
         // WorldMaterials cache, same rule as the jump-gate discs).
-        private Material shaftGlowMat;
-        private Material returnDiscMat;
+        // Lists, not singles: the Vossk entrance/return add a second
+        // pair (2026-12-02, build 18).
+        private readonly System.Collections.Generic.List<Material> shaftGlowMats =
+            new System.Collections.Generic.List<Material>();
+        private readonly System.Collections.Generic.List<Material> returnDiscMats =
+            new System.Collections.Generic.List<Material>();
 
         public static void Ensure()
         {
@@ -192,11 +228,35 @@ namespace Groundfire
             instance = go.AddComponent<MineGateway>();
         }
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the Vossk
+        // surface entrance + underground return gateway, built lazily
+        // by VosskWorld.EnsureBuilt (build 3 wires it behind the
+        // first travel). Same geometry as Terran, offset +20,000 m X.
+        // The gateway itself stays a single instance — the triggers
+        // carry their world and the teleports take it as a parameter.
+        private static bool s_vosskBuilt;
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[MineGateway] EnsureVossk called before Ensure — building the Terran gateway first.");
+                Ensure();
+            }
+            s_vosskBuilt = true;
+            instance.BuildSurfaceEntrance(WorldId.Vossk);
+            instance.BuildReturnGateway(WorldId.Vossk);
+        }
+
         private void Awake()
         {
             instance = this;
-            BuildSurfaceEntrance();
-            BuildReturnGateway();
+            BuildSurfaceEntrance(WorldId.Terran);
+            BuildReturnGateway(WorldId.Terran);
 
             if (GameManager.Instance != null)
             {
@@ -217,21 +277,29 @@ namespace Groundfire
         {
             // Pulse the amber glow: the shaft light breathes slowly,
             // the return disc a little faster so the way home reads
-            // as the live one.
-            if (shaftGlowMat != null)
+            // as the live one. Both worlds' materials pulse together.
+            for (int i = 0; i < shaftGlowMats.Count; i++)
             {
-                float a = 0.30f + 0.12f * Mathf.Sin(Time.time * 1.2f);
-                shaftGlowMat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+                Material mat = shaftGlowMats[i];
+                if (mat != null)
+                {
+                    float a = 0.30f + 0.12f * Mathf.Sin(Time.time * 1.2f);
+                    mat.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.15f, a));
+                }
             }
-            if (returnDiscMat != null)
+            for (int i = 0; i < returnDiscMats.Count; i++)
             {
-                float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
-                returnDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                Material mat = returnDiscMats[i];
+                if (mat != null)
+                {
+                    float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
+                    mat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                }
             }
         }
 
         /// <summary>Called by MineGatewayTrigger at the surface shaft mouth.</summary>
-        public void RequestDescend()
+        public void RequestDescend(WorldId world)
         {
             if (jumpInProgress || Time.time < jumpCooldownUntil || IsUnderground)
             {
@@ -242,11 +310,11 @@ namespace Groundfire
                 return;
             }
             jumpCooldownUntil = Time.time + JumpCooldownSeconds;
-            StartCoroutine(JumpRoutine(false));
+            StartCoroutine(JumpRoutine(false, world));
         }
 
         /// <summary>Called by MineGatewayTrigger at the underground return portal.</summary>
-        public void RequestReturn()
+        public void RequestReturn(WorldId world)
         {
             if (jumpInProgress || Time.time < jumpCooldownUntil || !IsUnderground)
             {
@@ -257,24 +325,24 @@ namespace Groundfire
                 return;
             }
             jumpCooldownUntil = Time.time + JumpCooldownSeconds;
-            StartCoroutine(JumpRoutine(true));
+            StartCoroutine(JumpRoutine(true, world));
         }
 
-        private IEnumerator JumpRoutine(bool toSurface)
+        private IEnumerator JumpRoutine(bool toSurface, WorldId world)
         {
             jumpInProgress = true;
             if (toSurface)
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSurface(), "Climbing out of the mine…"));
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportToSurface(world), "Climbing out of the mine…"));
             }
             else
             {
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportUnderground(), "Descending into the mine…"));
+                yield return StartCoroutine(LoadingScreen.Run(() => TeleportUnderground(world), "Descending into the mine…"));
             }
             jumpInProgress = false;
         }
 
-        private void TeleportUnderground()
+        private void TeleportUnderground(WorldId world)
         {
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null)
@@ -297,7 +365,7 @@ namespace Groundfire
                 vc.DisengageAutopilot();
             }
             IsUnderground = true;
-            vc.transform.position = UndergroundArrivalPosition;
+            vc.transform.position = UndergroundArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, UndergroundArrivalYaw, 0f);
             vc.SyncHeading();
             // Snap, don't lerp: the next FollowGround puts the
@@ -310,7 +378,7 @@ namespace Groundfire
             }
         }
 
-        private void TeleportToSurface()
+        private void TeleportToSurface(WorldId world)
         {
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null)
@@ -321,9 +389,10 @@ namespace Groundfire
             {
                 vc.DisengageAutopilot();
             }
-            float groundY = TerrainGenerator.SampleHeight(SurfaceReturnXZ.x, SurfaceReturnXZ.y);
+            Vector2 returnXZ = SurfaceReturnXZFor(world);
+            float groundY = TerrainGenerator.SampleHeight(returnXZ.x, returnXZ.y);
             IsUnderground = false;
-            vc.transform.position = new Vector3(SurfaceReturnXZ.x, groundY, SurfaceReturnXZ.y);
+            vc.transform.position = new Vector3(returnXZ.x, groundY, returnXZ.y);
             vc.transform.rotation = Quaternion.Euler(0f, SurfaceReturnYaw, 0f);
             vc.SyncHeading();
             // Snap onto the surface floor — same reason as the descent.
@@ -384,10 +453,21 @@ namespace Groundfire
             // space restore — the save's world is the source of
             // truth, checked BEFORE the position heuristic. A Vossk
             // mine save (y -500) must never restore into the Terran
-            // mine. (Build 2b adds the Vossk-mine restore here: when
-            // the Vossk mine exists, a Vossk underground save
-            // restores into it instead of returning here.)
-            if (data == null || data.currentWorld != WorldId.Terran || data.playerPosition.y > UndergroundSaveMaxY)
+            // mine.
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): a
+            // Vossk underground save restores into the Vossk mine,
+            // at the saved spot clamped to the Vossk area.
+            if (data == null || data.playerPosition.y > UndergroundSaveMaxY)
+            {
+                return;
+            }
+            if (data.currentWorld == WorldId.Vossk)
+            {
+                IsUnderground = true;
+                StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Vossk));
+                return;
+            }
+            if (data.currentWorld != WorldId.Terran)
             {
                 return;
             }
@@ -396,10 +476,10 @@ namespace Groundfire
             // saved underground spot, one frame after the spawn
             // finishes (same shape as JumpGateSystem's space restore).
             IsUnderground = true;
-            StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY));
+            StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Terran));
         }
 
-        private IEnumerator RestoreUndergroundAfterLoad(Vector3 savedPos, float savedYaw)
+        private IEnumerator RestoreUndergroundAfterLoad(Vector3 savedPos, float savedYaw, WorldId world)
         {
             yield return null; // let ApplySaveData's SpawnPlayerVehicle finish
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
@@ -408,9 +488,9 @@ namespace Groundfire
                 yield break;
             }
             Vector3 pos = savedPos;
-            if (!IsInsideUndergroundArea(pos.x, pos.z))
+            if (!IsInsideUndergroundAreaFor(pos.x, pos.z, world))
             {
-                pos = UndergroundArrivalPosition;
+                pos = UndergroundArrivalPositionFor(world);
             }
             pos.y = UndergroundHeightAt(pos.x, pos.z);
             // Land first, while the flag is still false: ToggleFly
@@ -430,12 +510,13 @@ namespace Groundfire
 
         // --- surface entrance ---
 
-        private void BuildSurfaceEntrance()
+        private void BuildSurfaceEntrance(WorldId world)
         {
-            float groundY = TerrainGenerator.SampleHeight(SurfaceEntranceXZ.x, SurfaceEntranceXZ.y);
-            Vector3 centre = new Vector3(SurfaceEntranceXZ.x, groundY, SurfaceEntranceXZ.y);
+            Vector2 entranceXZ = SurfaceEntranceXZFor(world);
+            float groundY = TerrainGenerator.SampleHeight(entranceXZ.x, entranceXZ.y);
+            Vector3 centre = new Vector3(entranceXZ.x, groundY, entranceXZ.y);
 
-            GameObject root = new GameObject("MineEntrance");
+            GameObject root = new GameObject(world == WorldId.Vossk ? "MineEntranceVossk" : "MineEntrance");
             root.transform.position = centre;
 
             // Stone collar: 4 boxes around a 5x5 m opening, 0.8 m
@@ -469,8 +550,9 @@ namespace Groundfire
             glow.transform.localPosition = new Vector3(0f, -3.4f, 0f);
             glow.transform.localScale = new Vector3(4.6f, 0.1f, 4.6f);
             UnityEngine.Object.Destroy(glow.GetComponent<Collider>());
-            shaftGlowMat = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.35f));
-            glow.GetComponent<MeshRenderer>().sharedMaterial = shaftGlowMat;
+            Material shaftGlow = JumpGateSystem.MakeTransparentUnlit(new Color(1.0f, 0.55f, 0.15f, 0.35f));
+            glow.GetComponent<MeshRenderer>().sharedMaterial = shaftGlow;
+            shaftGlowMats.Add(shaftGlow);
 
             // Headframe: four timber legs sloping inward from the
             // collar corners to a top platform 11 m up, cross braces
@@ -549,14 +631,15 @@ namespace Groundfire
             trigger.transform.localPosition = new Vector3(0f, 1.5f, 0f);
             MineGatewayTrigger mt = trigger.AddComponent<MineGatewayTrigger>();
             mt.IsReturnGateway = false;
+            mt.World = world;
         }
 
         // --- underground return gateway ---
 
-        private void BuildReturnGateway()
+        private void BuildReturnGateway(WorldId world)
         {
-            GameObject root = new GameObject("MineReturnGateway");
-            root.transform.position = ReturnGatewayPosition;
+            GameObject root = new GameObject(world == WorldId.Vossk ? "MineReturnGatewayVossk" : "MineReturnGateway");
+            root.transform.position = ReturnGatewayPositionFor(world);
             root.transform.rotation = Quaternion.Euler(0f, ReturnGatewayYaw, 0f);
 
             // 2026-11-30 (Jesse): jumpgate ring — the way home.
@@ -584,8 +667,9 @@ namespace Groundfire
             MeshFilter discMf = disc.AddComponent<MeshFilter>();
             discMf.sharedMesh = JumpGateSystem.BuildDiscMesh(2.85f, 32);
             MeshRenderer discMr = disc.AddComponent<MeshRenderer>();
-            returnDiscMat = JumpGateSystem.MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
-            discMr.sharedMaterial = returnDiscMat;
+            Material returnDisc = JumpGateSystem.MakeTransparentUnlit(new Color(0.15f, 0.75f, 1.0f, 0.25f));
+            discMr.sharedMaterial = returnDisc;
+            returnDiscMats.Add(returnDisc);
 
             // 4 rim beacons (emissive cyan), so the gate is
             // findable in the dark. 2026-12-01 (Jesse): the way
@@ -638,6 +722,7 @@ namespace Groundfire
             trigger.transform.localPosition = new Vector3(0f, 3.2f, 0f);
             MineGatewayTrigger mt = trigger.AddComponent<MineGatewayTrigger>();
             mt.IsReturnGateway = true;
+            mt.World = world;
         }
     }
 
@@ -651,6 +736,12 @@ namespace Groundfire
     public class MineGatewayTrigger : MonoBehaviour
     {
         public bool IsReturnGateway;
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
+        // world's gateway this trigger belongs to. Set by the
+        // builder right after AddComponent (same timing as
+        // IsReturnGateway — Start runs after both are set).
+        public WorldId World = WorldId.Terran;
 
         private MineGateway gateway;
 
@@ -698,11 +789,11 @@ namespace Groundfire
             }
             if (IsReturnGateway)
             {
-                gateway.RequestReturn();
+                gateway.RequestReturn(World);
             }
             else
             {
-                gateway.RequestDescend();
+                gateway.RequestDescend(World);
             }
         }
     }

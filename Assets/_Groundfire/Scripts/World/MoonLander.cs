@@ -40,17 +40,45 @@ namespace Groundfire
             go.AddComponent<MoonLander>();
         }
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): a second
+        // parked lander on the Vossk moon, at the same moon-local
+        // spot (135 m east of the plain centre, yaw 270 deg). Same
+        // s_createWorld staging as MoonStation (Awake runs inside
+        // AddComponent).
+        private static WorldId s_createWorld = WorldId.Terran;
+        private static bool s_vosskBuilt;
+
+        /// <summary>Which world's moon this lander is parked on.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            s_vosskBuilt = true;
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("MoonLanderVossk");
+            go.AddComponent<MoonLander>();
+        }
+
         private static MoonLander instance;
 
         private void Awake()
         {
-            instance = this;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (World == WorldId.Terran)
+            {
+                instance = this;
+            }
             BuildLander();
         }
 
         private void OnDestroy()
         {
-            if (instance == this)
+            if (World == WorldId.Terran && instance == this)
             {
                 instance = null;
             }
@@ -112,9 +140,12 @@ namespace Groundfire
 
             // 135 m east of the plain centre (SpaceEnvironment's
             // lander spot), facing the pad — the exact spot
-            // MoonTraffic parked it.
-            float x = SpaceEnvironment.MoonCentre.x + SpaceEnvironment.MoonLanderLocalX;
-            float z = SpaceEnvironment.MoonCentre.z + SpaceEnvironment.MoonLanderLocalZ;
+            // MoonTraffic parked it. 2026-12-02 (build 18): the
+            // centre is this world's moon; MoonSurfaceY routes by
+            // nearest moon, so it reads the right terrain either way.
+            Vector3 moon = SpaceEnvironment.MoonCentreFor(World);
+            float x = moon.x + SpaceEnvironment.MoonLanderLocalX;
+            float z = moon.z + SpaceEnvironment.MoonLanderLocalZ;
             go.transform.position = new Vector3(x, SpaceEnvironment.MoonSurfaceY(x, z), z);
             go.transform.rotation = Quaternion.Euler(0f, 270f, 0f);
         }

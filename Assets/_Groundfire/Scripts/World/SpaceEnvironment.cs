@@ -82,6 +82,34 @@ namespace Groundfire
         public static readonly Vector3 MoonCentre = new Vector3(8750f, 0f, 650f);
         public const float MoonRadius = 350f;
         public const float MoonTopY = 350f;
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the Vossk
+        // moon sits at the same +20,000 m X offset as everything
+        // else in the Vossk world — centre (28750, 0, 650), same
+        // radius, same terrain (same craters, same relief: the two
+        // moons are identical rock, 20 km apart). The planet is
+        // mirrored the same way. The two moons are 20 km apart, so
+        // the nearer centre is unambiguous for any position in
+        // either space zone — the moon helpers below route by
+        // nearest centre instead of taking a world.
+        public static Vector3 MoonCentreFor(WorldId world)
+        {
+            return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static Vector3 PlanetCenterFor(WorldId world)
+        {
+            return PlanetCenter + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        /// <summary>The centre of whichever moon (Terran or Vossk) is nearer to (x, z).</summary>
+        public static Vector3 NearestMoonCentre(float x, float z)
+        {
+            float dTerran = (x - MoonCentre.x) * (x - MoonCentre.x) + (z - MoonCentre.z) * (z - MoonCentre.z);
+            Vector3 vossk = MoonCentreFor(WorldId.Vossk);
+            float dVossk = (x - vossk.x) * (x - vossk.x) + (z - vossk.z) * (z - vossk.z);
+            return dVossk < dTerran ? vossk : MoonCentre;
+        }
         // Landing plain: the flattened top, flat at y = 350 out to
         // 150 m from the top point. The sphere blends back in over
         // 150–250 m (smoothstep), so there is no cliff at the plain
@@ -218,7 +246,8 @@ namespace Groundfire
         /// </summary>
         public static float MoonSurfaceY(float x, float z)
         {
-            return MoonSurfaceYLocal(x - MoonCentre.x, z - MoonCentre.z);
+            Vector3 c = NearestMoonCentre(x, z);
+            return MoonSurfaceYLocal(x - c.x, z - c.z);
         }
 
         /// <summary>
@@ -310,8 +339,9 @@ namespace Groundfire
         /// </summary>
         public static bool TryMoonHeight(float x, float z, out float moonY)
         {
-            float dx = x - MoonCentre.x;
-            float dz = z - MoonCentre.z;
+            Vector3 c = NearestMoonCentre(x, z);
+            float dx = x - c.x;
+            float dz = z - c.z;
             float d2 = dx * dx + dz * dz;
             float outer = MoonRadius + MoonLimbBand;
             if (d2 > outer * outer)
@@ -350,16 +380,17 @@ namespace Groundfire
         /// </summary>
         public static bool TryWrapMoonLimb(Vector3 pos, out Vector3 wrappedPos)
         {
-            float dx = pos.x - MoonCentre.x;
-            float dz = pos.z - MoonCentre.z;
+            Vector3 c = NearestMoonCentre(pos.x, pos.z);
+            float dx = pos.x - c.x;
+            float dz = pos.z - c.z;
             float d2 = dx * dx + dz * dz;
             if (d2 < MoonRadius * MoonRadius)
             {
                 wrappedPos = pos;
                 return false;
             }
-            float rx = MoonCentre.x + MoonWrapReturnLocalX;
-            float rz = MoonCentre.z + MoonWrapReturnLocalZ;
+            float rx = c.x + MoonWrapReturnLocalX;
+            float rz = c.z + MoonWrapReturnLocalZ;
             wrappedPos = new Vector3(rx, MoonSurfaceY(rx, rz), rz);
             return true;
         }
@@ -373,14 +404,16 @@ namespace Groundfire
         /// </summary>
         public static bool IsOverMoonLandingPlain(Vector3 pos)
         {
-            float dx = pos.x - MoonCentre.x;
-            float dz = pos.z - MoonCentre.z;
+            Vector3 c = NearestMoonCentre(pos.x, pos.z);
+            float dx = pos.x - c.x;
+            float dz = pos.z - c.z;
             return dx * dx + dz * dz <= MoonPlainRadius * MoonPlainRadius;
         }
 
         private static SpaceEnvironment instance;
 
-        private Material returnGateDiscMat;
+        private System.Collections.Generic.List<Material> returnGateDiscMats =
+            new System.Collections.Generic.List<Material>();
 
         public static void Ensure()
         {
@@ -392,15 +425,55 @@ namespace Groundfire
             instance = go.AddComponent<SpaceEnvironment>();
         }
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the whole
+        // Vossk space zone — second star shell, planet, moon,
+        // station, return gate and dock zone — built lazily by
+        // VosskWorld.EnsureBuilt (build 3 wires it behind the first
+        // travel). Every builder takes a WorldId and reads the For()
+        // positions; the Terran calls below pass Terran explicitly,
+        // so Terran startup is unchanged. The sub-populations
+        // (traffic, asteroids, creatures, dock environment) build
+        // themselves the same way.
+        private static bool s_vosskBuilt;
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureVossk called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            s_vosskBuilt = true;
+            instance.BuildVossk();
+        }
+
+        private void BuildVossk()
+        {
+            BuildStarShell(WorldId.Vossk);
+            BuildPlanet(WorldId.Vossk);
+            BuildMoon(WorldId.Vossk);
+            BuildStation(WorldId.Vossk);
+            BuildReturnGate(WorldId.Vossk);
+            BuildDockZone(WorldId.Vossk);
+            SpaceTraffic.EnsureVossk();
+            SpaceAsteroids.EnsureVossk();
+            SpaceCreatures.EnsureVossk();
+            StationDockEnvironment.EnsureVossk();
+        }
+
         private void Awake()
         {
             instance = this;
-            BuildStarShell();
-            BuildPlanet();
-            BuildMoon();
-            BuildStation();
-            BuildReturnGate();
-            BuildDockZone();
+            BuildStarShell(WorldId.Terran);
+            BuildPlanet(WorldId.Terran);
+            BuildMoon(WorldId.Terran);
+            BuildStation(WorldId.Terran);
+            BuildReturnGate(WorldId.Terran);
+            BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
             // 2026-12-02 (Jesse): GoF2-style asteroid drilling — the
@@ -421,11 +494,11 @@ namespace Groundfire
 
         // --- stars ---
 
-        private void BuildStarShell()
+        private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject("StarShell");
+            GameObject shell = new GameObject(world == WorldId.Vossk ? "StarShellVossk" : "StarShell");
             shell.transform.SetParent(transform, false);
-            shell.transform.position = JumpGateSystem.StationPosition;
+            shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
             // 3 tiers: bright (150, size 16–22 m), medium (250, 10–15 m),
             // dim (300, 6–9 m). Each tier is one combined mesh with one
@@ -493,14 +566,14 @@ namespace Groundfire
 
         // --- planet ---
 
-        private void BuildPlanet()
+        private void BuildPlanet(WorldId world)
         {
-            Vector3 centre = PlanetCenter;
+            Vector3 centre = PlanetCenterFor(world);
 
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject("Planet");
+            GameObject planet = new GameObject(world == WorldId.Vossk ? "PlanetVossk" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -514,7 +587,7 @@ namespace Groundfire
             // Atmosphere: slightly larger sphere, faint cyan haze,
             // double-sided, no depth write (the planet shows
             // through; the shell just tints the limb).
-            GameObject atmo = new GameObject("PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Vossk ? "PlanetAtmosphereVossk" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -648,7 +721,7 @@ namespace Groundfire
 
         // --- moon ---
 
-        private void BuildMoon()
+        private void BuildMoon(WorldId world)
         {
             // Surface: the same UV sphere as the planet (256 x 192
             // segments — the terrain needs it: at the old 64 x 32
@@ -665,8 +738,8 @@ namespace Groundfire
             // GroundHeight.At drives on — the mesh and the drivable
             // surface agree. Normals are recomputed so the bowls,
             // rims and relief shade as real 3D.
-            GameObject moon = new GameObject("Moon");
-            moon.transform.position = MoonCentre;
+            GameObject moon = new GameObject(world == WorldId.Vossk ? "MoonVossk" : "Moon");
+            moon.transform.position = MoonCentreFor(world);
             Mesh mesh = BuildSphereMesh(MoonRadius, 256, 192);
             mesh.name = "Moon";
             Vector3[] verts = mesh.vertices;
@@ -836,10 +909,10 @@ namespace Groundfire
 
         // --- station ---
 
-        private void BuildStation()
+        private void BuildStation(WorldId world)
         {
-            Vector3 s = JumpGateSystem.StationPosition;
-            GameObject root = new GameObject("SpaceStation");
+            Vector3 s = JumpGateSystem.StationPositionFor(world);
+            GameObject root = new GameObject(world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
             root.transform.position = s;
 
             // 2026-11-29 graphics pass: no reflection probes in
@@ -913,24 +986,33 @@ namespace Groundfire
 
         // --- return gate + dock zone ---
 
-        private void BuildReturnGate()
+        private void BuildReturnGate(WorldId world)
         {
-            JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePosition, JumpGateSystem.ReturnGateYaw,
-                "JumpGateSpace", true, out returnGateDiscMat);
+            Material discMat;
+            JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
+                world == WorldId.Vossk ? "JumpGateSpaceVossk" : "JumpGateSpace", true, out discMat, world);
+            if (discMat != null)
+            {
+                returnGateDiscMats.Add(discMat);
+            }
         }
 
         private void Update()
         {
-            // Pulse the return gate's disc (own material instance —
-            // the ground gate's disc is pulsed by JumpGateSystem).
-            if (returnGateDiscMat != null)
+            // Pulse the return gates' discs (own material instances
+            // — the ground gates' discs are pulsed by JumpGateSystem).
+            for (int i = 0; i < returnGateDiscMats.Count; i++)
             {
-                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
-                returnGateDiscMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                Material discMat = returnGateDiscMats[i];
+                if (discMat != null)
+                {
+                    float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
+                    discMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                }
             }
         }
 
-        private void BuildDockZone()
+        private void BuildDockZone(WorldId world)
         {
             // The dock pad IS a garage: same GarageZone trigger as
             // the town garages (INTERACT to open, uniform roster).
@@ -938,11 +1020,13 @@ namespace Groundfire
             // identical at every location, and no per-town stock
             // exists. GarageZone creates its own trigger collider
             // (radius = WorldData.GarageRadius = 25 m) on this
-            // GameObject, centred on the pad.
-            GameObject zone = new GameObject("StationDockZone");
-            zone.transform.position = new Vector3(JumpGateSystem.StationPosition.x, 262f, JumpGateSystem.StationPosition.z);
+            // GameObject, centred on the pad. Vossk: the Vossk
+            // twin, so the station shows as "Dusthaven — Vossk"
+            // in the lists and docks as the Vossk town.
+            GameObject zone = new GameObject(world == WorldId.Vossk ? "StationDockZoneVossk" : "StationDockZone");
+            zone.transform.position = new Vector3(JumpGateSystem.StationPositionFor(world).x, 262f, JumpGateSystem.StationPositionFor(world).z);
             GarageZone gz = zone.AddComponent<GarageZone>();
-            gz.Town = TownId.Dusthaven;
+            gz.Town = world == WorldId.Vossk ? TownId.VosskDusthaven : TownId.Dusthaven;
         }
     }
 
@@ -977,10 +1061,51 @@ namespace Groundfire
             new Color(0.65f, 0.65f, 0.68f),
         };
 
-        private static SpaceTraffic instance;
+        private static readonly System.Collections.Generic.Dictionary<WorldId, SpaceTraffic> s_instances =
+            new System.Collections.Generic.Dictionary<WorldId, SpaceTraffic>();
         public static SpaceTraffic Instance
         {
-            get { return instance; }
+            get { return InstanceFor(WorldId.Terran); }
+        }
+
+        public static SpaceTraffic InstanceFor(WorldId world)
+        {
+            SpaceTraffic found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
+        // traffic population per world. Awake runs synchronously
+        // inside AddComponent, so EnsureVossk stages the world in
+        // s_createWorld first and Awake consumes it (same pattern as
+        // NpcSpawner). The Terran instance is added by
+        // SpaceEnvironment.Awake with the default (Terran).
+        private static WorldId s_createWorld = WorldId.Terran;
+
+        /// <summary>Which world's station this traffic flies around.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (InstanceFor(WorldId.Vossk) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("SpaceTrafficVossk");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        /// <summary>Hides / restores every world's traffic ships (GarageUI).</summary>
+        public static void SetGarageHiddenAll(bool hidden)
+        {
+            foreach (SpaceTraffic t in s_instances.Values)
+            {
+                if (t != null)
+                {
+                    t.SetGarageHidden(hidden);
+                }
+            }
         }
 
         // 2026-12-01 (Jesse): no outside vehicles visible inside the
@@ -998,7 +1123,22 @@ namespace Groundfire
 
         private void Awake()
         {
-            instance = this;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World))
+            {
+                Debug.LogWarning("[SpaceTraffic] A second instance for world " + World + " registered — replacing the old one.");
+            }
+            s_instances[World] = this;
+        }
+
+        private void OnDestroy()
+        {
+            SpaceTraffic current;
+            if (s_instances.TryGetValue(World, out current) && current == this)
+            {
+                s_instances.Remove(World);
+            }
         }
 
         /// <summary>
@@ -1063,7 +1203,7 @@ namespace Groundfire
             System.Random rng = new System.Random(777);
             for (int i = 0; i < ShipCount; i++)
             {
-                ships[i] = BuildShip("SpaceTrafficShip" + i, HullTints[i % HullTints.Length]);
+                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : ""), HullTints[i % HullTints.Length]);
                 ships[i].transform.SetParent(transform, false);
                 RespawnShip(i, rng, true);
             }
@@ -1071,7 +1211,7 @@ namespace Groundfire
 
         private void Update()
         {
-            Vector3 centre = JumpGateSystem.StationPosition;
+            Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < ShipCount; i++)
             {
                 if (ships[i] == null)
@@ -1089,7 +1229,7 @@ namespace Groundfire
 
         private void RespawnShip(int i, System.Random rng, bool randomStart)
         {
-            Vector3 centre = JumpGateSystem.StationPosition;
+            Vector3 centre = JumpGateSystem.StationPositionFor(World);
             // 2026-11-30 moon: a traffic ship's straight pass must
             // not cross the moon (centre (8750, 0, 650), radius
             // 350 m, top y = 350 — right in the 180–330 m traffic
@@ -1098,7 +1238,9 @@ namespace Groundfire
             // y = 400 (see PathThreatensMoon); 8 tries, then accept
             // the last roll so a pathological RNG sequence can never
             // stall the respawn. Count, speeds and behaviour are
-            // otherwise identical.
+            // otherwise identical. 2026-12-02 (build 18): the moon
+            // is this world's moon (Vossk traffic avoids the Vossk
+            // moon, Terran traffic the Terran moon).
             Vector3 start = centre;
             for (int attempt = 0; attempt < 8; attempt++)
             {
@@ -1142,9 +1284,10 @@ namespace Groundfire
         /// allowed. The 400 m cylinder (not 350) keeps ships out
         /// of the plain's airspace as well as the rock.
         /// </summary>
-        private static bool PathThreatensMoon(Vector3 start, Vector3 dir)
+        private bool PathThreatensMoon(Vector3 start, Vector3 dir)
         {
-            Vector2 m = new Vector2(SpaceEnvironment.MoonCentre.x, SpaceEnvironment.MoonCentre.z);
+            Vector3 moon = SpaceEnvironment.MoonCentreFor(World);
+            Vector2 m = new Vector2(moon.x, moon.z);
             Vector2 s = new Vector2(start.x, start.z);
             Vector2 d = new Vector2(dir.x, dir.z);
             float dLen2 = d.sqrMagnitude;
@@ -1238,6 +1381,36 @@ namespace Groundfire
         private Vector3[] tumbleAxes = new Vector3[AsteroidCount];
         private float[] tumbleSpeeds = new float[AsteroidCount];
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one belt
+        // per world. Same s_createWorld staging as SpaceTraffic
+        // (Awake runs inside AddComponent). No singleton — nothing
+        // looks the belt up; AsteroidMining scans the static
+        // Asteroid.All list by distance, so one manager covers both
+        // belts and no second AsteroidMining instance is needed.
+        private static WorldId s_createWorld = WorldId.Terran;
+        private static bool s_vosskBuilt;
+
+        /// <summary>Which world's station this belt orbits.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            s_vosskBuilt = true;
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("SpaceAsteroidsVossk");
+            go.AddComponent<SpaceAsteroids>();
+        }
+
+        private void Awake()
+        {
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+        }
+
         private void Start()
         {
             // The asteroid is scenery, not a creature, so it has no
@@ -1265,10 +1438,10 @@ namespace Groundfire
                 rockMat.SetFloat("_Smoothness", 0.5f);
             }
             System.Random rng = new System.Random(20261130);
-            Vector3 centre = JumpGateSystem.StationPosition;
+            Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i);
+                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -1277,6 +1450,10 @@ namespace Groundfire
                 // Belt: ring 300-900 m from the station, clear of the
                 // dock pad (25 m) and the traffic lanes by placement
                 // alone — the rocks are spread over the whole ring.
+                // 2026-12-02 (build 18): the seed is the same for
+                // both worlds, so the Vossk belt is the Terran belt's
+                // exact mirror (same angles, distances, classes and
+                // ores), offset +20000 m X.
                 float angle = (float)rng.NextDouble() * Mathf.PI * 2f;
                 float dist = 300f + (float)rng.NextDouble() * 600f;
                 float y = 100f + (float)rng.NextDouble() * 300f;
@@ -1347,10 +1524,48 @@ namespace Groundfire
             new System.Collections.Generic.List<Drifter>();
         private float elapsed;
 
-        private static SpaceCreatures instance;
+        private static readonly System.Collections.Generic.Dictionary<WorldId, SpaceCreatures> s_instances =
+            new System.Collections.Generic.Dictionary<WorldId, SpaceCreatures>();
         public static SpaceCreatures Instance
         {
-            get { return instance; }
+            get { return InstanceFor(WorldId.Terran); }
+        }
+
+        public static SpaceCreatures InstanceFor(WorldId world)
+        {
+            SpaceCreatures found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
+        // drifter population per world (same s_createWorld staging
+        // as SpaceTraffic).
+        private static WorldId s_createWorld = WorldId.Terran;
+
+        /// <summary>Which world's station these drifters circle.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (InstanceFor(WorldId.Vossk) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("SpaceCreaturesVossk");
+            go.AddComponent<SpaceCreatures>();
+        }
+
+        /// <summary>Hides / restores every world's space creatures (GarageUI).</summary>
+        public static void SetGarageHiddenAll(bool hidden)
+        {
+            foreach (SpaceCreatures c in s_instances.Values)
+            {
+                if (c != null)
+                {
+                    c.SetGarageHidden(hidden);
+                }
+            }
         }
 
         // 2026-12-01 (Jesse): no outside creatures visible inside
@@ -1367,7 +1582,22 @@ namespace Groundfire
 
         private void Awake()
         {
-            instance = this;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World))
+            {
+                Debug.LogWarning("[SpaceCreatures] A second instance for world " + World + " registered — replacing the old one.");
+            }
+            s_instances[World] = this;
+        }
+
+        private void OnDestroy()
+        {
+            SpaceCreatures current;
+            if (s_instances.TryGetValue(World, out current) && current == this)
+            {
+                s_instances.Remove(World);
+            }
         }
 
         /// <summary>
@@ -1426,7 +1656,7 @@ namespace Groundfire
         private void Start()
         {
             System.Random rng = new System.Random(90210);
-            Vector3 centre = JumpGateSystem.StationPosition;
+            Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < 3; i++)
             {
                 SpawnDrifter("SpaceWhale", centre,
@@ -1509,8 +1739,49 @@ namespace Groundfire
     /// </summary>
     public class StationDockEnvironment : MonoBehaviour
     {
-        private static readonly Vector3 PadPosition = new Vector3(
-            JumpGateSystem.StationPosition.x, 262f, JumpGateSystem.StationPosition.z);
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
+        // dock environment per world, each watching its own pad.
+        // FLAG-GUARDED (same shape as MoonDockEnvironment): an
+        // instance only ever resets what IT set. The old
+        // `else if (CurrentEnvironment == Space) SetEnvironment
+        // (Ground)` would have made the two instances fight — the
+        // Terran poller resetting Space while the player stands at
+        // the Vossk pad and vice versa. With the flag, each
+        // instance touches the environment only for its own pad.
+        private static WorldId s_createWorld = WorldId.Terran;
+        private static bool s_vosskBuilt;
+
+        /// <summary>Which world's station pad this watches.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            s_vosskBuilt = true;
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("StationDockEnvironmentVossk");
+            go.AddComponent<StationDockEnvironment>();
+        }
+
+        private void Awake()
+        {
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+        }
+
+        private Vector3 PadPosition
+        {
+            get
+            {
+                Vector3 s = JumpGateSystem.StationPositionFor(World);
+                return new Vector3(s.x, 262f, s.z);
+            }
+        }
+
+        private bool setSpace;
 
         private void Update()
         {
@@ -1522,10 +1793,12 @@ namespace Groundfire
             if (Vector3.Distance(p, PadPosition) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Space);
+                setSpace = true;
             }
-            else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Space)
+            else if (setSpace)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
+                setSpace = false;
             }
         }
     }

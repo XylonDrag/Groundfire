@@ -274,12 +274,11 @@ namespace Groundfire
         /// </summary>
         private NpcAI FindLockCandidate(Camera cam)
         {
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner == null)
-            {
-                return null;
-            }
-            List<NpcAI> npcs = spawner.GetLiveNpcs();
+            // 2026-12-02 (galaxy map, build 18): both worlds' live
+            // NPCs — a Vossk lock candidate must be findable in
+            // Vossk, and a Terran one in Terran. The angle/range
+            // checks below filter by distance anyway.
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
             Vector3 camPos = cam.transform.position;
             Vector3 camForward = cam.transform.forward;
             NpcAI best = null;
@@ -355,8 +354,9 @@ namespace Groundfire
             {
                 return false;
             }
-            NpcSpawner spawner = NpcSpawner.Instance;
-            if (spawner != null && !spawner.GetLiveNpcs().Contains(npc))
+            // 2026-12-02 (galaxy map, build 18): the lock is valid
+            // only while the NPC is live in EITHER world's list.
+            if (!NpcSpawner.GetAllLiveNpcs().Contains(npc))
             {
                 return false;
             }

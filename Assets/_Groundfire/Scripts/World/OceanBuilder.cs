@@ -588,8 +588,9 @@ namespace Groundfire
         // Idempotent; called by VosskWorld.EnsureBuilt on first
         // travel (build 3), never at startup. Does NOT call
         // OceanStations.Ensure (its own EnsureVossk, called by
-        // VosskWorld) and does NOT add OceanFishing — fishing
-        // follows the creatures in build 2b.
+        // VosskWorld). 2026-12-02 (galaxy map, build 18 — Vossk
+        // copy): fishing DOES follow the creatures now — a second
+        // OceanFishing with World = Vossk (see OceanFishing.cs).
         private static bool s_vosskBuilt;
         public static void EnsureVossk()
         {
@@ -616,6 +617,11 @@ namespace Groundfire
             BuildSkyStation(offsetX, "Vossk", TownId.VosskSkyStation);
             BuildWaterStation(offsetX, "Vossk", TownId.VosskWaterStation);
             BuildGuideBeacons(offsetX, "Vossk");
+            // 2026-12-02 (galaxy map, build 18): the Vossk fishing
+            // manager — World is set after AddComponent (Awake only
+            // builds the harpoon beam, which is world-independent).
+            OceanFishing vosskFishing = gameObject.AddComponent<OceanFishing>();
+            vosskFishing.World = WorldId.Vossk;
         }
 
         // ------------------------------------------------------------------

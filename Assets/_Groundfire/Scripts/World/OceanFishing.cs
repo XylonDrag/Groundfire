@@ -93,6 +93,17 @@ namespace Groundfire
         /// <summary>How far away a fish can be aimed at / harpooned.</summary>
         public const float FishRange = 120f;
 
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
+        // world's ocean this fishes. Set by OceanBuilder when the
+        // instance is added (Terran in Awake, Vossk in
+        // BuildVosskWorld). ScanTargets reads the spawner for this
+        // world, so the Vossk instance only ever sees Vossk fish —
+        // and the Terran one finds no in-range targets in the Vossk
+        // ocean anyway (harpoon range 120 m), so two instances are
+        // safe. Update already gates on OceanBuilder.IsInOcean
+        // (world-aware).
+        public WorldId World = WorldId.Terran;
+
         /// <summary>Hunt breaks when the fish gets this far away.</summary>
         public const float HuntBreakRange = 150f;
 
@@ -403,7 +414,7 @@ namespace Groundfire
                 return;
             }
             nextTargetScan = Time.time + 5f;
-            CreatureSpawner spawner = CreatureSpawner.Instance;
+            CreatureSpawner spawner = CreatureSpawner.InstanceFor(World);
             if (spawner == null)
             {
                 return;

@@ -68,16 +68,27 @@ namespace Groundfire
 {
     public class CreatureSpawner : MonoBehaviour
     {
-        private static CreatureSpawner instance;
+        private static readonly Dictionary<WorldId, CreatureSpawner> s_instances =
+            new Dictionary<WorldId, CreatureSpawner>();
         public static CreatureSpawner Instance
         {
-            get { return instance; }
+            get { return InstanceFor(WorldId.Terran); }
+        }
+
+        public static CreatureSpawner InstanceFor(WorldId world)
+        {
+            CreatureSpawner found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
         }
 
         /// <summary>How many ambient creatures exist (verify scripts).</summary>
         public static int CreatureCount
         {
-            get { return instance != null ? instance.creatures.Count : 0; }
+            get
+            {
+                CreatureSpawner terran = InstanceFor(WorldId.Terran);
+                return terran != null ? terran.creatures.Count : 0;
+            }
         }
 
         /// <summary>
@@ -88,7 +99,49 @@ namespace Groundfire
         /// </summary>
         public static IReadOnlyList<Transform> SubmersibleTransforms
         {
-            get { return instance != null ? instance.submersibles : null; }
+            get { return SubmersibleTransformsFor(WorldId.Terran); }
+        }
+
+        /// <summary>The submersibles of one world's ocean (OceanBubbles routes by the camera's world).</summary>
+        public static IReadOnlyList<Transform> SubmersibleTransformsFor(WorldId world)
+        {
+            CreatureSpawner spawner = InstanceFor(world);
+            return spawner != null ? spawner.submersibles : null;
+        }
+
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
+        // ambient population per world — same counts, same homes,
+        // offset +20,000 m X. Awake runs synchronously inside
+        // AddComponent, so EnsureVossk stages the world in
+        // s_createWorld first and Awake consumes it (same pattern as
+        // NpcSpawner). The Terran instance is built by
+        // TerrainGenerator.Awake with the default (Terran).
+        private static WorldId s_createWorld = WorldId.Terran;
+
+        /// <summary>Which world's ambient population this spawns.</summary>
+        public WorldId World { get; private set; }
+
+        public static void EnsureVossk()
+        {
+            if (InstanceFor(WorldId.Vossk) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Vossk;
+            GameObject go = new GameObject("CreatureSpawnerVossk");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        /// <summary>Hides / restores every world's creatures (GarageUI).</summary>
+        public static void SetGarageHiddenAll(bool hidden)
+        {
+            foreach (CreatureSpawner spawner in s_instances.Values)
+            {
+                if (spawner != null)
+                {
+                    spawner.SetGarageHidden(hidden);
+                }
+            }
         }
 
         /// <summary>
@@ -98,7 +151,7 @@ namespace Groundfire
         /// </summary>
         public static void Ensure()
         {
-            if (instance != null)
+            if (InstanceFor(WorldId.Terran) != null)
             {
                 return;
             }
@@ -452,9 +505,25 @@ namespace Groundfire
 
         private void Awake()
         {
-            instance = this;
+            World = s_createWorld;
+            s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World) && s_instances[World] != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            s_instances[World] = this;
             BuildPrototypes();
             SpawnAll();
+        }
+
+        private void OnDestroy()
+        {
+            CreatureSpawner current;
+            if (s_instances.TryGetValue(World, out current) && current == this)
+            {
+                s_instances.Remove(World);
+            }
         }
 
         // ------------------------------------------------------------------
@@ -699,7 +768,7 @@ namespace Groundfire
                 Spawn(Kind.Deer, home,
                     40f + (float)rng.NextDouble() * 40f,
                     0.05f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.97f,
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.97f,
                     0f, 0f, rng, 0f, true, 1.94f);
             }
             Vector3[] wolfHomes = new Vector3[]
@@ -714,7 +783,7 @@ namespace Groundfire
                 Spawn(Kind.Wolf, home,
                     50f + (float)rng.NextDouble() * 40f,
                     0.06f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.39f,
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.39f,
                     0f, 0f, rng, 0f, true, 0.77f);
             }
             Vector3[] foxHomes = new Vector3[]
@@ -731,7 +800,7 @@ namespace Groundfire
                 Spawn(Kind.Fox, home,
                     30f + (float)rng.NextDouble() * 30f,
                     0.07f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x, home.z) + 0.23f,
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.23f,
                     0f, 0f, rng, 0f, true, 0.46f);
             }
             // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
@@ -789,9 +858,18 @@ namespace Groundfire
                 renderer.sharedMaterial = materials[kind];
             }
             // No collider, no health, no AI — ambient by construction.
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // orbit centre is this world's home — every home in
+            // SpawnAll is a Terran coordinate, offset here so the
+            // whole population mirrors at +20,000 m X. Heights /
+            // depths (baseY) are world-independent; the grounded
+            // kinds' baseY is sampled at the offset home in
+            // SpawnAll, and Update re-samples the terrain under each
+            // animal every frame (position-routed, so it reads the
+            // right world's terrain).
             Creature c = new Creature();
             c.transform = go.transform;
-            c.centre = centre;
+            c.centre = centre + new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
             c.radius = radius;
             c.angularSpeed = angularSpeed;
             c.phase = (float)rng.NextDouble() * Mathf.PI * 2f;
@@ -870,7 +948,17 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void UpdateMineCreatures()
         {
-            bool underground = MineGateway.IsUnderground;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): each
+            // instance only runs its mine population while the player
+            // is underground in ITS OWN world (read from the
+            // player's x — Terran mine x -1000..1000, Vossk mine
+            // x 19000..21000). Without the gate both instances
+            // would spawn rats in both mines at once.
+            VehicleController player = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            bool underground = MineGateway.IsUnderground
+                && player != null
+                && WorldData.WorldForX(player.transform.position.x) == World;
             if (underground && !mineCreaturesActive)
             {
                 SpawnMineCreatures();
@@ -993,12 +1081,23 @@ namespace Groundfire
             }
             // No collider, no health, no AI — ambient by construction.
             go.transform.localScale = Vector3.one * scale;
+            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+            // loop vertices are Terran tunnel coords — offset them
+            // into this world's mine, so Vossk rats run the Vossk
+            // tunnels. LoopLength is computed on the offset loop
+            // (same lengths, same speeds).
+            Vector3[] worldLoop = new Vector3[loop.Length];
+            float ox = WorldData.WorldOffsetFor(World);
+            for (int i = 0; i < loop.Length; i++)
+            {
+                worldLoop[i] = loop[i] + new Vector3(ox, 0f, 0f);
+            }
             Creature c = new Creature();
             c.transform = go.transform;
-            c.path = loop;
+            c.path = worldLoop;
             c.pathSpeed = speed;
             c.pathDist = startDist;
-            c.pathLength = LoopLength(loop);
+            c.pathLength = LoopLength(worldLoop);
             c.scale = scale;
             c.height = height;
             c.yawOffset = 0f; // both mine models are nose +Z
