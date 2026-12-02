@@ -649,6 +649,12 @@ namespace Groundfire
             {
                 cycle.enabled = false;
             }
+            // 2026-12-02 (build #37, Jesse): the far clip plane
+            // (6000 m) never hid the ground world — the ocean
+            // reaches x 5000 (2-3 km from any space position) and
+            // the terrain x 3300 (3.7-4.7 km). Hide the land-side
+            // roots outright while in space.
+            SpaceVisibility.SetSpaceMode(true);
         }
 
         private void RestoreGroundRendering()
@@ -679,6 +685,9 @@ namespace Groundfire
                 // mostly for the immediate frame.
                 cycle.enabled = true;
             }
+            // 2026-12-02 (build #37): back on the ground — restore
+            // the land-side roots hidden by ApplySpaceRendering.
+            SpaceVisibility.SetSpaceMode(false);
         }
 
         // --- gate visuals (shared by both gates) ---

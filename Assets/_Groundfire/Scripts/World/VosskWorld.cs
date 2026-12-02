@@ -142,6 +142,11 @@ namespace Groundfire
                 RunStep(i);
             }
             s_built = true;
+            // 2026-12-02 (build #37): the world can be built while
+            // the player is already in space (the inter-world jump
+            // builds it before teleporting) — the new land-side
+            // objects must start hidden and appear on return.
+            SpaceVisibility.Reapply();
             Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
         }
 
@@ -183,6 +188,9 @@ namespace Groundfire
                 LoadingScreen.Instance.SetProgress(1f, "Building the Vossk homeworld…");
             }
             s_built = true;
+            // 2026-12-02 (build #37): see EnsureBuilt — a world
+            // built while the player is in space starts hidden.
+            SpaceVisibility.Reapply();
             Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
         }
 

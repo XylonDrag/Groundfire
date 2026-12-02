@@ -1,0 +1,184 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// 2026-12-02 (build #37, Jesse): "You should not be able to see the land area from space."
+    /// In space near the Moon Station the whole land-side world was plainly visible floating in
+    /// the blackness — the terrain slab (brown-sided, coloured town strips on top) and the blue
+    /// ocean band — while the planet sphere below was correct.
+    ///
+    /// ROOT CAUSE: JumpGateSystem.ApplySpaceRendering() hid the ground world only with the camera
+    /// far clip plane (6000 m), on the assumption "Ground terrain is ~7 km away". That distance
+    /// is wrong. The space zone is clamped to x 7000..9000, y 60..500 (SpaceCenterX 8000,
+    /// SpaceHalfExtent 1000, SpaceMinY 60, SpaceMaxY 500); the ocean reaches x 5000 (2-3 km from
+    /// any legal space position) and the terrain reaches x 3300 (3.7-4.7 km). Both are inside the
+    /// 6000 m far clip at EVERY legal space position, so the clip never hid them. The fix is to
+    /// hide the land-side roots outright while JumpGateSystem.IsInSpace is true, and restore them
+    /// on return. The far clip stays as it is (a second layer of culling for distant objects).
+    ///
+    /// WHAT IS HIDDEN (land-side only, both worlds + stunt area). Every entry is an object that
+    /// is unconditionally active whenever it exists — no builder ever SetActive(false) on one of
+    /// these roots (TownBuilder's SetActive calls are on garage building parts, children of the
+    /// town roots) — so restoring is a plain SetActive(true):
+    ///   Terrain, TerrainVossk, TerrainStunt — the three terrain meshes (children of the
+    ///     TerrainGenerator scene host; the host itself stays enabled, so SampleHeight keeps
+    ///     working and no builder Update is paused).
+    ///   OceanBuilder — the whole ocean root: water bands, seabed, bridge, Oil Rig, Sky Station,
+    ///     water station, guide beacons, garage zones (both worlds build into this one root).
+    ///     Hiding it pauses OceanBuilder.Update (water scroll + underwater fog) and OceanFishing
+    ///     — all in-world only, and all resume on return.
+    ///   OceanStations — the extra water/deep stations (own root; its Update is environment-only).
+    ///   TownBuilder, TownBuilderVossk — the 8 ground towns per world, with buildings, roads,
+    ///     props, city glass and the sunset clouds (all children of the builder hosts).
+    ///     DayNightCycle is a SEPARATE root and is NOT touched — ApplySpaceRendering /
+    ///     RestoreGroundRendering keep owning its enabled flag.
+    ///   RoadBuilder, RoadBuilderVossk, PropPlacer, PropPlacerVossk — roads, driveways, glows,
+    ///     rails and ground props (children of the builder hosts; neither builder has an Update).
+    ///   StuntArea, StuntVolcano — the CD2 stunt area: all 283 props + the volcano slabs. The
+    ///     stunt rect (x 32000..92000) sits 4 km from the Vossk space zone, inside the far clip.
+    ///   StuntGateTerran, StuntGateReturn — the magenta ground/stunt gates + light columns.
+    ///     The "StuntGate" component host stays enabled (its Update only pulses the disc
+    ///     material — invisible while hidden, harmless).
+    ///   StuntCourses — the 9 ground course gates live under this root's ring objects (see
+    ///     prefixes). Hiding it pauses StuntCourses.Update (proximity/popup logic) — nothing can
+    ///     trigger 24+ km from the courses, and it resumes on return. Its StuntCourseUI popup
+    ///     child is hidden with it; the popup can never be open in space (it only opens within
+    ///     500 m of a course start on the ground and dismisses 1200 m out — the nearest space
+    ///     gate is 24+ km away).
+    ///   SkyRingCourse — the sky course root (the 300 m gold start beacon is a child). Hiding it
+    ///     pauses SkyRingCourse.Update the same way; its RingCourseUI popup child follows the
+    ///     same argument as StuntCourses. The 15 rings themselves are scene roots (see prefixes).
+    /// Scene-root PREFIXES (course rings are scene roots, not children of the course roots):
+    ///   "RingCourse_Ring" — the 15 sky rings (SkyRingCourse.RingCount, x = 1500, y = 120).
+    ///   "StuntCourse_" — the 37 stunt-course gate rings (the trailing underscore keeps the
+    ///     "StuntCourses" root itself out of the prefix match; it is hidden by exact name).
+    ///
+    /// WHAT STAYS VISIBLE, no exceptions: the planet + atmosphere, stars, asteroids, the moon,
+    /// the Moon Station / Space Station / space dock, the jump gates (ground + inter-world +
+    /// return), space NPC traffic, the player's ship, and all HUD/marker UI. The mine
+    /// (UndergroundMine / UndergroundMineVossk) is out of scope and is never touched.
+    ///
+    /// DELIBERATELY NOT HIDDEN: ground NPCs (NpcSpawner / NpcSpawnerVossk) and ambient creatures
+    /// (CreatureSpawner / CreatureSpawnerVossk) — car/fish-sized, ~4 km away at the nearest legal
+    /// space position, sub-pixel; hiding the spawner roots would also freeze their spawn logic,
+    /// and mine creatures share the CreatureSpawner root. The invisible "StuntGateTrigger" and
+    /// "OceanBubbles" (underwater, DontDestroyOnLoad) are skipped for the same reason.
+    ///
+    /// DRIVEN BY the existing rendering-swap funnel, not a poll: JumpGateSystem.ApplySpaceRendering
+    /// calls SetSpaceMode(true) and RestoreGroundRendering calls SetSpaceMode(false), so every
+    /// transition is covered — gate jump, Kahdor TeleportPlayer, space-save restore
+    /// (RestoreSpaceAfterLoad) and the grounded-in-world safety net. VosskWorld and StuntArea call
+    /// Reapply() when their builds complete, because a world can be built WHILE the player is
+    /// already in space (the inter-world jump builds Vossk before teleporting) — the newly built
+    /// land-side objects must start hidden and appear on return. SetSpaceMode is idempotent, so
+    /// repeated jumps and re-applies cannot leak a hidden object.
+    ///
+    /// COLLECTION: roots are re-collected (GameObject.Find by exact name + a scene-root prefix
+    /// scan) on every call and merged into a persistent cache — never cleared, because a hidden
+    /// object cannot be found again and the cache is the only handle back to it. Collection runs
+    /// once per jump / world build, never per frame.
+    /// </summary>
+    public static class SpaceVisibility
+    {
+        // Exact GameObject names hidden while in space (see the header for what each covers).
+        private static readonly string[] s_landRoots = new string[]
+        {
+            "Terrain",
+            "TerrainVossk",
+            "TerrainStunt",
+            "OceanBuilder",
+            "OceanStations",
+            "TownBuilder",
+            "TownBuilderVossk",
+            "RoadBuilder",
+            "RoadBuilderVossk",
+            "PropPlacer",
+            "PropPlacerVossk",
+            "StuntArea",
+            "StuntVolcano",
+            "StuntGateTerran",
+            "StuntGateReturn",
+            "StuntCourses",
+            "SkyRingCourse",
+        };
+
+        // Scene-root prefixes hidden while in space (course rings are scene roots).
+        private static readonly string[] s_landRootPrefixes = new string[]
+        {
+            "RingCourse_Ring",
+            "StuntCourse_",
+        };
+
+        // Persistent cache — never cleared (a hidden object cannot be found again).
+        private static readonly List<GameObject> s_cached = new List<GameObject>();
+
+        /// <summary>Re-applies the visibility for the current side (space vs ground).</summary>
+        public static void Reapply()
+        {
+            SetSpaceMode(JumpGateSystem.IsInSpace);
+        }
+
+        /// <summary>Hides the land-side world when inSpace, restores it otherwise. Idempotent.</summary>
+        public static void SetSpaceMode(bool inSpace)
+        {
+            Collect();
+            int changed = 0;
+            for (int i = s_cached.Count - 1; i >= 0; i--)
+            {
+                GameObject go = s_cached[i];
+                if (go == null)
+                {
+                    s_cached.RemoveAt(i);
+                    continue;
+                }
+                bool wantActive = !inSpace;
+                if (go.activeSelf != wantActive)
+                {
+                    go.SetActive(wantActive);
+                    changed++;
+                }
+            }
+            if (changed > 0)
+            {
+                Debug.Log("[SpaceVisibility] " + (inSpace ? "Hid " : "Restored ")
+                    + changed + " land-side objects (" + s_cached.Count + " tracked).");
+            }
+        }
+
+        // Re-collects the land-side roots and merges them into the cache. GameObject.Find only
+        // finds ACTIVE objects, so this runs on every call: objects built since the last call
+        // (a world built while in space) are picked up here, and objects already hidden stay
+        // tracked through the cache.
+        private static void Collect()
+        {
+            for (int i = 0; i < s_landRoots.Length; i++)
+            {
+                GameObject go = GameObject.Find(s_landRoots[i]);
+                if (go != null && !s_cached.Contains(go))
+                {
+                    s_cached.Add(go);
+                }
+            }
+            GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                GameObject root = roots[r];
+                if (root == null || s_cached.Contains(root))
+                {
+                    continue;
+                }
+                for (int p = 0; p < s_landRootPrefixes.Length; p++)
+                {
+                    if (root.name.StartsWith(s_landRootPrefixes[p]))
+                    {
+                        s_cached.Add(root);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}

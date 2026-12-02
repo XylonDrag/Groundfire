@@ -478,6 +478,9 @@ namespace Groundfire
                 }
             }
             s_built = true;
+            // 2026-12-02 (build #37): a world built while the player
+            // is in space starts hidden (same rule as VosskWorld).
+            SpaceVisibility.Reapply();
             Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
         }
 
@@ -518,6 +521,9 @@ namespace Groundfire
                 LoadingScreen.Instance.SetProgress(1f, "Building the stunt area…");
             }
             s_built = true;
+            // 2026-12-02 (build #37): see EnsureBuilt — a world
+            // built while the player is in space starts hidden.
+            SpaceVisibility.Reapply();
             Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
         }
 
