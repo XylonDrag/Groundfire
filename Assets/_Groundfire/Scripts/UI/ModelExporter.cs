@@ -46,7 +46,7 @@ namespace Groundfire
     /// so a multi-material model (GoF3 ships) exports with its
     /// largest textured part's diffuse only; the other parts'
     /// textures do not survive the round trip. The rear exhaust
-    /// flame parts (FlameBlue / FlameCore / nozzle / discs) are
+    /// flame parts (FlameBlue / FlameCore / discs) are
     /// effect geometry and are NOT exported. The exported mesh is
     /// the runtime mesh, so a primitive-built car exports as one
     /// merged OBJ (its per-part solid colours collapse to the one
@@ -59,7 +59,7 @@ namespace Groundfire
         // every vehicle. Never part of the source model.
         private static readonly HashSet<string> SkippedPartNames = new HashSet<string>
         {
-            "FlameBlue", "FlameCore", "ExhaustNozzle", "ExhaustDisc", "ExhaustCore",
+            "FlameBlue", "FlameCore", "ExhaustDisc", "ExhaustCore",
             "Thruster", "ThrusterCore"
         };
 

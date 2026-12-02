@@ -405,9 +405,11 @@ namespace Groundfire
         /// shape and read as one jet on multi-engine ships.
         ///
         /// Per nozzle, all rear-facing (cylinder axis on Z):
-        ///   - "ExhaustNozzle": dark housing bezel, 1.35x the flame
-        ///     diameter, just behind the disc — the round turbine
-        ///     nozzle ring.
+        ///   - NO housing bezel — REMOVED 2026-12-02 (Jesse: "get
+        ///     rid of the black mesh"). The dark "ExhaustNozzle"
+        ///     ring (1.35x the flame diameter, just behind the disc)
+        ///     is gone; the exhaust is the glowing disc + white core
+        ///     + flames only.
         ///   - glowing disc (the turbine face, in the exhaust colour)
         ///     + smaller white core disc proud of it (white-hot
         ///     centre, coloured ring).
@@ -434,7 +436,7 @@ namespace Groundfire
         /// flameDiameter scales to the vehicle (Batmobile 0.45,
         /// Mammoth 0.50, Duster/DeLorean/Raider 0.40, Bulwark
         /// 0.45, mods from the collider width, clamped 0.30–0.50)
-        /// and sizes the nozzle + discs; the plume radius comes
+        /// and sizes the discs; the plume radius comes
         /// from the exhaust settings (default = flameDiameter / 2).
         /// The nozzle positions come from the vehicle's engineMounts
         /// hardpoint (Hardpoints.ForVehicle / ForMod — the source
@@ -473,8 +475,6 @@ namespace Groundfire
                 whiteMat = MatFreshGlow(Color.white);
             }
             Material flameMat = MatFlameGlow(flameColor);
-            Material housingMat = MatMetal("rearExhaustHousing",
-                new Color(0.05f, 0.05f, 0.06f), 0.45f, 0.4f); // 2026-11-29 graphics pass: metallic 0.9 -> 0.45 (no probes — the bezel read as a void)
             float outerLength = settings.Length;
             float coreLength = settings.Length * VehicleExhaustStore.CoreLengthRatio;
             float outerRadius = settings.Radius > 0f ? settings.Radius : flameDiameter * 0.5f;
@@ -496,11 +496,12 @@ namespace Groundfire
             for (int i = 0; i < nozzlePositions.Length; i++)
             {
                 Vector3 nozzlePos = nozzlePositions[i];
-                // Nozzle bezel: dark ring behind the glowing disc.
-                Part(root, "ExhaustNozzle", PrimitiveType.Cylinder,
-                    new Vector3(nozzlePos.x, nozzlePos.y, nozzlePos.z + 0.05f),
-                    new Vector3(flameDiameter * 1.35f, 0.03f, flameDiameter * 1.35f),
-                    housingMat, eulerZ);
+                // 2026-12-02 (Jesse): the dark "ExhaustNozzle"
+                // housing bezel is REMOVED — the exhaust is the
+                // glowing disc + white core + flames only, no black
+                // ring. The disc below sits at the mount point
+                // (0.04 thick, half embedded in the hull), so it
+                // stays flush with no nudge needed.
                 // Turbine face (exhaust colour) + white-hot centre disc.
                 string discName = isMainThruster ? "Thruster" : "ExhaustDisc";
                 string coreName = isMainThruster ? "ThrusterCore" : "ExhaustCore";
@@ -537,7 +538,7 @@ namespace Groundfire
             // blue glow under the vehicle, and under a FLYING vehicle
             // it hovered in mid-air, where there is no road for it
             // to pool on (the "blue droplet" under ships). The rear
-            // flame itself (FlameBlue / FlameCore, nozzle, discs)
+            // flame itself (FlameBlue / FlameCore, discs)
             // is untouched. GlowSpill stays null; the controller's
             // spill calls (SetGlowSpillActive / UpdateGlowSpillAlpha)
             // are null-safe, as are both handoff sites.
