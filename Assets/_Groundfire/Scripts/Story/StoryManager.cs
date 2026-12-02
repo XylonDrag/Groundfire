@@ -80,10 +80,21 @@ namespace Groundfire
                         MissionManager.ApplyReputationMultiplier(200 + 150 * 3),
                         new Vector3(400f, 0f, -300f), true, 2);
                 case 3:
+                    // 2026-12-02 (build 32, Jesse — "Where is the
+                    // old relay?"): (-100, -700) was the STALE
+                    // shoreline point — MissionManager moved
+                    // ScanPoints[0] to (-100, -640) on 2026-11-29
+                    // because (-100, -700) sits exactly on ShoreZ,
+                    // but this template never followed, so the
+                    // story relay and the board relay were two
+                    // different spots 60 m apart. Now the one relay.
+                    // (Already-active story_3 missions keep their
+                    // saved targetPos — the markers + travel in
+                    // this build still find that point.)
                     return new MissionTemplate("story_3", MissionType.Scan,
                         TownId.IronFlats, TownId.IronFlats, CommodityId.Scrap, 1,
                         MissionManager.ApplyReputationMultiplier(250),
-                        new Vector3(-100f, 0f, -700f), true, 3);
+                        new Vector3(-100f, 0f, -640f), true, 3);
                 case 4:
                     return new MissionTemplate("story_4", MissionType.Delivery,
                         TownId.IronFlats, TownId.Rustport, CommodityId.MachineParts, 6,

@@ -3920,49 +3920,68 @@ namespace Groundfire
                 : null;
             for (int i = 0; i < destinations.Count; i++)
             {
-                TargetLockSystem.AutopilotDestination dest = destinations[i];
-                float dist = Vector3.Distance(dest.Position, fromPos);
-                string label = dest.Name + " — "
-                    + Mathf.RoundToInt(dist).ToString("N0") + " m";
-                GameObject rowObj = new GameObject("DestRow_" + dest.Name);
-                rowObj.transform.SetParent(destPickerContent, false);
-                Image rowImage = rowObj.AddComponent<Image>();
-                bool isActive = activeName != null && activeName == dest.Name;
-                rowImage.color = isActive
-                    ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
-                    : new Color(0.12f, 0.14f, 0.18f, 0.85f);
-                rowImage.raycastTarget = true;
-                Button rowButton = rowObj.AddComponent<Button>();
-                ColorBlock colors = rowButton.colors;
-                colors.normalColor = rowImage.color;
-                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
-                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
-                rowButton.colors = colors;
-                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
-                layout.preferredHeight = 56f;
-                Text rowText = CreateLabel(rowObj.transform, label, 20);
-                RectTransform rowTextRect = rowText.rectTransform;
-                rowTextRect.anchorMin = Vector2.zero;
-                rowTextRect.anchorMax = Vector2.one;
-                rowTextRect.offsetMin = new Vector2(12f, 0f);
-                rowTextRect.offsetMax = new Vector2(-12f, 0f);
-                rowText.alignment = TextAnchor.MiddleLeft;
-                // Capture per-row (a loop-variable closure would
-                // send every row to the last destination).
-                // 2026-12-01 (Jesse): DEST sometimes didn't work —
-                // the rows live in a ScrollRect, and a tap that
-                // moved the finger even slightly scrolled the list
-                // under it, so pointer-up landed on another row (or
-                // empty space) and the Button's click never fired.
-                // The tap handler below fires on the row that took
-                // pointer-down whenever the finger barely moved — a
-                // tap, not a scroll — however far the list glided.
-                // The Button stays for its pressed-state visuals
-                // only (no onClick listener, so nothing double-fires).
-                TargetLockSystem.AutopilotDestination captured = dest;
-                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
-                tapHandler.onTap = delegate { OnDestRowTapped(captured); };
+                AddDestPickerRow(destinations[i], fromPos, activeName);
             }
+            // 2026-12-02 (build 32, Jesse): the active missions
+            // list after the stations (nearest first) — same rows,
+            // same tap, engaging the mission target through
+            // EngageDestination's mission dispatch.
+            List<TargetLockSystem.AutopilotDestination> missions =
+                TargetLockSystem.GetMissionDestinations();
+            for (int i = 0; i < missions.Count; i++)
+            {
+                AddDestPickerRow(missions[i], fromPos, activeName);
+            }
+        }
+
+        // One DEST picker row (station, gate or mission) — the
+        // 2026-12-01 tap handler lives here so the row that took
+        // pointer-down is the row that fires, however far the list
+        // glided under the finger.
+        private void AddDestPickerRow(TargetLockSystem.AutopilotDestination dest,
+            Vector3 fromPos, string activeName)
+        {
+            float dist = Vector3.Distance(dest.Position, fromPos);
+            string label = dest.Name + " — "
+                + Mathf.RoundToInt(dist).ToString("N0") + " m";
+            GameObject rowObj = new GameObject("DestRow_" + dest.Name);
+            rowObj.transform.SetParent(destPickerContent, false);
+            Image rowImage = rowObj.AddComponent<Image>();
+            bool isActive = activeName != null && activeName == dest.Name;
+            rowImage.color = isActive
+                ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
+                : new Color(0.12f, 0.14f, 0.18f, 0.85f);
+            rowImage.raycastTarget = true;
+            Button rowButton = rowObj.AddComponent<Button>();
+            ColorBlock colors = rowButton.colors;
+            colors.normalColor = rowImage.color;
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            rowButton.colors = colors;
+            LayoutElement layout = rowObj.AddComponent<LayoutElement>();
+            layout.preferredHeight = 56f;
+            Text rowText = CreateLabel(rowObj.transform, label, 20);
+            RectTransform rowTextRect = rowText.rectTransform;
+            rowTextRect.anchorMin = Vector2.zero;
+            rowTextRect.anchorMax = Vector2.one;
+            rowTextRect.offsetMin = new Vector2(12f, 0f);
+            rowTextRect.offsetMax = new Vector2(-12f, 0f);
+            rowText.alignment = TextAnchor.MiddleLeft;
+            // Capture per-row (a loop-variable closure would
+            // send every row to the last destination).
+            // 2026-12-01 (Jesse): DEST sometimes didn't work —
+            // the rows live in a ScrollRect, and a tap that
+            // moved the finger even slightly scrolled the list
+            // under it, so pointer-up landed on another row (or
+            // empty space) and the Button's click never fired.
+            // The tap handler below fires on the row that took
+            // pointer-down whenever the finger barely moved — a
+            // tap, not a scroll — however far the list glided.
+            // The Button stays for its pressed-state visuals
+            // only (no onClick listener, so nothing double-fires).
+            TargetLockSystem.AutopilotDestination captured = dest;
+            DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
+            tapHandler.onTap = delegate { OnDestRowTapped(captured); };
         }
 
         // A picker row was tapped: engage the autopilot to that

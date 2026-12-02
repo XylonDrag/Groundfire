@@ -186,6 +186,35 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse — "Where is the old
+        /// relay?"): the ONE world position this mission points
+        /// at — the marker position and the autopilot target, for
+        /// every type. Delivery = the destination town's pad;
+        /// Scan / Bounty = targetPos (scan point / hunt area); a
+        /// live second phase points at its own position instead.
+        /// ObjectiveMarker, the HUD mission markers and the
+        /// autopilot (TargetLockSystem.EngageMission) all read
+        /// this, so a mission can never have a marker and a
+        /// travel target that disagree.
+        /// </summary>
+        public Vector3 TargetPosition()
+        {
+            if (hasSecondPhase && secondPhaseActive)
+            {
+                return secondPhasePos != Vector3.zero ? secondPhasePos : targetPos;
+            }
+            switch (type)
+            {
+                case MissionType.Delivery:
+                    return WorldData.TownPos(to);
+                case MissionType.Scan:
+                case MissionType.Bounty:
+                default:
+                    return targetPos;
+            }
+        }
+
         /// <summary>One-line tracker text, e.g. "Deliver 4 Food Rations  2/4".</summary>
         public string ProgressText()
         {

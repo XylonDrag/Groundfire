@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -165,6 +166,29 @@ namespace Groundfire
         // forces an immediate rebuild (see UpdateStationMarkers).
         private bool markerInSpace;
 
+        // Mission markers (GoF2-style, 2026-12-02 build 32,
+        // Jesse — "Where is the old relay?"): every ACTIVE
+        // mission gets a name label, same pattern as the station
+        // markers above (pooled Texts, on-screen position +
+        // edge-clamped with a direction arrow + distance), so a
+        // mission target is findable from anywhere in the world
+        // — not just when the 3.6 m tracked diamond happens to
+        // be on screen. Max 3: MissionManager.MaxActiveMissions.
+        // Tracked mission = gold "★", the others pale gold "◆".
+        // A separate pool from the stations so the two sets can
+        // be de-overlapped against each other (see
+        // SeparateMissionMarkers) instead of piling up.
+        private const int MaxMissionMarkers = 3;
+        private GameObject[] missionMarkerObjs = new GameObject[MaxMissionMarkers];
+        private Text[] missionMarkerTexts = new Text[MaxMissionMarkers];
+        private string[] missionMarkerLastText = new string[MaxMissionMarkers];
+        private float[] missionMarkerPosX = new float[MaxMissionMarkers];
+        private float[] missionMarkerPosY = new float[MaxMissionMarkers];
+        private bool[] missionMarkerVisible = new bool[MaxMissionMarkers];
+        private System.Collections.Generic.List<MissionInstance> missionMarkerMissions;
+        private float missionMarkerRefreshTimer;
+        private float missionMarkerTextTimer;
+
         private float refreshTimer;
         private float toastTimer;
         private float flashAlpha;
@@ -235,6 +259,7 @@ namespace Groundfire
             UpdateCompass();
             UpdateCrosshair();
             UpdateStationMarkers();
+            UpdateMissionMarkers();
 
             refreshTimer += Time.unscaledDeltaTime;
             if (refreshTimer >= 0.2f)
@@ -593,6 +618,319 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (build 32, Jesse — "Where is the old
+        /// relay?"): one edge-clamped label per ACTIVE mission —
+        /// the station-marker pattern (UpdateStationMarkers),
+        /// fed from MissionManager.ActiveMissions instead of the
+        /// autopilot list. Every mission with a location gets
+        /// one: Scan targetPos, Bounty hunt area, Delivery
+        /// destination town, story second-phase position (all
+        /// through MissionInstance.TargetPosition()). The tracked
+        /// mission reads gold "★", the others pale gold "◆";
+        /// the world-space diamond stays tracked-only.
+        /// Same hide rules as the station markers (pause, no
+        /// live vehicle, no camera); the garage / dialogue /
+        /// main menu hide the whole canvas, so Update() never
+        /// runs there at all. Labels hide within 100 m like the
+        /// stations — up close the diamond + objective line are
+        /// the pointer. HIDE LABELS (MobileControls) shows the
+        /// glyph alone, like the station markers.
+        /// </summary>
+        private void UpdateMissionMarkers()
+        {
+            bool show = true;
+            if (PauseMenu.IsCreated && PauseMenu.Instance.IsOpen)
+            {
+                show = false;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null || gameManager.PlayerVehicle == null)
+            {
+                show = false;
+            }
+            if (markerCamera == null)
+            {
+                markerCamera = Camera.main;
+            }
+            if (markerCamera == null)
+            {
+                show = false;
+            }
+            if (!show)
+            {
+                HideAllMissionMarkers();
+                return;
+            }
+            missionMarkerRefreshTimer += Time.unscaledDeltaTime;
+            if (missionMarkerRefreshTimer >= StationMarkerRefreshInterval
+                || missionMarkerMissions == null)
+            {
+                missionMarkerRefreshTimer = 0f;
+                RefreshMissionMarkerList();
+            }
+            if (missionMarkerMissions == null || missionMarkerMissions.Count == 0)
+            {
+                HideAllMissionMarkers();
+                return;
+            }
+
+            missionMarkerTextTimer += Time.unscaledDeltaTime;
+            bool refreshText = false;
+            if (missionMarkerTextTimer >= StationMarkerTextInterval)
+            {
+                missionMarkerTextTimer = 0f;
+                refreshText = true;
+            }
+
+            Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
+            float scale = hudCanvas != null ? hudCanvas.scaleFactor : 1f;
+            if (scale <= 0f)
+            {
+                scale = 1f;
+            }
+            float halfW = Screen.width * 0.5f;
+            float halfH = Screen.height * 0.5f;
+            float margin = StationMarkerEdgeMargin;
+            float minX = -halfW + margin;
+            float maxX = halfW - margin;
+            float minY = -halfH + margin;
+            float maxY = halfH - margin;
+
+            MissionInstance tracked = MissionManager.Instance != null
+                ? MissionManager.Instance.TrackedMission : null;
+            int count = Mathf.Min(missionMarkerMissions.Count, MaxMissionMarkers);
+            for (int i = 0; i < count; i++)
+            {
+                MissionInstance mission = missionMarkerMissions[i];
+                if (mission == null)
+                {
+                    missionMarkerObjs[i].SetActive(false);
+                    missionMarkerVisible[i] = false;
+                    continue;
+                }
+                Vector3 target = mission.TargetPosition();
+                float dist = Vector3.Distance(playerPos, target);
+                if (dist < StationMarkerHideDistance)
+                {
+                    missionMarkerObjs[i].SetActive(false);
+                    missionMarkerVisible[i] = false;
+                    continue;
+                }
+                Vector3 sp = markerCamera.WorldToScreenPoint(target);
+                bool behind = sp.z < 0f;
+                if (behind)
+                {
+                    sp.x = Screen.width - sp.x;
+                    sp.y = Screen.height - sp.y;
+                }
+                float dx = sp.x - halfW;
+                float dy = sp.y - halfH;
+                bool onScreen = !behind
+                    && sp.x >= margin && sp.x <= Screen.width - margin
+                    && sp.y >= margin && sp.y <= Screen.height - margin;
+                bool isTracked = tracked != null && tracked.id == mission.id;
+                string glyph = isTracked ? "★" : "◆";
+                if (!onScreen)
+                {
+                    // Off screen the glyph becomes the direction
+                    // arrow (the colour still says tracked gold
+                    // vs untracked pale gold).
+                    if (Mathf.Abs(dx) > Mathf.Abs(dy))
+                    {
+                        glyph = dx > 0f ? "▶" : "◀";
+                    }
+                    else
+                    {
+                        glyph = dy > 0f ? "▲" : "▼";
+                    }
+                }
+                bool firstShow = !missionMarkerObjs[i].activeSelf;
+                if (refreshText || firstShow)
+                {
+                    string text = MobileControls.DestinationLabelsHidden
+                        ? glyph
+                        : glyph + " " + mission.title + "\n"
+                            + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                    if (text != missionMarkerLastText[i])
+                    {
+                        missionMarkerLastText[i] = text;
+                        missionMarkerTexts[i].text = text;
+                    }
+                    missionMarkerTexts[i].color = isTracked
+                        ? AccentColor
+                        : new Color(1f, 0.85f, 0.35f, 1f);
+                }
+                float halfLabelW = Mathf.Min(
+                    missionMarkerTexts[i].preferredWidth * 0.5f + 4f, 150f) * scale;
+                float cx = Mathf.Clamp(dx, minX + halfLabelW, maxX - halfLabelW);
+                float cy = Mathf.Clamp(dy, minY, maxY);
+                if (onScreen)
+                {
+                    cy = Mathf.Min(cy + 36f, maxY);
+                }
+                missionMarkerObjs[i].SetActive(true);
+                RectTransform rect = missionMarkerTexts[i].rectTransform;
+                rect.anchoredPosition = new Vector2(cx / scale, cy / scale);
+                missionMarkerPosX[i] = cx;
+                missionMarkerPosY[i] = cy;
+                missionMarkerVisible[i] = true;
+            }
+            SeparateMissionMarkers(count, minY, maxY, scale);
+            for (int i = count; i < MaxMissionMarkers; i++)
+            {
+                missionMarkerObjs[i].SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32): the mission-marker de-overlap
+        /// pass — same 46 px / 140 px rule as
+        /// SeparateStationMarkers, then one cross-set pass: a
+        /// mission label that clamped onto a visible station
+        /// label (a delivery to a town that already has a station
+        /// marker, the usual case) is pushed 46 px above it, so
+        /// the two never pile onto one point.
+        /// </summary>
+        private void SeparateMissionMarkers(int count, float minY, float maxY, float scale)
+        {
+            const float minGap = 46f;
+            const float xBand = 140f;
+            int[] order = new int[count];
+            int n = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (missionMarkerVisible[i])
+                {
+                    order[n++] = i;
+                }
+            }
+            for (int a = 1; a < n; a++)
+            {
+                int key = order[a];
+                int b = a - 1;
+                while (b >= 0 && missionMarkerPosY[order[b]] > missionMarkerPosY[key])
+                {
+                    order[b + 1] = order[b];
+                    b--;
+                }
+                order[b + 1] = key;
+            }
+            for (int a = 0; a < n; a++)
+            {
+                int i = order[a];
+                float y = missionMarkerPosY[i];
+                for (int b = 0; b < a; b++)
+                {
+                    int j = order[b];
+                    if (Mathf.Abs(missionMarkerPosX[i] - missionMarkerPosX[j]) > xBand)
+                    {
+                        continue;
+                    }
+                    if (Mathf.Abs(y - missionMarkerPosY[j]) < minGap)
+                    {
+                        y = missionMarkerPosY[j] + minGap;
+                    }
+                }
+                if (y > maxY)
+                {
+                    y = maxY;
+                }
+                if (y < minY)
+                {
+                    y = minY;
+                }
+                if (y != missionMarkerPosY[i])
+                {
+                    missionMarkerPosY[i] = y;
+                    missionMarkerTexts[i].rectTransform.anchoredPosition =
+                        new Vector2(missionMarkerPosX[i] / scale, y / scale);
+                }
+                else
+                {
+                    missionMarkerPosY[i] = y;
+                }
+            }
+            // Cross-set: mission labels vs the station labels
+            // placed this frame (UpdateStationMarkers runs
+            // first). A mission label sharing an x-band with a
+            // station label is pushed above it.
+            for (int i = 0; i < count; i++)
+            {
+                if (!missionMarkerVisible[i])
+                {
+                    continue;
+                }
+                float y = missionMarkerPosY[i];
+                for (int j = 0; j < MaxStationMarkers; j++)
+                {
+                    if (!markerVisible[j])
+                    {
+                        continue;
+                    }
+                    if (Mathf.Abs(missionMarkerPosX[i] - markerPosX[j]) > xBand)
+                    {
+                        continue;
+                    }
+                    if (Mathf.Abs(y - markerPosY[j]) < minGap)
+                    {
+                        y = markerPosY[j] + minGap;
+                    }
+                }
+                if (y > maxY)
+                {
+                    y = maxY;
+                }
+                if (y < minY)
+                {
+                    y = minY;
+                }
+                if (y != missionMarkerPosY[i])
+                {
+                    missionMarkerPosY[i] = y;
+                    missionMarkerTexts[i].rectTransform.anchoredPosition =
+                        new Vector2(missionMarkerPosX[i] / scale, y / scale);
+                }
+            }
+        }
+
+        private void RefreshMissionMarkerList()
+        {
+            if (missionMarkerMissions == null)
+            {
+                missionMarkerMissions =
+                    new System.Collections.Generic.List<MissionInstance>();
+            }
+            missionMarkerMissions.Clear();
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null)
+            {
+                return;
+            }
+            for (int i = 0; i < manager.ActiveMissions.Count; i++)
+            {
+                // Every active mission has a location by
+                // construction (MissionInstance.TargetPosition);
+                // a null entry is skipped, never drawn at the
+                // origin.
+                if (manager.ActiveMissions[i] != null)
+                {
+                    missionMarkerMissions.Add(manager.ActiveMissions[i]);
+                }
+            }
+        }
+
+        private void HideAllMissionMarkers()
+        {
+            for (int i = 0; i < MaxMissionMarkers; i++)
+            {
+                if (missionMarkerObjs[i] != null)
+                {
+                    missionMarkerObjs[i].SetActive(false);
+                }
+            }
+        }
+
+        /// <summary>
         /// Rebuilds the cached marker list from the live autopilot
         /// list (same source as the DEST picker). The jump gate is
         /// not a station and is skipped; everything else — towns,
@@ -727,6 +1065,10 @@ namespace Groundfire
         public void InvalidateStationMarkerText()
         {
             markerTextTimer = StationMarkerTextInterval;
+            // 2026-12-02 (build 32): the mission markers read
+            // the same HIDE LABELS flag — a flip recomposes
+            // them on the next frame too.
+            missionMarkerTextTimer = StationMarkerTextInterval;
         }
 
         /// <summary>
@@ -995,7 +1337,14 @@ namespace Groundfire
                     // order is undefined, so this refresh is the
                     // backstop for MobileControls' direct call).
                     trackerAbandonButtons[i].gameObject.SetActive(!MobileControls.ButtonsHidden);
-                    trackerTexts[i].text = (mission.isStory ? "★ " : "")
+                    // 2026-12-02 (build 32): the tracked mission
+                    // reads "▶" — the player can see which mission
+                    // the diamond, the objective line, the compass
+                    // tick and AUTO are following.
+                    bool isTracked = manager.TrackedMission != null
+                        && manager.TrackedMission.id == mission.id;
+                    trackerTexts[i].text = (isTracked ? "▶ " : "")
+                        + (mission.isStory ? "★ " : "")
                         + mission.ProgressText();
                     MissionInstance captured = mission;
                     trackerAbandonButtons[i].onClick.RemoveAllListeners();
@@ -1007,6 +1356,34 @@ namespace Groundfire
                     trackerRows[i].SetActive(false);
                 }
             }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse): tap a tracker row in
+        /// gameplay — track that mission AND travel to its target
+        /// (same as the hangar board row). The Abandon ✕ keeps
+        /// working on its own button, never covered by the tap
+        /// zone. A row whose mission completed since the panel
+        /// was built is a no-op (the row hides on the next
+        /// RefreshTracker).
+        /// </summary>
+        private void OnTrackerRowTapped(int rowIndex)
+        {
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null || rowIndex < 0
+                || rowIndex >= manager.ActiveMissions.Count)
+            {
+                return;
+            }
+            MissionInstance mission = manager.ActiveMissions[rowIndex];
+            manager.SetTrackedMission(mission);
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem == null)
+            {
+                ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                return;
+            }
+            lockSystem.EngageMission(mission);
         }
 
         /// <summary>Called by MobileControls MISSIONS button.</summary>
@@ -1668,6 +2045,27 @@ namespace Groundfire
                 buttonRect.anchorMax = new Vector2(1f, 1f);
                 buttonRect.offsetMin = new Vector2(-56f, 2f);
                 buttonRect.offsetMax = new Vector2(-2f, -2f);
+                // 2026-12-02 (build 32, Jesse): the row is
+                // tappable — tap to track that mission AND travel
+                // to its target (same as the hangar board row).
+                // The tap zone covers ONLY the text area (right
+                // edge 64 px from the row's right edge, the same
+                // inset the text uses), so it never covers the
+                // Abandon ✕ (x -56..-2). Same pointer-down/up
+                // within 24 px pattern as the mission board rows.
+                GameObject tapZone = new GameObject("RowTap");
+                tapZone.transform.SetParent(row.transform, false);
+                RectTransform tapRect = tapZone.AddComponent<RectTransform>();
+                tapRect.anchorMin = Vector2.zero;
+                tapRect.anchorMax = Vector2.one;
+                tapRect.offsetMin = Vector2.zero;
+                tapRect.offsetMax = new Vector2(-64f, 0f);
+                Image tapImage = tapZone.AddComponent<Image>();
+                tapImage.color = new Color(0f, 0f, 0f, 0f);
+                tapImage.raycastTarget = true;
+                int capturedRow = i;
+                TrackerRowTapHandler tapHandler = tapZone.AddComponent<TrackerRowTapHandler>();
+                tapHandler.onTap = delegate { OnTrackerRowTapped(capturedRow); };
                 row.SetActive(false);
             }
             // The panel opens in its expanded/collapsed state;
@@ -1783,6 +2181,29 @@ namespace Groundfire
                 markerTexts[i] = marker;
                 markerLastText[i] = null;
             }
+
+            // Mission markers (2026-12-02, build 32): the same
+            // pooled labels as the station markers above, built
+            // last so they render above them.
+            for (int i = 0; i < MaxMissionMarkers; i++)
+            {
+                Text missionMarker = CreateText(canvasObj.transform,
+                    "MissionMarker" + i, string.Empty, 20,
+                    TextColor, TextAnchor.MiddleCenter);
+                Outline missionOutline =
+                    missionMarker.gameObject.AddComponent<Outline>();
+                missionOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                missionOutline.effectDistance = new Vector2(2f, -2f);
+                RectTransform missionRect = missionMarker.rectTransform;
+                missionRect.anchorMin = new Vector2(0.5f, 0.5f);
+                missionRect.anchorMax = new Vector2(0.5f, 0.5f);
+                missionRect.sizeDelta = new Vector2(300f, 56f);
+                missionMarker.horizontalOverflow = HorizontalWrapMode.Overflow;
+                missionMarker.gameObject.SetActive(false);
+                missionMarkerObjs[i] = missionMarker.gameObject;
+                missionMarkerTexts[i] = missionMarker;
+                missionMarkerLastText[i] = null;
+            }
         }
 
         private Image CreateBar(Transform parent, string name, Color fillColor,
@@ -1881,6 +2302,42 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             return button;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32): tap (not scroll) detection for
+        /// tracker rows — the same pointer-down / pointer-up
+        /// within 24 px pattern the mission board rows use
+        /// (MissionBoardUI.MissionRowTapHandler). A thumb tap
+        /// drifts a few pixels; a drag moves far more.
+        /// </summary>
+        private class TrackerRowTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPosition;
+            private bool down;
+
+            private const float TapMaxMovementPx = 24f;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPosition = eventData.position;
+                down = true;
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!down)
+                {
+                    return;
+                }
+                down = false;
+                if (onTap != null
+                    && Vector2.Distance(downPosition, eventData.position) <= TapMaxMovementPx)
+                {
+                    onTap();
+                }
+            }
         }
     }
 }

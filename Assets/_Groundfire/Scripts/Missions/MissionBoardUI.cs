@@ -188,7 +188,8 @@ namespace Groundfire
 
             // Active missions first, with Abandon. Rows are tappable
             // (2026-12-02, build 30): tap to travel to the mission's
-            // destination hangar.
+            // destination hangar — build 32: to the mission's
+            // TARGET (scan point / hunt area / delivery town).
             if (manager.ActiveMissions.Count > 0)
             {
                 CreateSectionLabel("ACTIVE (" + manager.ActiveMissions.Count + "/3)");
@@ -300,6 +301,14 @@ namespace Groundfire
         /// (mode-aware, so land → Oil Rig flies the water
         /// crossing). A cross-world destination is refused with a
         /// toast by EngageTown — use the jump gate or Kahdor.
+        /// 2026-12-02 (build 32, Jesse): the tap travels to THAT
+        /// mission's TARGET, not just its town — a Scan goes to
+        /// the scan point, a Bounty to the hunt area; only a
+        /// Delivery goes to the town (the build-30 behaviour
+        /// above, unchanged). Tapping also tracks the mission.
+        /// Already AT the target (standing inside the scan circle
+        /// / near the hunt area): no trip — close the hangar and
+        /// show the status instead, so the scan can run.
         /// </summary>
         private void OnActiveMissionRowTapped(MissionInstance mission)
         {
@@ -307,33 +316,109 @@ namespace Groundfire
             {
                 return;
             }
+            // The tap tracks the mission as well as travelling
+            // to it — the diamond, the objective line, the HUD
+            // markers and AUTO all follow the tapped mission.
+            MissionManager.Instance.SetTrackedMission(mission);
+            // Fetched once: the Delivery branch and the Scan /
+            // Bounty tail below both engage through it (a second
+            // declaration in the same method is CS0136).
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
             TownId here = CurrentTown;
             if (GarageUI.Instance != null)
             {
                 here = GarageUI.Instance.CurrentGarageTown;
             }
-            if (mission.to == here)
+            if (mission.type == MissionType.Delivery)
             {
-                MissionManager.Instance.TrySettleDeliveries(here);
-                if (!MissionManager.Instance.IsMissionActive(mission.id))
+                if (mission.to == here)
                 {
-                    // Completed by the settle — CompleteMission
-                    // already toasted the reward.
-                    Refresh(CurrentTown);
+                    MissionManager.Instance.TrySettleDeliveries(here);
+                    if (!MissionManager.Instance.IsMissionActive(mission.id))
+                    {
+                        // Completed by the settle — CompleteMission
+                        // already toasted the reward.
+                        Refresh(CurrentTown);
+                        return;
+                    }
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage(mission.ProgressText()
+                            + " — already at " + MissionText.TownName(here), 3f);
+                    }
                     return;
                 }
+                if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                {
+                    GarageUI.Instance.CloseGarage();
+                }
+                if (lockSystem == null)
+                {
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                    }
+                    return;
+                }
+                lockSystem.EngageTown(mission.to);
+                return;
+            }
+
+            // Scan / Bounty: the target is a point, not a town.
+            // (Build 30's town check would have called every one
+            // of these "already at destination" — a Scan's to IS
+            // its board town — so the type check above comes
+            // first.) A cross-world target is refused BEFORE the
+            // garage closes, so the player is not left standing
+            // outside with nowhere to go.
+            Vector3 target = mission.TargetPosition();
+            if (WorldData.WorldForX(target.x) != GameManager.CurrentWorld)
+            {
                 if (HUD.Instance != null)
                 {
-                    HUD.Instance.ShowMessage(mission.ProgressText()
-                        + " — already at " + MissionText.TownName(here), 3f);
+                    HUD.Instance.ShowMessage(mission.title
+                        + " is in the other homeworld — use the jump gate or Kahdor.", 3f);
                 }
                 return;
+            }
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
+                bool alreadyThere;
+                if (mission.type == MissionType.Scan)
+                {
+                    // The scan circle is 2D (see OnScanProgress).
+                    float dx = playerPos.x - target.x;
+                    float dz = playerPos.z - target.z;
+                    alreadyThere = dx * dx + dz * dz
+                        <= MissionManager.ScanRadius * MissionManager.ScanRadius;
+                }
+                else
+                {
+                    // Bounty hunt area — no radius of its own, so
+                    // "there" is a 100 m arrival, the same band
+                    // the HUD markers use as close.
+                    alreadyThere = Vector3.Distance(playerPos, target) <= 100f;
+                }
+                if (alreadyThere)
+                {
+                    if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                    {
+                        GarageUI.Instance.CloseGarage();
+                    }
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage(mission.ProgressText()
+                            + " — already at the target", 3f);
+                    }
+                    return;
+                }
             }
             if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
                 GarageUI.Instance.CloseGarage();
             }
-            TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem == null)
             {
                 if (HUD.Instance != null)
@@ -342,7 +427,7 @@ namespace Groundfire
                 }
                 return;
             }
-            lockSystem.EngageTown(mission.to);
+            lockSystem.EngageMission(mission);
         }
 
         private void CreateSectionLabel(string text)

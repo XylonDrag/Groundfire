@@ -488,6 +488,60 @@ namespace Groundfire
             RefreshObjectives();
         }
 
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse): track a mission by
+        /// instance — tapping a tracker / board row makes THAT
+        /// mission the tracked one, so the diamond, the HUD
+        /// objective line, the compass tick and AUTO all follow
+        /// it. Before this build CycleTrackedMission /
+        /// SetTrackedMission(int) had NO callers anywhere: the
+        /// tracked mission was whatever was accepted last (or
+        /// index 0 after a save load), and the player could not
+        /// change it — with three missions accepted, the marker
+        /// pointed at a mission Jesse was not looking for. False
+        /// when the mission is not active any more.
+        /// </summary>
+        public bool SetTrackedMission(MissionInstance mission)
+        {
+            if (mission == null || activeMissions.Count == 0)
+            {
+                return false;
+            }
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                if (activeMissions[i].id == mission.id)
+                {
+                    trackedIndex = i;
+                    RefreshObjectives();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32): live lookup by id — the DEST
+        /// picker and the autopilot engage missions by the id
+        /// their rows captured, and the mission may have
+        /// completed (or been abandoned) since the row was built.
+        /// Null when it is not active any more.
+        /// </summary>
+        public MissionInstance FindActiveMission(string missionId)
+        {
+            if (string.IsNullOrEmpty(missionId))
+            {
+                return null;
+            }
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                if (activeMissions[i].id == missionId)
+                {
+                    return activeMissions[i];
+                }
+            }
+            return null;
+        }
+
         // ---------- progress events (§10) ----------
 
         /// <summary>§10 API. Called by RaiderAI / VehicleHealth when a raider dies.</summary>

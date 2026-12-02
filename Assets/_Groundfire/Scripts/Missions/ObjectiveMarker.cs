@@ -135,7 +135,13 @@ namespace Groundfire
                 groundY + 5f + Mathf.Sin(bobTime * 2f) * 0.6f, objectivePos.z);
             diamond.transform.position = pos;
             diamond.transform.LookAt(cachedCamera.transform.position, Vector3.up);
-            float pulse = 2.6f + Mathf.Sin(bobTime * 3f) * 0.5f;
+            // 2026-12-02 (build 32, Jesse — the relay diamond was
+            // invisible from afar): the tracked diamond is bigger
+            // (3.6 m base, was 2.6 m) — it is the tracked mission's
+            // highlight now that every active mission also gets a
+            // HUD edge label, so the diamond must read as the
+            // "this one" marker, not one more small speck.
+            float pulse = 3.6f + Mathf.Sin(bobTime * 3f) * 0.5f;
             diamond.transform.localScale = new Vector3(pulse, pulse, pulse);
             diamondRenderer.enabled = true;
 
@@ -201,29 +207,16 @@ namespace Groundfire
                 ClearObjective();
                 return;
             }
-            Vector3 pos;
+            // 2026-12-02 (build 32): the position comes from
+            // MissionInstance.TargetPosition() — the same helper
+            // the HUD mission markers and the autopilot read, so
+            // the diamond, the labels and the travel target can
+            // never disagree about where a mission is.
+            Vector3 pos = mission.TargetPosition();
             string label = mission.title;
             if (mission.hasSecondPhase && mission.secondPhaseActive)
             {
-                pos = mission.secondPhasePos != Vector3.zero
-                    ? mission.secondPhasePos : mission.targetPos;
                 label = mission.secondPhaseLabel;
-            }
-            else
-            {
-                switch (mission.type)
-                {
-                    case MissionType.Delivery:
-                        pos = WorldData.TownPos(mission.to);
-                        break;
-                    case MissionType.Scan:
-                        pos = mission.targetPos;
-                        break;
-                    case MissionType.Bounty:
-                    default:
-                        pos = mission.targetPos;
-                        break;
-                }
             }
             SetObjective(pos, label);
         }

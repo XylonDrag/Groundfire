@@ -833,7 +833,13 @@ namespace Groundfire
                 }
                 if (autoPressed)
                 {
-                    CycleStationLock();
+                    // 2026-12-02 (build 32): AUTO goes to the
+                    // tracked mission first (from rest); otherwise
+                    // the station cycle, exactly as before.
+                    if (!TryEngageTrackedMission())
+                    {
+                        CycleStationLock();
+                    }
                 }
             }
             UpdateLockHud();
@@ -1379,6 +1385,16 @@ namespace Groundfire
             // zone-side: Space = the return gate, Ground = the
             // ground gate (see GetAutopilotDestinations).
             public StationKind Kind;
+            // 2026-12-02 (build 32, Jesse — mission travel): a
+            // mission-target row in the DEST picker. MissionId is
+            // the MissionManager id — EngageDestination looks the
+            // live mission up by it, because the row may be stale
+            // if the mission completed since the picker opened.
+            // The station match-by-position below must never claim
+            // a mission point, so EngageDestination checks this
+            // flag first.
+            public bool IsMission;
+            public string MissionId;
         }
 
         /// <summary>
@@ -1723,6 +1739,15 @@ namespace Groundfire
                 EngageInterWorldGate();
                 return;
             }
+            // 2026-12-02 (build 32): a mission row engages the
+            // mission by id — never by position, so a mission
+            // point that happens to sit on a station pad still
+            // goes to the mission, not the station.
+            if (destination.IsMission)
+            {
+                EngageMissionById(destination.MissionId);
+                return;
+            }
             List<StationDestination> stations = BuildStationList();
             for (int i = 0; i < stations.Count; i++)
             {
@@ -1799,6 +1824,246 @@ namespace Groundfire
                 return false;
             }
             return EngageStation(best);
+        }
+
+        // 2026-12-02 (build 32): autopilot arrive radius for a
+        // mission point — 10 m, inside the 15 m scan circle, so
+        // arriving at a scan point starts the scan at once.
+        private const float MissionArriveRadius = 10f;
+
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse): the DEST picker's
+        /// mission rows — every active mission in THIS world,
+        /// nearest first, after the station rows. Cross-world
+        /// missions are not listed (DEST is current-world only,
+        /// like the stations); underground none are listed (no
+        /// mission target is reachable from the mine — the
+        /// return portal comes first). In space the rows are
+        /// listed — EngagePoint routes through the return gate.
+        /// </summary>
+        public static List<AutopilotDestination> GetMissionDestinations()
+        {
+            List<AutopilotDestination> list = new List<AutopilotDestination>();
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null || MineGateway.IsUnderground)
+            {
+                return list;
+            }
+            Vector3 myPos = Vector3.zero;
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager != null && gameManager.PlayerVehicle != null)
+            {
+                myPos = gameManager.PlayerVehicle.transform.position;
+            }
+            for (int i = 0; i < manager.ActiveMissions.Count; i++)
+            {
+                MissionInstance mission = manager.ActiveMissions[i];
+                if (mission == null)
+                {
+                    continue;
+                }
+                Vector3 target = mission.TargetPosition();
+                if (WorldData.WorldForX(target.x) != GameManager.CurrentWorld)
+                {
+                    continue;
+                }
+                list.Add(new AutopilotDestination
+                {
+                    Name = mission.title,
+                    Position = target,
+                    IsJumpgate = false,
+                    IsInterWorldGate = false,
+                    Kind = StationKind.Ground,
+                    World = GameManager.CurrentWorld,
+                    IsMineExit = false,
+                    IsMission = true,
+                    MissionId = mission.id
+                });
+            }
+            list.Sort(delegate (AutopilotDestination a, AutopilotDestination b)
+            {
+                float da = Vector3.Distance(a.Position, myPos);
+                float db = Vector3.Distance(b.Position, myPos);
+                return da.CompareTo(db);
+            });
+            return list;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32): engage the autopilot to a
+        /// mission's target. Delivery goes to its town through
+        /// EngageTown (the build-30 path, cross-world toast
+        /// included); Scan / Bounty — and a Delivery whose
+        /// second phase is live — go to the point through
+        /// EngagePoint. False (with a toast) when the mission is
+        /// not active any more or the point refuses — the board
+        /// / tracker / DEST callers never have to pre-check.
+        /// </summary>
+        public bool EngageMission(MissionInstance mission)
+        {
+            if (mission == null)
+            {
+                return false;
+            }
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null || manager.FindActiveMission(mission.id) == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Mission no longer active", 2f);
+                }
+                return false;
+            }
+            bool secondPhase = mission.hasSecondPhase && mission.secondPhaseActive;
+            if (mission.type == MissionType.Delivery && !secondPhase)
+            {
+                return EngageTown(mission.to);
+            }
+            string label = secondPhase ? mission.secondPhaseLabel : mission.title;
+            return EngagePoint(mission.TargetPosition(), label);
+        }
+
+        private void EngageMissionById(string missionId)
+        {
+            MissionManager manager = MissionManager.Instance;
+            MissionInstance mission = manager != null
+                ? manager.FindActiveMission(missionId) : null;
+            if (mission == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Mission no longer active", 2f);
+                }
+                return;
+            }
+            EngageMission(mission);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse — mission travel): engage
+        /// the autopilot to an arbitrary point (a mission target)
+        /// through the SAME waypoint path DEST / AUTO use — a
+        /// synthetic StationDestination feeds BuildWaypoints, so
+        /// the route is mode-aware like a station route: a ground
+        /// point drives when the trip starts on land, otherwise
+        /// flies 150 m / 14 m over it; an underwater point dives
+        /// from a surface point + column, like a water station;
+        /// from space the return-gate leg comes first. Arrive
+        /// radius 10 m — inside the 15 m scan circle, so arriving
+        /// at a scan point starts the scan at once. Not a docking
+        /// run (no 2x, no auto-dock). Cross-world, underground
+        /// and garage-open refusals toast instead of failing
+        /// silently, like EngageStation / EngageTown.
+        /// </summary>
+        public bool EngagePoint(Vector3 targetPos, string label)
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return false;
+            }
+            if (WorldData.WorldForX(targetPos.x) != GameManager.CurrentWorld)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(label
+                        + " is in the other homeworld — use the jump gate or Kahdor.", 3f);
+                }
+                return false;
+            }
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            bool startUnderground = MineGateway.IsUnderground;
+            if (startUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return false;
+            }
+            // Underwater point (below the surface, off the land
+            // rect — the fish grounds, the whale grounds, a deep
+            // station pad) routes like a water station; anything
+            // else routes like a ground station. Town is a
+            // placeholder (the space dock / moon station precedent
+            // — BuildWaypoints only reads Position + Kind).
+            StationKind kind = targetPos.y < OceanBuilder.WaterY
+                && OceanBuilder.IsOutsideLandRect(targetPos)
+                ? StationKind.Water : StationKind.Ground;
+            StationDestination station = new StationDestination
+            {
+                Name = label,
+                Kind = kind,
+                Position = targetPos,
+                ArriveRadius = MissionArriveRadius,
+                Town = TownId.Dusthaven,
+                World = GameManager.CurrentWorld,
+                IsMineExit = false
+            };
+            bool startGrounded = !controller.IsFlying && !controller.IsDiving;
+            Vector3[] waypoints = BuildWaypoints(station, startInSpace, controller.IsDiving,
+                startGrounded, controller.transform.position);
+            int gateIndex = -1;
+            bool gateExpectSpace = true;
+            if (kind != StationKind.Space && startInSpace)
+            {
+                gateIndex = 0;
+                gateExpectSpace = false;
+            }
+            controller.EngageAutopilot(waypoints, station.ArriveRadius,
+                gateIndex, gateExpectSpace, false);
+            if (!controller.IsAutopilotActive)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return false;
+            }
+            SetStationLock(label, targetPos);
+            return true;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build 32, Jesse): AUTO goes to the tracked
+        /// mission first — one rule, in the code and the report:
+        /// an AUTO tap with NO autopilot running and a tracked
+        /// mission engages that mission's target. Any other AUTO
+        /// tap runs the station cycle exactly as before — so a
+        /// second tap while en route to the mission finds no
+        /// station by that name and switches the autopilot off
+        /// (the cycle-past-the-end behaviour), and a tap
+        /// mid-station-trip cycles stations. Station AUTO is
+        /// never silently replaced; the mission only wins the
+        /// first tap from rest.
+        /// </summary>
+        private bool TryEngageTrackedMission()
+        {
+            if (controller == null)
+            {
+                return false;
+            }
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null || manager.TrackedMission == null)
+            {
+                return false;
+            }
+            if (controller.IsAutopilotActive)
+            {
+                return false;
+            }
+            return EngageMission(manager.TrackedMission);
         }
 
         /// <summary>
