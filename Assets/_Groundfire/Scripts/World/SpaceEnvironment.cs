@@ -415,6 +415,13 @@ namespace Groundfire
         private System.Collections.Generic.List<Material> returnGateDiscMats =
             new System.Collections.Generic.List<Material>();
 
+        // 2026-12-02 (galaxy map, build 20 — inter-world gate):
+        // the inter-world rings' discs, pulsed in Update with
+        // the same recipe as the return gates' (own material
+        // instances, not the shared cache).
+        private System.Collections.Generic.List<Material> interWorldGateDiscMats =
+            new System.Collections.Generic.List<Material>();
+
         public static void Ensure()
         {
             if (instance != null)
@@ -458,6 +465,7 @@ namespace Groundfire
             BuildMoon(WorldId.Vossk);
             BuildStation(WorldId.Vossk);
             BuildReturnGate(WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Vossk);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -479,6 +487,7 @@ namespace Groundfire
             BuildMoon(WorldId.Terran);
             BuildStation(WorldId.Terran);
             BuildReturnGate(WorldId.Terran);
+            BuildInterWorldGate(WorldId.Terran);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -1089,6 +1098,29 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 20 — inter-world gate):
+        /// this world's end of the inter-world link, built by the
+        /// same BuildGate recipe as the return gate (silver torus
+        /// r18/tube 3, translucent disc, 4 emissive beacons,
+        /// sphere trigger r14) with IsInterWorldGate set, so the
+        /// trigger jumps to the other world instead of to the
+        /// ground / station side. The Terran ring exists from
+        /// startup; the Vossk ring builds lazily with the Vossk
+        /// world (the jump itself builds Vossk first if the
+        /// player reaches the Terran ring before ever travelling).
+        /// </summary>
+        private void BuildInterWorldGate(WorldId world)
+        {
+            Material discMat;
+            JumpGateSystem.BuildGate(JumpGateSystem.InterWorldGatePositionFor(world), JumpGateSystem.InterWorldGateYawFor(world),
+                world == WorldId.Vossk ? "InterWorldGateVossk" : "InterWorldGate", false, out discMat, world, true);
+            if (discMat != null)
+            {
+                interWorldGateDiscMats.Add(discMat);
+            }
+        }
+
         private void Update()
         {
             // Pulse the return gates' discs (own material instances
@@ -1096,6 +1128,16 @@ namespace Groundfire
             for (int i = 0; i < returnGateDiscMats.Count; i++)
             {
                 Material discMat = returnGateDiscMats[i];
+                if (discMat != null)
+                {
+                    float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
+                    discMat.SetColor("_BaseColor", new Color(0.15f, 0.75f, 1.0f, a));
+                }
+            }
+            // Same pulse for the inter-world rings' discs.
+            for (int i = 0; i < interWorldGateDiscMats.Count; i++)
+            {
+                Material discMat = interWorldGateDiscMats[i];
                 if (discMat != null)
                 {
                     float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);

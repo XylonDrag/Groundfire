@@ -1306,6 +1306,17 @@ namespace Groundfire
         /// gate on the ground side, the return gate in space).</summary>
         public const string JumpgateDestinationName = "Jumpgate";
 
+        /// <summary>2026-12-02 (galaxy map, build 20 — inter-world
+        /// gate): the DEST row for this world's end of the
+        /// inter-world link, named for where it goes — "Vossk
+        /// Gate" in Terran space, "Terran Gate" in Vossk space
+        /// (one row, like the existing "Jumpgate" row, which is
+        /// named for the gate that leaves the current zone).</summary>
+        public static string InterWorldGateDestinationName(WorldId world)
+        {
+            return world == WorldId.Vossk ? "Terran Gate" : "Vossk Gate";
+        }
+
         /// <summary>2026-12-01 (Jesse): the mine exit as an
         /// autopilot destination — the return portal at
         /// (14, -500, 0), listed while the player is underground
@@ -1323,6 +1334,13 @@ namespace Groundfire
             public string Name;
             public Vector3 Position;
             public bool IsJumpgate;
+            // 2026-12-02 (galaxy map, build 20 — inter-world
+            // gate): this world's end of the inter-world link.
+            // NOT IsJumpgate — the autopilot flies TO the ring
+            // (EngageInterWorldGate) instead of taking the
+            // return/ground gate leg, and Kahdor must not see
+            // it at all (its cross-world gate row is build 6).
+            public bool IsInterWorldGate;
             // The station's kind from BuildStationList — the HUD
             // filters markers by it. The jump gate's Kind is
             // zone-side: Space = the return gate, Ground = the
@@ -1477,6 +1495,24 @@ namespace Groundfire
                     IsJumpgate = true,
                     Kind = StationKind.Space
                 });
+                // 2026-12-02 (galaxy map, build 20 — inter-world
+                // gate): this world's end of the inter-world link
+                // ("Vossk Gate" in Terran space, "Terran Gate" in
+                // Vossk space). Space only, like the Jumpgate row
+                // above — the ring is only reachable in space, and
+                // the HUD marker follows from this same list.
+                // LOCK stays on the return gate (TryZoneGate) and
+                // AUTO cycles stations only (CycleStationLock) —
+                // neither reads this row. Kahdor skips it in its
+                // picker (its cross-world gate row is build 6).
+                list.Add(new AutopilotDestination
+                {
+                    Name = InterWorldGateDestinationName(GameManager.CurrentWorld),
+                    Position = JumpGateSystem.InterWorldGatePositionFor(GameManager.CurrentWorld),
+                    IsJumpgate = false,
+                    IsInterWorldGate = true,
+                    Kind = StationKind.Space
+                });
             }
             return list;
         }
@@ -1505,6 +1541,11 @@ namespace Groundfire
             if (destination.IsJumpgate)
             {
                 EngageJumpgate();
+                return;
+            }
+            if (destination.IsInterWorldGate)
+            {
+                EngageInterWorldGate();
                 return;
             }
             List<StationDestination> stations = BuildStationList();
@@ -1703,6 +1744,64 @@ namespace Groundfire
                 return;
             }
             SetStationLock(JumpgateDestinationName, gatePos);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 20 — inter-world gate):
+        /// the DEST row's autopilot to this world's end of the
+        /// inter-world link. Same shape as EngageJumpgate (garage
+        /// + underground guards, one waypoint at the ring, lock
+        /// on the row name) but NO gate leg — the ring itself is
+        /// the destination, and flying through it fires the jump
+        /// directly (the trigger calls RequestInterWorldJump).
+        /// The row only exists while in space, so the only route
+        /// here is the in-space one; the guards are defensive.
+        /// The lock HUD reads "TARGET — Vossk Gate N m" while it flies.
+        /// </summary>
+        private void EngageInterWorldGate()
+        {
+            if (controller == null)
+            {
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return;
+            }
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return;
+            }
+            if (!JumpGateSystem.IsInSpace)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Reach space first", 1.5f);
+                }
+                return;
+            }
+            WorldId world = GameManager.CurrentWorld;
+            Vector3 gatePos = JumpGateSystem.InterWorldGatePositionFor(world);
+            string name = InterWorldGateDestinationName(world);
+            controller.EngageAutopilot(
+                new Vector3[] { gatePos }, 5f, -1, false);
+            if (!controller.IsAutopilotActive)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            SetStationLock(name, gatePos);
         }
 
         /// <summary>

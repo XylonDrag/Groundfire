@@ -108,6 +108,50 @@ namespace Groundfire
         {
             return SpaceCenterX + WorldData.WorldOffsetFor(world);
         }
+
+        // 2026-12-02 (galaxy map, build 20 — inter-world gate):
+        // the gate PAIR, one link, direction by player world.
+        // Terran ring (8800, 250, -400) yaw 90° (facing east,
+        // into the corridor); Vossk ring the exact mirror
+        // (28800, 250, -400) yaw 270° (facing west). Clearances
+        // (Terran): return gate (8250, 250, -180) ~592 m, moon
+        // centre (8750, 0, 650) ~1051 m, station (8000, 250, 0)
+        // ~894 m — all inside the space box. Traffic ships carry
+        // NO colliders (SpaceEnvironment), so the ring needs no
+        // lane clearance. Arrivals are 40 m from the destination
+        // gate, facing it — arriving AT the centre would fire
+        // its trigger (sphere r14) and jump the player straight
+        // back; 40 m + the 5 s cooldown prevent that (same rule
+        // as Kahdor's jumpgate arrival).
+        public static readonly Vector3 InterWorldGatePosition = new Vector3(8800f, SpaceCenterY, -400f);
+        public const float InterWorldGateYaw = 90f;
+
+        public static Vector3 InterWorldGatePositionFor(WorldId world)
+        {
+            return InterWorldGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+        }
+
+        public static float InterWorldGateYawFor(WorldId world)
+        {
+            return world == WorldId.Vossk ? 270f : InterWorldGateYaw;
+        }
+
+        public static Vector3 InterWorldGateArrivalPositionFor(WorldId world)
+        {
+            // 40 m short of the gate, on the ring's axis, facing
+            // it: gate − 40 * forward(yaw). Terran (8760, 250,
+            // -400) yaw 90°; Vossk (28840, 250, -400) yaw 270°.
+            float yaw = InterWorldGateYawFor(world);
+            Vector3 forward = new Vector3(
+                Mathf.Sin(yaw * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(yaw * Mathf.Deg2Rad));
+            return InterWorldGatePositionFor(world) - forward * 40f;
+        }
+
+        public static float InterWorldGateArrivalYawFor(WorldId world)
+        {
+            return InterWorldGateYawFor(world);
+        }
         public const float SpaceCenterY = 250f;
         // 2026-11-30 (Jesse): space area = ground area — 600 -> 1000
         // (play box X 7000..9000, Z ±1000: 2000x2000 m, the same 4 km²
@@ -351,6 +395,83 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Called by JumpGateTrigger when the player flies
+        /// through an inter-world gate ring. Direction is read
+        /// from the player's CURRENT world, not from the ring
+        /// (plan §5a): Terran → Vossk, Vossk → Terran — one link,
+        /// bidirectional, the same gate both ways. A player who
+        /// flew to the "wrong" ring manually through the corridor
+        /// still arrives in the other world. Same guards as
+        /// RequestJump (jump in progress, 5 s cooldown, flying)
+        /// plus IsInSpace — the rings only exist in space.
+        /// The destination world builds lazily first (the Terran
+        /// ring exists from startup, so the player can reach it
+        /// before ever travelling — same shape as the map trip's
+        /// BuildVosskThenTravel).</summary>
+        public void RequestInterWorldJump()
+        {
+            if (jumpInProgress || Time.time < jumpCooldownUntil)
+            {
+                return;
+            }
+            if (GameManager.Instance == null || GameManager.Instance.PlayerVehicle == null)
+            {
+                return;
+            }
+            if (!GameManager.Instance.PlayerVehicle.IsFlying || !IsInSpace)
+            {
+                return;
+            }
+            WorldId destination = GameManager.CurrentWorld == WorldId.Vossk
+                ? WorldId.Terran
+                : WorldId.Vossk;
+            jumpCooldownUntil = Time.time + 5f;
+            StartCoroutine(InterWorldJumpRoutine(destination));
+        }
+
+        private IEnumerator InterWorldJumpRoutine(WorldId destination)
+        {
+            jumpInProgress = true;
+            if (destination == WorldId.Vossk && !VosskWorld.IsBuilt)
+            {
+                yield return StartCoroutine(LoadingScreen.Run(
+                    () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+            }
+            yield return StartCoroutine(LoadingScreen.Run(() => TeleportInterWorld(destination),
+                "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
+            jumpInProgress = false;
+        }
+
+        private void TeleportInterWorld(WorldId destination)
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            // Set the world BEFORE the teleport (same-frame
+            // ordering, like Kahdor's mode-first rule): the space
+            // clamp, the lists and the markers all read
+            // CurrentWorld. Space to space — IsInSpace stays true
+            // and no rendering swap runs (the space rendering is
+            // the same black for both worlds).
+            GameManager.CurrentWorld = destination;
+            // The ring was the autopilot's final waypoint — the
+            // jump IS the arrival. Drop the autopilot (and so the
+            // station lock, via SyncStationLock) so it never
+            // steers the player back across the corridor to the
+            // origin ring. The ground/return jumps keep theirs —
+            // their gate leg is designed to survive the jump.
+            vc.DisengageAutopilot();
+            vc.transform.position = InterWorldGateArrivalPositionFor(destination);
+            vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawFor(destination), 0f);
+            vc.SyncHeading();
+            if (HUD.Instance != null)
+            {
+                HUD.Instance.ShowMessage("Welcome to the " + GalaxyTravel.DisplayName(destination), 3f);
+            }
+        }
+
         /// <summary>
         /// 2026-12-02 (Jesse): Kahdor jump — the one teleport
         /// funnel for the portal jump. Same shape as
@@ -545,7 +666,7 @@ namespace Groundfire
         /// player flies through. Returns the disc material (own
         /// instance, pulsed in Update).
         /// </summary>
-        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran)
+        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran, bool isInterWorldGate = false)
         {
             GameObject root = new GameObject(name);
             root.transform.position = position;
@@ -594,6 +715,10 @@ namespace Groundfire
             JumpGateTrigger jt = trigger.AddComponent<JumpGateTrigger>();
             jt.IsReturnGate = isReturnGate;
             jt.World = world;
+            // 2026-12-02 (galaxy map, build 20 — inter-world
+            // gate): an inter-world ring jumps to the other
+            // world, not to the ground / station side.
+            jt.IsInterWorldGate = isInterWorldGate;
         }
 
         /// <summary>
@@ -724,6 +849,12 @@ namespace Groundfire
     {
         public bool IsReturnGate;
 
+        // 2026-12-02 (galaxy map, build 20 — inter-world gate):
+        // this ring is one end of the inter-world link. Its
+        // direction comes from the player's current world
+        // (RequestInterWorldJump), not from IsReturnGate/World.
+        public bool IsInterWorldGate;
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
         // world's gate this is. Set by BuildGate at build time; the
         // jump lands the player at that world's arrival point.
@@ -763,6 +894,11 @@ namespace Groundfire
             }
             if (!vc.IsFlying)
             {
+                return;
+            }
+            if (IsInterWorldGate)
+            {
+                system.RequestInterWorldJump();
                 return;
             }
             system.RequestJump(IsReturnGate, World);

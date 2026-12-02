@@ -30,9 +30,10 @@
 //   NpcSpawner        — 40 Vossk NPCs (Vossk faction only)
 //   CreatureSpawner   — the Vossk ambient population (fish / sharks
 //                       / whales / birds / land animals / mine rats)
-// NOT built here (builds 3-6): the galaxy map / MAP button, the
-// inter-world gate, the green theme (build 5), Kahdor cross-world
-// (build 6), the day/night cycle, the ring-course copy. Missions
+// NOT built here (builds 5-6): the green theme (build 5),
+// Kahdor cross-world (build 6), the day/night cycle, the
+// ring-course copy. The galaxy map / MAP button + flown travel
+// (build 3) and the inter-world gate (build 4) are built. Missions
 // need no builder (boards generate from the town). Markers / DEST /
 // AUTO lists read the live world, so they need no build step either.
 // The copy is built with the Terran palette duplicated — NO green
