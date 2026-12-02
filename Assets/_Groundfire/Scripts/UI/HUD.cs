@@ -983,28 +983,7 @@ namespace Groundfire
             trackerExpanded = expanded;
             if (trackerPanel != null)
             {
-                // 2026-12-02 (Jesse): HIDE MISSIONS — the panel
-                // stays hidden while the toggle says so, however
-                // the expanded state flips; the toggle is the way
-                // back (MobileControls un-hides on TASK tap).
-                trackerPanel.SetActive(expanded && !MobileControls.MissionsPanelHidden);
-            }
-        }
-
-        /// <summary>
-        /// 2026-12-02 (Jesse): HIDE MISSIONS toggle — hides or
-        /// shows the whole missions tracker panel (title, rows and
-        /// Abandon ✕ buttons). The tracker itself keeps running:
-        /// missions still track and RefreshTracker still rebuilds
-        /// the rows, so showing the panel again restores the same
-        /// missions. The expanded/collapsed state is untouched, so
-        /// a panel hidden while expanded comes back expanded.
-        /// </summary>
-        public void SetMissionsPanelHidden(bool hidden)
-        {
-            if (trackerPanel != null)
-            {
-                trackerPanel.SetActive(!hidden && trackerExpanded);
+                trackerPanel.SetActive(expanded);
             }
         }
 
@@ -1654,14 +1633,11 @@ namespace Groundfire
                 buttonRect.offsetMax = new Vector2(-2f, -2f);
                 row.SetActive(false);
             }
-            // 2026-12-02 (Jesse): HIDE MISSIONS — backstop for
-            // Awake order: if MobileControls restored a hidden
-            // state before this HUD was built, the panel opens
-            // hidden. RefreshTracker never touches panel
-            // visibility, so this plus SetTrackerExpanded are the
-            // only paths that set it (SetMissionsPanelHidden is
-            // the toggle's path).
-            trackerPanel.SetActive(!MobileControls.MissionsPanelHidden && trackerExpanded);
+            // The panel opens in its expanded/collapsed state;
+            // RefreshTracker never touches panel visibility, so
+            // this plus SetTrackerExpanded are the only paths
+            // that set it.
+            trackerPanel.SetActive(trackerExpanded);
 
             // Bottom-centre: speed + shield + hull integrity (GoF2-style) + fuel.
             // 2026-11-29: taller panel (104, was 84) to fit the "HULL

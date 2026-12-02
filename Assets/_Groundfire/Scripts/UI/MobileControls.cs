@@ -455,17 +455,6 @@ namespace Groundfire
         public static bool DestinationLabelsHidden { get; private set; }
         private Button hideLabelsButton;
         private Text hideLabelsLabel;
-        // 2026-12-02 (Jesse): HIDE MISSIONS toggle — hides the
-        // whole missions tracker panel (title, rows, Abandon ✕
-        // buttons) so the player can clear the top-right corner;
-        // tap again brings it back. Persisted in PlayerPrefs
-        // (default shown). The static flag mirrors it so HUD can
-        // gate the panel when expanding/collapsing it. Same
-        // pattern as HIDE LABELS.
-        private const string HideMissionsPrefKey = "Groundfire.HideMissionsPanel";
-        public static bool MissionsPanelHidden { get; private set; }
-        private Button hideMissionsButton;
-        private Text hideMissionsLabel;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -765,10 +754,6 @@ namespace Groundfire
             // 2026-12-02 (Jesse): HIDE LABELS toggle, restored
             // the same way (default shown).
             DestinationLabelsHidden = PlayerPrefs.GetInt(HideLabelsPrefKey, 0) == 1;
-            // 2026-12-02 (Jesse): HIDE MISSIONS toggle, restored
-            // the same way (default shown); applied to the HUD
-            // panel at the end of BuildUI, once the toggle exists.
-            MissionsPanelHidden = PlayerPrefs.GetInt(HideMissionsPrefKey, 0) == 1;
             BuildUI();
             // Apply the restored choice (gyro on + stick hidden when
             // Gyroscope was saved) — after BuildUI so the joystick
@@ -1797,50 +1782,6 @@ namespace Groundfire
             }
         }
 
-        // 2026-12-02 (Jesse): HIDE MISSIONS tap — flip the panel
-        // state, persist it, and apply it at once.
-        private void OnHideMissionsTapped()
-        {
-            AudioManager.PlayClick();
-            SetMissionsPanelHidden(!MissionsPanelHidden);
-        }
-
-        /// <summary>
-        /// 2026-12-02 (Jesse): HIDE MISSIONS toggle. Hides the
-        /// whole missions tracker panel (title, rows and Abandon ✕
-        /// buttons); the tracker itself keeps running — missions
-        /// still track and RefreshTracker still rebuilds the rows,
-        /// so showing the panel again restores the same missions.
-        /// The state persists in PlayerPrefs, so a restart opens
-        /// in the state the player left. The missions-hidden state
-        /// is independent of the buttons-hidden state: hiding the
-        /// buttons also hides this toggle (it is a HUD button),
-        /// but the panel stays in whatever state it was in, and
-        /// the toggle works again as soon as the buttons are
-        /// shown. Safe to call before the HUD exists (no-op
-        /// then); applied again at the end of BuildUI so a
-        /// restored hidden state survives the build.
-        /// </summary>
-        private void SetMissionsPanelHidden(bool hidden)
-        {
-            MissionsPanelHidden = hidden;
-            PlayerPrefs.SetInt(HideMissionsPrefKey, hidden ? 1 : 0);
-            PlayerPrefs.Save();
-            if (HUD.IsCreated)
-            {
-                HUD.Instance.SetMissionsPanelHidden(hidden);
-            }
-            UpdateHideMissionsLabel();
-        }
-
-        private void UpdateHideMissionsLabel()
-        {
-            if (hideMissionsLabel != null)
-            {
-                hideMissionsLabel.text = MissionsPanelHidden ? "SHOW MISSIONS" : "HIDE MISSIONS";
-            }
-        }
-
         /// <summary>§10 API. Called by GameManager on start.</summary>
         public void SetVisible(bool visible)
         {
@@ -2105,22 +2046,7 @@ namespace Groundfire
         private void OnMissionsTapped()
         {
             AudioManager.PlayClick();
-            // 2026-12-02 (Jesse): HIDE MISSIONS — TASK is the
-            // "show me my missions" button, so tapping it while
-            // the panel is hidden brings the panel back (and the
-            // toggle label flips to HIDE MISSIONS) instead of
-            // silently doing nothing; if it was already expanded
-            // it just reappears, otherwise it expands as well.
-            // When the panel is shown, TASK toggles it as before.
-            if (MissionsPanelHidden)
-            {
-                SetMissionsPanelHidden(false);
-                if (HUD.IsCreated && !HUD.Instance.IsTrackerExpanded)
-                {
-                    HUD.Instance.SetTrackerExpanded(true);
-                }
-            }
-            else if (HUD.IsCreated)
+            if (HUD.IsCreated)
             {
                 HUD.Instance.ToggleTrackerPanel();
             }
@@ -3122,43 +3048,12 @@ namespace Groundfire
             FitButtonToLabel(hideLabelsButton.gameObject, 140f, ButtonLabelPad);
             hideLabelsButton.onClick.AddListener(OnHideLabelsTapped);
 
-            // 2026-12-02 (Jesse): HIDE MISSIONS toggle — tap =
-            // hide the whole missions tracker panel (title, rows,
-            // Abandon ✕ buttons); tap again = bring it back. The
-            // label shows the action ("HIDE MISSIONS" while shown,
-            // "SHOW MISSIONS" while hidden). Position: same row as
-            // HIDE BUTTONS / HIDE LABELS, 10.65 px to the right of
-            // HIDE LABELS — centre (safeLeft+608.8, safeBottom+562),
-            // 131.9x80 as fitted to "SHOW MISSIONS" (the wider
-            // label, 14 pt like the other long-label buttons).
-            // Created with the wider label so the fit never clips
-            // when the label swaps. Like every other gameplay
-            // button it hides with HIDE BUTTONS (see
-            // hideableButtons below); the panel state itself is
-            // unaffected.
-            hideMissionsButton = CreateTapButton("HideMissionsButton", "SHOW MISSIONS", 64f);
-            RectTransform hideMissionsRect = hideMissionsButton.GetComponent<RectTransform>();
-            hideMissionsRect.anchorMin = new Vector2(0f, 0f);
-            hideMissionsRect.anchorMax = new Vector2(0f, 0f);
-            hideMissionsRect.anchoredPosition = new Vector2(safeLeft + 608.8f, safeBottom + 562f);
-            Text hideMissionsLabelText = hideMissionsButton.GetComponentInChildren<Text>();
-            if (hideMissionsLabelText != null)
-            {
-                // "SHOW MISSIONS" at the tap default 18 pt is ~149 px
-                // wide — 14 pt fits it in the 131.9 px button.
-                hideMissionsLabelText.fontSize = 14;
-            }
-            hideMissionsLabel = hideMissionsLabelText;
-            FitButtonToLabel(hideMissionsButton.gameObject, 140f, ButtonLabelPad);
-            hideMissionsButton.onClick.AddListener(OnHideMissionsTapped);
-
             // 2026-12-02 (Jesse): KAHDOR button — tap = open the
             // Kahdor destination picker (a jump through the
             // portal needs the Khador Drive fitted; see the Update
             // poll below, which shows this button only while one
             // is). Position: same toggles row as HIDE BUTTONS /
-            // HIDE LABELS / HIDE MISSIONS, 10 px to the right of
-            // HIDE MISSIONS — centre (safeLeft+726.75,
+            // HIDE LABELS — centre (safeLeft+726.75,
             // safeBottom+562), 84x80 as fitted (round: 84 is the
             // 84x80 floor, and "KAHDOR" at 14 pt is 59.9 px, which
             // fits the 0.88x84 round fill). Created with the
@@ -3285,19 +3180,11 @@ namespace Groundfire
             // HIDE BUTTONS toggle. Its label state is independent
             // and is untouched by the hide.
             hideableButtons.Add(hideLabelsButton.gameObject);
-            // 2026-12-02 (Jesse): the HIDE MISSIONS toggle hides
-            // with the rest, same as HIDE LABELS — the panel state
-            // is independent and is untouched by the hide.
-            hideableButtons.Add(hideMissionsButton.gameObject);
             // Apply the restored choice (Awake) so a restart opens
             // in the state the player left.
             ApplyButtonsHidden();
             UpdateHideButtonsLabel();
             UpdateHideLabelsLabel();
-            // 2026-12-02 (Jesse): HIDE MISSIONS — apply the
-            // restored panel state (no-op if the HUD does not
-            // exist yet; HUD's own build is the backstop then).
-            SetMissionsPanelHidden(MissionsPanelHidden);
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup
