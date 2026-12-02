@@ -1906,6 +1906,20 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — drop the station
+        /// lock (HUD distance gauge + green marker + autopilot)
+        /// without a toast, so a teleport does not leave the HUD
+        /// pointing at the abandoned destination. The Kahdor jump
+        /// toasts its own arrival. One public wrapper over the
+        /// private clear; the mine-resume handling inside stays
+        /// untouched.
+        /// </summary>
+        public void ClearLock()
+        {
+            ClearStationLock(false);
+        }
+
         private void ClearStationLock(bool toast)
         {
             if (controller != null && controller.IsAutopilotActive)

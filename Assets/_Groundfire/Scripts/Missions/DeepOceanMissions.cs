@@ -1,0 +1,539 @@
+// DeepOceanMissions.cs — Groundfire (2026-12-02, build #12, Deep part 3:
+// Deep Odyssey job boards in the ocean).
+//
+// What is ported (from ~/workspace/deep_ref/DEEP_OCEAN_DESIGN.md, all
+// figures read from Deep's own files):
+//   * The 15 freelance types (main_lang.txt:164-178) with their
+//     description templates (main_lang.txt:179-208, quoted in the
+//     per-type builders below).
+//   * Board rules (design doc §2.2, proven from cls/cp.txt + cls/cn.txt):
+//     1-8 missions per station visit, regenerated every visit; the board
+//     shows acceptance fee, salary and difficulty; one mission at a time
+//     in Deep — NOT ported: Groundfire's log holds 3 active missions and
+//     the story flow depends on it, so ocean missions share the 3-slot
+//     log (see MissionManager.AcceptMission).
+//   * Structure only, not plot (design doc §6): the "Merc for a day"
+//     gate (story step 3 — complete 3 job-board missions to prove
+//     abilities) and the Nautilus hunt (story step 2). Deep's 48-stage
+//     plot is NOT ported; Groundfire keeps its own story/factions.
+//   * The Nautilus job-board gate is NOT proven (design doc §2.3) and
+//     is NOT built: the board is open from the first ocean visit.
+//
+// Mapping rule: every Deep type reuses an existing MissionType
+// (Delivery / Bounty / Scan) — Enums.cs is owned by another agent
+// this build, so no new MissionType values were added. Where no
+// Groundfire system exists for the Deep objective, the mapping says
+// so in the builder comment and in the report:
+//   * No fishing/catch system exists yet (no harpoon loop, no
+//     catch-count hook in the tree), and ambient creatures have no
+//     health/colliders, so they cannot be killed or caught. Fishing,
+//     Attack fishes and the Nautilus hunt are therefore Scan
+//     "grounds sweep" missions (go to the grounds, hold position
+//     while the work runs) until a catch system lands — the hunt
+//     then becomes a catch-count mission.
+//   * No mines, junk, convoys, capsules or Aquarians exist, so
+//     Minefield / Junk removal are Scan sweeps at a field point and
+//     Escort / Intercept / Defence / Stop supplies are Bounty
+//     missions (destroy the raiders standing in for the attackers).
+//   * No production system exists, so Production is a Delivery of
+//     Machine Parts (the finished run) to the client station.
+//   * Passenger is a Scan at the destination station pad: arrive
+//     and hold 3 s while the passenger transfers (no save-shape
+//     change — a completes-on-arrival flag would need a
+//     MissionSaveData field).
+//   * Bounty progress counts raider kills anywhere (existing
+//     OnRaiderKilled). Raiders spawn on land (RaiderSpawner desert
+//     points), so an ocean Bounty is hunted on the surface/land —
+//     the objective marker points into the ocean, the kills count
+//     wherever they happen. An ocean raider spawn is a follow-up
+//     for the NPC agent, not built here.
+//   * Deep's destination rule (freelance destinations re-rolled if
+//     outside the ship's depth band) is NOT enforced: Groundfire
+//     has no depth band yet (the crush-depth agent owns it). Ocean
+//     destinations are the nine ocean stations; a delivery to a
+//     deep station may need depth gear once the band lands.
+//
+// Rewards use the existing formulas (150 + 20 x qty delivery,
+// 200 + 150 x count bounty, 250 scan) scaled x2 for ocean work,
+// then the reputation multiplier — all credits, no new items
+// (a mission reward needing a Deep item/commodity would need the
+// catalogue agent; none does).
+// The Nautilus hunt pays Deep's own figure: 1,000 cr (§2.1 step 2).
+// There is NO Nautilus boss: the design doc is explicit — "the
+// Nautilus is a creature type, and the mission is to clear them
+// from the routes." Groundfire has no nautilus ambient; the closest
+// large creature is the Whale, so the hunt point sits over the
+// whale grounds in the deep trench (AmbientCreatures.cs).
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    public static class DeepOceanMissions
+    {
+        // Deep's 15 freelance types, main_lang.txt:164-178 order.
+        public enum DeepType
+        {
+            Fishing, Recovery, Pirates, Salvage, Wanted,
+            JunkRemoval, Minefield, Production, Escort, Intercept,
+            Passenger, DefendFishes, AttackFishes, Defence, StopSupplies
+        }
+
+        // The nine ocean stations (TownId values 5-13): the south
+        // WaterStation plus the eight OceanStations pads. Ocean
+        // boards are offered ONLY here — never at ground garages
+        // (design doc §6 contradiction 4).
+        public static readonly TownId[] OceanTowns = new TownId[]
+        {
+            TownId.WaterStation,
+            TownId.WaterStationNorth, TownId.WaterStationEast, TownId.WaterStationWest,
+            TownId.DeepStationNorth, TownId.DeepStationEast, TownId.DeepStationWest,
+            TownId.DeepStationSouth, TownId.DeepStationAbyss
+        };
+
+        public static bool IsOceanTown(TownId town)
+        {
+            for (int i = 0; i < OceanTowns.Length; i++)
+            {
+                if (OceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Fish schools + whale grounds, copied from
+        // AmbientCreatures.SpawnAll (never retyped positions):
+        // schools by the bridge / over the trench / open ocean east,
+        // whales deep over the trench / south-east.
+        public static readonly Vector3[] FishGrounds = new Vector3[]
+        {
+            new Vector3(0f, -6f, -760f),
+            new Vector3(-150f, -40f, -800f),
+            new Vector3(300f, -8f, -900f)
+        };
+
+        public static readonly Vector3[] WhaleGrounds = new Vector3[]
+        {
+            new Vector3(-150f, -80f, -850f),
+            new Vector3(200f, -100f, -900f)
+        };
+
+        // Specials (structure, not plot — design doc §6).
+        public const string MercMissionId = "ocean_merc_for_a_day";
+        public const string NautilusMissionId = "ocean_nautilus_hunt";
+        public const int MercRequiredCompletions = 3;
+        public const int NautilusReward = 1000;
+
+        // The Nautilus hunt is offered at the four floating water
+        // stations (the -1000 m hubs), not the deep stations — it
+        // is a hub contract, like Jack Dawn handing it out at
+        // Darhoven in Deep.
+        public static bool IsNautilusOffered(TownId town)
+        {
+            return town == TownId.WaterStation
+                || town == TownId.WaterStationNorth
+                || town == TownId.WaterStationEast
+                || town == TownId.WaterStationWest;
+        }
+
+        public static string DeepName(DeepType type)
+        {
+            switch (type)
+            {
+                case DeepType.Fishing: return "Fishing";
+                case DeepType.Recovery: return "Recovery";
+                case DeepType.Pirates: return "Pirates";
+                case DeepType.Salvage: return "Salvage";
+                case DeepType.Wanted: return "Wanted";
+                case DeepType.JunkRemoval: return "Junk removal";
+                case DeepType.Minefield: return "Minefield";
+                case DeepType.Production: return "Production";
+                case DeepType.Escort: return "Escort";
+                case DeepType.Intercept: return "Intercept";
+                case DeepType.Passenger: return "Passenger";
+                case DeepType.DefendFishes: return "Defend fishes";
+                case DeepType.AttackFishes: return "Attack fishes";
+                case DeepType.Defence: return "Defence";
+                case DeepType.StopSupplies: return "Stop supplies";
+                default: return type.ToString();
+            }
+        }
+
+        /// <summary>
+        /// Deep §2.2: 1-8 freelance missions per station visit,
+        /// regenerated every visit (MissionManager calls this from
+        /// GenerateBoard, which bumps the visit count first, so the
+        /// seeded RNG differs per visit). Types are sampled without
+        /// replacement from the 15. The two specials are APPENDED
+        /// after the roll, not counted in the 1-8.
+        /// </summary>
+        public static List<MissionTemplate> GenerateOceanBoard(TownId town, int visits,
+            System.Random rng, MissionManager manager)
+        {
+            List<MissionTemplate> board = new List<MissionTemplate>();
+            int count = 1 + rng.Next(8);
+
+            List<DeepType> types = new List<DeepType>();
+            for (int i = 0; i < 15; i++)
+            {
+                types.Add((DeepType)i);
+            }
+            for (int i = types.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                DeepType tmp = types[i];
+                types[i] = types[j];
+                types[j] = tmp;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                board.Add(MakeOceanMission(types[i], town, visits, i, rng));
+            }
+
+            // Nautilus hunt: hub special, once until completed.
+            if (IsNautilusOffered(town) && manager != null
+                && !manager.IsMissionCompleted(NautilusMissionId)
+                && !manager.IsMissionActive(NautilusMissionId))
+            {
+                board.Add(MakeNautilusHunt(town, visits, rng));
+            }
+
+            // "Merc for a day": Deep story step 3 — the gate is 3
+            // completed ocean job-board missions, tracked by the
+            // manager from completed ids (no save-shape change).
+            if (manager != null
+                && manager.OceanMissionsCompleted >= MercRequiredCompletions
+                && !manager.IsMissionCompleted(MercMissionId)
+                && !manager.IsMissionActive(MercMissionId))
+            {
+                board.Add(MakeMercForADay(town, visits, rng));
+            }
+
+            return board;
+        }
+
+        /// <summary>Board meta line: type + fee + salary + difficulty.</summary>
+        public static string BoardMeta(MissionTemplate template)
+        {
+            string fee = template.deposit > 0
+                ? "Fee " + template.deposit + " cr"
+                : "No fee";
+            string difficulty = template.difficulty > 0
+                ? "Difficulty " + template.difficulty + "/5"
+                : "Difficulty -";
+            return MissionText.TypeName(template.type) + "  •  " + fee
+                + "  •  Salary " + template.reward + " cr  •  " + difficulty;
+        }
+
+        // ---------- per-type builders ----------
+
+        private static MissionTemplate MakeOceanMission(DeepType type, TownId town,
+            int visits, int slot, System.Random rng)
+        {
+            string id = "ocean_" + (int)town + "_" + visits + "_" + slot + "_"
+                + DeepName(type).Replace(" ", "").ToLower();
+            TownId dest = town;
+            while (dest == town)
+            {
+                dest = OceanTowns[rng.Next(OceanTowns.Length)];
+            }
+
+            MissionTemplate template;
+            switch (type)
+            {
+                case DeepType.Fishing:
+                    // main_lang:179 "You must provide me with a
+                    // specified amount of sea creatures." No catch
+                    // system exists yet, so this is a grounds sweep
+                    // (Scan): hold in the school while the lines
+                    // are out. Target = a fish school.
+                    template = MakeScan(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                        400, "Fishing: work the grounds",
+                        "You must provide me with a specified amount of sea creatures. "
+                        + "Work the fishing grounds — hold position in the school while the lines are out.");
+                    break;
+
+                case DeepType.Recovery:
+                    // main_lang:180 "Hunt down and destroy a
+                    // particular ship. I want you to salvage its
+                    // cargo and deliver it to me." Delivery of the
+                    // salvaged cargo (Scrap) to the client station.
+                    template = MakeDelivery(id, town, dest, CommodityId.Scrap,
+                        rng.Next(3, 7), "Recovery: salvage the wreck",
+                        "Hunt down the wreck and salvage its cargo — deliver it to the garage in "
+                        + MissionText.TownName(dest) + ".");
+                    break;
+
+                case DeepType.Pirates:
+                    // main_lang:181 "Search and destroy all pirates
+                    // near #." Bounty at a point near the station;
+                    // kills count anywhere (raiders spawn on land).
+                    template = MakeBounty(id, town, dest, rng.Next(2, 6), 400, 200, rng,
+                        "Pirates: clear the raiders near " + MissionText.TownName(dest),
+                        "Search and destroy all pirates near " + MissionText.TownName(dest) + ".");
+                    break;
+
+                case DeepType.Salvage:
+                    // main_lang:182 "A hostage needs to be rescued.
+                    // Track down and destroy the kidnapper's ship
+                    // and save the person in its cargo bay."
+                    // Single-target bounty: the kidnapper's ship.
+                    template = MakeBounty(id, town, dest, 1, 900, 0, rng,
+                        "Salvage: rescue the hostage",
+                        "A hostage needs to be rescued. Track down and destroy the kidnapper's ship "
+                        + "and save the person in its cargo bay.");
+                    break;
+
+                case DeepType.Wanted:
+                    // main_lang:183 "Destroy the ship of a wanted
+                    // criminal to receive a bounty from me."
+                    template = MakeBounty(id, town, dest, 1, 1000, 0, rng,
+                        "Wanted: destroy the criminal's ship",
+                        "Destroy the ship of a wanted criminal to receive a bounty. One ship, no survivors' tales.");
+                    break;
+
+                case DeepType.JunkRemoval:
+                    // main_lang:184 "Get rid of all junk near #."
+                    // No junk entities exist: a Scan sweep of the
+                    // field (hold while the scoops clear it).
+                    template = MakeScan(id, town, dest, OceanPointNear(dest, rng),
+                        400, "Junk removal: clear the field near " + MissionText.TownName(dest),
+                        "Get rid of all junk near " + MissionText.TownName(dest)
+                        + " — hold in the field while the scoops clear it.");
+                    break;
+
+                case DeepType.Minefield:
+                    // main_lang:185 "I want you to disarm a
+                    // minefield. Travel to # and be sure not to
+                    // leave back one single mine." + main_lang:200
+                    // "mines are only vulnerable when you get close
+                    // to them" — the Scan radius IS the close
+                    // approach. No mines exist yet: a sweep at the
+                    // field point.
+                    template = MakeScan(id, town, dest, OceanPointNear(dest, rng),
+                        600, "Minefield: disarm the field near " + MissionText.TownName(dest),
+                        "I want you to disarm a minefield near " + MissionText.TownName(dest)
+                        + " — get close and hold position while the disarm runs. Leave back not one single mine.");
+                    break;
+
+                case DeepType.Production:
+                    // main_lang:186 "I am in need of a certain
+                    // product. You have to produce it and deliver
+                    // it to me." No production system exists, so
+                    // this is a Delivery of the finished run
+                    // (Machine Parts) to the client station.
+                    template = MakeDelivery(id, town, dest, CommodityId.MachineParts,
+                        rng.Next(3, 7), "Production: deliver the finished run",
+                        "I am in need of a certain product. Deliver the finished run to the garage in "
+                        + MissionText.TownName(dest) + ".");
+                    break;
+
+                case DeepType.Escort:
+                    // main_lang:187 "I need you to escort a convoy.
+                    // Keep away any attackers and defend our ships!"
+                    // No convoy entities exist: Bounty on the route.
+                    template = MakeBounty(id, town, dest, rng.Next(2, 5), 400, 200, rng,
+                        "Escort: guard the convoy to " + MissionText.TownName(dest),
+                        "Escort a convoy to " + MissionText.TownName(dest)
+                        + ". Keep away any attackers and defend our ships!");
+                    break;
+
+                case DeepType.Intercept:
+                    // main_lang:188 "I want you to launch an assault
+                    // on a hostile convoy. Destroy all major enemy
+                    // ships in it."
+                    template = MakeBounty(id, town, dest, rng.Next(2, 5), 500, 200, rng,
+                        "Intercept: hit the hostile convoy near " + MissionText.TownName(dest),
+                        "Launch an assault on a hostile convoy near " + MissionText.TownName(dest)
+                        + ". Destroy all major enemy ships in it.");
+                    break;
+
+                case DeepType.Passenger:
+                    // main_lang:189 "Convey a passenger from here to
+                    // #. Make absolutely sure you meet all my
+                    // requirements." Scan at the destination pad:
+                    // arrive and hold 3 s while the passenger
+                    // transfers (no arrival flag in the save shape).
+                    template = MakeScan(id, town, dest, WorldData.TownPos(dest),
+                        500, "Passenger: ferry a passenger to " + MissionText.TownName(dest),
+                        "Convey a passenger from here to " + MissionText.TownName(dest)
+                        + ". Dock at the station pad and hold position while the passenger transfers.");
+                    break;
+
+                case DeepType.DefendFishes:
+                    // main_lang:190 "You must defend a certain
+                    // species of sea creatures for me. You must
+                    // ensure that # % of them survive." Fish cannot
+                    // die (no health), so the threat is the raiders:
+                    // Bounty at the school.
+                    template = MakeBountyAt(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                        rng.Next(2, 5), 400, 200,
+                        "Defend fishes: guard the schools",
+                        "You must defend the sea creatures in the fishing grounds — destroy the raiders "
+                        + "threatening the schools and make sure they survive.");
+                    break;
+
+                case DeepType.AttackFishes:
+                    // main_lang:191 "Kill all sea creatures of a
+                    // certain kind near #." Creatures cannot be
+                    // killed (no health/colliders), so this is a
+                    // cull sweep (Scan) at the school until a catch
+                    // system lands.
+                    template = MakeScan(id, town, dest, FishGrounds[rng.Next(FishGrounds.Length)],
+                        400, "Attack fishes: cull the grounds",
+                        "Kill all sea creatures of a certain kind in the fishing grounds — sweep the grounds "
+                        + "and hold position while the cull runs.");
+                    break;
+
+                case DeepType.Defence:
+                    // main_lang:192 "Defend the supply capsules
+                    // against attacks from the Aquarians. A certain
+                    // number of capsules need to remain intact."
+                    // No capsules/Aquarians exist: Bounty defending
+                    // the station itself.
+                    template = MakeBountyAt(id, town, dest, WorldData.TownPos(town),
+                        rng.Next(3, 6), 400, 200,
+                        "Defence: hold " + MissionText.TownName(town),
+                        "Defend the station against attack — destroy the raiders before they break through. "
+                        + "The station must remain intact.");
+                    break;
+
+                default: // StopSupplies
+                    // main_lang:193 "You must attack colonist supply
+                    // capsules for me. A certain number of them have
+                    // to be destroyed." No capsules exist: Bounty on
+                    // the raiders running the supplies.
+                    template = MakeBounty(id, town, dest, rng.Next(2, 5), 500, 200, rng,
+                        "Stop supplies: cut the run to " + MissionText.TownName(dest),
+                        "Attack the supply run to " + MissionText.TownName(dest)
+                        + " — destroy the raiders running the supplies.");
+                    break;
+            }
+            return template;
+        }
+
+        // ---------- specials ----------
+
+        private static MissionTemplate MakeNautilusHunt(TownId town, int visits, System.Random rng)
+        {
+            // Deep story step 2 (§2.1): "Nautilus hunt (Jack Dawn):
+            // nautiluses blocking convoy routes near Darhoven; kill
+            // OR catch them; 1,000 $ reward. This is a mission, not
+            // a single boss fight." NO boss entity is built.
+            // Groundfire has no nautilus ambient — the closest large
+            // creature is the Whale, so the hunt point sits over the
+            // whale grounds in the deep trench. No catch system
+            // exists yet, so the hunt is a grounds sweep (Scan);
+            // when catching lands it becomes a catch-count mission.
+            Vector3 grounds = WhaleGrounds[rng.Next(WhaleGrounds.Length)];
+            MissionTemplate template = new MissionTemplate(NautilusMissionId, MissionType.Scan,
+                town, town, CommodityId.Scrap, 1,
+                MissionManager.ApplyReputationMultiplier(NautilusReward),
+                grounds, false, 0);
+            template.title = "Nautilus Hunt — Clear the Convoy Route";
+            template.description = "Nautiluses are blocking the convoy routes through the deep trench. "
+                + "Sweep the grounds where the big ones swim and clear the route. Reward 1,000 cr.";
+            template.deposit = 0;
+            template.difficulty = 4;
+            template.isSpecial = true;
+            return template;
+        }
+
+        private static MissionTemplate MakeMercForADay(TownId town, int visits, System.Random rng)
+        {
+            // Deep story step 3 (§2.1): '"Merc for a day": complete
+            // 3 job-board missions to prove abilities.' The gate
+            // (3 completions) is the mission's precondition; the
+            // contract itself is a merc-rate bounty.
+            TownId dest = town;
+            while (dest == town)
+            {
+                dest = OceanTowns[rng.Next(OceanTowns.Length)];
+            }
+            MissionTemplate template = MakeBounty(MercMissionId, town, dest, 3, 900, 200, rng,
+                "Merc for a Day",
+                "Three ocean contracts done — you've proved yourself. One merc job at merc rates: "
+                + "destroy 3 raiders threatening the convoy route to " + MissionText.TownName(dest) + ".");
+            template.isSpecial = true;
+            return template;
+        }
+
+        // ---------- builders (ocean reward scale x2 over land) ----------
+
+        private static MissionTemplate MakeDelivery(string id, TownId from, TownId to,
+            CommodityId commodity, int qty, string title, string description)
+        {
+            int reward = MissionManager.ApplyReputationMultiplier(300 + 40 * qty);
+            MissionTemplate template = new MissionTemplate(id, MissionType.Delivery,
+                from, to, commodity, qty, reward, WorldData.TownPos(to), false, 0);
+            template.title = title;
+            template.description = description;
+            Finish(template);
+            return template;
+        }
+
+        private static MissionTemplate MakeBounty(string id, TownId from, TownId to,
+            int count, int baseReward, int perKill, System.Random rng,
+            string title, string description)
+        {
+            return MakeBountyAt(id, from, to, OceanPointNear(to, rng),
+                count, baseReward, perKill, title, description);
+        }
+
+        private static MissionTemplate MakeBountyAt(string id, TownId from, TownId to,
+            Vector3 huntPoint, int count, int baseReward, int perKill,
+            string title, string description)
+        {
+            int reward = MissionManager.ApplyReputationMultiplier(baseReward + perKill * count);
+            MissionTemplate template = new MissionTemplate(id, MissionType.Bounty,
+                from, to, CommodityId.Scrap, count, reward, huntPoint, false, 0);
+            template.qty = count;
+            template.title = title;
+            template.description = description;
+            Finish(template);
+            return template;
+        }
+
+        private static MissionTemplate MakeScan(string id, TownId from, TownId to,
+            Vector3 point, int baseReward, string title, string description)
+        {
+            int reward = MissionManager.ApplyReputationMultiplier(baseReward);
+            MissionTemplate template = new MissionTemplate(id, MissionType.Scan,
+                from, to, CommodityId.Scrap, 1, reward, point, false, 0);
+            template.title = title;
+            template.description = description;
+            Finish(template);
+            return template;
+        }
+
+        // Fee = ~20% of the salary, rounded down to 10 cr, min 50 cr
+        // (0 for the specials that carry no fee). Difficulty from
+        // the salary band — display only.
+        private static void Finish(MissionTemplate template)
+        {
+            template.deposit = Mathf.Max(50, (template.reward / 5 / 10) * 10);
+            template.difficulty = DifficultyForReward(template.reward);
+            template.isSpecial = false;
+        }
+
+        private static int DifficultyForReward(int reward)
+        {
+            if (reward < 450) return 1;
+            if (reward < 700) return 2;
+            if (reward < 1100) return 3;
+            if (reward < 1800) return 4;
+            return 5;
+        }
+
+        private static Vector3 OceanPointNear(TownId station, System.Random rng)
+        {
+            Vector3 p = WorldData.TownPos(station);
+            return new Vector3(
+                p.x + (float)(rng.NextDouble() * 200.0 - 100.0),
+                p.y,
+                p.z + (float)(rng.NextDouble() * 200.0 - 100.0));
+        }
+    }
+}

@@ -252,10 +252,16 @@ namespace Groundfire
     ///     1.50f nominal like ALL GoF2/GoF1 secondaries (raw
     ///     Deep torpedo charge is 4000–6800 ms; the 2 s missile
     ///     cooldown governs).
-    ///   - Price: clamp(round(minPrice / 50) to the nearest 10,
-    ///     [100, 20000]) — the GoF2 rule above — on the Deep
-    ///     min price (field 4). Eclipse is price 0–0 in Deep
-    ///     (not sold): Price 0, NotBuyable = true.
+    ///   - Price: the Deep MID price (dn.c = (min + max) / 2 from
+    ///     equipment.txt fields 4–5), carried verbatim — the same
+    ///     rule the equipment catalogue uses for Deep rows (the
+    ///     GoF2 clamp would flatten the whole Deep ladder to
+    ///     20000). Gof2MinPrice keeps the Deep min price for audit.
+    ///     Eclipse is price 0–0 in Deep (not sold): Price 0,
+    ///     NotBuyable = true. (2026-12-02: the 15 shop prices were
+    ///     changed from the old clamped-min rule to Deep mids, e.g.
+    ///     Serpent 1,250 → 66,838 — the mid is the report's
+    ///     canonical single figure.)
     ///   - Range: the DISPLAYED metres from the report — Deep's
     ///     item screen shows raw range ÷ 3, rounded down to the
     ///     nearest 10, in metres (cls/j.txt). Raw values are in
@@ -391,21 +397,21 @@ namespace Groundfire
             new WeaponDef("gof1_026", 26, "Ngook", WeaponRole.Primary, 28, 3.13f, 1150, 57600, 320, 4667f, "GoF1 Vossk weapon (laser-class)", 1944.4f, 2.4f, isLaser: true),
             new WeaponDef("gof1_027", 27, "Ghe'msk", WeaponRole.Secondary, 198, 1.50f, 1540, 76800, 10000, 8333f, "GoF1 Vossk missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
             // --- Deep Odyssey (16 weapons, equipment.txt order) ---
-            new WeaponDef("deep_000", 0, "Railgun MK I", WeaponRole.Primary, 3, 1.79f, 110, 5625, 560, 630f, "Deep Railgun — Deep speed 12 (relative, not m/s); no projectile speed/lifetime in Deep data"),
-            new WeaponDef("deep_001", 1, "Railgun MK II", WeaponRole.Primary, 6, 2.08f, 230, 11375, 480, 660f, "Deep Railgun — Deep speed 13"),
-            new WeaponDef("deep_002", 2, "Railgun MKIII", WeaponRole.Primary, 9, 1.61f, 320, 16000, 620, 760f, "Deep Railgun — Deep speed 14"),
-            new WeaponDef("deep_003", 3, "Coil Gun MK I", WeaponRole.Primary, 15, 0.40f, 360, 18000, 2500, 830f, "Deep Coil Gun — the sniper: highest damage per shot, longest charge (2.5 s); rate is Deep's real 1000/2500, NOT clamped to the 1.5/s floor; Deep speed 35"),
-            new WeaponDef("deep_004", 4, "Coil Gun MK II", WeaponRole.Primary, 22, 0.29f, 520, 26000, 3400, 1130f, "Deep Coil Gun — 3.4 s charge, rate unclamped; Deep speed 26"),
-            new WeaponDef("deep_005", 5, "Coil Gun MK III", WeaponRole.Primary, 35, 0.18f, 800, 40000, 5600, 1530f, "Deep Coil Gun — 5.6 s charge, rate unclamped; Deep speed 30"),
-            new WeaponDef("deep_006", 6, "Fusion Cannon MK I", WeaponRole.Primary, 10, 1.96f, 460, 23000, 510, 660f, "Deep Fusion Cannon — Deep speed 8"),
-            new WeaponDef("deep_007", 7, "Fusion Cannon MK II", WeaponRole.Primary, 14, 2.70f, 540, 27000, 370, 800f, "Deep Fusion Cannon — Deep speed 9"),
-            new WeaponDef("deep_008", 8, "Fusion Cannon MK III", WeaponRole.Primary, 18, 2.50f, 680, 34000, 400, 730f, "Deep Fusion Cannon — Deep speed 10"),
-            new WeaponDef("deep_009", 9, "Mass Driver MK I", WeaponRole.Primary, 16, 1.67f, 760, 38000, 600, 500f, "Deep Mass Driver — Deep speed 13"),
-            new WeaponDef("deep_010", 10, "Mass Driver MK II", WeaponRole.Primary, 20, 2.50f, 840, 42000, 400, 660f, "Deep Mass Driver — Deep speed 14"),
-            new WeaponDef("deep_011", 11, "Mass Driver MK III", WeaponRole.Primary, 25, 1.96f, 1080, 54000, 510, 830f, "Deep Mass Driver — Deep speed 15"),
-            new WeaponDef("deep_012", 12, "Barracuda", WeaponRole.Secondary, 20, 1.50f, 290, 14375, 4300, 1430f, "Deep torpedo — guided, fire-and-forget; raw Deep charge 4300 ms, 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs; Deep speed 5 (slow); missile speed/lifetime fall back to Edo values (Deep stores none)"),
-            new WeaponDef("deep_013", 13, "Piranha", WeaponRole.Secondary, 30, 1.50f, 740, 36875, 4000, 1330f, "Deep torpedo — improved warhead, considerable speed; raw Deep charge 4000 ms; Deep speed 9"),
-            new WeaponDef("deep_014", 14, "Serpent", WeaponRole.Secondary, 50, 1.50f, 1250, 62500, 6800, 2260f, "Deep torpedo — high-explosive warhead, enormous velocity; raw Deep charge 6800 ms; Deep speed 12"),
+            new WeaponDef("deep_000", 0, "Railgun MK I", WeaponRole.Primary, 3, 1.79f, 5686, 5625, 560, 630f, "Deep Railgun — Deep speed 12 (relative, not m/s); no projectile speed/lifetime in Deep data"),
+            new WeaponDef("deep_001", 1, "Railgun MK II", WeaponRole.Primary, 6, 2.08f, 12782, 11375, 480, 660f, "Deep Railgun — Deep speed 13"),
+            new WeaponDef("deep_002", 2, "Railgun MKIII", WeaponRole.Primary, 9, 1.61f, 18065, 16000, 620, 760f, "Deep Railgun — Deep speed 14"),
+            new WeaponDef("deep_003", 3, "Coil Gun MK I", WeaponRole.Primary, 15, 0.40f, 18624, 18000, 2500, 830f, "Deep Coil Gun — the sniper: highest damage per shot, longest charge (2.5 s); rate is Deep's real 1000/2500, NOT clamped to the 1.5/s floor; Deep speed 35"),
+            new WeaponDef("deep_004", 4, "Coil Gun MK II", WeaponRole.Primary, 22, 0.29f, 27561, 26000, 3400, 1130f, "Deep Coil Gun — 3.4 s charge, rate unclamped; Deep speed 26"),
+            new WeaponDef("deep_005", 5, "Coil Gun MK III", WeaponRole.Primary, 35, 0.18f, 40654, 40000, 5600, 1530f, "Deep Coil Gun — 5.6 s charge, rate unclamped; Deep speed 30"),
+            new WeaponDef("deep_006", 6, "Fusion Cannon MK I", WeaponRole.Primary, 10, 1.96f, 26790, 23000, 510, 660f, "Deep Fusion Cannon — Deep speed 8"),
+            new WeaponDef("deep_007", 7, "Fusion Cannon MK II", WeaponRole.Primary, 14, 2.70f, 30207, 27000, 370, 800f, "Deep Fusion Cannon — Deep speed 9"),
+            new WeaponDef("deep_008", 8, "Fusion Cannon MK III", WeaponRole.Primary, 18, 2.50f, 34992, 34000, 400, 730f, "Deep Fusion Cannon — Deep speed 10"),
+            new WeaponDef("deep_009", 9, "Mass Driver MK I", WeaponRole.Primary, 16, 1.67f, 38978, 38000, 600, 500f, "Deep Mass Driver — Deep speed 13"),
+            new WeaponDef("deep_010", 10, "Mass Driver MK II", WeaponRole.Primary, 20, 2.50f, 46587, 42000, 400, 660f, "Deep Mass Driver — Deep speed 14"),
+            new WeaponDef("deep_011", 11, "Mass Driver MK III", WeaponRole.Primary, 25, 1.96f, 56946, 54000, 510, 830f, "Deep Mass Driver — Deep speed 15"),
+            new WeaponDef("deep_012", 12, "Barracuda", WeaponRole.Secondary, 20, 1.50f, 16176, 14375, 4300, 1430f, "Deep torpedo — guided, fire-and-forget; raw Deep charge 4300 ms, 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs; Deep speed 5 (slow); missile speed/lifetime fall back to Edo values (Deep stores none)"),
+            new WeaponDef("deep_013", 13, "Piranha", WeaponRole.Secondary, 30, 1.50f, 37786, 36875, 4000, 1330f, "Deep torpedo — improved warhead, considerable speed; raw Deep charge 4000 ms; Deep speed 9"),
+            new WeaponDef("deep_014", 14, "Serpent", WeaponRole.Secondary, 50, 1.50f, 66838, 62500, 6800, 2260f, "Deep torpedo — high-explosive warhead, enormous velocity; raw Deep charge 6800 ms; Deep speed 12"),
             new WeaponDef("deep_042", 42, "Eclipse", WeaponRole.Primary, 40, 1.08f, 0, 0, 930, 500f, "Deep station gun — STORY-ONLY, NOT SOLD in Deep (price 0–0 in equipment.txt); bought on the black market from Fenko after killing bounty hunter Raoul. In Groundfire it is a quest reward, NOT a shop item (NotBuyable) — GarageUI must skip it in the shop list", notBuyable: true),
         };
 

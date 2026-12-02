@@ -1,0 +1,911 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Deep Odyssey-style fishing, full loop (2026-12-02, Deep
+    /// Odyssey feature part 2 of 3 for Groundfire build #12).
+    ///
+    /// DEEP'S LOOP, COPIED VERBATIM (DEEP_OCEAN_DESIGN.md §3.3 +
+    /// §0.4, from Deep's own files — data/txt/creatures.txt,
+    /// goods.txt, equipment.txt ids 15-17, items.lang):
+    ///   "steer at a fish, fire the harpoon; the fish flees and you
+    ///   follow until it gives up; fishes are caught easier from a
+    ///   distance; some fish need a better harpoon."
+    ///
+    /// HARPOONS (Deep equipment.txt 15-17, verbatim):
+    ///   Holorope I    Tolerance 12 m, Paralysis +0%,  4000 ms charge
+    ///   F-Traxx 501   Tolerance  9 m, Paralysis +40%, 4000 ms charge
+    ///   SMI Paralysator Tolerance 7 m, Paralysis +70%, 4000 ms charge
+    /// Tolerance is Deep's aiming tolerance: a bigger number forgives
+    /// a worse aim. Here it is the lateral allowance at the target
+    /// (allowed aim angle = atan(tolerance / distance)), so the
+    /// Holorope is easiest to aim and the Paralysator demands a
+    /// steady crosshair, exactly as Deep describes. Paralysis
+    /// speeds the stamina drain. The 4000 ms charge is the cooldown
+    /// between harpoon shots.
+    ///
+    /// DIFFICULTY LADDER — GROUNDFIRE ADAPTATION, SAY SO:
+    /// Deep's creature stats were NOT established (creatures.txt
+    /// rows exist but the field meanings were not decoded — design
+    /// doc §7), so there is no per-creature HP to import. The
+    /// stamina pools and flee speeds below are a Groundfire ladder
+    /// built on the task's easy/medium/hard bands, not Deep numbers:
+    ///   easy   (fish swarm, jellyfish): any harpoon, short hunt
+    ///   medium (gulper eel, manta, anglerfish, colorsquid, goliath
+    ///          shrimp): the Holorope struggles (0.6x drain), the
+    ///          F-Traxx 501 and SMI Paralysator are comfortable
+    ///   hard   (nautilus, marlin, devilfish, bone shark,
+    ///          loricate-turtle, tooth whale): need the F-Traxx 501
+    ///          or SMI Paralysator — a Holorope hunt on a hard fish
+    ///          ends with the fish breaking free after 12 s, and the
+    ///          toast names the harpoon needed.
+    ///
+    /// DISTANCE RULE (Deep: "fishes are caught easier from a
+    /// distance"): while harpooned, the fish's stamina drains
+    /// faster the farther it is from the player within range —
+    /// 0.6x drain point-blank, 1.5x at max range. Keeping the
+    /// crosshair on the fleeing fish adds a further 1.25x.
+    ///
+    /// SPECIES MAPPING — Groundfire's ambient creatures are generic
+    /// fish/sharks/whales (AmbientCreatures.cs, no per-creature
+    /// species), so each ambient creature maps to a Deep species by
+    /// kind + its stable spawn index, deterministically:
+    ///   small fish -> fish swarm / jellyfish (easy), gulper eel /
+    ///                 anglerfish / colorsquid / goliath shrimp (medium)
+    ///   sharks     -> bone shark / devilfish / marlin (hard)
+    ///   whales     -> tooth whale (hard) / manta (medium) /
+    ///                 nautilus (hard)
+    /// Algae (golden/blue/brown/red/green) and dead fish have no
+    /// ambient equivalent — they are NOT catchable here and no new
+    /// spawns were invented for them.
+    ///
+    /// THE FLEE (why LateUpdate): AmbientCreatures.Update re-sets
+    /// every creature's position from its orbit each frame, so the
+    /// flee is a cumulative offset re-applied in LateUpdate on top
+    /// of the fresh orbit position — the fish keeps swimming its
+    /// orbit AND pulls away from the player. When a hunt ends
+    /// without a catch the offset decays back to zero, so the fish
+    /// visibly swims home instead of snapping back. A caught fish
+    /// is hidden for 120 s (it was reeled in) and then swims again.
+    ///
+    /// THE CATCH: 1 t of the matching Deep commodity (3 t for the
+    /// tooth whale — Deep's own description says it "fills one's
+    /// cargo space amazingly fast"). The commodity is resolved BY
+    /// NAME at runtime (Enum.TryParse) because the parallel shop
+    /// agent owns CommodityId; if the commodity is not present yet
+    /// — or the hold is full — the catch is sold at once for its
+    /// Deep goods.txt mid price in credits. The catch is never
+    /// lost silently and the code never crashes on a missing enum.
+    ///
+    /// INTERACTION (AsteroidMining's pattern, copied): the USE edge
+    /// (InputProvider.InteractPressed) is read ONLY when it could
+    /// be ours — mid-hunt, or aimed at a fish in range — so a press
+    /// anywhere else is never stolen. Prompts go through
+    /// HUD.ShowMessage. Ocean only: the whole mode is gated on
+    /// OceanBuilder.IsInOcean, and any hunt ends on docking, on
+    /// leaving the ocean, or on surfacing.
+    /// </summary>
+    public class OceanFishing : MonoBehaviour
+    {
+        /// <summary>How far away a fish can be aimed at / harpooned.</summary>
+        public const float FishRange = 120f;
+
+        /// <summary>Hunt breaks when the fish gets this far away.</summary>
+        public const float HuntBreakRange = 150f;
+
+        /// <summary>Grace while the fish is beyond HuntBreakRange.</summary>
+        private const float HuntBreakGraceSeconds = 3f;
+
+        /// <summary>Deep's harpoon charge time (4000 ms) as the
+        /// cooldown between harpoon shots.</summary>
+        private const float HarpoonRechargeSeconds = 4f;
+
+        /// <summary>Base stamina drain per second while harpooned
+        /// (before paralysis / distance / aim / difficulty factors).</summary>
+        private const float BaseDrainPerSecond = 10f;
+
+        /// <summary>Hard fish + weakest harpoon: the fish breaks free
+        /// after this long.</summary>
+        private const float BreakFreeSeconds = 12f;
+
+        /// <summary>How long a caught fish stays out of the water
+        /// before it swims again.</summary>
+        private const float CatchHideSeconds = 120f;
+
+        private const float PromptRepeatSeconds = 5f;
+
+        // ------------------------------------------------------------------
+        // Deep data (verbatim where Deep publishes it)
+        // ------------------------------------------------------------------
+
+        private struct HarpoonDef
+        {
+            public string Name;
+            public int Tier;
+            public float Tolerance;
+            public float ParalysisPct;
+        }
+
+        private static readonly HarpoonDef[] Harpoons = new HarpoonDef[]
+        {
+            // Deep equipment.txt 15-17 (design doc §0.4).
+            new HarpoonDef { Name = "Holorope I", Tier = 0, Tolerance = 12f, ParalysisPct = 0f },
+            new HarpoonDef { Name = "F-Traxx 501", Tier = 1, Tolerance = 9f, ParalysisPct = 40f },
+            new HarpoonDef { Name = "SMI Paralysator", Tier = 2, Tolerance = 7f, ParalysisPct = 70f },
+        };
+
+        /// <summary>Difficulty bands per the task: 0 easy, 1 medium,
+        /// 2 hard. Stamina / flee speed are the Groundfire ladder
+        /// (Deep published no creature stats — see file header).</summary>
+        private struct SpeciesDef
+        {
+            public string DisplayName;
+            public string[] CommodityNames;
+            public int Difficulty;
+            public float Stamina;
+            public float FleeSpeed;
+            public int MidPriceCr;
+            public int Tons;
+        }
+
+        // Mid prices are Deep goods.txt (min+max)/2 for the type-0
+        // catch rows — the price band is the 6th/7th fields of each
+        // row (the 5th field is some other per-good value, not a
+        // price; the 6th/7th reading is proven by the PCR-Incubator
+        // 5015–14240 and Eclipse 89000 anchors, and is the only
+        // reading where every row has min < max): nautilus 44–156,
+        // gulper eel 70–255, jellyfish 40–133, manta 65–182, fish
+        // swarm 53–138, anglerfish 53–216, devilfish 118–364, marlin
+        // 104–283, bone shark 78–208, goliath shrimp 39–122,
+        // colorsquid 59–164, loricate-turtle 40–244, tooth whale
+        // 22–200. Corrected 2026-12-02 (coordinator): the first
+        // version used the 5th/6th fields and underpriced every
+        // fallback sale ~4x.
+        private static readonly SpeciesDef[] EasyFish = new SpeciesDef[]
+        {
+            new SpeciesDef { DisplayName = "Fish swarm", CommodityNames = new string[] { "FishSwarm" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 96, Tons = 1 },
+            new SpeciesDef { DisplayName = "Jellyfish", CommodityNames = new string[] { "Jellyfish" }, Difficulty = 0, Stamina = 100f, FleeSpeed = 6f, MidPriceCr = 87, Tons = 1 },
+            new SpeciesDef { DisplayName = "Gulper eel", CommodityNames = new string[] { "GulperEel" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 163, Tons = 1 },
+            new SpeciesDef { DisplayName = "Anglerfish", CommodityNames = new string[] { "Anglerfish" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 135, Tons = 1 },
+            new SpeciesDef { DisplayName = "Colorsquid", CommodityNames = new string[] { "Colorsquid", "ColorSquid" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 112, Tons = 1 },
+            new SpeciesDef { DisplayName = "Goliath shrimp", CommodityNames = new string[] { "GoliathShrimp" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 81, Tons = 1 },
+        };
+
+        private static readonly SpeciesDef[] Sharks = new SpeciesDef[]
+        {
+            new SpeciesDef { DisplayName = "Bone shark", CommodityNames = new string[] { "BoneShark" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 143, Tons = 1 },
+            new SpeciesDef { DisplayName = "Devilfish", CommodityNames = new string[] { "Devilfish" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 241, Tons = 1 },
+            new SpeciesDef { DisplayName = "Marlin", CommodityNames = new string[] { "Marlin" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 194, Tons = 1 },
+        };
+
+        private static readonly SpeciesDef[] Whales = new SpeciesDef[]
+        {
+            new SpeciesDef { DisplayName = "Tooth whale", CommodityNames = new string[] { "ToothWhale" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 111, Tons = 3 },
+            new SpeciesDef { DisplayName = "Manta", CommodityNames = new string[] { "Manta", "MantaRay" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 124, Tons = 1 },
+            new SpeciesDef { DisplayName = "Nautilus", CommodityNames = new string[] { "Nautilus" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 100, Tons = 1 },
+        };
+
+        // ------------------------------------------------------------------
+        // State
+        // ------------------------------------------------------------------
+
+        private readonly List<Transform> fishTargets = new List<Transform>();
+        private bool targetsScanned;
+        private float nextTargetScan;
+
+        private Transform huntTarget;
+        private SpeciesDef huntSpecies;
+        private HarpoonDef huntHarpoon;
+        private float huntStamina;
+        private float huntTime;
+        private float breakFreeTimer;
+        private float outOfRangeTimer;
+        private float nextFireTime;
+        private bool warnedHalf;
+        private bool warnedQuarter;
+        private Vector3 fleeOffset;
+        private Vector3 fleeDirection = Vector3.forward;
+
+        // Fish swimming home after an aborted / broken hunt: the
+        // flee offset decays to zero instead of snapping back.
+        private readonly List<Transform> returningFish = new List<Transform>();
+        private readonly List<Vector3> returningOffsets = new List<Vector3>();
+
+        // Caught fish, hidden until they swim again.
+        private readonly List<Transform> hiddenFish = new List<Transform>();
+        private readonly List<float> hiddenUntil = new List<float>();
+
+        private string lastPrompt;
+        private float lastPromptTime;
+        private LineRenderer beam;
+
+        private void Awake()
+        {
+            BuildBeam();
+        }
+
+        public static void ShowToast(string message, float seconds)
+        {
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage(message, seconds);
+            }
+        }
+
+        private void BuildBeam()
+        {
+            GameObject beamObj = new GameObject("HarpoonLine");
+            beamObj.transform.SetParent(transform, false);
+            beam = beamObj.AddComponent<LineRenderer>();
+            beam.positionCount = 2;
+            beam.startWidth = 0.08f;
+            beam.endWidth = 0.08f;
+            beam.useWorldSpace = true;
+            beam.enabled = false;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", new Color(0.6f, 0.9f, 1f, 1f));
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            beam.material = mat;
+        }
+
+        private void Update()
+        {
+            UpdateHiddenFish();
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                SetBeam(false);
+                return;
+            }
+            Vector3 playerPos = gm.PlayerVehicle.transform.position;
+            // Ocean only — surfacing or leaving the ocean ends any
+            // hunt (no catch); ground / space / mine never reach here.
+            if (!OceanBuilder.IsInOcean(playerPos))
+            {
+                if (huntTarget != null)
+                {
+                    EndHunt(false, "Left the ocean — the fish got away");
+                }
+                SetBeam(false);
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (huntTarget != null)
+                {
+                    EndHunt(false, "Docked — the fish got away");
+                }
+                SetBeam(false);
+                return;
+            }
+            ScanTargets();
+            Transform nearest = null;
+            SpeciesDef nearestSpecies = default(SpeciesDef);
+            float aimTolerance = 9f;
+            HarpoonDef? harpoon = FittedHarpoon();
+            if (harpoon.HasValue)
+            {
+                aimTolerance = harpoon.Value.Tolerance;
+            }
+            if (huntTarget == null)
+            {
+                nearest = NearestAimedCreature(playerPos, aimTolerance, out nearestSpecies);
+            }
+            // USE is a single-consume edge shared with GarageZone
+            // and DialogueUI: only read it when it could be ours
+            // (hunting, or aimed at a fish in range), so a press
+            // anywhere else is never stolen. Fish schools sit 90+
+            // m from the nearest garage, so the prompts cannot
+            // overlap either.
+            bool interact = false;
+            if (huntTarget != null || nearest != null)
+            {
+                interact = InputProvider.InteractPressed;
+            }
+            if (huntTarget != null)
+            {
+                if (interact)
+                {
+                    EndHunt(false, "Fishing stopped — the "
+                        + huntSpecies.DisplayName + " got away");
+                    return;
+                }
+                TickHunt(Time.deltaTime, playerPos);
+                return;
+            }
+            if (nearest == null)
+            {
+                return;
+            }
+            if (!harpoon.HasValue)
+            {
+                // Deep's own wording for fishing without a harpoon.
+                ShowPrompt("No harpoon fitted", nearest);
+                return;
+            }
+            ShowPrompt("Press USE to fish — " + nearestSpecies.DisplayName, nearest);
+            if (interact && !DialogueUI.IsDialogueOpen)
+            {
+                if (Time.time < nextFireTime)
+                {
+                    ShowToast("Harpoon recharging…", 2f);
+                    return;
+                }
+                StartHunt(nearest, nearestSpecies, harpoon.Value);
+            }
+        }
+
+        /// <summary>LateUpdate runs after AmbientCreatures.Update, so
+        /// the flee offset lands on top of the fresh orbit position
+        /// instead of being overwritten by it (see file header).</summary>
+        private void LateUpdate()
+        {
+            if (huntTarget != null)
+            {
+                huntTarget.position += fleeOffset;
+                huntTarget.rotation = Quaternion.Euler(0f,
+                    Mathf.Atan2(fleeDirection.x, fleeDirection.z) * Mathf.Rad2Deg, 0f);
+                UpdateBeam(huntTarget);
+            }
+            for (int i = returningFish.Count - 1; i >= 0; i--)
+            {
+                Transform t = returningFish[i];
+                if (t == null)
+                {
+                    returningFish.RemoveAt(i);
+                    returningOffsets.RemoveAt(i);
+                    continue;
+                }
+                Vector3 offset = returningOffsets[i];
+                offset = Vector3.MoveTowards(offset, Vector3.zero, 15f * Time.deltaTime);
+                t.position += offset;
+                if (offset.sqrMagnitude < 0.01f)
+                {
+                    returningFish.RemoveAt(i);
+                    returningOffsets.RemoveAt(i);
+                }
+                else
+                {
+                    returningOffsets[i] = offset;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Targets (ambient creatures have no colliders, so aiming is
+        // angular: the ray from the crosshair must pass within the
+        // harpoon's tolerance of the creature — see file header)
+        // ------------------------------------------------------------------
+
+        private void ScanTargets()
+        {
+            if (targetsScanned && Time.time < nextTargetScan)
+            {
+                return;
+            }
+            nextTargetScan = Time.time + 5f;
+            CreatureSpawner spawner = CreatureSpawner.Instance;
+            if (spawner == null)
+            {
+                return;
+            }
+            Transform[] all = spawner.GetComponentsInChildren<Transform>(true);
+            fishTargets.Clear();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Transform t = all[i];
+                if (t == null || t == spawner.transform)
+                {
+                    continue;
+                }
+                string n = t.name;
+                if (n.StartsWith("Creature_Fish", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_Shark", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_Whale", StringComparison.Ordinal))
+                {
+                    fishTargets.Add(t);
+                }
+            }
+            targetsScanned = true;
+        }
+
+        private static int SpawnIndexOf(Transform t)
+        {
+            string n = t.name;
+            int cut = n.LastIndexOf('_');
+            if (cut < 0 || cut + 1 >= n.Length)
+            {
+                return 0;
+            }
+            int index;
+            if (int.TryParse(n.Substring(cut + 1), out index))
+            {
+                return index;
+            }
+            return 0;
+        }
+
+        private static bool SpeciesFor(Transform t, out SpeciesDef species)
+        {
+            string n = t.name;
+            int index = SpawnIndexOf(t);
+            if (n.StartsWith("Creature_Fish", StringComparison.Ordinal))
+            {
+                species = EasyFish[index % EasyFish.Length];
+                return true;
+            }
+            if (n.StartsWith("Creature_Shark", StringComparison.Ordinal))
+            {
+                species = Sharks[index % Sharks.Length];
+                return true;
+            }
+            if (n.StartsWith("Creature_Whale", StringComparison.Ordinal))
+            {
+                species = Whales[index % Whales.Length];
+                return true;
+            }
+            species = default(SpeciesDef);
+            return false;
+        }
+
+        private bool IsHidden(Transform t)
+        {
+            return hiddenFish.Contains(t);
+        }
+
+        private Transform NearestAimedCreature(Vector3 playerPos, float tolerance,
+            out SpeciesDef species)
+        {
+            species = default(SpeciesDef);
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return null;
+            }
+            Vector2 vp = MobileControls.ManualAimOn
+                ? MobileControls.ManualAimViewport
+                : new Vector2(0.5f, 0.5f);
+            Ray ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
+            Transform best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < fishTargets.Count; i++)
+            {
+                Transform t = fishTargets[i];
+                if (t == null || IsHidden(t))
+                {
+                    continue;
+                }
+                Vector3 toFish = t.position - ray.origin;
+                float dist = toFish.magnitude;
+                if (dist > FishRange || dist < 0.5f)
+                {
+                    continue;
+                }
+                float angle = Vector3.Angle(ray.direction, toFish / dist);
+                float allowed = Mathf.Atan2(tolerance, dist) * Mathf.Rad2Deg;
+                if (angle > allowed)
+                {
+                    continue;
+                }
+                if (dist < bestDist)
+                {
+                    SpeciesDef s;
+                    if (!SpeciesFor(t, out s))
+                    {
+                        continue;
+                    }
+                    best = t;
+                    bestDist = dist;
+                    species = s;
+                }
+            }
+            return best;
+        }
+
+        private bool AimHitsTarget(Transform target, float tolerance)
+        {
+            Camera cam = Camera.main;
+            if (cam == null || target == null)
+            {
+                return false;
+            }
+            Vector2 vp = MobileControls.ManualAimOn
+                ? MobileControls.ManualAimViewport
+                : new Vector2(0.5f, 0.5f);
+            Ray ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
+            Vector3 toFish = target.position - ray.origin;
+            float dist = toFish.magnitude;
+            if (dist < 0.5f)
+            {
+                return false;
+            }
+            float angle = Vector3.Angle(ray.direction, toFish / dist);
+            return angle <= Mathf.Atan2(tolerance, dist) * Mathf.Rad2Deg;
+        }
+
+        // ------------------------------------------------------------------
+        // Harpoons (looked up BY NAME at runtime — the parallel shop
+        // agent owns EquipmentCatalogue, so no category or id is
+        // assumed; any fitted def named Holorope I / F-Traxx 501 /
+        // SMI Paralysator counts)
+        // ------------------------------------------------------------------
+
+        private HarpoonDef? FittedHarpoon()
+        {
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                EquipmentLoadoutStore.KeyForCurrentVehicle());
+            if (fitted == null || fitted.Count == 0)
+            {
+                return null;
+            }
+            HarpoonDef? best = null;
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def == null || string.IsNullOrEmpty(def.Name))
+                {
+                    continue;
+                }
+                for (int h = 0; h < Harpoons.Length; h++)
+                {
+                    if (string.Equals(def.Name, Harpoons[h].Name,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!best.HasValue || Harpoons[h].Tier > best.Value.Tier)
+                        {
+                            best = Harpoons[h];
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
+        // ------------------------------------------------------------------
+        // The hunt
+        // ------------------------------------------------------------------
+
+        private void StartHunt(Transform target, SpeciesDef species, HarpoonDef harpoon)
+        {
+            // A fish that was swimming home keeps its remaining
+            // offset — it does not snap back to its orbit.
+            int returning = returningFish.IndexOf(target);
+            if (returning >= 0)
+            {
+                fleeOffset = returningOffsets[returning];
+                returningFish.RemoveAt(returning);
+                returningOffsets.RemoveAt(returning);
+            }
+            else
+            {
+                fleeOffset = Vector3.zero;
+            }
+            huntTarget = target;
+            huntSpecies = species;
+            huntHarpoon = harpoon;
+            huntStamina = species.Stamina;
+            huntTime = 0f;
+            breakFreeTimer = 0f;
+            outOfRangeTimer = 0f;
+            warnedHalf = false;
+            warnedQuarter = false;
+            fleeDirection = (target.position
+                - GameManager.Instance.PlayerVehicle.transform.position).normalized;
+            if (fleeDirection.sqrMagnitude < 0.01f)
+            {
+                fleeDirection = Vector3.forward;
+            }
+            ShowToast("Harpoon fired — follow the " + species.DisplayName
+                + " until it gives up! Keep your distance — it tires faster further away.", 4f);
+            if (species.Difficulty == 2 && harpoon.Tier == 0)
+            {
+                ShowToast("The " + species.DisplayName
+                    + " is too strong for the Holorope I — it may break free!", 4f);
+            }
+        }
+
+        private void TickHunt(float dt, Vector3 playerPos)
+        {
+            Transform target = huntTarget;
+            if (target == null || IsHidden(target))
+            {
+                EndHunt(false, "The fish got away");
+                return;
+            }
+            huntTime += dt;
+            // transform.position is the orbit position plus last
+            // frame's LateUpdate offset (a one-frame lag at most) —
+            // do NOT add fleeOffset again here; LateUpdate applies
+            // the full cumulative offset to the fresh orbit position.
+            Vector3 targetPos = target.position;
+            float dist = Vector3.Distance(playerPos, targetPos);
+            if (dist > HuntBreakRange)
+            {
+                outOfRangeTimer += dt;
+                if (outOfRangeTimer > HuntBreakGraceSeconds)
+                {
+                    EndHunt(false, "The " + huntSpecies.DisplayName
+                        + " got away — out of range");
+                    return;
+                }
+            }
+            else
+            {
+                outOfRangeTimer = 0f;
+            }
+            // The fish flees away from the player, with a slow
+            // vertical wander; it tires as its stamina drains, so
+            // the flee slows and the player closes in. Clamped to
+            // the water column, and steered away from the land
+            // rect so it never beaches itself on the mainland.
+            Vector3 away = targetPos - playerPos;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f)
+            {
+                away = fleeDirection;
+            }
+            away.Normalize();
+            float wander = Mathf.Sin(huntTime * 0.7f) * 0.35f;
+            Vector3 dir = (away + Vector3.up * wander).normalized;
+            Vector3 step = dir * huntSpecies.FleeSpeed
+                * (0.45f + 0.55f * Mathf.Clamp01(huntStamina / huntSpecies.Stamina)) * dt;
+            Vector3 next = targetPos + step;
+            if (!OceanBuilder.IsInOcean(next) && next.y < OceanBuilder.WaterY)
+            {
+                // Would cross into the land rect — turn along the
+                // shore instead of beaching.
+                Vector3 side = new Vector3(-away.z, 0f, away.x);
+                next = targetPos + side * step.magnitude;
+                if (!OceanBuilder.IsInOcean(next) && next.y < OceanBuilder.WaterY)
+                {
+                    next = targetPos - side * step.magnitude;
+                }
+                dir = (next - targetPos).normalized;
+                step = next - targetPos;
+            }
+            next.y = Mathf.Clamp(next.y, -9500f, OceanBuilder.WaterY - 2f);
+            step = next - targetPos;
+            fleeOffset += step;
+            if (step.sqrMagnitude > 0.0001f)
+            {
+                fleeDirection = step.normalized;
+            }
+            // Stamina: Deep's distance bonus — farther within range
+            // drains faster (0.6x point-blank, 1.5x at max range);
+            // keeping the crosshair on the fish adds 1.25x; the
+            // harpoon's Paralysis adds its +% (Holorope +0%,
+            // F-Traxx +40%, SMI +70%). A too-weak harpoon on a
+            // medium fish only struggles (0.6x drain).
+            float distanceFactor = 0.6f + 0.9f * Mathf.Clamp01(dist / FishRange);
+            float aimBonus = AimHitsTarget(target, huntHarpoon.Tolerance) ? 1.25f : 1f;
+            float harpoonFactor = 1f + huntHarpoon.ParalysisPct / 100f;
+            float difficultyFactor = 1f;
+            if (huntSpecies.Difficulty == 1 && huntHarpoon.Tier == 0)
+            {
+                difficultyFactor = 0.6f;
+            }
+            float drain = BaseDrainPerSecond * harpoonFactor
+                * distanceFactor * aimBonus * difficultyFactor;
+            huntStamina -= drain * dt;
+            if (!warnedHalf && huntStamina <= huntSpecies.Stamina * 0.5f)
+            {
+                warnedHalf = true;
+                ShowToast("The " + huntSpecies.DisplayName + " is tiring…", 3f);
+            }
+            if (!warnedQuarter && huntStamina <= huntSpecies.Stamina * 0.25f)
+            {
+                warnedQuarter = true;
+                ShowToast("The " + huntSpecies.DisplayName + " is almost spent — keep after it!", 3f);
+            }
+            // A hard fish on the weakest harpoon breaks free.
+            if (huntSpecies.Difficulty == 2 && huntHarpoon.Tier == 0)
+            {
+                breakFreeTimer += dt;
+                if (breakFreeTimer >= BreakFreeSeconds)
+                {
+                    EndHunt(false, "The " + huntSpecies.DisplayName
+                        + " broke free — you need at least a F-Traxx 501 harpoon.");
+                    return;
+                }
+            }
+            if (huntStamina <= 0f)
+            {
+                Catch();
+                return;
+            }
+            // The beam is drawn in LateUpdate, once the flee offset
+            // has landed on the fresh orbit position.
+        }
+
+        private void Catch()
+        {
+            Transform target = huntTarget;
+            SpeciesDef species = huntSpecies;
+            huntTarget = null;
+            fleeOffset = Vector3.zero;
+            SetBeam(false);
+            nextFireTime = Time.time + HarpoonRechargeSeconds;
+            // The caught fish is reeled in — out of the water for
+            // two minutes, then it swims again.
+            if (target != null)
+            {
+                Renderer renderer = target.GetComponent<Renderer>();
+                if (renderer != null)
+                {
+                    renderer.enabled = false;
+                }
+                hiddenFish.Add(target);
+                hiddenUntil.Add(Time.time + CatchHideSeconds);
+            }
+            // The commodity is resolved BY NAME at runtime (the
+            // parallel shop agent owns CommodityId): if it is not
+            // present yet, or the hold is full, the catch is sold
+            // at once for its Deep goods.txt mid price — never
+            // lost, never a crash.
+            CommodityId commodity;
+            bool haveCommodity = TryResolveCommodity(species, out commodity);
+            EconomyManager economy = EconomyManager.Instance;
+            bool stored = false;
+            if (haveCommodity && economy != null
+                && economy.CargoUsed + species.Tons <= economy.CargoCapacity)
+            {
+                economy.AddCargo(commodity, species.Tons);
+                stored = true;
+            }
+            if (stored)
+            {
+                ShowToast("Caught a " + species.DisplayName + " — +"
+                    + species.Tons + " t "
+                    + CommodityData.DisplayName(commodity)
+                    + " in cargo.", 5f);
+                return;
+            }
+            int credits = species.MidPriceCr * species.Tons;
+            GameManager gm = GameManager.Instance;
+            if (gm != null)
+            {
+                gm.AddCredits(credits);
+            }
+            if (haveCommodity)
+            {
+                ShowToast("Caught a " + species.DisplayName
+                    + " — cargo full, sold for " + credits + " cr.", 5f);
+            }
+            else
+            {
+                ShowToast("Caught a " + species.DisplayName
+                    + " — sold for " + credits + " cr.", 5f);
+            }
+        }
+
+        private static bool TryResolveCommodity(SpeciesDef species, out CommodityId commodity)
+        {
+            for (int i = 0; i < species.CommodityNames.Length; i++)
+            {
+                object parsed;
+                if (Enum.TryParse(typeof(CommodityId), species.CommodityNames[i],
+                    true, out parsed))
+                {
+                    commodity = (CommodityId)parsed;
+                    return true;
+                }
+            }
+            commodity = default(CommodityId);
+            return false;
+        }
+
+        private void EndHunt(bool caught, string reason)
+        {
+            if (huntTarget == null)
+            {
+                return;
+            }
+            Transform target = huntTarget;
+            huntTarget = null;
+            SetBeam(false);
+            nextFireTime = Time.time + HarpoonRechargeSeconds;
+            if (!caught && target != null && fleeOffset.sqrMagnitude > 0.01f)
+            {
+                // Swim home instead of snapping back to the orbit.
+                returningFish.Add(target);
+                returningOffsets.Add(fleeOffset);
+            }
+            fleeOffset = Vector3.zero;
+            if (!string.IsNullOrEmpty(reason))
+            {
+                ShowToast(reason, 4f);
+            }
+        }
+
+        private void UpdateHiddenFish()
+        {
+            for (int i = hiddenFish.Count - 1; i >= 0; i--)
+            {
+                Transform t = hiddenFish[i];
+                if (t == null)
+                {
+                    hiddenFish.RemoveAt(i);
+                    hiddenUntil.RemoveAt(i);
+                    continue;
+                }
+                if (Time.time >= hiddenUntil[i])
+                {
+                    Renderer renderer = t.GetComponent<Renderer>();
+                    if (renderer != null)
+                    {
+                        renderer.enabled = true;
+                    }
+                    hiddenFish.RemoveAt(i);
+                    hiddenUntil.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ShowPrompt(string text, Transform target)
+        {
+            if (text == lastPrompt
+                && Time.time - lastPromptTime < PromptRepeatSeconds)
+            {
+                return;
+            }
+            lastPrompt = text;
+            lastPromptTime = Time.time;
+            ShowToast(text, 4f);
+        }
+
+        private void SetBeam(bool on)
+        {
+            if (beam != null)
+            {
+                beam.enabled = on;
+            }
+        }
+
+        private void UpdateBeam(Transform target)
+        {
+            if (beam == null || target == null)
+            {
+                return;
+            }
+            beam.enabled = true;
+            beam.SetPosition(0, BeamOrigin());
+            beam.SetPosition(1, target.position);
+        }
+
+        private Vector3 BeamOrigin()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                VehicleWeapon weapon =
+                    gm.PlayerVehicle.GetComponent<VehicleWeapon>();
+                if (weapon != null && weapon.Muzzle != null)
+                {
+                    return weapon.Muzzle.position;
+                }
+                return gm.PlayerVehicle.transform.position
+                    + gm.PlayerVehicle.transform.forward * 2f;
+            }
+            return Vector3.zero;
+        }
+    }
+}

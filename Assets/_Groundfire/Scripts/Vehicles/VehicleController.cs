@@ -768,6 +768,33 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — surface a diving
+        /// vehicle into flight WITHOUT needing ascent input or
+        /// an autopilot leg. The surfacing switch only: dive off,
+        /// fly on, depth zeroed, pitch levelled, takeoff assist
+        /// armed (the 14 m hover, same as ToggleFly's takeoff).
+        /// Needed because FollowDive clamps y to [floorY, WaterY
+        /// − 0.5] every frame — a diving vehicle teleported to
+        /// the sky station / space / mine would be yanked back
+        /// down to y = −1.5 on the next frame. The caller runs
+        /// this in the same frame as the teleport (coroutine code
+        /// between yields — no Update runs in between). No-op
+        /// unless diving; never touches the garage / autopilot.
+        /// </summary>
+        public void ExitDiveToFly()
+        {
+            if (!IsDiving)
+            {
+                return;
+            }
+            IsDiving = false;
+            IsFlying = true;
+            DiveDepth = 0f;
+            flyPitch = 0f;
+            flyTakeoffAssist = true;
+        }
+
+        /// <summary>
         /// 2026-12-01 (Jesse): barrel roll — one full 360° roll
         /// around the forward axis over BarrelRollDuration
         /// (1.25 s). Player-only, flying only (driving and diving

@@ -89,6 +89,59 @@ namespace Groundfire
 
         public List<string> CompletedMissionIds { get { return completedMissionIds; } }
 
+        /// <summary>
+        /// Deep "Merc for a day" gate (2026-12-02): how many ocean
+        /// job-board missions the player has completed. Counted from
+        /// the persisted completed ids (prefix "ocean_"), so it
+        /// survives saves with no save-shape change. The two specials
+        /// (Merc itself, Nautilus hunt) do not count toward their own
+        /// gate. Deep story step 3 needs 3.
+        /// </summary>
+        public int OceanMissionsCompleted
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < completedMissionIds.Count; i++)
+                {
+                    string id = completedMissionIds[i];
+                    if (string.IsNullOrEmpty(id) || !id.StartsWith("ocean_"))
+                    {
+                        continue;
+                    }
+                    if (id == DeepOceanMissions.MercMissionId
+                        || id == DeepOceanMissions.NautilusMissionId)
+                    {
+                        continue;
+                    }
+                    count++;
+                }
+                return count;
+            }
+        }
+
+        public bool IsMissionCompleted(string missionId)
+        {
+            return !string.IsNullOrEmpty(missionId)
+                && completedMissionIds.Contains(missionId);
+        }
+
+        public bool IsMissionActive(string missionId)
+        {
+            if (string.IsNullOrEmpty(missionId))
+            {
+                return false;
+            }
+            for (int i = 0; i < activeMissions.Count; i++)
+            {
+                if (activeMissions[i].id == missionId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public int TrackedIndex { get { return trackedIndex; } }
 
         public MissionInstance TrackedMission
@@ -187,6 +240,12 @@ namespace Groundfire
         /// §10 API. Regenerates this town's board: exactly 3 missions —
         /// 1 Delivery, 1 Bounty, 1 Scan, shuffled — seeded by town + visit
         /// count so the board is stable within a visit.
+        ///
+        /// Deep ocean boards (2026-12-02): at the nine ocean stations
+        /// the board is Deep's job board instead — 1-8 freelance
+        /// missions sampled from the 15 Deep types, plus the Nautilus
+        /// hunt / "Merc for a day" specials when offered. Ground
+        /// garages keep the 3-mission board.
         /// </summary>
         public void GenerateBoard(TownId town)
         {
@@ -197,6 +256,12 @@ namespace Groundfire
 
             int seed = ((int)town * 1000003) ^ (visits * 7919) ^ 1337;
             System.Random rng = new System.Random(seed);
+
+            if (DeepOceanMissions.IsOceanTown(town))
+            {
+                boards[town] = DeepOceanMissions.GenerateOceanBoard(town, visits, rng, this);
+                return;
+            }
 
             List<MissionTemplate> board = new List<MissionTemplate>(3);
             board.Add(MakeDelivery(town, rng, visits, 0));
@@ -303,13 +368,33 @@ namespace Groundfire
                 }
             }
 
+            // Deep ocean boards: the acceptance fee (deposit) is paid
+            // up front (design doc §2.2). Refuse when the player
+            // cannot cover it — the mission is not accepted and
+            // nothing is charged.
+            if (template.deposit > 0)
+            {
+                GameManager gameManager = GameManager.Instance;
+                if (gameManager == null || !gameManager.SpendCredits(template.deposit))
+                {
+                    if (HUD.Instance != null)
+                    {
+                        HUD.Instance.ShowMessage("Acceptance fee is " + template.deposit
+                            + " cr — not enough credits.", 3f);
+                    }
+                    return false;
+                }
+            }
+
             MissionInstance instance = MissionInstance.FromTemplate(template);
             activeMissions.Add(instance);
             trackedIndex = activeMissions.Count - 1;
             RefreshObjectives();
             if (HUD.Instance != null)
             {
-                HUD.Instance.ShowMessage("Mission accepted: " + instance.title, 3f);
+                string feeNote = template.deposit > 0
+                    ? " (fee " + template.deposit + " cr paid)" : string.Empty;
+                HUD.Instance.ShowMessage("Mission accepted: " + instance.title + feeNote, 3f);
             }
             return true;
         }

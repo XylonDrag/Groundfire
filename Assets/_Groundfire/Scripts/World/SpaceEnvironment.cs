@@ -403,6 +403,10 @@ namespace Groundfire
             BuildDockZone();
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
+            // 2026-12-02 (Jesse): GoF2-style asteroid drilling — the
+            // manager owns the USE edge and the ore banking; the
+            // rocks themselves carry class/ore/HP (Asteroid).
+            gameObject.AddComponent<AsteroidMining>();
             gameObject.AddComponent<SpaceCreatures>();
             gameObject.AddComponent<StationDockEnvironment>();
         }
@@ -1287,6 +1291,12 @@ namespace Groundfire
                 SphereCollider col = go.AddComponent<SphereCollider>();
                 col.radius = 18f;
                 col.isTrigger = false;
+                // 2026-12-02 (Jesse): asteroids are shootable and
+                // mineable (GoF2) — the Asteroid component carries
+                // class, ore, HP and the collapse/respawn cycle.
+                // Same seeded stream, so the belt is unchanged.
+                Asteroid asteroid = go.AddComponent<Asteroid>();
+                asteroid.Init(i, scale, rng);
                 tumbleAxes[i] = new Vector3(
                     (float)rng.NextDouble() * 2f - 1f,
                     (float)rng.NextDouble() * 2f - 1f,

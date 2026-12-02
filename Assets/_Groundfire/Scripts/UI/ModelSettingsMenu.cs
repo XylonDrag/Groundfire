@@ -825,6 +825,20 @@ namespace Groundfire
             FillRow(saveSlotButton.gameObject);
 
             AddDetailInfoRow("Colour — tap to paint" + (isSc ? " the selected region:" : ":"));
+            // 2026-12-02 (Jesse): the wheel was missing in build #11
+            // — the CUSTOM COLOUR row sat after the 4 palette rows,
+            // ~1000 px down a detail panel whose viewport shows
+            // 468 px, with no scrollbar to say there was more below.
+            // It now sits first, before the palette, and the detail
+            // scroll has a visible scrollbar (see
+            // BuildDetailScrollbar). Opens the shared
+            // ColorWheelPicker; APPLY paints exactly like a palette
+            // tap on the currently selected region (SC) or the
+            // recolour target, keeping the current strength.
+            GameObject customRow = AddDetailRow(48f);
+            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonColor, OpenColorWheel);
+            FillRow(customButton.gameObject);
+
             for (int rowStart = 0; rowStart < VehiclePaint.Palette.Length; rowStart += 4)
             {
                 GameObject paletteRow = AddDetailRow(48f);
@@ -837,15 +851,6 @@ namespace Groundfire
                     FillRow(colorButton.gameObject);
                 }
             }
-
-            // 2026-12-01 (Jesse): colour wheel — any colour the
-            // 16-colour palette doesn't have. Opens the shared
-            // ColorWheelPicker; APPLY paints exactly like a palette
-            // tap on the currently selected region (SC) or the
-            // recolour target, keeping the current strength.
-            GameObject customRow = AddDetailRow(48f);
-            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonColor, OpenColorWheel);
-            FillRow(customButton.gameObject);
 
             GameObject resetRow = AddDetailRow(48f);
             Button resetButton = CreateButton(resetRow.transform, "RESET TO DEFAULT", 20, resetColor, OnPaintReset);
@@ -1528,7 +1533,8 @@ namespace Groundfire
             listArea = BuildScrollArea(panelGO.transform, 16f, 372f, 104f, 628f, out listContent);
             listScroll = listArea;
             BuildListScrollbar(panelGO.transform, listArea);
-            BuildScrollArea(panelGO.transform, 440f, 1084f, 104f, 572f, out detailContent);
+            ScrollRect detailArea = BuildScrollArea(panelGO.transform, 440f, 1084f, 104f, 572f, out detailContent);
+            BuildDetailScrollbar(panelGO.transform, detailArea);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22, buttonColor, OnCloseClicked);
             PlacePanel(closeButton.GetComponent<RectTransform>(), 884f, 1084f, 584f, 628f);
@@ -1695,6 +1701,53 @@ namespace Groundfire
 
             listArea.verticalScrollbar = scrollbar;
             listArea.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+        }
+
+        // Visible scrollbar for the detail panel (2026-12-02,
+        // Jesse): same story as the list — the PAINT section's
+        // CUSTOM COLOUR row sat ~1000 px down a 468 px viewport
+        // with no scrollbar, so the wheel looked missing in
+        // build #11. Same pattern as BuildListScrollbar: gold
+        // SCROLL label above a dark track with an orange handle,
+        // living in the 16 px gutter right of the detail panel
+        // (440..1084, panel is 1100 wide). Always visible
+        // (Permanent) — auto-hide would defeat the point.
+        private void BuildDetailScrollbar(Transform panel, ScrollRect detailArea)
+        {
+            Text scrollLabel = CreateText(panel, "SCROLL", 13, titleColor, TextAnchor.MiddleCenter);
+            PlacePanel(scrollLabel.rectTransform, 1044f, 1100f, 104f, 130f);
+
+            GameObject barGO = new GameObject("DetailScrollbar", typeof(RectTransform));
+            barGO.transform.SetParent(panel, false);
+            Image trackImage = barGO.AddComponent<Image>();
+            trackImage.color = unselectedColor;
+            PlacePanel(barGO.GetComponent<RectTransform>(), 1088f, 1100f, 134f, 572f);
+            Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.transition = Selectable.Transition.None;
+
+            GameObject slidingGO = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingGO.transform.SetParent(barGO.transform, false);
+            RectTransform slidingRect = slidingGO.GetComponent<RectTransform>();
+            slidingRect.anchorMin = Vector2.zero;
+            slidingRect.anchorMax = Vector2.one;
+            slidingRect.offsetMin = Vector2.zero;
+            slidingRect.offsetMax = Vector2.zero;
+
+            GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
+            handleGO.transform.SetParent(slidingGO.transform, false);
+            Image handleImage = handleGO.AddComponent<Image>();
+            handleImage.color = buttonColor;
+            RectTransform handleRect = handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+
+            detailArea.verticalScrollbar = scrollbar;
+            detailArea.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         }
 
         private GameObject AddDetailRow(float height)

@@ -530,6 +530,17 @@ namespace Groundfire
                 {
                     victim.ApplyDamage(applied);
                 }
+                // 2026-12-02 (Jesse): asteroids are shootable — a
+                // rock in the way takes the shot instead of whatever
+                // is behind it (GoF2: any weapon breaks asteroids;
+                // NPC shots use this same path, so they break rocks
+                // too). Missiles cannot target rocks: they only chase
+                // a locked NPC, and turrets only engage hostiles.
+                Asteroid asteroid = nearestHit.collider.GetComponentInParent<Asteroid>();
+                if (asteroid != null)
+                {
+                    asteroid.ApplyDamage(applied, IsPlayerControlled);
+                }
             }
 
             ShowTracer(muzzlePos, endPoint);

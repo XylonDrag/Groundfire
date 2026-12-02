@@ -198,6 +198,20 @@ namespace Groundfire
                 }
             }
 
+            // Deep ocean boards (2026-12-02): progress toward the
+            // "Merc for a Day" gate (3 completed ocean contracts).
+            if (DeepOceanMissions.IsOceanTown(CurrentTown))
+            {
+                int done = manager.OceanMissionsCompleted;
+                string mercLine = done >= DeepOceanMissions.MercRequiredCompletions
+                    ? "'MERC FOR A DAY' IS ON THE BOARD — MERC RATES, MERC WORK."
+                    : "'MERC FOR A DAY' UNLOCKS AFTER "
+                        + (DeepOceanMissions.MercRequiredCompletions - done)
+                        + " MORE OCEAN CONTRACT(S).";
+                CreateSectionLabel("OCEAN CONTRACTS COMPLETED: " + done + "/"
+                    + DeepOceanMissions.MercRequiredCompletions + "  •  " + mercLine);
+            }
+
             // Board offers for this town.
             CreateSectionLabel("AVAILABLE IN " + MissionText.TownName(CurrentTown).ToUpper());
             System.Collections.Generic.List<MissionTemplate> board =
@@ -215,11 +229,16 @@ namespace Groundfire
                     bool logFull = manager.ActiveMissions.Count >= MissionManager.MaxActiveMissions;
                     string buttonLabel = alreadyActive ? "ACTIVE"
                         : (logFull ? "LOG FULL" : "ACCEPT");
+                    // Deep ocean boards show fee + salary + difficulty
+                    // (design doc §2.2); land boards keep the old line.
+                    string meta = (template.deposit > 0 || template.difficulty > 0)
+                        ? DeepOceanMissions.BoardMeta(template)
+                        : MissionText.TypeName(template.type) + "  •  +" + template.reward + " cr";
                     MissionTemplate captured = template;
-                    CreateRow((template.isStory ? "★ " : "") + template.title,
+                    CreateRow((template.isStory || template.isSpecial ? "★ " : "") + template.title,
                         template.description,
-                        MissionText.TypeName(template.type) + "  •  +" + template.reward + " cr",
-                        template.isStory, buttonLabel,
+                        meta,
+                        template.isStory || template.isSpecial, buttonLabel,
                         delegate { OnAcceptClicked(captured); },
                         alreadyActive || logFull);
                 }

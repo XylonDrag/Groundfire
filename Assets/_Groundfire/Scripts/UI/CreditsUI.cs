@@ -197,7 +197,7 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Deep (Deep 3D Submarine Odyssey) — submarines, weapons, equipment, crush depth",
                 "Fishlabs Entertainment GmbH", "Deep 3D Submarine Odyssey", "",
-                "11 submarines, 16 weapons, 25 equipment items, and the crush-depth mechanic — data from the game's own files (\"Designed and developed by FISHLABS Entertainment GmbH\", 2007). The harpoon firing sound is also from the game's own files (data/sound/harpoon.amr, 2007)"),
+                "11 submarines, 16 weapons, 28 equipment items, 38 commodities, and the crush-depth mechanic — data from the game's own files (\"Designed and developed by FISHLABS Entertainment GmbH\", 2007). The harpoon firing sound is also from the game's own files (data/sound/harpoon.amr, 2007)"),
             new CreditEntry("DOWNLOADED MODELS",
                 "1989 Batmobile", "kulonee", "CC-BY",
                 "https://sketchfab.com/3d-models/batmobile-jet-car-1989-2e82d07ed190408e95cdb406c44aefec",

@@ -278,6 +278,57 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — the one teleport
+        /// funnel for the portal jump. Same shape as
+        /// TeleportToSpace / TeleportToGround (rendering swap +
+        /// position + rotation + SyncHeading), but at the caller's
+        /// pad instead of the gate arrival points. toSpace flips
+        /// the space rendering exactly once, and only when the
+        /// side actually changes — jumping between two ground
+        /// pads, or two space pads, never touches it. The caller
+        /// has already set the mode (flying / grounded / diving);
+        /// this only moves the vehicle. No loading screen and no
+        /// toast here — the jump is instant, and KahdorJump toasts
+        /// the arrival.
+        /// </summary>
+        public static void TeleportPlayer(Vector3 position, float yaw, bool toSpace)
+        {
+            Ensure();
+            if (instance == null)
+            {
+                return;
+            }
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            if (toSpace && !IsInSpace)
+            {
+                instance.CaptureGroundRendering();
+                IsInSpace = true;
+                vc.transform.position = position;
+                vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                vc.SyncHeading();
+                instance.ApplySpaceRendering();
+            }
+            else if (!toSpace && IsInSpace)
+            {
+                IsInSpace = false;
+                vc.transform.position = position;
+                vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                vc.SyncHeading();
+                instance.RestoreGroundRendering();
+            }
+            else
+            {
+                vc.transform.position = position;
+                vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                vc.SyncHeading();
+            }
+        }
+
         private void OnApplySaveData(SaveData data)
         {
             if (data == null || data.playerPosition.x <= SpaceZoneMinX)

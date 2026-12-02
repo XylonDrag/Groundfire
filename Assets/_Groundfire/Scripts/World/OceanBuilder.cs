@@ -571,6 +571,10 @@ namespace Groundfire
             BuildWaterStation();
             OceanStations.Ensure();
             BuildGuideBeacons();
+            // 2026-12-02 (Jesse): Deep Odyssey-style fishing — the
+            // manager owns the USE edge and the harpoon hunt; the
+            // fish themselves stay AmbientCreatures' population.
+            gameObject.AddComponent<OceanFishing>();
         }
 
         // ------------------------------------------------------------------

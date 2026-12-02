@@ -29,6 +29,15 @@ namespace Groundfire
         public string title;
         public string description;
 
+        // Deep ocean board (2026-12-02): acceptance fee (credits paid
+        // up front at accept) + difficulty 1-5, shown on the board;
+        // isSpecial marks the Merc / Nautilus offers (board shows a
+        // star). Template-only — never saved: boards regenerate per
+        // visit, and the fee is settled at accept time.
+        public int deposit;
+        public int difficulty;
+        public bool isSpecial;
+
         // Story step 6 only: a second (bounty) phase after the delivery phase.
         public bool hasSecondPhase;
         public int secondTarget;
@@ -49,6 +58,9 @@ namespace Groundfire
             storyStep = 0;
             title = string.Empty;
             description = string.Empty;
+            deposit = 0;
+            difficulty = 0;
+            isSpecial = false;
             hasSecondPhase = false;
             secondTarget = 0;
             secondPhaseLabel = string.Empty;
@@ -71,6 +83,9 @@ namespace Groundfire
             this.storyStep = storyStep;
             this.title = MissionText.BuildTitle(type, from, to, commodity, qty, isStory, storyStep);
             this.description = MissionText.BuildDescription(type, from, to, commodity, qty, targetPos, isStory, storyStep);
+            this.deposit = 0;
+            this.difficulty = 0;
+            this.isSpecial = false;
             this.hasSecondPhase = false;
             this.secondTarget = 0;
             this.secondPhaseLabel = string.Empty;

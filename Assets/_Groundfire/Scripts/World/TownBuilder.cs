@@ -1363,7 +1363,10 @@ namespace Groundfire
             }
             PropMeshUtil.CreateCombined("CityCrownFins", transform, PropMeshUtil.Cone,
                 crownFins, WorldMaterials.FrameWhite, false);
-            // v5: windows are emissive cyan, not dark glass (garage door).
+            // v5: windows are emissive cyan, not dark glass. (The
+            // only entry used to be the garage door — gone with the
+            // hangar-mesh exterior, 2026-12-02 — so this batch is
+            // empty now and CreateCombined no-ops on it.)
             PropMeshUtil.CreateCombined("TownWindows", transform, PropMeshUtil.Cube,
                 windows, WorldMaterials.GetEmissive(WindowColor), false);
             PropMeshUtil.CreateCombined("TownRoofs", transform, PropMeshUtil.Cube,
@@ -1521,9 +1524,12 @@ namespace Groundfire
         // of the arriving road and 25 m back before the town centre
         // (same formula BuildTown has always used — this is the one
         // source of truth now, so the driveway and the building can
-        // never drift apart). The door (+Z face) faces the road, i.e.
-        // local +Z points at -right; the door face centre is 7 m out
-        // from the building centre (garage is 18 x 14 m).
+        // never drift apart). The door faces the road, i.e. the door
+        // face centre is 7 m out from the building centre (the old
+        // building was 18 x 14 m; the shelter doorway now sits 5 m
+        // out — see HangarExterior.SetbackFromCentre — and the
+        // driveway still ends at the 7 m face, 2 m in front of it
+        // on the apron).
         public static Vector2 GarageCentre2D(TownId town)
         {
             Vector3 centre = WorldData.TownPos(town);
@@ -1540,26 +1546,27 @@ namespace Groundfire
         }
 
         // 2026-12-01 (Jesse): the garage building sits INSIDE the
-        // hangar volume — the hangar (24.7 x 28.3 m) is centred on
-        // the vehicle at the garage, and the 18 x 14 m building is
-        // centred ~7 m behind the door, so its door face stands
-        // between the orbiting hangar camera and the featured
-        // vehicle (Iron Flats screenshots 184-186: the huge cyan
-        // plane is the 6 x 4 m emissive door window at local
-        // (0,-2,7.1), the purple slab is a 0.4 x 4.4 m neon strip
-        // at (+-3.2,-1.8,7.2), the dark slab is the gunmetal body).
-        // While a TownBuilder garage is open the building's meshes
-        // are switched off, restored on close. The body and the
-        // town's neon are per-town GameObjects; the window and the
-        // sign live in the shared TownWindows / TownSigns batches,
-        // so those two meshes go dark everywhere while docked (the
-        // preview cameras look AWAY from the garage, so the live
-        // view loses almost nothing). Gated on the body mesh
-        // existing: ocean / sky / space / mine garages have no
-        // TownBuilder building and are untouched. Only restores
-        // what this call hid (recorded list), so a second close or
-        // a close without an open is a no-op, and a stale hide from
-        // a previous visit is restored before a new one hides.
+        // hangar volume — the interior hangar is centred on the
+        // vehicle at the garage, so the exterior building would
+        // stand between the orbiting hangar camera and the featured
+        // vehicle (Iron Flats screenshots 184-186 showed the old
+        // cube's door window / neon strips / gunmetal body doing
+        // exactly that). While a TownBuilder garage is open the
+        // exterior is switched off, restored on close.
+        // 2026-12-02 (Jesse): the exterior is the hangar mesh now
+        // (HangarExterior) — a single "<town>_Garage" root, and the
+        // ONLY thing hidden. The old building's door, signs and
+        // neon lived in the shared TownWindows / TownSigns batches
+        // and the per-town TownNeon batch, so hiding those went
+        // dark everywhere while docked; the shelter contributes
+        // nothing to any of them, so they stay lit now — the town
+        // outside the open doorway keeps its windows and signs.
+        // Gated on the root existing: ocean / sky / space / mine
+        // garages have no TownBuilder building and are untouched.
+        // Only restores what this call hid (recorded list), so a
+        // second close or a close without an open is a no-op, and
+        // a stale hide from a previous visit is restored before a
+        // new one hides.
         private static readonly List<GameObject> hiddenGarageBuildingParts = new List<GameObject>();
 
         public static void SetGarageBuildingHidden(TownId town, bool hidden)
@@ -1576,9 +1583,6 @@ namespace Groundfire
                 return;
             }
             HideGarageBuildingPart(body);
-            HideGarageBuildingPart(GameObject.Find("TownNeon_" + town.ToString()));
-            HideGarageBuildingPart(GameObject.Find("TownWindows"));
-            HideGarageBuildingPart(GameObject.Find("TownSigns"));
         }
 
         private static void HideGarageBuildingPart(GameObject go)
@@ -1626,51 +1630,45 @@ namespace Groundfire
             // Move it to the RIGHT of the road the player drives in on
             // (the loop segment arriving at this town): 22 m right of
             // the centreline and 25 m back before the town centre, door
-            // facing the road. The 18x14 m building then clears the 8 m
-            // road by ~11 m, while the 25 m GarageZone still overlaps
-            // the road — the prompt shows while driving past and the
-            // player turns in off the road. (The mission board is the
-            // sign board beside it; the board UI itself lives in GarageUI.)
+            // facing the road. The 25 m GarageZone still overlaps the
+            // road — the prompt shows while driving past and the player
+            // turns in off the road. (The mission board lives in the
+            // garage UI itself — GarageUI — not on the building.)
+            // 2026-12-02 (Jesse): the building is the hangar mesh now
+            // (HangarExterior, below), set back 12 m so its front
+            // apron stops short of the road instead of paving over it.
             Vector2 arriveDir = ArriveDir(town);
             Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
             Vector2 garage2D = GarageCentre2D(town);
             float garageGroundY = TerrainGenerator.SampleHeight(garage2D.x, garage2D.y);
             Vector3 garagePos = new Vector3(garage2D.x, garageGroundY + 4f, garage2D.y);
-            // Door (+Z face) faces the road: local +Z points at -right.
+            // Door faces the road: the old cube's +Z face pointed at
+            // -right. The shelter's doorway sits at local -Z, so its
+            // yaw is the old yaw + 180 deg (HangarExterior.
+            // ShelterYawDegrees).
             float garageYaw = Mathf.Atan2(-right.x, -right.y) * Mathf.Rad2Deg;
-            Quaternion garageRot = Quaternion.Euler(0f, garageYaw, 0f);
-            Matrix4x4 garageMatrix = Matrix4x4.TRS(garagePos, garageRot, new Vector3(18f, 8f, 14f));
-            List<Matrix4x4> garageList = new List<Matrix4x4>();
-            garageList.Add(garageMatrix);
-            PropMeshUtil.CreateCombined(town + "_Garage", townRoot.transform, PropMeshUtil.Cube,
-                garageList, WorldMaterials.Get(GarageColor(town)), true);
-            roofs.Add(Matrix4x4.TRS(
-                garagePos + new Vector3(0f, 4.3f, 0f),
-                garageRot, new Vector3(19f, 0.6f, 15f)));
-            // Garage door (dark) and sign board above it — local offsets
-            // so they rotate with the garage and face the road.
-            windows.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(0f, -2f, 7.1f),
-                garageRot, new Vector3(6f, 4f, 0.2f)));
-            signs.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(0f, 2.5f, 7.2f),
-                garageRot, new Vector3(8f, 1.6f, 0.3f)));
-            // Mission-board sign beside the garage door.
-            signs.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(11f, -2.4f, 7.5f),
-                garageRot, new Vector3(3f, 2.4f, 0.25f)));
-            // v5: neon trim — horizontal bar on the garage roof front edge
-            // plus two vertical strips flanking the door, town accent colour.
-            List<Matrix4x4> neon = neonByTown[(int)town];
-            neon.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(0f, 4.1f, 7.2f),
-                garageRot, new Vector3(18.5f, 0.4f, 0.3f)));
-            neon.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(-3.2f, -1.8f, 7.2f),
-                garageRot, new Vector3(0.4f, 4.4f, 0.3f)));
-            neon.Add(Matrix4x4.TRS(
-                garagePos + garageRot * new Vector3(3.2f, -1.8f, 7.2f),
-                garageRot, new Vector3(0.4f, 4.4f, 0.3f)));
+            // 2026-12-02 (Jesse): the outside of the garage IS the
+            // hangar mesh — the military shelter (HangarExterior),
+            // not the 18 x 14 m gunmetal cube with its door, sign
+            // boards and neon trim. The cube, roof slab, door, signs
+            // and neon are all gone with it: the shelter is the whole
+            // exterior now (its own door frame stays; the door leaves
+            // are skipped at load, same as the interior — no doors
+            // anywhere). The mission-board sign beside the old door
+            // goes too; the board itself is UI (MissionBoardUI), not
+            // the sign prop. The root is named "<town>_Garage" so
+            // SetGarageBuildingHidden below keeps finding it. The
+            // root sits 12 m behind the garage centre (away from the
+            // road) — see HangarExterior.SetbackFromCentre: the
+            // doorway lands 5 m out (the old door face was 7 m) and
+            // the front apron stops 1.1 m short of the road's near
+            // edge instead of paving over the road.
+            Vector3 shelterPos = new Vector3(garage2D.x, garageGroundY, garage2D.y)
+                + new Vector3(right.x, 0f, right.y) * HangarExterior.SetbackFromCentre;
+            Quaternion shelterRot = Quaternion.Euler(0f,
+                HangarExterior.ShelterYawDegrees(garageYaw), 0f);
+            HangarExterior.Build(townRoot.transform, town.ToString() + "_Garage",
+                shelterPos, shelterRot);
 
             // Garage trigger zone moves with the building, beside the road.
             GameObject zoneObject = new GameObject("GarageZone");
@@ -1789,6 +1787,18 @@ namespace Groundfire
                 float a = Mathf.PI * 0.25f + i * Mathf.PI * 0.5f;
                 Vector3 p = new Vector3(garagePos.x + Mathf.Cos(a) * 30f, 0f, garagePos.z + Mathf.Sin(a) * 30f);
                 if (RoadBuilder.DistanceToRoad(p) <= 6f || RoadBuilder.DistanceToDriveway(p) <= 6f)
+                {
+                    continue;
+                }
+                // 2026-12-02 (Jesse): the hangar-mesh exterior is far
+                // bigger than the old cube — its far corners reach
+                // ~31 m from the garage centre, so a pole on the
+                // 30 m ring can land inside the shelter. A lamp post
+                // inside the hangar would poke through the roof, so
+                // poles inside the shelter footprint are skipped like
+                // the road-side ones (three poles still light the
+                // garage fine).
+                if (HangarExterior.IsInsideFootprint(p, shelterPos, shelterRot))
                 {
                     continue;
                 }

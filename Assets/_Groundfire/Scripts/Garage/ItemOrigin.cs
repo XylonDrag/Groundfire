@@ -13,11 +13,11 @@ namespace Groundfire
     ///
     /// Derived from data already in the tree, never hand-typed per
     /// item: WeaponCatalogue / EquipmentCatalogue ids carry gof2_ /
-    /// gof1_ / deep_ prefixes (verified 2026-11-30: 80/18/16 weapons,
-    /// 66/3/25 equipment — every catalogue id matches one of the
+    /// gof1_ / deep_ prefixes (verified 2026-12-02: 80/18/16 weapons,
+    /// 66/3/28 equipment — every catalogue id matches one of the
     /// three); CommodityData ids are 0-7 legacy (Groundfire's own
     /// hand-tuned goods from the design doc), 8-93 GoF2, 94-95 GoF1
-    /// (Medicine, Gemstones). No weapon, equipment or commodity is a
+    /// (Medicine, Gemstones), 96-133 Deep. No weapon, equipment or commodity is a
     /// download or Jesse-made, so those two vehicle categories never
     /// occur here — the filter options per tab are only the origins
     /// that tab actually contains.
@@ -59,7 +59,8 @@ namespace Groundfire
         }
 
         /// <summary>Origin tag for a commodity, from its id band:
-        /// 0-7 legacy (Groundfire's own), 8-93 GoF2, 94-95 GoF1.
+        /// 0-7 legacy (Groundfire's own), 8-93 GoF2, 94-95 GoF1,
+        /// 96-133 Deep (2026-12-02 shop import).
         /// Never null.</summary>
         public static string ForCommodity(CommodityId id)
         {
@@ -75,6 +76,10 @@ namespace Groundfire
             if (v >= 94 && v <= 95)
             {
                 return GoF1;
+            }
+            if (v >= 96 && v <= 133)
+            {
+                return Deep;
             }
             return Unknown;
         }
@@ -139,7 +144,7 @@ namespace Groundfire
     /// tradingFilter), so switching tabs keeps each tab's filter. The
     /// filter bar only offers the origins its tab actually contains
     /// (Weapons / Equip: All, GoF2, GoF1, Deep; Trading: All,
-    /// Built in-game, GoF2, GoF1).
+    /// Built in-game, GoF2, GoF1, Deep).
     /// </summary>
     public enum ItemOriginFilter { All, GoF2, GoF1, Deep, BuiltInGame }
 }

@@ -423,19 +423,54 @@ namespace Groundfire
             BuildContentScroll(mainGO.transform);
             BuildTradingBar(mainGO.transform);
             BuildMessageBar(mainGO.transform);
-            BuildLeaveButton(mainGO.transform);
+            BuildBottomRow(mainGO.transform);
         }
 
-        private void BuildLeaveButton(Transform parent)
+        private void BuildBottomRow(Transform parent)
         {
-            // 2026-11-29: LEAVE exits the hangar (same as CLOSE) —
-            // full-width at the bottom of the panel, always visible
-            // whatever tab is open.
-            Button leaveButton = CreateButton(parent, "LEAVE", 24, leaveColor, CloseGarage);
+            // 2026-12-02 (Jesse): DEST from inside the hangar —
+            // the same destination button as the HUD, next to
+            // LEAVE. Tapping it opens the HUD's destination picker
+            // above the garage; picking a row closes the garage
+            // and the autopilot drives / flies / dives the player
+            // there (see MobileControls.OpenDestPickerFromGarage
+            // and OnDestRowTapped). Cancelling the picker leaves
+            // the player in the garage. The row shares the panel
+            // width with LEAVE so both stay tappable whatever tab
+            // is open.
+            GameObject rowGO = new GameObject("BottomRow", typeof(RectTransform));
+            rowGO.transform.SetParent(parent, false);
+            HorizontalLayoutGroup rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.spacing = 10f;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = true;
+            rowLayout.childForceExpandHeight = true;
+            LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
+            rowSize.minHeight = 64f;
+            rowSize.flexibleHeight = 0f;
+
+            Button destButton = CreateButton(rowGO.transform, "DEST", 24, buttonNormal, OnDestClicked);
+            LayoutElement destSize = destButton.gameObject.AddComponent<LayoutElement>();
+            destSize.flexibleWidth = 1f;
+            destSize.minHeight = 64f;
+
+            // 2026-11-29: LEAVE exits the hangar (same as CLOSE).
+            Button leaveButton = CreateButton(rowGO.transform, "LEAVE", 24, leaveColor, CloseGarage);
             LayoutElement leaveSize = leaveButton.gameObject.AddComponent<LayoutElement>();
-            leaveSize.minHeight = 64f;
-            leaveSize.flexibleHeight = 0f;
             leaveSize.flexibleWidth = 1f;
+            leaveSize.minHeight = 64f;
+        }
+
+        // 2026-12-02 (Jesse): DEST from inside the hangar — opens
+        // the HUD's destination picker (MobileControls). The click
+        // SFX comes from CreateButton, like every garage button.
+        private void OnDestClicked()
+        {
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.OpenDestPickerFromGarage();
+            }
         }
 
         private void BuildHeader(Transform parent)
@@ -585,6 +620,57 @@ namespace Groundfire
             // reset, layout-state log after every tab build).
             contentScroll = scroll;
             contentViewport = viewportRect;
+            BuildContentScrollbar(scrollGO, scroll);
+        }
+
+        // Visible scrollbar for the content scroll (2026-12-02,
+        // Jesse): the paint tab's CUSTOM COLOUR row sat below the
+        // fold with nothing to say the list scrolled, so the wheel
+        // looked missing in build #11. Same dark-track / orange-
+        // handle language as the Model Settings list scrollbar.
+        // The track overlays the right 14 px of the viewport (a
+        // sibling of the viewport, so the RectMask2D never clips
+        // it); rows keep their full width underneath. Permanent —
+        // auto-hide would defeat the point. Applies to every tab,
+        // not just Paint — the vehicle list is long too.
+        private void BuildContentScrollbar(GameObject scrollGO, ScrollRect scroll)
+        {
+            GameObject barGO = new GameObject("ContentScrollbar", typeof(RectTransform));
+            barGO.transform.SetParent(scrollGO.transform, false);
+            Image trackImage = barGO.AddComponent<Image>();
+            trackImage.color = rowColor;
+            RectTransform barRect = barGO.GetComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(1f, 0f);
+            barRect.anchorMax = new Vector2(1f, 1f);
+            barRect.pivot = new Vector2(1f, 0.5f);
+            barRect.offsetMin = new Vector2(-14f, 0f);
+            barRect.offsetMax = new Vector2(0f, 0f);
+            Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.transition = Selectable.Transition.None;
+
+            GameObject slidingGO = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingGO.transform.SetParent(barGO.transform, false);
+            RectTransform slidingRect = slidingGO.GetComponent<RectTransform>();
+            slidingRect.anchorMin = Vector2.zero;
+            slidingRect.anchorMax = Vector2.one;
+            slidingRect.offsetMin = Vector2.zero;
+            slidingRect.offsetMax = Vector2.zero;
+
+            GameObject handleGO = new GameObject("Handle", typeof(RectTransform));
+            handleGO.transform.SetParent(slidingGO.transform, false);
+            Image handleImage = handleGO.AddComponent<Image>();
+            handleImage.color = sellColor;
+            RectTransform handleRect = handleGO.GetComponent<RectTransform>();
+            handleRect.anchorMin = Vector2.zero;
+            handleRect.anchorMax = Vector2.one;
+            handleRect.offsetMin = Vector2.zero;
+            handleRect.offsetMax = Vector2.zero;
+            scrollbar.handleRect = handleRect;
+            scrollbar.targetGraphic = handleImage;
+
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         }
 
         private void BuildTradingBar(Transform parent)
@@ -2376,6 +2462,25 @@ namespace Groundfire
             }
 
             AddInfoRow("Colour — tap to paint" + (isSc ? " the selected region:" : ":"));
+            // 2026-12-02 (Jesse): the wheel was missing in build #11
+            // — the CUSTOM COLOUR row sat after the 4 palette rows,
+            // ~900 px down a list whose viewport shows ~480 px, with
+            // no scrollbar to say there was more below. It now sits
+            // first, before the palette, and the content scroll has
+            // a visible scrollbar (see BuildContentScrollbar).
+            // Opens the shared ColorWheelPicker; APPLY paints exactly
+            // like a palette tap on the currently selected region
+            // (SC) or the recolour target, keeping the current
+            // strength.
+            GameObject customRow = AddRow(64f);
+            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonNormal, OpenColorWheel);
+            AddFixedSize(customButton.gameObject, 0f, 56f);
+            LayoutElement customSize = customButton.GetComponent<LayoutElement>();
+            if (customSize != null)
+            {
+                customSize.flexibleWidth = 1f;
+            }
+
             for (int rowStart = 0; rowStart < VehiclePaint.Palette.Length; rowStart += 4)
             {
                 GameObject paletteRow = AddRow(64f);
@@ -2392,20 +2497,6 @@ namespace Groundfire
                         colorSize.flexibleWidth = 1f;
                     }
                 }
-            }
-
-            // 2026-12-01 (Jesse): colour wheel — any colour the
-            // 16-colour palette doesn't have. Opens the shared
-            // ColorWheelPicker; APPLY paints exactly like a palette
-            // tap on the currently selected region (SC) or the
-            // recolour target, keeping the current strength.
-            GameObject customRow = AddRow(64f);
-            Button customButton = CreateButton(customRow.transform, "CUSTOM COLOUR", 20, buttonNormal, OpenColorWheel);
-            AddFixedSize(customButton.gameObject, 0f, 56f);
-            LayoutElement customSize = customButton.GetComponent<LayoutElement>();
-            if (customSize != null)
-            {
-                customSize.flexibleWidth = 1f;
             }
 
             GameObject resetRow = AddRow(64f);
@@ -2799,9 +2890,27 @@ namespace Groundfire
         /// Shield / Armour EffectValue is the GoF2 capacity / rating;
         /// the x10 into max hull is applied in VehicleData.WithEquipment.
         /// Scanner EffectValue is already the lock-range bonus in metres.
-        /// WeaponMod values are signed (Overdrive -10 damage / +20 rate).</summary>
+        /// WeaponMod values are signed (Overdrive -10 damage / +20 rate).
+        /// Harpoon EffectValue/EffectValue2 are Tolerance (m) /
+        /// Paralysis (%), checked by category since harpoons are Kind
+        /// None. HullRepair EffectValue is hull HP/s (Deep ReBuddy).
+        /// KhadorDrive is checked by category too (Kind None — its
+        /// effect is travel, not a stat).</summary>
         private string EquipmentEffectSummary(EquipmentDef def)
         {
+            if (def.Category == EquipmentCategory.Harpoon)
+            {
+                return "Tolerance " + def.EffectValue + " m, Paralysis +"
+                    + def.EffectValue2 + "%";
+            }
+            if (def.Category == EquipmentCategory.KhadorDrive)
+            {
+                return "Powers the KAHDOR jump button";
+            }
+            if (def.Kind == EquipmentEffectKind.HullRepair)
+            {
+                return "+" + def.EffectValue + " hull HP/s";
+            }
             switch (def.Kind)
             {
                 case EquipmentEffectKind.Shield:

@@ -68,9 +68,10 @@ namespace Groundfire
     /// zoom through the full range — 2026-12-01, all the way in to
     /// just outside the hull, all the way out to 30 m); the button
     /// recolors while free-look is on, same pattern as FLY. CAM
-    /// cycles ChaseFar → ChaseNear → Cockpit → HighRear → ChaseFar
-    /// (2026-11-29, HighRear added 2026-12-01); CAM turns free-look
-    /// off first, so it always moves. BOOST is a charge meter
+    /// cycles ChaseFar → ChaseNear → Cockpit → HighRear → VeryFar →
+    /// ChaseFar (2026-11-29, HighRear added 2026-12-01, VeryFar
+    /// added 2026-12-02); CAM turns free-look off first, so it
+    /// always moves. BOOST is a charge meter
     /// (2026-11-29): a thin bar under the BOOST button shows the
     /// charge; the button greys while the meter is locked out.
     ///
@@ -227,6 +228,75 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — the portal flight
+        /// steers with external input, but forward speed in the
+        /// air still comes from the SPEED SLIDER fraction (0 =
+        /// hover in place), so a player who dragged the slider
+        /// to 0 would never reach the portal. Raise the CURRENT
+        /// mode's fraction to at least the normal cruise (fly 0.6
+        /// / dive 0.4 / ground 1.0) for the flight and return the
+        /// saved value; KahdorJump restores it when the jump ends
+        /// (RestoreSpeedSliderFraction). The slider visuals
+        /// re-sync from SpeedSliderFraction in Update, so the knob
+        /// follows the bump and the restore.
+        /// </summary>
+        public float EnsureKahdorCruise()
+        {
+            float saved = SpeedSliderFraction;
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle != null && vehicle.IsDiving)
+            {
+                if (speedSliderDive < 0.4f)
+                {
+                    speedSliderDive = 0.4f;
+                }
+            }
+            else if (vehicle != null && vehicle.IsFlying)
+            {
+                if (speedSliderFly < 0.6f)
+                {
+                    speedSliderFly = 0.6f;
+                }
+            }
+            else
+            {
+                if (speedSliderGround < 1f)
+                {
+                    speedSliderGround = 1f;
+                }
+            }
+            return saved;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — restore the speed
+        /// slider fraction saved by EnsureKahdorCruise. Restores
+        /// the CURRENT mode's fraction; the flight is 10 m, so
+        /// the mode cannot change mid-flight except across a
+        /// beach line while diving, in which case the restored
+        /// value lands on the new mode — harmless (the slider is
+        /// per-mode and player-settable).
+        /// </summary>
+        public void RestoreSpeedSliderFraction(float saved)
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle != null && vehicle.IsDiving)
+            {
+                speedSliderDive = saved;
+            }
+            else if (vehicle != null && vehicle.IsFlying)
+            {
+                speedSliderFly = saved;
+            }
+            else
+            {
+                speedSliderGround = saved;
+            }
+        }
+
         public bool IsVisible { get; private set; }
 
         // Edge-triggered flags: set on tap, cleared when InputProvider
@@ -305,13 +375,30 @@ namespace Groundfire
         // destination from TargetLockSystem's live list (stations
         // nearest-first + Jumpgate last); tapping one engages the
         // autopilot through the same path AUTO uses. The picker
-        // root is a child of this canvas, so it hides with the
-        // rest of the touch controls (pause / garage / main menu /
-        // photo mode).
+        // root is its own canvas (sortingOrder 120, see
+        // BuildDestPicker) so it can open above the garage —
+        // it hides with the rest of the touch controls because
+        // every hide path calls CloseDestPicker explicitly
+        // (pause / garage / main menu / photo mode).
         private Button destButton;
         private GameObject destPickerObj;
         private Transform destPickerContent;
         private ScrollRect destPickerScroll;
+        // 2026-12-02 (Jesse): DEST from inside the hangar —
+        // true while the picker was opened from the garage DEST
+        // button. A row tap then closes the garage first and
+        // engages after (see OnDestRowTapped); a cancel just
+        // clears it (CloseDestPicker).
+        private bool destPickerFromGarage;
+        // 2026-12-02 (Jesse): KAHDOR picker — the same modal
+        // shape as the DEST picker (own canvas, sortingOrder
+        // 130, above DEST's 120), listing the same live
+        // destinations; a row tap opens the portal and jumps
+        // instead of engaging the autopilot. No from-garage
+        // flag: the KAHDOR button never shows in the garage.
+        private GameObject kahdorPickerObj;
+        private Transform kahdorPickerContent;
+        private ScrollRect kahdorPickerScroll;
         // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
         // hangar (TargetLockSystem.DockNearestGarage): garage opens
         // at once when already down on the pad inside a zone, else
@@ -368,6 +455,17 @@ namespace Groundfire
         public static bool DestinationLabelsHidden { get; private set; }
         private Button hideLabelsButton;
         private Text hideLabelsLabel;
+        // 2026-12-02 (Jesse): HIDE MISSIONS toggle — hides the
+        // whole missions tracker panel (title, rows, Abandon ✕
+        // buttons) so the player can clear the top-right corner;
+        // tap again brings it back. Persisted in PlayerPrefs
+        // (default shown). The static flag mirrors it so HUD can
+        // gate the panel when expanding/collapsing it. Same
+        // pattern as HIDE LABELS.
+        private const string HideMissionsPrefKey = "Groundfire.HideMissionsPanel";
+        public static bool MissionsPanelHidden { get; private set; }
+        private Button hideMissionsButton;
+        private Text hideMissionsLabel;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -617,6 +715,13 @@ namespace Groundfire
         private static readonly Color StealthIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color StealthActiveColor = new Color(0.05f, 0.65f, 0.55f, 0.90f);
         private static readonly Color StealthRechargeColor = new Color(0.25f, 0.25f, 0.28f, 0.85f);
+        // 2026-12-02 (Jesse): KAHDOR button (tap, Khador Drive
+        // fitted only) — hidden unless a Khador Drive is fitted
+        // on the current vehicle (Update poll, same pattern as
+        // STEALTH / BOOST). While a jump is in progress the
+        // button stays visible as the abort tap.
+        private Button kahdorButton;
+        private bool kahdorButtonVisible;
         // 2026-12-01 (Jesse): BOOST needs a fitted booster — the
         // button + charge bar hide entirely without one (Update
         // poll), so there is never a dead BOOST button on screen.
@@ -660,6 +765,10 @@ namespace Groundfire
             // 2026-12-02 (Jesse): HIDE LABELS toggle, restored
             // the same way (default shown).
             DestinationLabelsHidden = PlayerPrefs.GetInt(HideLabelsPrefKey, 0) == 1;
+            // 2026-12-02 (Jesse): HIDE MISSIONS toggle, restored
+            // the same way (default shown); applied to the HUD
+            // panel at the end of BuildUI, once the toggle exists.
+            MissionsPanelHidden = PlayerPrefs.GetInt(HideMissionsPrefKey, 0) == 1;
             BuildUI();
             // Apply the restored choice (gyro on + stick hidden when
             // Gyroscope was saved) — after BuildUI so the joystick
@@ -977,6 +1086,22 @@ namespace Groundfire
                     boostButtonsVisible = hasBooster;
                     boostButtonImage.gameObject.SetActive(hasBooster);
                     boostBarObj.SetActive(hasBooster);
+                }
+            }
+            // 2026-12-02 (Jesse): KAHDOR — visible only while a
+            // Khador Drive is fitted on the current vehicle (same
+            // poll pattern as STEALTH / BOOST: the poll picks up
+            // garage fit / remove on close). While a jump is in
+            // progress the button stays visible as the abort tap —
+            // the drive is still fitted, so the condition holds
+            // anyway. Hidden with HIDE BUTTONS like the rest.
+            if (kahdorButton != null)
+            {
+                bool showKahdor = EquipmentEffects.HasFittedKhadorDrive() && !ButtonsHidden;
+                if (showKahdor != kahdorButtonVisible)
+                {
+                    kahdorButtonVisible = showKahdor;
+                    kahdorButton.gameObject.SetActive(showKahdor);
                 }
             }
             // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
@@ -1672,6 +1797,50 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-02 (Jesse): HIDE MISSIONS tap — flip the panel
+        // state, persist it, and apply it at once.
+        private void OnHideMissionsTapped()
+        {
+            AudioManager.PlayClick();
+            SetMissionsPanelHidden(!MissionsPanelHidden);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE MISSIONS toggle. Hides the
+        /// whole missions tracker panel (title, rows and Abandon ✕
+        /// buttons); the tracker itself keeps running — missions
+        /// still track and RefreshTracker still rebuilds the rows,
+        /// so showing the panel again restores the same missions.
+        /// The state persists in PlayerPrefs, so a restart opens
+        /// in the state the player left. The missions-hidden state
+        /// is independent of the buttons-hidden state: hiding the
+        /// buttons also hides this toggle (it is a HUD button),
+        /// but the panel stays in whatever state it was in, and
+        /// the toggle works again as soon as the buttons are
+        /// shown. Safe to call before the HUD exists (no-op
+        /// then); applied again at the end of BuildUI so a
+        /// restored hidden state survives the build.
+        /// </summary>
+        private void SetMissionsPanelHidden(bool hidden)
+        {
+            MissionsPanelHidden = hidden;
+            PlayerPrefs.SetInt(HideMissionsPrefKey, hidden ? 1 : 0);
+            PlayerPrefs.Save();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetMissionsPanelHidden(hidden);
+            }
+            UpdateHideMissionsLabel();
+        }
+
+        private void UpdateHideMissionsLabel()
+        {
+            if (hideMissionsLabel != null)
+            {
+                hideMissionsLabel.text = MissionsPanelHidden ? "SHOW MISSIONS" : "HIDE MISSIONS";
+            }
+        }
+
         /// <summary>§10 API. Called by GameManager on start.</summary>
         public void SetVisible(bool visible)
         {
@@ -1688,6 +1857,10 @@ namespace Groundfire
                 // main menu / photo mode) — it must never sit open
                 // over one of those screens, or reopen with them.
                 CloseDestPicker();
+                // 2026-12-02 (Jesse): same for the Kahdor picker
+                // — it must never sit open over one of those
+                // screens, or reopen with them.
+                CloseKahdorPicker();
                 // 2026-11-30 (Jesse): same for the self-destruct
                 // dialog — a stale confirm must never reopen over
                 // the garage / pause menu / photo mode.
@@ -1873,6 +2046,7 @@ namespace Groundfire
             // cycled station — a picker left open over that would
             // offer a second, stale choice, so it closes.
             CloseDestPicker();
+            CloseKahdorPicker();
         }
 
         private void OnPauseTapped()
@@ -1901,9 +2075,11 @@ namespace Groundfire
                         ? "Cockpit view"
                         : cachedCamera.Mode == ChaseCamera.CameraMode.HighRear
                             ? "Camera: High Rear"
-                            : cachedCamera.Mode == ChaseCamera.CameraMode.ChaseNear
-                                ? "Camera: Near"
-                                : "Camera: Far";
+                            : cachedCamera.Mode == ChaseCamera.CameraMode.VeryFar
+                                ? "Camera: Very Far"
+                                : cachedCamera.Mode == ChaseCamera.CameraMode.ChaseNear
+                                    ? "Camera: Near"
+                                    : "Camera: Far";
                     HUD.Instance.ShowMessage(modeName, 1.5f);
                 }
             }
@@ -1929,7 +2105,22 @@ namespace Groundfire
         private void OnMissionsTapped()
         {
             AudioManager.PlayClick();
-            if (HUD.IsCreated)
+            // 2026-12-02 (Jesse): HIDE MISSIONS — TASK is the
+            // "show me my missions" button, so tapping it while
+            // the panel is hidden brings the panel back (and the
+            // toggle label flips to HIDE MISSIONS) instead of
+            // silently doing nothing; if it was already expanded
+            // it just reappears, otherwise it expands as well.
+            // When the panel is shown, TASK toggles it as before.
+            if (MissionsPanelHidden)
+            {
+                SetMissionsPanelHidden(false);
+                if (HUD.IsCreated && !HUD.Instance.IsTrackerExpanded)
+                {
+                    HUD.Instance.SetTrackerExpanded(true);
+                }
+            }
+            else if (HUD.IsCreated)
             {
                 HUD.Instance.ToggleTrackerPanel();
             }
@@ -2931,6 +3122,64 @@ namespace Groundfire
             FitButtonToLabel(hideLabelsButton.gameObject, 140f, ButtonLabelPad);
             hideLabelsButton.onClick.AddListener(OnHideLabelsTapped);
 
+            // 2026-12-02 (Jesse): HIDE MISSIONS toggle — tap =
+            // hide the whole missions tracker panel (title, rows,
+            // Abandon ✕ buttons); tap again = bring it back. The
+            // label shows the action ("HIDE MISSIONS" while shown,
+            // "SHOW MISSIONS" while hidden). Position: same row as
+            // HIDE BUTTONS / HIDE LABELS, 10.65 px to the right of
+            // HIDE LABELS — centre (safeLeft+608.8, safeBottom+562),
+            // 131.9x80 as fitted to "SHOW MISSIONS" (the wider
+            // label, 14 pt like the other long-label buttons).
+            // Created with the wider label so the fit never clips
+            // when the label swaps. Like every other gameplay
+            // button it hides with HIDE BUTTONS (see
+            // hideableButtons below); the panel state itself is
+            // unaffected.
+            hideMissionsButton = CreateTapButton("HideMissionsButton", "SHOW MISSIONS", 64f);
+            RectTransform hideMissionsRect = hideMissionsButton.GetComponent<RectTransform>();
+            hideMissionsRect.anchorMin = new Vector2(0f, 0f);
+            hideMissionsRect.anchorMax = new Vector2(0f, 0f);
+            hideMissionsRect.anchoredPosition = new Vector2(safeLeft + 608.8f, safeBottom + 562f);
+            Text hideMissionsLabelText = hideMissionsButton.GetComponentInChildren<Text>();
+            if (hideMissionsLabelText != null)
+            {
+                // "SHOW MISSIONS" at the tap default 18 pt is ~149 px
+                // wide — 14 pt fits it in the 131.9 px button.
+                hideMissionsLabelText.fontSize = 14;
+            }
+            hideMissionsLabel = hideMissionsLabelText;
+            FitButtonToLabel(hideMissionsButton.gameObject, 140f, ButtonLabelPad);
+            hideMissionsButton.onClick.AddListener(OnHideMissionsTapped);
+
+            // 2026-12-02 (Jesse): KAHDOR button — tap = open the
+            // Kahdor destination picker (a jump through the
+            // portal needs the Khador Drive fitted; see the Update
+            // poll below, which shows this button only while one
+            // is). Position: same toggles row as HIDE BUTTONS /
+            // HIDE LABELS / HIDE MISSIONS, 10 px to the right of
+            // HIDE MISSIONS — centre (safeLeft+726.75,
+            // safeBottom+562), 84x80 as fitted (round: 84 is the
+            // 84x80 floor, and "KAHDOR" at 14 pt is 59.9 px, which
+            // fits the 0.88x84 round fill). Created with the
+            // STEALTH shape (CreateTapButton + FitButtonToLabel to
+            // 84f, then SetActive(false) — the poll shows it).
+            // NOT in hideableButtons: the poll gates it with
+            // !ButtonsHidden (same as STEALTH / BOOST).
+            kahdorButton = CreateTapButton("KahdorButton", "KAHDOR", 64f);
+            RectTransform kahdorRect = kahdorButton.GetComponent<RectTransform>();
+            kahdorRect.anchorMin = new Vector2(0f, 0f);
+            kahdorRect.anchorMax = new Vector2(0f, 0f);
+            kahdorRect.anchoredPosition = new Vector2(safeLeft + 726.75f, safeBottom + 562f);
+            Text kahdorLabelText = kahdorButton.GetComponentInChildren<Text>();
+            if (kahdorLabelText != null)
+            {
+                kahdorLabelText.fontSize = 14;
+            }
+            FitButtonToLabel(kahdorButton.gameObject, 84f, StripLabelPad);
+            kahdorButton.onClick.AddListener(OnKahdorTapped);
+            kahdorButton.gameObject.SetActive(false);
+
             // 2026-11-30 (Jesse): SPEED SLIDER — GoF2-style throttle,
             // vertical on the right edge, LEFT of the STOP button (STOP
             // spans x right 228–308; the slider spans 330–370) and clear
@@ -2998,6 +3247,7 @@ namespace Groundfire
             lastSpeedSliderFraction = SpeedSliderFraction;
 
             BuildDestPicker();
+            BuildKahdorPicker();
             BuildSelfDestructDialog();
 
             // 2026-12-02 (Jesse): HIDE BUTTONS — the always-visible
@@ -3035,11 +3285,19 @@ namespace Groundfire
             // HIDE BUTTONS toggle. Its label state is independent
             // and is untouched by the hide.
             hideableButtons.Add(hideLabelsButton.gameObject);
+            // 2026-12-02 (Jesse): the HIDE MISSIONS toggle hides
+            // with the rest, same as HIDE LABELS — the panel state
+            // is independent and is untouched by the hide.
+            hideableButtons.Add(hideMissionsButton.gameObject);
             // Apply the restored choice (Awake) so a restart opens
             // in the state the player left.
             ApplyButtonsHidden();
             UpdateHideButtonsLabel();
             UpdateHideLabelsLabel();
+            // 2026-12-02 (Jesse): HIDE MISSIONS — apply the
+            // restored panel state (no-op if the HUD does not
+            // exist yet; HUD's own build is the backstop then).
+            SetMissionsPanelHidden(MissionsPanelHidden);
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup
@@ -3056,7 +3314,24 @@ namespace Groundfire
         private void BuildDestPicker()
         {
             destPickerObj = new GameObject("DestPicker");
-            destPickerObj.transform.SetParent(canvasObj.transform, false);
+            // 2026-12-02 (Jesse): DEST from inside the hangar —
+            // the picker must sit above the garage canvas
+            // (sortingOrder 100), so it lives on its own canvas
+            // at 120, the same shape as SaveSlotPicker (above the
+            // pause menu 40, the slot-select screen 70, the garage
+            // 100 and the mod browser 110), with its own scaler
+            // (same 1280x720 / match 0.5 as the touch canvas) and
+            // raycaster. It used to be a plain child of the touch
+            // canvas (50) and the garage panel hid it completely.
+            destPickerObj.transform.SetParent(transform, false);
+            Canvas pickerCanvas = destPickerObj.AddComponent<Canvas>();
+            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            pickerCanvas.sortingOrder = 120;
+            CanvasScaler pickerScaler = destPickerObj.AddComponent<CanvasScaler>();
+            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
+            pickerScaler.matchWidthOrHeight = 0.5f;
+            destPickerObj.AddComponent<GraphicRaycaster>();
             RectTransform pickerRect = destPickerObj.AddComponent<RectTransform>();
             pickerRect.anchorMin = Vector2.zero;
             pickerRect.anchorMax = Vector2.one;
@@ -3175,7 +3450,20 @@ namespace Groundfire
             OpenDestPicker();
         }
 
-        private void OpenDestPicker()
+        // 2026-12-02 (Jesse): DEST button inside the hangar —
+        // opens the SAME picker the HUD DEST button opens, from
+        // the garage. The flag tells OnDestRowTapped to close
+        // the garage before engaging; it is only set when the
+        // picker actually opened, so a refused open (no live
+        // vehicle) can never close the garage on a later HUD
+        // row tap.
+        public void OpenDestPickerFromGarage()
+        {
+            AudioManager.PlayClick();
+            destPickerFromGarage = OpenDestPicker();
+        }
+
+        private bool OpenDestPicker()
         {
             GameManager gameManager = GameManager.Instance;
             VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
@@ -3185,22 +3473,32 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
                 }
-                return;
+                return false;
             }
             if (destPickerObj == null || destPickerContent == null)
             {
-                return;
+                return false;
             }
+            // 2026-12-02 (Jesse): the Kahdor picker is the same
+            // modal shape, one picker at a time — opening DEST
+            // closes it (and OpenKahdorPicker closes DEST back).
+            CloseKahdorPicker();
             RebuildDestPickerRows(vehicle.transform.position);
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
             {
                 destPickerScroll.verticalNormalizedPosition = 1f;
             }
+            return true;
         }
 
         private void CloseDestPicker()
         {
+            // 2026-12-02 (Jesse): a cancel (X / blocker tap)
+            // clears the from-garage flag too — closing without
+            // choosing changes nothing, and the next HUD DEST
+            // row tap must not close a garage that isn't open.
+            destPickerFromGarage = false;
             if (destPickerObj != null)
             {
                 destPickerObj.SetActive(false);
@@ -3577,6 +3875,24 @@ namespace Groundfire
         private void OnDestRowTapped(TargetLockSystem.AutopilotDestination dest)
         {
             AudioManager.PlayClick();
+            // 2026-12-02 (Jesse): DEST from inside the hangar —
+            // the flag is read BEFORE CloseDestPicker clears it.
+            // Close-then-engage is the only order that works:
+            // EngageStation refuses while the garage is open
+            // (TargetLockSystem.EngageStation toasts "Close the
+            // garage first"), so engage-first would never engage
+            // — and CloseGarage changes the vehicle's mode at the
+            // sky station (ToggleFly, GarageUI.cs), so the route
+            // must be planned from the post-leave position and
+            // mode, exactly as a HUD DEST tap right after leaving
+            // would see it. Nothing in CloseGarage disengages
+            // autopilot (OnLeftGarage touches only the AUTODOCK
+            // toggle; ToggleFly doesn't touch autopilot; the
+            // canvas / hangar hide don't touch the vehicle), and
+            // EngageAutopilot snapshots the input baseline at
+            // engagement, so the leave itself can never count as
+            // fresh disengaging input.
+            bool fromGarage = destPickerFromGarage;
             CloseDestPicker();
             FireHeld = false;
             BrakeHeld = false;
@@ -3584,10 +3900,260 @@ namespace Groundfire
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
+            if (fromGarage && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                GarageUI.Instance.CloseGarage();
+            }
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             if (lockSystem != null)
             {
                 lockSystem.EngageDestination(dest);
+            }
+        }
+
+        // 2026-12-02 (Jesse): KAHDOR destination picker — the
+        // DEST picker's own shape (own canvas, dim blocker, centred
+        // panel, title, X, scrollable rows), one canvas above it
+        // (sortingOrder 130 vs DEST's 120), listing the same live
+        // destinations (TargetLockSystem.GetAutopilotDestinations —
+        // same rows, filters and distances). A row tap opens the
+        // portal and jumps instead of engaging the autopilot.
+        // Cancel (X / tap outside) closes it with no jump.
+        private void BuildKahdorPicker()
+        {
+            kahdorPickerObj = new GameObject("KahdorPicker");
+            kahdorPickerObj.transform.SetParent(transform, false);
+            Canvas pickerCanvas = kahdorPickerObj.AddComponent<Canvas>();
+            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            pickerCanvas.sortingOrder = 130;
+            CanvasScaler pickerScaler = kahdorPickerObj.AddComponent<CanvasScaler>();
+            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
+            pickerScaler.matchWidthOrHeight = 0.5f;
+            kahdorPickerObj.AddComponent<GraphicRaycaster>();
+            RectTransform pickerRect = kahdorPickerObj.AddComponent<RectTransform>();
+            pickerRect.anchorMin = Vector2.zero;
+            pickerRect.anchorMax = Vector2.one;
+            pickerRect.offsetMin = Vector2.zero;
+            pickerRect.offsetMax = Vector2.zero;
+
+            GameObject blockerObj = new GameObject("KahdorPickerBlocker");
+            blockerObj.transform.SetParent(kahdorPickerObj.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(CloseKahdorPicker);
+
+            GameObject panelObj = new GameObject("KahdorPickerPanel");
+            panelObj.transform.SetParent(kahdorPickerObj.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(560f, 600f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            Text titleText = CreateLabel(panelObj.transform, "KAHDOR JUMP", 22);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(0f, 36f);
+
+            Button closeButton = CreateTapButton("KahdorPickerClose", "X", 44f);
+            closeButton.transform.SetParent(panelObj.transform, false);
+            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+            closeRect.anchorMin = new Vector2(1f, 1f);
+            closeRect.anchorMax = new Vector2(1f, 1f);
+            closeRect.pivot = new Vector2(1f, 1f);
+            closeRect.anchoredPosition = new Vector2(-10f, -10f);
+            closeButton.onClick.AddListener(CloseKahdorPicker);
+
+            GameObject scrollObj = new GameObject("KahdorPickerScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollObj.transform.SetParent(panelObj.transform, false);
+            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
+            scrollRectT.anchorMin = new Vector2(0f, 0f);
+            scrollRectT.anchorMax = new Vector2(1f, 1f);
+            scrollRectT.offsetMin = new Vector2(10f, 10f);
+            scrollRectT.offsetMax = new Vector2(-10f, -58f);
+            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
+            GameObject viewportObj = new GameObject("KahdorPickerViewport",
+                typeof(RectTransform));
+            viewportObj.transform.SetParent(scrollObj.transform, false);
+            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportObj.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportObj.AddComponent<RectMask2D>();
+
+            GameObject contentObj = new GameObject("KahdorPickerContent",
+                typeof(RectTransform));
+            contentObj.transform.SetParent(viewportObj.transform, false);
+            RectTransform contentRect = contentObj.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            kahdorPickerScroll = scroll;
+            kahdorPickerContent = contentObj.transform;
+            kahdorPickerObj.SetActive(false);
+        }
+
+        // KAHDOR tap: toggle the picker (same tap pattern as
+        // DEST). While a jump is in progress the button is the
+        // abort tap — the portal despawns and nothing teleports.
+        private void OnKahdorTapped()
+        {
+            AudioManager.PlayClick();
+            KahdorJump jump = KahdorJump.Instance;
+            if (jump != null && jump.JumpInProgress)
+            {
+                jump.AbortJump();
+                return;
+            }
+            if (kahdorPickerObj != null && kahdorPickerObj.activeSelf)
+            {
+                CloseKahdorPicker();
+                return;
+            }
+            OpenKahdorPicker();
+        }
+
+        private bool OpenKahdorPicker()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || vehicle.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return false;
+            }
+            if (kahdorPickerObj == null || kahdorPickerContent == null)
+            {
+                return false;
+            }
+            // One picker at a time — opening KAHDOR closes DEST.
+            CloseDestPicker();
+            RebuildKahdorPickerRows(vehicle.transform.position);
+            kahdorPickerObj.SetActive(true);
+            if (kahdorPickerScroll != null)
+            {
+                kahdorPickerScroll.verticalNormalizedPosition = 1f;
+            }
+            return true;
+        }
+
+        private void CloseKahdorPicker()
+        {
+            if (kahdorPickerObj != null)
+            {
+                kahdorPickerObj.SetActive(false);
+            }
+        }
+
+        private void RebuildKahdorPickerRows(Vector3 fromPos)
+        {
+            for (int i = kahdorPickerContent.childCount - 1; i >= 0; i--)
+            {
+                Destroy(kahdorPickerContent.GetChild(i).gameObject);
+            }
+            List<TargetLockSystem.AutopilotDestination> destinations =
+                TargetLockSystem.GetAutopilotDestinations();
+            for (int i = 0; i < destinations.Count; i++)
+            {
+                TargetLockSystem.AutopilotDestination dest = destinations[i];
+                float dist = Vector3.Distance(dest.Position, fromPos);
+                string label = dest.Name + " — "
+                    + Mathf.RoundToInt(dist).ToString("N0") + " m";
+                GameObject rowObj = new GameObject("KahdorRow_" + dest.Name);
+                rowObj.transform.SetParent(kahdorPickerContent, false);
+                Image rowImage = rowObj.AddComponent<Image>();
+                rowImage.color = new Color(0.12f, 0.14f, 0.18f, 0.85f);
+                rowImage.raycastTarget = true;
+                Button rowButton = rowObj.AddComponent<Button>();
+                ColorBlock colors = rowButton.colors;
+                colors.normalColor = rowImage.color;
+                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+                rowButton.colors = colors;
+                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
+                layout.preferredHeight = 56f;
+                Text rowText = CreateLabel(rowObj.transform, label, 20);
+                RectTransform rowTextRect = rowText.rectTransform;
+                rowTextRect.anchorMin = Vector2.zero;
+                rowTextRect.anchorMax = Vector2.one;
+                rowTextRect.offsetMin = new Vector2(12f, 0f);
+                rowTextRect.offsetMax = new Vector2(-12f, 0f);
+                rowText.alignment = TextAnchor.MiddleLeft;
+                // Capture per-row (a loop-variable closure would
+                // send every row to the last destination). The tap
+                // handler is the DEST picker's own (see
+                // RebuildDestPickerRows): it fires on the row that
+                // took pointer-down when the finger barely moved —
+                // a tap, not a scroll. The Button stays for its
+                // pressed-state visuals only (no onClick listener,
+                // so nothing double-fires). No active-lock
+                // highlight here: no autopilot lock is involved.
+                TargetLockSystem.AutopilotDestination captured = dest;
+                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
+                tapHandler.onTap = delegate { OnKahdorRowTapped(captured); };
+            }
+        }
+
+        // A Kahdor row was tapped: close the popup, clear stale
+        // held input (same block OnDestRowTapped uses — held input
+        // would fight the flight's external input on the next
+        // frame), and open the portal to that destination. The
+        // jump toasts its own arrival ("Arrived — …"). Closing
+        // the picker without choosing changes nothing (this runs
+        // only on a row tap). No from-garage handling: the KAHDOR
+        // button never shows in the garage.
+        private void OnKahdorRowTapped(TargetLockSystem.AutopilotDestination dest)
+        {
+            AudioManager.PlayClick();
+            CloseKahdorPicker();
+            FireHeld = false;
+            BrakeHeld = false;
+            SetStopLatched(false);
+            BoostHeld = false;
+            DiveHeld = false;
+            AscendHeld = false;
+            KahdorJump.Ensure();
+            if (KahdorJump.Instance != null)
+            {
+                KahdorJump.Instance.BeginJump(dest);
             }
         }
 
@@ -3602,6 +4168,7 @@ namespace Groundfire
         {
             AudioManager.PlayClick();
             CloseDestPicker();
+            CloseKahdorPicker();
             FireHeld = false;
             BrakeHeld = false;
             SetStopLatched(false);

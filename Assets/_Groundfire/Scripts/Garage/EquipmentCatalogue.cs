@@ -12,13 +12,13 @@ namespace Groundfire
     public enum EquipmentCategory { Shield, Armour, Compressor, TractorBeam,
         Booster, RepairBot, Thruster, Scanner, KhadorDrive, MiningLaser, Cabin,
         Cloak, TimeExtender, EmergencySystem, WeaponMod, Signature, SpectralFilter,
-        GammaShield, RepairBeam, TransfusionBeam, ShieldInjector, Engine }
+        GammaShield, RepairBeam, TransfusionBeam, ShieldInjector, Engine, Harpoon }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
     /// is in the def's Notes, never faked as a stat.</summary>
     public enum EquipmentEffectKind { None, Shield, Armour, Compressor, Booster,
-        Thruster, Scanner, WeaponMod, Engine }
+        Thruster, Scanner, WeaponMod, Engine, HullRepair }
 
     /// <summary>
     /// One garage equipment item. Id is "gof2_&lt;items_42 index&gt;" — stable
@@ -51,6 +51,28 @@ namespace Groundfire
     ///     loading speed). VehicleController reads them through
     ///     EquipmentEffects.CloakForCurrentVehicle; longest duration
     ///     wins when several are fitted.
+    ///   MiningLaser (Category, Kind None — an active ability, not a
+    ///     stat): EffectValue = handling %, EffectValue2 = yield %
+    ///     (GoF2 items_42 fid 32/33). Read by AsteroidMining; the
+    ///     garage summary switch has no MiningLaser case, so the
+    ///     drill's stats ride in Notes (handling/yield are in the
+    ///     text), as in GoF2's own drill info page.
+    ///   Harpoon (Category, Kind None — a fishing tool, not a stat):
+    ///     EffectValue = aiming tolerance in metres, EffectValue2 =
+    ///     paralysis % (Deep equipment.txt ids 15-17, fields 6/7),
+    ///     stored exactly the way the mining drills store handling /
+    ///     yield. Read by OceanFishing (harpoons looked up by name);
+    ///     the garage summary has a Harpoon case (GarageUI.
+    ///     EquipmentEffectSummary), so tolerance / paralysis show on
+    ///     the row as well as in Notes.
+    ///   HullRepair (Kind — ReBuddy Pro only): EffectValue = hull HP
+    ///     regenerated per second while fitted. The rate is a
+    ///     Groundfire choice (5 HP/s — slow against 5,000+ HP hulls,
+    ///     and below Deep's crush-tick damage so it cannot tank the
+    ///     depth band); Deep never established ReBuddy's rate. Applied
+    ///     by VehicleHealth.Update, which reads
+    ///     EquipmentEffects.HullRegenPerSec() (player only, skipped
+    ///     while destroyed or docked).
     /// Price is the Groundfire garage price, same formula as the weapons:
     /// clamp(round(minPrice / 50) to the nearest 10, [100, 20000]) — garage
     /// vehicles run 2,500-21,000 cr; GoF2 prices run to 3,093,750.
@@ -135,17 +157,20 @@ namespace Groundfire
     ///     buy prices verbatim, as in the GoF1 weapons block. GoF1 has no
     ///     other equipment types — its type 6 records are commodities, and
     ///     5 of the 7 already exist under GoF2 names (see CommodityData).
-    ///   - PLUS the 25 Deep Odyssey items (equipment.txt ids 18-41 + 43;
-    ///     id 42 is the Eclipse weapon and 15-17 are the harpoons — both
-    ///     are weapons, not equipment, so they live in WeaponCatalogue's
-    ///     remit, not here):
-    ///     4 shields, 4 armours, 3 cargo, 3 engines, 3 thrusters, 4 radars,
-    ///     3 boosters, ReBuddy Pro. Source: ~/workspace/deep_ref/
-    ///     DEEP_OCEAN_DESIGN.md §0.4 + §0.2 (every figure sourced there
-    ///     from equipment.txt / items.lang / classes bd, j, dn). Ids are
-    ///     "deep_&lt;equipment.txt id&gt;" (deep_018-041, deep_043). Prices are
-    ///     the Deep MID price (dn.c), the report's canonical single figure;
-    ///     the full station range is in Notes.
+    ///   - PLUS the 28 Deep Odyssey items (equipment.txt ids 15-43
+    ///     except 42, the Eclipse weapon — see WeaponCatalogue):
+    ///     3 harpoons, 4 shields, 4 armours, 3 cargo, 3 engines,
+    ///     3 thrusters, 4 radars, 3 boosters, ReBuddy Pro. Source:
+    ///     ~/workspace/deep_ref/DEEP_OCEAN_DESIGN.md §0.4 + §0.2
+    ///     (every figure sourced there from equipment.txt /
+    ///     items.lang / classes bd, j, dn), cross-checked against
+    ///     equipment.txt itself 2026-12-02 — every figure agrees,
+    ///     including the harpoons (tolerance 12/9/7 m, paralysis
+    ///     +0/+40/+70%, charge 4000 ms, mids 6,403 / 33,849 /
+    ///     76,031). Ids are "deep_&lt;equipment.txt id&gt;"
+    ///     (deep_015-041, deep_043). Prices are the Deep MID price
+    ///     (dn.c), the report's canonical single figure; the full
+    ///     station range is in Notes.
     ///   - Deep mapping: shields / armours give max hull x10 from their
     ///     capacity pool (Deep Defence = hull + shieldCap + armourCap, so
     ///     this is faithful) AND carry their safe-depth limit in
@@ -160,9 +185,10 @@ namespace Groundfire
     ///     Groundfire adaptation as the GoF2 scanners, flagged per item).
     ///     Deep boosters have NO effect (speed 4/5/6 + length + recharge
     ///     do not convert to a single boost %; inventing one would be a
-    ///     guess) and ReBuddy Pro has none (no repair-over-time here, and
-    ///     its rate was not established in Deep either).
-    ///   - TOTAL: 66 GoF2 + 3 GoF1 + 25 Deep = 94 entries.
+    ///     guess) and ReBuddy Pro regenerates hull at 5 HP/s (Kind
+    ///     HullRepair — a Groundfire-chosen rate, see above; the
+    ///     VehicleHealth hook is still owed).
+    ///   - TOTAL: 66 GoF2 + 3 GoF1 + 28 Deep = 97 entries.
     ///   - Cross-checked against the GoF2 wiki (galaxyonfire.fandom.com) and
     ///     the namu wiki equipment tables: every wiki number agrees with the
     ///     bin except the mining-laser disputes flagged in Notes (stock GoF2 +
@@ -187,10 +213,13 @@ namespace Groundfire
     ///     adaptation, flagged per item, not a GoF2 number).
     ///   Weapon mod % -> gun damage / fire rate (applied in VehicleWeapon,
     ///     fitted gun or stock gun alike).
+    ///   Mining laser handling / yield % -> drill stats (read by
+    ///     AsteroidMining: handling steadies the drill and sets the
+    ///     extraction rate, yield caps the ore per rock).
     ///   No Groundfire equivalent (buyable, fittable, no stat effect — the
     ///     reason is in Notes): tractor beams (no loot pickup), repair bots
     ///     (no repair-over-time; rate is in neither the data nor the wiki),
-    ///     Khador drive (gates need no drive), mining lasers (no mining),
+    ///     Khador drive (gates need no drive),
     ///     cabins (no passenger missions), cloaks (no stealth), time extender
     ///     (no time-slow), emergency system (no invulnerability), signatures
     ///     (no disguise), spectral filters (no plasma clouds / radar), gamma
@@ -237,12 +266,12 @@ namespace Groundfire
             new EquipmentDef("gof2_082", 82, "Telta Ecoscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 600, 0, 160, 7900, "GoF2 lock time 3.0 s, shows cargo. In Groundfire: +600 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
             new EquipmentDef("gof2_083", 83, "Hiroto Proscan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1200, 0, 670, 33500, "GoF2 lock time 1.8 s, shows cargo. In Groundfire: +1200 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
             new EquipmentDef("gof2_084", 84, "Hiroto Ultrascan", EquipmentCategory.Scanner, EquipmentEffectKind.Scanner, 1800, 0, 3500, 175200, "GoF2 lock time 1.8 s, shows cargo and class-A asteroids. In Groundfire: +1800 m target-lock range (Groundfire adaptation, not a GoF2 number)."),
-            new EquipmentDef("gof2_085", 85, "Khador Drive", EquipmentCategory.KhadorDrive, EquipmentEffectKind.None, 0, 0, 12500, 624803, "GoF2 jump drive — instant travel between systems (1 Energy Cell per gate, 5 s spool-up). Groundfire jump gates need no drive: no effect."),
-            new EquipmentDef("gof2_086", 86, "IMT Extract 1.3", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 100, 480, "GoF2 mining laser — handling 30%, yield 60%. No mining or asteroids in Groundfire: no effect."),
-            new EquipmentDef("gof2_087", 87, "IMT Extract 2.7", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 410, 20280, "GoF2 mining laser — handling 50%, yield 50% (stock GoF2 + wiki; items_42 rebalanced it to 40/60). No mining in Groundfire: no effect."),
-            new EquipmentDef("gof2_088", 88, "K'yuul", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 820, 40820, "GoF2 mining laser — handling 80%, yield 40% (stock GoF2 + wiki; items_42 rebalanced it to 50/75). No mining in Groundfire: no effect."),
-            new EquipmentDef("gof2_089", 89, "IMT Extract 4.0X", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 1700, 85020, "GoF2 mining laser — handling 60% (items_42 + wiki; stock said 70%), yield 80%. No mining in Groundfire: no effect."),
-            new EquipmentDef("gof2_090", 90, "Gunant's Drill", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 0, 0, 4410, 220426, "GoF2 mining laser — handling 100%, yield 100%. No mining in Groundfire: no effect."),
+            new EquipmentDef("gof2_085", 85, "Khador Drive", EquipmentCategory.KhadorDrive, EquipmentEffectKind.None, 0, 0, 12500, 624803, "GoF2 jump drive — instant travel between systems (1 Energy Cell per gate, 5 s spool-up). In Groundfire: powers the KAHDOR button — pick any destination, fly through the portal, arrive there instantly. Groundfire jump gates need no drive."),
+            new EquipmentDef("gof2_086", 86, "IMT Extract 1.3", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 30, 60, 100, 480, "GoF2 mining laser — handling 30%, yield 60%. In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
+            new EquipmentDef("gof2_087", 87, "IMT Extract 2.7", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 50, 50, 410, 20280, "GoF2 mining laser — handling 50%, yield 50% (stock GoF2 + wiki; items_42 rebalanced it to 40/60). In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
+            new EquipmentDef("gof2_088", 88, "K'yuul", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 80, 40, 820, 40820, "GoF2 mining laser — handling 80%, yield 40% (stock GoF2 + wiki; items_42 rebalanced it to 50/75). In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
+            new EquipmentDef("gof2_089", 89, "IMT Extract 4.0X", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 60, 80, 1700, 85020, "GoF2 mining laser — handling 60% (items_42 + wiki; stock said 70%), yield 80%. In Groundfire: mines asteroids — fly within 45 m, aim at the rock and press USE to drill; ore goes to cargo, class-A rocks hold a 1 t core."),
+            new EquipmentDef("gof2_090", 90, "Gunant's Drill", EquipmentCategory.MiningLaser, EquipmentEffectKind.None, 100, 100, 4410, 220426, "GoF2 mining laser — handling 100%, yield 100%. In Groundfire: mines asteroids — the only drill that extracts the full 62 t from a class-A asteroid, plus its 1 t core."),
             new EquipmentDef("gof2_091", 91, "Small Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 100, 2600, "GoF2 +3 passengers (needed for passenger missions). No passenger missions in Groundfire: no effect."),
             new EquipmentDef("gof2_092", 92, "Medium Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 120, 5900, "GoF2 +5 passengers. No passenger missions in Groundfire: no effect."),
             new EquipmentDef("gof2_093", 93, "Large Cabin", EquipmentCategory.Cabin, EquipmentEffectKind.None, 0, 0, 260, 12800, "GoF2 +10 passengers. No passenger missions in Groundfire: no effect."),
@@ -282,10 +311,18 @@ namespace Groundfire
             new EquipmentDef("gof1_006", 6, "Proton", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 40, 0, 24800, 24800, "GoF1 light shield generator (items.txt 6; wiki: capacity 40, recharge 1500 ms). In Groundfire: +400 max hull."),
             new EquipmentDef("gof1_007", 7, "Titan", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 105, 0, 66100, 66100, "GoF1 shield deflector (items.txt 7; wiki: capacity 105, recharge 2100 ms — highest capacity in GoF1). In Groundfire: +1050 max hull."),
             new EquipmentDef("gof1_008", 8, "Atlas", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 80, 0, 91500, 91500, "GoF1 high-performance deflector (items.txt 8; wiki: capacity 80, recharge 900 ms — fastest recharge in GoF1). In Groundfire: +800 max hull."),
-            // --- Deep Odyssey (equipment.txt ids 18-43; harpoons 15-17 are ---
-            // --- weapons, see WeaponCatalogue). Source: DEEP_OCEAN_DESIGN.md ---
-            // --- §0.4 + §0.2. Ids are "deep_<equipment.txt id>". Prices are ---
-            // --- the Deep MID price (dn.c); the station range is in Notes. ---
+            // --- Deep Odyssey (equipment.txt ids 15-43 except 42, the ---
+            // --- Eclipse weapon — see WeaponCatalogue). Source: ---
+            // --- DEEP_OCEAN_DESIGN.md §0.4 + §0.2, cross-checked ---
+            // --- against equipment.txt 2026-12-02. Ids are ---
+            // --- "deep_<equipment.txt id>". Prices are the Deep MID ---
+            // --- price (dn.c); the station range is in Notes. ---
+            // Harpoons: tolerance (m) -> EffectValue, paralysis (%) ->
+            // EffectValue2, stored like the mining drills' handling /
+            // yield. One harpoon fits at a time (its own category).
+            new EquipmentDef("deep_015", 15, "Holorope I", EquipmentCategory.Harpoon, EquipmentEffectKind.None, 12, 0, 6403, 6403, "Deep harpoon (equipment.txt 15; tolerance 12 m, paralysis +0%, charge 4000 ms, speed 6; 5,938–6,868 cr). The starter harpoon — requires low aiming accuracy. Fishing tool, not a combat weapon: no stat effect until fishing lands; tolerance/paralysis are stored here for it."),
+            new EquipmentDef("deep_016", 16, "F-Traxx 501", EquipmentCategory.Harpoon, EquipmentEffectKind.None, 9, 40, 33849, 33849, "Deep harpoon (equipment.txt 16; tolerance 9 m, paralysis +40%, charge 4000 ms, speed 10; 31,250–36,448 cr). Fishing tool, not a combat weapon: no stat effect until fishing lands; tolerance/paralysis are stored here for it."),
+            new EquipmentDef("deep_017", 17, "SMI Paralysator", EquipmentCategory.Harpoon, EquipmentEffectKind.None, 7, 70, 76031, 76031, "Deep harpoon (equipment.txt 17; tolerance 7 m, paralysis +70%, charge 4000 ms, speed 14; 68,750–83,312 cr). Calls for accurate aiming, strongest paralysing effect. Fishing tool, not a combat weapon: no stat effect until fishing lands; tolerance/paralysis are stored here for it."),
             // Shields: capacity -> max hull x10; min safe depth in EffectValue2.
             new EquipmentDef("deep_018", 18, "Veto SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 100, 20000, 10426, 10426, "Deep shield (equipment.txt 18; capacity 100, no auto-regen, min safe depth 20,000 m; 9,375–11,477 cr). In Groundfire: +1000 max hull. Min depth stored for the crush-depth feature."),
             new EquipmentDef("deep_019", 19, "Cell SHLD", EquipmentCategory.Shield, EquipmentEffectKind.Shield, 175, 18400, 16961, 16961, "Deep shield (equipment.txt 19; capacity 175, no auto-regen, min safe depth 18,400 m; 15,750–18,173 cr). In Groundfire: +1750 max hull. Min depth stored for the crush-depth feature."),
@@ -317,8 +354,12 @@ namespace Groundfire
             new EquipmentDef("deep_039", 39, "Pinch Pro", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 13295, 13295, "Deep booster (equipment.txt 39; speed 4, boost length 3000 ms, recharge 20000 ms; 12,300–14,290 cr). Enables the base 1.75x boost; adds no extra % — Deep's speed/length/recharge do not convert to a single boost % — inventing one would be a guess."),
             new EquipmentDef("deep_040", 40, "SubSprint Mark IV", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 30217, 30217, "Deep booster (equipment.txt 40; speed 5, boost length 4100 ms, recharge 16300 ms; 29,000–31,434 cr). Enables the base 1.75x boost; adds no extra % (same reason as Pinch Pro)."),
             new EquipmentDef("deep_041", 41, "Direct Inject DI 10", EquipmentCategory.Booster, EquipmentEffectKind.None, 0, 0, 41760, 41760, "Deep booster (equipment.txt 41; speed 6, boost length 5200 ms, recharge 14500 ms; 41,500–42,020 cr). Enables the base 1.75x boost; adds no extra % (same reason as Pinch Pro)."),
-            // Special: auto-repair droid, no repair-over-time in Groundfire.
-            new EquipmentDef("deep_043", 43, "ReBuddy Pro", EquipmentCategory.RepairBot, EquipmentEffectKind.None, 0, 0, 30185, 30185, "Deep auto-repair droid (equipment.txt 43; autonomously repairs the ship's hull; 27,000–33,370 cr). Repair rate was not established in the report, and Groundfire has no repair-over-time: no effect."),
+            // Special: auto-repair droid — slow hull regen (see Kind doc).
+            // FOLLOW-UP (not this file): VehicleHealth must apply
+            // EquipmentEffects.HullRegenPerSec() as a hull-regen tick
+            // while a ReBuddy Pro is fitted; applied by
+            // VehicleHealth.Update (player only).
+            new EquipmentDef("deep_043", 43, "ReBuddy Pro", EquipmentCategory.RepairBot, EquipmentEffectKind.HullRepair, 5, 0, 30185, 30185, "Deep auto-repair droid (equipment.txt 43; autonomously repairs the ship's hull; 27,000–33,370 cr). In Groundfire: +5 hull HP/s while fitted — a slow regen chosen here (Deep never established the rate; 5 HP/s is slow against 5,000+ HP hulls and below Deep's crush-tick damage, so it cannot tank the depth band). Needs the VehicleHealth hook to take effect."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;
@@ -378,6 +419,7 @@ namespace Groundfire
             public float GunDamageMult;
             public float GunFireRateMult;
             public float EnginePct;
+            public float HullRegenPerSec;
         }
 
         public static Effects ForVehicle(string vehicleKey)
@@ -421,6 +463,9 @@ namespace Groundfire
                         break;
                     case EquipmentEffectKind.Engine:
                         e.EnginePct += def.EffectValue;
+                        break;
+                    case EquipmentEffectKind.HullRepair:
+                        e.HullRegenPerSec += def.EffectValue;
                         break;
                 }
             }
@@ -468,6 +513,28 @@ namespace Groundfire
             return false;
         }
 
+        /// <summary>2026-12-02 (Jesse): the fitted Khador drive
+        /// for the CURRENT vehicle — true when at least one is
+        /// fitted (one per category is the fit rule, so several
+        /// is only a defensive case). Category, not Kind: the
+        /// drive carries Kind None (its GoF2 effect is travel,
+        /// not a stat). True = the KAHDOR button shows (see
+        /// MobileControls); false = it stays hidden.</summary>
+        public static bool HasFittedKhadorDrive()
+        {
+            List<string> fitted = EquipmentLoadoutStore.FittedIds(
+                EquipmentLoadoutStore.KeyForCurrentVehicle());
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                EquipmentDef def = EquipmentCatalogue.Find(fitted[i]);
+                if (def != null && def.Category == EquipmentCategory.KhadorDrive)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>2026-12-01 (Jesse): the fitted cloak for the
         /// CURRENT vehicle — duration + recharge in seconds, from
         /// the def's EffectValue / EffectValue2 (GoF2 items_42 fid
@@ -501,6 +568,15 @@ namespace Groundfire
                 }
             }
             return found;
+        }
+
+        /// <summary>Hull HP regenerated per second from the fitted
+        /// ReBuddy Pro for the CURRENT vehicle (0 when none fitted).
+        /// FOLLOW-UP: no code applies this yet — VehicleHealth must
+        /// read it as a regen tick (see the deep_043 entry).</summary>
+        public static float HullRegenPerSec()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).HullRegenPerSec;
         }
 
         /// <summary>Gun damage multiplier from the fitted weapon mod for the

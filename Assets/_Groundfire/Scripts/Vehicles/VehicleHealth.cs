@@ -110,6 +110,35 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Deep ReBuddy Pro (equipment.txt 43, 2026-12-02): +5 hull
+        /// HP/s while fitted. Player only — the accessor reads the
+        /// current (player) vehicle's fitted loadout, so NPCs never
+        /// regen. Skipped while destroyed or docked (same garage
+        /// guard as damage), and clamped to MaxHealth; no effect at
+        /// full hull. The rate is a Groundfire choice — Deep never
+        /// established one (5 HP/s is slow against 5,000+ HP hulls
+        /// and below Deep's crush-tick damage, so it cannot tank the
+        /// depth band).
+        /// </summary>
+        private void Update()
+        {
+            if (!IsPlayer || Destroyed)
+            {
+                return;
+            }
+            float regen = EquipmentEffects.HullRegenPerSec();
+            if (regen <= 0f || Health >= MaxHealth)
+            {
+                return;
+            }
+            if (IsDamageBlockedInGarage())
+            {
+                return;
+            }
+            Health = Mathf.Min(MaxHealth, Health + regen * Time.deltaTime);
+        }
+
+        /// <summary>
         /// Sets a new max HP, keeping the current HP at the same fraction
         /// of the new max (so an Armor upgrade neither heals nor wounds).
         /// Pool maxima are re-read from the sibling VehicleController's

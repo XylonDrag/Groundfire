@@ -1,0 +1,927 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// GoF2-style asteroids: shootable, destroyable, mineable with a
+    /// drill (2026-12-02, Jesse: "Allow the users to shoot at
+    /// asteroids and destroy them. And allow the users to mine the
+    /// asteroids if they have a drill equipped. Like the ones on
+    /// Galaxy on Fire 2. Set up the whole drilling system just like
+    /// Galaxy on Fire 2.").
+    ///
+    /// GOF2 RESEARCH (read, not remembered):
+    ///   - Wiki "Mining" (galaxyonfire.fandom.com/wiki/Mining):
+    ///     mining needs a mining drill; drills carry Handling %
+    ///     (drill control / slipping) and Yield % (how much ore can
+    ///     be mined); the most that can be mined at a time is 62 t
+    ///     plus 1 t core from a class-A asteroid, only with Gunant's
+    ///     Drill (100% yield); a scanner tells the asteroid's class
+    ///     and ore (only Hiroto Ultrascan names class-A without a
+    ///     full scan); to mine, centre the reticule on the asteroid
+    ///     and press fire to dock onto it (autopilot); the mining
+    ///     GUI shows the drill as a small circle with a rotating
+    ///     crosshair and the asteroid as concentric circles, with a
+    ///     yellow stability bar underneath; keeping the drill centred
+    ///     extracts ore, layers disappear and the extraction rate
+    ///     rises toward the centre; when all the ore is out the
+    ///     asteroid collapses and the ore is in the cargo bay; if
+    ///     the drill drifts off the layers the stability bar drains
+    ///     and enough damage collapses the asteroid with NO ore;
+    ///     pressing fire aborts and keeps the ore mined so far (half
+    ///     yield on Extreme); scanning without a drill shows "No
+    ///     drill installed"; hostile ships can break asteroids with
+    ///     their weapons just like the player; running into an
+    ///     asteroid destroys it, sometimes leaving a piece for the
+    ///     tractor beam.
+    ///   - Wiki "Asteroids": asteroids hold one of the eleven or
+    ///     twelve ores, ranked A-D; A yields the most ore plus a
+    ///     core if skilled enough, D the least but easiest to mine;
+    ///     ramming one deals 20 damage; colliding with A-class
+    ///     occasionally drops small amounts of ore.
+    ///   - Wiki "Core": every class-A asteroid contains a core;
+    ///     cores are ~5x as valuable as the ore; if the hold fills
+    ///     while mining a class-A asteroid and the core is mined,
+    ///     the core takes precedence and replaces 1 t of the ore.
+    ///   - Wiki drill pages + "Loma Prices - Android": the five
+    ///     mining lasers are IMT Extract 1.3 (30% handling, 60%
+    ///     yield), IMT Extract 2.7 (50/50), K'yuul (80/40),
+    ///     IMT Extract 4.0X (60/80), Gunant's Drill (100/100,
+    ///     tech level 10, blueprint in Mido / Var Hastra).
+    ///   - GoF2 game data (items_42, fid 32 handling / fid 33
+    ///     yield — ~/workspace/indestructible_overhaul_100_wingmen/
+    ///     save_editor_v7_work/items42_recs.json): 1.3 = 30/60,
+    ///     2.7 = 40/60, K'yuul = 50/75, 4.0X = 60/80, Gunant's =
+    ///     100/100. The wiki/stock values are used for 2.7 and
+    ///     K'yuul (the catalogue already documents that dispute);
+    ///     the rest agree.
+    ///   - GoF2 Full HD manual: "install a drill to your ship and
+    ///     then hold an asteroid in the crosshairs until the 'dock'
+    ///     button appears."
+    ///
+    /// GROUNDFIRE ADAPTATIONS (flagged, not GoF2 numbers):
+    ///   - No mining-GUI minigame: this change may not touch the
+    ///     HUD or the buttons (other build #12 work owns those
+    ///     files), so the drill is steadied by keeping the crosshair
+    ///     on the rock instead of a GUI circle, and Handling drives
+    ///     the extraction rate plus random "slips" that cost
+    ///     stability. USE engages the drill (GoF2 uses the fire
+    ///     button to dock; here FIRE must keep shooting).
+    ///   - Class ore maxima: A = 62 t is wiki-attested; B = 40,
+    ///     C = 25, D = 12 is a Groundfire ladder (the wiki only
+    ///     says ore decreases A to D).
+    ///   - Extraction rate (1.5 t/s base, rising toward the centre)
+    ///     is a Groundfire number (the wiki says only "slow, but
+    ///     increases the closer it digs towards the center").
+    ///   - Asteroid HP (~10 shots of the player's current primary,
+    ///     scaled by rock size) adapts GoF1's "a few shots with any
+    ///     weapon" — GoF2 publishes no asteroid HP.
+    ///   - Destroyed rocks respawn after 120 s with a fresh class
+    ///     and ore, so the belt stays at 24 (GoF2 respawns on
+    ///     system re-entry; Groundfire has no re-entry).
+    ///   - Missiles and turrets cannot target asteroids: Groundfire
+    ///     missiles only chase a locked NPC and turrets only engage
+    ///     hostile NPCs, so primaries are the weapon path (GoF1's
+    ///     "any weapon or missile" line is noted, not followed).
+    ///   - No tractor beam: shooting a class-A rock to destruction
+    ///     yields no core (GoF2's ~50% core drop needs a tractor
+    ///     beam to collect it) — a follow-up, not built here.
+    ///   - Ore is banked while drilling and enters cargo when the
+    ///     operation ends (GoF2: ore reaches the hold only when you
+    ///     stop or finish), so a stability collapse loses it all.
+    /// </summary>
+    public enum AsteroidClass { A, B, C, D }
+
+    /// <summary>
+    /// One belt rock: class, ore, HP and the collapse/respawn cycle.
+    /// Attached by SpaceAsteroids at spawn; the belt count, positions
+    /// and collision push-out are unchanged — a rock still pushes the
+    /// vehicle out until it is destroyed, and a destroyed rock stops
+    /// colliding (its collider is switched off at collapse).
+    /// </summary>
+    public class Asteroid : MonoBehaviour
+    {
+        /// <summary>Destroyed rocks come back after this long, with a
+        /// fresh class and ore, so the belt stays at 24.</summary>
+        public const float RespawnDelay = 120f;
+
+        private const float CollapseDuration = 0.55f;
+        private const float ShotsToBreak = 10f;
+        private const float MinShrinkScale = 0.55f;
+
+        private static readonly List<Asteroid> all = new List<Asteroid>();
+        public static List<Asteroid> All { get { return all; } }
+
+        private static readonly CommodityId[] OreTypes = new CommodityId[]
+        {
+            CommodityId.Gold, CommodityId.Titanium, CommodityId.Iron,
+            CommodityId.Orichalzine, CommodityId.Pyresium, CommodityId.Sodil,
+            CommodityId.Doxtrite, CommodityId.Cesogen, CommodityId.Perrius,
+            CommodityId.Hypanium, CommodityId.VoidCrystals, CommodityId.Novanium
+        };
+
+        private static readonly System.Random respawnRng = new System.Random(20261202);
+        private static bool playerDestroyToastShown;
+
+        public AsteroidClass Class { get; private set; }
+        public CommodityId Ore { get; private set; }
+        public float OreMax { get; private set; }
+        public float OreRemaining { get; set; }
+
+        /// <summary>Most ore this rock will ever give, set once at
+        /// the first drilling start: OreMax x the drill's yield %.
+        /// -1 until a drill has touched the rock.</summary>
+        public float OreCap { get; set; }
+
+        /// <summary>Ore mined from this rock across all sessions
+        /// (the cap above is cumulative, so swapping drills cannot
+        /// re-mine the same rock past the first drill's yield).</summary>
+        public float OreMinedTotal { get; set; }
+
+        public float MaxHp { get; private set; }
+        public float Hp { get; private set; }
+        public float Stability { get; set; }
+        public bool IsIntact { get; private set; }
+        public bool IsCollapsing { get; private set; }
+        public bool DestroyedByDamage { get; private set; }
+
+        private MeshRenderer meshRenderer;
+        private SphereCollider sphereCollider;
+        private Vector3 baseScale;
+        private Vector3 collapseStartScale;
+        private float collapseTimer;
+        private float respawnTimer;
+
+        /// <summary>Class ore maximum in tons. A = 62 is the wiki's
+        /// number (Gunant's Drill, 100% yield); B/C/D are the
+        /// Groundfire ladder — the wiki only says ore decreases
+        /// from A to D.</summary>
+        public static float OreMaxForClass(AsteroidClass c)
+        {
+            switch (c)
+            {
+                case AsteroidClass.A: return 62f;
+                case AsteroidClass.B: return 40f;
+                case AsteroidClass.C: return 25f;
+                default: return 12f;
+            }
+        }
+
+        private void Awake()
+        {
+            all.Add(this);
+            meshRenderer = GetComponent<MeshRenderer>();
+            sphereCollider = GetComponent<SphereCollider>();
+        }
+
+        private void OnDestroy()
+        {
+            all.Remove(this);
+        }
+
+        /// <summary>Rolls class + ore from the belt's seeded stream
+        /// (the belt layout is unchanged) and arms the rock.</summary>
+        public void Init(int index, float scale, System.Random rng)
+        {
+            baseScale = Vector3.one * scale;
+            RollContents(rng);
+            ResetForSpawn();
+        }
+
+        private void RollContents(System.Random rng)
+        {
+            double roll = rng.NextDouble();
+            if (roll < 0.10)
+            {
+                Class = AsteroidClass.A;
+            }
+            else if (roll < 0.35)
+            {
+                Class = AsteroidClass.B;
+            }
+            else if (roll < 0.70)
+            {
+                Class = AsteroidClass.C;
+            }
+            else
+            {
+                Class = AsteroidClass.D;
+            }
+            Ore = OreTypes[rng.Next(OreTypes.Length)];
+            OreMax = OreMaxForClass(Class);
+        }
+
+        private void ResetForSpawn()
+        {
+            OreRemaining = OreMax;
+            OreCap = -1f;
+            OreMinedTotal = 0f;
+            // ~10 shots of the player's current primary, scaled by
+            // rock size (GoF1: "a few shots with any weapon"). A
+            // bigger fitted gun breaks it in fewer shots; NPC shots
+            // use the same path, so NPCs break rocks too (GoF2).
+            MaxHp = ShotsToBreak * PlayerGunDamage() * baseScale.x;
+            Hp = MaxHp;
+            Stability = 100f;
+            IsIntact = true;
+            IsCollapsing = false;
+            DestroyedByDamage = false;
+            respawnTimer = 0f;
+            transform.localScale = baseScale;
+            if (meshRenderer != null)
+            {
+                meshRenderer.enabled = true;
+            }
+            if (sphereCollider != null)
+            {
+                sphereCollider.enabled = true;
+            }
+        }
+
+        private static float PlayerGunDamage()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                VehicleWeapon weapon = gm.PlayerVehicle.GetComponent<VehicleWeapon>();
+                if (weapon != null)
+                {
+                    return Mathf.Max(1f, weapon.CurrentDamage);
+                }
+            }
+            // Stock gun: Nirai Impulse EX 1, damage 3.
+            return 3f;
+        }
+
+        /// <summary>Weapon hit (VehicleWeapon.Shoot — player and NPC
+        /// shots share the path). byPlayer gates the "no ore" toast:
+        /// NPCs breaking a rock the player never saw say nothing.</summary>
+        public void ApplyDamage(float amount, bool byPlayer)
+        {
+            if (!IsIntact || IsCollapsing || amount <= 0f)
+            {
+                return;
+            }
+            Hp -= amount;
+            if (Hp <= 0f)
+            {
+                Collapse(true, byPlayer);
+            }
+        }
+
+        /// <summary>Breaks the rock apart: the collider goes off at
+        /// once (no more push-out, no more raycast hits), the mesh
+        /// shrinks away over half a second, then the rock is gone
+        /// until its respawn timer fires. byDamage + byPlayer shows
+        /// the "no ore" lesson once — shooting a rock yields nothing
+        /// without a drill (GoF2 needs a tractor beam for the piece
+        /// a destroyed rock leaves behind).</summary>
+        public void Collapse(bool byDamage, bool byPlayer)
+        {
+            if (!IsIntact || IsCollapsing)
+            {
+                return;
+            }
+            IsIntact = false;
+            IsCollapsing = true;
+            DestroyedByDamage = byDamage;
+            collapseTimer = CollapseDuration;
+            collapseStartScale = transform.localScale;
+            if (sphereCollider != null)
+            {
+                sphereCollider.enabled = false;
+            }
+            AudioManager.PlayExplosion();
+            if (byDamage && byPlayer && !playerDestroyToastShown)
+            {
+                playerDestroyToastShown = true;
+                AsteroidMining.ShowToast(
+                    "Asteroid destroyed — no ore recovered. Fit a mining drill to extract ore.", 4f);
+            }
+        }
+
+        private void Update()
+        {
+            if (IsCollapsing)
+            {
+                collapseTimer -= Time.deltaTime;
+                float f = Mathf.Clamp01(collapseTimer / CollapseDuration);
+                transform.localScale = collapseStartScale * f;
+                if (collapseTimer <= 0f)
+                {
+                    IsCollapsing = false;
+                    transform.localScale = Vector3.zero;
+                    if (meshRenderer != null)
+                    {
+                        meshRenderer.enabled = false;
+                    }
+                    respawnTimer = RespawnDelay;
+                }
+                return;
+            }
+            if (!IsIntact)
+            {
+                respawnTimer -= Time.deltaTime;
+                if (respawnTimer <= 0f)
+                {
+                    RollContents(respawnRng);
+                    ResetForSpawn();
+                }
+                return;
+            }
+            // Intact: the rock visibly shrinks as its ore is mined
+            // out (GoF2's layers disappearing), down to 55%.
+            float shrink = MinShrinkScale + (1f - MinShrinkScale)
+                * Mathf.Clamp01(OreRemaining / OreMax);
+            transform.localScale = baseScale * shrink;
+        }
+    }
+
+    /// <summary>
+    /// GoF2-style drilling, driven from the ship (no new HUD, no new
+    /// buttons — this change may not touch MobileControls/HUD/
+    /// GarageUI/TargetLockSystem, which other build #12 work owns).
+    ///
+    /// FLOW (GoF2: hold the asteroid in the crosshairs until the
+    /// dock button appears, then drill):
+    ///   - Fly within DrillRange of a rock and aim at it. With a
+    ///     drill fitted the prompt says "Press USE to drill";
+    ///     without one it says GoF2's own "No drill installed".
+    ///   - USE engages the drill. Ore banks over time (the rate
+    ///     rises as the drill digs toward the centre, GoF2) and
+    ///     only enters cargo when the operation ends — aborting
+    ///     (USE again, or flying out of range) keeps what was
+    ///     banked; a stability collapse loses it all.
+    ///   - Stability is the yellow bar: it holds while the crosshair
+    ///     stays on the rock and drains while it wanders off; low
+    ///     handling drills also "slip" at random, costing stability
+    ///     and pausing extraction. At zero the rock collapses with
+    ///     no ore. A class-A rock mined to depletion also yields
+    ///     its 1 t core; if the hold is full the core takes
+    ///     precedence and replaces 1 t of the mined ore (GoF2).
+    ///   - Shooting the rock you are drilling damages it like any
+    ///     other hit — collapse it and the banked ore is lost, the
+    ///     same as a stability collapse.
+    /// </summary>
+    public class AsteroidMining : MonoBehaviour
+    {
+        /// <summary>Drilling distance from the rock's centre. The
+        /// belt rocks are 0.6-1.4x scale on an 18 m collider, so
+        /// this puts the ship roughly 20-35 m off the rock face.</summary>
+        public const float DrillRange = 45f;
+
+        private const float BaseExtractRate = 1.5f;
+        private const float StabilityRegenPerSec = 1.5f;
+        private const float StabilityDecayPerSec = 6f;
+        private const float SlipStabilityDamage = 10f;
+        private const float PromptRepeatSeconds = 5f;
+
+        private Asteroid drillingTarget;
+        private EquipmentDef drillingDrill;
+        private CommodityId drillingOre;
+        private float bankedOre;
+        private float slipTimer;
+        private float slipPauseTimer;
+        private float nextProgressMark = 25f;
+        private string lastPrompt;
+        private float lastPromptTime;
+        private LineRenderer beam;
+
+        private void Awake()
+        {
+            BuildBeam();
+        }
+
+        /// <summary>Toast helper (HUD.ShowMessage) for this system
+        /// and for Asteroid's one-time "no ore" lesson.</summary>
+        public static void ShowToast(string message, float seconds)
+        {
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage(message, seconds);
+            }
+        }
+
+        private void BuildBeam()
+        {
+            GameObject beamObj = new GameObject("DrillBeam");
+            beamObj.transform.SetParent(transform, false);
+            beam = beamObj.AddComponent<LineRenderer>();
+            beam.positionCount = 2;
+            beam.startWidth = 0.15f;
+            beam.endWidth = 0.15f;
+            beam.useWorldSpace = true;
+            beam.enabled = false;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.3f, 1f));
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            beam.material = mat;
+        }
+
+        private void Update()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.PlayerVehicle == null)
+            {
+                SetBeam(false);
+                return;
+            }
+            // Rocks only exist in space; leaving space or docking
+            // ends any operation with the banked ore kept.
+            if (!JumpGateSystem.IsInSpace)
+            {
+                if (drillingTarget != null)
+                {
+                    StopDrilling(true, "Left the asteroid field");
+                }
+                SetBeam(false);
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (drillingTarget != null)
+                {
+                    StopDrilling(true, "Docked");
+                }
+                SetBeam(false);
+                return;
+            }
+            Vector3 playerPos = gm.PlayerVehicle.transform.position;
+            Asteroid nearest = NearestRockInRange(playerPos);
+            // USE is a single-consume edge shared with GarageZone
+            // and DialogueUI: only read it when it could be ours
+            // (drilling, or aimed at a rock in range), so a press
+            // anywhere else is never stolen. Rocks sit 300+ m from
+            // the station, so the garage prompt cannot overlap.
+            bool interact = false;
+            if (drillingTarget != null
+                || (nearest != null && AimHitsTarget(nearest)))
+            {
+                interact = InputProvider.InteractPressed;
+            }
+            if (drillingTarget != null)
+            {
+                if (interact)
+                {
+                    StopDrilling(true, "Drilling stopped");
+                    return;
+                }
+                if (Vector3.Distance(playerPos,
+                    drillingTarget.transform.position) > DrillRange)
+                {
+                    StopDrilling(true, "Moved out of range — drilling stopped");
+                    return;
+                }
+                TickDrilling(Time.deltaTime);
+                return;
+            }
+            if (nearest == null || !AimHitsTarget(nearest))
+            {
+                return;
+            }
+            EquipmentDef drill = FittedDrill();
+            if (drill == null)
+            {
+                // GoF2's own message for scanning an asteroid
+                // without a drill installed.
+                ShowPrompt("No drill installed", nearest);
+                return;
+            }
+            ShowPrompt("Press USE to drill — "
+                + CommodityData.DisplayName(nearest.Ore)
+                + " asteroid, class " + nearest.Class, nearest);
+            if (interact && !DialogueUI.IsDialogueOpen)
+            {
+                StartDrilling(nearest, drill);
+            }
+        }
+
+        private EquipmentDef FittedDrill()
+        {
+            List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
+                EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                EquipmentCategory.MiningLaser);
+            if (fitted == null || fitted.Count == 0)
+            {
+                return null;
+            }
+            return fitted[0];
+        }
+
+        private Asteroid NearestRockInRange(Vector3 playerPos)
+        {
+            Asteroid best = null;
+            float bestDist = float.MaxValue;
+            List<Asteroid> all = Asteroid.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Asteroid a = all[i];
+                if (a == null || !a.IsIntact)
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(playerPos, a.transform.position);
+                if (d <= DrillRange && d < bestDist)
+                {
+                    best = a;
+                    bestDist = d;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Is the crosshair on this rock? Same ray the gun
+        /// uses (screen centre, or the dragged crosshair while
+        /// manual aim is on) — and the same own-vehicle skip the gun
+        /// uses, because the chase camera sits behind the ship and
+        /// the centre ray crosses the player's own hull first.</summary>
+        private readonly RaycastHit[] aimBuffer = new RaycastHit[8];
+
+        private bool AimHitsTarget(Asteroid target)
+        {
+            Camera cam = Camera.main;
+            if (cam == null || target == null)
+            {
+                return false;
+            }
+            Vector2 vp = MobileControls.ManualAimOn
+                ? MobileControls.ManualAimViewport
+                : new Vector2(0.5f, 0.5f);
+            Ray ray = cam.ViewportPointToRay(new Vector3(vp.x, vp.y, 0f));
+            int count = Physics.RaycastNonAlloc(ray, aimBuffer, DrillRange + 100f);
+            GameManager gm = GameManager.Instance;
+            Transform playerTransform = gm != null && gm.PlayerVehicle != null
+                ? gm.PlayerVehicle.transform : null;
+            float nearest = float.MaxValue;
+            Asteroid nearestAsteroid = null;
+            bool foundAny = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = aimBuffer[i];
+                if (hit.collider == null)
+                {
+                    continue;
+                }
+                if (playerTransform != null
+                    && hit.collider.transform.IsChildOf(playerTransform))
+                {
+                    continue;
+                }
+                if (hit.distance < nearest)
+                {
+                    nearest = hit.distance;
+                    nearestAsteroid =
+                        hit.collider.GetComponentInParent<Asteroid>();
+                    foundAny = true;
+                }
+            }
+            return foundAny && nearestAsteroid == target;
+        }
+
+        private void ShowPrompt(string text, Asteroid rock)
+        {
+            if (text == lastPrompt
+                && Time.time - lastPromptTime < PromptRepeatSeconds)
+            {
+                return;
+            }
+            lastPrompt = text;
+            lastPromptTime = Time.time;
+            ShowToast(text, 4f);
+        }
+
+        private void StartDrilling(Asteroid target, EquipmentDef drill)
+        {
+            drillingTarget = target;
+            drillingDrill = drill;
+            drillingOre = target.Ore;
+            bankedOre = 0f;
+            slipTimer = 3f;
+            slipPauseTimer = 0f;
+            nextProgressMark = 25f;
+            if (target.OreCap < 0f)
+            {
+                // Yield % = how much of the rock can be mined
+                // (GoF2): the cap is set once, by the first drill.
+                target.OreCap = target.OreMax * (drill.EffectValue2 / 100f);
+            }
+            ShowToast("Mining drill engaged — "
+                + CommodityData.DisplayName(target.Ore)
+                + " asteroid, class " + target.Class
+                + ". Keep the rock centred.", 4f);
+        }
+
+        private void TickDrilling(float dt)
+        {
+            Asteroid target = drillingTarget;
+            if (target == null || !target.IsIntact)
+            {
+                // Collapsed under us (shot, or stability hit zero)
+                // — the banked ore is lost with the rock (GoF2: a
+                // collapse without finishing yields nothing).
+                float lost = bankedOre;
+                bankedOre = 0f;
+                drillingTarget = null;
+                SetBeam(false);
+                if (lost >= 1f)
+                {
+                    ShowToast("The asteroid collapsed — "
+                        + Mathf.FloorToInt(lost) + " t of "
+                        + CommodityData.DisplayName(drillingOre)
+                        + " was lost.", 4f);
+                }
+                return;
+            }
+            bool aimed = AimHitsTarget(target);
+            if (slipPauseTimer > 0f)
+            {
+                slipPauseTimer -= dt;
+            }
+            if (aimed)
+            {
+                target.Stability = Mathf.Min(100f,
+                    target.Stability + StabilityRegenPerSec * dt);
+            }
+            else
+            {
+                target.Stability = Mathf.Max(0f,
+                    target.Stability - StabilityDecayPerSec * dt);
+                if (target.Stability <= 0f)
+                {
+                    CollapseLosingOre(target);
+                    return;
+                }
+            }
+            // Handling = how steadily the drill holds: low-handling
+            // drills slip at random, costing stability and pausing
+            // extraction for a second. Gunant's (100%) never slips.
+            slipTimer -= dt;
+            if (slipTimer <= 0f)
+            {
+                slipTimer = 2.5f + Random.value * 2.5f;
+                float handling = drillingDrill != null
+                    ? drillingDrill.EffectValue : 0f;
+                if (handling < 100f
+                    && Random.value < (100f - handling) / 100f * 0.6f)
+                {
+                    target.Stability = Mathf.Max(0f,
+                        target.Stability - SlipStabilityDamage);
+                    slipPauseTimer = 1f;
+                    ShowToast("Drill slipped — hold the rock centred!", 2.5f);
+                    if (target.Stability <= 0f)
+                    {
+                        CollapseLosingOre(target);
+                        return;
+                    }
+                }
+            }
+            if (aimed && slipPauseTimer <= 0f)
+            {
+                float handling = drillingDrill != null
+                    ? drillingDrill.EffectValue : 0f;
+                float rateFactor = 0.4f + 0.6f * (handling / 100f);
+                float minedFraction = target.OreCap > 0f
+                    ? target.OreMinedTotal / target.OreCap : 0f;
+                // GoF2: the rate rises as the drill digs toward the
+                // centre of the asteroid.
+                float depthFactor = 1f + minedFraction;
+                float rate = BaseExtractRate * rateFactor * depthFactor;
+                float remaining = target.OreCap - target.OreMinedTotal;
+                float take = Mathf.Min(rate * dt, remaining);
+                if (take > 0f)
+                {
+                    target.OreRemaining -= take;
+                    target.OreMinedTotal += take;
+                    bankedOre += take;
+                    float pct = target.OreCap > 0f
+                        ? target.OreMinedTotal / target.OreCap * 100f : 0f;
+                    if (pct >= nextProgressMark && nextProgressMark <= 75f)
+                    {
+                        ShowToast("Drilling… "
+                            + Mathf.FloorToInt(bankedOre) + " t of "
+                            + CommodityData.DisplayName(target.Ore)
+                            + " (" + (int)nextProgressMark + "%)", 3f);
+                        nextProgressMark += 25f;
+                    }
+                }
+                if (target.OreMinedTotal >= target.OreCap - 0.001f)
+                {
+                    FinishDepleted(target);
+                    return;
+                }
+            }
+            UpdateBeam(target);
+        }
+
+        private void CollapseLosingOre(Asteroid target)
+        {
+            float lost = bankedOre;
+            CommodityId ore = target.Ore;
+            bankedOre = 0f;
+            drillingTarget = null;
+            SetBeam(false);
+            target.Collapse(false, false);
+            if (lost >= 1f)
+            {
+                ShowToast("The asteroid collapsed — "
+                    + Mathf.FloorToInt(lost) + " t of "
+                    + CommodityData.DisplayName(ore)
+                    + " was lost.", 4f);
+            }
+            else
+            {
+                ShowToast("The asteroid collapsed — stability lost.", 4f);
+            }
+        }
+
+        /// <summary>Rock mined out: the banked ore plus the class-A
+        /// core go to cargo, then the rock collapses.</summary>
+        private void FinishDepleted(Asteroid target)
+        {
+            bool withCore = target.Class == AsteroidClass.A;
+            int oreAdded, coreAdded, oreLost;
+            TransferOre(target, bankedOre, withCore,
+                out oreAdded, out coreAdded, out oreLost);
+            string msg = "Asteroid depleted — +" + oreAdded + " t "
+                + CommodityData.DisplayName(target.Ore);
+            if (coreAdded > 0)
+            {
+                msg += " + 1 t "
+                    + CommodityData.DisplayName(CoreForOre(target.Ore));
+            }
+            msg += ".";
+            if (oreLost > 0)
+            {
+                msg += " Cargo full — " + oreLost + " t left behind.";
+            }
+            ShowToast(msg, 5f);
+            bankedOre = 0f;
+            drillingTarget = null;
+            SetBeam(false);
+            target.Collapse(false, false);
+        }
+
+        /// <summary>Ends an operation with the banked ore kept
+        /// (GoF2: aborting keeps the ore mined so far).</summary>
+        private void StopDrilling(bool keepOre, string reason)
+        {
+            if (drillingTarget == null)
+            {
+                return;
+            }
+            Asteroid target = drillingTarget;
+            float banked = bankedOre;
+            bankedOre = 0f;
+            drillingTarget = null;
+            SetBeam(false);
+            if (keepOre && banked >= 1f)
+            {
+                int oreAdded, coreAdded, oreLost;
+                TransferOre(target, banked, false,
+                    out oreAdded, out coreAdded, out oreLost);
+                if (oreAdded > 0 || oreLost > 0)
+                {
+                    string msg = reason + " — +" + oreAdded + " t "
+                        + CommodityData.DisplayName(target.Ore)
+                        + " stored in cargo.";
+                    if (oreLost > 0)
+                    {
+                        msg += " Cargo full — " + oreLost
+                            + " t left behind.";
+                    }
+                    ShowToast(msg, 4f);
+                }
+            }
+        }
+
+        /// <summary>Moves banked ore into cargo under GoF2's capacity
+        /// rule: what fits goes in, the rest is left behind; a core
+        /// takes precedence and replaces 1 t of the mined ore when
+        /// the hold is full.</summary>
+        private void TransferOre(Asteroid rock, float tons, bool withCore,
+            out int oreAdded, out int coreAdded, out int oreLost)
+        {
+            oreAdded = 0;
+            coreAdded = 0;
+            oreLost = 0;
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy == null || rock == null)
+            {
+                return;
+            }
+            int wanted = Mathf.FloorToInt(tons);
+            if (wanted <= 0 && !withCore)
+            {
+                return;
+            }
+            int free = economy.CargoCapacity - economy.CargoUsed;
+            if (free < 0)
+            {
+                free = 0;
+            }
+            if (withCore)
+            {
+                CommodityId coreId = CoreForOre(rock.Ore);
+                if (free <= 0)
+                {
+                    // Hold full: the banked ore stays behind, the
+                    // core still comes aboard in place of 1 t of it.
+                    oreLost = wanted;
+                    coreAdded = 1;
+                    economy.AddCargo(coreId, 1);
+                    return;
+                }
+                oreAdded = Mathf.Min(wanted, free - 1);
+                oreLost = wanted - oreAdded;
+                if (oreAdded > 0)
+                {
+                    economy.AddCargo(rock.Ore, oreAdded);
+                }
+                economy.AddCargo(coreId, 1);
+                coreAdded = 1;
+                return;
+            }
+            oreAdded = Mathf.Min(wanted, free);
+            oreLost = wanted - oreAdded;
+            if (oreAdded > 0)
+            {
+                economy.AddCargo(rock.Ore, oreAdded);
+            }
+        }
+
+        /// <summary>Core commodity for an ore (GoF2: every class-A
+        /// asteroid holds the core of its own ore).</summary>
+        private static CommodityId CoreForOre(CommodityId ore)
+        {
+            switch (ore)
+            {
+                case CommodityId.Gold: return CommodityId.GoldenCore;
+                case CommodityId.Titanium: return CommodityId.TitaniumCore;
+                case CommodityId.Iron: return CommodityId.IronCore;
+                case CommodityId.Orichalzine: return CommodityId.OrichalzinCore;
+                case CommodityId.Pyresium: return CommodityId.PyresiumCore;
+                case CommodityId.Sodil: return CommodityId.SodilCore;
+                case CommodityId.Doxtrite: return CommodityId.DoxtritCore;
+                case CommodityId.Cesogen: return CommodityId.CesogenCore;
+                case CommodityId.Perrius: return CommodityId.PerriusCore;
+                case CommodityId.Hypanium: return CommodityId.HypaniumCore;
+                case CommodityId.VoidCrystals: return CommodityId.VoidEssence;
+                case CommodityId.Novanium: return CommodityId.NovaniumCore;
+                default: return CommodityId.IronCore;
+            }
+        }
+
+        private void SetBeam(bool on)
+        {
+            if (beam != null)
+            {
+                beam.enabled = on;
+            }
+        }
+
+        private void UpdateBeam(Asteroid target)
+        {
+            if (beam == null || target == null)
+            {
+                return;
+            }
+            beam.enabled = true;
+            beam.SetPosition(0, BeamOrigin());
+            beam.SetPosition(1, target.transform.position);
+        }
+
+        private Vector3 BeamOrigin()
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                VehicleWeapon weapon =
+                    gm.PlayerVehicle.GetComponent<VehicleWeapon>();
+                if (weapon != null && weapon.Muzzle != null)
+                {
+                    return weapon.Muzzle.position;
+                }
+                return gm.PlayerVehicle.transform.position
+                    + gm.PlayerVehicle.transform.forward * 2f;
+            }
+            return Vector3.zero;
+        }
+    }
+}

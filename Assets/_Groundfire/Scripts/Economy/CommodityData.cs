@@ -20,6 +20,41 @@ namespace Groundfire
     /// GoF2 EnergyCells, Nanotec = GoF2 Nanotech, Chemicals and
     /// Biowaste exist under the same names.
     ///
+    /// 2026-12-02 (Deep Odyssey shop import): Deep's 42 goods from
+    /// goods.txt, ids 96-133 appended in goods.txt order (38 new;
+    /// Medicine, Collectible Figure, Electronics and Fuel Cell reuse
+    /// ids 94, 21, 6 and 1 — see Enums.cs). Base price = the Deep MID
+    /// price ((min+max)/2, halves rounded up). Total CommodityCount
+    /// is 134.
+    ///
+    /// GOODS.TXT PRICE FIELDS (verified 2026-12-02 — read this
+    /// before "fixing" a price): each row is
+    /// id, type, f2, f3, f4, minPrice, maxPrice, [recipe...]. The
+    /// price band is the 6th and 7th fields (e.g. PCR-Incubator
+    /// 5,015–14,240; Eclipse 89,000–89,000; tooth whale 22–200).
+    /// The 5th field (0–75) is NOT a price — it is some other
+    /// per-good value (availability/size, not decoded). The design
+    /// doc's nautilus example ("5–44 cr") reads the 5th+6th fields
+    /// and is wrong on that one good: the consistent 6th/7th-field
+    /// reading gives nautilus 44–156 (mid 100), and it is the only
+    /// reading under which every row has min &lt; max (the 5th/6th
+    /// reading gives tooth whale 30–22 and golden algae 30–27,
+    /// min &gt; max) and under which the doc's own PCR-Incubator
+    /// and Eclipse anchors match the file exactly. So the file's
+    /// 6th/7th fields are used here, and the doc's nautilus
+    /// example is the one discrepancy — flagged, not silently
+    /// followed. Halves round up: (min+max+1)/2 in integer math.
+    ///
+    /// Deep categories below are a Groundfire adaptation (same
+    /// approach as the GoF2 category table): raw catches are Food,
+    /// manufactured goods take the closest category (Hydrogen =
+    /// Energy, Phosphor / Bio Matter / PCR-Incubator / Daylight
+    /// Lamp = Tech, Collagen / Nano Medibots = Medical, Cosmetics
+    /// = Luxury, Intoxicant / Eclipse = Hazard, Clothes / Folding
+    /// Shovel = General). No Deep production recipes are imported
+    /// here — goods.txt recipes (e.g. PCR-Incubator needs goods
+    /// 19+34+28+24) belong to a future Factory feature.
+    ///
     /// SOURCE (read, not invented): items_42
     /// (~/workspace/user/files/items_42_4eoj.bin, 233 records; Type 4 =
     /// Commodity, 87 records; names from the Item Mod Builder v2.html NAMES
@@ -47,7 +82,7 @@ namespace Groundfire
     /// </summary>
     public static class CommodityData
     {
-        public const int CommodityCount = 96;
+        public const int CommodityCount = 134;
 
         private static readonly int[] basePrices = new int[]
         {
@@ -147,6 +182,44 @@ namespace Groundfire
             5000,   // Novanium Core
             180,   // Medicine (GoF1)
             800,   // Gemstones (GoF1)
+            100,   // Nautilus (Deep 0; 44–156)
+            163,   // Gulper Eel (Deep 1; 70–255)
+            87,   // Jellyfish (Deep 2; 40–133)
+            124,   // Manta (Deep 3; 65–182)
+            96,   // Fish Swarm (Deep 4; 53–138)
+            135,   // Anglerfish (Deep 5; 53–216)
+            241,   // Devilfish (Deep 6; 118–364)
+            194,   // Marlin (Deep 7; 104–283)
+            143,   // Bone Shark (Deep 8; 78–208)
+            81,   // Goliath Shrimp (Deep 9; 39–122)
+            112,   // Colorsquid (Deep 10; 59–164)
+            142,   // Loricate Turtle (Deep 11; 40–244)
+            111,   // Tooth Whale (Deep 12; 22–200)
+            46,   // Golden Algae (Deep 13; 27–65)
+            34,   // Blue Algae (Deep 14; 21–47)
+            31,   // Brown Algae (Deep 15; 14–47)
+            45,   // Red Algae (Deep 16; 27–62)
+            32,   // Green Algae (Deep 17; 20–44)
+            22,   // Dead Fish (Deep 18; 12–31)
+            248,   // Hydrogen (Deep 19; 135–360)
+            731,   // Leather (Deep 20; 399–1,062)
+            708,   // Sushi (Deep 21; 420–996)
+            1311,   // Paint (Deep 22; 750–1,872)
+            858,   // Steak (Deep 23; 456–1,260)
+            1675,   // Phosphor (Deep 24; 850–2,500)
+            1750,   // Collagen (Deep 25; 900–2,600)
+            2473,   // Fish Terrine (Deep 26; 1,916–3,030)
+            1625,   // Bio Matter (Deep 28; 550–2,700)
+            2523,   // Clothes (Deep 29; 1,626–3,420)
+            2688,   // Cosmetics (Deep 31; 1,536–3,840)
+            4056,   // Daylight Lamp (Deep 32; 2,490–5,622)
+            28,   // Salt (Deep 33; 20–36)
+            89,   // Solvent (Deep 35; 55–123)
+            9628,   // PCR-Incubator (Deep 36; 5,015–14,240)
+            105,   // Intoxicant (Deep 37; 10–200)
+            89000,   // Eclipse (Deep 38; 89,000 fixed)
+            504,   // Folding Shovel (Deep 39; 9–999)
+            8144,   // Nano Medibots (Deep 41; 4,315–11,972)
         };
 
         // Legacy rows (ids 0-7): the hand-tuned table from the design doc,
@@ -283,6 +356,44 @@ namespace Groundfire
             TradeCategory.Industrial,  // Novanium Core
             TradeCategory.Medical,  // Medicine (GoF1)
             TradeCategory.Luxury,  // Gemstones (GoF1)
+            TradeCategory.Food,  // Nautilus (Deep 0)
+            TradeCategory.Food,  // Gulper Eel (Deep 1)
+            TradeCategory.Food,  // Jellyfish (Deep 2)
+            TradeCategory.Food,  // Manta (Deep 3)
+            TradeCategory.Food,  // Fish Swarm (Deep 4)
+            TradeCategory.Food,  // Anglerfish (Deep 5)
+            TradeCategory.Food,  // Devilfish (Deep 6)
+            TradeCategory.Food,  // Marlin (Deep 7)
+            TradeCategory.Food,  // Bone Shark (Deep 8)
+            TradeCategory.Food,  // Goliath Shrimp (Deep 9)
+            TradeCategory.Food,  // Colorsquid (Deep 10)
+            TradeCategory.Food,  // Loricate Turtle (Deep 11)
+            TradeCategory.Food,  // Tooth Whale (Deep 12)
+            TradeCategory.Food,  // Golden Algae (Deep 13)
+            TradeCategory.Food,  // Blue Algae (Deep 14)
+            TradeCategory.Food,  // Brown Algae (Deep 15)
+            TradeCategory.Food,  // Red Algae (Deep 16)
+            TradeCategory.Food,  // Green Algae (Deep 17)
+            TradeCategory.Food,  // Dead Fish (Deep 18)
+            TradeCategory.Energy,  // Hydrogen (Deep 19)
+            TradeCategory.Industrial,  // Leather (Deep 20)
+            TradeCategory.Food,  // Sushi (Deep 21)
+            TradeCategory.Industrial,  // Paint (Deep 22)
+            TradeCategory.Food,  // Steak (Deep 23)
+            TradeCategory.Tech,  // Phosphor (Deep 24)
+            TradeCategory.Medical,  // Collagen (Deep 25)
+            TradeCategory.Food,  // Fish Terrine (Deep 26)
+            TradeCategory.Tech,  // Bio Matter (Deep 28)
+            TradeCategory.General,  // Clothes (Deep 29)
+            TradeCategory.Luxury,  // Cosmetics (Deep 31)
+            TradeCategory.Tech,  // Daylight Lamp (Deep 32)
+            TradeCategory.Industrial,  // Salt (Deep 33)
+            TradeCategory.Industrial,  // Solvent (Deep 35)
+            TradeCategory.Tech,  // PCR-Incubator (Deep 36)
+            TradeCategory.Hazard,  // Intoxicant (Deep 37)
+            TradeCategory.Hazard,  // Eclipse (Deep 38)
+            TradeCategory.General,  // Folding Shovel (Deep 39)
+            TradeCategory.Medical,  // Nano Medibots (Deep 41)
         };
 
         private static readonly string[] displayNames = new string[]
@@ -383,6 +494,44 @@ namespace Groundfire
             "Novanium Core",
             "Medicine",
             "Gemstones",
+            "Nautilus",
+            "Gulper Eel",
+            "Jellyfish",
+            "Manta",
+            "Fish Swarm",
+            "Anglerfish",
+            "Devilfish",
+            "Marlin",
+            "Bone Shark",
+            "Goliath Shrimp",
+            "Colorsquid",
+            "Loricate Turtle",
+            "Tooth Whale",
+            "Golden Algae",
+            "Blue Algae",
+            "Brown Algae",
+            "Red Algae",
+            "Green Algae",
+            "Dead Fish",
+            "Hydrogen",
+            "Leather",
+            "Sushi",
+            "Paint",
+            "Steak",
+            "Phosphor",
+            "Collagen",
+            "Fish Terrine",
+            "Bio Matter",
+            "Clothes",
+            "Cosmetics",
+            "Daylight Lamp",
+            "Salt",
+            "Solvent",
+            "PCR-Incubator",
+            "Intoxicant",
+            "Eclipse",
+            "Folding Shovel",
+            "Nano Medibots",
         };
 
         public static int BasePrice(CommodityId commodity)

@@ -45,7 +45,24 @@ namespace Groundfire
     // GoF2 equivalent (Medicine, Gemstones) take ids 94-95. Base prices +
     // per-town multipliers live in CommodityData.cs; the Trading tab drives
     // off CommodityCount (96).
-    public enum CommodityId { Scrap, FuelCells, Rations, MedKits, MachineParts, Water, Electronics, Luxuries, DrinkingWater, MedicalSupplies, SpaceWaste, Artefacts, RareAnimals, RarePlants, Drugs, Luxury, PremiumFood, BasicFood, Organs, VosskOrgans, Buskat, CollectibleFigure, DigitalWatch, Towels, Implants, Explosives, Documents, SecureContainer, SecureCabin, Chemicals, Plastics, Nanotech, EnergyCells, Biowaste, RadioactiveGoods, MechanicalSupplies, NobleGas, Microchips, ComDevices, Optics, Hydraulics, AlienRemains, SuteoLiqueur, PanWhiskey, BehenWine, VikkaMoonshine, EanyaTonic, SkloptorrRum, WolfReiserBrandy, AquilaCocktail, BunttaAperitif, WeymirePunch, YmirrSchnaps, UnionDraught, OombakGin, VulpesSoup, MagnetarJuice, MidoDistillate, ProsperoFlip, NeslaBrandy, PescalInartuBrew, AugmentaFizz, KontrrDishwater, NimrrodMuck, Gold, Titanium, Iron, Orichalzine, Pyresium, Sodil, Doxtrite, Cesogen, Perrius, Hypanium, VoidCrystals, GoldenCore, TitaniumCore, IronCore, OrichalzinCore, PyresiumCore, SodilCore, DoxtritCore, CesogenCore, PerriusCore, HypaniumCore, VoidEssence, GreenPlasma, BluePlasma, PurplePlasma, RedPlasma, KmirkkToadMutagen, ChromoPlasma, Novanium, NovaniumCore, Medicine, Gemstones }
+    // 2026-12-02 (Deep Odyssey shop import): Deep's 42 goods from goods.txt
+    // (JAR data/txt/goods.txt, names/descriptions in data/lang/cargo.lang,
+    // order verified against both). 4 need no new id and are REUSED, never
+    // duplicated: Medicine IS id 94 (GoF1), Collectible Figure IS id 21
+    // (GoF2), Electronics IS legacy id 6, Fuel Cell IS legacy id 1
+    // ("Fuel Cells"). The other 38 take ids 96-133, appended in goods.txt
+    // order; CommodityCount is now 134. Reused ids keep their existing
+    // Groundfire base price — Deep's own price band for each is much
+    // higher (Medicine 930–2,316 vs GoF1 180; Collectible Figure
+    // 999–9,999 vs GoF2 100; Electronics 193–297 vs legacy 400;
+    // Fuel Cell 1,150–1,900 vs legacy 40) and re-pricing the shared id
+    // would corrupt the GoF2/GoF1/legacy price; the Deep bands are
+    // recorded in CommodityData.cs. New ids carry the Deep MID price
+    // ((min+max)/2, halves rounded up) as the base price — see the
+    // goods.txt price-field note in CommodityData.cs (the design doc's
+    // nautilus example reads the wrong columns; the file's own
+    // consistent price fields are used here).
+    public enum CommodityId { Scrap, FuelCells, Rations, MedKits, MachineParts, Water, Electronics, Luxuries, DrinkingWater, MedicalSupplies, SpaceWaste, Artefacts, RareAnimals, RarePlants, Drugs, Luxury, PremiumFood, BasicFood, Organs, VosskOrgans, Buskat, CollectibleFigure, DigitalWatch, Towels, Implants, Explosives, Documents, SecureContainer, SecureCabin, Chemicals, Plastics, Nanotech, EnergyCells, Biowaste, RadioactiveGoods, MechanicalSupplies, NobleGas, Microchips, ComDevices, Optics, Hydraulics, AlienRemains, SuteoLiqueur, PanWhiskey, BehenWine, VikkaMoonshine, EanyaTonic, SkloptorrRum, WolfReiserBrandy, AquilaCocktail, BunttaAperitif, WeymirePunch, YmirrSchnaps, UnionDraught, OombakGin, VulpesSoup, MagnetarJuice, MidoDistillate, ProsperoFlip, NeslaBrandy, PescalInartuBrew, AugmentaFizz, KontrrDishwater, NimrrodMuck, Gold, Titanium, Iron, Orichalzine, Pyresium, Sodil, Doxtrite, Cesogen, Perrius, Hypanium, VoidCrystals, GoldenCore, TitaniumCore, IronCore, OrichalzinCore, PyresiumCore, SodilCore, DoxtritCore, CesogenCore, PerriusCore, HypaniumCore, VoidEssence, GreenPlasma, BluePlasma, PurplePlasma, RedPlasma, KmirkkToadMutagen, ChromoPlasma, Novanium, NovaniumCore, Medicine, Gemstones, Nautilus, GulperEel, Jellyfish, Manta, FishSwarm, Anglerfish, Devilfish, Marlin, BoneShark, GoliathShrimp, Colorsquid, LoricateTurtle, ToothWhale, GoldenAlgae, BlueAlgae, BrownAlgae, RedAlgae, GreenAlgae, DeadFish, Hydrogen, Leather, Sushi, Paint, Steak, Phosphor, Collagen, FishTerrine, BioMatter, Clothes, Cosmetics, DaylightLamp, Salt, Solvent, PcrIncubator, Intoxicant, Eclipse, FoldingShovel, NanoMedibots }
 
     public enum MissionType { Delivery, Bounty, Scan }
 

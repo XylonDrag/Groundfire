@@ -15,7 +15,8 @@ namespace Groundfire
     /// NextCameraMode() (called by MobileControls — this component
     /// never references MobileControls or any touch UI itself):
     /// ChaseFar (9 m) → ChaseNear (6 m) → Cockpit (driver's seat) →
-    /// HighRear (high behind the ship, screenshot 197) → ChaseFar.
+    /// HighRear (high behind the ship, screenshot 197) → VeryFar
+    /// (18 m behind / 7 m above, screenshot 223) → ChaseFar.
     /// Cockpit view sits at the per-vehicle seat position
     /// (CockpitSeatOffset — measured from the builder's geometry, with
     /// a collider proxy for mod vehicles) and looks forward from the
@@ -48,7 +49,7 @@ namespace Groundfire
     /// does not steer while free-look is on (MobileControls guards it),
     /// so looking never fights driving. Turning free-look off returns
     /// to the camera mode it was in before (free-look never changes
-    /// distanceIndex, IsCockpit or IsHighRear). 2026-12-01 (Jesse):
+    /// distanceIndex, IsCockpit, IsHighRear or IsVeryFar). 2026-12-01 (Jesse):
     /// CAM turns free-look off first and then cycles, so it always
     /// moves (it used to be a silent no-op while free-look was on).
     /// Pitch is clamped 5°–80° on the ground and
@@ -92,14 +93,18 @@ namespace Groundfire
         // 2026-11-29: camera modes, cycled by the CAM button
         // (MobileControls → NextCameraMode): ChaseFar (9 m) →
         // ChaseNear (6 m) → Cockpit (driver's seat) → HighRear (high
-        // behind the ship, screenshot 197) → ChaseFar.
-        public enum CameraMode { ChaseFar, ChaseNear, Cockpit, HighRear }
+        // behind the ship, screenshot 197) → VeryFar (18 m behind /
+        // 7 m above, screenshot 223) → ChaseFar.
+        public enum CameraMode { ChaseFar, ChaseNear, Cockpit, HighRear, VeryFar }
 
         /// <summary>True while the camera is in cockpit mode.</summary>
         public bool IsCockpit { get; private set; }
 
         /// <summary>True while the camera is in high-rear mode.</summary>
         public bool IsHighRear { get; private set; }
+
+        /// <summary>True while the camera is in very-far mode.</summary>
+        public bool IsVeryFar { get; private set; }
 
         public CameraMode Mode
         {
@@ -112,6 +117,10 @@ namespace Groundfire
                 if (IsHighRear)
                 {
                     return CameraMode.HighRear;
+                }
+                if (IsVeryFar)
+                {
+                    return CameraMode.VeryFar;
                 }
                 return distanceIndex == 0 ? CameraMode.ChaseFar : CameraMode.ChaseNear;
             }
@@ -148,6 +157,18 @@ namespace Groundfire
         // 197) — 10 m behind, 6 m above, looking down at the ship.
         public const float HighRearDistance = 10f;
         public const float HighRearHeight = 6f;
+        // 2026-12-02 (Jesse, screenshot 223): "Very Far" — the wide
+        // high chase framing from the screenshot, pulled back to
+        // twice ChaseFar: 18 m behind / 7 m above, the same ~21°
+        // pitch as ChaseFar (7/18 ≈ 3.5/9) so the framing shape
+        // matches, just farther out — the vehicle reads half the
+        // size and far more terrain/markers fill the frame. The step
+        // from ChaseFar (9 m / 3.5 m) is +9 m / +3.5 m, three times
+        // the ChaseNear → ChaseFar step (+3 m / +0.9 m), so it is
+        // unmistakably farther, and 18 m is inside the 30 m
+        // free-look range, so LOOK pinch seeding stays in range.
+        public const float VeryFarDistance = 18f;
+        public const float VeryFarHeight = 7f;
         // 2026-12-01 (Jesse): LOOK pinch outer limit — all the way out.
         public const float FreeLookMaxDistance = 30f;
         private float freeLookYaw;
@@ -246,13 +267,17 @@ namespace Groundfire
                 desiredPos = ComputeFreeLookDesiredPosition();
                 desiredLook = target.position + Vector3.up * 1.5f;
             }
-            else if (IsHighRear)
+            else if (IsHighRear || IsVeryFar)
             {
                 // 2026-12-01 (Jesse): high rear external view
                 // (screenshot 197) — high behind the ship looking down
                 // at it. Fixed offset, no orbit; LOOK orbits from here
                 // like the chase views (the free-look branch above wins
-                // while it is on).
+                // while it is on). 2026-12-02 (Jesse, screenshot 223):
+                // VeryFar shares this branch — same fixed-offset shape,
+                // pulled back to 18 m / 7 m.
+                float rearDistance = IsVeryFar ? VeryFarDistance : HighRearDistance;
+                float rearHeight = IsVeryFar ? VeryFarHeight : HighRearHeight;
                 Vector3 targetForward = target.forward;
                 targetForward.y = 0f;
                 if (targetForward.sqrMagnitude < 0.001f)
@@ -261,8 +286,8 @@ namespace Groundfire
                 }
                 targetForward.Normalize();
                 desiredPos = target.position
-                    - targetForward * HighRearDistance
-                    + Vector3.up * HighRearHeight;
+                    - targetForward * rearDistance
+                    + Vector3.up * rearHeight;
                 float groundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
                 desiredPos.y = Mathf.Max(desiredPos.y, groundY + 1.2f);
                 desiredLook = target.position + Vector3.up * 1.5f;
@@ -329,14 +354,16 @@ namespace Groundfire
 
         /// <summary>
         /// Touch CAM button hook (DESIGN.md §2/§11): cycles camera mode
-        /// ChaseFar → ChaseNear → Cockpit → HighRear → ChaseFar.
-        /// Called by MobileControls. 2026-12-01 (Jesse, screenshot
-        /// 197): CAM used to be a silent no-op while free-look was
-        /// on, so a tap with LOOK on did nothing at all — CAM now
-        /// turns free-look off first and then cycles, so it always
-        /// moves (the LOOK button recolors from the camera poll, so
-        /// it follows). Entering cockpit mode from ChaseNear;
-        /// leaving HighRear returns to ChaseFar.
+        /// ChaseFar → ChaseNear → Cockpit → HighRear → VeryFar →
+        /// ChaseFar. Called by MobileControls. 2026-12-01 (Jesse,
+        /// screenshot 197): CAM used to be a silent no-op while
+        /// free-look was on, so a tap with LOOK on did nothing at
+        /// all — CAM now turns free-look off first and then cycles,
+        /// so it always moves (the LOOK button recolors from the
+        /// camera poll, so it follows). Entering cockpit mode from
+        /// ChaseNear; leaving VeryFar returns to ChaseFar.
+        /// 2026-12-02 (Jesse, screenshot 223): VeryFar appended
+        /// after HighRear — the existing order is untouched.
         /// </summary>
         public void NextCameraMode()
         {
@@ -352,6 +379,11 @@ namespace Groundfire
             else if (IsHighRear)
             {
                 IsHighRear = false;
+                IsVeryFar = true;
+            }
+            else if (IsVeryFar)
+            {
+                IsVeryFar = false;
                 distanceIndex = 0;
             }
             else if (distanceIndex == 0)

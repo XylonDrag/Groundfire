@@ -1,0 +1,574 @@
+using System.Collections;
+using UnityEngine;
+
+namespace Groundfire
+{
+
+/// <summary>
+/// 2026-12-02 (Jesse): Kahdor jump — the KAHDOR button's portal.
+/// Fit the Khador Drive (gof2_085) and the KAHDOR button appears
+/// on the HUD; tap it, pick a destination from the same list the
+/// DEST picker uses (TargetLockSystem.GetAutopilotDestinations),
+/// and a spiraling portal opens 10 m ahead of the vehicle. The
+/// vehicle then flies itself through the portal (external input —
+/// the NPC steering path, the autopilot's steering formula) and
+/// is teleported to the destination the instant it reaches the
+/// ring. The portal despawns on arrival, on cancel and on abort,
+/// so it never persists and a second portal can never be left
+/// behind. Works from ground driving, flying and diving; the
+/// arrival sets the right mode per destination kind (grounded on
+/// land / the rig deck, flying at the sky pad / in space, diving
+/// stays diving at the water stations, grounded underground in
+/// the mine). One jump at a time — BeginJump is a no-op while one
+/// is in progress, and tapping KAHDOR mid-jump aborts it.
+/// </summary>
+public class KahdorJump : MonoBehaviour
+{
+    public static KahdorJump Instance { get; private set; }
+
+    public static void Ensure()
+    {
+        if (Instance != null)
+        {
+            return;
+        }
+        GameObject go = new GameObject("KahdorJump");
+        Instance = go.AddComponent<KahdorJump>();
+    }
+
+    /// <summary>True from the portal opening until the jump ends
+    /// (arrival, cancel or abort). The KAHDOR button reads this
+    /// to offer an abort tap.</summary>
+    public bool JumpInProgress { get; private set; }
+
+    // --- portal shape (the jump gate's language, smaller) ---
+    private const float PortalDistance = 10f;
+    private const float PortalRingRadius = 8f;
+    private const float PortalTubeRadius = 1f;
+    private const float PortalDiscSize = 14f;
+    private const float PortalInnerRadius = 4.5f;
+    private const float PortalInnerTube = 0.35f;
+    private const float PortalSpinSpeed = 120f;
+    private const float PortalInnerSpinSpeed = -60f;
+    private const float PortalThroughDistance = 5f;
+    private const float PortalTimeout = 8f;
+
+    private GameObject portalRoot;
+    private GameObject spiralDisc;
+    private GameObject innerRing;
+    private Material spiralDiscMat;
+    private Vector3 portalCentre;
+    private Vector3 portalForward;
+    private TargetLockSystem.AutopilotDestination target;
+    private float savedSpeedSlider;
+    private bool savedSpeedSliderValid;
+
+    private static Texture2D spiralTexture;
+
+    private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle }
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    /// <summary>
+    /// Open the portal to the picked destination and fly the
+    /// vehicle through it. No-op while a jump is already in
+    /// progress, or with no live player vehicle. The two
+    /// reachability refusals are the DEST autopilot's own (see
+    /// EngageStation): from space the mine is behind the return
+    /// gate, and underground nothing but the mine is reachable —
+    /// the picker filters already hide those rows, so these only
+    /// fire if the list and the world disagree.
+    /// </summary>
+    public void BeginJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        if (JumpInProgress)
+        {
+            return;
+        }
+        VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+        if (vc == null)
+        {
+            return;
+        }
+        bool inSpace = JumpGateSystem.IsInSpace;
+        bool underground = MineGateway.IsUnderground;
+        if (inSpace && dest.Kind == TargetLockSystem.StationKind.Mine)
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Return through the jump gate first", 3f);
+            }
+            return;
+        }
+        if (underground && dest.Kind != TargetLockSystem.StationKind.Mine)
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Drive through the return portal first", 3f);
+            }
+            return;
+        }
+        // Drop any autopilot + station lock first — the jump is
+        // not an autopilot trip, and the HUD must not keep
+        // pointing at the abandoned destination.
+        if (vc.IsAutopilotActive)
+        {
+            vc.DisengageAutopilot();
+        }
+        TargetLockSystem lockSystem = TargetLockSystem.Instance;
+        if (lockSystem != null)
+        {
+            lockSystem.ClearLock();
+        }
+        // A latched STOP would zero the flight speed (the speed
+        // block checks it before the slider), so clear it now;
+        // the flight steers with external input, which the STOP
+        // latch ignores.
+        MobileControls.ClearStopLatch();
+        // The flight rides the SPEED SLIDER cruise in the air
+        // (0 = hover in place) — guarantee at least the normal
+        // cruise for the 10 m, and restore the player's setting
+        // after (see EnsureKahdorCruise / RestoreSpeedSliderFraction).
+        MobileControls controls = MobileControls.Instance;
+        if (controls != null)
+        {
+            savedSpeedSlider = controls.EnsureKahdorCruise();
+            savedSpeedSliderValid = true;
+        }
+        // Dive out first — FollowDive would clamp a teleported
+        // diver back to the water on the next frame (see
+        // ExitDiveToFly).
+        if (vc.IsDiving)
+        {
+            vc.ExitDiveToFly();
+        }
+        target = dest;
+        // Portal: 10 m ahead, horizontal forward, at the
+        // vehicle's y. The ring axis is the travel direction.
+        Vector3 forward = vc.transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.001f)
+        {
+            forward = Vector3.forward;
+        }
+        forward.Normalize();
+        Vector3 centre = vc.transform.position + forward * PortalDistance;
+        centre.y = vc.transform.position.y;
+        BuildPortal(centre, forward);
+        JumpInProgress = true;
+        StartCoroutine(FlyThroughPortal());
+    }
+
+    /// <summary>
+    /// Abort a jump in progress: the portal despawns, the
+    /// vehicle hands back to the player, nothing teleports.
+    /// No-op when no jump is running. The flight coroutine
+    /// notices the missing portal on its next frame and ends
+    /// itself as Cancelled.
+    /// </summary>
+    public void AbortJump()
+    {
+        if (!JumpInProgress)
+        {
+            return;
+        }
+        if (portalRoot != null)
+        {
+            UnityEngine.Object.Destroy(portalRoot);
+        }
+        portalRoot = null;
+    }
+
+    /// <summary>
+    /// The portal, in the jump gate's language: a silver
+    /// metallic torus (8 m ring, 1 m tube — the gate's
+    /// BuildTorusMesh), a spinning spiral disc, a
+    /// counter-rotating emissive cyan inner ring, and four
+    /// emissive cyan rim beacons (the gate's recipe). The disc
+    /// is a 14 m quad, not the gate's UV-less disc mesh — the
+    /// spiral needs UVs, and the texture is transparent
+    /// outside the circle, so the quad reads as a disc.
+    /// </summary>
+    private void BuildPortal(Vector3 centre, Vector3 forward)
+    {
+        portalCentre = centre;
+        portalForward = forward;
+        portalRoot = new GameObject("KahdorPortal");
+        portalRoot.transform.position = centre;
+        portalRoot.transform.rotation = Quaternion.LookRotation(forward);
+
+        GameObject ring = new GameObject("Ring");
+        ring.transform.SetParent(portalRoot.transform, false);
+        MeshFilter ringFilter = ring.AddComponent<MeshFilter>();
+        ringFilter.mesh = JumpGateSystem.BuildTorusMesh(PortalRingRadius, PortalTubeRadius, 28, 10);
+        MeshRenderer ringRenderer = ring.AddComponent<MeshRenderer>();
+        ringRenderer.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+
+        spiralDisc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        spiralDisc.name = "Spiral";
+        spiralDisc.transform.SetParent(portalRoot.transform, false);
+        spiralDisc.transform.localPosition = Vector3.zero;
+        spiralDisc.transform.localScale = new Vector3(PortalDiscSize, PortalDiscSize, 1f);
+        UnityEngine.Object.Destroy(spiralDisc.GetComponent<Collider>());
+        spiralDiscMat = JumpGateSystem.MakeTransparentUnlit(Color.white);
+        spiralDiscMat.SetTexture("_BaseMap", GetSpiralTexture());
+        spiralDisc.GetComponent<MeshRenderer>().sharedMaterial = spiralDiscMat;
+
+        innerRing = new GameObject("InnerRing");
+        innerRing.transform.SetParent(portalRoot.transform, false);
+        MeshFilter innerFilter = innerRing.AddComponent<MeshFilter>();
+        innerFilter.mesh = JumpGateSystem.BuildTorusMesh(PortalInnerRadius, PortalInnerTube, 24, 8);
+        MeshRenderer innerRenderer = innerRing.AddComponent<MeshRenderer>();
+        innerRenderer.sharedMaterial = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+
+        Material beaconMat = WorldMaterials.GetEmissive(new Color(0.2f, 1.6f, 2.0f), false);
+        for (int i = 0; i < 4; i++)
+        {
+            float a = 45f + i * 90f;
+            float rad = a * Mathf.Deg2Rad;
+            Vector3 bp = new Vector3(Mathf.Cos(rad) * PortalRingRadius, Mathf.Sin(rad) * PortalRingRadius, 0f);
+            GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            beacon.name = "Beacon" + i;
+            beacon.transform.SetParent(portalRoot.transform, false);
+            beacon.transform.localPosition = bp;
+            beacon.transform.localScale = new Vector3(1.2f, 1.2f, 1.2f);
+            UnityEngine.Object.Destroy(beacon.GetComponent<Collider>());
+            beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
+        }
+    }
+
+    /// <summary>
+    /// The spiral texture, generated once and cached (same
+    /// pattern as ColorWheelPicker's wheel): 256×256, three
+    /// arms winding outward (sin(angle*3 − r*12)), cyan at the
+    /// centre fading to violet at the rim, transparent outside
+    /// the circle and between the arms. The disc spins it in
+    /// the flight loop; the texture itself never changes.
+    /// </summary>
+    private static Texture2D GetSpiralTexture()
+    {
+        if (spiralTexture != null)
+        {
+            return spiralTexture;
+        }
+        int size = 256;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.name = "KahdorSpiral";
+        Color32[] pixels = new Color32[size * size];
+        Vector2 centre = new Vector2(size * 0.5f, size * 0.5f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 d = new Vector2(x, y) - centre;
+                float r = d.magnitude / (size * 0.5f);
+                int idx = y * size + x;
+                if (r > 1f)
+                {
+                    pixels[idx] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+                float angle = Mathf.Atan2(d.y, d.x);
+                float wave = Mathf.Sin(angle * 3f - r * 12f);
+                float arm = Mathf.Clamp01(wave * 0.5f + 0.5f);
+                float core = Mathf.Clamp01(1f - r * 0.7f);
+                float brightness = 0.25f + 0.75f * arm * core;
+                Color col = Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
+                byte a = (byte)(Mathf.Clamp01(brightness) * 255f);
+                pixels[idx] = new Color32(
+                    (byte)(Mathf.Clamp01(col.r) * 255f),
+                    (byte)(Mathf.Clamp01(col.g) * 255f),
+                    (byte)(Mathf.Clamp01(col.b) * 255f),
+                    a);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        spiralTexture = tex;
+        return tex;
+    }
+
+    /// <summary>
+    /// Steer the vehicle into the portal with external input
+    /// (the NPC path — while it is set, the stick is ignored
+    /// and the STOP latch is ignored, so the player cannot
+    /// fight the flight, and it cannot stall on a latched
+    /// STOP). Steering is the autopilot's formula (heading
+    /// diff / 25, clamped); in the air the throttle is pitch
+    /// toward the portal's elevation (same FlyMaxPitchAngle
+    /// the autopilot uses), on the ground it is full forward.
+    /// Forward speed is the normal cruise (fly 0.6 / dive 0.4
+    /// / ground uncapped — guaranteed by EnsureKahdorCruise).
+    /// Through = within 5 m of the centre, or past the portal
+    /// plane inside the 8 m opening. 8 s timeout aborts.
+    /// </summary>
+    private IEnumerator FlyThroughPortal()
+    {
+        float elapsed = 0f;
+        bool arrived = false;
+        bool lost = false;
+        while (elapsed < PortalTimeout)
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                lost = true;
+                break;
+            }
+            if (portalRoot == null)
+            {
+                // Aborted (AbortJump destroyed the portal).
+                break;
+            }
+            if (spiralDisc != null)
+            {
+                spiralDisc.transform.Rotate(0f, 0f, PortalSpinSpeed * Time.deltaTime);
+            }
+            if (innerRing != null)
+            {
+                innerRing.transform.Rotate(0f, 0f, PortalInnerSpinSpeed * Time.deltaTime);
+            }
+            if (spiralDiscMat != null)
+            {
+                float pulse = 0.55f + 0.25f * Mathf.Sin(Time.time * 2.4f);
+                Color c = spiralDiscMat.GetColor("_BaseColor");
+                c.a = pulse;
+                spiralDiscMat.SetColor("_BaseColor", c);
+            }
+            Vector3 toPortal = portalCentre - vc.transform.position;
+            float dist = toPortal.magnitude;
+            Vector3 flat = new Vector3(toPortal.x, 0f, toPortal.z);
+            float headingToPortal = flat.sqrMagnitude > 0.001f
+                ? Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg
+                : vc.transform.eulerAngles.y;
+            float headingDiff = Mathf.DeltaAngle(vc.transform.eulerAngles.y, headingToPortal);
+            float steer = Mathf.Clamp(headingDiff / 25f, -1f, 1f);
+            float throttle;
+            if (vc.IsFlying || vc.IsDiving)
+            {
+                float elevation = Mathf.Atan2(toPortal.y, flat.magnitude) * Mathf.Rad2Deg;
+                throttle = Mathf.Clamp(elevation / VehicleController.FlyMaxPitchAngle, -1f, 1f);
+            }
+            else
+            {
+                throttle = 1f;
+            }
+            vc.SetExternalInput(steer, throttle, false);
+            float plane = Vector3.Dot(toPortal, portalForward);
+            Vector3 lateral = toPortal - portalForward * plane;
+            if (dist < PortalThroughDistance || (plane < 0f && lateral.magnitude < PortalRingRadius))
+            {
+                arrived = true;
+                break;
+            }
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        if (arrived)
+        {
+            TeleportToDestination();
+            EndJump(JumpEnd.Arrived);
+        }
+        else if (lost)
+        {
+            EndJump(JumpEnd.LostVehicle);
+        }
+        else if (portalRoot == null)
+        {
+            EndJump(JumpEnd.Cancelled);
+        }
+        else
+        {
+            EndJump(JumpEnd.Timeout);
+        }
+    }
+
+    /// <summary>
+    /// Arrival, per destination kind. The mode is set BEFORE
+    /// the teleport runs (same frame — coroutine code between
+    /// yields, no Update runs in between), so no follow step
+    /// can yank the vehicle back: a diver surfaces first
+    /// (ExitDiveToFly — FollowDive would clamp a teleported
+    /// diver to y = −1.5), a flyer lands first where the
+    /// landing is legal, and the mine / space funnels set their
+    /// own flags. No forced DockNow — the garage prompt /
+    /// INTERACT takes it from there, like a jumpgate arrival.
+    /// </summary>
+    private void TeleportToDestination()
+    {
+        VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+        if (vc == null)
+        {
+            return;
+        }
+        float yaw = vc.transform.eulerAngles.y;
+        if (target.IsJumpgate)
+        {
+            // The jumpgate row (space only): arrive 40 m short
+            // of the return gate, on the station side, facing
+            // the gate — arriving AT the gate centre would fire
+            // its trigger (sphere r14) and jump the player
+            // straight back to the ground. The gate's +Z axis
+            // points at the station (ReturnGateYaw −54°), so the
+            // approach is gate + axis*40 and the facing is the
+            // yaw + 180°.
+            Vector3 gateForward = new Vector3(
+                Mathf.Sin(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad));
+            Vector3 pos = JumpGateSystem.ReturnGatePosition + gateForward * 40f;
+            JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
+            return;
+        }
+        if (target.Name == TargetLockSystem.MineExitDestinationName)
+        {
+            // Mine exit (underground only): the surface return
+            // point — the same pad the return portal delivers
+            // to (see MineGateway.TeleportToSurface).
+            float groundY = TerrainGenerator.SampleHeight(MineGateway.SurfaceReturnXZ.x, MineGateway.SurfaceReturnXZ.y);
+            Vector3 pos = new Vector3(MineGateway.SurfaceReturnXZ.x, groundY, MineGateway.SurfaceReturnXZ.y);
+            MineGateway gateway = UnityEngine.Object.FindFirstObjectByType<MineGateway>();
+            if (gateway != null)
+            {
+                gateway.TeleportPlayer(pos, MineGateway.SurfaceReturnYaw, false);
+            }
+            return;
+        }
+        switch (target.Kind)
+        {
+            case TargetLockSystem.StationKind.Ground:
+            {
+                // Land towns + the oil rig: grounded, on the
+                // ground height at the pad — GroundHeight.At is
+                // deck-aware, so the rig arrives on its +6 m
+                // deck, not the seabed. A flyer lands first on
+                // the planet (ToggleFly refuses in space — there
+                // the vehicle arrives flying at the pad, gate
+                // style, and lands by hand).
+                if (vc.IsFlying && !JumpGateSystem.IsInSpace)
+                {
+                    vc.ToggleFly();
+                }
+                float groundY = GroundHeight.At(target.Position.x, target.Position.z);
+                JumpGateSystem.TeleportPlayer(new Vector3(target.Position.x, groundY, target.Position.z), yaw, false);
+                vc.SnapToGround();
+                break;
+            }
+            case TargetLockSystem.StationKind.Sky:
+            {
+                // Sky station: flying, 5 m above the disc
+                // centre. A diver surfaces first; a grounded
+                // vehicle takes off.
+                if (vc.IsDiving)
+                {
+                    vc.ExitDiveToFly();
+                }
+                if (!vc.IsFlying)
+                {
+                    vc.ToggleFly();
+                }
+                Vector3 pos = target.Position + new Vector3(0f, 5f, 0f);
+                JumpGateSystem.TeleportPlayer(pos, yaw, false);
+                break;
+            }
+            case TargetLockSystem.StationKind.Water:
+            {
+                // Water stations: teleport to the station depth
+                // as-is. A flyer or a grounded vehicle converts
+                // to diving on the next frame (the dive-entry
+                // check); a diver stays diving. No mode call
+                // needed here.
+                JumpGateSystem.TeleportPlayer(target.Position, yaw, false);
+                break;
+            }
+            case TargetLockSystem.StationKind.Space:
+            {
+                // Space station / moon station: flying, in
+                // space, at the pad. A diver surfaces first; a
+                // grounded vehicle takes off. From the ground
+                // this skips the gate leg entirely — that is
+                // what the drive is for.
+                if (vc.IsDiving)
+                {
+                    vc.ExitDiveToFly();
+                }
+                if (!vc.IsFlying)
+                {
+                    vc.ToggleFly();
+                }
+                JumpGateSystem.TeleportPlayer(target.Position, yaw, true);
+                break;
+            }
+            case TargetLockSystem.StationKind.Mine:
+            {
+                // Mine stations: grounded underground, at the
+                // pad. The gateway funnel lands a flyer first
+                // and sets the flag (ToggleFly refuses once it
+                // is set, so the order inside matters — see
+                // MineGateway.TeleportPlayer).
+                MineGateway gateway = UnityEngine.Object.FindFirstObjectByType<MineGateway>();
+                if (gateway != null)
+                {
+                    gateway.TeleportPlayer(target.Position, yaw, true);
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every exit runs through here: external input cleared
+    /// (the player has the stick back), the portal destroyed,
+    /// the speed slider restored, the flag dropped. The portal
+    /// can never outlive the jump, and a second portal can
+    /// never be left behind — BeginJump refuses while one is
+    /// in progress, and the next jump builds a fresh portal.
+    /// </summary>
+    private void EndJump(JumpEnd reason)
+    {
+        VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+        if (vc != null)
+        {
+            vc.ClearExternalInput();
+        }
+        if (portalRoot != null)
+        {
+            UnityEngine.Object.Destroy(portalRoot);
+        }
+        portalRoot = null;
+        spiralDisc = null;
+        innerRing = null;
+        spiralDiscMat = null;
+        if (savedSpeedSliderValid)
+        {
+            MobileControls controls = MobileControls.Instance;
+            if (controls != null)
+            {
+                controls.RestoreSpeedSliderFraction(savedSpeedSlider);
+            }
+            savedSpeedSliderValid = false;
+        }
+        JumpInProgress = false;
+        if (HUD.IsCreated)
+        {
+            switch (reason)
+            {
+                case JumpEnd.Arrived:
+                    HUD.Instance.ShowMessage("Arrived — " + target.Name, 3f);
+                    break;
+                case JumpEnd.Timeout:
+                    HUD.Instance.ShowMessage("Kahdor jump failed — portal closed", 3f);
+                    break;
+                case JumpEnd.Cancelled:
+                    HUD.Instance.ShowMessage("Kahdor jump cancelled", 2f);
+                    break;
+                case JumpEnd.LostVehicle:
+                    break;
+            }
+        }
+    }
+}
+
+}

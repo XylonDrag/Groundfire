@@ -334,6 +334,50 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-02 (Jesse): Kahdor jump — teleport the player
+        /// to a mine station (or back to the surface return point)
+        /// from anywhere. Same arrival shape as TeleportUnderground
+        /// / TeleportToSurface (land first, drop the autopilot, set
+        /// the flag, snap to the floor), but at the given pad
+        /// instead of the centre junction / surface mouth. The
+        /// caller must already have left dive mode (ExitDiveToFly)
+        /// — a diving vehicle is not flying, so the land-first
+        /// ToggleFly below would never run for it, and FollowDive
+        /// would clamp it back to the water on the next frame.
+        /// No loading screen and no toast here — the jump is
+        /// instant, and KahdorJump toasts the arrival.
+        /// </summary>
+        public void TeleportPlayer(Vector3 position, float yaw, bool underground)
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                return;
+            }
+            // Arrival is always driving: a flying entrant is landed
+            // first (ToggleFly refuses once the flag is set, so this
+            // runs while it is still false). FLY is blocked
+            // underground, so this cannot strand the vehicle in the
+            // air down there.
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            if (vc.IsAutopilotActive)
+            {
+                vc.DisengageAutopilot();
+            }
+            IsUnderground = underground;
+            vc.transform.position = position;
+            vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            vc.SyncHeading();
+            // Snap, don't lerp: the next FollowGround puts the
+            // vehicle straight onto the floor instead of easing
+            // 500 m down through rock (or up through the surface).
+            vc.SnapToGround();
+        }
+
         private void OnApplySaveData(SaveData data)
         {
             if (data == null || data.playerPosition.y > UndergroundSaveMaxY)

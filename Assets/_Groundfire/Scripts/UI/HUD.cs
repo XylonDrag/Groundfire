@@ -68,6 +68,17 @@ namespace Groundfire
         private Text shieldLabelText;
         private Text shieldValueText;
         private Image fuelFill;
+        // 2026-12-02 (Jesse): the drive panel hugs its content —
+        // with no shield fitted the whole SHIELD section is blank
+        // space, so the panel shrinks (148 -> 106) and the HULL row
+        // moves up to meet the speed row. drivePanelRect /
+        // garagePromptRect are kept so RefreshReadouts can re-lay
+        // out when a shield is fitted or removed; the bool caches
+        // the last applied state so the layout is only touched on
+        // change.
+        private RectTransform drivePanelRect;
+        private RectTransform garagePromptRect;
+        private bool drivePanelHasShield;
         private Text objectiveText;
         private Text toastText;
         private Text lockText;
@@ -972,7 +983,28 @@ namespace Groundfire
             trackerExpanded = expanded;
             if (trackerPanel != null)
             {
-                trackerPanel.SetActive(expanded);
+                // 2026-12-02 (Jesse): HIDE MISSIONS — the panel
+                // stays hidden while the toggle says so, however
+                // the expanded state flips; the toggle is the way
+                // back (MobileControls un-hides on TASK tap).
+                trackerPanel.SetActive(expanded && !MobileControls.MissionsPanelHidden);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): HIDE MISSIONS toggle — hides or
+        /// shows the whole missions tracker panel (title, rows and
+        /// Abandon ✕ buttons). The tracker itself keeps running:
+        /// missions still track and RefreshTracker still rebuilds
+        /// the rows, so showing the panel again restores the same
+        /// missions. The expanded/collapsed state is untouched, so
+        /// a panel hidden while expanded comes back expanded.
+        /// </summary>
+        public void SetMissionsPanelHidden(bool hidden)
+        {
+            if (trackerPanel != null)
+            {
+                trackerPanel.SetActive(!hidden && trackerExpanded);
             }
         }
 
@@ -1132,6 +1164,16 @@ namespace Groundfire
             {
                 shieldValueText.gameObject.SetActive(hasShield);
             }
+            // 2026-12-02 (Jesse): compact drive panel — with no
+            // shield the SHIELD section is 42 px of blank panel, so
+            // the panel shrinks and the HULL row moves up (same 4 px
+            // gaps throughout). Only re-lays out when the fitted
+            // state changes.
+            if (hasShield != drivePanelHasShield)
+            {
+                drivePanelHasShield = hasShield;
+                ApplyDrivePanelLayout(hasShield);
+            }
             if (hasShield)
             {
                 if (shieldFill != null)
@@ -1147,6 +1189,38 @@ namespace Groundfire
             if (fuelFill != null)
             {
                 fuelFill.fillAmount = Mathf.Clamp01(vehicle.Fuel / 100f);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): drive-panel height follows the
+        /// fitted shield — 148 px with a shield, 106 px without
+        /// (the SHIELD text + bar are 42 px). The bars are anchored
+        /// to the panel bottom so they never move; only the HULL
+        /// label / value (top-anchored) move up 42 px, keeping the
+        /// same 4 px gaps: speed 4-34, HULL text 42-64, hull bar
+        /// 68-84, fuel 88-102. The garage prompt rides with the
+        /// panel top (178 full, 136 compact).
+        /// </summary>
+        private void ApplyDrivePanelLayout(bool hasShield)
+        {
+            if (drivePanelRect != null)
+            {
+                drivePanelRect.sizeDelta = new Vector2(340f, hasShield ? 148f : 106f);
+            }
+            float hullTop = hasShield ? -84f : -42f;
+            float hullBottom = hasShield ? -106f : -64f;
+            if (hullLabelText != null)
+            {
+                AnchorTextFull(hullLabelText, 12f, hullTop, -180f, hullBottom);
+            }
+            if (hullValueText != null)
+            {
+                AnchorTextFull(hullValueText, 180f, hullTop, -12f, hullBottom);
+            }
+            if (garagePromptRect != null)
+            {
+                garagePromptRect.anchoredPosition = new Vector2(0f, hasShield ? 178f : 136f);
             }
         }
 
@@ -1580,6 +1654,14 @@ namespace Groundfire
                 buttonRect.offsetMax = new Vector2(-2f, -2f);
                 row.SetActive(false);
             }
+            // 2026-12-02 (Jesse): HIDE MISSIONS — backstop for
+            // Awake order: if MobileControls restored a hidden
+            // state before this HUD was built, the panel opens
+            // hidden. RefreshTracker never touches panel
+            // visibility, so this plus SetTrackerExpanded are the
+            // only paths that set it (SetMissionsPanelHidden is
+            // the toggle's path).
+            trackerPanel.SetActive(!MobileControls.MissionsPanelHidden && trackerExpanded);
 
             // Bottom-centre: speed + shield + hull integrity (GoF2-style) + fuel.
             // 2026-11-29: taller panel (104, was 84) to fit the "HULL
@@ -1589,13 +1671,24 @@ namespace Groundfire
             // matching the damage order. Rows from the panel top:
             // speed 4-34, SHIELD text 38-60, shield bar 64-80, HULL
             // text 84-106, hull bar 110-126, fuel 130-144.
+            // 2026-12-02 (Jesse): the panel hugs its content — with
+            // no shield fitted the SHIELD rows are 42 px of blank
+            // panel, so it starts compact (106) with the HULL row
+            // moved up to 42-64; RefreshReadouts grows it back to
+            // 148 when a shield is fitted. The bars are anchored to
+            // the panel bottom so they never move; only the HULL
+            // label / value (top-anchored) move. Compact rows:
+            // speed 4-34, HULL text 42-64, hull bar 68-84, fuel
+            // 88-102 — the same 4 px gaps and 4 px padding as the
+            // full layout.
             GameObject drivePanel = CreatePanel(canvasObj.transform, "DrivePanel", PanelColor);
             RectTransform driveRect = drivePanel.GetComponent<RectTransform>();
             driveRect.anchorMin = new Vector2(0.5f, 0f);
             driveRect.anchorMax = new Vector2(0.5f, 0f);
             driveRect.pivot = new Vector2(0.5f, 0f);
             driveRect.anchoredPosition = new Vector2(0f, 12f);
-            driveRect.sizeDelta = new Vector2(340f, 148f);
+            driveRect.sizeDelta = new Vector2(340f, 106f);
+            drivePanelRect = driveRect;
             speedText = CreateText(drivePanel.transform, "Speed", "0 km/h", 28,
                 TextColor, TextAnchor.MiddleCenter);
             AnchorTextFull(speedText, 8f, -4f, -8f, -34f);
@@ -1613,22 +1706,24 @@ namespace Groundfire
             shieldValueText.gameObject.SetActive(false);
             hullLabelText = CreateText(drivePanel.transform, "HullLabel", "HULL", 18,
                 AccentColor, TextAnchor.MiddleLeft);
-            AnchorTextFull(hullLabelText, 12f, -84f, -180f, -106f);
+            AnchorTextFull(hullLabelText, 12f, -42f, -180f, -64f);
             hullValueText = CreateText(drivePanel.transform, "HullValue", "0 / 0", 18,
                 TextColor, TextAnchor.MiddleRight);
-            AnchorTextFull(hullValueText, 180f, -84f, -12f, -106f);
+            AnchorTextFull(hullValueText, 180f, -42f, -12f, -64f);
             hullFill = CreateBar(drivePanel.transform, "HullBar", HpColor, 38f, 22f);
             fuelFill = CreateBar(drivePanel.transform, "FuelBar", FuelColor, 18f, 4f);
 
-            // Garage prompt, just above the drive panel (panel top is
-            // at 12 + 148 = 160; prompt centre 178 keeps it clear).
+            // Garage prompt, just above the drive panel (compact
+            // panel top is at 12 + 106 = 118; prompt centre 136
+            // keeps it clear — 178 when the shield layout is up).
             garagePromptText = CreateText(canvasObj.transform, "GaragePrompt",
                 "Tap INTERACT — Enter Garage", 22, AccentColor, TextAnchor.MiddleCenter);
             RectTransform promptRect = garagePromptText.rectTransform;
             promptRect.anchorMin = new Vector2(0.5f, 0f);
             promptRect.anchorMax = new Vector2(0.5f, 0f);
-            promptRect.anchoredPosition = new Vector2(0f, 178f);
+            promptRect.anchoredPosition = new Vector2(0f, 136f);
             promptRect.sizeDelta = new Vector2(600f, 30f);
+            garagePromptRect = promptRect;
             garagePromptText.gameObject.SetActive(false);
 
             // Vehicle-destroyed overlay.

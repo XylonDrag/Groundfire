@@ -19,8 +19,8 @@ namespace Groundfire
     ///   mesh per part, each with its own material (standard
     ///   pbrMetallicRoughness; all 8 materials are double-sided so
     ///   the arch reads from inside). Parts named with "Window"
-    ///   are skipped by name (the shelter has none — the live
-    ///   preview screens take the walls instead).
+    ///   are skipped by name (the GLB's own 50%-grey window glass
+    ///   on a solid wall — it can never show the real landscape).
     /// - The hangar comes to the vehicle, NOT the other way round:
     ///   the player vehicle is NEVER moved. GameManager.SaveGame
     ///   stores the vehicle position, and GarageZone saves right
@@ -63,17 +63,23 @@ namespace Groundfire
     ///   auto-rotates it. The spin is visual-only: the live
     ///   vehicle's heading is never changed in the controller, so
     ///   leaving the hangar restores its exact world facing.
-    /// - 2026-11-30 (Jesse): preview windows behind the featured
-    ///   vehicle — live views of the landscape outside the hangar:
-    ///   a big screen exactly over the back-wall window opening
-    ///   and a smaller one above the front doors, fed by low-res
-    ///   cameras just outside the walls rendering the real world
-    ///   at that garage, so every environment shows its own
-    ///   landscape, flyers, animals and traffic. The GLB's own
-    ///   50%-grey window glass is skipped (it would dim the
-    ///   screens). The screen behind the vehicle refreshes at
-    ///   5 Hz, the other at 1 Hz; nothing renders while the
-    ///   garage is closed.
+    /// - 2026-12-02 (Jesse): the preview-window screens are gone
+    ///   — both of them. They used to be live screens fed by
+    ///   cameras rendering the real world outside the hangar
+    ///   into RenderTextures, but neither texture ever showed on
+    ///   the phone ("the viewer is still not working"), so both
+    ///   read as flat dark wall — and the back one hung in the
+    ///   open doorway. The doorway is the view now.
+    /// - 2026-12-02 (Jesse): the hangar DOORS are gone on every
+    ///   hangar — the two sliding leaves are skipped at load,
+    ///   so the doorway is a real opening onto the world
+    ///   outside the garage, seen directly by the main camera.
+    ///   The front preview screen went with the doors (it sat
+    ///   in the doorway and its RenderTexture never showed on
+    ///   the phone — "the viewer is still not working" — so
+    ///   the open doorway is the front view now). The back
+    ///   screen is removed too, at Jesse's word — no quads are
+    ///   left in the doorway at all.
     ///
     /// If the hangar fails to load, Show() returns false and the
     /// garage opens exactly as before (GarageUI keeps the dim up in
@@ -91,16 +97,21 @@ namespace Groundfire
         public const float HangarFov = 50f;
 
         // The loader (RuntimeGlbLoader) applies the GLB's full node
-        // chain and outputs metres (scale 1). 2026-12-01 (Jesse:
-        // every garage a real military ship hangar): the interior
-        // is the "Aircraft Shelter" by vinish.dev (CC BY 4.0,
+        // chain and outputs metres (scale 1) — and flips Z, so
+        // file-space measurements read mirrored in Unity space.
+        // 2026-12-01 (Jesse: every garage a real military ship
+        // hangar): the interior is the "Aircraft Shelter" by
+        // vinish.dev (CC BY 4.0,
         // https://vinish.dev/free-3d-models/military-base-kit),
         // rescaled x1.7 and made double-sided so the arch reads
-        // from inside. Measured from the file: the built mesh is
+        // from inside. Measured in Unity space: the built mesh is
         // ALREADY in metres — interior 30.6 m wide (X +/-15.3) x
-        // 45.9 m long (Z -17..+28.9), arch 23.9 m wide x 11.53 m
+        // 45.9 m long (Z -28.9..+17), arch 23.9 m wide x 11.53 m
         // tall x 30.6 m deep (Z -15.3..+15.3), floor top at 0.37 m,
-        // doors at Z +17, back wall at Z -15.3. Do NOT scale the
+        // doors at Z -17, back wall at Z +15.3. (In the file the
+        // doors read at Z +17 and the back wall at Z -15.3 — the
+        // flip. The floor apron runs 11.9 m out in front of the
+        // doors, Z -17..-28.9.) Do NOT scale the
         // model here — the GLB was baked at the right size. The
         // SeaQuest (27 m, the longest ship) fits inside the arch
         // with ~1.8 m clear at each end; the Batmobile (5 m) sits
@@ -125,9 +136,9 @@ namespace Groundfire
         /// 2026-11-30 (Jesse: underground mine): Underground belongs
         /// to the mine stations (MineStations) — the hangar GLB is
         /// the same everywhere, but the showroom lighting tints
-        /// amber for the mine lamps and the preview-window cameras
-        /// render tunnel rock, not sky. A NEW value, not Ground:
-        /// Ground would be a lie 500 m down (and the window view
+        /// amber for the mine lamps and the open doorway shows
+        /// tunnel rock, not sky. A NEW value, not Ground:
+        /// Ground would be a lie 500 m down (and the doorway view
         /// would be expected to show the desert), while Underground
         /// lets the lighting + any later per-environment logic key
         /// off the mine. The only consumers are the lighting switch
@@ -229,12 +240,51 @@ namespace Groundfire
         private const float PanMaxZ = 9f;
 
         /// <summary>Camera position clamp (hangar-local metres):
-        /// inside the walls, above the floor, below the ceiling
-        /// (~8.15 m above the floor).</summary>
+        /// inside the walls, above the floor. NOTE: this box alone
+        /// can NOT keep the camera under the roof — the shelter is
+        /// a barrel vault (see the vault note at VaultCeilingTop),
+        /// so a box corner (high x + high y) pokes through the
+        /// curved roof. FramingWithPan pulls the camera back
+        /// inside the vault after this clamp; never rely on the
+        /// box alone for the ceiling.</summary>
         private const float PanCameraMaxX = 11f;
         private const float PanCameraMaxZ = 13f;
         private const float PanCameraMinY = 0.8f;
         private const float PanCameraMaxY = 7.5f;
+
+        // 2026-12-02 (Jesse): the shelter is a BARREL VAULT, not
+        // a box — the ceiling drops steeply toward the sides, so
+        // the rectangular clamp above is NOT enough on its own: it
+        // lets the camera poke through the curved roof for long
+        // vehicles. The Batmobile at its 2.30x default is 13.11 m
+        // and frames from 20.3 m, so the camera ended up outside
+        // the roof (1.1 m from the concrete) and the whole hangar
+        // view was the Arch's beige concrete — screenshot 226 at
+        // Rustport, vehicle invisible. Ceiling measured from the
+        // shipped GLB (hangar-local, floor y = 0; identical at
+        // every z, it is a true barrel): x = 0 -> 10.08 m,
+        // x = 3 -> 9.67, x = 5 -> 8.91, x = 7 -> 7.63,
+        // x = 9 -> 5.50, x = 11 -> 4.19. The parabola
+        // 10.08 - 0.06*x^2 sits below the true ceiling everywhere
+        // (by 0.13..1.37 m); the camera keeps a further 1.0 m
+        // below it (VaultCameraMargin), so the roof can never fill
+        // the frame. IsInsideVault / the pull in FramingWithPan.
+        private const float VaultCeilingTop = 10.08f;
+        private const float VaultCeilingCurve = 0.06f;
+        private const float VaultCameraMargin = 1.0f;
+
+        /// <summary>
+        /// True when a hangar-local position sits inside the vault
+        /// (below the conservative ceiling parabola). The
+        /// rectangular clamp keeps x/z in range and y above the
+        /// floor; this is the roof check it cannot do.
+        /// </summary>
+        private static bool IsInsideVault(Vector3 localPos)
+        {
+            float maxY = VaultCeilingTop - VaultCameraMargin
+                - VaultCeilingCurve * localPos.x * localPos.x;
+            return localPos.y <= maxY;
+        }
 
         // 2026-11-30 (Jesse): hangar vehicle spin — rotate the
         // FEATURED vehicle itself, showroom-turntable style. The
@@ -274,71 +324,24 @@ namespace Groundfire
         /// SPIN button toggle is on.</summary>
         private const float SpinAutoDegreesPerSecond = 30f;
 
-        // 2026-11-30 (Jesse): preview windows — a live view of the
-        // landscape outside the hangar, behind the featured vehicle.
-        // The GLB's own back-wall glass is a 50%-grey pane on a solid
-        // wall (the Sketchfab scene showed a painted Backdrop through
-        // it, and the Backdrop is skipped), so it can never show the
-        // real landscape. Instead the glass is skipped in EnsureBuilt
-        // and two live screens take its place: a big one exactly over
-        // the back-wall window opening (20.1 x 4.5 m, framed by the
-        // model's own chrome trim) and a smaller one above the front
-        // doors, so a window stays behind the featured vehicle from
-        // both halves of the camera's orbit. Each screen is fed by a
-        // low-res camera sitting just outside the hangar wall, looking
-        // out at the REAL world at that garage — desert, forest,
-        // savanna, jungle, winter, mountains, underwater, sky, space
-        // or the moon — including the flyers, animals, traffic ships
-        // and submersibles that are actually out there (no staged
-        // populations: the cameras render the live scene). The
-        // cameras stay enabled the whole time the hangar is shown,
-        // rendering live into their RenderTextures every frame
-        // (see RefreshWindowViews) — the 2026-12-01 one-frame
-        // enable per refresh never populated the textures on the
-        // phone, so the screens read as flat dark wall.
-        private const int WindowTextureWidth = 640;
-        private const int WindowTextureHeight = 360;
-
-        // 2026-12-01 military hangar: the shelter has no window
-        // openings of its own — the back wall is solid concrete
-        // and the front is the sliding doors — so the live screens
-        // sit just inside each wall as windows onto the world
-        // outside. Back screen: 19 x 4.5 m at y 1.77..6.27, z
-        // -15.25 (0.05 m inside the back wall at -15.3; the arch
-        // cross-section there is ~24 m wide, so the screen fits
-        // with room to spare). Front screen: 15 x 3.5 m at y
-        // 2.0..5.5, z +16.95 (0.05 m inside the doors at +17,
-        // so it stays behind a 27 m SeaQuest's nose at +13.5).
-        // Frames sit 0.03 m behind their screens. At near-exact
-        // side angles a screen is hidden
-        // (UpdateWindowScreenEdgeOnVisibility) instead of
-        // collapsing to a thin bright bar in front of the ship.
-        private static readonly Vector3 BackWindowScreenSize = new Vector3(19f, 4.5f, 1f);
-        private static readonly Vector3 BackWindowScreenPos = new Vector3(0f, 4.02f, -15.25f);
-        private static readonly Vector3 BackWindowFrameSize = new Vector3(19.4f, 5f, 1f);
-        private static readonly Vector3 BackWindowFramePos = new Vector3(0f, 4.02f, -15.28f);
-        private static readonly Vector3 FrontWindowScreenSize = new Vector3(15f, 3.5f, 1f);
-        private static readonly Vector3 FrontWindowScreenPos = new Vector3(0f, 3.75f, 16.95f);
-        private static readonly Vector3 FrontWindowFrameSize = new Vector3(15.8f, 4.3f, 1f);
-        private static readonly Vector3 FrontWindowFramePos = new Vector3(0f, 3.75f, 16.98f);
-
-        private Camera backWindowCamera;
-        private Camera frontWindowCamera;
-        private RenderTexture backWindowRT;
-        private RenderTexture frontWindowRT;
-        private GameObject backWindowScreenGO;
-        private GameObject backWindowFrameGO;
-        private GameObject frontWindowScreenGO;
-        private GameObject frontWindowFrameGO;
-        // 2026-12-01 (Jesse): a screen seen nearly edge-on
-        // collapses to a thin bright bar (the pale-cyan slab in
-        // the Canopy screenshot) that reads as hangar
-        // architecture blocking the ship. A screen that
-        // foreshortened shows nothing readable, so it (and its
-        // frame) are hidden while |dot(camera forward, screen
-        // normal)| is under this. 0.15 = ~8.6 deg off edge-on.
-        private const float WindowEdgeOnHideDot = 0.15f;
-        private bool windowsBuilt;
+        // 2026-12-02 (Jesse): the preview-window screens are ALL
+        // gone. There used to be two live screens fed by cameras
+        // rendering into RenderTextures — a back-wall screen and a
+        // front screen above the doors — but neither texture ever
+        // showed on the phone ("the viewer is still not working"),
+        // so both read as flat dark wall. The front screen went
+        // with the doors; the back screen is removed here at
+        // Jesse's word ("take it out"). The open doorway is the
+        // view now: the world outside the garage, seen directly
+        // by the main camera with no RenderTexture in the way.
+        // Note the orientation the old comments got wrong: the
+        // loader flips Z, so in Unity space the doors are at
+        // local -Z and the back wall at local +Z. The "back"
+        // screen never sat on the back wall — at z -15.25 it hung
+        // 1.75 m inside the doorway, between the vehicle and the
+        // outside. The removed "front" screen (z +16.95) likewise
+        // never sat in the doorway; it was 1.65 m behind the
+        // back wall.
 
         // 2026-11-30 (Jesse): GoF2-style parked ships — bays around
         // the featured vehicle. Front bays sit ahead of it (the
@@ -515,7 +518,6 @@ namespace Groundfire
             IsShown = true;
             RefreshParkedShips();
             SnapCameraToVehicle();
-            RefreshWindowViews();
             return true;
         }
 
@@ -557,19 +559,6 @@ namespace Groundfire
             // again on the next entry).
             CurrentEnvironment = HangarEnvironment.Ground;
             shownVehicle = null;
-            // 2026-12-01 (Jesse): the preview-window cameras are
-            // switched off outright on close, so they never keep
-            // rendering after the garage is gone (hangarRoot going
-            // inactive would stop them too; this is the explicit
-            // half).
-            if (backWindowCamera != null)
-            {
-                backWindowCamera.enabled = false;
-            }
-            if (frontWindowCamera != null)
-            {
-                frontWindowCamera.enabled = false;
-            }
             if (hangarRoot != null)
             {
                 hangarRoot.SetActive(false);
@@ -710,13 +699,11 @@ namespace Groundfire
                 mainCamera.transform.position = cameraPos;
                 mainCamera.transform.LookAt(lookAt);
                 cameraSnapped = true;
-                UpdateWindowScreenEdgeOnVisibility();
                 return;
             }
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             mainCamera.transform.position = Vector3.Lerp(mainCamera.transform.position, cameraPos, k);
             mainCamera.transform.LookAt(lookAt);
-            UpdateWindowScreenEdgeOnVisibility();
         }
 
         /// <summary>
@@ -1291,6 +1278,24 @@ namespace Groundfire
             local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
             local.y = Mathf.Clamp(local.y, PanCameraMinY, PanCameraMaxY);
             local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
+            // 2026-12-02 (Jesse): barrel-vault pull — the box clamp
+            // above cannot keep the camera under a curved roof (see
+            // the vault note at VaultCeilingTop). Pull the camera
+            // toward the look target along its own view ray — the
+            // framing direction never changes, the shot just gets
+            // closer — until it sits inside the vault. The look
+            // target is always inside (the pan clamps keep it
+            // there), so this always terminates; 10 steps of 25%
+            // is far more than enough (the worst case, a 27 m
+            // SeaQuest at full clamp, needs ~3). This is the one
+            // funnel for every hangar camera position (Show, orbit,
+            // pan, preview, switch) at every garage, so one fix
+            // covers all of them.
+            Vector3 localLook = hangarRoot.transform.InverseTransformPoint(lookAt);
+            for (int i = 0; i < 10 && !IsInsideVault(local); i++)
+            {
+                local = Vector3.Lerp(local, localLook, 0.25f);
+            }
             cameraPos = hangarRoot.transform.TransformPoint(local);
         }
 
@@ -1601,7 +1606,8 @@ namespace Groundfire
         /// Front-right three-quarter showroom framing: camera ahead
         /// of the nose, off to the vehicle's right, looking back at
         /// its centre (y +0.8 m). The nose points at the camera, the
-        /// hangar doors sit behind the vehicle. This is the default
+        /// hangar doorway sits behind the vehicle (the doors were
+        /// removed 2026-12-02, Jesse). This is the default
         /// (yaw offset 0) — see the overload for the drag-to-orbit
         /// framing.
         /// </summary>
@@ -1665,6 +1671,73 @@ namespace Groundfire
         // Hangar construction (once, lazy)
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// Parts skipped by NAME at load, shared by the interior
+        /// (EnsureBuilt below) and the exterior (HangarExterior):
+        /// one list, so the inside and the outside of every garage
+        /// are the same shell. "Window": the GLB's own back-wall
+        /// glass is a 50%-grey pane (diffuse alpha 0.5) on a solid
+        /// wall — it would blend grey over the live screen behind
+        /// it, so it is skipped and the screen takes its exact
+        /// opening (grown 0.2 m a side, with a dark border quad
+        /// behind it, so no gap shows at oblique angles even if
+        /// the wall has a hole there). "DoorLeaf": 2026-12-02
+        /// (Jesse) — the hangar DOORS are removed on every hangar.
+        /// The two sliding leaves (Shelter_DoorLeafA/B, measured
+        /// in the file at z ~17, x -11.05..7.31, y 0.48..7.34) are
+        /// skipped here, at load, so no hangar ever has them. The
+        /// door FRAME stays (it is the hangar structure, not a
+        /// door). The shell has no front wall of its own (no shell
+        /// triangles past z 15), so with the leaves gone the doorway
+        /// is a real ~18 x 7.3 m opening onto the world outside the
+        /// garage — terrain / sky / water / space, as appropriate —
+        /// seen directly by the main camera. That is the point: the
+        /// preview-window "viewer" still does not show on the phone,
+        /// so the open doorway is the front view now. The front
+        /// window screen (which sat in the doorway) was removed with
+        /// the doors, and the back screen is removed too (2026-12-02,
+        /// Jesse) — no RenderTexture quads are left in the hangar
+        /// at all.
+        /// </summary>
+        internal static bool IsSkippedHangarPart(string partName)
+        {
+            if (partName == null)
+            {
+                return false;
+            }
+            return partName.IndexOf("Window", StringComparison.OrdinalIgnoreCase) >= 0
+                || partName.IndexOf("DoorLeaf", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Floor top (metres, loader space) of the hangar model:
+        /// the Floor part's top, so the floor sits at the root's
+        /// ground plane. Falls back to the measured value when the
+        /// GLB has no Floor part. Shared by the interior
+        /// (EnsureBuilt below) and the exterior (HangarExterior).
+        /// </summary>
+        internal static float MeasureHangarFloorTop(List<GlbPart> parts)
+        {
+            if (parts != null)
+            {
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    GlbPart part = parts[i];
+                    if (part == null || part.Mesh == null || part.Name == null)
+                    {
+                        continue;
+                    }
+                    if (part.Name.IndexOf("Floor", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return part.Mesh.bounds.max.y;
+                    }
+                }
+            }
+            Debug.LogWarning("[HangarView] No Floor part found; using measured floor top "
+                + FallbackFloorTop + " m.");
+            return FallbackFloorTop;
+        }
+
         private void EnsureBuilt()
         {
             if (hangarBuilt || hangarFailed)
@@ -1703,27 +1776,9 @@ namespace Groundfire
             // ground plane: the model's y offset puts it at local
             // y = 0. The floor slab is ~0.11 m thick; using its TOP
             // (bounds.max.y) keeps the tyres on the floor instead of
-            // sunk into it.
-            float floorTop = FallbackFloorTop;
-            bool foundFloor = false;
-            for (int i = 0; i < parts.Count; i++)
-            {
-                GlbPart part = parts[i];
-                if (part == null || part.Mesh == null || part.Name == null)
-                {
-                    continue;
-                }
-                if (part.Name.IndexOf("Floor", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    floorTop = part.Mesh.bounds.max.y;
-                    foundFloor = true;
-                }
-            }
-            if (!foundFloor)
-            {
-                Debug.LogWarning("[HangarView] No Floor part found; using measured floor top "
-                    + FallbackFloorTop + " m.");
-            }
+            // sunk into it. Shared with the exterior — see
+            // MeasureHangarFloorTop.
+            float floorTop = MeasureHangarFloorTop(parts);
             hangarModel.localPosition = new Vector3(0f, -floorTop, 0f);
 
             int built = 0;
@@ -1734,15 +1789,12 @@ namespace Groundfire
                 {
                     continue;
                 }
-                // 2026-11-30 preview windows: the GLB's own back-wall
-                // glass is a 50%-grey pane (diffuse alpha 0.5) on a
-                // solid wall — it would blend grey over the live
-                // screen behind it, so it is skipped and the screen
-                // takes its exact opening (grown 0.2 m a side, with
-                // a dark border quad behind it, so no gap shows at
-                // oblique angles even if the wall has a hole there).
-                if (part.Name != null
-                    && part.Name.IndexOf("Window", StringComparison.OrdinalIgnoreCase) >= 0)
+                // Parts skipped by name — see IsSkippedHangarPart
+                // (the GLB's own window glass, and the door leaves
+                // Jesse had removed). The interior and the exterior
+                // skip the same parts, so the shell matches inside
+                // and out.
+                if (IsSkippedHangarPart(part.Name))
                 {
                     continue;
                 }
@@ -1761,11 +1813,10 @@ namespace Groundfire
                 built++;
             }
             AddFillLights();
-            BuildPreviewWindows();
             hangarRoot.SetActive(false);
             hangarBuilt = true;
             Debug.Log("[HangarView] Built " + built + " parts, floor top "
-                + floorTop.ToString("F2") + " m" + (foundFloor ? "" : " (fallback)") + ".");
+                + floorTop.ToString("F2") + " m.");
         }
 
         private void AddFillLights()
@@ -1902,230 +1953,13 @@ namespace Groundfire
         }
 
         // ------------------------------------------------------------------
-        // Preview windows (2026-11-30, Jesse — live landscape behind
-        // the featured vehicle, per environment)
-        // ------------------------------------------------------------------
-
-        /// <summary>
-        /// Builds the two live screens + their cameras (once, in
-        /// EnsureBuilt, as children of the hangar root so they move
-        /// with PlaceHangar and hide with the hangar). The cameras
-        /// sit just outside the walls, looking out at the real
-        /// world — the landscape, flyers, animals, traffic ships
-        /// and submersibles that are actually at that garage come
-        /// along with the render; nothing is staged for the window.
-        /// </summary>
-        private void BuildPreviewWindows()
-        {
-            if (windowsBuilt || hangarRoot == null)
-            {
-                return;
-            }
-            backWindowRT = CreateWindowTexture("HangarWindowBackRT");
-            frontWindowRT = CreateWindowTexture("HangarWindowFrontRT");
-            backWindowCamera = CreateWindowCamera("HangarWindowCameraBack",
-                new Vector3(0f, 4.5f, -16.6f), Quaternion.Euler(-12f, 180f, 0f), backWindowRT);
-            frontWindowCamera = CreateWindowCamera("HangarWindowCameraFront",
-                new Vector3(0f, 4.5f, 18.5f), Quaternion.Euler(-12f, 0f, 0f), frontWindowRT);
-            backWindowScreenGO = CreateWindowScreen("HangarWindowBack", BackWindowScreenSize, BackWindowScreenPos, 0f, backWindowRT);
-            backWindowFrameGO = CreateWindowScreen("HangarWindowBackFrame", BackWindowFrameSize, BackWindowFramePos, 0f, null);
-            frontWindowScreenGO = CreateWindowScreen("HangarWindowFront", FrontWindowScreenSize, FrontWindowScreenPos, 180f, frontWindowRT);
-            frontWindowFrameGO = CreateWindowScreen("HangarWindowFrontFrame", FrontWindowFrameSize, FrontWindowFramePos, 180f, null);
-            windowsBuilt = true;
-        }
-
-        private static RenderTexture CreateWindowTexture(string name)
-        {
-            RenderTexture rt = new RenderTexture(WindowTextureWidth, WindowTextureHeight, 24, RenderTextureFormat.ARGB32);
-            rt.name = name;
-            rt.antiAliasing = 1;
-            rt.useMipMap = false;
-            rt.autoGenerateMips = false;
-            rt.Create();
-            return rt;
-        }
-
-        private Camera CreateWindowCamera(string name, Vector3 localPos, Quaternion localRot, RenderTexture rt)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(hangarRoot.transform, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = localRot;
-            Camera cam = go.AddComponent<Camera>();
-            // 2026-12-01 (Jesse): starts disabled — RefreshWindowViews
-            // enables it for the whole garage visit so the pipeline
-            // renders it into its RenderTexture every frame. The
-            // original manual cam.Render() on a never-enabled camera
-            // left the textures black on the phone, and the one-frame
-            // enable per refresh that replaced it never populated
-            // them either, so the screens read as flat dark wall and
-            // the preview window never showed; a camera left enabled
-            // is the supported path.
-            cam.enabled = false;
-            // 60 degrees vertical, tilted 12 degrees up: the frame
-            // holds ground (animals, terrain, water) at the bottom
-            // and sky (flyers, traffic) at the top in every
-            // environment.
-            cam.fieldOfView = 60f;
-            cam.nearClipPlane = 0.5f;
-            cam.farClipPlane = mainCamera != null ? mainCamera.farClipPlane : 1000f;
-            // Everything except the UI layer (5). The garage and
-            // spin canvases are ScreenSpaceOverlay and are never
-            // rendered by a scene camera anyway.
-            cam.cullingMask = ~(1 << 5);
-            cam.clearFlags = CameraClearFlags.Skybox;
-            cam.targetTexture = rt;
-            return cam;
-        }
-
-        /// <summary>
-        /// One screen (rt != null, URP Unlit showing the live view)
-        /// or its dark frame border (rt == null, a larger charcoal
-        /// quad 0.03 m behind the screen). The quad faces into the
-        /// room (yaw 0 on the back wall, 180 on the front wall).
-        /// The screen's UVs are flipped when the platform stores
-        /// render textures top-first, or the live view would show
-        /// upside down. No collider: a collider here could claim a
-        /// spin-drag raycast (SpinHit takes the nearest hit).
-        /// </summary>
-        private GameObject CreateWindowScreen(string name, Vector3 size, Vector3 localPos, float yawDeg, RenderTexture rt)
-        {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = name;
-            go.transform.SetParent(hangarRoot.transform, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
-            go.transform.localScale = new Vector3(size.x, size.y, 1f);
-            Collider collider = go.GetComponent<Collider>();
-            if (collider != null)
-            {
-                Destroy(collider);
-            }
-            MeshFilter filter = go.GetComponent<MeshFilter>();
-            if (rt != null && filter != null && filter.mesh != null && SystemInfo.graphicsUVStartsAtTop)
-            {
-                Mesh mesh = Instantiate(filter.mesh);
-                Vector2[] uvs = mesh.uv;
-                for (int i = 0; i < uvs.Length; i++)
-                {
-                    uvs[i].y = 1f - uvs[i].y;
-                }
-                mesh.uv = uvs;
-                filter.mesh = mesh;
-            }
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null)
-            {
-                shader = VehicleBuilder.FindLitShader();
-            }
-            Material mat = new Material(shader);
-            if (rt != null)
-            {
-                mat.SetTexture("_BaseMap", rt);
-                mat.SetColor("_BaseColor", Color.white);
-            }
-            else
-            {
-                mat.SetColor("_BaseColor", new Color(0.07f, 0.07f, 0.08f));
-            }
-            MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = mat;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            return go;
-        }
-
-        /// <summary>
-        /// 2026-12-01 (Jesse): hides a preview screen (and its
-        /// frame) while it is nearly edge-on to the main camera.
-        /// A flat screen on a wall collapses to a thin bright
-        /// bar at near-exact side angles — the pale-cyan slab
-        /// that blocked the ship in the Canopy screenshot — and
-        /// shows nothing readable that foreshortened, so hiding
-        /// it loses nothing. Runs after the camera is placed so
-        /// the camera forward is current. Both screens are
-        /// checked; the one behind the vehicle is the one that
-        /// usually goes edge-on as the camera orbits.
-        /// </summary>
-        private void UpdateWindowScreenEdgeOnVisibility()
-        {
-            if (mainCamera == null)
-            {
-                return;
-            }
-            Vector3 camForward = mainCamera.transform.forward;
-            SetWindowScreenVisible(backWindowScreenGO, backWindowFrameGO, camForward);
-            SetWindowScreenVisible(frontWindowScreenGO, frontWindowFrameGO, camForward);
-        }
-
-        private void SetWindowScreenVisible(GameObject screenGO, GameObject frameGO, Vector3 camForward)
-        {
-            if (screenGO == null)
-            {
-                return;
-            }
-            float facing = Mathf.Abs(Vector3.Dot(camForward, screenGO.transform.forward));
-            bool visible = facing >= WindowEdgeOnHideDot;
-            if (screenGO.activeSelf != visible)
-            {
-                screenGO.SetActive(visible);
-            }
-            if (frameGO != null && frameGO.activeSelf != visible)
-            {
-                frameGO.SetActive(visible);
-            }
-        }
-
-        /// <summary>
-        /// Starts both window views (Show, so neither screen starts
-        /// black): copies the main camera's far plane to the window
-        /// cameras first, so the space dock's planet and the moon's
-        /// plain stay in frame, then leaves both cameras enabled
-        /// for the whole visit so the pipeline renders the live
-        /// outside view into the RenderTextures every frame (Hide
-        /// switches them off again). The 2026-12-01 one-frame
-        /// enable per refresh never populated the textures on the
-        /// phone — a camera enabled in LateUpdate for a single
-        /// frame evidently never reached that frame's render pass
-        /// under this URP build on Android, so the screens stayed
-        /// black; a camera left enabled is the supported live-feed
-        /// pattern. Cost is two 640x360 scene renders per frame
-        /// while docked, in a static menu state.
-        /// </summary>
-        private void RefreshWindowViews()
-        {
-            if (!windowsBuilt)
-            {
-                return;
-            }
-            if (mainCamera != null)
-            {
-                if (backWindowCamera != null)
-                {
-                    backWindowCamera.farClipPlane = mainCamera.farClipPlane;
-                }
-                if (frontWindowCamera != null)
-                {
-                    frontWindowCamera.farClipPlane = mainCamera.farClipPlane;
-                }
-            }
-            if (backWindowCamera != null)
-            {
-                backWindowCamera.enabled = true;
-            }
-            if (frontWindowCamera != null)
-            {
-                frontWindowCamera.enabled = true;
-            }
-        }
-
         /// <summary>
         /// URP Lit material from a resolved GLB material: base colour
         /// + base map, normal map, metallic/smoothness, emissive
         /// (the orange floor light strips), transparent setup for
         /// BLEND parts (LightGlassCover — the Window glass is
-        /// skipped in EnsureBuilt, the live screen takes its
-        /// opening), and cull-off for
+        /// skipped in EnsureBuilt; nothing takes its place now,
+        /// the open doorway is the view), and cull-off for
         /// double-sided parts (the walls are viewed from inside).
         /// The Floor is lifted from its authored pure-black metal
         /// (diffuse 0, metallic 0.76, smoothness 1.0) to a dark
@@ -2135,7 +1969,7 @@ namespace Groundfire
         /// sinks into it. The lift keeps it dark and glossy while
         /// letting the fill lights model the floor.
         /// </summary>
-        private static Material BuildHangarMaterial(GlbMaterial g, string partName)
+        internal static Material BuildHangarMaterial(GlbMaterial g, string partName)
         {
             Shader shader = VehicleBuilder.FindLitShader();
             if (shader == null)
