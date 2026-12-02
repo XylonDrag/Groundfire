@@ -55,7 +55,11 @@
 // hull exactly like the player. Both damage paths share the pools
 // on the VehicleHealth component: controller hits drain them inside
 // ApplyDamage, direct hits drain them in RaiderAI.ApplyDamage
-// before the overflow reaches the tracked HP.
+// before the overflow reaches the hull (build #43: the overflow
+// goes through health.ApplyDamageToHull and is mirrored into the
+// tracked HP in the same call — the old code subtracted it from
+// currentHealth only, so the health bars, which read
+// health.Health, never moved from defender hits).
 
 using System;
 using System.Collections.Generic;
@@ -331,6 +335,29 @@ namespace Groundfire
                     health.SetPools(MaxHealth * NpcAI.NpcShieldFraction,
                         MaxHealth * NpcAI.NpcArmourFraction, true);
                 }
+                // Build #43 (2026-12-02, Jesse): raiders are built
+                // with BuildVehicle(id, true), so the controller, the
+                // health component and the weapon all arrive flagged
+                // as the player — unlike NpcAI.Setup and the police
+                // build, which clear them. A raider flagged IsPlayer
+                // makes VehicleHealth call GameManager.RespawnPlayer()
+                // when its hull hits 0, applies the player's hull
+                // regen to it, and plays its gunfire at full player
+                // volume (plus the fly/boost edge tracking in
+                // AudioManager). Raiders are NPCs: clear all three,
+                // same as NpcAI.Setup. (VehicleHealth's own doc says
+                // IsPlayer is "True for the player vehicle; false for
+                // raiders.")
+                vehicleController.IsPlayerVehicle = false;
+                if (health != null)
+                {
+                    health.IsPlayer = false;
+                }
+                VehicleWeapon weapon = GetComponent<VehicleWeapon>();
+                if (weapon != null)
+                {
+                    weapon.IsPlayerControlled = false;
+                }
                 vehicleController.enabled = false;
             }
         }
@@ -342,8 +369,15 @@ namespace Groundfire
         /// VehicleController.ApplyDamage on the raider for a given hit
         /// — never both (see header note). Drains the shield, then
         /// the armour pool, exactly like ApplyDamage does — only the
-        /// overflow reaches the tracked HP, so a defender hit on a
-        /// fresh raider chews pool first, same as a player-gun hit.
+        /// overflow reaches the hull, and it goes through
+        /// health.ApplyDamageToHull (build #43: the old code put the
+        /// overflow on this class's own currentHealth, so the health
+        /// bars — which read health.Health — never moved from
+        /// defender hits and the two stores diverged). currentHealth
+        /// is re-mirrored from health.Health in the same call (and
+        /// lastControllerHealth re-seated, so the Update poll never
+        /// double-counts it), so thresholds still fire
+        /// synchronously, as before.
         /// </summary>
         public void ApplyDamage(float amount)
         {
@@ -358,7 +392,30 @@ namespace Groundfire
                 overflow = health.DrainShieldPool(overflow);
                 overflow = health.DrainArmourPool(overflow);
             }
-            currentHealth -= overflow;
+            // Build #43 (2026-12-02, Jesse): VehicleHealth is the
+            // single source of truth for NPC health — the bars read
+            // health.Health, and every player-weapon hit already
+            // lands there through health.ApplyDamage. The overflow
+            // goes through ApplyDamageToHull (same drain order, same
+            // amounts as before; OnHit/OnDamaged have no subscribers
+            // on a raider's health, and the IsPlayer branch in
+            // DamageHull cannot fire now that Setup clears the flag),
+            // then currentHealth is re-mirrored from the shared
+            // store in the same call. health == null keeps the old
+            // direct subtraction as a fallback.
+            if (health != null)
+            {
+                if (overflow > 0f)
+                {
+                    health.ApplyDamageToHull(overflow);
+                }
+                currentHealth = health.Health;
+                lastControllerHealth = health.Health;
+            }
+            else
+            {
+                currentHealth -= overflow;
+            }
             CheckHealthThresholds();
         }
 
