@@ -18,6 +18,9 @@
 # ("This action is no longer supported") — this workflow generates the
 # .alf directly with the Unity editor CLI (-createManualActivationFile)
 # inside the unityci Docker image instead. No game-ci action is used here.
+# The Free disk space step is mandatory: the runner has only ~14 GB free
+# and the Unity Android image is ~7.3 GB (the first attempt died with
+# "No space left on device" without it).
 name: Acquire Unity license file
 
 on:
@@ -30,6 +33,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # GitHub-hosted runners ship with ~14 GB free. The Unity Android
+      # image (~7.3 GB) will not fit without this.
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: Request activation file
         run: |
