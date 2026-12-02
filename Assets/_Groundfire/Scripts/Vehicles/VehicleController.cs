@@ -660,6 +660,33 @@ namespace Groundfire
         private float cloakRechargeS;
         private readonly List<Renderer> cloakHiddenRenderers = new List<Renderer>();
         private readonly Collider[] overlapBuffer = new Collider[16];
+        /// <summary>
+        /// Build #44 (Jesse 2026-12-02): ship-to-ship collision
+        /// damage. Grounded against weapon damage (WeaponCatalogue:
+        /// the lightest primary, Micro Gun MK I, is 2 dmg/shot at
+        /// 4.55 shots/s ≈ 9 DPS; a mid gun is 12–28/shot; the
+        /// Raccoon is ~120/shot): 5 HP per tick at a 1 s per-pair
+        /// cooldown is 5 DPS — below the weakest gun's DPS and a
+        /// small fraction of one mid-gun shot, so a scrape is felt
+        /// but never melts a hull. Against a 3000-hull fallback NPC
+        /// (750 shield + 750 armour + 3000 hull = 4500 effective)
+        /// a kill from full would take 900 ticks of continuous
+        /// contact — and the floor below stops neutrals ever dying
+        /// from bumps at all. Both ships take the same tick.
+        /// </summary>
+        private const float CollisionDamageAmount = 5f;
+        private const float CollisionDamageCooldownSeconds = 1f;
+        /// <summary>
+        /// Last collision-damage time per NPC hull (the pair is the
+        /// player + that NPC). Entries for despawned/destroyed NPCs
+        /// go stale — they are dropped on access, and the whole map
+        /// is cleared if it ever grows past the cap (cooldown state
+        /// is 1 s ephemeral; worst case a ram right after a clear
+        /// deals one tick early).
+        /// </summary>
+        private const int CollisionDamageTimesCap = 128;
+        private readonly Dictionary<VehicleHealth, float> collisionDamageTimes =
+            new Dictionary<VehicleHealth, float>();
         // 2026-11-29 exhaust animation: cached transforms for the
         // rear-exhaust disc scale pulse ("Thruster" + white centre
         // "ThrusterCore", direct children of the root), the lazily
@@ -3409,6 +3436,13 @@ namespace Groundfire
                 transform.position += dir * (radius - dist);
                 center = transform.position + Vector3.up * 1f;
                 hit = true;
+                // Build #44: this contact is also a ship collision
+                // when the collider belongs to an NPC vehicle — the
+                // push-out above is the game's own collision response,
+                // so damage fires exactly when it fires (never on a
+                // near miss). Buildings / props / terrain have no
+                // NpcAI / RaiderAI and are ignored here.
+                HandleShipCollision(col);
             }
             if (hit)
             {
@@ -3420,6 +3454,133 @@ namespace Groundfire
                     AudioManager.PlayThud();
                 }
             }
+        }
+
+        /// <summary>
+        /// Build #44 (Jesse 2026-12-02): ship-to-ship collision
+        /// damage. Called from ResolveCollisions for every collider
+        /// the push-out actually contacts — the 2.4 m overlap sphere
+        /// is centred on the player, so an NPC box only reaches it
+        /// when the hulls genuinely touch; a fly-past at any real
+        /// separation never fires (the test is conservative: for a
+        /// big player hull it fires late, never early, and it is the
+        /// same test the game's own push-out already uses).
+        /// Player only: NPC controllers are disabled and never reach
+        /// ResolveCollisions, so this runs once per pair, from the
+        /// player side. No damage while the garage is open — the
+        /// ResolveCollisions gate above already returns before any
+        /// contact is processed, and ApplyCollisionDamage re-checks
+        /// the garage block itself.
+        /// "Other ships" = NPC vehicles only (traffic, raiders,
+        /// police). Moon rovers (NpcAI with IsMoonNpc) are excluded
+        /// by Jesse's rule; ambient creatures have no NpcAI /
+        /// RaiderAI and never reach here; stations are not vehicles.
+        /// Damage only — no bouncing, pushing or deflection beyond
+        /// the push-out that already exists.
+        /// </summary>
+        private void HandleShipCollision(Collider col)
+        {
+            if (!IsPlayerVehicle || col == null)
+            {
+                return;
+            }
+            NpcAI npc = col.GetComponentInParent<NpcAI>();
+            RaiderAI raider = npc == null ? col.GetComponentInParent<RaiderAI>() : null;
+            if (npc == null && raider == null)
+            {
+                return;
+            }
+            // Moon rovers are NpcAI in moon mode — excluded.
+            if (npc != null && npc.IsMoonNpc)
+            {
+                return;
+            }
+            VehicleHealth npcHealth = col.GetComponentInParent<VehicleHealth>();
+            if (npcHealth == null || npcHealth.Destroyed)
+            {
+                return;
+            }
+            ApplyCollisionDamageToPair(npcHealth, npc);
+        }
+
+        /// <summary>
+        /// One collision tick for the (player, NPC) pair: both ships
+        /// take CollisionDamageAmount through the silent collision
+        /// path, at most once per CollisionDamageCooldownSeconds per
+        /// pair, so a sustained scrape or a long overlap ticks
+        /// about once a second instead of melting either hull.
+        /// The 3-hit rule is preserved by construction: collision
+        /// damage goes through VehicleHealth.ApplyCollisionDamage,
+        /// which fires neither OnHit (so it never counts toward
+        /// NpcAI's provoke count and never turns a neutral hostile)
+        /// nor OnDamaged — and an unprovoked neutral is floored at
+        /// 1 HP here, mirroring NpcAI.OnHit's floor-heal: the tick
+        /// is clamped to shield + armour + (hull − 1), so bumps
+        /// alone can never kill it and therefore can never trigger
+        /// the police response (Terran) or Vossk retaliation, both
+        /// of which fire only from NpcAI.Die on a NEUTRAL death.
+        /// Police and already-hostile NPCs have no floor (their
+        /// OnHit returns early with no floor either), and raiders —
+        /// hostile from spawn — have none: a ram-kill of one follows
+        /// the existing death paths (RaiderAI.Die → OnRaiderKilled
+        /// counts ANY raider death, same as a weapon kill).
+        /// </summary>
+        private void ApplyCollisionDamageToPair(VehicleHealth npcHealth, NpcAI npc)
+        {
+            if (npcHealth == null || npcHealth.Destroyed)
+            {
+                return;
+            }
+            float now = Time.time;
+            float lastTime;
+            if (collisionDamageTimes.TryGetValue(npcHealth, out lastTime))
+            {
+                if (now - lastTime < CollisionDamageCooldownSeconds)
+                {
+                    return;
+                }
+            }
+            else if (collisionDamageTimes.Count >= CollisionDamageTimesCap)
+            {
+                collisionDamageTimes.Clear();
+            }
+            collisionDamageTimes[npcHealth] = now;
+
+            float amount = CollisionDamageAmount;
+            if (npc != null && !npc.IsHostile && npc.PlayerHitCount < NpcAI.HitsToProvoke)
+            {
+                // Unprovoked neutral: clamp the tick so the hull
+                // can never drop below 1 HP (pools drain first,
+                // exactly like weapon damage).
+                float safe = npcHealth.ShieldPool + npcHealth.ArmourPool
+                    + Mathf.Max(0f, npcHealth.Health - 1f);
+                if (safe <= 0f)
+                {
+                    return;
+                }
+                amount = Mathf.Min(amount, safe);
+            }
+
+            npcHealth.ApplyCollisionDamage(amount);
+            ApplyPlayerCollisionDamage(amount);
+        }
+
+        /// <summary>
+        /// The player's own intake of a collision tick, split out
+        /// so build #45 (anti-collision shield tiers) has one place
+        /// to scale it: the shield reduces what the PLAYER takes
+        /// (tier 4 = zero) and never reduces what the player deals
+        /// — the NPC tick above is always the full amount.
+        /// Weapon damage, NPC fire and crush never pass through
+        /// this method.
+        /// </summary>
+        private void ApplyPlayerCollisionDamage(float amount)
+        {
+            if (health == null)
+            {
+                return;
+            }
+            health.ApplyCollisionDamage(amount);
         }
 
         /// <summary>Build #29: clears the stunt air-control state

@@ -330,6 +330,74 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Collision damage (build #44, Jesse 2026-12-02: "colliding
+        /// with other ships should cause damage to the user and the
+        /// other ships. A little at a time."). Drains shield -&gt;
+        /// armour -&gt; hull in the same order as ApplyDamage, and
+        /// the garage block still applies — but it fires NEITHER
+        /// OnHit NOR OnDamaged: a bump is not a weapon hit, so it
+        /// must not count toward NpcAI's 3-hit provoke rule and must
+        /// not turn a neutral NPC hostile (OnHit is the only
+        /// subscriber — NpcAI — and nobody subscribes to OnDamaged).
+        /// OnDestroyed still fires on death, so a ram-kill of an
+        /// already-hostile NPC / raider follows the exact same death
+        /// paths as a weapon kill (bounty, standing, police rules —
+        /// see NpcAI.Die / RaiderAI.Die). The 1 HP floor for
+        /// unprovoked neutrals is NOT enforced here — it lives in
+        /// the caller (VehicleController), which is the only place
+        /// that knows the NPC's provoke state; this method on its
+        /// own can kill, exactly like ApplyDamage can.
+        /// </summary>
+        public void ApplyCollisionDamage(float amount)
+        {
+            if (Destroyed || amount <= 0f)
+            {
+                return;
+            }
+            if (IsDamageBlockedInGarage())
+            {
+                return;
+            }
+            float overflow = DrainShieldPool(amount);
+            overflow = DrainArmourPool(overflow);
+            if (overflow > 0f)
+            {
+                DamageHullSilent(overflow);
+            }
+        }
+
+        /// <summary>
+        /// Mirror of DamageHull for the collision path: same hull
+        /// subtraction and death handling (Destroyed, OnDestroyed,
+        /// player respawn via GameManager.RespawnPlayer), but fires
+        /// neither OnHit nor OnDamaged.
+        /// </summary>
+        private void DamageHullSilent(float amount)
+        {
+            if (Destroyed || amount <= 0f)
+            {
+                return;
+            }
+            Health -= amount;
+            if (Health <= 0f)
+            {
+                Health = 0f;
+                Destroyed = true;
+                if (OnDestroyed != null)
+                {
+                    OnDestroyed();
+                }
+                // Player destruction: load the dock autosave (§7) —
+                // same as DamageHull, so a hull at 0 from ramming
+                // follows the normal death path.
+                if (IsPlayer && GameManager.Instance != null)
+                {
+                    GameManager.Instance.RespawnPlayer();
+                }
+            }
+        }
+
+        /// <summary>
         /// Item 6: no damage to the player vehicle while the garage
         /// is open — covers shots already in flight and every damage
         /// source that reaches the player. NPCs (IsPlayer false) are
