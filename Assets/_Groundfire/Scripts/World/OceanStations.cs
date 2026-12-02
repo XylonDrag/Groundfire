@@ -97,6 +97,23 @@ namespace Groundfire
             new StationDef(TownId.DeepStationAbyss, WorldData.DeepStationAbyssPos),
         };
 
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): the same
+        // eight stations at +20,000 m X (positions are the Terran
+        // positions + WorldOffset — the same rule TownPos uses for
+        // the Vossk towns). Same build, same palette (build 5
+        // greens them); built lazily by EnsureVossk.
+        private static readonly StationDef[] VosskStations = new StationDef[]
+        {
+            new StationDef(TownId.VosskWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskWaterStationEast, WorldData.WaterStationEastPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskWaterStationWest, WorldData.WaterStationWestPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationEast, WorldData.DeepStationEastPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationWest, WorldData.DeepStationWestPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.WorldOffset),
+        };
+
         private const float PadHalfSize = 20f;
         private const float GarageZoneRadius = 15f;
 
@@ -140,7 +157,8 @@ namespace Groundfire
         /// True when (x, z) is over one of the eight new station
         /// pads, with its top height in deckY. One entry per pad
         /// (40x40 m, pad Y from WorldData). Called by
-        /// OceanBuilder.TryDeckHeight.
+        /// OceanBuilder.TryDeckHeight. 2026-12-02 (build 17):
+        /// checks both worlds' pads.
         /// </summary>
         public static bool TryDeckHeight(float x, float z, out float deckY)
         {
@@ -154,8 +172,40 @@ namespace Groundfire
                     return true;
                 }
             }
+            for (int i = 0; i < VosskStations.Length; i++)
+            {
+                Vector3 p = VosskStations[i].Pos;
+                if (Mathf.Abs(x - p.x) <= PadHalfSize
+                    && Mathf.Abs(z - p.z) <= PadHalfSize)
+                {
+                    deckY = p.y;
+                    return true;
+                }
+            }
             deckY = 0f;
             return false;
+        }
+
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
+        // the eight Vossk stations. Idempotent; called by
+        // VosskWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureVossk before the Terran stations exist.");
+                return;
+            }
+            s_vosskBuilt = true;
+            for (int i = 0; i < VosskStations.Length; i++)
+            {
+                instance.BuildStation(VosskStations[i].Town, VosskStations[i].Pos);
+            }
         }
 
         private void Awake()
@@ -198,12 +248,16 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
-            if (IsNearPad(p, Stations))
+            // 2026-12-02 (build 17): both worlds' pads; the reset
+            // also requires clearing the Vossk south pad, so it can
+            // never clobber Underwater while the player is there.
+            if (IsNearPad(p, Stations) || IsNearPad(p, VosskStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
             else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Underwater
-                && Vector3.Distance(p, WorldData.WaterStationPos) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WorldOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

@@ -4061,6 +4061,55 @@ namespace Groundfire
                     return "West Drift";
                 case TownId.MineEastDrift:
                     return "East Drift";
+                // 2026-12-02 (galaxy map, build 17 — Vossk copy):
+                // the Vossk mirror towns show their Terran twin's
+                // name + " — Vossk" so the two worlds are never
+                // confused in the garage header or the best-buy /
+                // best-sell rows (plan disambiguation rule).
+                case TownId.VosskDusthaven:
+                    return "Dusthaven — Vossk";
+                case TownId.VosskIronFlats:
+                    return "Iron Flats — Vossk";
+                case TownId.VosskRustport:
+                    return "Rustport — Vossk";
+                case TownId.VosskOilRig:
+                    return "Oil Rig — Vossk";
+                case TownId.VosskSkyStation:
+                    return "Sky Station — Vossk";
+                case TownId.VosskWaterStation:
+                    return "Water Station — Vossk";
+                case TownId.VosskWaterStationNorth:
+                    return "North Water Station — Vossk";
+                case TownId.VosskWaterStationEast:
+                    return "East Water Station — Vossk";
+                case TownId.VosskWaterStationWest:
+                    return "West Water Station — Vossk";
+                case TownId.VosskDeepStationNorth:
+                    return "North Deep Station — Vossk";
+                case TownId.VosskDeepStationEast:
+                    return "East Deep Station — Vossk";
+                case TownId.VosskDeepStationWest:
+                    return "West Deep Station — Vossk";
+                case TownId.VosskDeepStationSouth:
+                    return "South Deep Station — Vossk";
+                case TownId.VosskDeepStationAbyss:
+                    return "Abyss Deep Station — Vossk";
+                case TownId.VosskTimberfall:
+                    return "Timberfall — Vossk";
+                case TownId.VosskGoldfield:
+                    return "Goldfield — Vossk";
+                case TownId.VosskCanopy:
+                    return "Canopy — Vossk";
+                case TownId.VosskFrostholm:
+                    return "Frostholm — Vossk";
+                case TownId.VosskStonepeak:
+                    return "Stonepeak — Vossk";
+                case TownId.VosskMineCentral:
+                    return "Mine Central — Vossk";
+                case TownId.VosskMineWestDrift:
+                    return "West Drift — Vossk";
+                case TownId.VosskMineEastDrift:
+                    return "East Drift — Vossk";
                 default:
                     return "Dusthaven";
             }

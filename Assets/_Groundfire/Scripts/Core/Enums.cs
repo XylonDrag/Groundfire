@@ -292,6 +292,53 @@ namespace Groundfire
             return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
         }
 
+        // The eight ground towns of a world, in build order
+        // (the towns TownBuilder / RoadBuilder build: the desert
+        // three + the five new-region towns). The Vossk list is
+        // the Terran list + 22 — same order, same shapes.
+        public static TownId[] GroundTownsFor(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                return new TownId[]
+                {
+                    TownId.VosskDusthaven, TownId.VosskIronFlats, TownId.VosskRustport,
+                    TownId.VosskTimberfall, TownId.VosskGoldfield, TownId.VosskCanopy,
+                    TownId.VosskFrostholm, TownId.VosskStonepeak,
+                };
+            }
+            return new TownId[]
+            {
+                TownId.Dusthaven, TownId.IronFlats, TownId.Rustport,
+                TownId.Timberfall, TownId.Goldfield, TownId.Canopy,
+                TownId.Frostholm, TownId.Stonepeak,
+            };
+        }
+
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): the
+        // world a world-X coordinate belongs to. The midpoint
+        // between the Terran ocean east edge (5000) and the Vossk
+        // ocean west edge (15000) is x = 10000; everything west
+        // of it is Terran, everything east is Vossk. Pure position
+        // queries (TerrainGenerator.SampleHeight, GroundHeight.At,
+        // RoadBuilder distances, OceanBuilder deck tests) route
+        // through this so a world coordinate always samples the
+        // world it stands in — callers must pass WORLD coords and
+        // must NOT pre-subtract the offset. The 9000..27000
+        // corridor between the worlds routes Vossk (build 3's
+        // transit flag owns that gap; nothing samples terrain
+        // there before then).
+        public static WorldId WorldForX(float x)
+        {
+            return x >= WorldOffsetX * 0.5f ? WorldId.Vossk : WorldId.Terran;
+        }
+
+        // X offset of a world: 0 for Terran, +20000 for Vossk.
+        public static float WorldOffsetFor(WorldId world)
+        {
+            return world == WorldId.Vossk ? WorldOffsetX : 0f;
+        }
+
         // World-aware rects: Z is identical in both worlds; X is
         // offset by WorldOffsetX in the Vossk world. (Build 2
         // parameterizes the builders that read the raw constants

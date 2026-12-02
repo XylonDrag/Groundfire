@@ -1,5 +1,6 @@
 // Groundfire — runtime terrain (DESIGN.md §1, §13).
-// One terrain, 6600x4300 m covering six 2000x2000 m regions in a
+// One terrain per world (build 17: Terran + the Vossk copy at
+// +20,000 m X), each 6600x4300 m covering six 2000x2000 m regions in a
 // 3x2 grid (Desert + Forest + Savanna + Jungle + Winter +
 // Mountains, see WorldData.RegionAt) plus a 300 m shelf margin on
 // every side, 1025x1025 heightmap, 2-layer splatmap (1024x1024),
@@ -61,7 +62,7 @@ namespace Groundfire
         private void Awake()
         {
             Instance = this;
-            Generate();
+            terrain = GenerateForWorld(WorldId.Terran, transform, "");
             // v5: futuristic-planet sky/fog/light (camera background,
             // fog colour, ambient, sun colour). See WorldTheme.
             WorldTheme.Apply();
@@ -73,8 +74,24 @@ namespace Groundfire
         }
 
         // Pure height function — safe to call before Terrain exists.
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy):
+        // position-routed. The Vossk terrain is an exact copy of
+        // the Terran terrain +20,000 m on X, so the height at a
+        // Vossk world coordinate equals the height at the Terran
+        // local coordinate (x - WorldOffsetX). Every helper below
+        // works in LOCAL coordinates (Terran town / road / region
+        // constants); only this entry point knows about worlds.
+        // CALLERS MUST PASS WORLD COORDS and must NOT pre-subtract
+        // the offset — a Vossk town at x≈20000 sampled at its
+        // world x gives the town's flat height; pre-subtracting
+        // would double-offset it. (The terrain build passes world
+        // coords too, so its heights route the same way.)
         public static float SampleHeight(float x, float z)
         {
+            if (WorldData.WorldForX(x) == WorldId.Vossk)
+            {
+                x -= WorldData.WorldOffsetX;
+            }
             float h = LandHeight(x, z);
             h = OceanCarve(x, z, h);
             return h;
@@ -477,8 +494,20 @@ namespace Groundfire
             }
         }
 
-        private void Generate()
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): one
+        // terrain per world. Separate TerrainData per world —
+        // identical content today; build 5 needs separate data
+        // for the green Vossk layers. The Vossk copy costs one
+        // extra TerrainData (~32 MB: 1025x1025 heights +
+        // 1024x1024 splat, same as Terran) — accepted in the
+        // plan. Terran is built by Awake; Vossk lazily by
+        // EnsureVossk via VosskWorld.EnsureBuilt (never at
+        // startup). The heightmap loop samples at WORLD coords
+        // (SampleHeight routes by position); the terrain object
+        // is positioned at the world's origin.
+        private static Terrain GenerateForWorld(WorldId world, Transform parent, string nameSuffix)
         {
+            float offsetX = WorldData.WorldOffsetFor(world);
             TerrainData data = new TerrainData();
             data.heightmapResolution = HeightmapResolution;
             data.size = new Vector3(TerrainWidth, TerrainHeight, TerrainDepth);
@@ -501,22 +530,22 @@ namespace Groundfire
             {
                 for (int x = 0; x < HeightmapResolution; x++)
                 {
-                    float worldX = (x / (float)(HeightmapResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f;
+                    float worldX = (x / (float)(HeightmapResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f + offsetX;
                     float worldZ = (z / (float)(HeightmapResolution - 1)) * TerrainDepth - 1000f;
                     float h = SampleHeight(worldX, worldZ);
                     heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
                 }
             }
             data.SetHeights(0, 0, heights);
-            ApplySplatmap(data);
+            ApplySplatmap(data, offsetX);
 
-            GameObject terrainObject = new GameObject("Terrain");
-            terrainObject.transform.SetParent(transform, false);
-            // Terrain origin at (-3300, -30030, -1000) so the terrain
-            // covers x -3300..3300, z -1000..3300 and heights match
-            // SampleHeight exactly.
-            terrainObject.transform.position = new Vector3(-TerrainWidth * 0.5f, -HeightOffset, -1000f);
-            terrain = terrainObject.AddComponent<Terrain>();
+            GameObject terrainObject = new GameObject("Terrain" + nameSuffix);
+            terrainObject.transform.SetParent(parent, false);
+            // Terrain origin at (-3300 + offsetX, -30030, -1000) so
+            // the terrain covers x -3300+offsetX..3300+offsetX,
+            // z -1000..3300 and heights match SampleHeight exactly.
+            terrainObject.transform.position = new Vector3(-TerrainWidth * 0.5f + offsetX, -HeightOffset, -1000f);
+            Terrain terrain = terrainObject.AddComponent<Terrain>();
             terrain.terrainData = data;
             // v3 fix: force non-instanced rendering. The terrain is a single
             // draw call, so instancing buys nothing — and the instanced path
@@ -537,6 +566,28 @@ namespace Groundfire
             terrain.heightmapPixelError = 5f;
             terrain.basemapDistance = 500f;
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
+            return terrain;
+        }
+
+        // Lazily builds the Vossk terrain (idempotent). Called by
+        // VosskWorld.EnsureBuilt on first travel (build 3); never
+        // at startup. Does NOT call WorldTheme / OceanBuilder /
+        // CreatureSpawner — those are Awake's job for Terran, and
+        // creatures are build 2b.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureVossk before the Terran terrain exists.");
+                return;
+            }
+            s_vosskBuilt = true;
+            GenerateForWorld(WorldId.Vossk, Instance.transform, "Vossk");
         }
 
         /// <summary>Flat-colour terrain layer: 1x1 white texture, remap = colour.</summary>
@@ -593,7 +644,7 @@ namespace Groundfire
             return layer;
         }
 
-        private void ApplySplatmap(TerrainData data)
+        private static void ApplySplatmap(TerrainData data, float offsetX)
         {
             // Seven layers, real CC0 textures from ambientCG (2026-11-30,
             // Jesse: search for ground textures online and credit those).
@@ -630,10 +681,16 @@ namespace Groundfire
             {
                 for (int x = 0; x < SplatResolution; x++)
                 {
-                    float worldX = (x / (float)(SplatResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f;
+                    float worldX = (x / (float)(SplatResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f + offsetX;
                     float worldZ = (z / (float)(SplatResolution - 1)) * TerrainDepth - 1000f;
+                    // The splat is an exact copy of Terran's:
+                    // region weights and dirt noise are sampled at
+                    // LOCAL coords (identical shapes); only the road
+                    // distance is a world query (DistanceToRoad
+                    // routes by position to the Vossk roads).
+                    float localX = worldX - offsetX;
                     float roadDist = RoadBuilder.DistanceToRoad(new Vector3(worldX, 0f, worldZ));
-                    float dirtWeight = 0.12f + ValueNoise(worldX, worldZ, 90f) * 0.18f;
+                    float dirtWeight = 0.12f + ValueNoise(localX, worldZ, 90f) * 0.18f;
                     if (roadDist < 12f)
                     {
                         dirtWeight = Mathf.Max(dirtWeight, 0.9f - roadDist * 0.05f);
@@ -644,12 +701,12 @@ namespace Groundfire
                     // feathering to 0 over 50 m outside it, then
                     // normalised — two regions blend 50/50 across
                     // their shared edge. Desert is layer 0.
-                    float wDesert = RegionWeight(worldX, worldZ, -1000f, 1000f, -1000f, 1000f);
-                    float wForest = RegionWeight(worldX, worldZ, -3000f, -1000f, -1000f, 1000f);
-                    float wSavanna = RegionWeight(worldX, worldZ, 1000f, 3000f, -1000f, 1000f);
-                    float wJungle = RegionWeight(worldX, worldZ, -1000f, 1000f, 1000f, 3000f);
-                    float wWinter = RegionWeight(worldX, worldZ, -3000f, -1000f, 1000f, 3000f);
-                    float wMountains = RegionWeight(worldX, worldZ, 1000f, 3000f, 1000f, 3000f);
+                    float wDesert = RegionWeight(localX, worldZ, -1000f, 1000f, -1000f, 1000f);
+                    float wForest = RegionWeight(localX, worldZ, -3000f, -1000f, -1000f, 1000f);
+                    float wSavanna = RegionWeight(localX, worldZ, 1000f, 3000f, -1000f, 1000f);
+                    float wJungle = RegionWeight(localX, worldZ, -1000f, 1000f, 1000f, 3000f);
+                    float wWinter = RegionWeight(localX, worldZ, -3000f, -1000f, 1000f, 3000f);
+                    float wMountains = RegionWeight(localX, worldZ, 1000f, 3000f, 1000f, 3000f);
                     float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
                     if (sum <= 0f)
                     {

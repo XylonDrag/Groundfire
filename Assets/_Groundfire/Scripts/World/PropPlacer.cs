@@ -157,12 +157,59 @@ namespace Groundfire
             return mat;
         }
 
+        private static PropPlacer instance;
+
         private void Awake()
         {
-            Scatter();
+            instance = this;
+            ScatterForWorld(transform, 0f, "");
         }
 
-        private void Scatter()
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): scatters
+        // the Vossk props (same seed, same palette). Idempotent;
+        // called by VosskWorld.EnsureBuilt on first travel (build
+        // 3), never at startup. The scatter itself runs in
+        // Terran-local coords (identical layout — same RNG, same
+        // road/town checks); only the final matrices are shifted
+        // +20,000 m on X by Translate below.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureVossk before the Terran props exist.");
+                return;
+            }
+            s_vosskBuilt = true;
+            GameObject go = new GameObject("PropPlacerVossk");
+            instance.ScatterForWorld(go.transform, WorldData.WorldOffsetX, "Vossk");
+        }
+
+        // Shifts a scatter list into the Vossk world — the scatter
+        // runs in Terran-local coords, and only the final matrices
+        // move (m03 is the matrix's world X). Exact: no
+        // decomposition, so rotation / scale survive untouched.
+        private static List<Matrix4x4> Translate(List<Matrix4x4> matrices, float offsetX)
+        {
+            if (offsetX == 0f)
+            {
+                return matrices;
+            }
+            List<Matrix4x4> result = new List<Matrix4x4>(matrices.Count);
+            foreach (Matrix4x4 m in matrices)
+            {
+                Matrix4x4 t = m;
+                t.m03 += offsetX;
+                result.Add(t);
+            }
+            return result;
+        }
+
+        private void ScatterForWorld(Transform parent, float offsetX, string nameSuffix)
         {
             System.Random rng = new System.Random(WorldData.TerrainSeed);
             List<Matrix4x4> trunks = new List<Matrix4x4>();
@@ -212,73 +259,73 @@ namespace Groundfire
             // bark brown, crates wood brown, sign boards light wood.
             // Brain coral and jungle vines stay procedural (no good
             // model found for either). 20 draw calls total.
-            PropMeshUtil.CreateCombined("PropTrunks", transform,
+            PropMeshUtil.CreateCombined("PropTrunks" + nameSuffix, parent,
                 PropModel("TreeTrunk", PropMeshUtil.Cylinder),
-                trunks, WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
-            PropMeshUtil.CreateCombined("PropPineTrunks", transform,
+                Translate(trunks, offsetX), WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
+            PropMeshUtil.CreateCombined("PropPineTrunks" + nameSuffix, parent,
                 PropModel("PineTrunk", PropMeshUtil.Cylinder),
-                pineTrunks, WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
-            PropMeshUtil.CreateCombined("PropFoliage", transform,
+                Translate(pineTrunks, offsetX), WorldMaterials.Get(new Color(0.47f, 0.33f, 0.27f)), false);
+            PropMeshUtil.CreateCombined("PropFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                foliage, WorldMaterials.Get(new Color(0.12f, 0.55f, 0.50f)), false);
-            PropMeshUtil.CreateCombined("PropRocks", transform,
+                Translate(foliage, offsetX), WorldMaterials.Get(new Color(0.12f, 0.55f, 0.50f)), false);
+            PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                rocks, PropTexturedMat(new Color(0.18f, 0.19f, 0.23f), "Props/Rock/Rock_tex0", false, false), true);
-            PropMeshUtil.CreateCombined("PropCrates", transform,
+                Translate(rocks, offsetX), PropTexturedMat(new Color(0.18f, 0.19f, 0.23f), "Props/Rock/Rock_tex0", false, false), true);
+            PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
                 PropModel("Crate", PropMeshUtil.Cube),
-                crates, WorldMaterials.Get(new Color(0.58f, 0.44f, 0.24f)), false);
-            PropMeshUtil.CreateCombined("PropSignPosts", transform,
+                Translate(crates, offsetX), WorldMaterials.Get(new Color(0.58f, 0.44f, 0.24f)), false);
+            PropMeshUtil.CreateCombined("PropSignPosts" + nameSuffix, parent,
                 PropModel("SignPost", PropMeshUtil.Cylinder),
-                signPosts, WorldMaterials.Get(new Color(0.49f, 0.33f, 0.16f)), false);
-            PropMeshUtil.CreateCombined("PropSignBoards", transform,
+                Translate(signPosts, offsetX), WorldMaterials.Get(new Color(0.49f, 0.33f, 0.16f)), false);
+            PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
                 PropModel("SignBoard", PropMeshUtil.Cube),
-                signBoards, WorldMaterials.Get(new Color(0.69f, 0.50f, 0.30f)), false);
+                Translate(signBoards, offsetX), WorldMaterials.Get(new Color(0.69f, 0.50f, 0.30f)), false);
             // Ocean floor: branch/tube coral + kelp are real models
             // (one per cluster/specimen); brain coral stays a
             // procedural sphere (no good brain-coral model found).
-            PropMeshUtil.CreateCombined("CoralBranches", transform,
+            PropMeshUtil.CreateCombined("CoralBranches" + nameSuffix, parent,
                 PropModel("CoralBranch", PropMeshUtil.Cylinder),
-                coralBranches, PropTexturedMat(Color.white, "Props/CoralBranch/CoralBranch_tex0", false, false), false);
-            PropMeshUtil.CreateCombined("CoralTubes", transform,
+                Translate(coralBranches, offsetX), PropTexturedMat(Color.white, "Props/CoralBranch/CoralBranch_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralTubes" + nameSuffix, parent,
                 PropModel("CoralTube", PropMeshUtil.Cylinder),
-                coralTubes, PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
-            PropMeshUtil.CreateCombined("CoralBrains", transform, PropMeshUtil.Sphere,
-                coralBrains, WorldMaterials.Get(new Color(0.62f, 0.52f, 0.30f)), false);
-            PropMeshUtil.CreateCombined("Kelp", transform,
+                Translate(coralTubes, offsetX), PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralBrains" + nameSuffix, parent, PropMeshUtil.Sphere,
+                Translate(coralBrains, offsetX), WorldMaterials.Get(new Color(0.62f, 0.52f, 0.30f)), false);
+            PropMeshUtil.CreateCombined("Kelp" + nameSuffix, parent,
                 PropModel("Kelp", PropMeshUtil.Cone),
-                kelp, PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
+                Translate(kelp, offsetX), PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
             // Region vegetation: broadleaf canopy for jungle/forest/
             // savanna, pine canopy for winter (snow white) and
             // mountains (forest green). Vines stay procedural.
-            PropMeshUtil.CreateCombined("JungleFoliage", transform,
+            PropMeshUtil.CreateCombined("JungleFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                jungleFoliage, WorldMaterials.Get(new Color(0.08f, 0.35f, 0.12f)), false);
-            PropMeshUtil.CreateCombined("ForestFoliage", transform,
+                Translate(jungleFoliage, offsetX), WorldMaterials.Get(new Color(0.08f, 0.35f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("ForestFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                forestFoliage, WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
-            PropMeshUtil.CreateCombined("WinterFoliage", transform,
+                Translate(forestFoliage, offsetX), WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("WinterFoliage" + nameSuffix, parent,
                 PropModel("PineCanopy", PropMeshUtil.Cone),
-                winterFoliage, WorldMaterials.Get(new Color(0.85f, 0.90f, 0.95f)), false);
-            PropMeshUtil.CreateCombined("MountainFoliage", transform,
+                Translate(winterFoliage, offsetX), WorldMaterials.Get(new Color(0.85f, 0.90f, 0.95f)), false);
+            PropMeshUtil.CreateCombined("MountainFoliage" + nameSuffix, parent,
                 PropModel("PineCanopy", PropMeshUtil.Cone),
-                mountainFoliage, WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
-            PropMeshUtil.CreateCombined("SavannaFoliage", transform,
+                Translate(mountainFoliage, offsetX), WorldMaterials.Get(new Color(0.16f, 0.30f, 0.12f)), false);
+            PropMeshUtil.CreateCombined("SavannaFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
-                savannaFoliage, WorldMaterials.Get(new Color(0.35f, 0.32f, 0.14f)), false);
-            PropMeshUtil.CreateCombined("SavannaGrass", transform,
+                Translate(savannaFoliage, offsetX), WorldMaterials.Get(new Color(0.35f, 0.32f, 0.14f)), false);
+            PropMeshUtil.CreateCombined("SavannaGrass" + nameSuffix, parent,
                 PropModel("Grass", PropMeshUtil.Cone),
-                savannaGrass, PropTexturedMat(new Color(0.45f, 0.38f, 0.16f), "", true, false), false);
-            PropMeshUtil.CreateCombined("JungleVines", transform, PropMeshUtil.Cylinder,
-                jungleVines, WorldMaterials.Get(new Color(0.12f, 0.35f, 0.14f)), false);
+                Translate(savannaGrass, offsetX), PropTexturedMat(new Color(0.45f, 0.38f, 0.16f), "", true, false), false);
+            PropMeshUtil.CreateCombined("JungleVines" + nameSuffix, parent, PropMeshUtil.Cylinder,
+                Translate(jungleVines, offsetX), WorldMaterials.Get(new Color(0.12f, 0.35f, 0.14f)), false);
             // Mountain boulders have no colliders (unlike the 80
             // desert rocks): they sit off-road at altitude, and
             // ~180 extra rock colliders are not worth the cost.
-            PropMeshUtil.CreateCombined("MountainRocks", transform,
+            PropMeshUtil.CreateCombined("MountainRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                mountainRocks, PropTexturedMat(new Color(0.35f, 0.35f, 0.37f), "Props/Rock/Rock_tex0", false, false), false);
-            PropMeshUtil.CreateCombined("WinterRocks", transform,
+                Translate(mountainRocks, offsetX), PropTexturedMat(new Color(0.35f, 0.35f, 0.37f), "Props/Rock/Rock_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("WinterRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                winterRocks, PropTexturedMat(new Color(0.75f, 0.78f, 0.82f), "Props/Rock/Rock_tex0", false, false), false);
+                Translate(winterRocks, offsetX), PropTexturedMat(new Color(0.75f, 0.78f, 0.82f), "Props/Rock/Rock_tex0", false, false), false);
         }
 
         private void ScatterTrees(System.Random rng, List<Matrix4x4> trunks, List<Matrix4x4> foliage)

@@ -1089,6 +1089,16 @@ namespace Groundfire
                 case TownId.Canopy: return new Color(0.10f, 0.90f, 0.45f);
                 case TownId.Frostholm: return new Color(0.75f, 0.90f, 1.00f);
                 case TownId.Stonepeak: return new Color(0.90f, 0.25f, 0.60f);
+                // 2026-12-02 (build 17): the Vossk towns wear their
+                // Terran twin's neon (exact copy; build 5 re-themes).
+                case TownId.VosskDusthaven: return new Color(0.05f, 0.70f, 0.90f);
+                case TownId.VosskIronFlats: return new Color(0.45f, 0.30f, 0.85f);
+                case TownId.VosskRustport: return new Color(0.90f, 0.50f, 0.15f);
+                case TownId.VosskTimberfall: return new Color(0.15f, 0.75f, 0.30f);
+                case TownId.VosskGoldfield: return new Color(0.95f, 0.80f, 0.15f);
+                case TownId.VosskCanopy: return new Color(0.10f, 0.90f, 0.45f);
+                case TownId.VosskFrostholm: return new Color(0.75f, 0.90f, 1.00f);
+                case TownId.VosskStonepeak: return new Color(0.90f, 0.25f, 0.60f);
                 default: return new Color(0.05f, 0.70f, 0.90f);
             }
         }
@@ -1142,7 +1152,7 @@ namespace Groundfire
             }
         }
 
-        // Staged model meshes (loaded once in BuildAllTowns).
+        // Staged model meshes (loaded once per BuildTownsForWorld call).
         private static Mesh apartmentGlassMesh;
         private static Mesh apartmentWhiteMesh;
         private static Mesh apartmentBrickMesh;
@@ -1188,13 +1198,44 @@ namespace Groundfire
                 && parkTreeGreenMesh != null && parkTreeTrunkMesh != null;
         }
 
+        private static TownBuilder instance;
+
         private void Awake()
         {
-            BuildAllTowns();
+            instance = this;
+            BuildTownsForWorld(WorldId.Terran, transform, "");
         }
 
-        private void BuildAllTowns()
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
+        // the eight Vossk ground towns (same builder, same palette
+        // — the green theme is build 5). Idempotent; called by
+        // VosskWorld.EnsureBuilt on first travel (build 3), never
+        // at startup.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
         {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureVossk before the Terran towns exist.");
+                return;
+            }
+            s_vosskBuilt = true;
+            GameObject go = new GameObject("TownBuilderVossk");
+            instance.BuildTownsForWorld(WorldId.Vossk, go.transform, "Vossk");
+        }
+
+        private void BuildTownsForWorld(WorldId world, Transform parent, string nameSuffix)
+        {
+            // 2026-12-02 (build 17): the world's X offset (0 for
+            // Terran, +20,000 for Vossk) — the clouds / stars are
+            // placed around the world centre, so they need it; the
+            // towns themselves are placed by TownPos, which is
+            // already world-aware.
+            float offsetX = WorldData.WorldOffsetFor(world);
             // 2026-11-29 cities rework: the plain palette boxes are gone.
             // Ring buildings are tapered glass towers (two glass materials,
             // shared by all towns); the hero tower uses the same lists.
@@ -1238,7 +1279,9 @@ namespace Groundfire
             // so the array spans all 19 ids (towns 0-2 and 14-18) —
             // the old length-3 array would index out of range for
             // the new towns (BuildTown reads neonByTown[(int)town]).
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[19];
+            // 2026-12-02 (build 17): 44 — the Vossk mirror towns
+            // 22-43 index it too (same rule, same per-town batch).
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[44];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
@@ -1251,32 +1294,12 @@ namespace Groundfire
             ModelLists modelLists = new ModelLists();
             bool useModels = LoadBuildingModels();
 
-            BuildTown(TownId.Dusthaven, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.IronFlats, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.Rustport, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            // 2026-11-30 (Jesse: new towns in the five new regions):
-            // same builder, same pattern as the desert three.
-            BuildTown(TownId.Timberfall, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.Goldfield, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.Canopy, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.Frostholm, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
-            BuildTown(TownId.Stonepeak, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
-                mullions, beaconRed, beaconWhite,
-                terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels);
+            foreach (TownId t in WorldData.GroundTownsFor(world))
+            {
+                BuildTown(t, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
+                    mullions, beaconRed, beaconWhite,
+                    terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, parent);
+            }
 
             // Glass bodies, one combined mesh per (taper, material).
             // Taper 0.72 keeps the original names (TempCityVerify looks
@@ -1285,9 +1308,9 @@ namespace Groundfire
             float[] tapers = new float[] { 0.62f, 0.72f, 0.82f };
             for (int t = 0; t < 3; t++)
             {
-                PropMeshUtil.CreateCombined("CityGlassBlue" + taperSuffix[t], transform,
+                PropMeshUtil.CreateCombined("CityGlassBlue" + taperSuffix[t] + nameSuffix, parent,
                     PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 0], WorldMaterials.GlassBlue, true);
-                PropMeshUtil.CreateCombined("CityGlassBlueLight" + taperSuffix[t], transform,
+                PropMeshUtil.CreateCombined("CityGlassBlueLight" + taperSuffix[t] + nameSuffix, parent,
                     PropMeshUtil.TaperedBoxFor(tapers[t]), glassByTaper[t, 1], WorldMaterials.GlassBlueLight, true);
             }
             // 2026-11-30 model replacement: one combined mesh per
@@ -1299,48 +1322,48 @@ namespace Groundfire
             // height for the headless verify script.
             if (useModels)
             {
-                PropMeshUtil.CreateCombined("CityApartmentGlass", transform,
+                PropMeshUtil.CreateCombined("CityApartmentGlass" + nameSuffix, parent,
                     apartmentGlassMesh, modelLists.Glass[0, 0], WorldMaterials.GlassBlue, true);
-                PropMeshUtil.CreateCombined("CityApartmentGlassLight", transform,
+                PropMeshUtil.CreateCombined("CityApartmentGlassLight" + nameSuffix, parent,
                     apartmentGlassMesh, modelLists.Glass[0, 1], WorldMaterials.GlassBlueLight, true);
-                PropMeshUtil.CreateCombined("CityApartmentWhite", transform,
+                PropMeshUtil.CreateCombined("CityApartmentWhite" + nameSuffix, parent,
                     apartmentWhiteMesh, modelLists.White[0], WorldMaterials.FrameWhite, false);
-                PropMeshUtil.CreateCombined("CityApartmentBrick", transform,
+                PropMeshUtil.CreateCombined("CityApartmentBrick" + nameSuffix, parent,
                     apartmentBrickMesh, modelLists.Accent[0], WorldMaterials.TowerBrick, false);
-                PropMeshUtil.CreateCombined("CityOfficeGlass", transform,
+                PropMeshUtil.CreateCombined("CityOfficeGlass" + nameSuffix, parent,
                     officeGlassMesh, modelLists.Glass[1, 0], WorldMaterials.GlassBlue, true);
-                PropMeshUtil.CreateCombined("CityOfficeGlassLight", transform,
+                PropMeshUtil.CreateCombined("CityOfficeGlassLight" + nameSuffix, parent,
                     officeGlassMesh, modelLists.Glass[1, 1], WorldMaterials.GlassBlueLight, true);
-                PropMeshUtil.CreateCombined("CityOfficeWhite", transform,
+                PropMeshUtil.CreateCombined("CityOfficeWhite" + nameSuffix, parent,
                     officeWhiteMesh, modelLists.White[1], WorldMaterials.FrameWhite, false);
-                PropMeshUtil.CreateCombined("CityOfficeRed", transform,
+                PropMeshUtil.CreateCombined("CityOfficeRed" + nameSuffix, parent,
                     officeRedMesh, modelLists.Accent[1], WorldMaterials.BeaconRed, false);
-                PropMeshUtil.CreateCombined("CityPolyTower", transform,
+                PropMeshUtil.CreateCombined("CityPolyTower" + nameSuffix, parent,
                     polyTowerMesh, modelLists.PolyTower, WorldMaterials.PolyTower, true);
-                PropMeshUtil.CreateCombined("CityStreetLampPole", transform,
+                PropMeshUtil.CreateCombined("CityStreetLampPole" + nameSuffix, parent,
                     streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
-                PropMeshUtil.CreateCombined("CityStreetLampGlow", transform,
+                PropMeshUtil.CreateCombined("CityStreetLampGlow" + nameSuffix, parent,
                     streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColor), false);
             }
-            PropMeshUtil.CreateCombined("CityWarmWindows", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityWarmWindows" + nameSuffix, parent, PropMeshUtil.Cube,
                 warmWindows, WorldMaterials.WarmWindow, false);
-            PropMeshUtil.CreateCombined("CityWarmGold", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityWarmGold" + nameSuffix, parent, PropMeshUtil.Cube,
                 warmGold, WorldMaterials.WarmWindowGold, false);
-            PropMeshUtil.CreateCombined("CityWarmRose", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityWarmRose" + nameSuffix, parent, PropMeshUtil.Cube,
                 warmRose, WorldMaterials.WarmWindowRose, false);
-            PropMeshUtil.CreateCombined("CityFrameWhite", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityFrameWhite" + nameSuffix, parent, PropMeshUtil.Cube,
                 frameWhite, WorldMaterials.FrameWhite, false);
-            PropMeshUtil.CreateCombined("CityNeonBlue", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityNeonBlue" + nameSuffix, parent, PropMeshUtil.Cube,
                 neonBlue, WorldMaterials.NeonBlue, false);
-            PropMeshUtil.CreateCombined("CityMullions", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityMullions" + nameSuffix, parent, PropMeshUtil.Cube,
                 mullions, WorldMaterials.MullionDark, false);
-            PropMeshUtil.CreateCombined("CityBeaconRed", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityBeaconRed" + nameSuffix, parent, PropMeshUtil.Cube,
                 beaconRed, WorldMaterials.BeaconRed, false);
-            PropMeshUtil.CreateCombined("CityBeaconWhite", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("CityBeaconWhite" + nameSuffix, parent, PropMeshUtil.Cube,
                 beaconWhite, WorldMaterials.BeaconWhite, false);
-            PropMeshUtil.CreateCombined("CityTerraceSlabs", transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("CityTerraceSlabs" + nameSuffix, parent, PropMeshUtil.Cylinder,
                 terraceSlabs, WorldMaterials.FrameWhite, false);
-            PropMeshUtil.CreateCombined("CityNeonRings", transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("CityNeonRings" + nameSuffix, parent, PropMeshUtil.Cylinder,
                 neonRings, WorldMaterials.NeonBlue, false);
             // 2026-11-30 model replacement: rooftop-garden + hero-terrace
             // trees are real Park Trees (vinish.dev) when the models
@@ -1351,52 +1374,51 @@ namespace Groundfire
             {
                 modelLists.TreeGreen.AddRange(terraceGreen);
                 modelLists.TreeTrunk.AddRange(terraceGreen);
-                PropMeshUtil.CreateCombined("CityTerraceTree", transform,
+                PropMeshUtil.CreateCombined("CityTerraceTree" + nameSuffix, parent,
                     parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreen, false);
-                PropMeshUtil.CreateCombined("CityTerraceTrunk", transform,
+                PropMeshUtil.CreateCombined("CityTerraceTrunk" + nameSuffix, parent,
                     parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunk, false);
             }
             else
             {
-                PropMeshUtil.CreateCombined("CityTerraceGreen", transform, PropMeshUtil.Cone,
+                PropMeshUtil.CreateCombined("CityTerraceGreen" + nameSuffix, parent, PropMeshUtil.Cone,
                     terraceGreen, WorldMaterials.TerraceGreen, false);
             }
-            PropMeshUtil.CreateCombined("CityCrownFins", transform, PropMeshUtil.Cone,
+            PropMeshUtil.CreateCombined("CityCrownFins" + nameSuffix, parent, PropMeshUtil.Cone,
                 crownFins, WorldMaterials.FrameWhite, false);
             // v5: windows are emissive cyan, not dark glass. (The
             // only entry used to be the garage door — gone with the
             // hangar-mesh exterior, 2026-12-02 — so this batch is
             // empty now and CreateCombined no-ops on it.)
-            PropMeshUtil.CreateCombined("TownWindows", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("TownWindows" + nameSuffix, parent, PropMeshUtil.Cube,
                 windows, WorldMaterials.GetEmissive(WindowColor), false);
-            PropMeshUtil.CreateCombined("TownRoofs", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("TownRoofs" + nameSuffix, parent, PropMeshUtil.Cube,
                 roofs, WorldMaterials.Get(RoofColor), false);
-            PropMeshUtil.CreateCombined("TownLightPoles", transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("TownLightPoles" + nameSuffix, parent, PropMeshUtil.Cylinder,
                 poles, WorldMaterials.Get(PoleColor, 0.6f, 0.4f), false);
             // 2026-11-30 model replacement: lamps is empty when
             // useModels — the garage lamps are the StreetLamp model
             // (CityStreetLampGlow above); the cube list is the
             // procedural fallback and no-ops on empty.
-            PropMeshUtil.CreateCombined("TownLamps", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("TownLamps" + nameSuffix, parent, PropMeshUtil.Cube,
                 lamps, WorldMaterials.GetEmissive(LampColor), false);
-            PropMeshUtil.CreateCombined("TownSigns", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("TownSigns" + nameSuffix, parent, PropMeshUtil.Cube,
                 signs, WorldMaterials.Get(SignColor), false);
             // v5: one neon-trim mesh per town (town accent colour).
             // 2026-11-30 (Jesse: new towns): all 8 towns; indexed by
             // (int)town, not by position in this array.
-            TownId[] towns = new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport,
-                TownId.Timberfall, TownId.Goldfield, TownId.Canopy, TownId.Frostholm, TownId.Stonepeak };
+            TownId[] towns = WorldData.GroundTownsFor(world);
             for (int i = 0; i < towns.Length; i++)
             {
-                PropMeshUtil.CreateCombined("TownNeon_" + towns[i], transform, PropMeshUtil.Cube,
+                PropMeshUtil.CreateCombined("TownNeon_" + towns[i] + nameSuffix, parent, PropMeshUtil.Cube,
                     neonByTown[(int)towns[i]], WorldMaterials.GetEmissive(NeonColor(towns[i])), false);
             }
-            BuildClouds(cloudLow, cloudMid, cloudHigh);
-            PropMeshUtil.CreateCombined("SunsetCloudLow", transform, PropMeshUtil.Sphere,
+            BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
+            PropMeshUtil.CreateCombined("SunsetCloudLow" + nameSuffix, parent, PropMeshUtil.Sphere,
                 cloudLow, WorldMaterials.CloudLowMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetClouds", transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetClouds" + nameSuffix, parent, PropMeshUtil.Sphere,
                 cloudMid, WorldMaterials.CloudMidMaterial, false);
-            PropMeshUtil.CreateCombined("SunsetCloudHigh", transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SunsetCloudHigh" + nameSuffix, parent, PropMeshUtil.Sphere,
                 cloudHigh, WorldMaterials.CloudHighMaterial, false);
             // Faint stars fading in high up (2026-11-29 detail pass):
             // tiny white boxes, kept inside the 1000 m camera far
@@ -1408,8 +1430,8 @@ namespace Groundfire
             // fade them in at night (alpha 1) and hide them by day
             // (alpha 0). +1 draw call.
             List<Matrix4x4> stars = new List<Matrix4x4>();
-            BuildStars(stars);
-            PropMeshUtil.CreateCombined("CityStars", transform, PropMeshUtil.Cube,
+            BuildStars(stars, offsetX);
+            PropMeshUtil.CreateCombined("CityStars" + nameSuffix, parent, PropMeshUtil.Cube,
                 stars, WorldMaterials.StarMaterial, false);
         }
 
@@ -1418,7 +1440,7 @@ namespace Groundfire
         // mid layer the original pink, high layer smaller and paler
         // lavender. One combined mesh per layer, one transparent
         // material each; fog softens them at range.
-        private void BuildClouds(List<Matrix4x4> low, List<Matrix4x4> mid, List<Matrix4x4> high)
+        private void BuildClouds(List<Matrix4x4> low, List<Matrix4x4> mid, List<Matrix4x4> high, float offsetX)
         {
             System.Random rng = new System.Random(77);
             for (int i = 0; i < 8; i++)
@@ -1430,7 +1452,7 @@ namespace Groundfire
                 float sy = 8f + (float)rng.NextDouble() * 5f;
                 float sz = 70f + (float)rng.NextDouble() * 60f;
                 low.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
                     new Vector3(sx, sy, sz)));
             }
@@ -1443,7 +1465,7 @@ namespace Groundfire
                 float sy = 7f + (float)rng.NextDouble() * 5f;
                 float sz = 55f + (float)rng.NextDouble() * 55f;
                 mid.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
                     new Vector3(sx, sy, sz)));
             }
@@ -1456,7 +1478,7 @@ namespace Groundfire
                 float sy = 5f + (float)rng.NextDouble() * 4f;
                 float sz = 40f + (float)rng.NextDouble() * 40f;
                 high.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.Euler(0f, (float)rng.NextDouble() * 180f, 0f),
                     new Vector3(sx, sy, sz)));
             }
@@ -1466,7 +1488,7 @@ namespace Groundfire
         // high dome over the world. Sizes 1.5–3.5 m so they read as dots
         // from the ground; the camera far plane is 1000 m, so the dome
         // radius is capped at 550 m.
-        private void BuildStars(List<Matrix4x4> stars)
+        private void BuildStars(List<Matrix4x4> stars, float offsetX)
         {
             System.Random rng = new System.Random(4242);
             for (int i = 0; i < 80; i++)
@@ -1476,7 +1498,7 @@ namespace Groundfire
                 float y = 380f + (float)rng.NextDouble() * 200f;
                 float s = 1.5f + (float)rng.NextDouble() * 2f;
                 stars.Add(Matrix4x4.TRS(
-                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius),
+                    new Vector3(Mathf.Cos(angle) * radius + offsetX, y, Mathf.Sin(angle) * radius),
                     Quaternion.identity, new Vector3(s, s, s)));
             }
         }
@@ -1500,21 +1522,36 @@ namespace Groundfire
         //     (2070,2270): (70, 270)
         public static Vector2 ArriveDir(TownId town)
         {
+            // The new-region directions are pure directions (the
+            // connector's final leg) — identical in both worlds.
             switch (town)
             {
-                case TownId.Timberfall: return new Vector2(-1f, 0f);
-                case TownId.Goldfield: return new Vector2(1700f, -50f).normalized;
-                case TownId.Canopy: return new Vector2(0f, 1f);
-                case TownId.Frostholm: return new Vector2(0f, 1f);
-                case TownId.Stonepeak: return new Vector2(70f, 270f).normalized;
+                case TownId.Timberfall:
+                case TownId.VosskTimberfall: return new Vector2(-1f, 0f);
+                case TownId.Goldfield:
+                case TownId.VosskGoldfield: return new Vector2(1700f, -50f).normalized;
+                case TownId.Canopy:
+                case TownId.VosskCanopy: return new Vector2(0f, 1f);
+                case TownId.Frostholm:
+                case TownId.VosskFrostholm: return new Vector2(0f, 1f);
+                case TownId.Stonepeak:
+                case TownId.VosskStonepeak: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
+            // 2026-12-02 (build 17): the from-town is the SAME
+            // world's twin — the old code read the Terran twin for
+            // a Vossk town, which put the driveway ~20 km off the
+            // road (TownPos is world-aware, so the twins resolve
+            // through it).
             switch (town)
             {
-                case TownId.Dusthaven: from = WorldData.RustportPos; break;
-                case TownId.IronFlats: from = WorldData.DusthavenPos; break;
-                default: from = WorldData.IronFlatsPos; break; // Rustport
+                case TownId.Dusthaven: from = WorldData.TownPos(TownId.Rustport); break;
+                case TownId.VosskDusthaven: from = WorldData.TownPos(TownId.VosskRustport); break;
+                case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
+                case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
+                case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
+                default: from = WorldData.TownPos(TownId.VosskIronFlats); break; // VosskRustport
             }
             Vector2 d = new Vector2(to.x - from.x, to.z - from.z);
             return d.normalized;
@@ -1616,13 +1653,20 @@ namespace Groundfire
             List<Matrix4x4> crownFins,
             List<Matrix4x4> windows, List<Matrix4x4> roofs,
             List<Matrix4x4> poles, List<Matrix4x4> lamps, List<Matrix4x4> signs,
-            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels)
+            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels, Transform parent)
         {
             Vector3 centre = WorldData.TownPos(town);
             float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
+            // 2026-12-02 (build 17): the Vossk towns are exact
+            // copies of their Terran twins — the tower / hero
+            // variation index is the LOCAL town index (0-7), so a
+            // Vossk town gets the same towers, belts and hero as
+            // its twin. (The real TownId is still used for the
+            // garage name, the GarageZone and the neon batch.)
+            int townIdx = (int)town % 22;
 
             GameObject townRoot = new GameObject(town.ToString());
-            townRoot.transform.SetParent(transform, false);
+            townRoot.transform.SetParent(parent, false);
 
             // 2026-11-29 cities rework (Jesse): the garage sat dead ON the
             // road — the road loop passes through every town centre and
@@ -1677,11 +1721,11 @@ namespace Groundfire
             GarageZone zone = zoneObject.AddComponent<GarageZone>();
             zone.Town = town;
 
-            System.Random rng = new System.Random(1000 + (int)town);
+            System.Random rng = new System.Random(1000 + townIdx);
             int buildingCount = 8;
             for (int i = 0; i < buildingCount; i++)
             {
-                float angle = i * (Mathf.PI * 2f / buildingCount) + (int)town * 0.35f;
+                float angle = i * (Mathf.PI * 2f / buildingCount) + townIdx * 0.35f;
                 float radius = 48f + (i % 3) * 16f;
                 Vector3 pos = Vector3.zero;
                 bool placed = false;
@@ -1715,7 +1759,7 @@ namespace Groundfire
                 Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                 Matrix4x4 towerMatrix = Matrix4x4.TRS(
                     new Vector3(pos.x, y + h * 0.5f, pos.z), rot, new Vector3(w, h, d));
-                int taperIdx = (i + (int)town) % 3;
+                int taperIdx = (i + townIdx) % 3;
                 float taper = 0.62f + 0.10f * taperIdx;
                 int glassIdx = rng.Next(2);
                 if (useModels)
@@ -1734,11 +1778,11 @@ namespace Groundfire
                         modelLists.Glass[0, glassIdx].Add(towerMatrix);
                         modelLists.White[0].Add(towerMatrix);
                         modelLists.Accent[0].Add(towerMatrix);
-                        AddGlassTowerTrim(towerMatrix, w, h, d, 1.0f, i, town,
+                        AddGlassTowerTrim(towerMatrix, w, h, d, 1.0f, i, (TownId)townIdx,
                             warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
-                        AddTowerRoof(pos, y, w, h, d, 1.0f, i, town, rot, glassIdx,
+                        AddTowerRoof(pos, y, w, h, d, 1.0f, i, (TownId)townIdx, rot, glassIdx,
                             glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
-                        AddTowerBase(towerMatrix, w, h, d, 1.0f, i, town, frameWhite, warmGold);
+                        AddTowerBase(towerMatrix, w, h, d, 1.0f, i, (TownId)townIdx, frameWhite, warmGold);
                     }
                     else if (taperIdx == 1)
                     {
@@ -1761,18 +1805,18 @@ namespace Groundfire
                     {
                         glassByTaper[taperIdx, 1].Add(towerMatrix);
                     }
-                    AddGlassTowerTrim(towerMatrix, w, h, d, taper, i, town,
+                    AddGlassTowerTrim(towerMatrix, w, h, d, taper, i, (TownId)townIdx,
                         warmWindows, warmGold, warmRose, frameWhite, neonBlue, mullions);
-                    AddTowerRoof(pos, y, w, h, d, taper, i, town, rot, glassIdx,
+                    AddTowerRoof(pos, y, w, h, d, taper, i, (TownId)townIdx, rot, glassIdx,
                         glassByTaper, frameWhite, mullions, beaconRed, terraceGreen);
-                    AddTowerBase(towerMatrix, w, h, d, taper, i, town, frameWhite, warmGold);
+                    AddTowerBase(towerMatrix, w, h, d, taper, i, (TownId)townIdx, frameWhite, warmGold);
                 }
             }
 
             // 2026-11-29 cities rework: the hero tower (reference image 2)
             // — one twisting tower per town, on the north-west side of the
             // ring, clear of the roads.
-            BuildHeroTower(town, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
+            BuildHeroTower((TownId)townIdx, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
                 warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
                 terraceSlabs, neonRings, terraceGreen, crownFins);
 

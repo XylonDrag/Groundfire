@@ -2264,17 +2264,26 @@ namespace Groundfire
                 // every frame. The tunnel clamp after
                 // transform.position = pos is the only boundary in
                 // the mine.
+                // 2026-12-02 (galaxy map, build 17 — Vossk copy):
+                // the clamp limits are the CURRENT world's — the
+                // ocean/land rects are the Terran rects +20,000 m
+                // on X in Vossk (WorldForX routes by position;
+                // IsOutsideLandRect above already routes the same
+                // way, so the land/ocean handover works in both
+                // worlds). Z limits are identical in both worlds.
                 if (IsPlayerVehicle && MineGateway.IsUnderground)
                 {
                 }
                 else if (IsPlayerVehicle && OceanBuilder.IsOutsideLandRect(pos))
                 {
-                    pos.x = Mathf.Clamp(pos.x, OceanBuilder.OceanWestLimit, OceanBuilder.OceanEastLimit);
+                    WorldId clampWorld = WorldData.WorldForX(pos.x);
+                    pos.x = Mathf.Clamp(pos.x, OceanBuilder.OceanWestLimitFor(clampWorld), OceanBuilder.OceanEastLimitFor(clampWorld));
                     pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
                 }
                 else if (IsPlayerVehicle)
                 {
-                    pos.x = Mathf.Clamp(pos.x, WorldData.LandMinX, WorldData.LandMaxX);
+                    WorldId clampWorld = WorldData.WorldForX(pos.x);
+                    pos.x = Mathf.Clamp(pos.x, WorldData.LandMinXFor(clampWorld), WorldData.LandMaxXFor(clampWorld));
                     pos.z = Mathf.Clamp(pos.z, WorldData.LandMinZ, WorldData.LandMaxZ);
                 }
                 else

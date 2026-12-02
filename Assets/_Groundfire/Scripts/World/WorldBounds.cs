@@ -62,7 +62,12 @@ namespace Groundfire
             }
             if (HUD.Instance != null)
             {
-                HUD.Instance.ShowMessage("Turn back — edge of the Dustlands", 2f);
+                // 2026-12-02 (build 17): the wording is world-aware
+                // — the Vossk homeworld has no Dustlands. (No region
+                // name is invented for Vossk; Jesse can rename it.)
+                HUD.Instance.ShowMessage(world == WorldId.Vossk
+                    ? "Turn back — edge of the Vossk homeworld"
+                    : "Turn back — edge of the Dustlands", 2f);
             }
             warnTimer = 2f;
         }

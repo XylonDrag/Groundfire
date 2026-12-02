@@ -133,6 +133,30 @@ namespace Groundfire
             NorthWestLinkPoints, NorthEastLinkPoints
         };
 
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): the same
+        // road graph at +20,000 m X — every polyline offset, same
+        // shapes. The query functions below check BOTH networks
+        // (they are ~14,000 m apart, so the nearest is always the
+        // caller's own world); the builders walk one set or the
+        // other. AllRoadPolylines stays Terran — NPC spawning is
+        // build 2b and only ever spawns in Terran today.
+        private static readonly Vector2[][] VosskRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.WorldOffsetX);
+
+        private static Vector2[][] OffsetPolylines(Vector2[][] source, float offsetX)
+        {
+            Vector2[][] result = new Vector2[source.Length][];
+            for (int i = 0; i < source.Length; i++)
+            {
+                result[i] = new Vector2[source[i].Length];
+                for (int j = 0; j < source[i].Length; j++)
+                {
+                    result[i][j] = new Vector2(source[i][j].x + offsetX, source[i][j].y);
+                }
+            }
+            return result;
+        }
+
         // 2026-11-30 (Jesse: new regions): public read-only view of
         // every road polyline (loop + spur + bridge approach + the
         // new-region connector roads) so NPC spawning can pick a
@@ -141,9 +165,35 @@ namespace Groundfire
         // polylines added here are picked up automatically.
         public static Vector2[][] AllRoadPolylines { get { return RoadPolylines; } }
 
+        private static RoadBuilder instance;
+
         private void Awake()
         {
-            BuildRoads();
+            instance = this;
+            BuildRoadsForWorld(transform, RoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Terran), "");
+        }
+
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
+        // the Vossk roads (same graph, same palette). Idempotent;
+        // called by VosskWorld.EnsureBuilt on first travel (build
+        // 3), never at startup.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureVossk before the Terran roads exist.");
+                return;
+            }
+            s_vosskBuilt = true;
+            GameObject go = new GameObject("RoadBuilderVossk");
+            instance.BuildRoadsForWorld(go.transform, VosskRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Vossk), "Vossk");
         }
 
         public static bool IsOnRoad(Vector3 pos)
@@ -204,6 +254,21 @@ namespace Groundfire
             DrivewayPoints(TownId.Stonepeak),
         };
 
+        // 2026-12-02 (build 17): the same 8 driveways for the Vossk
+        // towns — DrivewayPoints is world-aware (TownPos + the
+        // fixed ArriveDir), so these resolve at +20,000 m X.
+        private static readonly Vector2[][] VosskDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.VosskDusthaven),
+            DrivewayPoints(TownId.VosskIronFlats),
+            DrivewayPoints(TownId.VosskRustport),
+            DrivewayPoints(TownId.VosskTimberfall),
+            DrivewayPoints(TownId.VosskGoldfield),
+            DrivewayPoints(TownId.VosskCanopy),
+            DrivewayPoints(TownId.VosskFrostholm),
+            DrivewayPoints(TownId.VosskStonepeak),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -211,6 +276,9 @@ namespace Groundfire
 
         public static float DistanceToDriveway(Vector3 pos)
         {
+            // 2026-12-02 (build 17): both worlds' driveways — the
+            // networks are ~14,000 m apart, so the nearest is always
+            // the caller's own world.
             Vector2 p = new Vector2(pos.x, pos.z);
             float bestDist = float.MaxValue;
             Vector2 best = DrivewayPolylines[0][0];
@@ -218,15 +286,26 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            foreach (Vector2[] poly in VosskDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
         // Nearest point on any road polyline (2D) and its distance.
+        // 2026-12-02 (build 17): both worlds' road graphs — the
+        // networks are ~14,000 m apart, so the nearest is always
+        // the caller's own world.
         public static Vector2 NearestRoadPoint(Vector2 p, out float distance)
         {
             Vector2 best = LoopPoints[0];
             float bestDist = float.MaxValue;
             foreach (Vector2[] poly in RoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in VosskRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
@@ -253,26 +332,26 @@ namespace Groundfire
             }
         }
 
-        private void BuildRoads()
+        private void BuildRoadsForWorld(Transform parent, Vector2[][] polylines, TownId[] towns, string nameSuffix)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
             List<Vector2> uvs = new List<Vector2>();
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 AddStrip(poly, verts, tris, uvs);
             }
 
             Mesh mesh = new Mesh();
-            mesh.name = "Roads";
+            mesh.name = "Roads" + nameSuffix;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
-            GameObject roadObject = new GameObject("Roads");
-            roadObject.transform.SetParent(transform, false);
+            GameObject roadObject = new GameObject("Roads" + nameSuffix);
+            roadObject.transform.SetParent(parent, false);
             MeshFilter filter = roadObject.AddComponent<MeshFilter>();
             filter.sharedMesh = mesh;
             MeshRenderer renderer = roadObject.AddComponent<MeshRenderer>();
@@ -284,16 +363,16 @@ namespace Groundfire
             // v5: glowing cyan edge lines (futuristic planet). Two narrow
             // emissive ribbons flanking the ribbon, 0.03 m above it so
             // they never z-fight. Same polylines, one extra draw call.
-            BuildGlowStrips();
+            BuildGlowStrips(polylines, parent, nameSuffix);
             // 2026-11-29 garage approach road: driveway ribbons + glow.
-            BuildDriveways();
+            BuildDriveways(towns, parent, nameSuffix);
             // 2026-11-29 cities rework (reference image 3): dashed centre
             // markings, silver arches with neon, guardrails with neon,
             // planters with greenery. Routes/layout unchanged.
-            BuildCenterDashes();
-            BuildArches();
-            BuildGuardrails();
-            BuildPlanters();
+            BuildCenterDashes(polylines, parent, nameSuffix);
+            BuildArches(polylines, towns, parent, nameSuffix);
+            BuildGuardrails(polylines, towns, parent, nameSuffix);
+            BuildPlanters(polylines, towns, parent, nameSuffix);
         }
 
         // 2026-11-29 garage approach road: one 6 m asphalt ribbon per
@@ -304,7 +383,7 @@ namespace Groundfire
         // terrain is fully flat within 60 m of each town centre and the
         // branch is at 55 m, so the whole driveway sits on flat ground.
         // One combined mesh per material for all eight driveways.
-        private void BuildDriveways()
+        private void BuildDriveways(TownId[] towns, Transform parent, string nameSuffix)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -313,9 +392,8 @@ namespace Groundfire
             List<int> glowTris = new List<int>();
             List<Vector2> glowUvs = new List<Vector2>();
             // 2026-11-30 (Jesse: new towns): one driveway per town,
-            // all 8 towns.
-            foreach (TownId town in new TownId[] { TownId.Dusthaven, TownId.IronFlats, TownId.Rustport,
-                TownId.Timberfall, TownId.Goldfield, TownId.Canopy, TownId.Frostholm, TownId.Stonepeak })
+            // all 8 towns of this world.
+            foreach (TownId town in towns)
             {
                 Vector2[] points = DrivewayPoints(town);
                 AddStrip(points, DrivewayWidth, verts, tris, uvs);
@@ -323,50 +401,50 @@ namespace Groundfire
             }
 
             Mesh mesh = new Mesh();
-            mesh.name = "Driveways";
+            mesh.name = "Driveways" + nameSuffix;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            GameObject drivewayObject = new GameObject("Driveways");
-            drivewayObject.transform.SetParent(transform, false);
+            GameObject drivewayObject = new GameObject("Driveways" + nameSuffix);
+            drivewayObject.transform.SetParent(parent, false);
             drivewayObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             drivewayObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.RoadAsphalt;
 
             Mesh glowMesh = new Mesh();
-            glowMesh.name = "DrivewayGlow";
+            glowMesh.name = "DrivewayGlow" + nameSuffix;
             glowMesh.SetVertices(glowVerts);
             glowMesh.SetTriangles(glowTris, 0);
             glowMesh.SetUVs(0, glowUvs);
             glowMesh.RecalculateNormals();
             glowMesh.RecalculateBounds();
-            GameObject glowObject = new GameObject("DrivewayGlow");
-            glowObject.transform.SetParent(transform, false);
+            GameObject glowObject = new GameObject("DrivewayGlow" + nameSuffix);
+            glowObject.transform.SetParent(parent, false);
             glowObject.AddComponent<MeshFilter>().sharedMesh = glowMesh;
             glowObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
         }
 
-        private void BuildGlowStrips()
+        private void BuildGlowStrips(Vector2[][] polylines, Transform parent, string nameSuffix)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
             List<Vector2> uvs = new List<Vector2>();
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 AddGlowStrip(poly, verts, tris, uvs);
             }
 
             Mesh mesh = new Mesh();
-            mesh.name = "RoadGlow";
+            mesh.name = "RoadGlow" + nameSuffix;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
-            GameObject glowObject = new GameObject("RoadGlow");
-            glowObject.transform.SetParent(transform, false);
+            GameObject glowObject = new GameObject("RoadGlow" + nameSuffix);
+            glowObject.transform.SetParent(parent, false);
             MeshFilter filter = glowObject.AddComponent<MeshFilter>();
             filter.sharedMesh = mesh;
             MeshRenderer renderer = glowObject.AddComponent<MeshRenderer>();
@@ -379,12 +457,12 @@ namespace Groundfire
         // blue-white dashed centre markings. Walked at 1 m steps along
         // both polylines; a dash is 3.5 m on, 4.5 m off (8 m period).
         // One combined mesh, 0.03 m above the road surface.
-        private void BuildCenterDashes()
+        private void BuildCenterDashes(Vector2[][] polylines, Transform parent, string nameSuffix)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
             List<Vector2> uvs = new List<Vector2>();
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 float dist = 0f;
                 for (int i = 0; i < poly.Length - 1; i++)
@@ -431,14 +509,14 @@ namespace Groundfire
                 return;
             }
             Mesh mesh = new Mesh();
-            mesh.name = "RoadDashes";
+            mesh.name = "RoadDashes" + nameSuffix;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            GameObject dashObject = new GameObject("RoadDashes");
-            dashObject.transform.SetParent(transform, false);
+            GameObject dashObject = new GameObject("RoadDashes" + nameSuffix);
+            dashObject.transform.SetParent(parent, false);
             dashObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             dashObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.DashWhite;
         }
@@ -448,11 +526,11 @@ namespace Groundfire
         // its inner arc. Skipped within 60 m of a town centre so the
         // garage plazas stay open. Posts stand just outside the road
         // edge; the arc apex is ~9.5 m up — well clear of any vehicle.
-        private void BuildArches()
+        private void BuildArches(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
         {
             List<Matrix4x4> silver = new List<Matrix4x4>();
             List<Matrix4x4> neon = new List<Matrix4x4>();
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 List<Vector2> samples = SamplePolyline(poly);
                 float dist = 0f;
@@ -467,7 +545,7 @@ namespace Groundfire
                         continue;
                     }
                     Vector2 p = samples[i];
-                    if (NearTown(p, 60f))
+                    if (NearTown(p, 60f, towns))
                     {
                         continue;
                     }
@@ -520,9 +598,9 @@ namespace Groundfire
                     }
                 }
             }
-            PropMeshUtil.CreateCombined("RoadArches", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RoadArches" + nameSuffix, parent, PropMeshUtil.Cube,
                 silver, WorldMaterials.ArchSilver, false);
-            PropMeshUtil.CreateCombined("RoadArchNeon", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RoadArchNeon" + nameSuffix, parent, PropMeshUtil.Cube,
                 neon, WorldMaterials.NeonBlue, false);
         }
 
@@ -532,7 +610,7 @@ namespace Groundfire
         // Skipped within 40 m of a town centre so the garage plazas stay
         // open. Both windings are emitted so the rails read from either
         // side of the road.
-        private void BuildGuardrails()
+        private void BuildGuardrails(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
         {
             List<Vector3> railVerts = new List<Vector3>();
             List<int> railTris = new List<int>();
@@ -541,7 +619,7 @@ namespace Groundfire
             List<int> neonTris = new List<int>();
             List<Vector2> neonUvs = new List<Vector2>();
             List<Matrix4x4> posts = new List<Matrix4x4>();
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 List<Vector2> samples = SamplePolyline(poly);
                 foreach (float side in new float[] { -4.2f, 4.2f })
@@ -551,7 +629,7 @@ namespace Groundfire
                     for (int i = 0; i < samples.Count; i++)
                     {
                         Vector2 p = samples[i];
-                        bool ok = !NearTown(p, 40f);
+                        bool ok = !NearTown(p, 40f, towns);
                         if (ok && hasPrev)
                         {
                             Vector2 prev = prevPoint;
@@ -586,47 +664,47 @@ namespace Groundfire
                 }
             }
             Mesh railMesh = new Mesh();
-            railMesh.name = "RoadRails";
+            railMesh.name = "RoadRails" + nameSuffix;
             railMesh.SetVertices(railVerts);
             railMesh.SetTriangles(railTris, 0);
             railMesh.SetUVs(0, railUvs);
             railMesh.RecalculateNormals();
             railMesh.RecalculateBounds();
-            GameObject railObject = new GameObject("RoadRails");
-            railObject.transform.SetParent(transform, false);
+            GameObject railObject = new GameObject("RoadRails" + nameSuffix);
+            railObject.transform.SetParent(parent, false);
             railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
             railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilver;
             Mesh neonMesh = new Mesh();
-            neonMesh.name = "RoadRailNeon";
+            neonMesh.name = "RoadRailNeon" + nameSuffix;
             neonMesh.SetVertices(neonVerts);
             neonMesh.SetTriangles(neonTris, 0);
             neonMesh.SetUVs(0, neonUvs);
             neonMesh.RecalculateNormals();
             neonMesh.RecalculateBounds();
-            GameObject neonObject = new GameObject("RoadRailNeon");
-            neonObject.transform.SetParent(transform, false);
+            GameObject neonObject = new GameObject("RoadRailNeon" + nameSuffix);
+            neonObject.transform.SetParent(parent, false);
             neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
             neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
-            PropMeshUtil.CreateCombined("RoadRailPosts", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RoadRailPosts" + nameSuffix, parent, PropMeshUtil.Cube,
                 posts, WorldMaterials.ArchSilver, false);
         }
 
         // 2026-11-29 cities rework (reference image 3): planters with
         // greenery at intervals along the road edges, alternating sides,
         // outside the town plazas.
-        private void BuildPlanters()
+        private void BuildPlanters(Vector2[][] polylines, TownId[] towns, Transform parent, string nameSuffix)
         {
             List<Matrix4x4> boxes = new List<Matrix4x4>();
             List<Matrix4x4> bushes = new List<Matrix4x4>();
             List<Matrix4x4> trees = new List<Matrix4x4>();
             int counter = 0;
-            foreach (Vector2[] poly in RoadPolylines)
+            foreach (Vector2[] poly in polylines)
             {
                 List<Vector2> samples = SamplePolyline(poly);
                 for (int i = 0; i < samples.Count; i += 6)
                 {
                     Vector2 p = samples[i];
-                    if (NearTown(p, 40f))
+                    if (NearTown(p, 40f, towns))
                     {
                         continue;
                     }
@@ -655,11 +733,11 @@ namespace Groundfire
                         Quaternion.identity, new Vector3(0.9f, 1.6f, 0.9f)));
                 }
             }
-            PropMeshUtil.CreateCombined("RoadPlanterBoxes", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RoadPlanterBoxes" + nameSuffix, parent, PropMeshUtil.Cube,
                 boxes, WorldMaterials.FrameWhite, false);
-            PropMeshUtil.CreateCombined("RoadPlanterBushes", transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("RoadPlanterBushes" + nameSuffix, parent, PropMeshUtil.Sphere,
                 bushes, WorldMaterials.TerraceGreen, false);
-            PropMeshUtil.CreateCombined("RoadPlanterTrees", transform, PropMeshUtil.Cone,
+            PropMeshUtil.CreateCombined("RoadPlanterTrees" + nameSuffix, parent, PropMeshUtil.Cone,
                 trees, WorldMaterials.TerraceGreen, false);
         }
 
@@ -724,19 +802,22 @@ namespace Groundfire
             tris.Add(baseIndex + 3);
         }
 
-        private static bool NearTown(Vector2 p, float radius)
+        private static bool NearTown(Vector2 p, float radius, TownId[] towns)
         {
             // 2026-11-30 (Jesse: new towns): all 8 towns, so arches /
             // guardrails / planters stay out of the new garage plazas
             // exactly as they do for the desert three.
-            return Vector2.Distance(p, new Vector2(WorldData.DusthavenPos.x, WorldData.DusthavenPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.IronFlatsPos.x, WorldData.IronFlatsPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.RustportPos.x, WorldData.RustportPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.TimberfallPos.x, WorldData.TimberfallPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.GoldfieldPos.x, WorldData.GoldfieldPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.CanopyPos.x, WorldData.CanopyPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.FrostholmPos.x, WorldData.FrostholmPos.z)) < radius
-                || Vector2.Distance(p, new Vector2(WorldData.StonepeakPos.x, WorldData.StonepeakPos.z)) < radius;
+            // 2026-12-02 (build 17): the towns are this world's —
+            // TownPos is world-aware, so the Vossk plazas clear too.
+            foreach (TownId town in towns)
+            {
+                Vector3 c = WorldData.TownPos(town);
+                if (Vector2.Distance(p, new Vector2(c.x, c.z)) < radius)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         // Two 0.5 m emissive ribbons at ±(half width − 0.35 m) along a

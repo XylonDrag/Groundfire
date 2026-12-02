@@ -507,6 +507,10 @@ namespace Groundfire
         private static OceanBuilder instance;
 
         private Material waterMaterial;
+        // 2026-12-02 (build 17): the Vossk ocean gets its own
+        // water material instance (same recipe) so Update can
+        // scroll both planes.
+        private Material waterMaterialVossk;
         private float waterScrollU;
         private float waterScrollV;
 
@@ -563,18 +567,55 @@ namespace Groundfire
             instance = this;
             deckStartHeight = TerrainGenerator.SampleHeight(BridgeNorthEnd.x, BridgeNorthEnd.y);
             deckStartSampled = true;
-            BuildWater();
-            BuildSeabedExtension();
-            BuildBridge();
-            BuildRig();
-            BuildSkyStation();
-            BuildWaterStation();
+            BuildWater(0f, "");
+            BuildSeabedExtension(0f, "");
+            BuildBridge(0f, "");
+            BuildRig(0f, "", TownId.OilRig);
+            BuildSkyStation(0f, "", TownId.SkyStation);
+            BuildWaterStation(0f, "", TownId.WaterStation);
             OceanStations.Ensure();
-            BuildGuideBeacons();
+            BuildGuideBeacons(0f, "");
             // 2026-12-02 (Jesse): Deep Odyssey-style fishing — the
             // manager owns the USE edge and the harpoon hunt; the
             // fish themselves stay AmbientCreatures' population.
             gameObject.AddComponent<OceanFishing>();
+        }
+
+        // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
+        // the whole Vossk ocean (water + seabed + bridge + rig +
+        // sky station + water station + beacons) at +20,000 m X,
+        // same palette as Terran (the green theme is build 5).
+        // Idempotent; called by VosskWorld.EnsureBuilt on first
+        // travel (build 3), never at startup. Does NOT call
+        // OceanStations.Ensure (its own EnsureVossk, called by
+        // VosskWorld) and does NOT add OceanFishing — fishing
+        // follows the creatures in build 2b.
+        private static bool s_vosskBuilt;
+        public static void EnsureVossk()
+        {
+            if (s_vosskBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureVossk before the Terran ocean exists.");
+                return;
+            }
+            s_vosskBuilt = true;
+            instance.BuildVosskWorld();
+        }
+
+        private void BuildVosskWorld()
+        {
+            float offsetX = WorldData.WorldOffsetX;
+            BuildWater(offsetX, "Vossk");
+            BuildSeabedExtension(offsetX, "Vossk");
+            BuildBridge(offsetX, "Vossk");
+            BuildRig(offsetX, "Vossk", TownId.VosskOilRig);
+            BuildSkyStation(offsetX, "Vossk", TownId.VosskSkyStation);
+            BuildWaterStation(offsetX, "Vossk", TownId.VosskWaterStation);
+            BuildGuideBeacons(offsetX, "Vossk");
         }
 
         // ------------------------------------------------------------------
@@ -597,26 +638,30 @@ namespace Groundfire
         /// True when (x, z) is over a drivable deck/pad, with its top
         /// height in deckY. The bridge strip, rig deck, sky pad and
         /// water pad are all decks; everything else is terrain.
+        /// 2026-12-02 (build 17): position-routed — the deck rects
+        /// are offset by the world the position stands in (the
+        /// Vossk decks are the Terran decks +20,000 m on X).
         /// </summary>
         public static bool TryDeckHeight(float x, float z, out float deckY)
         {
+            float offsetX = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
             // Bridge deck strip (a little past both ends so the joins
             // blend with the approach road and the rig deck).
-            if (Mathf.Abs(x) <= BridgeDeckWidth * 0.5f + 0.2f
+            if (Mathf.Abs(x - offsetX) <= BridgeDeckWidth * 0.5f + 0.2f
                 && z <= BridgeNorthEnd.y + 2f && z >= BridgeSouthEnd.y - 2f)
             {
                 deckY = BridgeDeckHeightAt(z);
                 return true;
             }
             // Rig deck.
-            if (Mathf.Abs(x - RigCentre.x) <= RigDeckHalfSize
+            if (Mathf.Abs(x - (RigCentre.x + offsetX)) <= RigDeckHalfSize
                 && Mathf.Abs(z - RigCentre.y) <= RigDeckHalfSize)
             {
                 deckY = RigDeckY;
                 return true;
             }
             // Sky pad (disc).
-            float skyDx = x - SkyStationCentre.x;
+            float skyDx = x - (SkyStationCentre.x + offsetX);
             float skyDz = z - SkyStationCentre.z;
             if (skyDx * skyDx + skyDz * skyDz <= SkyPadRadius * SkyPadRadius)
             {
@@ -624,7 +669,7 @@ namespace Groundfire
                 return true;
             }
             // Water station pad.
-            if (Mathf.Abs(x - WaterPadCentre.x) <= WaterPadHalfSize
+            if (Mathf.Abs(x - (WaterPadCentre.x + offsetX)) <= WaterPadHalfSize
                 && Mathf.Abs(z - WaterPadCentre.y) <= WaterPadHalfSize)
             {
                 deckY = WaterPadY;
@@ -686,17 +731,24 @@ namespace Groundfire
         /// above the water or under it. The fly floor and the
         /// player clamp use this (2D) test; IsInOcean adds the
         /// below-the-surface test for actually being in the water.
+        /// 2026-12-02 (build 17): position-routed — the rect is
+        /// the world the position stands in.
         /// </summary>
         public static bool IsOutsideLandRect(float x, float z)
         {
-            return x < WorldData.LandMinX || x > WorldData.LandMaxX
-                || z < WorldData.LandMinZ || z > WorldData.LandMaxZ;
+            return WorldData.IsOutsideLandRectFor(x, z, WorldData.WorldForX(x));
         }
 
         public static bool IsOutsideLandRect(Vector3 pos)
         {
             return IsOutsideLandRect(pos.x, pos.z);
         }
+
+        // 2026-12-02 (build 17): the X clamp limits per world —
+        // Z limits are identical in both worlds. VehicleController
+        // clamps the player to these once outside the land rect.
+        public static float OceanWestLimitFor(WorldId world) { return OceanWestLimit + WorldData.WorldOffsetFor(world); }
+        public static float OceanEastLimitFor(WorldId world) { return OceanEastLimit + WorldData.WorldOffsetFor(world); }
 
         /// <summary>
         /// True when the position is actually in the water: outside
@@ -752,30 +804,40 @@ namespace Groundfire
         // corners are beach above the waterline, so no gap shows.
         // UVs are world-proportional (span / 2000) so the noise
         // tile stays ~50 m on every band with the shared 40x scale.
-        private void BuildWater()
+        // 2026-12-02 (build 17): offsetX shifts the band rects to
+        // the Vossk ocean; suffix names the Vossk bands.
+        private void BuildWater(float offsetX, string nameSuffix)
         {
-            waterMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            waterMaterial.SetColor("_BaseColor", new Color(0.04f, 0.22f, 0.45f));
-            waterMaterial.SetFloat("_Metallic", 0.1f);
-            waterMaterial.SetFloat("_Smoothness", 0.85f);
+            Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            mat.SetColor("_BaseColor", new Color(0.04f, 0.22f, 0.45f));
+            mat.SetFloat("_Metallic", 0.1f);
+            mat.SetFloat("_Smoothness", 0.85f);
             // Double-sided: the surface must read from below too
             // (the player dives under it).
-            waterMaterial.SetInt("_Cull", 0);
+            mat.SetInt("_Cull", 0);
             Texture2D noise = BuildNoiseTexture(64, 1337);
-            waterMaterial.SetTexture("_BaseMap", noise);
+            mat.SetTexture("_BaseMap", noise);
             // Subtle tiling: each noise tile ~50 m, so the shimmer
             // reads as water texture, not a repeating pattern.
-            waterMaterial.mainTextureScale = new Vector2(40f, 40f);
+            mat.mainTextureScale = new Vector2(40f, 40f);
+            if (offsetX == 0f)
+            {
+                waterMaterial = mat;
+            }
+            else
+            {
+                waterMaterialVossk = mat;
+            }
 
-            BuildWaterBand("OceanSouth", -5000f, 5000f, OceanSouthEdge, -705f);
-            BuildWaterBand("OceanNorth", -5000f, 5000f, 3005f, WorldData.OceanMaxZ);
-            BuildWaterBand("OceanWest", WorldData.OceanMinX, -3005f, WorldData.LandMinZ, WorldData.LandMaxZ);
-            BuildWaterBand("OceanEast", 3005f, WorldData.OceanMaxX, WorldData.LandMinZ, WorldData.LandMaxZ);
+            BuildWaterBand("OceanSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("OceanNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3005f, WorldData.OceanMaxZ, mat);
+            BuildWaterBand("OceanWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("OceanEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
         }
 
         // One water quad over (xMin..xMax, zMin..zMax) at WaterY.
         // Double-sided, so the winding does not matter.
-        private void BuildWaterBand(string name, float xMin, float xMax, float zMin, float zMax)
+        private void BuildWaterBand(string name, float xMin, float xMax, float zMin, float zMax, Material material)
         {
             Mesh mesh = new Mesh();
             mesh.name = name;
@@ -804,7 +866,7 @@ namespace Groundfire
             GameObject go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = waterMaterial;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         // 2026-11-30 (Jesse: ocean on all sides): FOUR seabed
@@ -824,12 +886,15 @@ namespace Groundfire
         // trench walls read correctly. Dark blue-grey, near-black
         // at depth — a floor to catch the dive, not a vista.
         // 4 draw calls (one per band).
-        private void BuildSeabedExtension()
+        // 2026-12-02 (build 17): offsetX shifts the band rects to
+        // the Vossk ocean; the heights sample SampleHeight at world
+        // coords, which routes by position to the Vossk copy.
+        private void BuildSeabedExtension(float offsetX, string nameSuffix)
         {
-            BuildSeabedBand("OceanSeabedSouth", -5000f, 5000f, OceanSouthEdge, -1000f);
-            BuildSeabedBand("OceanSeabedNorth", -5000f, 5000f, 3300f, WorldData.OceanMaxZ);
-            BuildSeabedBand("OceanSeabedWest", WorldData.OceanMinX, -3300f, -1000f, 3300f);
-            BuildSeabedBand("OceanSeabedEast", 3300f, WorldData.OceanMaxX, -1000f, 3300f);
+            BuildSeabedBand("OceanSeabedSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -1000f);
+            BuildSeabedBand("OceanSeabedNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3300f, WorldData.OceanMaxZ);
+            BuildSeabedBand("OceanSeabedWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3300f + offsetX, -1000f, 3300f);
+            BuildSeabedBand("OceanSeabedEast" + nameSuffix, 3300f + offsetX, WorldData.OceanMaxX + offsetX, -1000f, 3300f);
         }
 
         // One seabed mesh over (xMin..xMax, zMin..zMax), sampled
@@ -912,7 +977,7 @@ namespace Groundfire
         // ------------------------------------------------------------------
         // Bridge (deck + glow + guardrails + piers)
         // ------------------------------------------------------------------
-        private void BuildBridge()
+        private void BuildBridge(float offsetX, string nameSuffix)
         {
             // Deck samples every 10 m from the approach road end to
             // the rig deck edge, Y from BridgeDeckHeightAt (ramp then
@@ -923,13 +988,13 @@ namespace Groundfire
             for (int i = 0; i <= steps; i++)
             {
                 float z = BridgeNorthEnd.y - i * (length / steps);
-                samples.Add(new Vector3(0f, BridgeDeckHeightAt(z), z));
+                samples.Add(new Vector3(offsetX, BridgeDeckHeightAt(z), z));
             }
-            BuildDeckRibbon(samples, BridgeDeckWidth, "BridgeDeck", WorldMaterials.RoadAsphalt);
-            BuildDeckGlow(samples, BridgeDeckWidth);
-            BuildDeckRails(samples, BridgeDeckWidth);
-            BuildDeckSlab(samples, BridgeDeckWidth);
-            BuildPiers(samples);
+            BuildDeckRibbon(samples, BridgeDeckWidth, "BridgeDeck" + nameSuffix, WorldMaterials.RoadAsphalt);
+            BuildDeckGlow(samples, BridgeDeckWidth, nameSuffix);
+            BuildDeckRails(samples, BridgeDeckWidth, nameSuffix);
+            BuildDeckSlab(samples, BridgeDeckWidth, nameSuffix);
+            BuildPiers(samples, nameSuffix);
         }
 
         // Flat ribbon along explicit (x, y, z) samples — the deck is
@@ -983,7 +1048,7 @@ namespace Groundfire
 
         // Neon edge lines on the deck (same double-line recipe as the
         // road glow, at the deck height + 0.03 m).
-        private void BuildDeckGlow(List<Vector3> samples, float width)
+        private void BuildDeckGlow(List<Vector3> samples, float width, string nameSuffix)
         {
             List<Vector3> verts = new List<Vector3>();
             List<int> tris = new List<int>();
@@ -1027,13 +1092,13 @@ namespace Groundfire
                 }
             }
             Mesh mesh = new Mesh();
-            mesh.name = "BridgeDeckGlow";
+            mesh.name = "BridgeDeckGlow" + nameSuffix;
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            GameObject go = new GameObject("BridgeDeckGlow");
+            GameObject go = new GameObject("BridgeDeckGlow" + nameSuffix);
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
@@ -1042,7 +1107,7 @@ namespace Groundfire
         // Guardrails on the deck edges (vertical ribbons, 0.9 m tall,
         // both windings so they read from either side) + a neon strip
         // on the inner face.
-        private void BuildDeckRails(List<Vector3> samples, float width)
+        private void BuildDeckRails(List<Vector3> samples, float width, string nameSuffix)
         {
             List<Vector3> railVerts = new List<Vector3>();
             List<int> railTris = new List<int>();
@@ -1078,24 +1143,24 @@ namespace Groundfire
                 }
             }
             Mesh railMesh = new Mesh();
-            railMesh.name = "BridgeRails";
+            railMesh.name = "BridgeRails" + nameSuffix;
             railMesh.SetVertices(railVerts);
             railMesh.SetTriangles(railTris, 0);
             railMesh.SetUVs(0, railUvs);
             railMesh.RecalculateNormals();
             railMesh.RecalculateBounds();
-            GameObject railObject = new GameObject("BridgeRails");
+            GameObject railObject = new GameObject("BridgeRails" + nameSuffix);
             railObject.transform.SetParent(transform, false);
             railObject.AddComponent<MeshFilter>().sharedMesh = railMesh;
             railObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.ArchSilver;
             Mesh neonMesh = new Mesh();
-            neonMesh.name = "BridgeRailNeon";
+            neonMesh.name = "BridgeRailNeon" + nameSuffix;
             neonMesh.SetVertices(neonVerts);
             neonMesh.SetTriangles(neonTris, 0);
             neonMesh.SetUVs(0, neonUvs);
             neonMesh.RecalculateNormals();
             neonMesh.RecalculateBounds();
-            GameObject neonObject = new GameObject("BridgeRailNeon");
+            GameObject neonObject = new GameObject("BridgeRailNeon" + nameSuffix);
             neonObject.transform.SetParent(transform, false);
             neonObject.AddComponent<MeshFilter>().sharedMesh = neonMesh;
             neonObject.AddComponent<MeshRenderer>().sharedMaterial = WorldMaterials.NeonBlue;
@@ -1104,7 +1169,7 @@ namespace Groundfire
         // Deck slab: one box per 10 m segment, 0.8 m thick under the
         // ribbon, so the deck reads as a solid structure from the
         // side and from the water — not a paper strip.
-        private void BuildDeckSlab(List<Vector3> samples, float width)
+        private void BuildDeckSlab(List<Vector3> samples, float width, string nameSuffix)
         {
             List<Matrix4x4> boxes = new List<Matrix4x4>();
             for (int i = 1; i < samples.Count; i++)
@@ -1117,7 +1182,7 @@ namespace Groundfire
                     new Vector3(mid.x, mid.y - 0.45f, mid.z),
                     Quaternion.identity, new Vector3(width, 0.8f, len + 0.2f)));
             }
-            PropMeshUtil.CreateCombined("BridgeSlab", transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("BridgeSlab" + nameSuffix, transform, PropMeshUtil.Cube,
                 boxes, WorldMaterials.Get(new Color(0.32f, 0.34f, 0.38f), 0.3f, 0.6f), false);
         }
 
@@ -1125,7 +1190,7 @@ namespace Groundfire
         // underside, every ~25 m. The seabed under the bridge is the
         // gentle -8..-25 m shelf (the trench is at x -150, clear of
         // the bridge), so piers are 15-30 m tall.
-        private void BuildPiers(List<Vector3> samples)
+        private void BuildPiers(List<Vector3> samples, string nameSuffix)
         {
             List<Matrix4x4> piers = new List<Matrix4x4>();
             for (int i = 2; i < samples.Count - 1; i += 2)
@@ -1150,7 +1215,7 @@ namespace Groundfire
                     new Vector3(p.x, baseY + height * 0.5f, p.z),
                     Quaternion.identity, new Vector3(2.4f, height, 2.4f)));
             }
-            PropMeshUtil.CreateCombined("BridgePiers", transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("BridgePiers" + nameSuffix, transform, PropMeshUtil.Cylinder,
                 piers, WorldMaterials.Get(new Color(0.32f, 0.34f, 0.38f), 0.3f, 0.6f), false);
         }
 
@@ -1186,17 +1251,21 @@ namespace Groundfire
         // ------------------------------------------------------------------
         // Oil rig
         // ------------------------------------------------------------------
-        private void BuildRig()
+        private void BuildRig(float offsetX, string nameSuffix, TownId rigTown)
         {
-            GameObject rigRoot = new GameObject("OilRig");
+            GameObject rigRoot = new GameObject("OilRig" + nameSuffix);
+            // 2026-12-02 (build 17): cx/cz are the rig centre in
+            // this world (Vossk = Terran + 20,000 m on X).
+            float cx = RigCentre.x + offsetX;
+            float cz = RigCentre.y;
             rigRoot.transform.SetParent(transform, false);
 
             // Deck slab 40 x 40 m, top at +6 m.
             List<Matrix4x4> deck = new List<Matrix4x4>();
             deck.Add(Matrix4x4.TRS(
-                new Vector3(RigCentre.x, RigDeckY - 1.5f, RigCentre.y),
+                new Vector3(cx, RigDeckY - 1.5f, cz),
                 Quaternion.identity, new Vector3(40f, 3f, 40f)));
-            PropMeshUtil.CreateCombined("RigDeck", rigRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RigDeck" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
                 deck, WorldMaterials.Get(new Color(0.25f, 0.27f, 0.31f), 0.4f, 0.6f), false);
 
             // Legs: 4 cylinders at the deck corners, down to the seabed.
@@ -1205,8 +1274,8 @@ namespace Groundfire
             {
                 foreach (float sz in new float[] { -16f, 16f })
                 {
-                    float lx = RigCentre.x + sx;
-                    float lz = RigCentre.y + sz;
+                    float lx = cx + sx;
+                    float lz = cz + sz;
                     float seabed = TerrainGenerator.SampleHeight(lx, lz);
                     // 2026-12-01 (Jesse: 25% beach): the rig sits
                     // over the drop-off — its legs stop at
@@ -1219,15 +1288,15 @@ namespace Groundfire
                         Quaternion.identity, new Vector3(3f, height, 3f)));
                 }
             }
-            PropMeshUtil.CreateCombined("RigLegs", rigRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("RigLegs" + nameSuffix, rigRoot.transform, PropMeshUtil.Cylinder,
                 legs, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
 
             // Derrick on its own platform east of the deck (kept off
             // the deck so the hangar view never clips it): stacked
             // boxes 30 m tall + an emissive flare at the top.
             // Platform 10 x 10 m on two legs, centred (28, -850).
-            float platX = RigCentre.x + 28f;
-            float platZ = RigCentre.y;
+            float platX = cx + 28f;
+            float platZ = cz;
             float platSeabed = TerrainGenerator.SampleHeight(platX, platZ);
             // 2026-12-01 (Jesse: 25% beach): the platform sits
             // over the drop-off — its legs stop at
@@ -1236,7 +1305,7 @@ namespace Groundfire
             List<Matrix4x4> plat = new List<Matrix4x4>();
             plat.Add(Matrix4x4.TRS(new Vector3(platX, RigDeckY - 1f, platZ),
                 Quaternion.identity, new Vector3(10f, 2f, 10f)));
-            PropMeshUtil.CreateCombined("RigDerrickPlatform", rigRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RigDerrickPlatform" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
                 plat, WorldMaterials.Get(new Color(0.25f, 0.27f, 0.31f), 0.4f, 0.6f), false);
             List<Matrix4x4> platLegs = new List<Matrix4x4>();
             foreach (float s in new float[] { -3f, 3f })
@@ -1247,7 +1316,7 @@ namespace Groundfire
                     new Vector3(platX + s, platSeabed + height * 0.5f, platZ),
                     Quaternion.identity, new Vector3(2f, height, 2f)));
             }
-            PropMeshUtil.CreateCombined("RigDerrickLegs", rigRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("RigDerrickLegs" + nameSuffix, rigRoot.transform, PropMeshUtil.Cylinder,
                 platLegs, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
             // Derrick: real models (3DAssets.dev, Offshore Oil Rig
             // pack, CC0) — drill floor + 3 lattice sections + crown
@@ -1262,15 +1331,15 @@ namespace Groundfire
             // drill floor swallowed the leg bottoms; the new slab
             // + pumpjack leaves the corners open). Platform + legs
             // above are unchanged.
-            StructureModels.Place(rigRoot.transform, "DrillFloor", "RigDrillFloor",
+            StructureModels.Place(rigRoot.transform, "DrillFloor", "RigDrillFloor" + nameSuffix,
                 new Vector3(platX, RigDeckY + 3.02f, platZ), 0f);
-            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection1",
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection1" + nameSuffix,
                 new Vector3(platX, RigDeckY + 4.42f, platZ), 0f);
-            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection2",
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection2" + nameSuffix,
                 new Vector3(platX, RigDeckY + 12.42f, platZ), 0f);
-            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection3",
+            StructureModels.Place(rigRoot.transform, "DerrickSection", "RigDerrickSection3" + nameSuffix,
                 new Vector3(platX, RigDeckY + 20.42f, platZ), 0f);
-            StructureModels.Place(rigRoot.transform, "CrownBlock", "RigCrownBlock",
+            StructureModels.Place(rigRoot.transform, "CrownBlock", "RigCrownBlock" + nameSuffix,
                 new Vector3(platX, RigDeckY + 25.16f, platZ), 0f);
             // Flare boom: artist models — two inclined lattice
             // truss sections + pipe tip, running +X from the deck's
@@ -1281,17 +1350,17 @@ namespace Groundfire
             // the deck. The emissive flame ball moves to the boom
             // tip (was at the derrick top, (28, 39.5, -850) — now
             // (42.5, 18.7, -858), past the tip's far end).
-            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom1",
-                new Vector3(RigCentre.x + 23.14f, RigDeckY + 3.69f, RigCentre.y - 8f), 90f);
-            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom2",
-                new Vector3(RigCentre.x + 33.14f, RigDeckY + 9.69f, RigCentre.y - 8f), 90f);
-            StructureModels.Place(rigRoot.transform, "FlareBoomTip", "RigFlareTip",
-                new Vector3(RigCentre.x + 39.91f, RigDeckY + 12.69f, RigCentre.y - 8f), 90f);
+            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom1" + nameSuffix,
+                new Vector3(cx + 23.14f, RigDeckY + 3.69f, cz - 8f), 90f);
+            StructureModels.Place(rigRoot.transform, "FlareBoomSection", "RigFlareBoom2" + nameSuffix,
+                new Vector3(cx + 33.14f, RigDeckY + 9.69f, cz - 8f), 90f);
+            StructureModels.Place(rigRoot.transform, "FlareBoomTip", "RigFlareTip" + nameSuffix,
+                new Vector3(cx + 39.91f, RigDeckY + 12.69f, cz - 8f), 90f);
             List<Matrix4x4> flareBall = new List<Matrix4x4>();
             flareBall.Add(Matrix4x4.TRS(
-                new Vector3(RigCentre.x + 42.5f, RigDeckY + 12.7f, RigCentre.y - 8f),
+                new Vector3(cx + 42.5f, RigDeckY + 12.7f, cz - 8f),
                 Quaternion.identity, new Vector3(1.6f, 1.6f, 1.6f)));
-            PropMeshUtil.CreateCombined("RigFlareBall", rigRoot.transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("RigFlareBall" + nameSuffix, rigRoot.transform, PropMeshUtil.Sphere,
                 flareBall, WorldMaterials.GetEmissive(new Color(1f, 0.6f, 0.15f)), false);
 
             // Crane: artist model (J-Toastie "Crane", CC-BY 3.0)
@@ -1304,34 +1373,34 @@ namespace Groundfire
             // z-fighting); the mast stands at x +11.1, the hook
             // hangs at x +3.3, the counter-jib tip at x +19.8
             // (just inside the deck edge).
-            StructureModels.Place(rigRoot.transform, "PedestalCrane", "RigCrane",
-                new Vector3(RigCentre.x + 8.5f, RigDeckY + 5.97f, RigCentre.y + 14f), 90f);
+            StructureModels.Place(rigRoot.transform, "PedestalCrane", "RigCrane" + nameSuffix,
+                new Vector3(cx + 8.5f, RigDeckY + 5.97f, cz + 14f), 90f);
 
             // Deck buildings: artist model (Quaternius "Container
             // Small", CC0) — two container modules at the old
             // building spots, doors on the +X ends facing the deck
             // centre, each with a flat roof panel on top.
-            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding1",
-                new Vector3(RigCentre.x - 12f, RigDeckY + 1.92f, RigCentre.y - 12f), 0f);
-            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding1Roof",
-                new Vector3(RigCentre.x - 12f, RigDeckY + 4.04f, RigCentre.y - 12f), 0f);
-            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding2",
-                new Vector3(RigCentre.x - 12f, RigDeckY + 1.92f, RigCentre.y + 10f), 0f);
-            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding2Roof",
-                new Vector3(RigCentre.x - 12f, RigDeckY + 4.04f, RigCentre.y + 10f), 0f);
+            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding1" + nameSuffix,
+                new Vector3(cx - 12f, RigDeckY + 1.92f, cz - 12f), 0f);
+            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding1Roof" + nameSuffix,
+                new Vector3(cx - 12f, RigDeckY + 4.04f, cz - 12f), 0f);
+            StructureModels.Place(rigRoot.transform, "AccommodationModule", "RigBuilding2" + nameSuffix,
+                new Vector3(cx - 12f, RigDeckY + 1.92f, cz + 10f), 0f);
+            StructureModels.Place(rigRoot.transform, "ModuleRoof", "RigBuilding2Roof" + nameSuffix,
+                new Vector3(cx - 12f, RigDeckY + 4.04f, cz + 10f), 0f);
 
             // Perimeter neon + corner beacons (red, full-bright like
             // the aviation beacons — they stay lit day and night).
             List<Matrix4x4> neon = new List<Matrix4x4>();
-            neon.Add(Matrix4x4.TRS(new Vector3(RigCentre.x, RigDeckY + 0.2f, RigCentre.y - 19.8f),
+            neon.Add(Matrix4x4.TRS(new Vector3(cx, RigDeckY + 0.2f, cz - 19.8f),
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
-            neon.Add(Matrix4x4.TRS(new Vector3(RigCentre.x, RigDeckY + 0.2f, RigCentre.y + 19.8f),
+            neon.Add(Matrix4x4.TRS(new Vector3(cx, RigDeckY + 0.2f, cz + 19.8f),
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
-            neon.Add(Matrix4x4.TRS(new Vector3(RigCentre.x - 19.8f, RigDeckY + 0.2f, RigCentre.y),
+            neon.Add(Matrix4x4.TRS(new Vector3(cx - 19.8f, RigDeckY + 0.2f, cz),
                 Quaternion.identity, new Vector3(0.3f, 0.35f, 40f)));
-            neon.Add(Matrix4x4.TRS(new Vector3(RigCentre.x + 19.8f, RigDeckY + 0.2f, RigCentre.y),
+            neon.Add(Matrix4x4.TRS(new Vector3(cx + 19.8f, RigDeckY + 0.2f, cz),
                 Quaternion.identity, new Vector3(0.3f, 0.35f, 40f)));
-            PropMeshUtil.CreateCombined("RigNeon", rigRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("RigNeon" + nameSuffix, rigRoot.transform, PropMeshUtil.Cube,
                 neon, WorldMaterials.NeonBlue, false);
             List<Matrix4x4> beacons = new List<Matrix4x4>();
             foreach (float sx in new float[] { -19f, 19f })
@@ -1339,39 +1408,39 @@ namespace Groundfire
                 foreach (float sz in new float[] { -19f, 19f })
                 {
                     beacons.Add(Matrix4x4.TRS(
-                        new Vector3(RigCentre.x + sx, RigDeckY + 1f, RigCentre.y + sz),
+                        new Vector3(cx + sx, RigDeckY + 1f, cz + sz),
                         Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
                 }
             }
-            PropMeshUtil.CreateCombined("RigBeacons", rigRoot.transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("RigBeacons" + nameSuffix, rigRoot.transform, PropMeshUtil.Sphere,
                 beacons, WorldMaterials.BeaconRed, false);
 
             // Garage trigger on the deck (same garage, same roster).
-            CreateGarageZone(rigRoot.transform, TownId.OilRig,
-                new Vector3(RigCentre.x, RigDeckY, RigCentre.y), 20f);
+            CreateGarageZone(rigRoot.transform, rigTown,
+                new Vector3(cx, RigDeckY, cz), 20f);
         }
 
         // ------------------------------------------------------------------
         // Sky station (~200 m)
         // ------------------------------------------------------------------
-        private void BuildSkyStation()
+        private void BuildSkyStation(float offsetX, string nameSuffix, TownId skyTown)
         {
-            GameObject skyRoot = new GameObject("SkyStation");
+            GameObject skyRoot = new GameObject("SkyStation" + nameSuffix);
             skyRoot.transform.SetParent(transform, false);
-            Vector3 c = SkyStationCentre;
+            Vector3 c = SkyStationCentre + new Vector3(offsetX, 0f, 0f);
 
             // Platform disc, 36 m across, 2 m thick, top at 200 m.
             List<Matrix4x4> disc = new List<Matrix4x4>();
             disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
                 Quaternion.identity, new Vector3(SkyPadRadius * 2f, 2f, SkyPadRadius * 2f)));
-            PropMeshUtil.CreateCombined("SkyPlatform", skyRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("SkyPlatform" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
                 disc, WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.4f, 0.6f), false);
 
             // Neon rim ring (thin cylinder, slightly wider than the disc).
             List<Matrix4x4> rim = new List<Matrix4x4>();
             rim.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 0.1f, c.z),
                 Quaternion.identity, new Vector3(SkyPadRadius * 2f + 0.6f, 0.4f, SkyPadRadius * 2f + 0.6f)));
-            PropMeshUtil.CreateCombined("SkyRim", skyRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("SkyRim" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
                 rim, WorldMaterials.NeonBlue, false);
 
             // Control tower at the north rim (kept low and at the rim
@@ -1381,7 +1450,7 @@ namespace Groundfire
             // turret, base on the pad top, ladder facing the pad
             // centre (-Z). Its glass cupola glows cyan like the old
             // SkyTowerGlass (emissive in the spec).
-            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTower",
+            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTower" + nameSuffix,
                 new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f);
 
             // Beacon mast at the south rim + red beacon + a faint
@@ -1389,17 +1458,17 @@ namespace Groundfire
             List<Matrix4x4> mast = new List<Matrix4x4>();
             mast.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 6f, c.z - 15f),
                 Quaternion.identity, new Vector3(0.6f, 12f, 0.6f)));
-            PropMeshUtil.CreateCombined("SkyMast", skyRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("SkyMast" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
                 mast, WorldMaterials.ArchSilver, false);
             List<Matrix4x4> beacon = new List<Matrix4x4>();
             beacon.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 12.6f, c.z - 15f),
                 Quaternion.identity, new Vector3(1.2f, 1.2f, 1.2f)));
-            PropMeshUtil.CreateCombined("SkyBeacon", skyRoot.transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SkyBeacon" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
                 beacon, WorldMaterials.BeaconRed, false);
             List<Matrix4x4> beam = new List<Matrix4x4>();
             beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
                 Quaternion.identity, new Vector3(3f, 80f, 3f)));
-            PropMeshUtil.CreateCombined("SkyBeam", skyRoot.transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("SkyBeam" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
                 beam, WorldMaterials.GetTransparentUnlit(new Color(0.25f, 0.6f, 1f, 0.10f)), false);
 
             // Perimeter lights around the rim.
@@ -1411,12 +1480,12 @@ namespace Groundfire
                     new Vector3(c.x + Mathf.Cos(a) * 17f, c.y + 0.5f, c.z + Mathf.Sin(a) * 17f),
                     Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
             }
-            PropMeshUtil.CreateCombined("SkyRimLights", skyRoot.transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("SkyRimLights" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
                 rimLights, WorldMaterials.NeonBlue, false);
 
             // Garage trigger on the pad (dock: fly into the pad zone
             // and INTERACT — same garage, same roster).
-            CreateGarageZone(skyRoot.transform, TownId.SkyStation,
+            CreateGarageZone(skyRoot.transform, skyTown,
                 new Vector3(c.x, c.y, c.z), 15f);
         }
 
@@ -1426,17 +1495,17 @@ namespace Groundfire
         // ~30000 m down on the trench floor, which stays at -30000 m
         // below the platform for the crush-depth endgame)
         // ------------------------------------------------------------------
-        private void BuildWaterStation()
+        private void BuildWaterStation(float offsetX, string nameSuffix, TownId waterTown)
         {
-            GameObject waterRoot = new GameObject("WaterStation");
+            GameObject waterRoot = new GameObject("WaterStation" + nameSuffix);
             waterRoot.transform.SetParent(transform, false);
-            Vector2 pc = WaterPadCentre;
+            Vector2 pc = WaterPadCentre + new Vector2(offsetX, 0f);
 
             // Pad slab 40 x 40 m, top at -1000 m.
             List<Matrix4x4> pad = new List<Matrix4x4>();
             pad.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY - 1f, pc.y),
                 Quaternion.identity, new Vector3(40f, 2f, 40f)));
-            PropMeshUtil.CreateCombined("WaterPad", waterRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("WaterPad" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
                 pad, WorldMaterials.Get(new Color(0.22f, 0.24f, 0.28f), 0.4f, 0.6f), false);
 
             // Habitat dome WEST of the pad (kept off the pad so the
@@ -1448,24 +1517,24 @@ namespace Groundfire
             // windows are gone — the real dome carries its own
             // airlock detail.
             Vector3 domeCentre = new Vector3(pc.x - 35f, WaterStationCentre.y, pc.y);
-            StructureModels.Place(waterRoot.transform, "DomeHabitat", "WaterDome",
+            StructureModels.Place(waterRoot.transform, "DomeHabitat", "WaterDome" + nameSuffix,
                 new Vector3(domeCentre.x, domeCentre.y + 1f, domeCentre.z), 0f);
             List<Matrix4x4> walkway = new List<Matrix4x4>();
             walkway.Add(Matrix4x4.TRS(new Vector3(pc.x - 26f, WaterPadY - 0.5f, pc.y),
                 Quaternion.identity, new Vector3(12f, 1f, 4f)));
-            PropMeshUtil.CreateCombined("WaterWalkway", waterRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("WaterWalkway" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
                 walkway, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.4f, 0.5f), false);
 
             // Dock tower on the pad's west edge + cyan beacon. Real
             // model (same pack, CC0) — communications relay mast,
             // 10 m tall, base on the pad top; the beacon moves from
             // padY + 12.6 to padY + 10.6 (the mast top).
-            StructureModels.Place(waterRoot.transform, "RelayMast", "WaterTower",
+            StructureModels.Place(waterRoot.transform, "RelayMast", "WaterTower" + nameSuffix,
                 new Vector3(pc.x - 16f, WaterPadY + 4.99f, pc.y), 0f);
             List<Matrix4x4> towerBeacon = new List<Matrix4x4>();
             towerBeacon.Add(Matrix4x4.TRS(new Vector3(pc.x - 16f, WaterPadY + 10.6f, pc.y),
                 Quaternion.identity, new Vector3(1.4f, 1.4f, 1.4f)));
-            PropMeshUtil.CreateCombined("WaterTowerBeacon", waterRoot.transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("WaterTowerBeacon" + nameSuffix, waterRoot.transform, PropMeshUtil.Sphere,
                 towerBeacon, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
 
             // Perimeter neon on the pad edge.
@@ -1474,12 +1543,12 @@ namespace Groundfire
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
             neon.Add(Matrix4x4.TRS(new Vector3(pc.x, WaterPadY + 0.2f, pc.y + 19.8f),
                 Quaternion.identity, new Vector3(40f, 0.35f, 0.3f)));
-            PropMeshUtil.CreateCombined("WaterPadNeon", waterRoot.transform, PropMeshUtil.Cube,
+            PropMeshUtil.CreateCombined("WaterPadNeon" + nameSuffix, waterRoot.transform, PropMeshUtil.Cube,
                 neon, WorldMaterials.NeonBlue, false);
 
             // Garage trigger on the pad (dock: dive onto the pad and
             // INTERACT — same garage, same roster).
-            CreateGarageZone(waterRoot.transform, TownId.WaterStation,
+            CreateGarageZone(waterRoot.transform, waterTown,
                 new Vector3(pc.x, WaterPadY, pc.y), 15f);
         }
 
@@ -1501,7 +1570,7 @@ namespace Groundfire
         // beyond fog range — so the descent is by the dive gauge
         // ("DIVING — N m") and the markers are confirmation when
         // they drift past, not a lit path.
-        private void BuildGuideBeacons()
+        private void BuildGuideBeacons(float offsetX, string nameSuffix)
         {
             List<Matrix4x4> posts = new List<Matrix4x4>();
             List<Matrix4x4> lights = new List<Matrix4x4>();
@@ -1509,7 +1578,7 @@ namespace Groundfire
             for (int i = 0; i < zs.Length; i++)
             {
                 float z = zs[i];
-                float x = TrenchX + (i % 2 == 0 ? -10f : 10f);
+                float x = TrenchX + offsetX + (i % 2 == 0 ? -10f : 10f);
                 float floor = TerrainGenerator.SampleHeight(x, z);
                 posts.Add(Matrix4x4.TRS(new Vector3(x, floor + 1.5f, z),
                     Quaternion.identity, new Vector3(0.4f, 3f, 0.4f)));
@@ -1527,13 +1596,13 @@ namespace Groundfire
             // unaffected.
             for (int km = 1; km <= 29; km++)
             {
-                float markerX = (km == 15 || km == 25) ? -195f : TrenchX + 12f;
+                float markerX = (km == 15 || km == 25) ? -195f + offsetX : TrenchX + offsetX + 12f;
                 lights.Add(Matrix4x4.TRS(new Vector3(markerX, -1000f * km, TrenchZSouth),
                     Quaternion.identity, new Vector3(2f, 2f, 2f)));
             }
-            PropMeshUtil.CreateCombined("TrenchBeaconPosts", transform, PropMeshUtil.Cylinder,
+            PropMeshUtil.CreateCombined("TrenchBeaconPosts" + nameSuffix, transform, PropMeshUtil.Cylinder,
                 posts, WorldMaterials.Get(new Color(0.30f, 0.32f, 0.36f), 0.5f, 0.5f), false);
-            PropMeshUtil.CreateCombined("TrenchBeaconLights", transform, PropMeshUtil.Sphere,
+            PropMeshUtil.CreateCombined("TrenchBeaconLights" + nameSuffix, transform, PropMeshUtil.Sphere,
                 lights, WorldMaterials.GetEmissive(new Color(0.20f, 0.85f, 1f)), false);
         }
 
@@ -1555,11 +1624,21 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void Update()
         {
-            if (waterMaterial != null)
+            // 2026-12-02 (build 17): both oceans scroll together
+            // (one shared offset — the two materials are identical).
+            if (waterMaterial != null || waterMaterialVossk != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
-                waterMaterial.mainTextureOffset = new Vector2(waterScrollU, waterScrollV);
+                Vector2 offset = new Vector2(waterScrollU, waterScrollV);
+                if (waterMaterial != null)
+                {
+                    waterMaterial.mainTextureOffset = offset;
+                }
+                if (waterMaterialVossk != null)
+                {
+                    waterMaterialVossk.mainTextureOffset = offset;
+                }
             }
             UpdateEnvironment();
         }
@@ -1578,11 +1657,17 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
-            if (Vector3.Distance(p, SkyStationCentre) <= WorldData.GarageRadius)
+            // 2026-12-02 (build 17): both worlds' pads — the Vossk
+            // sky/water pads are the Terran pads +20,000 m on X.
+            Vector3 skyVossk = SkyStationCentre + WorldData.WorldOffset;
+            Vector3 waterVossk = new Vector3(WaterPadCentre.x + WorldData.WorldOffsetX, WaterPadY, WaterPadCentre.y);
+            if (Vector3.Distance(p, SkyStationCentre) <= WorldData.GarageRadius
+                || Vector3.Distance(p, skyVossk) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Sky);
             }
-            else if (Vector3.Distance(p, new Vector3(WaterPadCentre.x, WaterPadY, WaterPadCentre.y)) <= WorldData.GarageRadius)
+            else if (Vector3.Distance(p, new Vector3(WaterPadCentre.x, WaterPadY, WaterPadCentre.y)) <= WorldData.GarageRadius
+                || Vector3.Distance(p, waterVossk) <= WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
@@ -1623,10 +1708,12 @@ namespace Groundfire
             // rect) as well as below the surface; space / moon
             // are excluded outright (IsInSpace).
             Vector3 camPos = cam.transform.position;
-            bool overLand = camPos.x >= WorldData.LandMinX
-                && camPos.x <= WorldData.LandMaxX
-                && camPos.z >= WorldData.LandMinZ
-                && camPos.z <= WorldData.LandMaxZ;
+            // 2026-12-02 (build 17): the land test is world-aware
+            // — IsOutsideLandRect routes by position, so a camera
+            // over dry Vossk land (x≈20000) is land, not ocean.
+            // (The old inline Terran rect painted the underwater
+            // look over the whole Vossk landmass.)
+            bool overLand = !IsOutsideLandRect(camPos);
             if (camPos.y < WaterY && !MineGateway.IsUnderground
                 && !overLand && !JumpGateSystem.IsInSpace)
             {

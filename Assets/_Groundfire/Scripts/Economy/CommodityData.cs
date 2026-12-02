@@ -549,16 +549,17 @@ namespace Groundfire
         {
             int c = (int)commodity;
             int t = (int)town;
-            if (c < 0 || c >= basePrices.Length || t < 0 || t > 21)
+            if (c < 0 || c >= basePrices.Length || t < 0 || t > 43)
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);
                 return 1.0f;
             }
             // The eight ocean stations (TownIds 6-13), the five
-            // new-region towns (TownIds 14-18) and the three mine
-            // stations (TownIds 19-21) share the WaterStation
-            // price column (index 5) — the multiplier tables have 6
-            // columns, one per original town/station.
+            // new-region towns (TownIds 14-18), the three mine
+            // stations (TownIds 19-21) and all 22 Vossk mirror
+            // towns (TownIds 22-43, build 17) share the
+            // WaterStation price column (index 5) — the multiplier
+            // tables have 6 columns, one per original town/station.
             int col = t > 5 ? 5 : t;
             if (c < 8)
             {
