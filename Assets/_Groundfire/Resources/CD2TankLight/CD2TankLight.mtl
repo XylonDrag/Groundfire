@@ -1,0 +1,11 @@
+# CD2TankLight — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+newmtl tank_track_mt
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2TankLight_tex0.png
+newmtl light
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2TankLight_tex0.png

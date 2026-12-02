@@ -1,0 +1,11 @@
+# CD2EnergyCar — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+newmtl energy_car
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2EnergyCar_tex0.png
+newmtl wheel_02_yellow
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2EnergyCar_tex0.png

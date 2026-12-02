@@ -1,0 +1,11 @@
+# CD2Tank — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+newmtl tank
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2Tank_tex0.png
+newmtl tank_track
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2Tank_tex0.png

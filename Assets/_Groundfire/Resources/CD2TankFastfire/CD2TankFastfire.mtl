@@ -1,0 +1,11 @@
+# CD2TankFastfire — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+newmtl fast_fire
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2TankFastfire_tex0.png
+newmtl tank_track_mt
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2TankFastfire_tex0.png

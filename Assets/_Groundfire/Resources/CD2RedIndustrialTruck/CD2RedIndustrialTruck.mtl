@@ -1,0 +1,11 @@
+# CD2RedIndustrialTruck — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+newmtl industrial_red
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2RedIndustrialTruck_tex0.png
+newmtl wheel_03_red
+Ka 0.2 0.2 0.2
+Kd 1.0 1.0 1.0
+Ks 0.4 0.4 0.4
+map_Kd CD2RedIndustrialTruck_tex0.png

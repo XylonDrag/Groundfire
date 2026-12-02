@@ -555,6 +555,16 @@ namespace Groundfire
                 "seaQuest DSV", "Josh Hooker / Chris Kuhn", "No license stated",
                 "https://share.google/IGemesktADNypIl6Y",
                 "SeaQuest submarine model — main body + 4 tail fins, from The seaQuest DSV VAULT renders page"),
+            // 2026-12-02 (build #23: all 35 Crash Drive 2 vehicles —
+            // the 30 garage cars + 5 tank variants — converted from the
+            // game's own files. The game's credits panel names everyone
+            // below; no license is stated anywhere in the game, so none
+            // is claimed here. Stunt tracks, stunt systems and props
+            // follow in a later build and extend this entry.)
+            new CreditEntry("DOWNLOADED MODELS",
+                "Crash Drive 2 — vehicles", "M2H — Matt Hergaarden, Mike Hergaarden, Glenn Comis", "No license stated",
+                "https://www.m2h.nl/games/crash-drive-2/",
+                "All 30 garage cars + 5 tank variants from Crash Drive 2 (© M2H B.V.). A Game By: Matt Hergaarden, Mike Hergaarden, Glenn Comis; Development Support: RageSquid (Roel Ezendam, Gabrian van Houdt, Lex Decrauw); GUI Design: Berend van Gorkom; Music & Sound Design: Bart Delissen, Hessel van Hoorn, Bas Welling; Publisher: M2H; Thanks to: Dutch Game Garden, Anouk Roemer, Pieter Nieman, Gamedrive."),
             // 2026-11-30 (Jesse: ground textures from online, credit
             // each). All seven terrain layers now use real CC0 textures
             // from ambientCG (verified from the source pages' own HTML:
