@@ -228,6 +228,13 @@ namespace Groundfire
                     Debug.LogWarning("[GameManager] NpcSpawner.SpawnInitial failed: " + e.Message);
                 }
             }
+            // 2026-12-02 (build #46, Jesse — target practice
+            // range): three stationary practice NPCs per homeworld
+            // (Terran here; Vossk via TargetRange.EnsureVossk in
+            // the Vossk build). Idempotent; the range spawns its
+            // targets on first Update and respawns each one a few
+            // seconds after it is destroyed.
+            TargetRange.Ensure();
             if (MobileControls.Instance != null)
             {
                 MobileControls.Instance.SetVisible(InputProvider.UsingTouch);

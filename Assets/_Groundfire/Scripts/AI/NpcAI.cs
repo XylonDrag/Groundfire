@@ -433,6 +433,38 @@ namespace Groundfire
         /// </summary>
         public bool IsRaider { get; private set; }
 
+        /// <summary>
+        /// 2026-12-02 (build #46, Jesse — target practice range):
+        /// true for a range practice dummy (TargetRange). It never
+        /// moves, never fires, never turns hostile, and its death
+        /// reports to TargetRange (respawn), never to NpcSpawner
+        /// (no police, no Vossk retaliation, no faction standing,
+        /// no traffic respawn). Set once by TargetRange right after
+        /// Setup, via MarkPracticeTarget.
+        /// </summary>
+        public bool IsPracticeTarget { get; private set; }
+
+        /// <summary>Hover point a practice target holds, set by
+        /// MarkPracticeTarget from the spawn transform.</summary>
+        private Vector3 practiceHoldPosition;
+
+        /// <summary>Yaw a practice target holds (west, toward the
+        /// towns), set by MarkPracticeTarget.</summary>
+        private float practiceHoldYaw;
+
+        /// <summary>
+        /// 2026-12-02 (build #46): flag this NPC as a target-range
+        /// practice dummy. Call right after Setup, before the first
+        /// Update runs — it snapshots the hover point and yaw that
+        /// Update holds every frame.
+        /// </summary>
+        public void MarkPracticeTarget()
+        {
+            IsPracticeTarget = true;
+            practiceHoldPosition = transform.position;
+            practiceHoldYaw = transform.eulerAngles.y;
+        }
+
         private void Awake()
         {
             vehicleController = GetComponent<VehicleController>();
@@ -676,7 +708,11 @@ namespace Groundfire
             }
 
             // Police and pre-hostile raiders arrive hostile: hits only damage them.
-            if (IsPolice || wasHostile)
+            // 2026-12-02 (build #46): practice targets too — a dummy
+            // never provokes, never turns hostile, never heals to a
+            // kill window; the pools drain and the hull dies exactly
+            // like a hostile's.
+            if (IsPolice || wasHostile || IsPracticeTarget)
             {
                 SyncHealth();
                 return;
@@ -1051,6 +1087,15 @@ namespace Groundfire
             switch (CurrentState)
             {
                 case NpcState.Wander:
+                    // 2026-12-02 (build #46): a practice target never
+                    // moves, never checks faction hostility, never
+                    // defends, never re-engages — it holds its hover
+                    // point until destroyed.
+                    if (IsPracticeTarget)
+                    {
+                        HoldPracticePosition();
+                        break;
+                    }
                     // 2026-11-30 (item 8): a Hostile-standing faction
                     // attacks on sight — no 3-hit rule. A defender
                     // check follows: Allied/Friendly neutrals join
@@ -1320,6 +1365,19 @@ namespace Groundfire
             orbitAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
             orbitDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
             groundAltitude = orbitAltitude;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #46): a practice target's whole
+        /// movement — it holds its hover point and yaw. Re-asserted
+        /// every frame (same pattern as UpdateOrbit's position set):
+        /// the disabled controller never moves the hull, but this
+        /// guarantees the dummy cannot drift, fall, or be pushed.
+        /// </summary>
+        private void HoldPracticePosition()
+        {
+            transform.position = practiceHoldPosition;
+            transform.rotation = Quaternion.Euler(0f, practiceHoldYaw, 0f);
         }
 
         private void UpdateOrbit(float dt)
@@ -2069,6 +2127,11 @@ namespace Groundfire
             // to the Terran singleton would land in the wrong lists
             // and trigger the wrong response. The fallback routes
             // by this NPC's own position when no owner was set.
+            // 2026-12-02 (build #46): a practice dummy's death is a
+            // respawn, not a crime — it reports to TargetRange only,
+            // never to NpcSpawner: no police, no Vossk retaliation,
+            // no faction standing, no traffic respawn, and no bounty
+            // (bounties only count RaiderAI deaths anyway).
             if (IsMoonNpc)
             {
                 MoonNpcSpawner moonSpawner = OwningMoonSpawner
@@ -2077,6 +2140,10 @@ namespace Groundfire
                 {
                     moonSpawner.OnMoonNpcDestroyed(this);
                 }
+            }
+            else if (IsPracticeTarget)
+            {
+                TargetRange.OnPracticeTargetDestroyed(this);
             }
             else
             {

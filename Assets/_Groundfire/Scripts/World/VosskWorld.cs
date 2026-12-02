@@ -104,7 +104,7 @@ namespace Groundfire
             "Terrain", "Ocean", "Towns", "Roads", "Props",
             "OceanStations", "Space", "JumpGate", "MoonStation",
             "MoonLander", "MoonNPCs", "MineGateway", "Mine",
-            "MineStations", "NPCs", "Creatures",
+            "MineStations", "NPCs", "Creatures", "TargetRange",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -125,6 +125,9 @@ namespace Groundfire
             MineStations.EnsureVossk,
             NpcSpawner.EnsureVossk,
             CreatureSpawner.EnsureVossk,
+            // 2026-12-02 (build #46 — target practice range): the
+            // Vossk range, same spot as Terran + 20,000 m X.
+            TargetRange.EnsureVossk,
         };
 
         public static void EnsureBuilt()

@@ -178,6 +178,12 @@ namespace Groundfire
             // appends the drive-through waypoint past the ring for
             // it (see AppendMineExitDriveThrough).
             public bool IsMineExit;
+            // 2026-12-02 (build #46, Jesse — target practice
+            // range): true for the synthetic range destination (not
+            // a garage zone) — EngageStation passes dock=false for
+            // it, so the autopilot arrives and disengages and no
+            // garage is ever opened there.
+            public bool IsTargetRange;
         }
 
         /// <summary>2026-11-30: one LOCK-cycle entry — a live NPC,
@@ -553,6 +559,26 @@ namespace Groundfire
                     IsMineExit = true
                 });
             }
+            // 2026-12-02 (build #46, Jesse — target practice
+            // range): a synthetic destination like the mine exit,
+            // not a garage zone. Kind.Ground routes it like any
+            // ground station (drive when grounded on the land rect,
+            // else the 150 m / 14 m fly-in); the autopilot arrives
+            // and disengages — IsTargetRange makes EngageStation
+            // pass dock=false, so no garage is ever opened there.
+            // The list is world-filtered, so each world gets its
+            // own row and the HUD marks it like any other
+            // destination. The name must stay unique (see the
+            // CycleStationLock name match).
+            list.Add(new StationDestination
+            {
+                Name = world == WorldId.Vossk ? "Target Range — Vossk" : "Target Range",
+                Kind = StationKind.Ground,
+                Position = TargetRange.RangeCentreFor(world),
+                ArriveRadius = 20f,
+                World = world,
+                IsTargetRange = true
+            });
             return list;
         }
 
@@ -1292,7 +1318,7 @@ namespace Groundfire
             // 2026-12-01 (Jesse): auto-dock at 2x — every station
             // route is a docking run except the mine exit portal,
             // which ends at the return portal, not a hangar.
-            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace, !station.IsMineExit);
+            controller.EngageAutopilot(waypoints, station.ArriveRadius, gateIndex, gateExpectSpace, !station.IsMineExit && !station.IsTargetRange);
             if (!controller.IsAutopilotActive)
             {
                 pendingMineStation = null;

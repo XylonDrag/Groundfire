@@ -85,6 +85,7 @@ namespace Groundfire
         private static readonly Color GoldColor = new Color(1f, 0.80f, 0.10f, 1f);
         private static readonly Color PaleGoldColor = new Color(1f, 0.90f, 0.55f, 1f);
         private static readonly Color StuntGateColor = new Color(1f, 0.25f, 0.80f, 1f);
+        private static readonly Color TargetRangeColor = new Color(1f, 0.55f, 0.20f, 1f);
         private static readonly Color GateEdgeColor = new Color(0.60f, 0.90f, 1f, 1f);
         private static readonly Color OffMapColor = new Color(0.70f, 0.70f, 0.70f, 1f);
 
@@ -478,6 +479,13 @@ namespace Groundfire
                     StuntGate.TerranGateXZ.x, 0f, StuntGate.TerranGateXZ.y);
                 AddDot(gatePos, "STUNT GATE", StuntGateColor);
             }
+
+            // 2026-12-02 (build #46 — target practice range): a
+            // real dot inside the land rect in both worlds (the
+            // range centre is on land at (1800, -300) /
+            // (21800, -300), same position the DEST entry routes
+            // to, so the map can never disagree with the world).
+            AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor);
 
             // Jump gate: off-map east in both worlds (Terran
             // 8800, Vossk 28800). Labelled edge marker, never a
