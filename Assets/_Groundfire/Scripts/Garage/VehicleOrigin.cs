@@ -14,7 +14,8 @@ namespace Groundfire
     /// authors for the garagevehicles band come from CreditsUI.cs
     /// (verified from each source GLB's own asset.extras). Only the
     /// 20 garagevehicles need explicit entries — everything else
-    /// falls out of the bands.
+    /// falls out of the bands — plus SeaQuest (221), which falls
+    /// through every band and needs its own explicit entry.
     ///
     /// Workit / Orpha: no such vehicles exist — Jesse confirmed
     /// 2026-11-30 those were dictation garbles of the category
@@ -99,7 +100,10 @@ namespace Groundfire
                     break;
             }
             // Downloaded online — any download site, not just Sketchfab.
-            if (tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —"))
+            // "seaQuest DSV —" is the VAULT renders page tag (ForVehicle:
+            // SeaQuest) — same shape as the site — author tags above.
+            if (tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —")
+                || tag.StartsWith("seaQuest DSV —"))
             {
                 return OriginCategory.Downloaded;
             }
@@ -151,6 +155,21 @@ namespace Groundfire
                 case VehicleId.MuscleCar: return "Sketchfab — Jungle Jim";
                 case VehicleId.PoliceCar: return "Sketchfab — Sea Land Air";
                 case VehicleId.CyberpunkCar2: return "Sketchfab — rustard";
+
+                // SeaQuest (221) — the seaQuest DSV submarine, from
+                // The seaQuest DSV VAULT renders page (CreditsUI:
+                // authors Josh Hooker (basic shapes) and Chris Kuhn
+                // (tail fins, EVA doors, missile hatches, windows,
+                // detailing); the page publishes no license, so none
+                // is claimed). It falls through every enum band (not
+                // Deep 204–214, not Zephyr/VolNoor 217–218, not the
+                // SC variants 222–244), so it needs an explicit entry
+                // or it reads "Origin unknown" and only ever shows
+                // under All. Tag keeps the short form that fits the
+                // garage row (the full source + link live in
+                // CreditsUI); the " — Hooker / Kuhn" suffix is what
+                // CategoryFor's download-site prefix check keys on.
+                case VehicleId.SeaQuest: return "seaQuest DSV — Hooker / Kuhn";
 
                 // Warthog (20) and CyberpunkTruck (21) are reserved
                 // only as comments in Core/Enums.cs — they are NOT
