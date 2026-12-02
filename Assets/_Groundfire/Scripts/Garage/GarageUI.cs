@@ -2984,6 +2984,22 @@ namespace Groundfire
                 return;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            // 2026-12-02 (Jesse): a same-category buy replaces the
+            // fitted item (except Compressor / Cabin, which stack) —
+            // capture it BEFORE the fit so the message can name what
+            // was swapped out. The replaced item stays owned, in the
+            // pool, and can be fitted again later.
+            EquipmentDef replaced = null;
+            if (def.Category != EquipmentCategory.Compressor
+                && def.Category != EquipmentCategory.Cabin)
+            {
+                List<EquipmentDef> sameCategory =
+                    EquipmentLoadoutStore.FittedOfCategory(key, def.Category);
+                if (sameCategory.Count > 0)
+                {
+                    replaced = sameCategory[0];
+                }
+            }
             EquipmentLoadoutStore.Own(def.Id);
             // Buying fits at once (same-category item replaced, except
             // compressors and cabins, which stack — see the store). A
@@ -2995,7 +3011,9 @@ namespace Groundfire
             RefreshTab();
             if (fittedNow)
             {
-                ShowMessage("Bought and fitted " + def.Name + ".");
+                ShowMessage(replaced != null
+                    ? "Bought and fitted " + def.Name + " — replaced " + replaced.Name + " (it stays owned)."
+                    : "Bought and fitted " + def.Name + ".");
             }
             else
             {
