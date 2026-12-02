@@ -2371,6 +2371,72 @@ namespace Groundfire
         /// neither the Ground nor the Water shape can reach 500 m
         /// down through rock.
         /// </summary>
+        // 2026-12-02 (build #38 — Jesse: autopilot cannot dock at
+        // the Oil Rig from underneath): how far out from under a
+        // low deck the escape leg flies before the normal approach.
+        // 80 m — past the 60 m rig approach disc. The sim
+        // (build38/rig_underdeck_sim.py) docks 84/84 across 4 ships
+        // x 21 starts with 80 m (60 m left 2 slow-ship corner
+        // timeouts; 100/120 m docked too but take longer).
+        private const float RigDeckEscapeDistance = 80f;
+
+        /// <summary>
+        /// 2026-12-02 (build #38 — Jesse: autopilot cannot dock at
+        /// the Oil Rig from underneath): the escape leg out from
+        /// under a low deck. The route used to climb straight from
+        /// under the rig deck to the 150 m cruise point — and the
+        /// climb zigzag left slow ships (turn radius top / turn /
+        /// 1.5 = 34-37 m, wider than the 40 m deck) orbiting the
+        /// final leg at brake-creep speed, where the 25 m arrive
+        /// sphere caught them off-deck and ToggleFly landed them
+        /// on the -30,000 m seabed (37 plunges of 84 sim runs), or
+        /// orbiting the 8 m floor forever (4 timeouts). The escape
+        /// flies level out from under the deck first — 80 m from
+        /// the pad centre, away from the start (east if the start
+        /// is at the centre, where the direction is undefined) —
+        /// then the normal approach runs from open air, like a
+        /// high approach. Never a climb through the deck, never a
+        /// teleport, never a sideways snap. The trigger is the
+        /// destination pad being a low deck (the rig deck at 6 m;
+        /// the 200 m sky disc is a Sky station, never a Ground
+        /// one) with the start 2D over that deck and below it —
+        /// ground towns, the bridge (never a destination pad) and
+        /// starts already on or above the deck never see it. The
+        /// escape height is the start height, or just above the
+        /// water for a diver (the escape leg sits above the water
+        /// and the next leg stays in the air, so AutopilotWantsAir
+        /// surfaces it). Position-routed through TryDeckHeight, so
+        /// the Terran and Vossk rigs share the rule.
+        /// </summary>
+        private static bool TryRigDeckEscape(StationDestination station, Vector3 startPos, out Vector3 escape)
+        {
+            escape = Vector3.zero;
+            if (!OceanBuilder.TryDeckHeight(station.Position.x, station.Position.z, out float padDeckY)
+                || Mathf.Abs(padDeckY - station.Position.y) > 0.5f
+                || padDeckY > 10f)
+            {
+                return false;
+            }
+            if (!OceanBuilder.TryDeckHeight(startPos.x, startPos.z, out float startDeckY)
+                || Mathf.Abs(startDeckY - padDeckY) > 0.5f
+                || startPos.y >= padDeckY)
+            {
+                return false;
+            }
+            Vector2 away = new Vector2(
+                startPos.x - station.Position.x, startPos.z - station.Position.z);
+            if (away.sqrMagnitude < 1f)
+            {
+                away = Vector2.right;
+            }
+            away.Normalize();
+            escape = new Vector3(
+                station.Position.x + away.x * RigDeckEscapeDistance,
+                Mathf.Max(startPos.y, OceanBuilder.WaterY + 2f),
+                station.Position.z + away.y * RigDeckEscapeDistance);
+            return true;
+        }
+
         private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, bool startGrounded, Vector3 startPos)
         {
             List<Vector3> points = new List<Vector3>();
@@ -2412,6 +2478,15 @@ namespace Groundfire
                     }
                     else
                     {
+                        // 2026-12-02 (build #38 — Jesse: autopilot
+                        // cannot dock at the Oil Rig from
+                        // underneath): out from under a low deck
+                        // first, then the normal approach (see
+                        // TryRigDeckEscape).
+                        if (TryRigDeckEscape(station, startPos, out Vector3 escape))
+                        {
+                            points.Add(escape);
+                        }
                         points.Add(station.Position + new Vector3(0f, 150f, 0f));
                         points.Add(station.Position + new Vector3(0f, 14f, 0f));
                     }

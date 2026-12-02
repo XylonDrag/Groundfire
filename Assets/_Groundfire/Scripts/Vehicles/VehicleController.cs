@@ -1481,7 +1481,31 @@ namespace Groundfire
                 // the waypoint. Space and diving arrivals are
                 // untouched (no landing there; the dock / pad is
                 // the destination).
-                if (!highFinalWaypoint || transform.position.y >= wp.y - 0.5f)
+                bool arrived = !highFinalWaypoint || transform.position.y >= wp.y - 0.5f;
+                // 2026-12-02 (build #38 — Jesse: autopilot cannot
+                // dock at the Oil Rig from underneath): a high
+                // final waypoint on a deck pad only counts as
+                // arrived when the vehicle is OVER that deck. The
+                // arrive sphere (25 m) is wider than the rig deck
+                // (40 m across, 20 m half-size) and the sky disc
+                // (18 m radius), so the sphere used to catch the
+                // vehicle off-deck and ToggleFly landed it where
+                // GroundY is the -30,000 m seabed (rig) or the
+                // terrain 200 m below (sky pad), and FollowGround
+                // plunged it — 37 plunges of 84 sim runs, worst
+                // for slow ships, whose brake-creep turn radius
+                // (top / turn / 1.5 = 34-37 m) is wider than the
+                // deck. With the gate the spiral keeps flying
+                // until it crosses the deck (or the player takes
+                // over) instead of landing in the water. Ground
+                // towns, the jump gate, mine and water arrivals
+                // are untouched: their final waypoints sit on no
+                // deck (see IsOverPadDeck).
+                if (arrived && highFinalWaypoint && !IsOverPadDeck(wp))
+                {
+                    arrived = false;
+                }
+                if (arrived)
                 {
                     ArriveAutopilot();
                     return;
@@ -1585,6 +1609,35 @@ namespace Groundfire
                 throttle = 0f;
                 brake = false;
             }
+        }
+
+        /// <summary>
+        /// 2026-12-02 (build #38 — Jesse: autopilot cannot dock at
+        /// the Oil Rig from underneath): true when the vehicle is
+        /// over the deck the given final waypoint sits on — or when
+        /// the waypoint sits on no deck at all, in which case the
+        /// gate does not bite and the arrival is exactly today's.
+        /// The waypoint is a deck pad when a deck sits under it at
+        /// its height (the rig deck at 6 m, the sky pad at 200 m);
+        /// ground towns, the jump-gate ring (300 m, no deck there),
+        /// mine and water pads are not. The vehicle is over the pad
+        /// when a deck sits under IT at the pad's height —
+        /// TryDeckHeightAtY is y-aware, so a deck overhead does not
+        /// count, and the bridge deck (6 m, at the rig's height)
+        /// counts only for a vehicle actually standing over the
+        /// bridge at the rig's doorstep, which lands on a deck at
+        /// pad height inside the zone — no plunge either way.
+        /// </summary>
+        private bool IsOverPadDeck(Vector3 waypoint)
+        {
+            if (!OceanBuilder.TryDeckHeight(waypoint.x, waypoint.z, out float padDeckY)
+                || Mathf.Abs(padDeckY - waypoint.y) > 0.5f)
+            {
+                return true;
+            }
+            return OceanBuilder.TryDeckHeightAtY(transform.position.x, transform.position.z,
+                transform.position.y, out float deckY)
+                && Mathf.Abs(deckY - waypoint.y) < 0.5f;
         }
 
         /// <summary>
