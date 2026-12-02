@@ -42,8 +42,13 @@
 #   argument instead of hard-coding 6.
 #
 # LICENSE (one-time setup, see README.md):
-#   Secrets UNITY_LICENSE (.ulf contents), UNITY_EMAIL, UNITY_PASSWORD.
-#   The .ulf comes from the activation.yml workflow + license.unity3d.com.
+#   Secrets UNITY_EMAIL + UNITY_PASSWORD — the builder activates a
+#   Personal seat ONLINE per job (Unity killed manual .alf/.ulf
+#   activation for Personal in 2026, so no Hub step is needed).
+#   UNITY_LICENSE (.ulf contents) is OPTIONAL: if an existing portable
+#   .ulf is ever provided, the builder uses it instead. The builder
+#   returns the seat after each job. No 2FA on the Unity account (it
+#   blocks headless login) — Jesse's sign-in showed no 2FA step.
 #
 # COST (GitHub Free, private repo):
 #   $12/month included compute = 2,000 standard Linux (2-core) minutes.
