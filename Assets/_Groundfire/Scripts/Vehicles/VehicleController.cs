@@ -2232,10 +2232,27 @@ namespace Groundfire
                 // static (centre 8000) would clamp a Vossk-space
                 // player (x ≈ 28000) back to Terran space the
                 // instant they arrived.
-                float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
-                pos.x = Mathf.Clamp(pos.x,
-                    spaceCenterX - JumpGateSystem.SpaceHalfExtent,
-                    spaceCenterX + JumpGateSystem.SpaceHalfExtent);
+                // 2026-12-02 (galaxy map, build 19 — corridor):
+                // while a cross-world trip is active (or the player
+                // is physically in the corridor — IsInCorridor is
+                // the safety net, so a player who took over
+                // mid-corridor can never snap back to the origin
+                // box) the clamp spans BOTH space boxes: 7000 to
+                // 29000 m, so the 18,000 m of deep space between
+                // them is flyable.
+                float spaceMinX, spaceMaxX;
+                if (GalaxyTravel.InTransit || GalaxyTravel.IsInCorridor(pos))
+                {
+                    spaceMinX = GalaxyTravel.TransitClampMinX;
+                    spaceMaxX = GalaxyTravel.TransitClampMaxX;
+                }
+                else
+                {
+                    float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
+                    spaceMinX = spaceCenterX - JumpGateSystem.SpaceHalfExtent;
+                    spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
+                }
+                pos.x = Mathf.Clamp(pos.x, spaceMinX, spaceMaxX);
                 pos.z = Mathf.Clamp(pos.z,
                     -JumpGateSystem.SpaceHalfExtent,
                     JumpGateSystem.SpaceHalfExtent);

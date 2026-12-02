@@ -469,6 +469,12 @@ namespace Groundfire
         {
             instance = this;
             BuildStarShell(WorldId.Terran);
+            // 2026-12-02 (galaxy map, build 19): sparse stars
+            // along the corridor, so the 18,000 m between the two
+            // space boxes is not a featureless black stretch (the
+            // plan's §4c choice). World-independent — built once
+            // at startup, like the Terran shell.
+            BuildCorridorStars();
             BuildPlanet(WorldId.Terran);
             BuildMoon(WorldId.Terran);
             BuildStation(WorldId.Terran);
@@ -546,6 +552,92 @@ namespace Groundfire
                 for (int k = 0; k < 4; k++)
                 {
                     norms[v + k] = -dir;
+                }
+                int t = i * 6;
+                tris[t] = v; tris[t + 1] = v + 1; tris[t + 2] = v + 2;
+                tris[t + 3] = v; tris[t + 4] = v + 2; tris[t + 5] = v + 3;
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.triangles = tris;
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+        }
+
+        /// <summary>
+        /// 2026-12-02 (galaxy map, build 19): sparse stars along
+        /// the corridor between the two space boxes (x 9000..27000,
+        /// y -100..700, z -1500..1500), so the 18,000 m of deep
+        /// space is not a featureless black stretch. Two tiers —
+        /// bright (80, 14–24 m) and dim (160, 8–14 m), seed 777,
+        /// the same quad recipe as BuildStarTier (one combined
+        /// mesh per tier, one emissive material, glow:false —
+        /// full-bright always). Every star sits at least 350 m
+        /// off the flight lane (y 250, z 280), and its quad faces
+        /// the lane, so the stars read from the corridor without
+        /// ever sitting in the flight path. The GameObject's world
+        /// position is zero, so the mesh vertices are world
+        /// coordinates whatever the parent's offset is. Invisible
+        /// from the ground: the nearest corridor star is 9,000 m
+        /// out, beyond the 1000 m ground far plane.
+        /// </summary>
+        private void BuildCorridorStars()
+        {
+            GameObject parent = new GameObject("CorridorStars");
+            parent.transform.SetParent(transform, false);
+            parent.transform.position = Vector3.zero;
+            System.Random rng = new System.Random(777);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBright");
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDim");
+        }
+
+        private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name)
+        {
+            Vector3[] verts = new Vector3[count * 4];
+            Vector3[] norms = new Vector3[count * 4];
+            int[] tris = new int[count * 6];
+            for (int i = 0; i < count; i++)
+            {
+                // Uniform in the corridor box, resampled until at
+                // least 350 m off the flight lane (the lane is the
+                // line y 250, z 280 — the distance is the 2D
+                // distance in the y-z plane).
+                Vector3 centre;
+                do
+                {
+                    centre = new Vector3(
+                        9000f + (float)rng.NextDouble() * 18000f,
+                        -100f + (float)rng.NextDouble() * 800f,
+                        -1500f + (float)rng.NextDouble() * 3000f);
+                } while (Mathf.Sqrt(
+                    (centre.y - 250f) * (centre.y - 250f)
+                    + (centre.z - 280f) * (centre.z - 280f)) < 350f);
+                // Quad facing the flight lane (visible from it).
+                Vector3 normal = (new Vector3(centre.x, 250f, 280f) - centre).normalized;
+                Vector3 right = Vector3.Cross(Vector3.up, normal);
+                if (right.sqrMagnitude < 0.01f)
+                {
+                    right = Vector3.right;
+                }
+                right.Normalize();
+                Vector3 up = Vector3.Cross(normal, right).normalized;
+                float half = ((float)rng.NextDouble() * (maxSize - minSize) + minSize) * 0.5f;
+                int v = i * 4;
+                verts[v] = centre - right * half - up * half;
+                verts[v + 1] = centre + right * half - up * half;
+                verts[v + 2] = centre + right * half + up * half;
+                verts[v + 3] = centre - right * half + up * half;
+                for (int k = 0; k < 4; k++)
+                {
+                    norms[v + k] = normal;
                 }
                 int t = i * 6;
                 tris[t] = v; tris[t + 1] = v + 1; tris[t + 2] = v + 2;

@@ -836,6 +836,13 @@ namespace Groundfire
             long fee = Math.Min(RespawnFee, credits);
             Credits -= fee;
             CurrentTown = nearest;
+            // 2026-12-02 (galaxy map, build 19): dying mid-corridor
+            // respawns at the nearest town, which may be in the
+            // other world — the world has to follow the town, or a
+            // Vossk respawn would save as Terran and reload at the
+            // Terran station (the build-16 save/world trap, via
+            // the respawn path).
+            CurrentWorld = WorldData.WorldOf(nearest);
             savedFuel = VehicleController.FuelCapacity;
             SpawnPlayerVehicle(WorldData.TownPos(nearest), false);
             if (PlayerVehicle != null)

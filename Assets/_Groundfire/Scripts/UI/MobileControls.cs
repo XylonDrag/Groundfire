@@ -399,6 +399,18 @@ namespace Groundfire
         private GameObject kahdorPickerObj;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
+        // 2026-12-02 (Jesse): galaxy map (build 19) — own canvas
+        // sortingOrder 140 (above KAHDOR 130, DEST 120, garage
+        // 100), data-driven rows from GalaxyTravel.Homeworlds, so
+        // the third, fourth, … homeworlds slot in by appending to
+        // that list. The map button is poll-gated like EQUIP
+        // (NOT in hideableButtons): always visible in gameplay,
+        // hidden with HIDE BUTTONS and while the hangar is open.
+        private Button mapButton;
+        private bool mapButtonVisible;
+        private GameObject galaxyMapPicker;
+        private Transform galaxyMapContent;
+        private ScrollRect galaxyMapScroll;
         // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
         // hangar (TargetLockSystem.DockNearestGarage): garage opens
         // at once when already down on the pad inside a zone, else
@@ -1151,6 +1163,25 @@ namespace Groundfire
                     equipButton.gameObject.SetActive(showEquip);
                 }
             }
+            // 2026-12-02 (Jesse): MAP — always available in
+            // gameplay (the galaxy map works flying, driving,
+            // diving, in space and in the mine — travel is refused
+            // underground with a toast, not by hiding the button),
+            // hidden with HIDE BUTTONS and while the hangar is
+            // open. Same self-heal pattern as EQUIP above. The map
+            // itself closes with the hangar (SetVisible(false)
+            // closes it, like the DEST / KAHDOR pickers), so a MAP
+            // tap can never strand it over the garage.
+            if (mapButton != null)
+            {
+                bool showMap = !ButtonsHidden && !GarageUI.GarageOpen;
+                if (showMap != mapButtonVisible
+                    || mapButton.gameObject.activeSelf != showMap)
+                {
+                    mapButtonVisible = showMap;
+                    mapButton.gameObject.SetActive(showMap);
+                }
+            }
             // 2026-11-30 (Jesse): SELF-DESTRUCT dialog — if the ship
             // is destroyed by something else while the dialog is open
             // (an NPC finishes the player off mid-decision), the
@@ -1864,6 +1895,10 @@ namespace Groundfire
                 // — it must never sit open over one of those
                 // screens, or reopen with them.
                 CloseKahdorPicker();
+                // 2026-12-02 (Jesse): same for the galaxy map —
+                // it must never sit open over one of those
+                // screens, or reopen with them.
+                CloseGalaxyMap();
                 // 2026-11-30 (Jesse): same for the self-destruct
                 // dialog — a stale confirm must never reopen over
                 // the garage / pause menu / photo mode.
@@ -3057,6 +3092,31 @@ namespace Groundfire
                 -(safeRight + 96f + freezeRect.sizeDelta.x * 0.5f),
                 -(safeTop + 48f));
 
+            // 2026-12-02 (Jesse): MAP button — tap = open the
+            // galaxy map (tap a homeworld to fly there). Position:
+            // same top-right row as PAUSE / FREEZE, 16 px left of
+            // FREEZE — centre (safeRight+235, safeTop+48), 84x80
+            // as fitted (round: 84 is the 84x80 floor, and "MAP"
+            // at 14 pt is 30.3 px, which fits the 0.88x84 round
+            // fill with room to spare). 10 px clear of FREEZE on
+            // the right and of the tracker panel on the left — see
+            // hud_layout_check.py. NOT in hideableButtons: it
+            // stays visible like DEST (the Update poll gates it,
+            // so the hide can never fight the poll's flag).
+            mapButton = CreateTapButton("MapButton", "MAP", 64f);
+            RectTransform mapRect = mapButton.GetComponent<RectTransform>();
+            mapRect.anchorMin = new Vector2(1f, 1f);
+            mapRect.anchorMax = new Vector2(1f, 1f);
+            mapRect.anchoredPosition = new Vector2(-(safeRight + 235f), -(safeTop + 48f));
+            Text mapLabelText = mapButton.GetComponentInChildren<Text>();
+            if (mapLabelText != null)
+            {
+                mapLabelText.fontSize = 14;
+            }
+            FitButtonToLabel(mapButton.gameObject, 84f, StripLabelPad);
+            mapButton.onClick.AddListener(OnMapTapped);
+            mapButton.gameObject.SetActive(false);
+
             // 2026-12-02 (Jesse): HIDE BUTTONS toggle — tap = hide
             // every gameplay button except the joystick, FIRE, DEST
             // and this toggle; tap again = bring them all back. The
@@ -3253,6 +3313,13 @@ namespace Groundfire
                 Debug.LogException(e);
                 kahdorPickerObj = null;
                 kahdorPickerContent = null;
+            }
+            try { BuildGalaxyMap(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                galaxyMapPicker = null;
+                galaxyMapContent = null;
             }
             try { BuildSelfDestructDialog(); }
             catch (System.Exception e)
@@ -3504,8 +3571,10 @@ namespace Groundfire
             // 2026-12-02 (Jesse): the Kahdor picker is the same
             // modal shape, one picker at a time — opening DEST
             // closes it (and OpenKahdorPicker closes DEST back).
-            // Same for the loadout panel and the ring popup.
+            // Same for the galaxy map, the loadout panel and the
+            // ring popup.
             CloseKahdorPicker();
+            CloseGalaxyMap();
             LoadoutPanel.HideIfOpen();
             SkyRingCourse.ClosePopup();
             RebuildDestPickerRows(vehicle.transform.position);
@@ -4084,6 +4153,7 @@ namespace Groundfire
         {
             CloseDestPicker();
             CloseKahdorPicker();
+            CloseGalaxyMap();
             CloseSelfDestructDialog();
         }
 
@@ -4093,6 +4163,7 @@ namespace Groundfire
         {
             return (destPickerObj != null && destPickerObj.activeSelf)
                 || (kahdorPickerObj != null && kahdorPickerObj.activeSelf)
+                || (galaxyMapPicker != null && galaxyMapPicker.activeSelf)
                 || (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf);
         }
 
@@ -4147,8 +4218,10 @@ namespace Groundfire
                 return false;
             }
             // One picker at a time — opening KAHDOR closes DEST.
-            // Same for the loadout panel and the ring popup.
+            // Same for the galaxy map, the loadout panel and the
+            // ring popup.
             CloseDestPicker();
+            CloseGalaxyMap();
             LoadoutPanel.HideIfOpen();
             SkyRingCourse.ClosePopup();
             RebuildKahdorPickerRows(vehicle.transform.position);
@@ -4165,6 +4238,291 @@ namespace Groundfire
             if (kahdorPickerObj != null)
             {
                 kahdorPickerObj.SetActive(false);
+            }
+        }
+
+        // 2026-12-02 (Jesse): galaxy map (build 19) — the DEST
+        // picker's own shape (own canvas, dim blocker, centred
+        // panel, title, X, scrollable rows), one canvas above
+        // KAHDOR (sortingOrder 140 vs 130, DEST 120, garage 100).
+        // Rows-first, per the plan: no drawn star map yet — the
+        // rows ARE the map for now, data-driven from
+        // GalaxyTravel.Homeworlds so the third, fourth, …
+        // homeworlds slot in by appending to that list. The
+        // current world's row is active blue + "YOU ARE HERE";
+        // the Vossk row is green-accented (the row colour, not
+        // the HUD chrome — the chrome stays gold). Tapping a
+        // homeworld starts a FLOWN autopilot trip there (ground
+        // gate → space → corridor → destination pad), never a
+        // teleport. Cancel (X / tap outside) closes it with no
+        // travel. All offline, all local.
+        private void BuildGalaxyMap()
+        {
+            galaxyMapPicker = new GameObject("GalaxyMap");
+            galaxyMapPicker.transform.SetParent(transform, false);
+            Canvas mapCanvas = galaxyMapPicker.AddComponent<Canvas>();
+            mapCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            mapCanvas.sortingOrder = 140;
+            CanvasScaler mapScaler = galaxyMapPicker.AddComponent<CanvasScaler>();
+            mapScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            mapScaler.referenceResolution = new Vector2(1280f, 720f);
+            mapScaler.matchWidthOrHeight = 0.5f;
+            galaxyMapPicker.AddComponent<GraphicRaycaster>();
+            RectTransform mapRect = galaxyMapPicker.AddComponent<RectTransform>();
+            mapRect.anchorMin = Vector2.zero;
+            mapRect.anchorMax = Vector2.one;
+            mapRect.offsetMin = Vector2.zero;
+            mapRect.offsetMax = Vector2.zero;
+
+            // Dim blocker: taps outside the panel close the map.
+            GameObject blockerObj = new GameObject("GalaxyMapBlocker");
+            blockerObj.transform.SetParent(galaxyMapPicker.transform, false);
+            Image blockerImage = blockerObj.AddComponent<Image>();
+            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+            blockerRect.anchorMin = Vector2.zero;
+            blockerRect.anchorMax = Vector2.one;
+            blockerRect.offsetMin = Vector2.zero;
+            blockerRect.offsetMax = Vector2.zero;
+            Button blockerButton = blockerObj.AddComponent<Button>();
+            blockerButton.onClick.AddListener(CloseGalaxyMap);
+
+            // Centred panel.
+            GameObject panelObj = new GameObject("GalaxyMapPanel");
+            panelObj.transform.SetParent(galaxyMapPicker.transform, false);
+            Image panelImage = panelObj.AddComponent<Image>();
+            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.sizeDelta = new Vector2(560f, 600f);
+            panelRect.anchoredPosition = Vector2.zero;
+
+            // Title.
+            Text titleText = CreateLabel(panelObj.transform, "GALAXY MAP", 22);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = new Vector2(0f, -14f);
+            titleRect.sizeDelta = new Vector2(0f, 36f);
+
+            // X button, top-right of the panel.
+            Button closeButton = CreateTapButton("GalaxyMapClose", "X", 44f);
+            closeButton.transform.SetParent(panelObj.transform, false);
+            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+            closeRect.anchorMin = new Vector2(1f, 1f);
+            closeRect.anchorMax = new Vector2(1f, 1f);
+            closeRect.pivot = new Vector2(1f, 1f);
+            closeRect.anchoredPosition = new Vector2(-10f, -10f);
+            closeButton.onClick.AddListener(CloseGalaxyMap);
+
+            // Scrollable row list (GarageUI pattern, same as DEST).
+            GameObject scrollObj = new GameObject("GalaxyMapScroll",
+                typeof(RectTransform), typeof(ScrollRect));
+            scrollObj.transform.SetParent(panelObj.transform, false);
+            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
+            scrollRectT.anchorMin = new Vector2(0f, 0f);
+            scrollRectT.anchorMax = new Vector2(1f, 1f);
+            scrollRectT.offsetMin = new Vector2(10f, 10f);
+            scrollRectT.offsetMax = new Vector2(-10f, -58f);
+            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
+            GameObject viewportObj = new GameObject("GalaxyMapViewport",
+                typeof(RectTransform));
+            viewportObj.transform.SetParent(scrollObj.transform, false);
+            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            Image viewportImage = viewportObj.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportObj.AddComponent<RectMask2D>();
+
+            GameObject contentObj = new GameObject("GalaxyMapContent",
+                typeof(RectTransform));
+            contentObj.transform.SetParent(viewportObj.transform, false);
+            RectTransform contentRect = contentObj.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0f, 1f);
+            contentRect.anchorMax = new Vector2(1f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(0f, 0f);
+            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.spacing = 8f;
+            contentLayout.padding = new RectOffset(4, 4, 4, 4);
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+            ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = viewportRect;
+            scroll.content = contentRect;
+            galaxyMapScroll = scroll;
+            galaxyMapContent = contentObj.transform;
+            galaxyMapPicker.SetActive(false);
+        }
+
+        // MAP tap: toggle the galaxy map (same tap pattern as
+        // DEST). No live player vehicle = a toast, no popup —
+        // there is nothing to fly.
+        private void OnMapTapped()
+        {
+            AudioManager.PlayClick();
+            if (galaxyMapPicker != null && galaxyMapPicker.activeSelf)
+            {
+                CloseGalaxyMap();
+                return;
+            }
+            OpenGalaxyMap();
+        }
+
+        private bool OpenGalaxyMap()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || vehicle.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return false;
+            }
+            if (galaxyMapPicker == null || galaxyMapContent == null)
+            {
+                // 2026-12-02 (Jesse): self-heal — same on-demand
+                // rebuild as the DEST picker (see OpenDestPicker).
+                // MAP must never do nothing with no message.
+                if (galaxyMapPicker != null)
+                {
+                    Destroy(galaxyMapPicker);
+                    galaxyMapPicker = null;
+                    galaxyMapContent = null;
+                }
+                try { BuildGalaxyMap(); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+            if (galaxyMapPicker == null || galaxyMapContent == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("MAP unavailable", 1.5f);
+                }
+                return false;
+            }
+            // One modal at a time — opening the map closes the
+            // pickers, the loadout panel and the ring popup.
+            CloseDestPicker();
+            CloseKahdorPicker();
+            LoadoutPanel.HideIfOpen();
+            SkyRingCourse.ClosePopup();
+            RebuildGalaxyMapRows();
+            galaxyMapPicker.SetActive(true);
+            if (galaxyMapScroll != null)
+            {
+                galaxyMapScroll.verticalNormalizedPosition = 1f;
+            }
+            return true;
+        }
+
+        private void CloseGalaxyMap()
+        {
+            if (galaxyMapPicker != null)
+            {
+                galaxyMapPicker.SetActive(false);
+            }
+        }
+
+        private void RebuildGalaxyMapRows()
+        {
+            for (int i = galaxyMapContent.childCount - 1; i >= 0; i--)
+            {
+                Destroy(galaxyMapContent.GetChild(i).gameObject);
+            }
+            WorldId current = GameManager.CurrentWorld;
+            GalaxyTravel.HomeworldInfo[] worlds = GalaxyTravel.Homeworlds;
+            for (int i = 0; i < worlds.Length; i++)
+            {
+                GalaxyTravel.HomeworldInfo world = worlds[i];
+                bool isCurrent = world.Id == current;
+                GameObject rowObj = new GameObject("GalaxyRow_" + world.Id);
+                rowObj.transform.SetParent(galaxyMapContent, false);
+                Image rowImage = rowObj.AddComponent<Image>();
+                rowImage.color = isCurrent
+                    ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
+                    : world.RowColor;
+                rowImage.raycastTarget = true;
+                Button rowButton = rowObj.AddComponent<Button>();
+                ColorBlock colors = rowButton.colors;
+                colors.normalColor = rowImage.color;
+                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+                rowButton.colors = colors;
+                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
+                layout.preferredHeight = 72f;
+                // Two lines: the name (20 pt) on top, the station
+                // count (14 pt) under it.
+                Text titleText = CreateLabel(rowObj.transform,
+                    world.Name + (isCurrent ? " — YOU ARE HERE" : ""), 20);
+                RectTransform titleRect = titleText.rectTransform;
+                titleRect.anchorMin = new Vector2(0f, 1f);
+                titleRect.anchorMax = new Vector2(1f, 1f);
+                titleRect.pivot = new Vector2(0f, 1f);
+                titleRect.anchoredPosition = new Vector2(12f, -6f);
+                titleRect.sizeDelta = new Vector2(-24f, 32f);
+                titleText.alignment = TextAnchor.MiddleLeft;
+                Text subText = CreateLabel(rowObj.transform, world.Subtitle, 14);
+                subText.color = world.AccentColor;
+                RectTransform subRect = subText.rectTransform;
+                subRect.anchorMin = new Vector2(0f, 0f);
+                subRect.anchorMax = new Vector2(1f, 0f);
+                subRect.pivot = new Vector2(0f, 0f);
+                subRect.anchoredPosition = new Vector2(12f, 6f);
+                subRect.sizeDelta = new Vector2(-24f, 26f);
+                subText.alignment = TextAnchor.MiddleLeft;
+                // Capture per-row (a loop-variable closure would
+                // send every row to the last homeworld). The tap
+                // handler is the DEST rows' — a tap, not a scroll
+                // (see RebuildDestPickerRows).
+                WorldId captured = world.Id;
+                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
+                tapHandler.onTap = delegate { OnGalaxyMapRowTapped(captured); };
+            }
+        }
+
+        // A galaxy map row was tapped: close the map, then start
+        // the flown trip to that homeworld (the lock system owns
+        // the guards and the toasts). Tapping the current world
+        // just closes the map. The held-input clear is the DEST
+        // row tap's (see OnDestRowTapped): a held button sends no
+        // new press event until lifted, so clearing them is safe
+        // and the autopilot's engagement snapshot agrees with it.
+        private void OnGalaxyMapRowTapped(WorldId world)
+        {
+            AudioManager.PlayClick();
+            CloseGalaxyMap();
+            if (world == GameManager.CurrentWorld)
+            {
+                return;
+            }
+            FireHeld = false;
+            BrakeHeld = false;
+            SetStopLatched(false);
+            BoostHeld = false;
+            DiveHeld = false;
+            AscendHeld = false;
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.BeginGalaxyTravel(world);
             }
         }
 

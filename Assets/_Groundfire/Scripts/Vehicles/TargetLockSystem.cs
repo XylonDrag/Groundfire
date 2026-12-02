@@ -161,6 +161,13 @@ namespace Groundfire
             // drives/flys into) — the autopilot's final waypoint.
             public Vector3 Position;
             public float ArriveRadius;
+            // 2026-12-02 (galaxy map, build 19): the garage
+            // zone's TownId — the trip's Leg 2 finds the
+            // destination world's Dusthaven by town, not by
+            // position (the space dock and moon station carry
+            // the same Dusthaven placeholder town, so the Kind
+            // filter in the Leg 2 lookup is load-bearing).
+            public TownId Town;
             // 2026-12-01 (Jesse): true for the synthetic mine-exit
             // destination (not a garage zone) — EngageStation
             // appends the drive-through waypoint past the ring for
@@ -233,6 +240,7 @@ namespace Groundfire
                 }
                 StationDestination dest = new StationDestination
                 {
+                    Town = zone.Town,
                     Position = pos,
                     ArriveRadius = zone.Radius
                 };
@@ -785,6 +793,7 @@ namespace Groundfire
             ValidateGateLock();
             SyncStationLock();
             ResumeMineAutopilot();
+            ResumeGalaxyTrip();
             // 2026-12-01 (Jesse): DEST / AUTO sometimes fired
             // late — LockPressed / AutoPressed are single-consume,
             // and when a dialogue was open (or the garage) this
@@ -2221,6 +2230,251 @@ namespace Groundfire
             pendingMineStation = null;
             mineResumeArmed = false;
             EngageStation(station);
+        }
+
+        // ---------- Galaxy map travel (build 19) ----------
+
+        /// <summary>Cross-world trip phases. Leg1 flies to the
+        /// destination world's space (ground gate + corridor, or
+        /// the corridor from space); Leg2 flies from that space to
+        /// the destination world's Dusthaven pad (the existing
+        /// return-gate + ground route). None = no trip.</summary>
+        private enum GalaxyPhase { None, Leg1, Leg2 }
+
+        private bool galaxyTripArmed;
+        private WorldId galaxyTripTarget;
+        private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): galaxy map travel — fly to
+        /// another homeworld, through space, not a teleport. From
+        /// the ground: ground gate → space → corridor → destination
+        /// space → return gate → ground → Dusthaven pad. From
+        /// space: the corridor leg only. The trip is two autopilot
+        /// engagements chained by the ResumeGalaxyTrip poll (the
+        /// autopilot supports one gate leg per engagement, so the
+        /// outbound gate and the destination return gate are
+        /// separate legs). The map row tap closes the map first
+        /// (MobileControls), then calls this. The Vossk world
+        /// builds lazily on first travel, behind the loading
+        /// screen — the trip starts once it exists.
+        /// </summary>
+        public void BeginGalaxyTravel(WorldId target)
+        {
+            if (controller == null || controller.Health <= 0f)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+                }
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return;
+            }
+            // 2026-11-30 mine: no route through rock — same
+            // guard as EngageStation's underground rule.
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return;
+            }
+            if (target == GameManager.CurrentWorld)
+            {
+                return;
+            }
+            if (galaxyTripArmed && galaxyTripTarget == target)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Already travelling to the "
+                        + GalaxyTravel.DisplayName(target), 2f);
+                }
+                return;
+            }
+            if (target == WorldId.Vossk && !VosskWorld.IsBuilt)
+            {
+                StartCoroutine(BuildVosskThenTravel(target));
+                return;
+            }
+            StartGalaxyTrip(target);
+        }
+
+        private System.Collections.IEnumerator BuildVosskThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.Run(
+                () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+            BeginGalaxyTravel(target);
+        }
+
+        private void StartGalaxyTrip(WorldId target)
+        {
+            WorldId origin = GameManager.CurrentWorld;
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            List<Vector3> points = new List<Vector3>();
+            int gateIndex = -1;
+            if (!startInSpace)
+            {
+                // Leg 1 starts at the origin world's ground gate
+                // — the autopilot's gate leg (index 0, expect
+                // space) waits out the jump, exactly like the
+                // space-station route's gate leg.
+                points.Add(JumpGateSystem.GroundGatePositionFor(origin));
+                gateIndex = 0;
+            }
+            // Corridor waypoints: straight east/west at y 250,
+            // z 280, every ~4000 m, then the destination space
+            // arrival. The autopilot steers directly at each in
+            // turn; the spacing keeps the path on the corridor
+            // line instead of cutting a diagonal across deep
+            // space from an arbitrary space start (e.g. the moon).
+            float fromX = startInSpace
+                ? controller.transform.position.x
+                : JumpGateSystem.SpaceCenterXFor(origin);
+            float toX = JumpGateSystem.SpaceCenterXFor(target);
+            float dir = Mathf.Sign(toX - fromX);
+            float step = 4000f;
+            for (float x = fromX + dir * step;
+                dir > 0f ? x < toX : x > toX;
+                x += dir * step)
+            {
+                points.Add(new Vector3(x, 250f, 280f));
+            }
+            Vector3 destArrival = JumpGateSystem.SpaceArrivalPositionFor(target);
+            points.Add(destArrival);
+            galaxyTripArmed = true;
+            galaxyTripTarget = target;
+            galaxyTripPhase = GalaxyPhase.Leg1;
+            GalaxyTravel.InTransit = true;
+            controller.EngageAutopilot(points.ToArray(), 15f, gateIndex, true);
+            if (!controller.IsAutopilotActive)
+            {
+                CancelGalaxyTrip();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            SetStationLock(GalaxyTravel.DisplayName(target), destArrival);
+        }
+
+        /// <summary>
+        /// 2026-12-02 (Jesse): the second half of a cross-world
+        /// trip. The autopilot supports one gate leg per
+        /// engagement, so Leg 1 ends when the vehicle arrives in
+        /// the destination world's space (ArriveAutopilot
+        /// disengages there, still flying — no landing in space).
+        /// This poll runs every frame the lock system runs: Leg 1
+        /// done + in the destination space = flip CurrentWorld
+        /// and engage Leg 2 (the destination Dusthaven, via the
+        /// existing return-gate route); Leg 2 done + in the
+        /// destination world = the trip is complete. Any other
+        /// autopilot-off state (player took over, the gate didn't
+        /// fire, death + respawn) cancels the trip — the corridor
+        /// clamp's positional test (not the trip flag) is what
+        /// keeps a player who took over mid-corridor from
+        /// snapping back to the origin box.
+        /// </summary>
+        private void ResumeGalaxyTrip()
+        {
+            if (!galaxyTripArmed || controller == null)
+            {
+                return;
+            }
+            if (controller.IsAutopilotActive)
+            {
+                return;
+            }
+            Vector3 pos = controller.transform.position;
+            if (galaxyTripPhase == GalaxyPhase.Leg1)
+            {
+                if (GalaxyTravel.IsInWorldSpace(pos, galaxyTripTarget))
+                {
+                    // Arrived in the destination world's space:
+                    // this is the new world now, before Leg 2
+                    // routes (the clamp, the lists and the markers
+                    // all read CurrentWorld).
+                    GameManager.CurrentWorld = galaxyTripTarget;
+                    galaxyTripPhase = GalaxyPhase.Leg2;
+                    if (!EngageGalaxyLeg2())
+                    {
+                        // In the destination space but no pad
+                        // route (should not happen — the world is
+                        // built): the player is still in the new
+                        // world, so the trip completes.
+                        CompleteGalaxyTrip();
+                    }
+                    return;
+                }
+                CancelGalaxyTrip();
+                return;
+            }
+            // Leg 2: autopilot off — arrived at the pad, or took
+            // over after reaching the new world.
+            if (GalaxyTravel.IsInWorldSpace(pos, galaxyTripTarget)
+                || GalaxyTravel.IsInWorldGround(pos, galaxyTripTarget))
+            {
+                CompleteGalaxyTrip();
+            }
+            else
+            {
+                CancelGalaxyTrip();
+            }
+        }
+
+        private bool EngageGalaxyLeg2()
+        {
+            // The destination world's Dusthaven garage, from the
+            // live list (the list is world-filtered, and
+            // CurrentWorld is already the target — set in
+            // ResumeGalaxyTrip before this call). EngageStation
+            // routes it the usual way: return gate → ground →
+            // pad, auto-dock on arrival. The Kind filter is
+            // load-bearing: the space dock and moon station carry
+            // the same Dusthaven placeholder town.
+            TownId dusthaven = galaxyTripTarget == WorldId.Vossk
+                ? TownId.VosskDusthaven
+                : TownId.Dusthaven;
+            List<StationDestination> stations = BuildStationList();
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (stations[i].Town == dusthaven
+                    && stations[i].Kind == StationKind.Ground)
+                {
+                    return EngageStation(stations[i]);
+                }
+            }
+            return false;
+        }
+
+        private void CompleteGalaxyTrip()
+        {
+            WorldId arrived = galaxyTripTarget;
+            galaxyTripArmed = false;
+            galaxyTripPhase = GalaxyPhase.None;
+            GalaxyTravel.InTransit = false;
+            GameManager.CurrentWorld = arrived;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Welcome to the "
+                    + GalaxyTravel.DisplayName(arrived), 3f);
+            }
+        }
+
+        private void CancelGalaxyTrip()
+        {
+            galaxyTripArmed = false;
+            galaxyTripPhase = GalaxyPhase.None;
+            GalaxyTravel.InTransit = false;
         }
 
         // ---------- HUD distance gauge + markers ----------
