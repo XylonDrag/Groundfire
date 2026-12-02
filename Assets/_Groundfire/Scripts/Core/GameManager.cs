@@ -305,10 +305,21 @@ namespace Groundfire
                 Debug.LogWarning("[GameManager] SetCurrentVehicle: vehicle not owned: " + vehicleId);
                 return;
             }
+            // 2026-12-02 (Jesse, build #25): auto-equip on vehicle
+            // switch — the last vehicle's loadout first, then the
+            // highest-tier owned items into the slots left. The old
+            // key is read BEFORE the switch: clearing the mod
+            // selection changes what "current" means. Same-vehicle
+            // re-applies (e.g. paint reset) skip it — that is not
+            // a switch. Runs BEFORE the respawn, so the new vehicle
+            // is built with the fitted stats.
+            string oldKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            string newKey = EquipmentLoadoutStore.KeyFor(vehicleId);
             // Switching to a built-in clears any mod selection: the
             // player drives exactly one vehicle at a time.
             ModManager.ClearSelection();
             CurrentVehicle = vehicleId;
+            EquipmentLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
             Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
             float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
             SpawnPlayerVehicle(pos, false, yaw);
@@ -334,7 +345,15 @@ namespace Groundfire
                 Debug.LogWarning("[GameManager] SetCurrentModVehicle: mod not owned: " + modId);
                 return;
             }
+            // 2026-12-02 (Jesse, build #25): auto-equip on vehicle
+            // switch — see SetCurrentVehicle. The old key is read
+            // BEFORE the selection changes; same-mod re-applies
+            // (e.g. paint reset) skip it. Runs BEFORE the respawn,
+            // so the new vehicle is built with the fitted stats.
+            string oldKey = EquipmentLoadoutStore.KeyForCurrentVehicle();
+            string newKey = EquipmentLoadoutStore.KeyForMod(modId);
             ModManager.SelectMod(modId);
+            EquipmentLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
             Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
             float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
             SpawnPlayerVehicle(pos, false, yaw);

@@ -212,6 +212,213 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Auto-equip on vehicle switch (2026-12-02, Jesse:
+        /// "when the user switches vehicles all equipment should
+        /// auto equip to the new vehicle" — build #25).
+        ///
+        /// Order: (1) the loadout from the last vehicle first, in
+        /// slot order; (2) then the highest-tier owned items into
+        /// any additional slots available. The pool is everything
+        /// owned. The new vehicle's already-fitted items are kept
+        /// as they are — a transferred item is skipped when its
+        /// category is already filled there (non-stacking
+        /// categories only; Compressor / Cabin stack). The transfer
+        /// COPIES ids: the old vehicle keeps its fitted list (the
+        /// same item may be fitted on several vehicles); nothing
+        /// is moved or removed from the old vehicle. The 20-slot
+        /// cap stands; a fit that would pass it is skipped.
+        ///
+        /// "Highest tier" ordering (deterministic, from the
+        /// catalogue data — NOT pure price: GoF1 rows carry
+        /// verbatim buy prices and Deep rows carry mid prices, so
+        /// price alone would pick a 10 s cloak over a 20 s one and
+        /// an 80-cap GoF1 shield over a 220-cap GoF2 shield):
+        /// within a category the strongest primary stat wins
+        /// (EffectValue — capacity, %, handling, duration, range;
+        /// harpoons rank by paralysis first, tolerance second),
+        /// then EffectValue2, then Price, then catalogue index,
+        /// then id. Categories with no stat at all (EffectValue 0
+        /// throughout — tractor beams, cabins, signatures …) rank
+        /// by price alone, which is their tier ladder. Stacking
+        /// categories (Compressor / Cabin) fit every owned item,
+        /// best first, until the cap; every other category fits
+        /// only its single best owned item.</summary>
+        public static void AutoEquipOnSwitch(string oldKey, string newKey)
+        {
+            if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey)
+                || oldKey == newKey)
+            {
+                return;
+            }
+            // (1) The last vehicle's loadout first, in slot order.
+            List<string> lastLoadout = FittedIds(oldKey);
+            for (int i = 0; i < lastLoadout.Count; i++)
+            {
+                string id = lastLoadout[i];
+                if (!IsOwned(id))
+                {
+                    continue;
+                }
+                TryFitWithoutReplacing(newKey, id);
+            }
+            // (2) Fill the slots left with the highest-tier owned items.
+            if (FittedIds(newKey).Count >= MaxEquipmentSlots)
+            {
+                return;
+            }
+            EquipmentCategory[] categories = (EquipmentCategory[])System.Enum.GetValues(
+                typeof(EquipmentCategory));
+            for (int c = 0; c < categories.Length; c++)
+            {
+                EquipmentCategory category = categories[c];
+                List<string> nowFitted = FittedIds(newKey);
+                if (nowFitted.Count >= MaxEquipmentSlots)
+                {
+                    return;
+                }
+                bool stacking = category == EquipmentCategory.Compressor
+                    || category == EquipmentCategory.Cabin;
+                if (!stacking)
+                {
+                    bool filled = false;
+                    for (int i = 0; i < nowFitted.Count; i++)
+                    {
+                        EquipmentDef f = EquipmentCatalogue.Find(nowFitted[i]);
+                        if (f != null && f.Category == category)
+                        {
+                            filled = true;
+                            break;
+                        }
+                    }
+                    if (filled)
+                    {
+                        continue;
+                    }
+                }
+                List<EquipmentDef> candidates = new List<EquipmentDef>();
+                for (int i = 0; i < owned.Count; i++)
+                {
+                    EquipmentDef def = EquipmentCatalogue.Find(owned[i]);
+                    if (def == null || def.Category != category)
+                    {
+                        continue;
+                    }
+                    if (nowFitted.Contains(def.Id))
+                    {
+                        continue;
+                    }
+                    candidates.Add(def);
+                }
+                candidates.Sort(CompareTier);
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    // One per category (stacking categories fit the
+                    // whole owned ladder, best first, until the cap).
+                    if (!stacking && i > 0)
+                    {
+                        break;
+                    }
+                    if (!TryFitWithoutReplacing(newKey, candidates[i].Id))
+                    {
+                        break;
+                    }
+                    if (FittedIds(newKey).Count >= MaxEquipmentSlots)
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Fits an owned item without replacing anything:
+        /// skips it when it is already fitted, when the 20-slot cap
+        /// is reached, or (non-stacking categories only) when the
+        /// category is already filled on the vehicle. Used by the
+        /// switch auto-equip, where the new vehicle's fitted items
+        /// are never displaced.</summary>
+        private static bool TryFitWithoutReplacing(string key, string equipmentId)
+        {
+            EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
+            if (def == null)
+            {
+                return false;
+            }
+            List<string> fitted = FittedIds(key);
+            if (fitted.Contains(equipmentId))
+            {
+                return false;
+            }
+            if (fitted.Count >= MaxEquipmentSlots)
+            {
+                return false;
+            }
+            if (def.Category != EquipmentCategory.Compressor
+                && def.Category != EquipmentCategory.Cabin)
+            {
+                for (int i = 0; i < fitted.Count; i++)
+                {
+                    EquipmentDef old = EquipmentCatalogue.Find(fitted[i]);
+                    if (old != null && old.Category == def.Category)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return Fit(key, equipmentId);
+        }
+
+        /// <summary>"Highest tier" within one category, best first:
+        /// primary stat (EffectValue), then EffectValue2, then
+        /// Price, then catalogue index, then id — a total order,
+        /// so the pick is deterministic. Harpoons are the one
+        /// inversion: tolerance (EffectValue) is better LOWER, so
+        /// they rank by paralysis (EffectValue2) first and
+        /// tolerance second.</summary>
+        private static int CompareTier(EquipmentDef a, EquipmentDef b)
+        {
+            if (a == null || b == null)
+            {
+                return a == null ? (b == null ? 0 : 1) : -1;
+            }
+            if (a.Category == EquipmentCategory.Harpoon)
+            {
+                int byParalysis = b.EffectValue2.CompareTo(a.EffectValue2);
+                if (byParalysis != 0)
+                {
+                    return byParalysis;
+                }
+                int byTolerance = a.EffectValue.CompareTo(b.EffectValue);
+                if (byTolerance != 0)
+                {
+                    return byTolerance;
+                }
+            }
+            else
+            {
+                int byValue = b.EffectValue.CompareTo(a.EffectValue);
+                if (byValue != 0)
+                {
+                    return byValue;
+                }
+                int byValue2 = b.EffectValue2.CompareTo(a.EffectValue2);
+                if (byValue2 != 0)
+                {
+                    return byValue2;
+                }
+            }
+            int byPrice = b.Price.CompareTo(a.Price);
+            if (byPrice != 0)
+            {
+                return byPrice;
+            }
+            int byIndex = b.Gof2Index.CompareTo(a.Gof2Index);
+            if (byIndex != 0)
+            {
+                return byIndex;
+            }
+            return string.CompareOrdinal(a.Id, b.Id);
+        }
+
         /// <summary>Unequips one fitted item (by id — the stacking categories
         /// can hold several, so the kind-level remove would be wrong).</summary>
         public static void Unequip(string key, string equipmentId)
