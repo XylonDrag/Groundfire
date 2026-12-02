@@ -58,6 +58,13 @@ namespace Groundfire
         public List<VehicleSaveData> OwnedVehicles { get; private set; }
         public VehicleController PlayerVehicle { get; private set; }
         public TownId CurrentTown { get; private set; }
+        // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
+        // the homeworld the player is currently in. Static, same
+        // shape as JumpGateSystem.IsInSpace / MineGateway.IsUnderground
+        // — read from everywhere without an instance. Public setter:
+        // the inter-world gate (build 4) and Kahdor (build 6) set it
+        // on travel, before the teleport. Default Terran (enum 0).
+        public static WorldId CurrentWorld { get; set; }
         public float PlaytimeSeconds { get; private set; }
 
         // Fuel of the live vehicle; the saved value while no vehicle exists.
@@ -92,6 +99,7 @@ namespace Groundfire
             // the start); the DeLorean is a garage-shop vehicle now.
             CurrentVehicle = VehicleId.Batmobile;
             CurrentTown = TownId.Dusthaven;
+            CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
             OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
         }
@@ -421,6 +429,7 @@ namespace Groundfire
             savedFuel = StartingFuel;
             CurrentVehicle = VehicleId.Batmobile;
             CurrentTown = TownId.Dusthaven;
+            CurrentWorld = WorldId.Terran;
             OwnedVehicles = new List<VehicleSaveData>();
             OwnedVehicles.Add(new VehicleSaveData { id = VehicleId.Batmobile, engineLv = 0, armorLv = 0, cargoLv = 0 });
             // New Game also resets mod ownership/selection (same rule
@@ -591,6 +600,7 @@ namespace Groundfire
             data.ownedVehicles = new List<VehicleSaveData>(OwnedVehicles);
             data.currentVehicle = CurrentVehicle;
             data.currentTown = CurrentTown;
+            data.currentWorld = CurrentWorld;
             data.playtimeSeconds = PlaytimeSeconds;
             // 2026-11-29 (save slots): stamp the save time so the
             // slot-select screen can show when each slot was saved.
@@ -656,6 +666,12 @@ namespace Groundfire
             // (data.fuel is still saved, format unchanged.)
             savedFuel = VehicleController.FuelCapacity;
             CurrentTown = data.currentTown;
+            // 2026-12-02 (build 16 world layer): restore the saved
+            // world BEFORE the OnApplySaveData event fires — the
+            // space/mine restores read it to decide whether their
+            // position heuristic applies. Old saves have no field
+            // and read 0 = Terran, so they load exactly as before.
+            CurrentWorld = data.currentWorld;
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

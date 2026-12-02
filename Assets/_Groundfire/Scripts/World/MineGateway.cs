@@ -380,7 +380,14 @@ namespace Groundfire
 
         private void OnApplySaveData(SaveData data)
         {
-            if (data == null || data.playerPosition.y > UndergroundSaveMaxY)
+            // 2026-12-02 (build 16 world layer): same shape as the
+            // space restore — the save's world is the source of
+            // truth, checked BEFORE the position heuristic. A Vossk
+            // mine save (y -500) must never restore into the Terran
+            // mine. (Build 2b adds the Vossk-mine restore here: when
+            // the Vossk mine exists, a Vossk underground save
+            // restores into it instead of returning here.)
+            if (data == null || data.currentWorld != WorldId.Terran || data.playerPosition.y > UndergroundSaveMaxY)
             {
                 return;
             }

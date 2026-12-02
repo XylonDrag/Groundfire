@@ -53,12 +53,14 @@ namespace Groundfire
     ///                     haze shell at radius 2260 m.
     ///   Stars ........... shell radius 3500 m around the station.
     ///
-    /// SAVE COMPATIBILITY: a space save is detected by position —
-    /// the saved player position is in the space zone (x &gt; 4000).
-    /// No SaveData field was added (GameData is mid-refactor by
-    /// another agent), so the position itself is the marker, via
-    /// GameManager.OnApplySaveData. A loaded space save spawns the
-    /// player at the station, flying, in space mode.
+    /// SAVE COMPATIBILITY: a Terran space save is detected by
+    /// position — the saved player position is in the space zone
+    /// (x &gt; 4000). The save's world field (SaveData.currentWorld,
+    /// build 16) is checked first: a Vossk save never takes this
+    /// restore, so the position heuristic is now the fallback for
+    /// Terran saves only (which includes every old save). A loaded
+    /// space save spawns the player at the station, flying, in
+    /// space mode.
     ///
     /// Created by GameManager.Start via Ensure(); idempotent — the
     /// GameObject is created once per scene load and survives nothing
@@ -331,7 +333,16 @@ namespace Groundfire
 
         private void OnApplySaveData(SaveData data)
         {
-            if (data == null || data.playerPosition.x <= SpaceZoneMinX)
+            // 2026-12-02 (build 16 world layer): the save's world
+            // is the source of truth, checked BEFORE the position
+            // heuristic. A Vossk save must never take the Terran
+            // space restore — a Vossk GROUND save sits at x ~20000,
+            // past SpaceZoneMinX, and would otherwise load the
+            // player at the Terran station, flying. (Build 2b adds
+            // the Vossk-space restore here: when the Vossk space
+            // exists, a Vossk space save restores to the Vossk
+            // station instead of returning here.)
+            if (data == null || data.currentWorld != WorldId.Terran || data.playerPosition.x <= SpaceZoneMinX)
             {
                 return;
             }

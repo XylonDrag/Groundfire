@@ -170,6 +170,19 @@ namespace Groundfire
         public Vector3 playerPosition;
         public float playerRotationY;
         public TownId currentTown;
+        // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
+        // the homeworld this save belongs to (Terran / Vossk).
+        // Additive — old saves have no field, JsonUtility leaves
+        // it at the default 0 = Terran, so old saves load as
+        // Terran. Save version is NOT bumped. This field is the
+        // source of truth on load: it replaces the position
+        // heuristics (saved x > 4000 = space, saved y <= -100 =
+        // mine), which misread a Vossk world — a Vossk ground save
+        // at x ~20000 would read as a space save, and a Vossk mine
+        // save would restore into the Terran mine. The heuristics
+        // stay only as the fallback for saves whose world is
+        // Terran (which includes every old save).
+        public WorldId currentWorld;
         public float playtimeSeconds;
 
         // 2026-11-29 (save slots): UTC timestamp of the last save, ISO

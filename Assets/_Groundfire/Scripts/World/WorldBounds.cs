@@ -39,10 +39,18 @@ namespace Groundfire
             // ocean edge). On land past the land rect but far from
             // an ocean limit — the beach, the bridge, the rig —
             // there is nothing to warn about.
-            bool pastEdge = OceanBuilder.IsOutsideLandRect(p)
-                && (Mathf.Abs(p.x) > WorldData.OceanMaxX - 50f
-                    || p.z < WorldData.OceanMinZ + 50f
-                    || p.z > WorldData.OceanMaxZ - 50f);
+            // 2026-12-02 (build 16 world layer): the rects are the
+            // CURRENT world's — the Vossk ocean rect is the Terran
+            // rect + 20,000 m on X, so the old symmetric |x| check
+            // would warn everywhere in Vossk. The two-sided X check
+            // below is exactly equivalent to the old |x| check in
+            // Terran (the Terran ocean rect is symmetric, -5000..5000).
+            WorldId world = GameManager.CurrentWorld;
+            bool pastEdge = WorldData.IsOutsideLandRectFor(p, world)
+                && (p.x < WorldData.OceanMinXFor(world) + 50f
+                    || p.x > WorldData.OceanMaxXFor(world) - 50f
+                    || p.z < WorldData.OceanMinZFor(world) + 50f
+                    || p.z > WorldData.OceanMaxZFor(world) - 50f);
             if (!pastEdge)
             {
                 return;

@@ -27,7 +27,20 @@ namespace Groundfire
     // insert - the int values are stored in saves). Economy arrays
     // grow 19 -> 22; the mine stations share the WaterStation price
     // column like the ocean stations (CommodityData).
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift }
+    // 2026-12-02 (Jesse: galaxy map — Terran + Vossk homeworlds,
+    // build 16 world layer): the homeworld a town belongs to.
+    // Terran is 0, so old saves (no world field) read as Terran.
+    public enum WorldId { Terran, Vossk }
+
+    // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
+    // Vossk mirror towns, APPENDED (never insert — the int values
+    // are stored in saves, same rule as every enum in this file).
+    // Order mirrors the Terran towns exactly, so VosskX is always
+    // Terran X + 22: VosskDusthaven = 22 ... VosskMineEastDrift =
+    // 43. No Vossk town exists in the world yet (builds 2a/2b build
+    // the copy) — the values exist now so the world layer, save
+    // field and destination lists can be written against them.
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift }
 
     // 2026-11-30 (Jesse: new ground regions): the landmass is six
     // desert-sized regions (2000x2000 m each) in a 3x2 grid.
@@ -261,6 +274,47 @@ namespace Groundfire
         public const float OceanMinZ = -2700f;
         public const float OceanMaxZ = 5000f;
 
+        // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
+        // the Vossk homeworld is the whole Terran world copied
+        // +20,000 m on X (plan §2 — clears the Terran star shell
+        // by 3,500 m, invisible from Terran past the 6,000 m far
+        // plane). Every Vossk position = Terran position + offset.
+        public const float WorldOffsetX = 20000f;
+        public static readonly Vector3 WorldOffset = new Vector3(WorldOffsetX, 0f, 0f);
+        // First Vossk TownId value (VosskDusthaven = 22); the
+        // Terran towns are 0-21, the Vossk mirror 22-43.
+        public const int VosskTownOffset = 22;
+
+        // The world a town belongs to: towns 0-21 are Terran,
+        // 22-43 are the Vossk mirror (same order).
+        public static WorldId WorldOf(TownId town)
+        {
+            return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
+        }
+
+        // World-aware rects: Z is identical in both worlds; X is
+        // offset by WorldOffsetX in the Vossk world. (Build 2
+        // parameterizes the builders that read the raw constants
+        // above; these helpers are what the world-aware readers
+        // use in the meantime.)
+        public static float LandMinXFor(WorldId world) { return LandMinX + (world == WorldId.Vossk ? WorldOffsetX : 0f); }
+        public static float LandMaxXFor(WorldId world) { return LandMaxX + (world == WorldId.Vossk ? WorldOffsetX : 0f); }
+        public static float OceanMinXFor(WorldId world) { return OceanMinX + (world == WorldId.Vossk ? WorldOffsetX : 0f); }
+        public static float OceanMaxXFor(WorldId world) { return OceanMaxX + (world == WorldId.Vossk ? WorldOffsetX : 0f); }
+        public static float OceanMinZFor(WorldId world) { return OceanMinZ; }
+        public static float OceanMaxZFor(WorldId world) { return OceanMaxZ; }
+
+        public static bool IsOutsideLandRectFor(float x, float z, WorldId world)
+        {
+            return x < LandMinXFor(world) || x > LandMaxXFor(world)
+                || z < LandMinZ || z > LandMaxZ;
+        }
+
+        public static bool IsOutsideLandRectFor(Vector3 pos, WorldId world)
+        {
+            return IsOutsideLandRectFor(pos.x, pos.z, world);
+        }
+
         // Region cell rects (xMin, xMax, zMin, zMax), half-open.
         // Desert's cell keeps zMin -1000 (its south strip is the
         // beach/shelf, as before); the other cells share the same
@@ -328,6 +382,17 @@ namespace Groundfire
                 case TownId.DeepStationWest:
                 case TownId.DeepStationSouth:
                 case TownId.DeepStationAbyss:
+                // 2026-12-02 (build 16): the Vossk mirror stations
+                // are underwater exactly like their Terran twins.
+                case TownId.VosskWaterStation:
+                case TownId.VosskWaterStationNorth:
+                case TownId.VosskWaterStationEast:
+                case TownId.VosskWaterStationWest:
+                case TownId.VosskDeepStationNorth:
+                case TownId.VosskDeepStationEast:
+                case TownId.VosskDeepStationWest:
+                case TownId.VosskDeepStationSouth:
+                case TownId.VosskDeepStationAbyss:
                     return true;
                 default:
                     return false;
@@ -388,6 +453,30 @@ namespace Groundfire
                 case TownId.MineCentral: return MineCentralPos;
                 case TownId.MineWestDrift: return MineWestDriftPos;
                 case TownId.MineEastDrift: return MineEastDriftPos;
+                // 2026-12-02 (build 16): the Vossk mirror towns sit
+                // at their Terran twin's position + the world offset.
+                case TownId.VosskDusthaven: return DusthavenPos + WorldOffset;
+                case TownId.VosskIronFlats: return IronFlatsPos + WorldOffset;
+                case TownId.VosskRustport: return RustportPos + WorldOffset;
+                case TownId.VosskOilRig: return OilRigPos + WorldOffset;
+                case TownId.VosskSkyStation: return SkyStationPos + WorldOffset;
+                case TownId.VosskWaterStation: return WaterStationPos + WorldOffset;
+                case TownId.VosskWaterStationNorth: return WaterStationNorthPos + WorldOffset;
+                case TownId.VosskWaterStationEast: return WaterStationEastPos + WorldOffset;
+                case TownId.VosskWaterStationWest: return WaterStationWestPos + WorldOffset;
+                case TownId.VosskDeepStationNorth: return DeepStationNorthPos + WorldOffset;
+                case TownId.VosskDeepStationEast: return DeepStationEastPos + WorldOffset;
+                case TownId.VosskDeepStationWest: return DeepStationWestPos + WorldOffset;
+                case TownId.VosskDeepStationSouth: return DeepStationSouthPos + WorldOffset;
+                case TownId.VosskDeepStationAbyss: return DeepStationAbyssPos + WorldOffset;
+                case TownId.VosskTimberfall: return TimberfallPos + WorldOffset;
+                case TownId.VosskGoldfield: return GoldfieldPos + WorldOffset;
+                case TownId.VosskCanopy: return CanopyPos + WorldOffset;
+                case TownId.VosskFrostholm: return FrostholmPos + WorldOffset;
+                case TownId.VosskStonepeak: return StonepeakPos + WorldOffset;
+                case TownId.VosskMineCentral: return MineCentralPos + WorldOffset;
+                case TownId.VosskMineWestDrift: return MineWestDriftPos + WorldOffset;
+                case TownId.VosskMineEastDrift: return MineEastDriftPos + WorldOffset;
                 default: return DusthavenPos;
             }
         }
@@ -418,6 +507,31 @@ namespace Groundfire
                 case TownId.MineCentral: return -500f;
                 case TownId.MineWestDrift: return -500f;
                 case TownId.MineEastDrift: return -500f;
+                // 2026-12-02 (build 16): the Vossk world is a copy
+                // of the terrain, so each mirror town shares its
+                // Terran twin's base height.
+                case TownId.VosskDusthaven: return 12f;
+                case TownId.VosskIronFlats: return 18f;
+                case TownId.VosskRustport: return 8f;
+                case TownId.VosskOilRig: return 6f;
+                case TownId.VosskSkyStation: return 200f;
+                case TownId.VosskWaterStation: return -1000f;
+                case TownId.VosskWaterStationNorth: return -1000f;
+                case TownId.VosskWaterStationEast: return -1000f;
+                case TownId.VosskWaterStationWest: return -1000f;
+                case TownId.VosskDeepStationNorth: return -150f;
+                case TownId.VosskDeepStationEast: return -3000f;
+                case TownId.VosskDeepStationWest: return -8000f;
+                case TownId.VosskDeepStationSouth: return -15000f;
+                case TownId.VosskDeepStationAbyss: return -25000f;
+                case TownId.VosskTimberfall: return -7f;
+                case TownId.VosskGoldfield: return -1f;
+                case TownId.VosskCanopy: return -1f;
+                case TownId.VosskFrostholm: return 12f;
+                case TownId.VosskStonepeak: return 38f;
+                case TownId.VosskMineCentral: return -500f;
+                case TownId.VosskMineWestDrift: return -500f;
+                case TownId.VosskMineEastDrift: return -500f;
                 default: return 12f;
             }
         }
@@ -428,6 +542,11 @@ namespace Groundfire
         // respawns at the nearest town, as before.
         // 2026-11-30: extended to all 8 towns so respawn uses the
         // nearest town anywhere, including the five new regions.
+        // 2026-12-02 (build 16 world layer): the 8 Vossk mirror
+        // towns join the list — a position in the Vossk world finds
+        // its own nearest town. Terran positions are unchanged
+        // (the Vossk towns are 20 km away, far outside the 200 m
+        // CurrentTown radius and any respawn distance).
         public static TownId NearestTown(Vector3 pos)
         {
             TownId best = TownId.Dusthaven;
@@ -436,7 +555,10 @@ namespace Groundfire
             {
                 TownId.IronFlats, TownId.Rustport,
                 TownId.Timberfall, TownId.Goldfield, TownId.Canopy,
-                TownId.Frostholm, TownId.Stonepeak
+                TownId.Frostholm, TownId.Stonepeak,
+                TownId.VosskDusthaven, TownId.VosskIronFlats, TownId.VosskRustport,
+                TownId.VosskTimberfall, TownId.VosskGoldfield, TownId.VosskCanopy,
+                TownId.VosskFrostholm, TownId.VosskStonepeak
             };
             for (int i = 0; i < towns.Length; i++)
             {
