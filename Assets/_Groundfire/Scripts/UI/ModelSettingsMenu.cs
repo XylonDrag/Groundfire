@@ -540,7 +540,7 @@ namespace Groundfire
             {
                 return true;
             }
-            return VehicleOrigin.CategoryFor(id) == selectedCategory;
+            return VehicleOrigin.IsInCategory(id, selectedCategory);
         }
 
         private bool PassesFilterMod(ModVehicleDef def)

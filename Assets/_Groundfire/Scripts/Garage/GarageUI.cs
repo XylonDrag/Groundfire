@@ -1835,7 +1835,7 @@ namespace Groundfire
                 ? selectedVehicleCategory == VehicleOrigin.OriginCategory.All
                     || VehicleOrigin.CategoryForMod(featuredMod) == selectedVehicleCategory
                 : selectedVehicleCategory == VehicleOrigin.OriginCategory.All
-                    || VehicleOrigin.CategoryFor(featuredId) == selectedVehicleCategory;
+                    || VehicleOrigin.IsInCategory(featuredId, selectedVehicleCategory);
             // Display order is explicit (not enum order).
             VehicleId[] order = new VehicleId[]
             {
@@ -2026,9 +2026,13 @@ namespace Groundfire
                     // selected origin lists (All shows everything).
                     // The category comes from the row's own origin
                     // tag (VehicleOrigin.CategoryFor), so the filter
-                    // and the tag can never disagree.
+                    // and the tag can never disagree — except the
+                    // two dual-category Void ships (build #64):
+                    // VehicleOrigin.IsInCategory also admits a
+                    // vehicle under its second chip, while its row
+                    // tag still shows its primary origin only.
                     if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
-                        && VehicleOrigin.CategoryFor(order[i]) != selectedVehicleCategory)
+                        && !VehicleOrigin.IsInCategory(order[i], selectedVehicleCategory))
                         continue;
                     // 2026-12-01 (Jesse): the featured card already
                     // lists first — never duplicate it in the roster.

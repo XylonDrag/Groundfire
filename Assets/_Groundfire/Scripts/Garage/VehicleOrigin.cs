@@ -110,6 +110,28 @@ namespace Groundfire
             return OriginCategory.Unknown;
         }
 
+        /// <summary>Whether a built-in vehicle shows under a filter
+        /// category. Normally this is just CategoryFor(id) ==
+        /// category, but two vehicles belong to two categories
+        /// (2026-12-03 build #64, Jesse): the Void Carrier V2
+        /// (primary GoF Alliances, from the "0_GOF ALLIANCES"
+        /// community archive) also shows under Made by Jesse, and
+        /// the Void Command Ship (primary Made by Jesse, Jesse's
+        /// own ship) also shows under GoF Alliances. Every other
+        /// vehicle has exactly one category. "All" is handled by
+        /// the callers, not here — this answers only "does this
+        /// vehicle belong to this one chip". The row tag
+        /// (ForVehicle) still shows each vehicle's primary origin
+        /// only; the dual membership is a filter behaviour, not a
+        /// second origin.</summary>
+        public static bool IsInCategory(VehicleId id, OriginCategory category)
+        {
+            if (CategoryFor(id) == category) return true;
+            if (category == OriginCategory.MadeByJesse && id == VehicleId.VoidCarrierV2) return true;
+            if (category == OriginCategory.GoFAlliances && id == VehicleId.VoidCommandShip) return true;
+            return false;
+        }
+
         /// <summary>Filter category for a mod vehicle: mods carry no
         /// game origin, so they are their own category (both the .aem
         /// GoF2-mesh imports and the plain imports).</summary>
