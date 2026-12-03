@@ -82,6 +82,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Vehicle meshes (*.obj) are stored in Git LFS (see .gitattributes).
+          # Without this the checkout gets LFS pointer files instead of the
+          # real OBJs and the Unity build breaks.
+          lfs: true
 
       # GitHub-hosted runners ship with ~14 GB free. The Unity Android
       # image (~7.3 GB) + a ~6.6 GB Library + Gradle temp will not fit

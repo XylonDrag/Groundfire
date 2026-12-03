@@ -1,0 +1,7 @@
+# Git LFS — per-file tracking ONLY for model files over GitHub's 100 MB hard
+# per-file limit. Do NOT use a blanket "*.obj" rule: it marks EVERY .obj in
+# the repo as modified (clean filter turns them into pointers) and any broad
+# `git add` would convert the whole model library to LFS at once (several GB,
+# far over the 1 GB free LFS quota). Add one line per oversize file, at the
+# landing that introduces it. Existing OBJs under 100 MB stay plain git.
+Assets/_Groundfire/Resources/TumblerCanon/TumblerCanon.obj filter=lfs diff=lfs merge=lfs -text
