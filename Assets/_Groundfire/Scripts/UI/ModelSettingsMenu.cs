@@ -194,6 +194,14 @@ namespace Groundfire
         private VehicleId selectedId = VehicleId.Batmobile;
         private ModVehicleDef selectedMod;
         private VehicleOrigin.OriginCategory selectedCategory = VehicleOrigin.OriginCategory.All;
+
+        // 2026-12-03 (Jesse, build #78): ownership filter — the same
+        // dimension as the garage's Vehicles tab (All vehicles / Owned
+        // / For Sale), composing with the origin filter. Persists
+        // across opens like selectedCategory.
+        private VehicleOrigin.OwnershipFilter selectedOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        private readonly Dictionary<VehicleOrigin.OwnershipFilter, Button> ownershipChipButtons =
+            new Dictionary<VehicleOrigin.OwnershipFilter, Button>();
         private int paintSelectedSlot;
         private int paintSelectedSaveSlot;
         private int hpSelectedGroup;
@@ -536,6 +544,13 @@ namespace Groundfire
 
         private bool PassesFilter(VehicleId id)
         {
+            // 2026-12-03 (Jesse, build #78): ownership filter —
+            // same dimension as the garage's Vehicles tab, composing
+            // with the origin filter below.
+            if (!VehicleOrigin.PassesOwnership(IsOwned(id), selectedOwnershipFilter))
+            {
+                return false;
+            }
             if (selectedCategory == VehicleOrigin.OriginCategory.All)
             {
                 return true;
@@ -545,6 +560,13 @@ namespace Groundfire
 
         private bool PassesFilterMod(ModVehicleDef def)
         {
+            // 2026-12-03 (Jesse, build #78): ownership filter for
+            // mod vehicles (ModManager.IsOwned is the live mod
+            // ownership).
+            if (!VehicleOrigin.PassesOwnership(ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+            {
+                return false;
+            }
             if (selectedCategory == VehicleOrigin.OriginCategory.All)
             {
                 return true;
@@ -558,6 +580,11 @@ namespace Groundfire
         {
             ClearChildren(listContent);
             rowButtons.Clear();
+            // 2026-12-03 (Jesse, build #78): refresh the ownership
+            // chip counts here — RebuildList runs on every Show and
+            // every filter change, so the counts are fresh whenever
+            // the menu is visible.
+            RefreshOwnershipChipLabels();
             foreach (VehicleId id in Roster())
             {
                 if (!PassesFilter(id))
@@ -666,6 +693,20 @@ namespace Groundfire
                 return;
             }
             selectedCategory = category;
+            RebuildFilterChips();
+            RebuildList();
+        }
+
+        // 2026-12-03 (Jesse, build #78): ownership chip — mirrors
+        // OnFilterChip (same rebuild path, so the list, preview and
+        // chip highlights all follow the tap).
+        private void OnOwnershipChip(VehicleOrigin.OwnershipFilter filter)
+        {
+            if (filter == selectedOwnershipFilter)
+            {
+                return;
+            }
+            selectedOwnershipFilter = filter;
             RebuildFilterChips();
             RebuildList();
         }
@@ -1704,11 +1745,14 @@ namespace Groundfire
 
             BuildFilterChips(panelGO.transform);
 
+            // 2026-12-03 (Jesse, build #78): the ownership chip row
+            // takes the second row (y 100–136), so the list and detail
+            // scroll areas start at y 148 instead of 104.
             ScrollRect listArea;
-            listArea = BuildScrollArea(panelGO.transform, 16f, 372f, 104f, 628f, out listContent);
+            listArea = BuildScrollArea(panelGO.transform, 16f, 372f, 148f, 628f, out listContent);
             listScroll = listArea;
             BuildListScrollbar(panelGO.transform, listArea);
-            ScrollRect detailArea = BuildScrollArea(panelGO.transform, 440f, 1084f, 104f, 572f, out detailContent);
+            ScrollRect detailArea = BuildScrollArea(panelGO.transform, 440f, 1084f, 148f, 572f, out detailContent);
             BuildDetailScrollbar(panelGO.transform, detailArea);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22, buttonColor, OnCloseClicked);
@@ -1733,6 +1777,33 @@ namespace Groundfire
                 chipButtons[category] = chip;
                 x += width + 8f;
             }
+            // 2026-12-03 (Jesse, build #78): second row — the
+            // ownership filter (All vehicles / Owned / For Sale).
+            // The origin row already ends 144 px past the panel's
+            // right edge, so the ownership chips cannot join it.
+            // Fixed widths sized for three-digit counts ("All
+            // vehicles (299)"), so a count change never moves a
+            // chip; labels are refreshed with live counts in
+            // RebuildList (called on every Show and filter change).
+            float ox = 16f;
+            VehicleOrigin.OwnershipFilter[] ownershipFilters = new VehicleOrigin.OwnershipFilter[]
+            {
+                VehicleOrigin.OwnershipFilter.All,
+                VehicleOrigin.OwnershipFilter.Owned,
+                VehicleOrigin.OwnershipFilter.ForSale
+            };
+            float[] ownershipWidths = new float[] { 170f, 120f, 140f };
+            CountOwnership(out int ownedCount, out int forSaleCount);
+            for (int i = 0; i < ownershipFilters.Length; i++)
+            {
+                VehicleOrigin.OwnershipFilter filter = ownershipFilters[i];
+                VehicleOrigin.OwnershipFilter filterCopy = filter;
+                Button chip = CreateButton(panel, OwnershipChipLabel(filter, ownedCount, forSaleCount), 18, unselectedColor,
+                    delegate { OnOwnershipChip(filterCopy); });
+                PlacePanel(chip.GetComponent<RectTransform>(), ox, ox + ownershipWidths[i], 100f, 136f);
+                ownershipChipButtons[filter] = chip;
+                ox += ownershipWidths[i] + 8f;
+            }
             RebuildFilterChips();
         }
 
@@ -1742,6 +1813,96 @@ namespace Groundfire
             {
                 SetToggleButton(pair.Value, pair.Key == selectedCategory);
             }
+            foreach (KeyValuePair<VehicleOrigin.OwnershipFilter, Button> pair in ownershipChipButtons)
+            {
+                SetToggleButton(pair.Value, pair.Key == selectedOwnershipFilter);
+            }
+        }
+
+        // 2026-12-03 (Jesse, build #78): the ownership chip labels
+        // with live counts. Called from RebuildList, which runs on
+        // every Show and every filter change, so a vehicle bought or
+        // sold in the garage is counted correctly the next time this
+        // menu opens. The chips were created with fixed widths sized
+        // for three-digit counts, so the text never overflows them.
+        private void RefreshOwnershipChipLabels()
+        {
+            CountOwnership(out int ownedCount, out int forSaleCount);
+            foreach (KeyValuePair<VehicleOrigin.OwnershipFilter, Button> pair in ownershipChipButtons)
+            {
+                Text labelText = pair.Value.GetComponentInChildren<Text>();
+                if (labelText != null)
+                {
+                    labelText.text = OwnershipChipLabel(pair.Key, ownedCount, forSaleCount);
+                }
+            }
+        }
+
+        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount)
+        {
+            switch (filter)
+            {
+                case VehicleOrigin.OwnershipFilter.Owned: return "Owned (" + ownedCount + ")";
+                case VehicleOrigin.OwnershipFilter.ForSale: return "For Sale (" + forSaleCount + ")";
+                default: return "All vehicles (" + (ownedCount + forSaleCount) + ")";
+            }
+        }
+
+        // 2026-12-03 (Jesse, build #78): live owned / for-sale totals
+        // across the whole roster — all 299 built-ins plus installed
+        // mods. Ownership is derived from the live owned lists, so
+        // the counts follow buy/sell exactly.
+        private void CountOwnership(out int ownedCount, out int forSaleCount)
+        {
+            ownedCount = 0;
+            forSaleCount = 0;
+            foreach (VehicleId id in Roster())
+            {
+                if (IsOwned(id))
+                {
+                    ownedCount++;
+                }
+                else
+                {
+                    forSaleCount++;
+                }
+            }
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.Mods[i];
+                if (def == null)
+                {
+                    continue;
+                }
+                if (ModManager.IsOwned(def.Id))
+                {
+                    ownedCount++;
+                }
+                else
+                {
+                    forSaleCount++;
+                }
+            }
+        }
+
+        /// <summary>Live ownership for a built-in (same source as the
+        /// garage's IsOwned): the save's owned-vehicles list.
+        /// Null-safe before GameManager exists.</summary>
+        private static bool IsOwned(VehicleId id)
+        {
+            GameManager gm = GameManager.Instance;
+            if (gm == null || gm.OwnedVehicles == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < gm.OwnedVehicles.Count; i++)
+            {
+                if (gm.OwnedVehicles[i] != null && gm.OwnedVehicles[i].id == id)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void BuildPreviewCamera()
@@ -1843,13 +2004,13 @@ namespace Groundfire
         private void BuildListScrollbar(Transform panel, ScrollRect listArea)
         {
             Text scrollLabel = CreateText(panel, "SCROLL", 13, titleColor, TextAnchor.MiddleCenter);
-            PlacePanel(scrollLabel.rectTransform, 376f, 436f, 104f, 130f);
+            PlacePanel(scrollLabel.rectTransform, 376f, 436f, 148f, 174f);
 
             GameObject barGO = new GameObject("ListScrollbar", typeof(RectTransform));
             barGO.transform.SetParent(panel, false);
             Image trackImage = barGO.AddComponent<Image>();
             trackImage.color = unselectedColor;
-            PlacePanel(barGO.GetComponent<RectTransform>(), 392f, 424f, 134f, 628f);
+            PlacePanel(barGO.GetComponent<RectTransform>(), 392f, 424f, 178f, 628f);
             Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
             scrollbar.direction = Scrollbar.Direction.BottomToTop;
             scrollbar.transition = Selectable.Transition.None;
@@ -1890,13 +2051,13 @@ namespace Groundfire
         private void BuildDetailScrollbar(Transform panel, ScrollRect detailArea)
         {
             Text scrollLabel = CreateText(panel, "SCROLL", 13, titleColor, TextAnchor.MiddleCenter);
-            PlacePanel(scrollLabel.rectTransform, 1044f, 1100f, 104f, 130f);
+            PlacePanel(scrollLabel.rectTransform, 1044f, 1100f, 148f, 174f);
 
             GameObject barGO = new GameObject("DetailScrollbar", typeof(RectTransform));
             barGO.transform.SetParent(panel, false);
             Image trackImage = barGO.AddComponent<Image>();
             trackImage.color = unselectedColor;
-            PlacePanel(barGO.GetComponent<RectTransform>(), 1088f, 1100f, 134f, 572f);
+            PlacePanel(barGO.GetComponent<RectTransform>(), 1088f, 1100f, 178f, 572f);
             Scrollbar scrollbar = barGO.AddComponent<Scrollbar>();
             scrollbar.direction = Scrollbar.Direction.BottomToTop;
             scrollbar.transition = Selectable.Transition.None;

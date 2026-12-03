@@ -130,6 +130,16 @@ namespace Groundfire
         private readonly List<VehicleOrigin.OriginCategory> vehicleFilterCategories = new List<VehicleOrigin.OriginCategory>();
         private VehicleOrigin.OriginCategory selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
 
+        // 2026-12-03 (Jesse, build #78): ownership filter on the
+        // Vehicles tab — All vehicles / Owned / For Sale, a separate
+        // dimension from the origin chips that composes with them
+        // (Owned + GoF2 = owned GoF2 only). Third row of the filter
+        // bar, with live counts (Owned (n) / For Sale (n)). Reset by
+        // OpenGarage like the origin filter.
+        private VehicleOrigin.OwnershipFilter selectedOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
+        private readonly List<Button> ownershipFilterButtons = new List<Button>();
+        private readonly List<VehicleOrigin.OwnershipFilter> ownershipFilterValues = new List<VehicleOrigin.OwnershipFilter>();
+
         // 2026-12-01 (Jesse): ship repaint — the Paint tab's selected
         // SC region slot (0 hull, 1 accent, 2 panels). Survives tab
         // rebuilds; the slot rows highlight it.
@@ -278,6 +288,10 @@ namespace Groundfire
             // full list — a filter left over from the last visit
             // would hide most of the roster with no visible reason.
             selectedVehicleCategory = VehicleOrigin.OriginCategory.All;
+            // 2026-12-03 (Jesse, build #78): same reset for the
+            // ownership filter — every garage visit starts at All
+            // vehicles, owned and for sale together.
+            selectedOwnershipFilter = VehicleOrigin.OwnershipFilter.All;
             // 2026-11-30 (Jesse): same reset for the item filters —
             // every garage visit starts at the full lists.
             weaponsFilter = ItemOriginFilter.All;
@@ -790,6 +804,9 @@ namespace Groundfire
             // Built in-game / Imported mods. The panel is ~600 px wide
             // and a single row of 11 chips would clip ("Space
             // Commander", "Made by Jesse") at any readable font.
+            // 2026-12-03 (Jesse, build #78): a third row holds the
+            // ownership filter (All vehicles / Owned / For Sale), so
+            // the bar is 198 px tall (3 x 60 px rows + 2 x 6 px gaps).
             vehicleFilterBar = new GameObject("VehicleFilterBar", typeof(RectTransform));
             vehicleFilterBar.transform.SetParent(parent, false);
             VerticalLayoutGroup barLayout = vehicleFilterBar.AddComponent<VerticalLayoutGroup>();
@@ -799,7 +816,7 @@ namespace Groundfire
             barLayout.childForceExpandWidth = true;
             barLayout.childForceExpandHeight = false;
             LayoutElement barSize = vehicleFilterBar.AddComponent<LayoutElement>();
-            barSize.minHeight = 132f;
+            barSize.minHeight = 198f;
             barSize.flexibleHeight = 0f;
             Image barImage = vehicleFilterBar.AddComponent<Image>();
             barImage.color = rowColor;
@@ -832,6 +849,42 @@ namespace Groundfire
                     vehicleFilterCategories.Add(category);
                 }
             }
+            // 2026-12-03 (Jesse, build #78): third row — the ownership
+            // filter. Three chips, same 60 px height and 6 px spacing
+            // as the origin rows, sharing the row equally. Labels
+            // carry live counts (refreshed in
+            // RefreshVehicleFilterChips); the reset chip reads "All
+            // vehicles" so it cannot be confused with the origin
+            // row's "All" directly above it.
+            GameObject ownershipRowGO = new GameObject("OwnershipFilterRow", typeof(RectTransform));
+            ownershipRowGO.transform.SetParent(vehicleFilterBar.transform, false);
+            HorizontalLayoutGroup ownershipRowLayout = ownershipRowGO.AddComponent<HorizontalLayoutGroup>();
+            ownershipRowLayout.spacing = 6f;
+            ownershipRowLayout.childControlWidth = true;
+            ownershipRowLayout.childControlHeight = true;
+            ownershipRowLayout.childForceExpandWidth = true;
+            ownershipRowLayout.childForceExpandHeight = true;
+            LayoutElement ownershipRowSize = ownershipRowGO.AddComponent<LayoutElement>();
+            ownershipRowSize.minHeight = 60f;
+            ownershipRowSize.flexibleHeight = 0f;
+            VehicleOrigin.OwnershipFilter[] ownershipFilters = new VehicleOrigin.OwnershipFilter[]
+            {
+                VehicleOrigin.OwnershipFilter.All,
+                VehicleOrigin.OwnershipFilter.Owned,
+                VehicleOrigin.OwnershipFilter.ForSale
+            };
+            for (int i = 0; i < ownershipFilters.Length; i++)
+            {
+                VehicleOrigin.OwnershipFilter filter = ownershipFilters[i];
+                VehicleOrigin.OwnershipFilter filterCopy = filter;
+                Button chip = CreateButton(ownershipRowGO.transform, VehicleOrigin.OwnershipLabel(filter), 16, buttonNormal,
+                    delegate { SetOwnershipFilter(filterCopy); });
+                LayoutElement chipSize = chip.gameObject.AddComponent<LayoutElement>();
+                chipSize.minHeight = 60f;
+                chipSize.flexibleWidth = 1f;
+                ownershipFilterButtons.Add(chip);
+                ownershipFilterValues.Add(filter);
+            }
             vehicleFilterBar.SetActive(false);
             RefreshVehicleFilterChips();
         }
@@ -842,6 +895,79 @@ namespace Groundfire
             {
                 SetButtonColor(vehicleFilterButtons[i],
                     vehicleFilterCategories[i] == selectedVehicleCategory ? tabActiveColor : buttonNormal);
+            }
+            // 2026-12-03 (Jesse, build #78): ownership row — highlight
+            // the active filter and refresh the live counts. Buy/sell
+            // rebuilds the tab, and ShowTab refreshes the chips first,
+            // so the counts follow every transaction with no stored state.
+            CountOwnership(out int ownedCount, out int forSaleCount);
+            for (int i = 0; i < ownershipFilterButtons.Count && i < ownershipFilterValues.Count; i++)
+            {
+                SetButtonColor(ownershipFilterButtons[i],
+                    ownershipFilterValues[i] == selectedOwnershipFilter ? tabActiveColor : buttonNormal);
+                SetChipLabel(ownershipFilterButtons[i],
+                    OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount));
+            }
+        }
+
+        // 2026-12-03 (Jesse, build #78): live owned / for-sale totals
+        // across the whole roster — all 299 built-ins (the garage
+        // order plus the 12 Deep subs appended at runtime) plus
+        // installed mods. Ownership is derived from the live owned
+        // lists, so the counts follow buy/sell exactly.
+        private void CountOwnership(out int ownedCount, out int forSaleCount)
+        {
+            ownedCount = 0;
+            forSaleCount = 0;
+            foreach (VehicleId id in Enum.GetValues(typeof(VehicleId)))
+            {
+                if (IsOwned(id))
+                {
+                    ownedCount++;
+                }
+                else
+                {
+                    forSaleCount++;
+                }
+            }
+            for (int i = 0; i < ModManager.Mods.Count; i++)
+            {
+                ModVehicleDef def = ModManager.Mods[i];
+                if (def == null)
+                {
+                    continue;
+                }
+                if (ModManager.IsOwned(def.Id))
+                {
+                    ownedCount++;
+                }
+                else
+                {
+                    forSaleCount++;
+                }
+            }
+        }
+
+        private static string OwnershipChipLabel(VehicleOrigin.OwnershipFilter filter, int ownedCount, int forSaleCount)
+        {
+            switch (filter)
+            {
+                case VehicleOrigin.OwnershipFilter.Owned: return "Owned (" + ownedCount + ")";
+                case VehicleOrigin.OwnershipFilter.ForSale: return "For Sale (" + forSaleCount + ")";
+                default: return "All vehicles (" + (ownedCount + forSaleCount) + ")";
+            }
+        }
+
+        private static void SetChipLabel(Button button, string label)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            Text labelText = button.GetComponentInChildren<Text>();
+            if (labelText != null)
+            {
+                labelText.text = label;
             }
         }
 
@@ -857,6 +983,20 @@ namespace Groundfire
         private void SetVehicleCategory(VehicleOrigin.OriginCategory category)
         {
             selectedVehicleCategory = category;
+            RefreshVehicleFilterChips();
+            ClearHangarPreview();
+            RefreshTab();
+        }
+
+        // 2026-12-03 (Jesse, build #78): picking an ownership filter
+        // rebuilds the Vehicles tab showing only that ownership, from
+        // the top — same as the origin filter. It also clears any
+        // hangar preview: the previewed vehicle may not be in the
+        // filtered list, and its row — the only way to buy it — would
+        // be gone while the preview still floats in the hangar.
+        private void SetOwnershipFilter(VehicleOrigin.OwnershipFilter filter)
+        {
+            selectedOwnershipFilter = filter;
             RefreshVehicleFilterChips();
             ClearHangarPreview();
             RefreshTab();
@@ -1422,8 +1562,12 @@ namespace Groundfire
         // FinalizeContent has forced the new layout to settle (same
         // frame), clamped to 0..1. The row count never changes on
         // these actions (a bought row just swaps BUY for SWITCH/SELL),
-        // so the restored position lands on the same row. Tab switches
-        // still reset to the top — only in-tab refreshes preserve.
+        // so the restored position lands on the same row — except
+        // with an ownership filter active (2026-12-03, build #78),
+        // where a bought row leaves For Sale and a sold row leaves
+        // Owned: the count CAN change, and the clamped restore lands
+        // on a nearby row instead. Tab switches still reset to the
+        // top — only in-tab refreshes preserve.
         private void RefreshTabPreservingScroll()
         {
             float scrollPos = contentScroll != null ? contentScroll.verticalNormalizedPosition : 1f;
@@ -1828,14 +1972,20 @@ namespace Groundfire
             // that vehicle. The card only pins when it passes the
             // current origin filter, so a filtered list still reports
             // "no vehicles" exactly as before.
+            // 2026-12-03 (Jesse, build #78): same for the ownership
+            // filter — the card only pins when the featured vehicle
+            // passes it too (an owned featured card never pins under
+            // For Sale, and vice versa).
             VehicleId featuredId;
             ModVehicleDef featuredMod;
             SelectedVehicle(out featuredId, out featuredMod);
             bool featuredPinned = featuredMod != null
-                ? selectedVehicleCategory == VehicleOrigin.OriginCategory.All
-                    || VehicleOrigin.CategoryForMod(featuredMod) == selectedVehicleCategory
-                : selectedVehicleCategory == VehicleOrigin.OriginCategory.All
-                    || VehicleOrigin.IsInCategory(featuredId, selectedVehicleCategory);
+                ? (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
+                    || VehicleOrigin.CategoryForMod(featuredMod) == selectedVehicleCategory)
+                    && VehicleOrigin.PassesOwnership(ModManager.IsOwned(featuredMod.Id), selectedOwnershipFilter)
+                : (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
+                    || VehicleOrigin.IsInCategory(featuredId, selectedVehicleCategory))
+                    && VehicleOrigin.PassesOwnership(IsOwned(featuredId), selectedOwnershipFilter);
             // Display order is explicit (not enum order).
             VehicleId[] order = new VehicleId[]
             {
@@ -2034,6 +2184,14 @@ namespace Groundfire
                     if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
                         && !VehicleOrigin.IsInCategory(order[i], selectedVehicleCategory))
                         continue;
+                    // 2026-12-03 (Jesse, build #78): ownership filter
+                    // — only the selected ownership lists. It composes
+                    // with the origin filter above: Owned + GoF2 shows
+                    // owned GoF2 ships only. Ownership is read live
+                    // (IsOwned), so a sold vehicle leaves Owned and a
+                    // bought one joins it with no stored state.
+                    if (!VehicleOrigin.PassesOwnership(IsOwned(order[i]), selectedOwnershipFilter))
+                        continue;
                     // 2026-12-01 (Jesse): the featured card already
                     // lists first — never duplicate it in the roster.
                     if (featuredPinned && featuredMod == null && order[i] == featuredId)
@@ -2074,6 +2232,11 @@ namespace Groundfire
                 if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
                     && VehicleOrigin.CategoryForMod(def) != selectedVehicleCategory)
                     continue;
+                // 2026-12-03 (Jesse, build #78): ownership filter —
+                // same as the built-ins above (ModManager.IsOwned is
+                // the live mod ownership).
+                if (!VehicleOrigin.PassesOwnership(ModManager.IsOwned(def.Id), selectedOwnershipFilter))
+                    continue;
                 // 2026-12-01 (Jesse): the featured card already
                 // lists first — never duplicate it in the roster.
                 if (featuredPinned && featuredMod != null && def.Id == featuredMod.Id)
@@ -2109,12 +2272,16 @@ namespace Groundfire
                 // at this garage (e.g. Deep at a land garage — the
                 // subs are stocked underwater only) is not the fix2
                 // blank-tab failure; say which category came up empty.
-                if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All)
+                // 2026-12-03 (Jesse, build #78): name the ownership
+                // filter too when it is active, so an empty Owned /
+                // For Sale list says so.
+                if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
+                    || selectedOwnershipFilter != VehicleOrigin.OwnershipFilter.All)
                 {
                     Debug.Log("[GarageUI] ShowVehiclesTab built 0 rows for filter "
-                        + VehicleOrigin.Label(selectedVehicleCategory)
+                        + EmptyFilterMessage()
                         + " (contentRoot children: " + contentChildren + ").");
-                    AddInfoRow("No " + VehicleOrigin.Label(selectedVehicleCategory) + " vehicles at this hangar.");
+                    AddInfoRow(EmptyFilterMessage());
                 }
                 else
                 {
@@ -2126,7 +2293,27 @@ namespace Groundfire
             {
                 Debug.Log("[GarageUI] ShowVehiclesTab built " + rowsBuilt + " rows (contentRoot children: " + contentChildren + ").");
             }
-            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use the filter above to show one origin at a time.");
+            AddInfoRow("Buying switches to that vehicle. Cargo moves with you if it fits, otherwise the sale is blocked. Tap a vehicle's name to see it in the hangar — looking is free. Use the filters above to show one origin — or owned / for sale — at a time.");
+        }
+
+        // 2026-12-03 (Jesse, build #78): the empty-list message for
+        // an active filter, naming both dimensions that are set —
+        // "No owned GoF2 vehicles at this hangar.",
+        // "No vehicles for sale at this hangar.".
+        private string EmptyFilterMessage()
+        {
+            string origin = selectedVehicleCategory == VehicleOrigin.OriginCategory.All
+                ? ""
+                : VehicleOrigin.Label(selectedVehicleCategory) + " ";
+            switch (selectedOwnershipFilter)
+            {
+                case VehicleOrigin.OwnershipFilter.Owned:
+                    return "No owned " + origin + "vehicles at this hangar.";
+                case VehicleOrigin.OwnershipFilter.ForSale:
+                    return "No " + origin + "vehicles for sale at this hangar.";
+                default:
+                    return "No " + origin + "vehicles at this hangar.";
+            }
         }
 
         private void AddVehicleRow(VehicleId vehicleId, GameManager gameManager, bool featuredRow = false)

@@ -77,6 +77,45 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Ownership filter for the Vehicles tab (2026-12-03,
+        /// Jesse, build #78): All shows everything; Owned shows only
+        /// purchased vehicles; ForSale shows only vehicles still for
+        /// sale. A separate dimension from the origin chips — it
+        /// composes with them (Owned + GoF2 = owned GoF2 only).</summary>
+        public enum OwnershipFilter
+        {
+            All, Owned, ForSale
+        }
+
+        /// <summary>Short chip label for an ownership filter. "All
+        /// vehicles" (not "All") so the ownership row's reset chip
+        /// cannot be confused with the origin row's "All" chip sitting
+        /// directly above it.</summary>
+        public static string OwnershipLabel(OwnershipFilter filter)
+        {
+            switch (filter)
+            {
+                case OwnershipFilter.Owned: return "Owned";
+                case OwnershipFilter.ForSale: return "For Sale";
+                default: return "All vehicles";
+            }
+        }
+
+        /// <summary>Whether a vehicle with this owned state shows
+        /// under an ownership filter. The caller passes the LIVE
+        /// ownership (GarageUI.IsOwned / ModManager.IsOwned), so a
+        /// sold vehicle leaves Owned and a bought one joins it with
+        /// no stored filter state anywhere.</summary>
+        public static bool PassesOwnership(bool owned, OwnershipFilter filter)
+        {
+            switch (filter)
+            {
+                case OwnershipFilter.Owned: return owned;
+                case OwnershipFilter.ForSale: return !owned;
+                default: return true;
+            }
+        }
+
         /// <summary>Filter category for a built-in vehicle, mapped from
         /// its own origin tag (ForVehicle) — one source of truth, not a
         /// second list. A tag this mapping does not know falls to
