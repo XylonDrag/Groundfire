@@ -1,0 +1,28 @@
+newmtl thruster_1
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl cdp_metal_2
+Kd 0.4204 0.4204 0.4204
+map_Kd CyberpunkHovercar_tex2.png
+illum 2
+
+newmtl cdp_body_3
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl gloss_4
+Kd 0.0094 0.0082 0.0146
+d 0.7861
+map_Kd CyberpunkHovercar_tex6.png
+illum 2
+
+newmtl white_light_5
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl cdp_plastic_6
+Kd 1.0000 1.0000 1.0000
+map_Kd CyberpunkHovercar_tex9.png
+illum 2
+

@@ -1,0 +1,36 @@
+newmtl steel_0
+Kd 0.4845 0.4845 0.4845
+map_Kd TronCitizenCar_tex0.png
+illum 2
+
+newmtl colored_glass_1
+Kd 1.0000 1.0000 1.0000
+map_Kd TronCitizenCar_tex0.png
+illum 2
+
+newmtl steel_2_2
+Kd 1.0000 1.0000 1.0000
+map_Kd TronCitizenCar_tex1.png
+illum 2
+
+newmtl light_3
+Kd 0.2492 0.8273 1.0000
+illum 2
+
+newmtl plastic_4
+Kd 0.1079 0.1079 0.1079
+illum 2
+
+newmtl glass_5
+Kd 0.1141 0.1141 0.1141
+d 0.8163
+illum 2
+
+newmtl wheel_6
+Kd 0.2646 0.2646 0.2646
+illum 2
+
+newmtl interior_7
+Kd 0.1079 0.1079 0.1079
+illum 2
+

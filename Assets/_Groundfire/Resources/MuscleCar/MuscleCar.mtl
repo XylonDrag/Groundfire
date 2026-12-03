@@ -1,0 +1,38 @@
+newmtl Wheel_FL_gameasset_Mat_1_0
+Kd 1.0000 1.0000 1.0000
+map_Kd MuscleCar_tex0.png
+illum 2
+
+newmtl Wheel_RL_gameasset_Mat_1_1
+Kd 1.0000 1.0000 1.0000
+map_Kd MuscleCar_tex0.png
+illum 2
+
+newmtl Wheel_FR_gameasset_Mat_1_2
+Kd 1.0000 1.0000 1.0000
+map_Kd MuscleCar_tex0.png
+illum 2
+
+newmtl Wheel_RR_gameasset_Mat_1_3
+Kd 1.0000 1.0000 1.0000
+map_Kd MuscleCar_tex0.png
+illum 2
+
+newmtl Body_gameasset_Mat_1_4
+Kd 0.1545 0.1732 0.1818
+illum 2
+
+newmtl material_0_5
+Kd 1.0000 1.0000 1.0000
+d 0.5774
+map_Kd MuscleCar_tex1.png
+illum 2
+
+newmtl Body_gameasset_Mat_5_6
+Kd 0.9059 0.3947 0.1093
+illum 2
+
+newmtl Body_gameasset_Mat_6_7
+Kd 0.9063 0.9063 0.9063
+illum 2
+

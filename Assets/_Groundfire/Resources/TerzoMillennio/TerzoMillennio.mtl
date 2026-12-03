@@ -1,0 +1,200 @@
+newmtl material_0_0
+Kd 0.1018 0.1018 0.1018
+illum 2
+
+newmtl Carosserie_1
+Kd 0.2876 0.2876 0.2876
+illum 2
+
+newmtl Orange_2
+Kd 1.0000 1.0000 1.0000
+illum 2
+
+newmtl Blanck_3
+Kd 0.5134 0.5134 0.5134
+map_Kd TerzoMillennio_tex0.png
+illum 2
+
+newmtl CARBONE_4
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex1.png
+illum 2
+
+newmtl Jantes_I_5
+Kd 0.3496 0.3325 0.3325
+illum 2
+
+newmtl Lumire_Orange_6
+Kd 1.0000 0.4513 0.0000
+illum 2
+
+newmtl Jantes_7
+Kd 0.3673 0.3673 0.3673
+illum 2
+
+newmtl material_8
+Kd 0.2080 0.2070 0.2070
+illum 2
+
+newmtl Material_001_9
+Kd 0.4133 0.4133 0.4133
+illum 2
+
+newmtl Rouge_10
+Kd 1.0000 0.0000 0.0000
+illum 2
+
+newmtl Vert_11
+Kd 0.0780 0.9063 0.0000
+illum 2
+
+newmtl Blanc_12
+Kd 1.0000 1.0000 1.0000
+illum 2
+
+newmtl Material_003_13
+Kd 0.3584 0.3584 0.3584
+illum 2
+
+newmtl Material_038_14
+Kd 0.0900 0.0900 0.0900
+illum 2
+
+newmtl Material_039_15
+Kd 0.1500 0.1500 0.1500
+illum 2
+
+newmtl Material_040_16
+Kd 0.5500 0.5500 0.5500
+illum 2
+
+newmtl Material_041_17
+Kd 0.9063 0.0000 0.0716
+illum 2
+
+newmtl Material_18
+Kd 1.0000 1.0000 1.0000
+illum 2
+
+newmtl BASE_19
+Kd 0.3033 0.3033 0.3033
+illum 2
+
+newmtl Material_002_20
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex2.png
+illum 2
+
+newmtl Lumire_rouge_21
+Kd 1.0000 0.0000 0.0000
+illum 2
+
+newmtl Material_042_22
+Kd 0.2233 0.2233 0.2233
+illum 2
+
+newmtl Material_017_23
+Kd 0.2655 0.2655 0.2655
+illum 2
+
+newmtl Vitres_24
+Kd 0.0442 0.0433 0.0433
+d 0.7970
+illum 2
+
+newmtl Lumire_blanche_25
+Kd 0.6637 0.9554 1.0000
+illum 2
+
+newmtl Tire_26
+Kd 0.6424 0.6424 0.6424
+map_Kd TerzoMillennio_tex3.png
+illum 2
+
+newmtl Material_023_27
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex4.png
+illum 2
+
+newmtl Tire_001_28
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex3.png
+illum 2
+
+newmtl Carbone_29
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex1.png
+illum 2
+
+newmtl Material_018_30
+Kd 0.1433 0.1433 0.1433
+illum 2
+
+newmtl Material_025_31
+Kd 0.5500 0.0000 0.0225
+illum 2
+
+newmtl Material_026_32
+Kd 1.0000 1.0000 1.0000
+d 0.0655
+illum 2
+
+newmtl Material_027_33
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl Material_028_34
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex5.png
+illum 2
+
+newmtl Material_029_35
+Kd 0.2434 0.2434 0.2434
+illum 2
+
+newmtl Volant_003_36
+Kd 0.3933 0.3933 0.3933
+illum 2
+
+newmtl Material_030_37
+Kd 0.0561 0.0259 0.0757
+illum 2
+
+newmtl Material_031_38
+Kd 0.1100 0.1100 0.1100
+illum 2
+
+newmtl Material_032_39
+Kd 0.4167 0.4167 0.4167
+illum 2
+
+newmtl Material_033_40
+Kd 0.4900 0.4900 0.4900
+illum 2
+
+newmtl Fer_001_41
+Kd 0.4067 0.4067 0.4067
+illum 2
+
+newmtl Material_034_42
+Kd 0.3584 0.3584 0.3584
+illum 2
+
+newmtl Material_036_43
+Kd 0.1700 0.1700 0.1700
+illum 2
+
+newmtl Material_037_44
+Kd 1.0000 1.0000 1.0000
+illum 2
+
+newmtl Material_044_45
+Kd 1.0000 1.0000 1.0000
+map_Kd TerzoMillennio_tex4.png
+illum 2
+
+newmtl Material_049_46
+Kd 0.0000 0.0000 0.0000
+d 0.1143
+illum 2
+

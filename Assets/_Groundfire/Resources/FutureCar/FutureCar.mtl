@@ -1,0 +1,14 @@
+newmtl s_car_1
+Kd 1.0000 1.0000 1.0000
+map_Kd FutureCar_tex1.png
+illum 2
+
+newmtl Car_lack_2
+Kd 0.9063 0.9063 0.9063
+illum 2
+
+newmtl glass_3
+Kd 0.9634 0.9634 0.9634
+d 0.2500
+illum 2
+

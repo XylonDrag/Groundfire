@@ -1,0 +1,32 @@
+newmtl Material_0
+Kd 0.2540 0.0758 0.1292
+illum 2
+
+newmtl Material_001_1
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl Material_002_2
+Kd 1.0000 0.0000 0.0000
+illum 2
+
+newmtl Material_003_3
+Kd 0.8761 0.8047 0.5660
+illum 2
+
+newmtl Material_004_4
+Kd 0.9063 0.9063 0.9063
+illum 2
+
+newmtl Material_007_5
+Kd 0.9063 0.9063 0.9063
+illum 2
+
+newmtl Material_005_6
+Kd 0.9063 0.9063 0.9063
+illum 2
+
+newmtl Material_006_7
+Kd 0.0000 0.0000 0.0000
+illum 2
+

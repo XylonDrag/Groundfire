@@ -1,0 +1,10 @@
+newmtl Material_001_0
+Kd 1.0000 1.0000 1.0000
+map_Kd CyberpunkCar_tex0.png
+illum 2
+
+newmtl Material_002_1
+Kd 1.0000 1.0000 1.0000
+map_Kd CyberpunkCar_tex3.png
+illum 2
+
