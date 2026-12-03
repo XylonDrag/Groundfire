@@ -1,0 +1,64 @@
+newmtl LandingGear_0
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex0.png
+illum 2
+
+newmtl HullInside_1
+Kd 0.3535 0.3221 0.2149
+illum 2
+
+newmtl Hull_2
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex4.png
+illum 2
+
+newmtl Wheel_3
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex7.png
+illum 2
+
+newmtl Instruments_4
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex8.png
+illum 2
+
+newmtl Glass_5
+Kd 1.0000 1.0000 1.0000
+d 0.7192
+map_Kd Nemesis_tex9.png
+illum 2
+
+newmtl Canopy_6
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex11.png
+illum 2
+
+newmtl VTolFan_7
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex14.png
+illum 2
+
+newmtl Black_8
+Kd 0.0000 0.0000 0.0000
+illum 2
+
+newmtl Engine_9
+Kd 0.6897 0.6897 0.6897
+map_Kd Nemesis_tex17.png
+illum 2
+
+newmtl SeatStoff_10
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex20.png
+illum 2
+
+newmtl Cockpit_11
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex23.png
+illum 2
+
+newmtl Cannon_12
+Kd 1.0000 1.0000 1.0000
+map_Kd Nemesis_tex26.png
+illum 2
+
