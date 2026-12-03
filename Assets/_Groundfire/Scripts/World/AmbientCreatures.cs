@@ -17,9 +17,12 @@
 // neutral population in the ocean — fish/sharks/whales/submersibles
 // x5, sky kinds unchanged):
 //   Fish (60, 3 schools of 20): shallow water by the bridge, over the
-//     trench, open ocean east. Depths -5..-60 m.
-//   Sharks (15, 5 per patrol home): patrolling the bridge line, -10..-18 m.
-//   Whales (10, 5 per deep centre): deep water over the trench / south-east, -60..-120 m.
+//     trench, open ocean east. Dive band -3..-70 m (2026-12-03,
+//     build #75 — Jesse: NPCs that dive and ascend in the water).
+//   Sharks (15, 5 per patrol home): patrolling the bridge line, dive
+//     band -5..-45 m (build #75).
+//   Whales (10, 5 per deep centre): deep water over the trench / south-east,
+//     dive band -50..-170 m, slow (build #75).
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
 //   Pterodactyls (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
@@ -27,13 +30,15 @@
 //   Sky flyers (4): ships/vehicles circling the sky station at
 //     195-225 m — the sky-station hangar view's flying traffic.
 //   Submersibles (15): underwater craft circling the underwater
-//     station pad, -963..-987 m (2026-11-30: was -29961..-29985 m —
-//     moved up with the pad to -1000 m; same 11-39 m above the
-//     pad as before) — the water-station hangar view's underwater
-//     traffic, next to the marine life. 2026-11-30, Jesse: 5x
-//     neutral population — 15 subs, all inside the original
-//     11-39 m band above the pad (radius 25-45 m, heights
-//     -987/-975/-963 m, cycled by modulo).
+//     station pad, dive band -955..-995 m (2026-11-30: was
+//     -29961..-29985 m — moved up with the pad to -1000 m; same
+//     11-39 m above the pad as before; 2026-12-03, build #75:
+//     the band is now 5-45 m above the pad and the subs dive and
+//     ascend through it instead of holding one depth) — the
+//     water-station hangar view's underwater traffic, next to the
+//     marine life. 2026-11-30, Jesse: 5x neutral population — 15
+//     subs, all inside the original 11-39 m band above the pad
+//     (radius 25-45 m, heights -987/-975/-963 m, cycled by modulo).
 //   Land animals (2026-11-30, Jesse: land creatures, real 3D
 //     models): Deer (6), Wolf (4), Fox (6) — wandering the open
 //     mainland on circular paths, following the terrain height
@@ -56,7 +61,13 @@
 //     both credited in CreditsUI.cs.
 //
 // Movement is cheap circular drift: each creature orbits a home
-// centre at its own radius/speed with a vertical bob. No AI, no
+// centre at its own radius/speed with a vertical bob. Water kinds
+// (fish, sharks, whales, submersibles) additionally run a slow
+// depth cycle on top of the bob (2026-12-03, build #75 — Jesse:
+// NPCs that dive and ascend in the water): each picks a target
+// depth inside its band, swims to it, holds, picks again, pitching
+// nose-down on a dive and nose-up on an ascend, never above
+// WaterY - 2 m and never below the seabed + 3 m. No AI, no
 // steering, no collision. They keep swimming/flying while the player
 // is in a garage (Update runs regardless), so the hangar views stay
 // alive: rig sees ocean + bridge (+ fish/sharks below the deck),
@@ -404,6 +415,27 @@ namespace Groundfire
             public bool grounded;
             public float height;
             public float scale;      // model scale (1 = surface creatures)
+            // Dive cycle (2026-12-03, build #75 — Jesse: NPCs that
+            // dive and ascend in the water). Water kinds only:
+            // diveTopY is the shallow end of the band (e.g. -3 m),
+            // diveBottomY the deep end (e.g. -70 m); diveBottomY <
+            // diveTopY means the creature has a dive band, otherwise
+            // it holds baseY like before. The creature swims toward
+            // diveTargetY at diveSpeed, holds there for a random
+            // diveHoldMin..diveHoldMax seconds, then picks a new
+            // target at least 20% of the band away — so it visibly
+            // dives AND ascends instead of just bobbing. diveY is
+            // the cycle depth (the bob rides on top of it);
+            // diveVerticalRate is m/s this frame, for the pitch.
+            public float diveTopY;
+            public float diveBottomY;
+            public float diveTargetY;
+            public float diveY;
+            public float diveSpeed;
+            public float diveHoldMin;
+            public float diveHoldMax;
+            public float diveHoldTimer;
+            public float diveVerticalRate;
             // Tunnel-loop mode (mine creatures only — path == null
             // means the circular-orbit mode above). The loop is a
             // closed polyline of tunnel-centreline waypoints; the
@@ -655,11 +687,16 @@ namespace Groundfire
                 // 2026-11-30, Jesse: 5x neutral population — 20 per school.
                 for (int i = 0; i < 20; i++)
                 {
+                    // 2026-12-03 (build #75 — Jesse: NPCs that dive
+                    // and ascend in the water): shallow band -3..-70 m.
                     Spawn(Kind.Fish, school,
                         12f + (float)rng.NextDouble() * 12f,
                         0.10f + (float)rng.NextDouble() * 0.08f,
                         school.y - 4f + (float)rng.NextDouble() * 8f,
-                        1.5f, 0.5f, rng);
+                        1.5f, 0.5f, rng,
+                        diveTopY: -3f, diveBottomY: -70f,
+                        diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
+                        diveHoldMin: 2f, diveHoldMax: 6f);
                 }
             }
             // Sharks patrolling the bridge line — 5 per home
@@ -674,11 +711,15 @@ namespace Groundfire
             {
                 for (int s = 0; s < 5; s++)
                 {
+                    // 2026-12-03 (build #75): patrol band -5..-45 m.
                     Spawn(Kind.Shark, home,
                         30f + (float)rng.NextDouble() * 20f,
                         0.06f + (float)rng.NextDouble() * 0.03f,
                         home.y - 3f + (float)rng.NextDouble() * 6f,
-                        1f, 0.3f, rng);
+                        1f, 0.3f, rng,
+                        diveTopY: -5f, diveBottomY: -45f,
+                        diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                        diveHoldMin: 2f, diveHoldMax: 6f);
                 }
             }
             // Whales, deep — 5 per centre (2026-11-30, Jesse:
@@ -693,10 +734,15 @@ namespace Groundfire
             {
                 for (int w = 0; w < 5; w++)
                 {
+                    // 2026-12-03 (build #75): deep band -50..-170 m,
+                    // slow — a whale does not dart up and down.
                     Spawn(Kind.Whale, home,
                         60f, 0.025f + (float)rng.NextDouble() * 0.005f,
                         home.y, 4f + (float)rng.NextDouble() * 1f,
-                        0.12f + (float)rng.NextDouble() * 0.03f, rng);
+                        0.12f + (float)rng.NextDouble() * 0.03f, rng,
+                        diveTopY: -50f, diveBottomY: -170f,
+                        diveSpeed: 0.5f + (float)rng.NextDouble() * 0.5f,
+                        diveHoldMin: 4f, diveHoldMax: 10f);
                 }
             }
             // Birds over the mainland towns + world centre.
@@ -743,11 +789,17 @@ namespace Groundfire
             // -987/-975/-963 m, i.e. 13-37 m above the pad).
             for (int i = 0; i < 15; i++)
             {
+                // 2026-12-03 (build #75): depth band -955..-995 m —
+                // 5-45 m above the pad, so the subs keep circling the
+                // water-station hangar view while they dive/ascend.
                 Spawn(Kind.Submersible, new Vector3(-150f, -977f, -950f),
                     25f + (i % 5) * 5f,
                     0.10f + (i % 5) * 0.02f,
                     -987f + (i % 3) * 12f,
-                    2f, 0.3f, rng);
+                    2f, 0.3f, rng,
+                    diveTopY: -955f, diveBottomY: -995f,
+                    diveSpeed: 0.5f + (i % 3) * 0.25f,
+                    diveHoldMin: 3f, diveHoldMax: 8f);
             }
             // Land animals (2026-11-30, Jesse: real 3D models — deer,
             // wolf, fox by Quaternius, CC0). Wandering the open
@@ -835,7 +887,9 @@ namespace Groundfire
 
         private void Spawn(Kind kind, Vector3 centre, float radius, float angularSpeed,
             float baseY, float bobAmp, float bobFreq, System.Random rng,
-            float yawOffset = 0f, bool grounded = false, float height = 0f)
+            float yawOffset = 0f, bool grounded = false, float height = 0f,
+            float diveTopY = 0f, float diveBottomY = 0f, float diveSpeed = 0f,
+            float diveHoldMin = 2f, float diveHoldMax = 6f)
         {
             if (!meshes.ContainsKey(kind))
             {
@@ -880,6 +934,28 @@ namespace Groundfire
             c.grounded = grounded;
             c.height = height;
             c.scale = 1f;
+            // 2026-12-03 (build #75 — Jesse: NPCs that dive and
+            // ascend in the water): a dive band (deep < shallow in
+            // y) arms the depth cycle; no band (the defaults, and
+            // every non-water kind) holds baseY exactly as before.
+            // The first target is a random depth in the band and
+            // the first hold is short, so the creature starts moving
+            // through the water column within seconds of spawning.
+            c.diveTopY = diveTopY;
+            c.diveBottomY = diveBottomY;
+            c.diveSpeed = diveSpeed;
+            c.diveHoldMin = diveHoldMin;
+            c.diveHoldMax = diveHoldMax;
+            c.diveY = baseY;
+            c.diveTargetY = baseY;
+            c.diveHoldTimer = 0f;
+            c.diveVerticalRate = 0f;
+            if (diveBottomY < diveTopY)
+            {
+                c.diveY = Mathf.Clamp(baseY, diveBottomY, diveTopY);
+                c.diveTargetY = PickDiveTarget(c, c.diveY);
+                c.diveHoldTimer = (float)rng.NextDouble() * 2f;
+            }
             creatures.Add(c);
             if (kind == Kind.Submersible)
             {
@@ -891,6 +967,43 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-03 (build #75 — Jesse: NPCs that dive and ascend
+        /// in the water): picks a new target depth inside the
+        /// creature's band, at least 20% of the band away from the
+        /// depth it is leaving, so every leg is a visible dive or
+        /// ascend rather than a hover. The target is clamped to 3 m
+        /// above the seabed under the creature (position-routed, so
+        /// the Vossk ocean reads its own seabed) — the bands are
+        /// far above the trench floor, so the clamp is a safety net,
+        /// not the normal limit. The shallow end is never above
+        /// WaterY - 2 m: the bands already sit below the surface.
+        /// </summary>
+        private static float PickDiveTarget(Creature c, float fromY)
+        {
+            float span = c.diveTopY - c.diveBottomY;
+            float target = c.diveBottomY;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                target = Random.Range(c.diveBottomY, c.diveTopY);
+                if (Mathf.Abs(target - fromY) >= span * 0.2f)
+                {
+                    break;
+                }
+            }
+            Vector3 pos = c.transform != null ? c.transform.position : c.centre;
+            float seabedFloor = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+            if (seabedFloor < c.diveTopY)
+            {
+                target = Mathf.Clamp(target, seabedFloor, c.diveTopY);
+            }
+            else
+            {
+                target = c.diveTopY;
+            }
+            return target;
+        }
+
         private void Update()
         {
             elapsed += Time.deltaTime;
@@ -900,10 +1013,58 @@ namespace Groundfire
                 float angle = c.phase + elapsed * c.angularSpeed;
                 float cos = Mathf.Cos(angle);
                 float sin = Mathf.Sin(angle);
+                float y = c.baseY;
+                float pitch = 0f;
+                if (c.diveBottomY < c.diveTopY)
+                {
+                    // 2026-12-03 (build #75 — Jesse: NPCs that dive
+                    // and ascend in the water): the depth cycle. Hold
+                    // at the target depth until the timer runs out,
+                    // then pick a new target and swim to it at
+                    // diveSpeed; on arrival hold again. diveVerticalRate
+                    // is the signed vertical speed this frame — it
+                    // pitches the model nose-down on a dive and
+                    // nose-up on an ascend, clamped to 25 deg so a
+                    // slow swimmer never stands on its tail.
+                    // Struct: write back below (mine creatures
+                    // already do; surface creatures never mutated
+                    // before this).
+                    c.diveHoldTimer -= Time.deltaTime;
+                    if (c.diveHoldTimer <= 0f
+                        && Mathf.Abs(c.diveY - c.diveTargetY) < 0.05f)
+                    {
+                        c.diveTargetY = PickDiveTarget(c, c.diveY);
+                    }
+                    float prevY = c.diveY;
+                    c.diveY = Mathf.MoveTowards(c.diveY, c.diveTargetY,
+                        c.diveSpeed * Time.deltaTime);
+                    c.diveVerticalRate = Time.deltaTime > 0.0001f
+                        ? (c.diveY - prevY) / Time.deltaTime : 0f;
+                    if (Mathf.Abs(c.diveY - c.diveTargetY) < 0.05f
+                        && c.diveHoldTimer <= 0f)
+                    {
+                        c.diveHoldTimer = Random.Range(c.diveHoldMin, c.diveHoldMax);
+                    }
+                    y = c.diveY;
+                    float horizontalSpeed = c.angularSpeed * c.radius;
+                    pitch = Mathf.Clamp(
+                        -Mathf.Atan2(c.diveVerticalRate,
+                            Mathf.Max(horizontalSpeed, 0.1f)) * Mathf.Rad2Deg,
+                        -25f, 25f);
+                    creatures[i] = c;
+                }
                 Vector3 pos = new Vector3(
                     c.centre.x + cos * c.radius,
-                    c.baseY + Mathf.Sin(elapsed * c.bobFreq + c.phase) * c.bobAmp,
+                    y + Mathf.Sin(elapsed * c.bobFreq + c.phase) * c.bobAmp,
                     c.centre.z + sin * c.radius);
+                if (c.diveBottomY < c.diveTopY)
+                {
+                    // Never above the surface: the bob rides on top
+                    // of the cycle depth, so a shallow fish could
+                    // otherwise poke through WaterY (same clamp as
+                    // OceanFishing's fish).
+                    pos.y = Mathf.Min(pos.y, OceanBuilder.WaterY - 2f);
+                }
                 if (c.grounded)
                 {
                     // Land animals walk on the terrain (the orbit
@@ -915,9 +1076,10 @@ namespace Groundfire
                 c.transform.position = pos;
                 // Face the direction of travel: d/dAngle = (-sin, 0, cos).
                 // yawOffset turns models whose nose is not +Z (the
-                // gull's head is at -X: +90 deg).
+                // gull's head is at -X: +90 deg). pitch is 0 for
+                // every kind except diving water creatures.
                 float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg + c.yawOffset;
-                c.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                c.transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             }
             UpdateMineCreatures();
         }
