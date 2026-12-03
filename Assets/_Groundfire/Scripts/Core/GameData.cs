@@ -178,6 +178,19 @@ namespace Groundfire
         // false, so old saves load grounded, as before. Save version
         // is NOT bumped.
         public bool isFlying;
+        // 2026-12-03 (build #71 — Jesse: a save made from within
+        // a hangar must load docked at that hangar): whether the
+        // player was docked in a hangar when the save was made,
+        // and which garage (GarageUI.CurrentGarageTown — the
+        // authoritative hangar, since GameManager.CurrentTown
+        // never holds a station town). Read only by
+        // GameManager.ApplySaveData's docked restore, which parks
+        // the vehicle at the saved spot and opens the garage at
+        // this town. Additive — old saves have no fields,
+        // JsonUtility leaves dockedInHangar false, so old saves
+        // load exactly as before. Save version is NOT bumped.
+        public bool dockedInHangar;
+        public TownId dockedGarageTown;
         public TownId currentTown;
         // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
         // the homeworld this save belongs to (Terran / Vossk).

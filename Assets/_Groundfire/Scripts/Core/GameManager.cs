@@ -98,6 +98,17 @@ namespace Groundfire
         public static event Action<SaveData> OnApplySaveData;
 
         private float savedFuel = StartingFuel;
+        // 2026-12-03 (build #71 — Jesse: a save made from within
+        // a hangar must load docked at that hangar): a docked load
+        // in progress. ApplySaveData sets these when the save was
+        // made docked; the restore coroutine clears them once the
+        // garage opens — the garage opens a couple of frames after
+        // the spawn, after the space / underground restores settle.
+        // BuildSaveData reads them so a save written in that window
+        // — the SeedAutosave right after a slot load — still records
+        // the dock, and the next autosave load restores docked too.
+        private bool restoringDockedHangar;
+        private TownId restoringDockedTown;
         private bool started;
 
         private void Awake()
@@ -694,6 +705,25 @@ namespace Groundfire
                 data.playerPosition = WorldData.PlayerSpawn;
                 data.playerRotationY = 0f;
             }
+            // 2026-12-03 (build #71 — Jesse): a save made from
+            // within a hangar records that it was docked, and which
+            // garage (GarageUI.CurrentGarageTown — the authoritative
+            // hangar, since CurrentTown never holds a station town).
+            // Read by ApplySaveData's docked restore. Also true
+            // while a docked restore is pending (the garage opens a
+            // couple of frames after ApplySaveData, so a save written
+            // in between — e.g. the SeedAutosave right after a slot
+            // load — still records the dock). A save made outside a
+            // hangar records nothing, and loads exactly as before.
+            bool dockedNow = (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                || restoringDockedHangar;
+            if (dockedNow)
+            {
+                data.dockedInHangar = true;
+                data.dockedGarageTown = (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                    ? GarageUI.Instance.CurrentGarageTown
+                    : restoringDockedTown;
+            }
             if (EconomyManager.Instance != null)
             {
                 data.cargo = new List<CargoEntry>();
@@ -833,6 +863,85 @@ namespace Groundfire
             if (PlayerVehicle != null)
             {
                 PlayerVehicle.SetFuel(savedFuel);
+            }
+            // 2026-12-03 (build #71 — Jesse): a save made from
+            // within a hangar loads docked at that hangar — the
+            // garage opens at the saved town once the vehicle is
+            // parked at the saved spot (see
+            // RestoreDockedHangarAfterLoad). Every load path runs
+            // through here — manual slot load, autosave load
+            // (incl. the death reload) — so all of them restore
+            // docked. Old saves have dockedInHangar false and skip
+            // this entirely, loading exactly as before.
+            if (data.dockedInHangar)
+            {
+                restoringDockedHangar = true;
+                restoringDockedTown = data.dockedGarageTown;
+                StartCoroutine(RestoreDockedHangarAfterLoad(data));
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #71 — Jesse): restores a docked save
+        /// docked. Waits for the space / underground restores
+        /// (started by OnApplySaveData, one frame after the spawn)
+        /// to settle, then parks the vehicle at the exact saved
+        /// spot and opens the garage at the saved town — the same
+        /// OpenGarage call GarageZone.Dock uses, so the player
+        /// comes back exactly as if they had just docked there.
+        /// The re-place matters because the spawn grounds the
+        /// vehicle via SampleHeight, which drops a sky-disc
+        /// (y ~200), rig-deck (y ~6) or water-pad (y ~-1000) save
+        /// to the terrain / seabed below, and the space restore
+        /// moves a space save to the gate arrival, 280 m from the
+        /// pad; ground towns and mine stations are already at the
+        /// saved spot, so the re-place is a no-op there. The
+        /// vehicle keeps its saved mode: a space-station dock stays
+        /// flying (there is no ground in space — the space restore
+        /// already ToggleFly'd it), a ground / sky / rig / mine
+        /// dock stays grounded. The one exception is a moon dock:
+        /// the save was made grounded on the moon plain, but the
+        /// space restore loads every space save flying, so the
+        /// restore lands it again — ToggleFly's own space rule
+        /// refuses anywhere but the moon plain.
+        /// </summary>
+        private IEnumerator RestoreDockedHangarAfterLoad(SaveData data)
+        {
+            // Let the space / underground restores settle first
+            // (they yield once; this yields twice, so they have
+            // definitely finished moving the vehicle).
+            yield return null;
+            yield return null;
+            // This load's pending flag is done — a later load's
+            // flag (a different town) is untouched.
+            if (restoringDockedTown == data.dockedGarageTown)
+            {
+                restoringDockedHangar = false;
+            }
+            VehicleController vc = PlayerVehicle;
+            if (vc == null)
+            {
+                yield break;
+            }
+            // Park at the exact saved spot (the pad the player
+            // saved on).
+            vc.transform.position = data.playerPosition;
+            vc.transform.rotation = Quaternion.Euler(0f, data.playerRotationY, 0f);
+            vc.SyncHeading();
+            // 2026-12-03 (build #71): a moon dock — the save was
+            // made grounded on the moon plain, but the space
+            // restore loads every space save flying. Land it again:
+            // ToggleFly's own space rule refuses anywhere but the
+            // moon plain, so this is a no-op for a space-station
+            // dock (saved flying) and for every other hangar
+            // (already grounded).
+            if (!data.isFlying && vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
+            if (GarageUI.Instance != null)
+            {
+                GarageUI.Instance.OpenGarage(data.dockedGarageTown);
             }
         }
 
