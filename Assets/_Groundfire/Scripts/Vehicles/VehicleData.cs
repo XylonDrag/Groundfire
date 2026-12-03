@@ -532,9 +532,9 @@ namespace Groundfire
                     return new VehicleData(VehicleId.Groza, "Groza",
                         17100, 49f, 28f, 1.8f, 192f, 5, "Heavy MG", 14.0f, 6.0f);
                 case VehicleId.Hera:
-                    // 2026-11-29 gof1ships: GoF1 ship 26 Hera. Price is
-                    // PROPOSED (agent-proposed, not Jesse's decision).
-                    return new VehicleData(VehicleId.Hera, "Hera",
+                    // 2026-11-29 gof1ships: GoF1 ship 26 Hera (display: Vossk Carrier).
+                    // Price is PROPOSED (agent-proposed, not Jesse's decision).
+                    return new VehicleData(VehicleId.Hera, "Vossk Carrier",
                         14000, 48f, 28f, 1.8f, 182f, 4, "Heavy MG", 14.0f, 6.0f);
                 case VehicleId.Razor6:
                     // 2026-11-29 gof1ships: GoF1 ship 34 Razor 6. Price is

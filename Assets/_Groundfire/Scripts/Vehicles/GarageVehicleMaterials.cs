@@ -685,7 +685,7 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.Hera:
-                    // GoF1 ship 26 Hera — 1.62 W x 1.24 H x 6.00 L m, 270 tris, 1 material.
+                    // GoF1 ship 26 Hera (display: Vossk Carrier) — 1.62 W x 1.24 H x 6.00 L m, 270 tris, 1 material.
                     // V2 AEM conversion (see gof1ships_work/convert_v2aem.py).
                     return new GarageVehicleSpec
                     {
