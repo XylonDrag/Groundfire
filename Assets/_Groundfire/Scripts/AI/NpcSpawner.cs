@@ -134,6 +134,12 @@ namespace Groundfire
         public const int DriveNpcCount = 12;
         public const int RoadDriveNpcCount = 8;
         public const int CrossCountryDriveNpcCount = 4;
+        // 2026-12-03 (build #79, Jesse — hostile water NPCs): 4
+        // submarines per world in the ocean — a SEPARATE population
+        // with its own cap, NOT inside the 100 air+land NPCs (the
+        // 100 = 38 ground + 50 air + 12 drive, unchanged) and NOT
+        // counted against the max-2 raider cap (see SpawnWaterNpc).
+        public const int WaterNpcCount = 4;
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
         public const float NeutralDespawnDistance = 300f;
@@ -171,6 +177,12 @@ namespace Groundfire
 
         private readonly List<NpcAI> activeNpcs = new List<NpcAI>();
         private readonly List<NpcAI> activePolice = new List<NpcAI>();
+        // 2026-12-03 (build #79): the water population — hostile
+        // (Terran) or neutral (Vossk) submarines. Its own list so it
+        // never consumes an air+land slot (MaxActiveNpcs) and never
+        // counts toward the max-2 raider cap (ActiveRaiders reads
+        // activeNpcs only). Pruned and swept with the other lists.
+        private readonly List<NpcAI> activeWaterNpcs = new List<NpcAI>();
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         private bool initialSpawnDone;
         private bool policePending;
@@ -210,6 +222,20 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-03 (build #79): live water NPCs in this world
+        /// (submarines, 4 per world). Separate from ActiveNpcs —
+        /// the 100 air+land cap never counts them.
+        /// </summary>
+        public int ActiveWaterNpcs
+        {
+            get
+            {
+                PruneActive();
+                return activeWaterNpcs.Count;
+            }
+        }
+
+        /// <summary>
         /// 2026-11-29 (lock-on missiles): snapshot of the live NPCs —
         /// neutral + hostile + police — for targeting. Pruned of nulls
         /// and dead entries; a fresh list each call, so callers may
@@ -225,7 +251,7 @@ namespace Groundfire
         public List<NpcAI> GetLiveNpcs()
         {
             PruneActive();
-            List<NpcAI> live = new List<NpcAI>(activeNpcs.Count + activePolice.Count);
+            List<NpcAI> live = new List<NpcAI>(activeNpcs.Count + activePolice.Count + activeWaterNpcs.Count);
             for (int i = 0; i < activeNpcs.Count; i++)
             {
                 NpcAI npc = activeNpcs[i];
@@ -237,6 +263,20 @@ namespace Groundfire
             for (int i = 0; i < activePolice.Count; i++)
             {
                 NpcAI npc = activePolice[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead)
+                {
+                    live.Add(npc);
+                }
+            }
+            // 2026-12-03 (build #79): water NPCs are live NPCs —
+            // target lock, turrets and missiles read this list, so
+            // a submarine can be locked and shot exactly like a
+            // ground NPC. They are NOT counted in ActiveNpcs /
+            // MaxActiveNpcs (100): the water population (4) is
+            // separate and never consumes a ground/air slot.
+            for (int i = 0; i < activeWaterNpcs.Count; i++)
+            {
+                NpcAI npc = activeWaterNpcs[i];
                 if (npc != null && npc.CurrentState != NpcState.Dead)
                 {
                     live.Add(npc);
@@ -283,6 +323,11 @@ namespace Groundfire
                 for (int i = 0; i < activePolice.Count; i++)
                 {
                     HideNpcRenderers(activePolice[i]);
+                }
+                // 2026-12-03 (build #79): water NPCs hide too.
+                for (int i = 0; i < activeWaterNpcs.Count; i++)
+                {
+                    HideNpcRenderers(activeWaterNpcs[i]);
                 }
                 return;
             }
@@ -340,6 +385,13 @@ namespace Groundfire
             // raider.
             public bool IsDriveNpc;
             public bool DriveOnRoad;
+            // 2026-12-03 (build #79): a water respawn — the slot
+            // comes back as a water NPC (submarine in the ocean),
+            // never as a ground or air NPC. Never combined with
+            // IsRaider: water slots are always raiders in Terran
+            // and always neutral in Vossk, so no raider roll runs
+            // for them (see OnNpcDestroyed / OnNpcDespawned).
+            public bool IsWater;
         }
 
         /// <summary>
@@ -555,7 +607,7 @@ namespace Groundfire
             {
                 if (GameManager.CurrentWorld != WorldId.Vossk)
                 {
-                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || pendingRespawns.Count > 0)
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || pendingRespawns.Count > 0)
                     {
                         ClearPopulation();
                     }
@@ -595,7 +647,14 @@ namespace Groundfire
                 }
 
                 pendingRespawns.RemoveAt(i);
-                if (ActiveNpcs < MaxActiveNpcs)
+                // 2026-12-03 (build #79): water slots top up
+                // against their own cap (4), not the 100 air+land
+                // cap — a full air+land population must never
+                // starve a water respawn, and vice versa.
+                bool atCap = pending.IsWater
+                    ? ActiveWaterNpcs >= WaterNpcCount
+                    : ActiveNpcs >= MaxActiveNpcs;
+                if (!atCap)
                 {
                     GameObject spawned = null;
                     try
@@ -607,6 +666,9 @@ namespace Groundfire
                         // comes back as a drive NPC (or a hostile
                         // drive raider), never as a generic ground or
                         // air NPC.
+                        // 2026-12-03 (build #79): a water entry comes
+                        // back as a water NPC, never as a generic
+                        // ground or air NPC.
                         if (pending.IsRaider && pending.IsDriveNpc)
                         {
                             spawned = SpawnHostileDriveRaider(pending.RaiderFaction);
@@ -618,6 +680,10 @@ namespace Groundfire
                         else if (pending.IsDriveNpc)
                         {
                             spawned = SpawnDriveNpc(pending.DriveOnRoad);
+                        }
+                        else if (pending.IsWater)
+                        {
+                            spawned = SpawnWaterNpc();
                         }
                         else
                         {
@@ -750,6 +816,33 @@ namespace Groundfire
                 {
                     Debug.LogWarning("[NpcSpawner] Drive population short: "
                         + driveSpawned + " of " + DriveNpcCount + " NPCs spawned.");
+                }
+                // 2026-12-03 (build #79): the water population — 4
+                // submarines in the ocean. Same guard pattern as the
+                // batches above, but against the water cap (4), not
+                // the 100 air+land cap.
+                int waterSpawned = 0;
+                for (int i = 0; i < WaterNpcCount; i++)
+                {
+                    if (SpawnWaterNpc() != null)
+                    {
+                        waterSpawned++;
+                    }
+                }
+                int waterTopUps = 0;
+                while (waterSpawned < WaterNpcCount
+                    && ActiveWaterNpcs < WaterNpcCount && waterTopUps < WaterNpcCount * 2)
+                {
+                    waterTopUps++;
+                    if (SpawnWaterNpc() != null)
+                    {
+                        waterSpawned++;
+                    }
+                }
+                if (waterSpawned < WaterNpcCount)
+                {
+                    Debug.LogWarning("[NpcSpawner] Water population short: "
+                        + waterSpawned + " of " + WaterNpcCount + " NPCs spawned.");
                 }
                 initialSpawnDone = true;
             }
@@ -1081,6 +1174,186 @@ namespace Groundfire
             return npcObject;
         }
 
+        /// <summary>
+        /// 2026-12-03 (build #79, Jesse): spawns one water NPC — a
+        /// Deep submarine in the ocean, diving and ascending through
+        /// the -5..-250 m band. TERRAN: hostile from spawn (a Pirate /
+        /// Black Guard raider — Voids never dive: a rolled Void
+        // faction becomes Pirates, Voids always fly), no 3-hit rule,
+        /// never calls the police when destroyed, and its death counts
+        /// toward bounty missions (NpcAI.Die calls
+        /// MissionManager.OnRaiderKilled for water raiders). VOSSK:
+        /// a neutral VosskEmpire sub under the 3-hit rule — killing
+        /// one triggers Vossk retaliation like any Vossk neutral, and
+        /// fresh spawns start hostile while retaliation is active.
+        /// Its own cap (4 per world) — it never consumes an air+land
+        /// slot and never counts against the max-2 raider cap. No HUD
+        /// warning on spawn: a sub in the ocean cannot reach a player
+        /// on land, so a "raider inbound" toast would be noise — the
+        /// threat starts when the player dives. Returns null at the
+        /// water cap or when the vehicle could not be built.
+        /// </summary>
+        public GameObject SpawnWaterNpc()
+        {
+            if (ActiveWaterNpcs >= WaterNpcCount)
+            {
+                return null;
+            }
+
+            VehicleId id = PickWaterVehicleId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for water NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            bool isVossk = World == WorldId.Vossk;
+            FactionId faction = isVossk
+                ? FactionId.VosskEmpire
+                : FactionData.PickRandomRaiderFaction();
+            if (!isVossk && (!FactionData.IsHostileFaction(faction) || faction == FactionId.Voids))
+            {
+                faction = FactionId.Pirates;
+            }
+
+            npcObject.name = (isVossk ? "NPC_Water_" : "Raider_Water_") + id.ToString();
+            Vector3 spawnPosition = PickWaterPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, false, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth,
+                isWater: true);
+            npcAI.SetFaction(faction);
+            npcAI.OwningSpawner = this;
+            if (isVossk)
+            {
+                if (vosskRetaliationActive)
+                {
+                    npcAI.StartRetaliation();
+                }
+            }
+            else
+            {
+                npcAI.StartHostile();
+            }
+            activeWaterNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
+        // 2026-12-03 (build #79): the water roster — the 11 Deep
+        // submarines (SubIno..SubAquarius). SeaQuest (221) is
+        // excluded on purpose: it is the player's hero ship, not a
+        // raider hull. All 11 have real VehicleData entries with
+        // source-game hulls (750-2200) and BuildVehicle support.
+        private static readonly VehicleId[] WaterVehicleIds = new VehicleId[]
+        {
+            VehicleId.SubIno, VehicleId.SubOkeanos, VehicleId.SubTriops,
+            VehicleId.SubDagon, VehicleId.SubDerketo, VehicleId.SubNymphe,
+            VehicleId.SubTitan, VehicleId.SubHyperion, VehicleId.SubPontos,
+            VehicleId.SubLir, VehicleId.SubAquarius,
+        };
+
+        public static VehicleId PickWaterVehicleId()
+        {
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                VehicleId id = WaterVehicleIds[UnityEngine.Random.Range(0, WaterVehicleIds.Length)];
+                if (VehicleData.Get(id) != null)
+                {
+                    return id;
+                }
+            }
+            return VehicleId.SubIno;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): a spawn point in this world's
+        /// ocean — outside the land rect, at least 150 m (flat) from
+        /// the player, at a random depth inside the water band
+        /// (-5..-250 m). 8 retries, then a push-away fallback
+        /// (same pattern as PickLandPoint) with a land-rect guard
+        /// so the fallback can never land on dry land.
+        /// </summary>
+        private Vector3 PickWaterPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float worldOffset = WorldData.WorldOffsetFor(World);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float x = worldOffset + UnityEngine.Random.Range(
+                    OceanBuilder.OceanWestLimit, OceanBuilder.OceanEastLimit);
+                float z = UnityEngine.Random.Range(
+                    OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
+                if (!WorldData.IsOutsideLandRectFor(x, z, World))
+                {
+                    continue;
+                }
+                Vector3 point = new Vector3(x, 0f, z);
+                float flatDist = Vector3.Distance(
+                    new Vector3(point.x, 0f, point.z),
+                    new Vector3(playerPosition.x, 0f, playerPosition.z));
+                if (flatDist < MinSpawnDistanceFromPlayer)
+                {
+                    continue;
+                }
+                point.y = UnityEngine.Random.Range(
+                    NpcAI.WaterDiveBottomY, NpcAI.WaterDiveTopY);
+                return point;
+            }
+            Vector3 fallback = new Vector3(
+                worldOffset + UnityEngine.Random.Range(
+                    OceanBuilder.OceanWestLimit, OceanBuilder.OceanEastLimit),
+                0f,
+                UnityEngine.Random.Range(
+                    OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit));
+            Vector3 flat = fallback - new Vector3(playerPosition.x, 0f, playerPosition.z);
+            if (flat.sqrMagnitude < 0.01f)
+            {
+                flat = new Vector3(1f, 0f, 0f);
+            }
+            fallback = new Vector3(playerPosition.x, 0f, playerPosition.z)
+                + flat.normalized * (MinSpawnDistanceFromPlayer + 50f);
+            fallback.x = Mathf.Clamp(fallback.x,
+                OceanBuilder.OceanWestLimitFor(World), OceanBuilder.OceanEastLimitFor(World));
+            fallback.z = Mathf.Clamp(fallback.z,
+                OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
+            if (!WorldData.IsOutsideLandRectFor(fallback.x, fallback.z, World))
+            {
+                float centreX = (WorldData.LandMinXFor(World) + WorldData.LandMaxXFor(World)) * 0.5f;
+                fallback.x = fallback.x < centreX
+                    ? WorldData.LandMinXFor(World) - 50f
+                    : WorldData.LandMaxXFor(World) + 50f;
+                fallback.x = Mathf.Clamp(fallback.x,
+                    OceanBuilder.OceanWestLimitFor(World), OceanBuilder.OceanEastLimitFor(World));
+            }
+            fallback.y = UnityEngine.Random.Range(
+                NpcAI.WaterDiveBottomY, NpcAI.WaterDiveTopY);
+            return fallback;
+        }
+
         /// <summary>Live hostile raiders (Pirate / Void / Black Guard).</summary>
         public int ActiveRaiders
         {
@@ -1205,6 +1478,16 @@ namespace Groundfire
                     npc.StartRetaliation();
                 }
             }
+            // 2026-12-03 (build #79): the water population turns
+            // hostile too — a Vossk sub is a Vossk NPC.
+            for (int i = 0; i < activeWaterNpcs.Count; i++)
+            {
+                NpcAI npc = activeWaterNpcs[i];
+                if (npc != null)
+                {
+                    npc.StartRetaliation();
+                }
+            }
             HUD hud = HUD.Instance;
             if (hud != null)
             {
@@ -1241,8 +1524,19 @@ namespace Groundfire
                     UnityEngine.Object.Destroy(npc.gameObject);
                 }
             }
+            // 2026-12-03 (build #79): the water population leaves
+            // with the rest of the world.
+            for (int i = activeWaterNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeWaterNpcs[i];
+                if (npc != null)
+                {
+                    UnityEngine.Object.Destroy(npc.gameObject);
+                }
+            }
             activeNpcs.Clear();
             activePolice.Clear();
+            activeWaterNpcs.Clear();
             pendingRespawns.Clear();
             policePending = false;
             // 2026-12-03 (build #76 — minimum 100): the population
@@ -1269,6 +1563,7 @@ namespace Groundfire
 
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
+            activeWaterNpcs.Remove(npc);
 
             // 2026-11-29 (factions): standing for the kill. Police:
             // -5 Midorian (you destroyed a marshal). Hostile raider
@@ -1319,8 +1614,19 @@ namespace Groundfire
                 // 2026-12-03 (build #74): a drive NPC's slot comes
                 // back as a drive NPC (same road / cross-country
                 // split), never as a generic ground or air NPC.
-                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
-                    npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                // 2026-12-03 (build #79): a water NPC's slot comes
+                // back as a water NPC — no raider roll (water slots
+                // are always raiders in Terran, always neutral in
+                // Vossk).
+                if (npc.IsWater)
+                {
+                    ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else
+                {
+                    ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
+                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                }
             }
         }
 
@@ -1338,13 +1644,25 @@ namespace Groundfire
 
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
+            activeWaterNpcs.Remove(npc);
             if (!npc.IsPolice)
             {
                 // 2026-12-03 (build #74): a drive NPC's slot comes
                 // back as a drive NPC (same road / cross-country
                 // split), never as a generic ground or air NPC.
-                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
-                    npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                // 2026-12-03 (build #79): a water NPC's slot comes
+                // back as a water NPC — no raider roll (water slots
+                // are always raiders in Terran, always neutral in
+                // Vossk).
+                if (npc.IsWater)
+                {
+                    ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else
+                {
+                    ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
+                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                }
             }
         }
 
@@ -1680,16 +1998,41 @@ namespace Groundfire
                     }
                 }
             }
+
+            // 2026-12-03 (build #79): the water population sweeps
+            // by the same rules — neutrals past 300 m (3D) despawn
+            // at once, hostiles get 30 s of grace. Their FarTimer
+            // is 3D (NpcAI.UpdateFarTimer), so a sub directly below
+            // a player on the surface counts as far, not near.
+            for (int i = activeWaterNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeWaterNpcs[i];
+                if (npc == null)
+                {
+                    continue;
+                }
+
+                if (!npc.IsHostile && npc.FarTimer > 0f
+                    && npc.CurrentState != NpcState.Defend)
+                {
+                    npc.Despawn();
+                }
+                else if (npc.IsHostile && npc.FarTimer >= HostileFarDespawnTime)
+                {
+                    npc.Despawn();
+                }
+            }
         }
 
         private void ScheduleRespawn(float delay, bool isFlyer,
-            bool isDriveNpc = false, bool driveOnRoad = true)
+            bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
             pending.IsFlyer = isFlyer;
             pending.IsDriveNpc = isDriveNpc;
             pending.DriveOnRoad = driveOnRoad;
+            pending.IsWater = isWater;
             pendingRespawns.Add(pending);
         }
 
@@ -1979,6 +2322,7 @@ namespace Groundfire
         {
             activeNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             activePolice.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+            activeWaterNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
         }
 
         private Vector3 PlayerPosition()

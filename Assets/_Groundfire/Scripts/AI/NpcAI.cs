@@ -403,6 +403,28 @@ namespace Groundfire
         // from the land rect, land-checked at pick time).
         private Vector3 roamTarget;
         private bool hasRoamTarget;
+
+        // 2026-12-03 (build #79, Jesse): hostile water NPCs —
+        // dive/ascend cycle mirroring build #75's creatures
+        // (AmbientCreatures.PickDiveTarget): the sub swims
+        // toward a target depth in its band, holds, then picks
+        // a new target at least 20% of the band away, while
+        // orbiting a home centre horizontally. Band: the upper
+        // water column where diving play happens (-5..-250 m);
+        // the water-station approach below -250 m stays clear
+        // of hostiles. Depth is clamped per frame to WaterY - 2 m
+        // (surface) and seabed + 3 m, same as #75.
+        public const float WaterDiveTopY = -5f;
+        public const float WaterDiveBottomY = -250f;
+        private Vector3 waterHomeCentre;
+        private float waterOrbitRadius;
+        private float waterOrbitAngle;
+        private float waterOrbitDirection;
+        private float waterDiveY;
+        private float waterDiveTargetY;
+        private float waterDiveSpeed;
+        private float waterHoldTimer;
+        private float waterVerticalRate;
         // Moon wander (2026-11-30): circular loop around the landing
         // plain centre, same layout the ambient MoonTraffic rovers
         // drove (radius 62–118 m). The loop angle advances at
@@ -482,6 +504,15 @@ namespace Groundfire
         /// roster, triangle loop), flyers, police and moon rovers.
         /// </summary>
         public bool IsDriveOnly { get; private set; }
+        // 2026-12-03 (build #79, Jesse): hostile water NPCs —
+        // a submarine that lives in the ocean, dives and ascends
+        // through the water column, and chases/attacks the player
+        // while the player is diving. Read by the spawner (its
+        // own list, respawn slot, despawn), the separation
+        // snapshot (water NPCs never repel ground/air NPCs — the
+        // flat XZ repulsion would shove a road NPC from a sub
+        // 200 m below it), and Die (bounty for water raiders).
+        public bool IsWater { get; private set; }
 
         /// <summary>
         /// 2026-12-03 (build #74): this NPC's wander mode (see
@@ -682,7 +713,7 @@ namespace Groundfire
         public void Setup(Vector3 spawn, bool isFlyer, bool isPolice,
             VehicleId vehicle, float maxHealthValue, float damagePerShotValue,
             bool isMoon = false, float moonLoopRadius = 80f, float moonLoopSpeed = 5f,
-            NpcDriveMode driveMode = NpcDriveMode.RoadLoop)
+            NpcDriveMode driveMode = NpcDriveMode.RoadLoop, bool isWater = false)
         {
             spawnPoint = spawn;
             IsFlyer = isFlyer;
@@ -714,6 +745,16 @@ namespace Groundfire
             else if (isFlyer)
             {
                 SetupOrbit();
+            }
+            else if (isWater)
+            {
+                // 2026-12-03 (build #79, Jesse): hostile water
+                // NPC — a submarine in the ocean, not a road
+                // driver: DriveMode stays RoadLoop and IsDriveOnly
+                // stays false (it never drives a road), and the
+                // dive/ascend wander is set up below.
+                IsWater = true;
+                SetupWater();
             }
             else if (driveMode == NpcDriveMode.RoadNetwork)
             {
@@ -947,7 +988,9 @@ namespace Groundfire
                 return false;
             }
             if (playerTransform == null
-                || FlatDistance(transform.position, playerTransform.position) > AttackRange)
+                || (IsWater
+                    ? Vector3.Distance(transform.position, playerTransform.position)
+                    : FlatDistance(transform.position, playerTransform.position)) > AttackRange)
             {
                 return false;
             }
@@ -1202,8 +1245,15 @@ namespace Groundfire
                 flinchTimer -= dt;
             }
 
+            // 2026-12-03 (build #79): water NPCs measure the
+            // player in 3D — a flat distance would call a player
+            // 200 m above the sub "in range" while it is far out
+            // of reach underwater. Land/air NPCs keep the flat
+            // distance (their y is terrain-bound or ignored).
             float playerDistance = playerTransform != null
-                ? FlatDistance(transform.position, playerTransform.position)
+                ? (IsWater
+                    ? Vector3.Distance(transform.position, playerTransform.position)
+                    : FlatDistance(transform.position, playerTransform.position))
                 : float.MaxValue;
 
             switch (CurrentState)
@@ -1240,7 +1290,7 @@ namespace Groundfire
                     if (wasHostile && playerController != null
                         && !playerController.IsCloaked
                         && playerTransform != null
-                        && FlatDistance(transform.position, playerTransform.position) <= AttackRange)
+                        && playerDistance <= AttackRange)
                     {
                         CurrentState = NpcState.Chase;
                         burstTimer = 0f;
@@ -1254,6 +1304,10 @@ namespace Groundfire
                     else if (IsFlyer)
                     {
                         UpdateOrbit(dt);
+                    }
+                    else if (IsWater)
+                    {
+                        UpdateWaterWander(dt);
                     }
                     else if (DriveMode == NpcDriveMode.RoadNetwork)
                     {
@@ -1321,8 +1375,14 @@ namespace Groundfire
 
         private void UpdateFarTimer(float dt)
         {
+            // 2026-12-03 (build #79): water NPCs measure the
+            // far timer in 3D — a flat distance would despawn a
+            // sub directly below a player on the surface, or keep
+            // one alive that is 300 m away in depth.
             float distance = playerTransform != null
-                ? FlatDistance(transform.position, playerTransform.position)
+                ? (IsWater
+                    ? Vector3.Distance(transform.position, playerTransform.position)
+                    : FlatDistance(transform.position, playerTransform.position))
                 : 0f;
             if (distance > DespawnDistance())
             {
@@ -1725,6 +1785,235 @@ namespace Groundfire
             transform.rotation = Quaternion.Euler(0f, yaw, bank);
         }
 
+        private void SetupWater()
+        {
+            waterHomeCentre = transform.position;
+            waterHomeCentre.y = 0f;
+            waterOrbitRadius = UnityEngine.Random.Range(60f, 100f);
+            waterOrbitAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            waterOrbitDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
+            waterDiveY = transform.position.y;
+            waterDiveTargetY = waterDiveY;
+            waterDiveSpeed = UnityEngine.Random.Range(0.8f, 2.0f);
+            waterHoldTimer = UnityEngine.Random.Range(2f, 6f);
+            waterVerticalRate = 0f;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): a new dive target at least 20%
+        /// of the band away from the current depth, up to 3 tries
+        /// (same rule as build #75's AmbientCreatures.PickDiveTarget,
+        /// same clamps: WaterY - 2 m at the surface, seabed + 3 m).
+        /// </summary>
+        private float PickWaterDiveTarget(float currentY)
+        {
+            float bandSpan = WaterDiveTopY - WaterDiveBottomY;
+            float minDelta = bandSpan * 0.2f;
+            float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z) + 3f;
+            float top = OceanBuilder.WaterY - 2f;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                float candidate = UnityEngine.Random.Range(WaterDiveBottomY, WaterDiveTopY);
+                if (Mathf.Abs(candidate - currentY) >= minDelta)
+                {
+                    return Mathf.Clamp(candidate, seabed, top);
+                }
+            }
+            return Mathf.Clamp(currentY, seabed, top);
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): the water wander loop — dive/ascend
+        /// through the band while orbiting the home centre, mirroring
+        /// build #75's creature cycle (swim to the target depth, hold
+        /// 2-6 s, pick a new target). Pitch follows the vertical rate
+        /// (nose-down diving, nose-up ascending, clamped ±25°), same
+        /// as #75. Depth is clamped every frame to WaterY - 2 m and
+        /// seabed + 3 m.
+        /// </summary>
+        private void UpdateWaterWander(float dt)
+        {
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            float angularSpeed = speed / waterOrbitRadius;
+            waterOrbitAngle += waterOrbitDirection * angularSpeed * dt;
+
+            float prevY = waterDiveY;
+            if (Mathf.Abs(waterDiveY - waterDiveTargetY) < 0.05f)
+            {
+                // At the target depth: hold, then pick a new one.
+                waterHoldTimer -= dt;
+                if (waterHoldTimer <= 0f)
+                {
+                    waterDiveTargetY = PickWaterDiveTarget(waterDiveY);
+                    waterHoldTimer = UnityEngine.Random.Range(2f, 6f);
+                }
+            }
+            else
+            {
+                waterDiveY = Mathf.MoveTowards(waterDiveY, waterDiveTargetY,
+                    waterDiveSpeed * dt);
+            }
+            waterVerticalRate = dt > 0f ? (waterDiveY - prevY) / dt : 0f;
+
+            Vector3 pos = waterHomeCentre + new Vector3(
+                Mathf.Cos(waterOrbitAngle) * waterOrbitRadius, 0f,
+                Mathf.Sin(waterOrbitAngle) * waterOrbitRadius);
+            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+            float top = OceanBuilder.WaterY - 2f;
+            waterDiveY = Mathf.Clamp(waterDiveY, seabed, top);
+            pos.y = waterDiveY;
+            transform.position = pos;
+
+            // Face along the tangent; pitch follows the dive rate.
+            Vector3 waterTangent = new Vector3(
+                -Mathf.Sin(waterOrbitAngle), 0f, Mathf.Cos(waterOrbitAngle)) * waterOrbitDirection;
+            float waterYaw = YawOf(waterTangent);
+            headingDeg = waterYaw;
+            float pitch = Mathf.Clamp(
+                -Mathf.Atan2(waterVerticalRate, Mathf.Max(speed, 0.1f)) * Mathf.Rad2Deg,
+                -25f, 25f);
+            transform.rotation = Quaternion.Euler(pitch, waterYaw, 0f);
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): water steering toward an arbitrary
+        /// 3D point — the mirror of MoveAirToPoint, but the x/z clamp
+        /// is the ocean rect of this NPC's world (not the ±980 m land
+        /// rect AirThrustTowards uses), and y lerps toward the
+        /// target's depth (no +6 m air rule). Depth is clamped to
+        /// WaterY - 2 m and seabed + 3 m. Thrust is always along the
+        /// hull axis, same as the flyers (WaterThrustTowards).
+        /// </summary>
+        private void MoveWaterToPoint(Vector3 target, float targetSpeed, float dt)
+        {
+            Vector3 toTarget = target - transform.position;
+            Vector3 flat = new Vector3(toTarget.x, 0f, toTarget.z);
+            if (flat.sqrMagnitude > 0.01f)
+            {
+                WaterThrustTowards(flat, targetSpeed, dt);
+            }
+
+            Vector3 pos = transform.position;
+            pos.y = Mathf.Lerp(pos.y, target.y, Mathf.Clamp01(2f * dt));
+            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+            pos.y = Mathf.Clamp(pos.y, seabed, OceanBuilder.WaterY - 2f);
+            transform.position = pos;
+
+            Quaternion targetRotation = Quaternion.Euler(0f, headingDeg, 0f);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, targetRotation, Mathf.Clamp01(5f * dt));
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): water thrust — the same rule as
+        /// AirThrustTowards (yaw toward the heading at the turn rate,
+        /// reverse past 100 deg off, forward inside 80 deg, speed
+        /// ramp 20 m/s^2 toward targetSpeed, thrust along the hull
+        /// axis, never sideways), but clamped to the ocean rect of
+        /// this NPC's world instead of the land rect.
+        /// </summary>
+        private void WaterThrustTowards(Vector3 flatDirection, float targetSpeed, float dt)
+        {
+            Vector3 direction = flatDirection.normalized;
+            float desiredYaw = YawOf(direction);
+            TurnHeadingTowards(desiredYaw, dt);
+            float angle = Mathf.DeltaAngle(headingDeg, desiredYaw);
+            if (angle > 100f || angle < -100f)
+            {
+                airReverse = true;
+            }
+            else if (angle > -80f && angle < 80f)
+            {
+                airReverse = false;
+            }
+            currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
+            Vector3 thrust = ForwardFromHeading() * (airReverse ? -1f : 1f);
+            Vector3 position = transform.position;
+            position += thrust * currentSpeed * dt;
+            WorldId world = WorldData.WorldForX(position.x);
+            position.x = Mathf.Clamp(position.x, OceanBuilder.OceanWestLimitFor(world),
+                OceanBuilder.OceanEastLimitFor(world));
+            position.z = Mathf.Clamp(position.z, OceanBuilder.OceanSouthLimit,
+                OceanBuilder.OceanNorthLimit);
+            transform.position = position;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #79): the water attack — a 3D standoff
+        /// hold around the diving player (3-40 m band, same
+        /// DesiredMin/DesiredMax as the ground strafe), firing the
+        /// shared UpdateFiring bursts when within 20 m in 3D with
+        /// line of sight and the player inside the 30 deg fire cone.
+        /// No attack passes (subs don't fly them) and no ground
+        /// strafe (there is no ground down here). Exits to Chase
+        /// past 22 m or after 1 s without line of sight, and back
+        /// to Wander the moment the player stops diving — a surfaced
+        /// player is out of the sub's world.
+        /// </summary>
+        private void UpdateAttackWater(float dt, float playerDistance)
+        {
+            if (playerTransform == null)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+            if (playerController == null || !playerController.IsDiving)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
+            bool hasSight = HasLineOfSight();
+            if (hasSight)
+            {
+                loseSightTimer = 0f;
+            }
+            else
+            {
+                loseSightTimer += dt;
+            }
+
+            if (playerDistance > AttackExitRange || loseSightTimer > 1f)
+            {
+                CurrentState = NpcState.Chase;
+                return;
+            }
+
+            Vector3 toPlayer = playerTransform.position - transform.position;
+            float targetYaw = YawOf(toPlayer);
+            TurnHeadingTowards(targetYaw, dt);
+
+            if (playerDistance > DesiredMaxRange)
+            {
+                MoveWaterToPoint(playerTransform.position, chaseSpeed, dt);
+            }
+            else if (playerDistance < DesiredMinRange)
+            {
+                Vector3 away = transform.position - playerTransform.position;
+                away.y = 0f;
+                Vector3 backOff = transform.position + away.normalized * 15f;
+                backOff.y = playerTransform.position.y;
+                MoveWaterToPoint(backOff, chaseSpeed * 0.5f, dt);
+            }
+            else
+            {
+                // Hold the standoff: track the player's depth and
+                // face them, but do not close.
+                Vector3 pos = transform.position;
+                pos.y = Mathf.Lerp(pos.y, playerTransform.position.y, Mathf.Clamp01(2f * dt));
+                float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z) + 3f;
+                pos.y = Mathf.Clamp(pos.y, seabed, OceanBuilder.WaterY - 2f);
+                transform.position = pos;
+                transform.rotation = Quaternion.Slerp(transform.rotation,
+                    Quaternion.Euler(0f, headingDeg, 0f), Mathf.Clamp01(5f * dt));
+            }
+
+            float facingAngle = Mathf.Abs(Mathf.DeltaAngle(headingDeg, targetYaw));
+            bool canFire = hasSight && playerDistance <= WeaponRange
+                && facingAngle <= PassFireConeDeg;
+            UpdateFiring(dt, canFire);
+        }
+
         private void UpdateChase(float dt, float playerDistance)
         {
             if (playerTransform == null)
@@ -1740,6 +2029,17 @@ namespace Groundfire
             // ends and the player is still in range (see the Wander
             // case in Update). No standing change.
             if (playerController != null && playerController.IsCloaked)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
+            // 2026-12-03 (build #79): a water NPC only hunts a
+            // DIVING player. On land, flying, or on the surface
+            // the player is out of the sub's world — it drops
+            // back to the dive/ascend wander loop instead of
+            // chasing a target it can never reach.
+            if (IsWater && (playerController == null || !playerController.IsDiving))
             {
                 CurrentState = NpcState.Wander;
                 return;
@@ -1778,6 +2078,15 @@ namespace Groundfire
                 chaseAim.y = Mathf.Max(chaseAim.y + 6f,
                     TerrainGenerator.SampleHeight(chaseAim.x, chaseAim.z) + 6f);
                 MoveAirToPoint(SeparatedAimPoint(chaseAim), chaseSpeed, dt);
+            }
+            else if (IsWater)
+            {
+                // 2026-12-03 (build #79): water chase is fully
+                // 3D — the sub steers through the water column
+                // straight at the player's position (no +6 m air
+                // rule, no ground separation — water NPCs are
+                // excluded from the separation snapshot).
+                MoveWaterToPoint(playerTransform.position, chaseSpeed, dt);
             }
             else
             {
@@ -1828,6 +2137,16 @@ namespace Groundfire
             if (IsFlyer)
             {
                 UpdateAttackAir(dt, playerDistance);
+                return;
+            }
+
+            // 2026-12-03 (build #79): water hostiles hold a 3D
+            // standoff around the diving player and fire — no
+            // attack passes (subs don't fly them) and no ground
+            // strafe (there is no ground down here).
+            if (IsWater)
+            {
+                UpdateAttackWater(dt, playerDistance);
                 return;
             }
 
@@ -2142,8 +2461,12 @@ namespace Groundfire
                 NpcAI npc = s_sepNpcs[i];
                 if (npc == null || (MonoBehaviour)npc == self
                     || npc.CurrentState == NpcState.Dead
-                    || npc.IsMoonNpc || npc.IsPracticeTarget)
+                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater)
                 {
+                    // 2026-12-03 (build #79): water NPCs never
+                    // repel ground/air NPCs — the repulsion is
+                    // flat (XZ), so a sub 200 m below a road NPC
+                    // would otherwise shove it sideways.
                     continue;
                 }
                 push += RepulsionFrom(pos, npc.transform.position);
@@ -2677,8 +3000,12 @@ namespace Groundfire
             // neither do the existing NpcAI raiders (their rule is
             // unchanged). No credits, no scrap, no toast — the NPC
             // rule "no rewards for killing NPCs" stands; this is
-            // mission progress only.
-            if (IsDriveOnly && IsRaider)
+            // mission progress only. Build #79: a destroyed hostile
+            // WATER raider counts the same way — it is a raider,
+            // and the player hunted it down in the ocean
+            // (DeepOceanMissions' old "raiders spawn on land"
+            // comment is now out of date).
+            if ((IsDriveOnly || IsWater) && IsRaider)
             {
                 MissionManager missionManager = MissionManager.Instance;
                 if (missionManager != null)
