@@ -462,6 +462,11 @@ namespace Groundfire
                     };
                 case VehicleId.Corvette:
                     // Converted from corvette_moduled_concept_future_car_93_7ubs.glb — 3.46 W x 1.48 H x 5.00 L m, 28,273 tris, 1 materials.
+                    // 2026-12-03 build #65: repainted — new per-component box-projection UV atlas
+                    // (the source has no texture; the original flat colour is baked into
+                    // Corvette_tex0.png) so the windows read as dark glass with a reflective
+                    // streak, plus chrome trim, headlights and taillights. Base colour set to
+                    // white so the texture shows true; metallic/smoothness unchanged.
                     return new GarageVehicleSpec
                     {
                         ResourcePath = "Corvette",
@@ -470,7 +475,7 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // Scene___Root_0
-                            new GarageVehicleMaterialSpec(0.2892f, 0.3202f, 0.4238f, 0.2107f, 0.8091f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.2107f, 0.8091f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "Corvette_tex0", null, null, null),
                         },
                     };
                 case VehicleId.MuscleCar:
