@@ -258,6 +258,12 @@ namespace Groundfire
         // (Resources/Audio/SeaQuestTheme.mp3) — the SeaQuest
         // submarine's track while equipped, looped.
         private AudioClip seaQuestClip;
+        // 2026-12-02 (Jesse, build #51): the Batman Begins &
+        // Dark Knight Medley (Resources/Audio/TumblerMedley.mp3,
+        // 54 minutes, fan-made, supplied by Jesse) — the Tumbler's
+        // track while equipped, looped. The TDKR Bat (build #52)
+        // plays this same clip — one field, one file, no second copy.
+        private AudioClip darkKnightMedleyClip;
         // 2026-12-01 (Jesse): his "Ground Fire" tracks (made with
         // Suno) — GroundFireMenu.mp3 is the main-menu music,
         // GroundFireDefault.mp3 is the default gameplay music for
@@ -1204,6 +1210,8 @@ namespace Groundfire
         /// <summary>Which track the player should hear right now:
         /// the medley only while driving the 1989 Batmobile or the
         /// 1989 Batwing (built-in vehicles, no mod vehicle selected);
+        /// the Dark Knight medley only while driving the built-in
+        /// TDKR THE BAT (no mod vehicle selected);
         /// the Batman Forever
         /// fanfare whenever the Batman Forever Batwing mod vehicle
         /// is equipped (flying or driving — it loops and never swaps
@@ -1220,8 +1228,9 @@ namespace Groundfire
         /// Batwing fanfare rule; the synthesized cyberpunk loop for
         /// every other vehicle — including mod vehicles without
         /// music and every future garage vehicle, since the checks
-        /// are "is this the Batmobile / the Batwing / the DeLorean /
-        /// the Magic School Bus / the SeaQuest / a mod with music" rather than a
+        /// are "is this the Batmobile / the Batwing / TDKR THE BAT /
+        /// the DeLorean / the Magic School Bus / the SeaQuest / a mod
+        /// with music" rather than a
         /// list. The synthesized battle loop is the fallback if the
         /// medley file is missing, and the cyberpunk loop is the
         /// fallback if the fanfare or BTTF file is missing. Checked
@@ -1256,6 +1265,23 @@ namespace Groundfire
             if (isBatmobile || isBatwing1989)
             {
                 return medleyClip != null ? medleyClip : battleClip;
+            }
+            // 2026-12-02 (Jesse, build #52): TDKR THE BAT plays the
+            // Dark Knight medley — the same Batman Begins & Dark
+            // Knight medley clip the Tumbler uses (build #51 stages
+            // the file and owns the darkKnightMedleyClip field + load;
+            // this branch only selects it). Built-in only
+            // (BatwingTDKR = 253), same SelectedDef == null guard as
+            // the Batmobile, so a mod vehicle never matches it here;
+            // per-mod music (checked below) still wins for a mod.
+            // Same fallback as the 1989 medley rule: the synthesized
+            // battle loop if the medley file is missing.
+            bool isBatwingTDKR = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.BatwingTDKR
+                && ModManager.SelectedDef == null;
+            if (isBatwingTDKR)
+            {
+                return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
             // 2026-11-29 (Jesse): the Batman Forever fanfare whenever
             // the Batman Forever Batwing is equipped — flying or
@@ -1324,6 +1350,22 @@ namespace Groundfire
             if (isSeaQuest)
             {
                 return seaQuestClip != null ? seaQuestClip : DefaultMusicClip();
+            }
+            // 2026-12-02 (Jesse, build #51): the Batman Begins &
+            // Dark Knight Medley whenever the built-in Dark Knight
+            // Tumbler is equipped — driving or flying. It loops and
+            // never swaps back to the default track (same stay-rule
+            // as the Batwing fanfare and the DeLorean theme). Exact
+            // VehicleId match, and per-mod music (checked above)
+            // still wins over it. Fallback is the synthesized battle
+            // loop, same as the 1989 medley rule. The TDKR Bat
+            // (build #52) returns this same clip from its own rule.
+            bool isTumbler = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.Tumbler
+                && ModManager.SelectedDef == null;
+            if (isTumbler)
+            {
+                return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
             return DefaultMusicClip();
         }
@@ -1399,6 +1441,21 @@ namespace Groundfire
                 if (seaQuestClip == null)
                 {
                     Debug.LogWarning("[AudioManager] SeaQuestTheme not found — the SeaQuest falls back to the default gameplay track.");
+                }
+            }
+            if (darkKnightMedleyClip == null)
+            {
+                // 2026-12-02 (Jesse, build #51): his track — the
+                // Batman Begins & Dark Knight Medley
+                // (Resources/Audio/TumblerMedley.mp3, 54 minutes,
+                // fan-made medley supplied by Jesse, re-encoded to
+                // 128 kbps) is the Tumbler's music, looped, whenever
+                // it is equipped (driving or flying). The TDKR Bat
+                // (build #52) loads this same clip, not a second copy.
+                darkKnightMedleyClip = Resources.Load<AudioClip>("Audio/TumblerMedley");
+                if (darkKnightMedleyClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] TumblerMedley not found — the Tumbler falls back to the synthesized battle loop.");
                 }
             }
             if (menuClip == null)

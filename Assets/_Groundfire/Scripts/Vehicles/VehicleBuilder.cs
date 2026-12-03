@@ -864,6 +864,57 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.45f, null, null, true, exhaustSettings);
             }
+            else if (id == VehicleId.Tumbler)
+            {
+                frontZ = 2.31f;
+                // 2026-12-02 build #51: Dark Knight Tumbler Batmobile —
+                // Sketchfab "Batmobile-The Dark Knight Tumbler" by
+                // Gravity Jack (CC-BY-4.0). Imported mesh: 5,742 verts
+                // / 10,118 tris (NOT decimated — light for a phone).
+                // Nose +Z, up +Y, centred at origin; bounds
+                // X 1225.25 x Y 710.34 x Z 1994.44 in source units.
+                // Scale 0.00231643 makes it 4.62 m long (2.838 m wide
+                // x 1.645 m high — the movie Tumbler's ~4.6 m length);
+                // child offset +0.8227 m puts the lowest point (tyre
+                // contact patches, -355.171 source units) on y = 0.
+                // No separate wheel objects in the source mesh, so no
+                // WheelFL/FR/RL/RR children. No thruster bar — the
+                // rear jet nozzle is part of the mesh, and the rear
+                // flame sits on it (engine mount (0, 0.75, -2.26),
+                // measured from the OBJ). Exhaust is the yellow
+                // default (DefaultColorFor: only the 1989 Batmobile
+                // is blue, Batwings red) — isMainThruster stays false
+                // (true is Batmobile-only: the disc is named
+                // "ExhaustDisc"/"ExhaustCore" here).
+                Mesh tumblerMesh = Resources.Load<Mesh>("Tumbler/Tumbler");
+                if (tumblerMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.8227f, 0f);
+                    body.transform.localScale = new Vector3(0.00231643f, 0.00231643f, 0.00231643f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = tumblerMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = TumblerMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] Tumbler mesh not found at Resources/Tumbler/Tumbler — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.75f, 0f),
+                        new Vector3(2.84f, 0.5f, 4.62f),
+                        MatMetal("tumblerFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 2.838 m wide x 4.62 m
+                // long, 1.645 m tall; collider centre y 0.82 covers
+                // body + roof.
+                AddCollider(root, new Vector3(0f, 0.82f, 0f), new Vector3(2.84f, 1.65f, 4.62f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (Gof2ShipSpecs.IsImported(id))
             {
                 // 2026-11-29 gof2ships: converted GoF2 stock ship (OBJ in
@@ -1554,6 +1605,47 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["batmobileBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Tumbler material (2026-12-02 build #51), built in code
+        /// from the single imported texture (Resources/Tumbler/):
+        /// diffuse as Base Map only — same shape as
+        /// BatmobileMaterial, same reason for the override: the
+        /// runtime world has NO reflection probes, so the loader's
+        /// metallic-0.9 fallback would read as a flat black
+        /// silhouette. This texture actually carries panel detail
+        /// (mean RGB 30.9/29.2/27.7, only 5.8% near-black — unlike
+        /// the 1989 Batmobile's 98.7% pure-black texture), and the
+        /// preview viewer renders this mesh+texture correctly at
+        /// metalness 0.35 / roughness 0.55, so the fix matches it:
+        /// _Metallic 0.35 / _Smoothness 0.45. The material is
+        /// cached — the Tumbler is a single built-in vehicle.
+        /// </summary>
+        private static Material TumblerMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("tumblerBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Tumbler material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Tumbler/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["tumblerBody"] = mat;
             return mat;
         }
 

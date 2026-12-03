@@ -1825,6 +1825,21 @@ namespace Groundfire
                     // CD2 stats: mass 6, top/acc/hdl/boost 10/10/10/10 (S=10).
                     return new VehicleData(VehicleId.CD2TankSmasher, "Tank Smasher",
                         32000, 48.0f, 28.0f, 1.80f, 330f, 6, "Cannon", 40f, 1.2f);
+                case VehicleId.Tumbler:
+                    // 2026-12-02 build #51: Dark Knight Tumbler Batmobile —
+                    // Sketchfab "Batmobile-The Dark Knight Tumbler" by
+                    // Gravity Jack (CC-BY-4.0). Stats are PROPOSED
+                    // (agent-proposed, not Jesse's decision): a premium
+                    // armoured Batmobile — faster than the DeLorean
+                    // (45 m/s) but slower than the 1989 Batmobile
+                    // (48 m/s), heavy and less agile (turn 1.4 vs the
+                    // 1989's 1.8), and the toughest ground car after
+                    // the hero 1989 Batmobile (600 HP vs its 10,000;
+                    // Mammoth 350, Bulwark 220). Price 25,000 cr sits
+                    // above the premium GLB cars (16,000–21,000) and
+                    // below the top CD2 cars (29,000–32,000).
+                    return new VehicleData(VehicleId.Tumbler, "Dark Knight Tumbler",
+                        25000, 44f, 24f, 1.4f, 600f, 6, "Light MG", 10f, 8f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

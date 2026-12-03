@@ -136,6 +136,11 @@ namespace Groundfire
                 // verified from each source GLB's own asset.extras.
                 case VehicleId.DeLorean: return "Sketchfab — VTX";
                 case VehicleId.Batmobile: return "Sketchfab — kulonee";
+                // 2026-12-02 build #51: Dark Knight Tumbler — Sketchfab
+                // "Batmobile-The Dark Knight Tumbler" by Gravity Jack
+                // (CC-BY-4.0, CreditsUI). The "Sketchfab —" prefix is
+                // what CategoryFor keys the Downloaded chip on.
+                case VehicleId.Tumbler: return "Sketchfab — Gravity Jack";
                 case VehicleId.Nemesis: return "Sketchfab — Swiss_Fox";
                 case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
                 case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";

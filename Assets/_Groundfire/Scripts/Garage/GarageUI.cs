@@ -1868,7 +1868,10 @@ namespace Groundfire
                 // this same GarageUI, so rovers are buyable there too.
                 VehicleId.MoonHauler,
                 VehicleId.Phantom, VehicleId.Ward, VehicleId.Wraith,
-                VehicleId.Gryphon, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                // 2026-12-02 build #51: Dark Knight Tumbler, 25,000 cr —
+                // price-inserted between Gryphon (24,100) and MoonRover
+                // (26,000).
+                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 VehicleId.Draaken, VehicleId.Skanarr, VehicleId.Gof2Inflict,
                 VehicleId.Gof2Hiro, VehicleId.Gof2Hector, VehicleId.Gof2Badger,
                 VehicleId.Gof2Cicero, VehicleId.Gof2Azov, VehicleId.Gof2Type43,

@@ -120,6 +120,15 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Batman 1989 Battle Medley", "Jesse", "Non-commercial fan work", "",
                 "Medley by Jesse — original 1989 score by Danny Elfman"),
+            // 2026-12-02 build #51: the Batman Begins & Dark Knight
+            // Medley (54 minutes), supplied by Jesse for the Tumbler
+            // (and the TDKR Bat, build #52). Fan-made medley exported
+            // from a video editor — the file's own ID3 tags name the
+            // title and artist ("Batman") but no composer, so none is
+            // claimed here; the composer is not guessed.
+            new CreditEntry("MUSIC",
+                "Batman Begins & Dark Knight Medley", "Batman", "Non-commercial fan work", "",
+                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler — the file's own tags name no composer"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -211,6 +220,15 @@ namespace Groundfire
                 "1989 Batmobile", "kulonee", "CC-BY",
                 "https://sketchfab.com/3d-models/batmobile-jet-car-1989-2e82d07ed190408e95cdb406c44aefec",
                 "Fan-made model by kulonee"),
+            // 2026-12-02 build #51: Dark Knight Tumbler — Sketchfab
+            // "Batmobile-The Dark Knight Tumbler" by Gravity Jack,
+            // CC Attribution 4.0 (commercial use allowed, author
+            // must be credited — verified from the Sketchfab API,
+            // license slug "by"). 10,118 triangles, 5,742 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Batmobile — The Dark Knight Tumbler", "Gravity Jack", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/batmobile-the-dark-knight-tumbler-7ae346a9724a40faa467a3107dfb09e9",
+                "Fan-made model by Gravity Jack — based on the Tumbler from The Dark Knight movie trilogy"),
             new CreditEntry("DOWNLOADED MODELS",
                 "1985 DeLorean DMC-12 Time Machine", "VTX", "CC-BY-NC-SA-4.0",
                 "https://sketchfab.com/3d-models/1985-delorean-dmc-12-time-machine-bttf-6fdfe2e2adba4886b48cc523871e88be",

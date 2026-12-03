@@ -166,6 +166,47 @@ namespace Groundfire
                             new Vector3(0.85f, 0.06f, -2.2f),
                         },
                     };
+                case VehicleId.Tumbler:
+                    // 2026-12-02 build #51: Dark Knight Tumbler.
+                    // All mounts measured from the converted OBJ
+                    // (Arwing scale 1994.4448, builder scale
+                    // 0.00231643 -> 2.838 W x 1.645 H x 4.62 L m;
+                    // ground offset 0.8227 m; frontZ 2.31 m) the same
+                    // way the Batmobile's were: twin-gun muzzles at
+                    // the nose, missile rails above them, turrets on
+                    // the canopy peak + rear deck, engine mount ON the
+                    // rear jet nozzle face (jet centroid y 0.75 m,
+                    // rear face z -2.26 m), underside corners from
+                    // the spec dims (halfW 1.27, halfL 1.91).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.75f, 2.15f),
+                            new Vector3(-0.55f, 0.75f, 2.15f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.95f, 1.70f),
+                            new Vector3(-0.55f, 0.95f, 1.70f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.45f, 0.9f),
+                            new Vector3(0f, 0.95f, -1.5f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.75f, -2.26f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.27f, 0.06f, 1.91f),
+                            new Vector3(1.27f, 0.06f, 1.91f),
+                            new Vector3(-1.27f, 0.06f, -1.91f),
+                            new Vector3(1.27f, 0.06f, -1.91f),
+                        },
+                    };
                 case VehicleId.DeLorean:
                     return new HardpointSet
                     {
