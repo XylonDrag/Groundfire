@@ -98,6 +98,75 @@ namespace Groundfire
             }
             return new Vector3[] { mounts[0], mounts[1] };
         }
+
+        /// <summary>
+        /// Import-time sanitiser for one mod.json mount group
+        /// (2026-12-03, build #58 — Jesse: "if a user or myself
+        /// imports a mod that already has hardpoints, default to
+        /// those hardpoints"). Called from ModManager.LoadDef, so
+        /// the rule lives in the shared import path: a mod's own
+        /// mounts are kept verbatim, and only groups the mod
+        /// leaves empty get the computed defaults in
+        /// Hardpoints.ForMod.
+        ///
+        /// Merge rule, per group: null or empty in mod.json means
+        /// "no mounts defined" (returns null, ForMod derives the
+        /// default). A defined entry is kept when all three
+        /// components are finite and within +/-MaxMountRange
+        /// metres (the same +/-50 m bound the Model Settings
+        /// stepper clamps to); a bad entry is DROPPED and logged,
+        /// never clamped — clamping a 10 km mount to 50 m would
+        /// still be a garbage mount, while dropping it lets the
+        /// default apply to that slot. Groups are capped at
+        /// MaxMountsPerGroup entries (no vehicle needs more;
+        /// extras are dropped and logged). When every entry is
+        /// dropped the group returns null, so ForMod derives the
+        /// computed default for that group only — the other
+        /// groups keep the mod's mounts. Never throws: bad input
+        /// degrades to defaults, it can never crash the import.
+        /// </summary>
+        public const float MaxMountRange = 50f;
+        public const int MaxMountsPerGroup = 16;
+
+        public static Vector3[] SanitizeModMounts(Vector3[] mounts,
+            string modId, string groupName)
+        {
+            if (mounts == null || mounts.Length == 0)
+            {
+                return null;
+            }
+            System.Collections.Generic.List<Vector3> kept =
+                new System.Collections.Generic.List<Vector3>();
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                Vector3 mount = mounts[i];
+                if (float.IsNaN(mount.x) || float.IsNaN(mount.y) || float.IsNaN(mount.z)
+                    || float.IsInfinity(mount.x) || float.IsInfinity(mount.y) || float.IsInfinity(mount.z))
+                {
+                    Debug.LogWarning("[Hardpoints] Mod '" + modId + "' " + groupName
+                        + "[" + i + "] is not a finite position (" + mount.ToString()
+                        + "); dropped — the computed default applies to that slot.");
+                    continue;
+                }
+                if (Mathf.Abs(mount.x) > MaxMountRange || Mathf.Abs(mount.y) > MaxMountRange
+                    || Mathf.Abs(mount.z) > MaxMountRange)
+                {
+                    Debug.LogWarning("[Hardpoints] Mod '" + modId + "' " + groupName
+                        + "[" + i + "] is out of range (" + mount.ToString()
+                        + ", limit +/-" + MaxMountRange + " m); dropped — the computed default applies to that slot.");
+                    continue;
+                }
+                if (kept.Count >= MaxMountsPerGroup)
+                {
+                    Debug.LogWarning("[Hardpoints] Mod '" + modId + "' " + groupName
+                        + " has more than " + MaxMountsPerGroup + " mounts; entry [" + i
+                        + "] and later ones are dropped.");
+                    break;
+                }
+                kept.Add(mount);
+            }
+            return kept.Count > 0 ? kept.ToArray() : null;
+        }
     }
 
     /// <summary>
@@ -2900,7 +2969,9 @@ namespace Groundfire
 
         /// <summary>
         /// Hardpoints for a mod vehicle: mod.json fields when present,
-        /// else derivations. Turret mounts are ALWAYS padded to
+        /// else derivations. Import-time sanitising happens in
+        /// ModManager.LoadDef (HardpointSet.SanitizeModMounts) — ForMod
+        /// only ever sees valid mounts or null. Turret mounts are ALWAYS padded to
         /// exactly 2 (see HardpointSet.PadTurretMounts). Primary /
         /// secondary default to a single centre mount at the nose.
         /// Exhaust: mod.json exhaustPorts when present, else derived

@@ -20,6 +20,11 @@ namespace Groundfire
     /// a source with fewer is padded by Hardpoints at load).
     /// Mods WITHOUT hardpoints keep working: LoadDef leaves the
     /// arrays null and Hardpoints.ForMod derives defaults.
+    /// 2026-12-03 build #58 (Jesse): a mod that already defines
+    /// hardpoints defaults to those — LoadDef sanitises each group
+    /// (drops malformed entries, logs them) and keeps the rest
+    /// verbatim; only groups the mod leaves empty get the computed
+    /// defaults. Already-imported mods are untouched.
     /// music (2026-12-01): optional background-music filename
     /// inside the mod folder (e.g. "mytrack.mp3") — plays looped
     /// while the mod is equipped (see AudioManager). Supported:
@@ -728,14 +733,36 @@ namespace Groundfire
             // Hardpoints.ForMod derives defaults at build time.
             // Turret mounts are padded to exactly 2 here so every
             // consumer can rely on the count (see HardpointSet).
-            def.PrimaryMounts = json != null ? json.primaryMounts : null;
-            def.SecondaryMounts = json != null ? json.secondaryMounts : null;
+            // 2026-12-03 build #58 (Jesse): a mod that already has
+            // hardpoints defaults to THOSE — the arrays below are
+            // the mod's own mounts, kept verbatim. Each group is
+            // sanitised first (SanitizeModMounts drops non-finite /
+            // out-of-range / excess entries and logs them; a group
+            // with nothing usable comes back null, so ForMod derives
+            // the computed default for that group only). Turrets are
+            // sanitised BEFORE padding, so a malformed second turret
+            // can never occupy slot 2 — the good one is mirrored
+            // instead. Groups the mod leaves empty keep the computed
+            // defaults; already-imported mods are untouched (their
+            // stored PlayerPrefs overrides still win in
+            // VehicleHardpointStore.GetEffective).
+            def.PrimaryMounts = json != null
+                ? HardpointSet.SanitizeModMounts(json.primaryMounts, id, "primaryMounts")
+                : null;
+            def.SecondaryMounts = json != null
+                ? HardpointSet.SanitizeModMounts(json.secondaryMounts, id, "secondaryMounts")
+                : null;
             def.TurretMounts = json != null
-                ? HardpointSet.PadTurretMounts(json.turretMounts,
+                ? HardpointSet.PadTurretMounts(
+                    HardpointSet.SanitizeModMounts(json.turretMounts, id, "turretMounts"),
                     def.ColliderCenter, def.ColliderSize)
                 : null;
-            def.EngineMounts = json != null ? json.engineMounts : null;
-            def.ExhaustPorts = json != null ? json.exhaustPorts : null;
+            def.EngineMounts = json != null
+                ? HardpointSet.SanitizeModMounts(json.engineMounts, id, "engineMounts")
+                : null;
+            def.ExhaustPorts = json != null
+                ? HardpointSet.SanitizeModMounts(json.exhaustPorts, id, "exhaustPorts")
+                : null;
             // 2026-12-01 exhaust: parsed verbatim when present.
             // exhaustLength / exhaustRadius of 0 mean "not set"
             // (the default length / derived radius apply);
