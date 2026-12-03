@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -87,6 +88,16 @@ namespace Groundfire
     /// samples the preview's staged diffuse for the SC region
     /// colours.
     ///
+    /// Preview view controls (2026-12-03, Jesse, build #57): a
+    /// row under the preview with zoom − / zoom + and a PAUSE /
+    /// RESUME button for the turntable spin, plus drag-to-rotate
+    /// on the preview image itself (horizontal = yaw, vertical =
+    /// pitch, clamped so the model can't flip). All three are
+    /// session-only — zoom and pause reset whenever the preview
+    /// is rebuilt (model change, scale change) or the panel
+    /// closes; nothing is persisted. Model Settings preview
+    /// only — the garage preview is untouched.
+    ///
     /// Own canvas (sortingOrder 100, like OptionsMenu), singleton,
     /// code-built UI (legacy UnityEngine.UI only), no art assets.
     /// Every choice persists the moment it changes; CLOSE writes
@@ -142,6 +153,19 @@ namespace Groundfire
         private static readonly Vector3 PreviewOrigin = new Vector3(90000f, 90000f, 90000f);
         private const float PreviewSpinDegPerSec = 15f;
 
+        // 2026-12-03 (Jesse, build #57): preview view controls.
+        // Zoom is a multiplier on the framed camera distance
+        // (FramingDistance); 0.5x is the closest the clearance
+        // floor in FramePreviewCamera allows on a short ship,
+        // 2.5x the farthest. One tap steps x1.25. Drag rotates at
+        // the hangar spin's 0.25 deg/px; pitch clamps at +/-60 so
+        // the model can never flip upside-down.
+        private const float PreviewZoomMin = 0.5f;
+        private const float PreviewZoomMax = 2.5f;
+        private const float PreviewZoomStep = 1.25f;
+        private const float PreviewDragDegPerPixel = 0.25f;
+        private const float PreviewPitchMaxDeg = 60f;
+
         private static List<VehicleId> roster;
 
         private GameObject menuObj;
@@ -154,6 +178,18 @@ namespace Groundfire
         private GameObject previewRoot;
         private Slider scaleSlider;
         private Text scaleValueText;
+
+        // Preview view controls (build #57): session-only, reset
+        // by ResetPreviewView on every preview rebuild and on
+        // close. Nothing here is persisted.
+        private Button previewPauseButton;
+        private Text previewPauseLabel;
+        private float previewZoomFactor = 1f;
+        private bool previewSpinPaused;
+        private bool previewDragging;
+        private float previewYaw;
+        private float previewPitch;
+        private Vector2 previewDragLast;
 
         private VehicleId selectedId = VehicleId.Batmobile;
         private ModVehicleDef selectedMod;
@@ -183,7 +219,16 @@ namespace Groundfire
         {
             if (IsShowing && previewRoot != null)
             {
-                previewRoot.transform.Rotate(0f, PreviewSpinDegPerSec * Time.unscaledDeltaTime, 0f);
+                // Turntable spin, paused or held by a drag: the
+                // rotation is set absolutely from yaw/pitch every
+                // frame, so a drag, a pause and the auto-spin all
+                // compose on the same angles (the old code rotated
+                // incrementally — identical at rest, yaw from 0).
+                if (!previewSpinPaused && !previewDragging)
+                {
+                    previewYaw += PreviewSpinDegPerSec * Time.unscaledDeltaTime;
+                }
+                previewRoot.transform.rotation = Quaternion.Euler(previewPitch, previewYaw, 0f);
             }
         }
 
@@ -252,6 +297,9 @@ namespace Groundfire
                 previewCamera.enabled = false;
             }
             DestroyPreview();
+            // View controls are session-only: a reopened panel
+            // starts at default zoom, spinning, level.
+            ResetPreviewView();
             if (menuObj != null)
             {
                 menuObj.SetActive(false);
@@ -627,6 +675,10 @@ namespace Groundfire
         private void RebuildPreview()
         {
             DestroyPreview();
+            // View controls reset on every rebuild — a new model
+            // (or a scale change, which rebuilds the preview at
+            // the new size) starts at default zoom, spinning.
+            ResetPreviewView();
             GameObject root = SelectedIsMod
                 ? VehicleBuilder.BuildDisplayModVehicle(selectedMod)
                 : VehicleBuilder.BuildDisplayVehicle(selectedId);
@@ -681,12 +733,94 @@ namespace Groundfire
             // WORLD length, so a scaled model frames at its own
             // size; look-at height follows the vertical scale.
             float length = HangarView.VehicleLength(previewRoot.transform);
-            float dist = HangarView.FramingDistance(length);
+            float dist = HangarView.FramingDistance(length) * previewZoomFactor;
+            // Zoom-in floor: the forward offset is dist*0.82 and
+            // the nose sits length/2 ahead of the centre — never
+            // let the camera cross the nose. 0.5x on a 5.7 m ship
+            // would sit 0.05 m off it, so the floor (4.7 m there)
+            // bites first; at default zoom it never does (8.8 m).
+            float minDist = (length * 0.5f + 1f) / 0.82f;
+            dist = Mathf.Max(dist, minDist);
             Vector3 fwd = Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 horiz = fwd * (dist * 0.82f) + right * (dist * 0.45f);
             previewCamera.transform.position = PreviewOrigin + horiz + Vector3.up * (dist * 0.32f);
             previewCamera.transform.LookAt(PreviewOrigin + Vector3.up * (0.8f * previewRoot.transform.lossyScale.y));
+        }
+
+        // ---------- preview view controls (zoom / pause / drag) ----------
+
+        /// <summary>Preview view controls are session-only: a new
+        /// model (or a reopened panel) starts at default zoom,
+        /// spinning, level. Nothing here is persisted.</summary>
+        private void ResetPreviewView()
+        {
+            previewZoomFactor = 1f;
+            previewSpinPaused = false;
+            previewDragging = false;
+            previewYaw = 0f;
+            previewPitch = 0f;
+            UpdatePreviewPauseLabel();
+        }
+
+        private void OnPreviewZoomIn()
+        {
+            SetPreviewZoom(previewZoomFactor * PreviewZoomStep);
+        }
+
+        private void OnPreviewZoomOut()
+        {
+            SetPreviewZoom(previewZoomFactor / PreviewZoomStep);
+        }
+
+        private void SetPreviewZoom(float factor)
+        {
+            previewZoomFactor = Mathf.Clamp(factor, PreviewZoomMin, PreviewZoomMax);
+            FramePreviewCamera();
+        }
+
+        private void OnPreviewPauseToggle()
+        {
+            previewSpinPaused = !previewSpinPaused;
+            UpdatePreviewPauseLabel();
+        }
+
+        private void UpdatePreviewPauseLabel()
+        {
+            if (previewPauseLabel != null)
+            {
+                previewPauseLabel.text = previewSpinPaused ? "RESUME" : "PAUSE";
+            }
+        }
+
+        private void OnPreviewDragBegin(PointerEventData eventData)
+        {
+            if (previewRoot == null)
+            {
+                return;
+            }
+            previewDragging = true;
+            previewDragLast = eventData.position;
+        }
+
+        private void OnPreviewDrag(PointerEventData eventData)
+        {
+            if (!previewDragging || previewRoot == null)
+            {
+                return;
+            }
+            Vector2 delta = eventData.position - previewDragLast;
+            previewDragLast = eventData.position;
+            previewYaw += delta.x * PreviewDragDegPerPixel;
+            // Drag up lifts the nose; pitch clamps so the model
+            // can never flip upside-down.
+            previewPitch = Mathf.Clamp(previewPitch - delta.y * PreviewDragDegPerPixel,
+                -PreviewPitchMaxDeg, PreviewPitchMaxDeg);
+        }
+
+        private void OnPreviewDragEnd(PointerEventData eventData)
+        {
+            previewDragging = false;
         }
 
         private void ApplyPreviewPaint()
@@ -714,6 +848,11 @@ namespace Groundfire
             ClearChildren(detailContent);
             scaleSlider = null;
             scaleValueText = null;
+            previewPauseButton = null;
+            previewPauseLabel = null;
+            // A rebuild destroys the preview image (and its drag
+            // handler with it) — never leave a drag half-open.
+            previewDragging = false;
             if (detailContent == null)
             {
                 return;
@@ -727,6 +866,42 @@ namespace Groundfire
             {
                 previewImage.texture = previewRT;
             }
+            // Drag-to-rotate (build #57): the handler sits on the
+            // preview image itself, so a drag starting on the model
+            // rotates it instead of scrolling the detail panel —
+            // the ScrollRect only sees drags that start outside the
+            // preview. Same IPointerDown / IDrag / IPointerUp idiom
+            // as MobileControls.JoystickHandler.
+            PreviewDragHandler dragHandler = previewImage.gameObject.GetComponent<PreviewDragHandler>();
+            if (dragHandler == null)
+            {
+                dragHandler = previewImage.gameObject.AddComponent<PreviewDragHandler>();
+            }
+            dragHandler.owner = this;
+
+            // Preview view controls (build #57): zoom out / zoom in
+            // / pause-resume, in a row of their own directly under
+            // the preview. The row lives inside the detail scroll,
+            // so it can never cover CLOSE or the filter chips; the
+            // 10 px spacing matches the standing gap rule.
+            GameObject previewControlsRow = AddDetailRow(48f);
+            HorizontalLayoutGroup previewControlsLayout = previewControlsRow.AddComponent<HorizontalLayoutGroup>();
+            previewControlsLayout.spacing = 10f;
+            previewControlsLayout.childControlWidth = true;
+            previewControlsLayout.childControlHeight = true;
+            previewControlsLayout.childForceExpandWidth = true;
+            previewControlsLayout.childForceExpandHeight = false;
+            Button zoomOutButton = CreateButton(previewControlsRow.transform, "−", 20, buttonColor, OnPreviewZoomOut);
+            FillRow(zoomOutButton.gameObject);
+            Button zoomInButton = CreateButton(previewControlsRow.transform, "+", 20, buttonColor, OnPreviewZoomIn);
+            FillRow(zoomInButton.gameObject);
+            previewPauseButton = CreateButton(previewControlsRow.transform, "PAUSE", 20, buttonColor, OnPreviewPauseToggle);
+            FillRow(previewPauseButton.gameObject);
+            previewPauseLabel = previewPauseButton.GetComponentInChildren<Text>();
+            // Set from state, not hardcoded: paint/scale taps
+            // rebuild the detail without rebuilding the preview,
+            // so a paused spin must still read RESUME here.
+            UpdatePreviewPauseLabel();
 
             GameObject nameRow = AddDetailRow(40f);
             Text nameText = CreateText(nameRow.transform, name + "  •  " + origin, 24, titleColor, TextAnchor.MiddleLeft);
@@ -2127,6 +2302,43 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             return button;
+        }
+
+        /// <summary>Drag-to-rotate for the Model Settings preview
+        /// (2026-12-03, Jesse, build #57): sits on the preview
+        /// image itself, so a drag starting on the model rotates
+        /// it instead of scrolling the detail panel — the
+        /// ScrollRect only sees drags that start outside the
+        /// preview. Same IPointerDown / IDrag / IPointerUp idiom
+        /// as MobileControls.JoystickHandler and
+        /// HUD.TrackerRowTapHandler.</summary>
+        private class PreviewDragHandler : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+        {
+            public ModelSettingsMenu owner;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                if (owner != null)
+                {
+                    owner.OnPreviewDragBegin(eventData);
+                }
+            }
+
+            public void OnDrag(PointerEventData eventData)
+            {
+                if (owner != null)
+                {
+                    owner.OnPreviewDrag(eventData);
+                }
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (owner != null)
+                {
+                    owner.OnPreviewDragEnd(eventData);
+                }
+            }
         }
     }
 }
