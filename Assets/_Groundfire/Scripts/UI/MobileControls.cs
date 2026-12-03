@@ -24,6 +24,17 @@ namespace Groundfire
     /// the joystick on the left edge: LOCK cycles the NPC target lock,
     /// AUTO cycles the station lock and engages the autopilot; both
     /// recolor while their lock holds (same pattern as FLY / LOOK).
+    /// (2026-12-02, build #49) CONTROL SCHEMES — the picker in
+    /// OptionsMenu (ControlScheme) re-skins this layout per source
+    /// game: Groundfire (this scheme, the default), Galaxy on Fire 1
+    /// (tilt + FIRE toggles auto-fire), Galaxy on Fire 2 (stick,
+    /// double-tap FIRE auto-fire, REAR view, no speed slider),
+    /// Galaxy on Fire 3 (two sticks, auto-fire always on, no FIRE
+    /// button), Space Commander (tilt + swipe-to-look + AIM LOCK on
+    /// the right), Crash Drive 2 (tilt + brake pedal bottom-right).
+    /// The scheme is persisted in PlayerPrefs and applies live; no
+    /// button's function ever changes, only positions, visibility,
+    /// steering input and the fire behaviour above.
     /// (2026-11-30) DEST — tap button at the top of the left column:
     /// opens the GoF2-style destination picker popup (stations
     /// nearest-first + Jumpgate); a row tap engages the autopilot
@@ -526,15 +537,197 @@ namespace Groundfire
         public const string MovementInputPrefKey = "Groundfire.MovementInput";
         public static MovementInput CurrentMovementInput { get; private set; }
         public static bool GyroscopeSupported { get { return SystemInfo.supportsGyroscope; } }
+
+        // 2026-12-02 (build #49, Jesse — Discord suggestion from
+        // "Galaxy on fire 2 gamer, 55.", then Jesse: "And from all
+        // the Galaxy on Fire games"): control schemes from the games
+        // Groundfire gets assets from. One preset per source game
+        // plus today's Groundfire default. Each preset is a real,
+        // playable layout built from that game's ACTUAL controls,
+        // researched from verifiable sources — never a guess dressed
+        // up as the game's scheme. Where Groundfire has no exact
+        // equivalent for a feature, the preset uses the closest
+        // faithful one and the comment says so. No preset changes
+        // what any button DOES (FIRE still fires, FLY still toggles
+        // fly, etc.) — only where buttons sit, which are shown, the
+        // steering input, and the fire behaviour below.
+        //
+        // Galaxy on Fire 1 (2009) — All About Symbian review of
+        // v1.11 (Oct 2010) + the Fishlabs iPhone press release:
+        // two control modes, "Touch with virtual analogue stick
+        // and sensor controls"; tilt is the preferred one ("While
+        // you have the option to use a virtual joystick on the
+        // screen, it's far easier (and more accurate) to use the
+        // tilt sensors (accelerometers) option. Rotate your
+        // landscape-orientated phone forward and back for the
+        // pitch control, and left and right to turn your craft").
+        // "Firing is just as easy, one tap on the fire button
+        // switches the auto-fire on, and it'll stay spewing out
+        // energised death metal until you mash the button down
+        // again. Similar illuminated buttons activate your boost
+        // ..., toggle weapons, and fire missiles." Preset: tilt
+        // steering (the tree's Gyroscope mode), FIRE tap toggles
+        // auto-fire, no speed slider (GoF1's tilt mode has no
+        // throttle axis — speed stays at the remembered cruise
+        // value; BOOST and BRAKE still work).
+        //
+        // Galaxy on Fire 2 — Pocket Gamer hands-on + iPad
+        // hands-on + TouchArcade + the GoF2 review: "by default a
+        // joystick sits bottom-left and a 'fire' button
+        // bottom-right, with a rear-view button attached to fire";
+        // "switchable to accelerometer (tilt) controls at any
+        // time"; "double-tapping 'fire' triggers auto-fire"; Y
+        // axis inverted by default; "virtual buttons in the
+        // opposite corner fire primary and secondary weapons";
+        // additional buttons for free camera and weapon
+        // switching. The review's criticism is the honest touch:
+        // "you CANNOT adjust velocity (analogue stick lower-left
+        // moves the ship, no throttle control)". Preset: stick
+        // left, FIRE bottom-right, REAR button attached to FIRE
+        // (jumps the camera to HighRear), double-tap FIRE toggles
+        // auto-fire, speed slider HIDDEN (GoF2 has no velocity
+        // adjust), BRAKE moved to the free left-column spot.
+        //
+        // Galaxy on Fire 3: Manticore — Pocket Gamer review +
+        // GameGrin + LevelWinner + Gamezebo: "pared-back,
+        // two-stick scheme — ONE joystick (left) controls the
+        // direction the ship flies in, the camera follows
+        // automatically; on the other side ANOTHER joystick lets
+        // you speed up, slow down, and dodge (push up = boost,
+        // pull down = brake, push left/right = roll); NO fire
+        // button — the game fires automatically when the reticle
+        // is in the correct position; auto-aim/auto-fire can be
+        // turned off". Preset: main stick left, a SECOND stick
+        // lower-centre (120 px ring at (600, 350) — the right
+        // edge is a full button grid with no 178 px hole, so the
+        // second stick sits in the free space above the drive
+        // panel); its vertical axis sets the speed fraction (the
+        // closest faithful equivalent of up=boost/down=brake on
+        // Groundfire's persistent cruise-speed slider — the stick
+        // stays where you leave it, like the slider knob);
+        // horizontal past ±0.6 fires a barrel roll (Groundfire's
+        // roll is a single non-directional 360° spin — the closest
+        // equivalent of GoF3's directional roll); FIRE hidden and
+        // auto-fire forced on (the player's previous auto-fire
+        // setting is saved and restored on leaving the preset);
+        // speed slider hidden (the right stick replaces it).
+        //
+        // Space Commander: War and Trade — Uptodown review +
+        // Phoneky + GameFAQs + the nowf guide: "pilot your ship
+        // using your phone's accelerometer, or you can always
+        // activate the typical virtual joystick from the options
+        // menu"; "swipe the screen for viewing angle"; "press
+        // buttons on the right-hand side to move at high speeds";
+        // "during combat use the touchscreen to route ship energy
+        // to weapons/shield/engines"; tutorial text: "press and
+        // hold the AIM LOCK button" when the target is close and
+        // in front. Preset: tilt steering (accelerometer first in
+        // SC's own description), swipe-to-look (LOOK on when the
+        // scheme is picked), LOCK moved to the right edge as the
+        // prominent AIM LOCK — Groundfire's LOCK is tap-to-cycle,
+        // not SC's hold-to-lock, the closest faithful equivalent;
+        // TARGET swaps to LOCK's old spot. Energy routing has no
+        // Groundfire equivalent and is not attempted.
+        //
+        // Crash Drive 2 — techbloat review + the web version's
+        // documented keys: "leverage tilt controls or standard
+        // joysticks, depending on their preference. Acceleration
+        // and braking are intuitive"; web: arrows to drive, Space
+        // = brake, Ctrl = turbo/nitro. Preset: tilt steering,
+        // pedals first — BRAKE takes FIRE's big bottom-right
+        // spot, FIRE sits left of it, BOOST (nitro) above BRAKE,
+        // the speed slider stays as the gas pedal. Honest note:
+        // CD2's mobile scheme is documented only in general terms
+        // (tilt-or-joystick + gas/brake/turbo), so this is the
+        // closest faithful equivalent from what is known, not a
+        // claim of CD2's exact button positions.
+        //
+        // Galaxy on Fire: Alliances gets NO preset: it is a
+        // base-building strategy game, not a flight game — it has
+        // no flight controls to copy.
+        //
+        // Gyro note: the GoF1 / Space Commander / Crash Drive 2
+        // presets steer by tilt through the tree's existing
+        // Gyroscope mode (SetMovementInput) — the gyro path itself
+        // is build #50's fix (Jesse: tilt steering "is not
+        // working" on build #19); #49 only SELECTS the mode, it
+        // does not touch the gyro internals.
+        public enum ControlScheme
+        {
+            Groundfire,
+            GalaxyOnFire1,
+            GalaxyOnFire2,
+            GalaxyOnFire3,
+            SpaceCommander,
+            CrashDrive2
+        }
+        public const string ControlSchemePrefKey = "Groundfire.ControlScheme";
+        public static ControlScheme CurrentControlScheme { get; private set; }
+
+        /// <summary>Options menu: pick the control scheme. Persists
+        /// immediately and applies live — layout, steering input,
+        /// fire behaviour. Safe to call before MobileControls
+        /// exists — the choice is restored in Awake.</summary>
+        public static void SetControlScheme(ControlScheme scheme)
+        {
+            CurrentControlScheme = scheme;
+            PlayerPrefs.SetInt(ControlSchemePrefKey, (int)scheme);
+            PlayerPrefs.Save();
+            if (instance != null)
+            {
+                instance.ApplyControlScheme(true);
+            }
+        }
+
+        /// <summary>Picker label for a scheme (OptionsMenu).</summary>
+        public static string ControlSchemeDisplayName(ControlScheme scheme)
+        {
+            switch (scheme)
+            {
+                case ControlScheme.GalaxyOnFire1: return "GOF 1";
+                case ControlScheme.GalaxyOnFire2: return "GOF 2";
+                case ControlScheme.GalaxyOnFire3: return "GOF 3";
+                case ControlScheme.SpaceCommander: return "SPACE CMDR";
+                case ControlScheme.CrashDrive2: return "CRASH DRIVE 2";
+                default: return "GROUNDFIRE";
+            }
+        }
+
+        /// <summary>One-line picker description for a scheme
+        /// (OptionsMenu) — what changes vs the default.</summary>
+        public static string ControlSchemeDescription(ControlScheme scheme)
+        {
+            switch (scheme)
+            {
+                case ControlScheme.GalaxyOnFire1:
+                    return "Galaxy on Fire (2009) — tilt, tap FIRE for auto-fire.";
+                case ControlScheme.GalaxyOnFire2:
+                    return "Galaxy on Fire 2 — stick, double-tap FIRE, REAR view.";
+                case ControlScheme.GalaxyOnFire3:
+                    return "Galaxy on Fire 3 — two sticks, auto-fire always on.";
+                case ControlScheme.SpaceCommander:
+                    return "Space Commander — tilt, swipe to look, AIM LOCK right.";
+                case ControlScheme.CrashDrive2:
+                    return "Crash Drive 2 — tilt, brake pedal, nitro above it.";
+                default:
+                    return "Today's controls — left stick, hold FIRE, speed slider.";
+            }
+        }
+        /// <summary>True once a gyro calibration has landed (a real
+        /// attitude + gravity reading is stored). The Options menu
+        /// shows "calibrating…" until this is true.</summary>
+        public static bool GyroReady { get { return instance != null && instance.gyroCalibrated; } }
         // True only when tilt steering is really driving the
         // getters: gyro mode selected, a gyro exists, and a level
         // calibration has landed (the Update poll retries the
-        // calibration until the first gravity reading arrives).
+        // calibration until the first sensor reading arrives).
         private bool UseGyroSteering
         {
             get { return CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope && gyroCalibrated; }
         }
-        private Vector3 gyroReference = Vector3.zero;
+        private Quaternion gyroReferenceAttitude = Quaternion.identity;
+        private Vector3 gyroReferenceGravity = Vector3.zero;
+        private float gyroThrottleSign = 1f;
         private bool gyroCalibrated;
         private bool gyroEnabled;
         // Full deflection at ~38 deg of tilt from level.
@@ -560,15 +753,20 @@ namespace Groundfire
         }
 
         /// <summary>Options menu: re-centre the gyro — the phone's
-        /// current tilt becomes level. Safe to call before
-        /// MobileControls exists (no-op then); the Update poll also
-        /// calibrates automatically when gyro mode is first enabled.</summary>
-        public static void CalibrateGyro()
+        /// current tilt becomes level. Returns true when a sensor
+        /// reading was actually stored; false when the gyro has no
+        /// reading yet (the Update poll retries, and the Options
+        /// menu says so instead of claiming success). Safe to call
+        /// before MobileControls exists (false then); the Update
+        /// poll also calibrates automatically when gyro mode is
+        /// first enabled.</summary>
+        public static bool CalibrateGyro()
         {
             if (instance != null)
             {
-                instance.CalibrateGyroNow();
+                return instance.CalibrateGyroNow();
             }
+            return false;
         }
 
         private void ApplyMovementInput()
@@ -593,19 +791,83 @@ namespace Groundfire
             UpdateJoystickVisibility();
         }
 
-        private void CalibrateGyroNow()
+        // 2026-12-02 (Jesse, build #50): calibration stores the
+        // phone's full orientation (Input.gyro.attitude), not just
+        // gravity — see GyroSteer / GyroThrottle for why. Returns
+        // false (and leaves any earlier calibration in place) when
+        // the sensor has no reading yet; the Update poll retries.
+        private bool CalibrateGyroNow()
         {
             if (!SystemInfo.supportsGyroscope)
             {
-                return;
+                return false;
             }
+            Quaternion attitude = ConvertGyroAttitude(Input.gyro.attitude);
             Vector3 g = Input.gyro.gravity;
-            if (g.sqrMagnitude < 0.25f)
+            if (attitude.x * attitude.x + attitude.y * attitude.y
+                + attitude.z * attitude.z + attitude.w * attitude.w < 0.25f
+                || g.sqrMagnitude < 0.25f)
             {
-                return; // No reading yet — the Update poll retries.
+                return false; // No reading yet — the Update poll retries.
             }
-            gyroReference = g.normalized;
+            gyroReferenceAttitude = attitude;
+            gyroReferenceGravity = g.normalized;
+            gyroThrottleSign = GyroThrottleSign(attitude, gyroReferenceGravity);
             gyroCalibrated = true;
+            return true;
+        }
+
+        // Unity's gyro attitude is right-handed; this is the
+        // documented conversion to Unity space (Gyroscope.attitude):
+        // (x, y, -z, -w). Both the stored reference and every live
+        // reading go through it, so the delta between them is the
+        // phone's real rotation since calibration, in the device
+        // frame at calibration time.
+        private static Quaternion ConvertGyroAttitude(Quaternion raw)
+        {
+            return new Quaternion(raw.x, raw.y, -raw.z, -raw.w);
+        }
+
+        // Which way is "yoke-forward" on this phone: the long-axis
+        // rotation reads the same physical tilt with opposite signs
+        // in landscape-left vs landscape-right, so the sign is fixed
+        // once, at calibration, from the sensors — never from
+        // Screen.orientation (its LandscapeLeft/Right mapping is
+        // easy to get backwards and the game never reads it
+        // elsewhere). While the phone is upright-ish, gravity's
+        // x-component says it (landscape-left: gravity runs down
+        // the -x side, so -sign(g.x) = +1); near flat, gravity
+        // carries nothing, so the top edge's world x-component
+        // says it instead (device +y in world: west = left,
+        // east = right). Both encode the same direction.
+        private static float GyroThrottleSign(Quaternion attitude, Vector3 gravity)
+        {
+            if (Mathf.Abs(gravity.x) >= 0.5f)
+            {
+                return gravity.x < 0f ? 1f : -1f;
+            }
+            Vector3 topEdge = attitude * Vector3.up;
+            if (Mathf.Abs(topEdge.x) < 0.01f)
+            {
+                return 1f;
+            }
+            return topEdge.x < 0f ? 1f : -1f;
+        }
+
+        // The rotation from the calibrated orientation to now, in
+        // the calibrated device frame. False when the live attitude
+        // has no reading yet (delta is identity then).
+        private bool TryGyroAttitudeDelta(out Quaternion delta)
+        {
+            delta = Quaternion.identity;
+            Quaternion attitude = ConvertGyroAttitude(Input.gyro.attitude);
+            if (attitude.x * attitude.x + attitude.y * attitude.y
+                + attitude.z * attitude.z + attitude.w * attitude.w < 0.25f)
+            {
+                return false;
+            }
+            delta = Quaternion.Inverse(gyroReferenceAttitude) * attitude;
+            return true;
         }
 
         private void UpdateJoystickVisibility()
@@ -620,31 +882,246 @@ namespace Groundfire
             }
         }
 
-        // Tilt steering (2026-12-01, Jesse): the gyro's gravity
-        // vector, in device space. Calibrate stores the gravity
-        // direction at level; steering is the in-plane rotation of
-        // gravity since calibration — the cross-product z is the
-        // sine of the roll angle, signed so rolling the top of the
-        // phone right steers right — and throttle is the change in
-        // the out-of-screen gravity component — tilting the top of
-        // the phone forward accelerates. Both use the stick's 0.15
-        // dead zone and -1..1 range. Orientation-free: only the
-        // change since calibration matters, so landscape-left and
-        // landscape-right both work. Hold the phone upright when
-        // calibrating; calibrated flat, the throttle has almost no
-        // travel (the out-of-screen component barely changes).
+        /// <summary>2026-12-02 (build #49): the steering input a
+        /// scheme uses — tilt for the three tilt games (GoF1, Space
+        /// Commander, Crash Drive 2), the stick for the rest.</summary>
+        private static MovementInput SchemeSteering(ControlScheme scheme)
+        {
+            switch (scheme)
+            {
+                case ControlScheme.GalaxyOnFire1:
+                case ControlScheme.SpaceCommander:
+                case ControlScheme.CrashDrive2:
+                    return MovementInput.Gyroscope;
+                default:
+                    return MovementInput.Buttons;
+            }
+        }
+
+        /// <summary>2026-12-02 (build #49): apply the current
+        /// scheme's layout + fire behaviour. applySteering true
+        /// (the picker) also sets the steering input to the
+        /// scheme's own; false (Awake restore) leaves the saved
+        /// MovementInput alone — see the Awake comment. Every step
+        /// null-guards, so calling it before BuildUI finishes is
+        /// safe (the Awake call runs after BuildUI anyway).</summary>
+        private void ApplyControlScheme(bool applySteering)
+        {
+            ControlScheme scheme = CurrentControlScheme;
+            if (applySteering)
+            {
+                SetMovementInput(SchemeSteering(scheme));
+            }
+            ApplySchemeButtonPositions(scheme);
+            schemeFireTogglesAutoFire = scheme == ControlScheme.GalaxyOnFire1;
+            schemeDoubleTapAutoFire = scheme == ControlScheme.GalaxyOnFire2;
+            bool forceAutoFire = scheme == ControlScheme.GalaxyOnFire3;
+            if (forceAutoFire && !schemeForceAutoFire)
+            {
+                // Entering GoF3: the ship fires on its own, so the
+                // player's own auto-fire setting is saved for the
+                // way back out.
+                savedAutoFireOn = autoFireOn;
+                hasSavedAutoFire = true;
+                SetAutoFire(true);
+            }
+            else if (!forceAutoFire && schemeForceAutoFire && hasSavedAutoFire)
+            {
+                // Leaving GoF3: the player's own setting comes back.
+                SetAutoFire(savedAutoFireOn);
+                hasSavedAutoFire = false;
+            }
+            schemeForceAutoFire = forceAutoFire;
+            // Speed slider: GoF1's tilt mode has no throttle axis,
+            // GoF2 has no velocity adjust, GoF3's right stick
+            // replaces it. The fraction itself is untouched — the
+            // vehicle keeps its remembered cruise speed; only the
+            // control is hidden.
+            SetSpeedSliderVisible(scheme != ControlScheme.GalaxyOnFire1
+                && scheme != ControlScheme.GalaxyOnFire2
+                && scheme != ControlScheme.GalaxyOnFire3);
+            // FIRE: GoF3 has no fire button (auto-fire is the
+            // scheme). Nothing else writes fireButtonObj's active
+            // state, so this cannot fight the poll.
+            if (fireButtonObj != null)
+            {
+                fireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
+            }
+            // Space Commander: swipe to look — free-look on when the
+            // scheme is picked (the LOOK button still toggles it
+            // afterwards). Only on pick, not on Awake restore: the
+            // camera may not exist yet at Awake, and a restore must
+            // not steal a look the player turned off.
+            if (applySteering && scheme == ControlScheme.SpaceCommander)
+            {
+                if (cachedCamera == null)
+                {
+                    cachedCamera = FindFirstObjectByType<ChaseCamera>();
+                }
+                if (cachedCamera != null && !cachedCamera.FreeLookEnabled)
+                {
+                    cachedCamera.SetFreeLook(true);
+                    UpdateLookButton(true);
+                }
+            }
+            UpdateRightStickVisibility();
+        }
+
+        /// <summary>2026-12-02 (build #49): per-scheme positions
+        /// for the four buttons that move. Every other button stays
+        /// exactly where BuildUI put it in every scheme — the
+        /// Groundfire default is byte-identical to today. Centres
+        /// are in the layout script's coordinates (x from left, y
+        /// from bottom, 1280x720); hud_layout_check.py verifies
+        /// every preset against the same rules as the default.</summary>
+        private void ApplySchemeButtonPositions(ControlScheme scheme)
+        {
+            // FIRE — default bottom-right (1210, 105); CD2 pedals
+            // put it left of the brake pedal (1112, 95).
+            if (scheme == ControlScheme.CrashDrive2)
+            {
+                SetSchemeButtonPosition(schemeFireRect, 1f, 0f, 1112f, 95f);
+            }
+            else
+            {
+                SetSchemeButtonPosition(schemeFireRect, 1f, 0f, 1210f, 105f);
+            }
+            // BRAKE — default left of FIRE (1112, 95); GoF2 moves it
+            // to the free left-column spot (204, 340) so REAR can
+            // take its place; CD2 pedals put it on FIRE's big
+            // bottom-right spot (1210, 105).
+            if (scheme == ControlScheme.GalaxyOnFire2)
+            {
+                SetSchemeButtonPosition(schemeBrakeRect, 0f, 0f, 204f, 340f);
+            }
+            else if (scheme == ControlScheme.CrashDrive2)
+            {
+                SetSchemeButtonPosition(schemeBrakeRect, 1f, 0f, 1210f, 105f);
+            }
+            else
+            {
+                SetSchemeButtonPosition(schemeBrakeRect, 1f, 0f, 1112f, 95f);
+            }
+            // LOCK — default above the stick (110, 250); SC's AIM
+            // LOCK sits on the right edge (1222, 290).
+            if (scheme == ControlScheme.SpaceCommander)
+            {
+                SetSchemeButtonPosition(schemeLockRect, 1f, 0f, 1222f, 290f);
+            }
+            else
+            {
+                SetSchemeButtonPosition(schemeLockRect, 0f, 0f, 110f, 250f);
+            }
+            // TARGET — default right-edge column (1222, 290, anchor
+            // (1, 0.5)); SC swaps it to LOCK's old spot above the
+            // stick (110, 250).
+            if (scheme == ControlScheme.SpaceCommander)
+            {
+                SetSchemeButtonPosition(schemeTargetRect, 0f, 0f, 110f, 250f);
+            }
+            else
+            {
+                SetSchemeButtonPosition(schemeTargetRect, 1f, 0.5f, 1222f, 290f);
+            }
+        }
+
+        /// <summary>2026-12-02 (build #49): place a button so its
+        /// CENTRE lands at (cx, cy) in layout-script coordinates,
+        /// whatever anchor it currently has. anchorX 0 = left
+        /// edge, 1 = right edge; anchorY 0 = bottom, 0.5 = vertical
+        /// centre (TARGET's home). Mirrors the anchoredPosition
+        /// math BuildUI uses for each anchor, safe-area insets
+        /// included.</summary>
+        private void SetSchemeButtonPosition(RectTransform rect, float anchorX, float anchorY, float cx, float cy)
+        {
+            if (rect == null)
+            {
+                return;
+            }
+            rect.anchorMin = new Vector2(anchorX, anchorY);
+            rect.anchorMax = new Vector2(anchorX, anchorY);
+            float x = anchorX == 0f
+                ? safeLeftInset + cx
+                : -(safeRightInset + (1280f - cx));
+            float y = anchorY > 0.25f ? cy - 360f : safeBottomInset + cy;
+            rect.anchoredPosition = new Vector2(x, y);
+        }
+
+        private void SetSpeedSliderVisible(bool visible)
+        {
+            // The fill + knob are children of the track, so hiding
+            // the track hides them; the % label is a separate object
+            // under the canvas and hides with it.
+            if (speedSliderTrackRect != null)
+            {
+                speedSliderTrackRect.gameObject.SetActive(visible);
+            }
+            if (speedSliderLabel != null)
+            {
+                speedSliderLabel.gameObject.SetActive(visible);
+            }
+        }
+
+        private void UpdateRightStickVisibility()
+        {
+            // Sticks are never hidden by HIDE BUTTONS (same as the
+            // main stick) — only by the scheme. Called from
+            // ApplyControlScheme and from the Update poll.
+            bool show = CurrentControlScheme == ControlScheme.GalaxyOnFire3;
+            if (rightStickRingRect != null && rightStickRingRect.gameObject.activeSelf != show)
+            {
+                rightStickRingRect.gameObject.SetActive(show);
+                if (show)
+                {
+                    SyncRightStickKnob();
+                }
+            }
+        }
+
+        // Tilt steering (2026-12-01, Jesse; reworked 2026-12-02,
+        // build #50 — the gravity-only version was broken, see
+        // below). Steering is the phone's rotation about the
+        // screen normal since calibration (roll it like a steering
+        // wheel); throttle is the rotation about the long axis
+        // since calibration (push the yoke forward to speed up).
+        // Both come from Input.gyro.attitude, so they work from
+        // ANY calibration hold — upright, reclined, or flat — and
+        // in both landscape orientations; yawing the phone (turning
+        // it in the horizontal plane) moves neither axis. Both use
+        // the stick's 0.15 dead zone and -1..1 range.
+        //
+        // Why gravity alone could not work (proven in
+        // ~/workspace/gof2_ground/build50/gyro_sim.py, 42 checks):
+        // gravity cannot sense rotation about itself. Calibrated
+        // flat, the roll axis IS the gravity axis, so GyroSteer
+        // was exactly 0 and GyroThrottle ~0 no matter how far the
+        // phone was tilted — the mode was dead whenever the player
+        // calibrated with the phone in their lap. Near flat the
+        // throttle also faded (0.55 upright -> 0.19 at 60 deg
+        // recline). The attitude delta has none of that: the same
+        // 20 deg tilt reads 0.56 from every hold. Signs were
+        // verified against the old formulas wherever the old ones
+        // were alive, so the control directions do not change.
+        // Calibrate in the hold you play in — the calibration IS
+        // level, so calibrating upright and playing reclined still
+        // leaves a constant offset (any relative scheme does).
         private float GyroSteer()
         {
             if (!gyroCalibrated)
             {
                 return 0f;
             }
-            Vector3 g = Input.gyro.gravity;
-            if (g.sqrMagnitude < 0.25f)
+            Quaternion delta;
+            if (!TryGyroAttitudeDelta(out delta))
             {
                 return 0f;
             }
-            float roll = Vector3.Cross(gyroReference, g.normalized).z * GyroTiltGain;
+            // delta.z is sin(roll / 2): rolling the phone clockwise
+            // as seen by the player is a negative rotation about the
+            // screen normal (+z, out of the screen toward the
+            // player), so the minus sign makes roll-right steer
+            // right. Full deflection at ~38 deg (GyroTiltGain).
+            float roll = -2f * Mathf.Asin(Mathf.Clamp(delta.z, -1f, 1f)) * GyroTiltGain;
             return ApplyGyroDeadZone(roll);
         }
 
@@ -654,12 +1131,16 @@ namespace Groundfire
             {
                 return 0f;
             }
-            Vector3 g = Input.gyro.gravity;
-            if (g.sqrMagnitude < 0.25f)
+            Quaternion delta;
+            if (!TryGyroAttitudeDelta(out delta))
             {
                 return 0f;
             }
-            float pitch = (gyroReference.z - g.normalized.z) * GyroTiltGain;
+            // delta.y is sin(pitch / 2): rotation about the long
+            // axis since calibration. gyroThrottleSign (fixed at
+            // calibration) makes pushing the yoke forward positive
+            // in both landscape orientations.
+            float pitch = gyroThrottleSign * 2f * Mathf.Asin(Mathf.Clamp(delta.y, -1f, 1f)) * GyroTiltGain;
             return ApplyGyroDeadZone(pitch);
         }
 
@@ -682,6 +1163,32 @@ namespace Groundfire
         private Button autoFireButton;
         private bool autoFireOn;
         private VehicleController lastAutoFireVehicle;
+        // 2026-12-02 (build #49): control-scheme state. The
+        // scheme's steering input is the existing MovementInput
+        // (SetMovementInput); these fields are only the layout /
+        // behaviour bits the picker adds. The gyro internals
+        // (GyroSteer / CalibrateGyroNow) are NOT touched here —
+        // build #50 owns that path.
+        private Button rearButton;
+        private bool rearButtonVisible;
+        private RectTransform rightStickRingRect;
+        private RectTransform rightStickKnobRect;
+        private bool rightStickRollArmed = true;
+        private bool schemeFireTogglesAutoFire;
+        private bool schemeDoubleTapAutoFire;
+        private bool schemeForceAutoFire;
+        private float lastFireDownTime = -10f;
+        private bool savedAutoFireOn;
+        private bool hasSavedAutoFire;
+        private bool autoFireButtonVisible;
+        private GameObject fireButtonObj;
+        private RectTransform schemeFireRect;
+        private RectTransform schemeBrakeRect;
+        private RectTransform schemeLockRect;
+        private RectTransform schemeTargetRect;
+        private float safeLeftInset;
+        private float safeRightInset;
+        private float safeBottomInset;
         private static readonly Color AutoFireIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color AutoFireActiveColor = new Color(0.95f, 0.35f, 0.15f, 0.90f);
         // 2026-12-01 (Jesse): TURRET — tap toggle for the player's
@@ -814,6 +1321,19 @@ namespace Groundfire
             // Gyroscope was saved) — after BuildUI so the joystick
             // exists for UpdateJoystickVisibility.
             ApplyMovementInput();
+            // 2026-12-02 (build #49): control scheme, restored the
+            // same way (default Groundfire). Applied with
+            // applySteering false: the layout + fire behaviour
+            // follow the saved scheme, but the steering input stays
+            // the saved MovementInput — a player who picked a gyro
+            // scheme and then tapped BUTTONS keeps that override
+            // across restarts; picking a scheme in the menu is what
+            // re-sets the steering.
+            int savedScheme = PlayerPrefs.GetInt(ControlSchemePrefKey, 0);
+            CurrentControlScheme = (savedScheme >= 0 && savedScheme <= (int)ControlScheme.CrashDrive2)
+                ? (ControlScheme)savedScheme
+                : ControlScheme.Groundfire;
+            ApplyControlScheme(false);
             SetVisible(false);
         }
 
@@ -865,6 +1385,23 @@ namespace Groundfire
             {
                 autoDockRestorePending = false;
                 SetAutoDockEnabled(true, true);
+            }
+            // 2026-12-02 (Jesse, build #50): gyroscope calibration
+            // retry — this runs BEFORE the IsVisible early return
+            // below on purpose. It is a sensor read, not UI: the
+            // player may enable gyro mode from the Options menu
+            // while the controls are hidden (main menu / pause),
+            // and the calibration must land there, while the menu
+            // is still open, instead of waiting for the first
+            // gameplay frame. Retries until the first sensor
+            // reading arrives (right after enabling, the sensor may
+            // still report zero for a frame or two).
+            if (CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope)
+            {
+                if (!gyroCalibrated)
+                {
+                    CalibrateGyroNow();
+                }
             }
             // 2026-12-02 (Jesse): the poll below is the only thing
             // that shows the conditional buttons — if IsVisible
@@ -977,9 +1514,49 @@ namespace Groundfire
                 VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
                 bool vehicleChanged = vehicle != lastAutoFireVehicle;
                 lastAutoFireVehicle = vehicle;
-                if (autoFireOn && (vehicleChanged || vehicle == null || GarageUI.GarageOpen))
+                // 2026-12-02 (build #49): GoF3 forces auto-fire on
+                // (it is the scheme, not a latch) — the auto-off
+                // below is skipped there, and a latch cleared by a
+                // vehicle switch / SetVisible is re-lit here. The
+                // garage gate still applies to the re-light (the
+                // hangar suppresses fire while docked anyway).
+                if (schemeForceAutoFire)
+                {
+                    if (!autoFireOn && vehicle != null && !GarageUI.GarageOpen)
+                    {
+                        SetAutoFire(true);
+                    }
+                }
+                else if (autoFireOn && (vehicleChanged || vehicle == null || GarageUI.GarageOpen))
                 {
                     ClearAutoFireSilent();
+                }
+                // 2026-12-02 (build #49): AUTO FIRE is scheme-gated
+                // — hidden in the GoF3 preset (no fire button there;
+                // auto-fire is the scheme). NOT in hideableButtons
+                // (same convention as ROLL / DIVE): the poll gates
+                // it with !ButtonsHidden so the hide can never fight
+                // the flag.
+                bool showAutoFire = CurrentControlScheme != ControlScheme.GalaxyOnFire3 && !ButtonsHidden;
+                if (showAutoFire != autoFireButtonVisible
+                    || autoFireButton.gameObject.activeSelf != showAutoFire)
+                {
+                    autoFireButtonVisible = showAutoFire;
+                    autoFireButton.gameObject.SetActive(showAutoFire);
+                }
+            }
+            // 2026-12-02 (build #49): REAR — GoF2 only, plus
+            // !ButtonsHidden (same poll-gate convention as ROLL /
+            // DIVE; not in hideableButtons, so the hide loop can
+            // never fight it).
+            if (rearButton != null)
+            {
+                bool showRear = CurrentControlScheme == ControlScheme.GalaxyOnFire2 && !ButtonsHidden;
+                if (showRear != rearButtonVisible
+                    || rearButton.gameObject.activeSelf != showRear)
+                {
+                    rearButtonVisible = showRear;
+                    rearButton.gameObject.SetActive(showRear);
                 }
             }
             // 2026-12-01 (Jesse): TURRET — the button must stay
@@ -1014,17 +1591,14 @@ namespace Groundfire
             }
             // 2026-12-01 (Jesse): gyroscope steering — the stick
             // hides while tilt steering is active (same poll pattern
-            // as DIVE / ASCEND). Calibration retries here until the
-            // first gravity reading arrives (right after enabling,
-            // the sensor may still report zero for a frame or two).
-            if (CurrentMovementInput == MovementInput.Gyroscope && SystemInfo.supportsGyroscope)
-            {
-                if (!gyroCalibrated)
-                {
-                    CalibrateGyroNow();
-                }
-            }
+            // as DIVE / ASCEND). The calibration retry lives at the
+            // top of Update now (before the IsVisible gate), so it
+            // can land while the Options menu is open.
             UpdateJoystickVisibility();
+            // 2026-12-02 (build #49): GoF3's second stick — same
+            // poll call as the main stick, same rule (scheme only,
+            // never HIDE BUTTONS).
+            UpdateRightStickVisibility();
             // 2026-11-30: DIVE / ASCEND are dive-only — show them
             // while the player vehicle is diving, hide them
             // otherwise (same poll pattern as the FLY recolor). A
@@ -1601,6 +2175,14 @@ namespace Groundfire
         {
             if (joystickRingRect != null && joystickRingRect.gameObject.activeSelf
                 && RectTransformUtility.RectangleContainsScreenPoint(joystickRingRect, screenPosition))
+            {
+                return true;
+            }
+            // 2026-12-02 (build #49): GoF3's second stick owns its
+            // drags too — a drag starting there must never become
+            // a dodge candidate or a manual-aim drag either.
+            if (rightStickRingRect != null && rightStickRingRect.gameObject.activeSelf
+                && RectTransformUtility.RectangleContainsScreenPoint(rightStickRingRect, screenPosition))
             {
                 return true;
             }
@@ -2575,11 +3157,105 @@ namespace Groundfire
 
         internal void OnFireChanged(bool held)
         {
+            // 2026-12-02 (build #49): scheme fire behaviour.
+            // GoF1 — one tap toggles auto-fire on/off (GoF1's own
+            // fire button); holding never fires directly, the
+            // auto-fire latch does the firing. GoF2 — double-tap
+            // FIRE toggles auto-fire (GoF2's own rule); single taps
+            // and holds fire normally, so the second tap of the
+            // double-tap still fires while held.
+            if (held && schemeFireTogglesAutoFire)
+            {
+                SetAutoFire(!autoFireOn);
+                AudioManager.PlayClick();
+                return;
+            }
+            if (held && schemeDoubleTapAutoFire)
+            {
+                float now = Time.time;
+                if (now - lastFireDownTime < 0.35f)
+                {
+                    SetAutoFire(!autoFireOn);
+                }
+                lastFireDownTime = now;
+            }
             FireHeld = held;
             if (held)
             {
                 AudioManager.PlayClick();
             }
+        }
+
+        // 2026-12-02 (build #49): REAR tap — jump the camera to
+        // the HighRear view (GoF2's rear-view button, attached to
+        // FIRE). CAM still cycles; this only ever goes to rear.
+        private void OnRearTapped()
+        {
+            AudioManager.PlayClick();
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            if (cachedCamera != null)
+            {
+                cachedCamera.SetHighRearView();
+            }
+        }
+
+        /// <summary>2026-12-02 (build #49): GoF3's second stick.
+        /// Vertical sets the speed fraction (up = faster / boost,
+        /// down = slower / brake — GoF3's right stick), exactly
+        /// like dragging the speed slider, and it stays where you
+        /// leave it. Horizontal past ±0.6 fires a barrel roll
+        /// (GoF3's left/right roll; Groundfire's roll is a single
+        /// non-directional 360° spin), edge-triggered — re-arms
+        /// once the stick comes back inside ±0.3. No dead zone:
+        /// this is a position control (like the slider), not a
+        /// steering stick — centre means half speed.</summary>
+        internal void OnRightStickDrag(Vector2 localPoint, float radius)
+        {
+            Vector2 value = localPoint / radius;
+            if (value.magnitude > 1f)
+            {
+                value = value.normalized;
+            }
+            OnSpeedSliderChanged((value.y + 1f) * 0.5f);
+            if (Mathf.Abs(value.x) > 0.6f)
+            {
+                if (rightStickRollArmed)
+                {
+                    rollPressed = true;
+                    rightStickRollArmed = false;
+                }
+            }
+            else if (Mathf.Abs(value.x) < 0.3f)
+            {
+                rightStickRollArmed = true;
+            }
+            if (rightStickKnobRect != null)
+            {
+                float knobHalf = rightStickKnobRect.sizeDelta.x * 0.5f;
+                rightStickKnobRect.anchoredPosition = value * (radius - knobHalf);
+            }
+        }
+
+        internal void OnRightStickReleased()
+        {
+            // The speed fraction stays where the stick left it
+            // (like the slider knob) — only the roll re-arms.
+            rightStickRollArmed = true;
+        }
+
+        private void SyncRightStickKnob()
+        {
+            if (rightStickKnobRect == null || rightStickRingRect == null)
+            {
+                return;
+            }
+            float radius = rightStickRingRect.sizeDelta.x * 0.5f;
+            float knobHalf = rightStickKnobRect.sizeDelta.x * 0.5f;
+            float valueY = SpeedSliderFraction * 2f - 1f;
+            rightStickKnobRect.anchoredPosition = new Vector2(0f, valueY * (radius - knobHalf));
         }
 
         internal void OnBrakeChanged(bool held)
@@ -2834,6 +3510,12 @@ namespace Groundfire
             float safeRight = (Screen.width - Screen.safeArea.xMax) / Screen.width * 1280f;
             float safeBottom = Screen.safeArea.yMin / Screen.height * 720f;
             float safeTop = (Screen.height - Screen.safeArea.yMax) / Screen.height * 720f;
+            // 2026-12-02 (build #49): kept for the scheme layout —
+            // ApplyControlScheme re-positions buttons with the same
+            // insets BuildUI used.
+            safeLeftInset = safeLeft;
+            safeRightInset = safeRight;
+            safeBottomInset = safeBottom;
 
             // ---- Virtual joystick, bottom-left (fixed) ----
             // 2026-12-02 (Jesse): GoF2-sized — the ring is 178 px
@@ -2880,6 +3562,50 @@ namespace Groundfire
             joystickKnobRect.sizeDelta = new Vector2(76f, 76f);
             joystickKnobRect.anchoredPosition = Vector2.zero;
 
+            // 2026-12-02 (build #49): GoF3's SECOND stick — the
+            // right-hand stick of Galaxy on Fire 3: Manticore
+            // (left steers, right speeds up / slows down / rolls).
+            // 120 px ring, 52 px knob (same proportions as the main
+            // stick), centred at (600, 350): the right edge is a
+            // full button grid with no 178 px hole, so the second
+            // stick sits in the free space above the drive panel —
+            // 48 px clear of DRIVE to the right, 22 px clear of the
+            // zoom buttons above, 16 px clear of the self-destruct
+            // modal buttons below (hud_layout_check.py verifies the
+            // GoF3 preset). Same GoF2 ring/knob sprites, same
+            // JoystickHandler with isRightStick set. Hidden by
+            // default — the Update poll shows it only in the GoF3
+            // preset (never HIDE BUTTONS, same as the main stick).
+            GameObject rightRingObj = new GameObject("RightStickRing");
+            rightRingObj.transform.SetParent(canvasObj.transform, false);
+            Image rightRingImage = rightRingObj.AddComponent<Image>();
+            rightRingImage.sprite = GoF2RoundButtonStyle.JoystickRing;
+            rightRingImage.color = Color.white;
+            rightRingImage.raycastTarget = true;
+            rightStickRingRect = rightRingObj.GetComponent<RectTransform>();
+            rightStickRingRect.anchorMin = new Vector2(0f, 0f);
+            rightStickRingRect.anchorMax = new Vector2(0f, 0f);
+            rightStickRingRect.pivot = new Vector2(0.5f, 0.5f);
+            rightStickRingRect.anchoredPosition = new Vector2(safeLeft + 600f, safeBottom + 350f);
+            rightStickRingRect.sizeDelta = new Vector2(120f, 120f);
+            JoystickHandler rightStick = rightRingObj.AddComponent<JoystickHandler>();
+            rightStick.owner = this;
+            rightStick.ringRect = rightStickRingRect;
+            rightStick.isRightStick = true;
+
+            GameObject rightKnobObj = new GameObject("RightStickKnob");
+            rightKnobObj.transform.SetParent(rightRingObj.transform, false);
+            Image rightKnobImage = rightKnobObj.AddComponent<Image>();
+            rightKnobImage.sprite = GoF2RoundButtonStyle.JoystickKnob;
+            rightKnobImage.color = Color.white;
+            rightKnobImage.raycastTarget = false;
+            rightStickKnobRect = rightKnobObj.GetComponent<RectTransform>();
+            rightStickKnobRect.anchorMin = new Vector2(0.5f, 0.5f);
+            rightStickKnobRect.anchorMax = new Vector2(0.5f, 0.5f);
+            rightStickKnobRect.sizeDelta = new Vector2(52f, 52f);
+            rightStickKnobRect.anchoredPosition = Vector2.zero;
+            rightRingObj.SetActive(false);
+
             // 2026-11-30: LOCK + AUTO (tap, 64 px), stacked above
             // the joystick on the left edge — the left thumb owns
             // them, same as the stick. Joystick top edge is
@@ -2894,6 +3620,7 @@ namespace Groundfire
             // engaged). Editor keys T / Y live in InputProvider.
             lockButton = CreateTapButton("LockButton", "LOCK", 64f);
             RectTransform lockRect = lockButton.GetComponent<RectTransform>();
+            schemeLockRect = lockRect;
             lockRect.anchorMin = new Vector2(0f, 0f);
             lockRect.anchorMax = new Vector2(0f, 0f);
             lockRect.anchoredPosition = new Vector2(safeLeft + 110f, safeBottom + 250f);
@@ -2991,6 +3718,8 @@ namespace Groundfire
             GameObject fireObj = CreateHoldButton("FireButton", "FIRE", 90f,
                 new Color(0.85f, 0.20f, 0.12f, 0.85f), 22);
             RectTransform fireRect = fireObj.GetComponent<RectTransform>();
+            fireButtonObj = fireObj;
+            schemeFireRect = fireRect;
             fireRect.anchorMin = new Vector2(1f, 0f);
             fireRect.anchorMax = new Vector2(1f, 0f);
             fireRect.anchoredPosition = new Vector2(-(safeRight + 70f), safeBottom + 105f);
@@ -3039,6 +3768,7 @@ namespace Groundfire
             GameObject brakeObj = CreateHoldButton("BrakeButton", "BRAKE", 80f,
                 new Color(0.95f, 0.65f, 0.10f, 0.85f), 20);
             RectTransform brakeRect = brakeObj.GetComponent<RectTransform>();
+            schemeBrakeRect = brakeRect;
             brakeRect.anchorMin = new Vector2(1f, 0f);
             brakeRect.anchorMax = new Vector2(1f, 0f);
             brakeRect.anchoredPosition = new Vector2(-(safeRight + 168f), safeBottom + 95f);
@@ -3053,6 +3783,21 @@ namespace Groundfire
             // as built (83.8 wide from its label fit, floored to
             // 84). Cap: BRAKE may grow to 86 px wide.
             FitButtonToLabel(brakeObj, 86f, ButtonLabelPad);
+
+            // 2026-12-02 (build #49): REAR — GoF2's rear-view
+            // button, attached to FIRE (it takes BRAKE's home
+            // spot; BRAKE moves to the left column in the GoF2
+            // preset). Tap = jump the camera to HighRear. Hidden
+            // by default — the Update poll shows it only in the
+            // GoF2 preset (NOT in hideableButtons, so the hide loop
+            // can never fight it).
+            rearButton = CreateTapButton("RearButton", "REAR", 84f);
+            RectTransform rearRect = rearButton.GetComponent<RectTransform>();
+            rearRect.anchorMin = new Vector2(1f, 0f);
+            rearRect.anchorMax = new Vector2(1f, 0f);
+            rearRect.anchoredPosition = new Vector2(-(safeRight + 168f), safeBottom + 95f);
+            rearButton.onClick.AddListener(OnRearTapped);
+            rearButton.gameObject.SetActive(false);
 
             // 2026-11-30 (Jesse): STOP — tap toggle button, ~80 px,
             // left of BRAKE in the same bottom-right row (x right
@@ -3254,6 +3999,7 @@ namespace Groundfire
             // A lives in InputProvider.
             manualAimButton = CreateTapButton("TargetButton", "TARGET", 64f);
             RectTransform manualAimRect = manualAimButton.GetComponent<RectTransform>();
+            schemeTargetRect = manualAimRect;
             manualAimRect.anchorMin = new Vector2(1f, 0.5f);
             manualAimRect.anchorMax = new Vector2(1f, 0.5f);
             // 72x36 strip, centre 290 from the bottom (spans
@@ -3801,14 +4547,15 @@ namespace Groundfire
             // instead, so the hide can never fight the poll's
             // change-detection flags (a forced SetActive here would
             // leave the flag stale and the button stuck hidden or
-            // shown). FIRE, DEST, the joystick and the toggle itself
-            // stay visible by design and are not listed either; the
-            // DEST picker and self-destruct dialog are modals, not
-            // HUD buttons.
+            // shown). 2026-12-02 (build #49): AUTO FIRE joins them
+            // — the GoF3 preset hides it, so the poll gates it with
+            // !ButtonsHidden AND the scheme (same convention). FIRE,
+            // DEST, the joystick and the toggle itself stay visible
+            // by design and are not listed either; the DEST picker
+            // and self-destruct dialog are modals, not HUD buttons.
             hideableButtons.Add(lockButton.gameObject);
             hideableButtons.Add(autoButton.gameObject);
             hideableButtons.Add(dockButton.gameObject);
-            hideableButtons.Add(autoFireButton.gameObject);
             hideableButtons.Add(brakeObj);
             hideableButtons.Add(stopButton.gameObject);
             hideableButtons.Add(selfDestructButton.gameObject);
@@ -5478,6 +6225,9 @@ namespace Groundfire
         {
             public MobileControls owner;
             public RectTransform ringRect;
+            // 2026-12-02 (build #49): GoF3's second stick reuses
+            // this handler — same drag math, different owner call.
+            public bool isRightStick;
 
             public void OnPointerDown(PointerEventData eventData)
             {
@@ -5496,14 +6246,28 @@ namespace Groundfire
                 {
                     return;
                 }
-                owner.OnJoystickDrag(localPoint, ringRect.sizeDelta.x * 0.5f);
+                if (isRightStick)
+                {
+                    owner.OnRightStickDrag(localPoint, ringRect.sizeDelta.x * 0.5f);
+                }
+                else
+                {
+                    owner.OnJoystickDrag(localPoint, ringRect.sizeDelta.x * 0.5f);
+                }
             }
 
             public void OnPointerUp(PointerEventData eventData)
             {
                 if (owner != null)
                 {
-                    owner.OnJoystickReleased();
+                    if (isRightStick)
+                    {
+                        owner.OnRightStickReleased();
+                    }
+                    else
+                    {
+                        owner.OnJoystickReleased();
+                    }
                 }
             }
         }

@@ -34,6 +34,17 @@ namespace Groundfire
     /// restores it. The SFX channel covers every one-shot plus the
     /// engine hum; music covers every track (menu, default,
     /// per-vehicle, per-mod).
+    ///
+    /// Control scheme (2026-12-02, build #49, Jesse): a picker
+    /// with one preset per source game — Groundfire (today's
+    /// scheme, the default), Galaxy on Fire 1, Galaxy on Fire 2,
+    /// Galaxy on Fire 3: Manticore, Space Commander, Crash Drive 2
+    /// (MobileControls.ControlScheme). Tapping one persists it in
+    /// PlayerPrefs and applies it live through
+    /// MobileControls.SetControlScheme (layout, steering input,
+    /// fire behaviour); the BUTTONS / GYROSCOPE toggle above stays
+    /// as a live steering override and shows the scheme's steering
+    /// after a pick.
     /// </summary>
     public class OptionsMenu : MonoBehaviour
     {
@@ -80,6 +91,17 @@ namespace Groundfire
         private Button muteSfxButton;
         private Text muteMusicLabel;
         private Text muteSfxLabel;
+        // 2026-12-02 (build #50): last gyro-ready state seen, so
+        // Update can flip the status line the moment calibration
+        // lands instead of waiting for the next tap.
+        private bool lastGyroReady;
+        // 2026-12-02 (build #49): control-scheme picker — six
+        // buttons in MobileControls.ControlScheme enum order
+        // (Groundfire, GOF 1, GOF 2, GOF 3, Space Commander,
+        // Crash Drive 2) plus the one-line description of the
+        // selected scheme.
+        private Button[] schemeButtons;
+        private Text schemeDescText;
 
         private void Awake()
         {
@@ -119,6 +141,24 @@ namespace Groundfire
             IsShowing = false;
         }
 
+        private void Update()
+        {
+            // 2026-12-02 (build #50): the gyro calibration lands
+            // asynchronously (Update poll in MobileControls) while
+            // this panel is open — flip the status line from
+            // "calibrating…" to the ready text the moment it lands.
+            // Refresh is idempotent, and this only fires on change.
+            if (IsShowing)
+            {
+                bool ready = MobileControls.GyroReady;
+                if (ready != lastGyroReady)
+                {
+                    lastGyroReady = ready;
+                    Refresh();
+                }
+            }
+        }
+
         private void OnCloseClicked()
         {
             Hide();
@@ -138,11 +178,56 @@ namespace Groundfire
 
         private void OnCalibrateClicked()
         {
-            MobileControls.CalibrateGyro();
+            // 2026-12-02 (build #50): CalibrateGyro reports whether
+            // a reading actually landed — no more claiming success
+            // when the sensor has not produced one yet.
+            bool ok = MobileControls.CalibrateGyro();
             if (gyroStatusText != null)
             {
-                gyroStatusText.text = "Calibrated — this tilt is now level.";
+                gyroStatusText.text = ok
+                    ? "Calibrated — this tilt is now level."
+                    : "No gyro reading yet — hold still a moment and tap CALIBRATE again.";
             }
+        }
+
+        // 2026-12-02 (build #49): control-scheme picker — one
+        // handler per button (the file's named-method pattern),
+        // all through the same pick path: persist + apply live,
+        // then refresh the highlights and description.
+        private void OnSchemeClicked(MobileControls.ControlScheme scheme)
+        {
+            MobileControls.SetControlScheme(scheme);
+            Refresh();
+        }
+
+        private void OnSchemeGroundfireClicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.Groundfire);
+        }
+
+        private void OnSchemeGof1Clicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.GalaxyOnFire1);
+        }
+
+        private void OnSchemeGof2Clicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.GalaxyOnFire2);
+        }
+
+        private void OnSchemeGof3Clicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.GalaxyOnFire3);
+        }
+
+        private void OnSchemeSpaceCommanderClicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.SpaceCommander);
+        }
+
+        private void OnSchemeCrashDrive2Clicked()
+        {
+            OnSchemeClicked(MobileControls.ControlScheme.CrashDrive2);
         }
 
         private void OnMusicSliderChanged(float value)
@@ -198,14 +283,43 @@ namespace Groundfire
                 {
                     gyroStatusText.text = "This device has no gyroscope — buttons only.";
                 }
+                else if (gyroMode && !MobileControls.GyroReady)
+                {
+                    // 2026-12-02 (build #50): the calibration lands
+                    // asynchronously — say so instead of leaving the
+                    // player guessing why tilting does nothing yet.
+                    gyroStatusText.text = "Gyro: calibrating — hold the phone still a moment…";
+                }
                 else if (gyroMode)
                 {
-                    gyroStatusText.text = "Tilt the phone to steer: roll to turn, tilt forward to speed up. Hold it upright and tap CALIBRATE to set level.";
+                    // 2026-12-02 (build #50): calibrate in the hold
+                    // you play in. The old "hold it upright" line
+                    // was the trap: calibrated upright but played
+                    // reclined, the ship sat at +0.8 constant
+                    // throttle before any input.
+                    gyroStatusText.text = "Tilt the phone to steer: roll to turn, push forward to speed up. Hold the phone how you will play and tap CALIBRATE to set level.";
                 }
                 else
                 {
                     gyroStatusText.text = "Buttons: steer with the left stick.";
                 }
+            }
+            // 2026-12-02 (build #49): scheme picker — the selected
+            // button reads orange, the rest dark (the same toggle
+            // language as BUTTONS / GYROSCOPE above); the line under
+            // the grid names what the selected scheme changes.
+            if (schemeButtons != null)
+            {
+                for (int i = 0; i < schemeButtons.Length; i++)
+                {
+                    SetToggleButton(schemeButtons[i],
+                        (MobileControls.ControlScheme)i == MobileControls.CurrentControlScheme);
+                }
+            }
+            if (schemeDescText != null)
+            {
+                schemeDescText.text = MobileControls.ControlSchemeDescription(
+                    MobileControls.CurrentControlScheme);
             }
             if (musicSlider != null)
             {
@@ -233,6 +347,9 @@ namespace Groundfire
             {
                 muteSfxLabel.text = "MUTE SOUND: " + (AudioManager.SfxMuted ? "ON" : "OFF");
             }
+            // 2026-12-02 (build #50): keep the Update flip in sync
+            // so opening the panel never triggers a spurious refresh.
+            lastGyroReady = MobileControls.GyroReady;
         }
 
         // Selected toggle = bright orange, unselected = dark (same
@@ -289,52 +406,86 @@ namespace Groundfire
             RectTransform panelRect = panelGO.GetComponent<RectTransform>();
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(480f, 580f);
+            panelRect.sizeDelta = new Vector2(480f, 690f);
 
-            // Rows are top-anchored inside the 480x580 panel (the
+            // Rows are top-anchored inside the 480x690 panel (the
             // PauseMenu pattern): y is measured down from the panel
-            // top, x from the panel's left edge (480 wide).
+            // top, x from the panel's left edge (480 wide). 690 tall
+            // leaves 15 px top/bottom on the 720 reference — the
+            // scheme section (build #49) needed the room, and the
+            // rows below it are 46 px instead of 52 to make it fit.
             Text title = CreateText(panelGO.transform, "OPTIONS", 34, titleColor, TextAnchor.MiddleCenter);
-            PlaceTop(title.rectTransform, 16f, 464f, 12f, 64f);
+            PlaceTop(title.rectTransform, 16f, 464f, 12f, 60f);
 
             Text controlsLabel = CreateText(panelGO.transform, "CONTROLS", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(controlsLabel.rectTransform, 16f, 464f, 70f, 96f);
+            PlaceTop(controlsLabel.rectTransform, 16f, 464f, 66f, 90f);
 
             buttonsButton = CreateButton(panelGO.transform, "BUTTONS", 22);
-            PlaceTop(buttonsButton.GetComponent<RectTransform>(), 16f, 228f, 102f, 154f);
+            PlaceTop(buttonsButton.GetComponent<RectTransform>(), 16f, 228f, 96f, 142f);
             buttonsButton.onClick.AddListener(OnMovementButtonsClicked);
 
             gyroButton = CreateButton(panelGO.transform, "GYROSCOPE", 22);
-            PlaceTop(gyroButton.GetComponent<RectTransform>(), 232f, 464f, 102f, 154f);
+            PlaceTop(gyroButton.GetComponent<RectTransform>(), 232f, 464f, 96f, 142f);
             gyroButton.onClick.AddListener(OnMovementGyroClicked);
 
             calibrateButton = CreateButton(panelGO.transform, "CALIBRATE GYRO", 22);
-            PlaceTop(calibrateButton.GetComponent<RectTransform>(), 16f, 464f, 160f, 212f);
+            PlaceTop(calibrateButton.GetComponent<RectTransform>(), 16f, 464f, 148f, 194f);
             calibrateButton.onClick.AddListener(OnCalibrateClicked);
 
             gyroStatusText = CreateText(panelGO.transform, string.Empty, 16, mutedColor, TextAnchor.UpperLeft);
-            PlaceTop(gyroStatusText.rectTransform, 16f, 464f, 218f, 252f);
+            PlaceTop(gyroStatusText.rectTransform, 16f, 464f, 200f, 230f);
+
+            // 2026-12-02 (build #49): CONTROL SCHEME picker — one
+            // preset per source game, two rows of three (144 px
+            // wide, 8 px gaps, 16 pt labels — "CRASH DRIVE 2" is
+            // the longest and fits). The selected button reads
+            // orange; the line under the grid describes it.
+            Text schemeLabel = CreateText(panelGO.transform, "CONTROL SCHEME", 20, mutedColor, TextAnchor.MiddleLeft);
+            PlaceTop(schemeLabel.rectTransform, 16f, 464f, 236f, 260f);
+
+            schemeButtons = new Button[6];
+            schemeButtons[0] = CreateButton(panelGO.transform, "GROUNDFIRE", 16);
+            PlaceTop(schemeButtons[0].GetComponent<RectTransform>(), 16f, 160f, 266f, 308f);
+            schemeButtons[0].onClick.AddListener(OnSchemeGroundfireClicked);
+            schemeButtons[1] = CreateButton(panelGO.transform, "GOF 1", 16);
+            PlaceTop(schemeButtons[1].GetComponent<RectTransform>(), 168f, 312f, 266f, 308f);
+            schemeButtons[1].onClick.AddListener(OnSchemeGof1Clicked);
+            schemeButtons[2] = CreateButton(panelGO.transform, "GOF 2", 16);
+            PlaceTop(schemeButtons[2].GetComponent<RectTransform>(), 320f, 464f, 266f, 308f);
+            schemeButtons[2].onClick.AddListener(OnSchemeGof2Clicked);
+            schemeButtons[3] = CreateButton(panelGO.transform, "GOF 3", 16);
+            PlaceTop(schemeButtons[3].GetComponent<RectTransform>(), 16f, 160f, 314f, 356f);
+            schemeButtons[3].onClick.AddListener(OnSchemeGof3Clicked);
+            schemeButtons[4] = CreateButton(panelGO.transform, "SPACE CMDR", 16);
+            PlaceTop(schemeButtons[4].GetComponent<RectTransform>(), 168f, 312f, 314f, 356f);
+            schemeButtons[4].onClick.AddListener(OnSchemeSpaceCommanderClicked);
+            schemeButtons[5] = CreateButton(panelGO.transform, "CRASH DRIVE 2", 16);
+            PlaceTop(schemeButtons[5].GetComponent<RectTransform>(), 320f, 464f, 314f, 356f);
+            schemeButtons[5].onClick.AddListener(OnSchemeCrashDrive2Clicked);
+
+            schemeDescText = CreateText(panelGO.transform, string.Empty, 14, mutedColor, TextAnchor.MiddleLeft);
+            PlaceTop(schemeDescText.rectTransform, 16f, 464f, 362f, 392f);
 
             Text audioLabel = CreateText(panelGO.transform, "AUDIO", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(audioLabel.rectTransform, 16f, 464f, 258f, 284f);
+            PlaceTop(audioLabel.rectTransform, 16f, 464f, 398f, 422f);
 
-            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 290f, 342f, out musicValueText);
+            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 428f, 474f, out musicValueText);
             musicSlider.onValueChanged.AddListener(OnMusicSliderChanged);
-            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 348f, 400f, out sfxValueText);
+            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 480f, 526f, out sfxValueText);
             sfxSlider.onValueChanged.AddListener(OnSfxSliderChanged);
 
             muteMusicButton = CreateButton(panelGO.transform, "MUTE MUSIC: OFF", 22);
-            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 406f, 458f);
+            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 532f, 578f);
             muteMusicLabel = muteMusicButton.GetComponentInChildren<Text>();
             muteMusicButton.onClick.AddListener(OnMuteMusicClicked);
 
             muteSfxButton = CreateButton(panelGO.transform, "MUTE SOUND: OFF", 22);
-            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 464f, 516f);
+            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 584f, 630f);
             muteSfxLabel = muteSfxButton.GetComponentInChildren<Text>();
             muteSfxButton.onClick.AddListener(OnMuteSfxClicked);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 522f, 574f);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 636f, 682f);
             closeButton.onClick.AddListener(OnCloseClicked);
         }
 

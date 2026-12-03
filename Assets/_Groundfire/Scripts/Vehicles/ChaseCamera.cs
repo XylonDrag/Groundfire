@@ -426,6 +426,25 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-02 (build #49): jump straight to the HighRear
+        /// view — the GoF2 preset's REAR button (Galaxy on Fire 2
+        /// has a rear-view button attached to FIRE). Same state
+        /// NextCameraMode lands in from Cockpit (free-look off,
+        /// HighRear on, the rest off); CAM still cycles from there.
+        /// </summary>
+        public void SetHighRearView()
+        {
+            if (FreeLookEnabled)
+            {
+                SetFreeLook(false);
+            }
+            IsCockpit = false;
+            IsVeryFar = false;
+            IsHighRear = true;
+            distanceIndex = 0;
+        }
+
+        /// <summary>
         /// Free-look toggle (LOOK button, MobileControls). Turning it on
         /// seeds the orbit from the camera's current offset so the view
         /// does not jump; turning it off returns to the normal chase
