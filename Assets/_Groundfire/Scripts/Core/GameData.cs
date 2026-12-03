@@ -169,6 +169,15 @@ namespace Groundfire
         public int storyStep;
         public Vector3 playerPosition;
         public float playerRotationY;
+        // 2026-12-03 (build #68 — Jesse: fly in the mines): whether
+        // the player was flying when the save was made. Read only by
+        // the mine save restore (a save made flying underground
+        // restores flying, at the saved altitude clamped to the fly
+        // band); every other load path restores grounded, as before.
+        // Additive — old saves have no field, JsonUtility leaves it
+        // false, so old saves load grounded, as before. Save version
+        // is NOT bumped.
+        public bool isFlying;
         public TownId currentTown;
         // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
         // the homeworld this save belongs to (Terran / Vossk).

@@ -811,13 +811,14 @@ namespace Groundfire
             {
                 return;
             }
-            // 2026-11-30 mine: no flying in the mine — the tunnels
-            // have roofs; the only way out is the return gateway.
-            // Same shape as the space no-landing block, inverted.
-            if (MineGateway.IsUnderground)
-            {
-                return;
-            }
+            // 2026-12-03 (build #68 — Jesse: fly in the mines):
+            // flying underground is ALLOWED now. The old block
+            // here (no flying in the mine — tunnels have roofs)
+            // is gone: FollowAir clamps a flying vehicle to the
+            // fly band (2 m clear of the floor and the ceiling
+            // slab) and the tunnel clamp keeps it out of the rock,
+            // so the roof can never be clipped. Landing and
+            // takeoff work exactly like the surface.
             // 2026-11-29 jump gate: no landing in space — there is
             // no ground to land on; the only way back is the return
             // gate.
@@ -915,6 +916,29 @@ namespace Groundfire
             DiveDepth = 0f;
             flyPitch = 0f;
             flyTakeoffAssist = true;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #68 — Jesse: fly in the mines): restore
+        /// a save made while flying underground. Sets the fly state
+        /// WITHOUT the takeoff assist — the vehicle keeps its saved
+        /// altitude (clamped to the fly band by the caller), instead
+        /// of rising to the 14 m hover like a fresh ToggleFly takeoff
+        /// (which would push it against the ceiling). Same shape as
+        /// ExitDiveToFly: a direct state set, no teleport, no
+        /// autopilot touch. Only the mine save restore calls it.
+        /// No-op unless the player is grounded (a fresh spawn is)
+        /// and not diving.
+        /// </summary>
+        public void RestoreFlying()
+        {
+            if (!IsPlayerVehicle || IsDiving)
+            {
+                return;
+            }
+            IsFlying = true;
+            flyTakeoffAssist = false;
+            flyPitch = 0f;
         }
 
         /// <summary>
@@ -1603,10 +1627,11 @@ namespace Groundfire
             // the final waypoint. BRAKE stays off — on the ground
             // it stops the vehicle dead, and the arrival check (the
             // zone radius) would never be reached. This used to be
-            // mine-only (ToggleFly is blocked underground, so the
-            // vehicle was always grounded there); it is now the
-            // general ground-drive branch, and the mine tunnels are
-            // one case of it.
+            // mine-only (ToggleFly was blocked underground then, so
+            // the vehicle was always grounded there — build #68
+            // allows flying in the mine now); it is now the general
+            // ground-drive branch, and the mine tunnels are one
+            // case of it.
             if (driving)
             {
                 throttle = isFinal && dist3D < 80f ? 0.25f : 1f;
@@ -2112,6 +2137,17 @@ namespace Groundfire
                                 transform.position.y);
                         altMax = FlyMaxAltitude;
                         altMin = FlyMinAltitude;
+                        // 2026-12-03 (build #68 — Jesse: fly in the
+                        // mines): the ceiling is 12 m up, not 400 m
+                        // — cap the climb at the top of the fly band
+                        // (10 m above the floor), so the stick eases
+                        // level there instead of fighting FollowAir's
+                        // clamp. The floor (altMin 2 m) is already
+                        // right: GroundY is the mine floor down here.
+                        if (IsPlayerVehicle && MineGateway.IsUnderground)
+                        {
+                            altMax = UndergroundMine.FlyBandMaxY - UndergroundMine.FloorY;
+                        }
                     }
                     if (altitude >= altMax - 0.05f && pitchInput > 0f)
                     {
@@ -2582,12 +2618,14 @@ namespace Groundfire
 
             // 2026-11-30 mine (underground world): tunnel clamp —
             // the drivable area is the corridor network and the
-            // rest is solid rock, so a driving player is projected
-            // back to the nearest corridor centreline (max 6 m
-            // from it, 1 m inside the 7 m wall) whenever they
-            // stray. Player only, ground mode only (FLY is blocked
-            // underground and diving never happens down here).
-            if (IsPlayerVehicle && MineGateway.IsUnderground && !flying && !diving)
+            // rest is solid rock, so a player is projected back to
+            // the nearest corridor centreline (max 6 m from it,
+            // 1 m inside the 7 m wall) whenever they stray. Player
+            // only, ground mode AND flying (build #68: a flyer
+            // must stay out of the rock exactly like a driver —
+            // the clamp is x/z only, so it never fights FollowAir's
+            // y band); diving never happens down here.
+            if (IsPlayerVehicle && MineGateway.IsUnderground && !diving)
             {
                 Vector3 clampedPos = transform.position;
                 UndergroundMine.ClampToTunnels(ref clampedPos);
@@ -2781,6 +2819,60 @@ namespace Groundfire
                 // 2026-12-01: + the barrel-roll angle (0 unless a
                 // roll is running).
                 roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
+                pitch = -flyPitch;
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
+                return;
+            }
+
+            // 2026-12-03 (build #68 — Jesse: fly in the mines): the
+            // mine fly band. The tunnels are 14 m wide with 12 m of
+            // headroom (floor -500, ceiling slab -488), so a flyer
+            // lives in [FlyBandMinY, FlyBandMaxY] — 2 m clear of the
+            // floor and the slab, the same 2 m the surface fly floor
+            // uses. Same shape as the space branch above: the band
+            // clamp, the takeoff assist capped at the band top (the
+            // plain 14 m hover would sit above the ceiling), the
+            // pitch eased level at the band edges, and the altitude
+            // readout as height above the mine floor. X/Z stay in
+            // the corridors via the tunnel clamp in Update — this
+            // branch only ever owns Y. Player only (NPCs never go
+            // underground); the ground branch below never runs here.
+            if (IsPlayerVehicle && MineGateway.IsUnderground)
+            {
+                float mineMinY = UndergroundMine.FlyBandMinY;
+                float mineMaxY = UndergroundMine.FlyBandMaxY;
+                if (flyTakeoffAssist)
+                {
+                    float hoverY = Mathf.Min(UndergroundMine.FloorY + FlyDefaultAltitude, mineMaxY);
+                    if (pos.y < hoverY)
+                    {
+                        if (!stopLatched)
+                        {
+                            pos.y = Mathf.Min(hoverY, pos.y + FlyTakeoffRiseSpeed * dt);
+                        }
+                    }
+                    else
+                    {
+                        flyTakeoffAssist = false;
+                    }
+                    pos.y = Mathf.Min(pos.y, mineMaxY);
+                }
+                else
+                {
+                    if (pos.y >= mineMaxY && flyPitch > 0f)
+                    {
+                        flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    }
+                    else if (pos.y <= mineMinY && flyPitch < 0f)
+                    {
+                        flyPitch = Mathf.MoveTowards(flyPitch, 0f, FlyPitchSlewRate * dt);
+                    }
+                    pos.y = Mathf.Clamp(pos.y, mineMinY, mineMaxY);
+                }
+                transform.position = pos;
+                FlyTargetAltitude = pos.y - UndergroundMine.FloorY;
+                float mineLevelK = 1f - Mathf.Exp(-4f * dt);
+                roll = Mathf.Lerp(roll, flyBankTarget, mineLevelK);
                 pitch = -flyPitch;
                 transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
                 return;

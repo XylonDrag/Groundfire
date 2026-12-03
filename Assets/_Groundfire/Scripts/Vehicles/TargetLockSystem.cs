@@ -1285,6 +1285,19 @@ namespace Groundfire
                     waypoints = AppendMineExitDriveThrough(
                         waypoints, controller.transform.position);
                 }
+                // 2026-12-03 (build #68 — Jesse: fly in the mines):
+                // engaged while flying, the same grid route is flown
+                // at the mid-band cruise altitude instead of driven
+                // on the floor — the grid, the portal edge rule and
+                // the drive-through point are unchanged, only the
+                // altitude moves (the ring trigger is a 3.5 m sphere
+                // around -496.8, so a fly-through at -494 still
+                // fires it, 2.8 m off centre). Engaged while grounded
+                // the route stays on the floor and drives, as before.
+                if (controller.IsFlying)
+                {
+                    waypoints = LiftMineRouteToFlyAltitude(waypoints);
+                }
             }
             else if (station.Kind == StationKind.Mine)
             {
@@ -1457,6 +1470,34 @@ namespace Groundfire
             }
             extended[route.Length] = portal + dir * 6f;
             return extended;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #68 — Jesse: fly in the mines): the
+        /// tunnel-grid route flown, not driven. Lifts every waypoint
+        /// (junctions, pad, drive-through point) to the mid-band
+        /// cruise altitude (-494) and nothing else — the grid path,
+        /// the portal edge rule and the waypoint order are exactly
+        /// BuildMineRoute's. The arrival sphere (10/15 m at the pads)
+        /// is centred on the lifted final waypoint, so the autopilot
+        /// arrives in the air and ArriveAutopilot lands it on the
+        /// pad; the exit's drive-through point stays 6 m past the
+        /// ring, so the return trigger fires mid-route as before.
+        /// </summary>
+        private static Vector3[] LiftMineRouteToFlyAltitude(Vector3[] route)
+        {
+            if (route == null)
+            {
+                return null;
+            }
+            Vector3[] lifted = new Vector3[route.Length];
+            for (int i = 0; i < route.Length; i++)
+            {
+                Vector3 wp = route[i];
+                wp.y = UndergroundMine.FlyCruiseY;
+                lifted[i] = wp;
+            }
+            return lifted;
         }
 
         /// <summary>

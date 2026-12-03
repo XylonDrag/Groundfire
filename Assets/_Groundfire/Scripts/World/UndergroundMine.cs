@@ -44,7 +44,9 @@
 // its z >= -680 land clamp would shove an underground driver north
 // every frame) and before ResolveCollisions. The vehicle can never
 // fall through the floor (FollowGround pins y to HeightAt) or clip
-// the roof (FLY is blocked underground, so it can never rise to it).
+// the roof — driving pins y to the floor, and flying is clamped to
+// the fly band (FlyBandMinY..FlyBandMaxY, 2 m clear of the slab)
+// by FollowAir (build #68).
 //
 // CEILING — one full 2000x2000 m rock slab at y = -488 covering the
 // ENTIRE region, not just the tunnels, so there is no open sky
@@ -180,6 +182,19 @@ namespace Groundfire
         // 1 m inside the 7 m wall, so the vehicle body stays in.
         public const float ClampRadius = 6f;
 
+        // 2026-12-03 (build #68 — Jesse: fly in the mines): the fly
+        // band — the 12 m between floor (-500) and ceiling (-488),
+        // minus the same 2 m clearance the surface fly floor uses
+        // (VehicleController.FlyMinAltitude), top and bottom.
+        // FollowAir clamps a flying vehicle to [FlyBandMinY,
+        // FlyBandMaxY]; FlyCruiseY is the mid-band altitude the
+        // autopilot's tunnel leg flies at, and the save restore
+        // clamps a flying save back into the same band.
+        public const float FlyClearance = 2f;
+        public const float FlyBandMinY = FloorY + FlyClearance;   // -498
+        public const float FlyBandMaxY = CeilingY - FlyClearance; // -490
+        public const float FlyCruiseY = FloorY + 6f;              // -494
+
         // Tunnel centrelines, both axes.
         public static readonly float[] Lines = new float[] { -750f, -375f, 0f, 375f, 750f };
 
@@ -280,9 +295,14 @@ namespace Groundfire
         /// Tunnel clamp: project the vehicle back to the nearest
         /// corridor centreline when it strays past the wall, and
         /// keep it 7 m inside the region ends. Called from
-        /// VehicleController.Update (player, driving, underground
-        /// only) after the surface rect clamp. At a junction the
-        /// nearest centreline wins — either is a valid corridor.
+        /// VehicleController.Update (player, underground, ground
+        /// mode AND flying — build #68 lets the player fly the
+        /// tunnels, and a flyer must stay out of the rock exactly
+        /// like a driver; diving never happens down here) after
+        /// the surface rect clamp. At a junction the nearest
+        /// centreline wins — either is a valid corridor. X/Z only:
+        /// Y is owned by FollowGround (floor) / FollowAir (the
+        /// fly band) and is never touched here.
         /// </summary>
         public static void ClampToTunnels(ref Vector3 pos)
         {

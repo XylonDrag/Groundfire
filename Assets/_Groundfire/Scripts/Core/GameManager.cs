@@ -683,6 +683,11 @@ namespace Groundfire
             {
                 data.playerPosition = PlayerVehicle.transform.position;
                 data.playerRotationY = PlayerVehicle.transform.eulerAngles.y;
+                // 2026-12-03 (build #68): flying state, for the mine
+                // save restore (a flying underground save restores
+                // flying). False for a grounded save and for no
+                // vehicle — old saves read false too.
+                data.isFlying = PlayerVehicle.IsFlying;
             }
             else
             {

@@ -631,9 +631,8 @@ public class KahdorJump : MonoBehaviour
             {
                 // Mine stations: grounded underground, at the
                 // pad. The gateway funnel lands a flyer first
-                // and sets the flag (ToggleFly refuses once it
-                // is set, so the order inside matters — see
-                // MineGateway.TeleportPlayer).
+                // and sets the flag (see MineGateway.TeleportPlayer
+                // — the land-first runs before the flag is set).
                 MineGateway gateway = UnityEngine.Object.FindFirstObjectByType<MineGateway>();
                 if (gateway != null)
                 {

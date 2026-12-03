@@ -80,9 +80,12 @@ namespace Groundfire
     /// hover never reaches it — it must descend into the mouth
     /// (effectively landing into it) to trigger. Either way the
     /// arrival is always DRIVING: a flying entrant is landed first
-    /// (ToggleFly), because the mine is a tunnel network and FLY is
-    /// blocked while underground (see ToggleFly — same shape as the
-    /// space no-landing block, inverted: no flying in the mine).
+    /// (ToggleFly), because the shaft is only 5 m wide. Once inside,
+    /// the player can take off again — flying in the mine is allowed
+    /// (build #68, 2026-12-03): FollowAir clamps the flyer to the
+    /// fly band 2 m clear of the floor and the ceiling slab, and the
+    /// tunnel clamp keeps it out of the rock. The return portal
+    /// likewise lands a flying leaver first, on the surface arrival.
     ///
     /// GROUNDING — the world worker builds the underground
     /// ground-height in wave 2. Until then, and after:
@@ -358,12 +361,14 @@ namespace Groundfire
                 return;
             }
             // Arrival is always driving: a flying entrant is landed
-            // first (ToggleFly is a no-op if already driving; FLY is
-            // blocked underground, so this cannot strand the vehicle
-            // in the air down there). An autopilot trip to a mine
-            // station resumes below (TargetLockSystem's resume poll
-            // re-engages the tunnel leg); any other autopilot trip
-            // ends here — it has no route through rock.
+            // first (ToggleFly is a no-op if already driving). An
+            // autopilot trip to a mine station resumes below
+            // (TargetLockSystem's resume poll re-engages the tunnel
+            // leg); any other autopilot trip ends here — it has no
+            // route through rock. The player can take off again
+            // once inside (build #68: flying in the mine is
+            // allowed — the fly band, not a block, is what keeps
+            // the flyer off the ceiling).
             if (vc.IsFlying)
             {
                 vc.ToggleFly();
@@ -392,6 +397,16 @@ namespace Groundfire
             if (vc == null)
             {
                 return;
+            }
+            // 2026-12-03 (build #68 — Jesse: fly in the mines): a
+            // flyer coming up through the return portal lands first,
+            // so the surface arrival is driving like every other
+            // arrival — the surface return point is a ground point,
+            // and a vehicle arriving there still flying would sit
+            // at hover height over the desert instead of on it.
+            if (vc.IsFlying)
+            {
+                vc.ToggleFly();
             }
             if (vc.IsAutopilotActive)
             {
@@ -449,10 +464,9 @@ namespace Groundfire
                 return;
             }
             // Arrival is always driving: a flying entrant is landed
-            // first (ToggleFly refuses once the flag is set, so this
-            // runs while it is still false). FLY is blocked
-            // underground, so this cannot strand the vehicle in the
-            // air down there.
+            // first (this runs before the flag is set below). The
+            // player can take off again once inside the mine
+            // (build #68: flying in the mine is allowed).
             if (vc.IsFlying)
             {
                 vc.ToggleFly();
@@ -488,7 +502,7 @@ namespace Groundfire
             if (data.currentWorld == WorldId.Vossk)
             {
                 IsUnderground = true;
-                StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Vossk));
+                StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Vossk, data.isFlying));
                 return;
             }
             if (data.currentWorld != WorldId.Terran)
@@ -500,10 +514,10 @@ namespace Groundfire
             // saved underground spot, one frame after the spawn
             // finishes (same shape as JumpGateSystem's space restore).
             IsUnderground = true;
-            StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Terran));
+            StartCoroutine(RestoreUndergroundAfterLoad(data.playerPosition, data.playerRotationY, WorldId.Terran, data.isFlying));
         }
 
-        private IEnumerator RestoreUndergroundAfterLoad(Vector3 savedPos, float savedYaw, WorldId world)
+        private IEnumerator RestoreUndergroundAfterLoad(Vector3 savedPos, float savedYaw, WorldId world, bool wasFlying)
         {
             yield return null; // let ApplySaveData's SpawnPlayerVehicle finish
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
@@ -516,20 +530,38 @@ namespace Groundfire
             {
                 pos = UndergroundArrivalPositionFor(world);
             }
-            pos.y = UndergroundHeightAt(pos.x, pos.z);
-            // Land first, while the flag is still false: ToggleFly
-            // refuses once IsUnderground is set (see the mine block
-            // there). A fresh spawn is grounded anyway; this is the
-            // same guard as TeleportUnderground.
-            if (vc.IsFlying)
+            if (wasFlying)
             {
-                vc.ToggleFly();
+                // 2026-12-03 (build #68 — Jesse: fly in the mines):
+                // a save made flying underground restores FLYING, at
+                // the saved altitude — clamped into the fly band (and
+                // into the tunnels) so a save from a half-step past
+                // a band edge can never restore inside the ceiling
+                // slab or the rock. RestoreFlying sets the fly state
+                // without the takeoff assist, so the vehicle holds
+                // its altitude instead of rising to the hover.
+                UndergroundMine.ClampToTunnels(ref pos);
+                pos.y = Mathf.Clamp(savedPos.y, UndergroundMine.FlyBandMinY, UndergroundMine.FlyBandMaxY);
+            }
+            else
+            {
+                pos.y = UndergroundHeightAt(pos.x, pos.z);
+                // A fresh spawn is grounded anyway; this is the same
+                // guard as TeleportUnderground.
+                if (vc.IsFlying)
+                {
+                    vc.ToggleFly();
+                }
             }
             IsUnderground = true;
             vc.transform.position = pos;
             vc.transform.rotation = Quaternion.Euler(0f, savedYaw, 0f);
             vc.SyncHeading();
             vc.SnapToGround();
+            if (wasFlying)
+            {
+                vc.RestoreFlying();
+            }
         }
 
         // --- surface entrance ---

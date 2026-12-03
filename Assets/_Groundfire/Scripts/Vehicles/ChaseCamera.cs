@@ -360,6 +360,21 @@ namespace Groundfire
                 desiredLook = target.position + Vector3.up * 1.5f + targetForward * 4f;
             }
 
+            // 2026-12-03 (build #68 — Jesse: fly in the mines): the
+            // chase / high-rear / free-look camera sits 2.6–7 m
+            // above the vehicle, so a flyer at the top of the mine
+            // fly band (-490) would push it through the ceiling slab
+            // (-488) and the screen would show rock from above
+            // instead of the tunnel. Clamp it to 1 m under the slab
+            // while underground — driving never reaches the ceiling
+            // (camera ~-496.5), so the clamp only ever bites while
+            // flying. Cockpit is exempt: the camera sits at the
+            // seat, inside the hull.
+            if (!IsCockpit && MineGateway.IsUnderground)
+            {
+                desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
+            }
+
             float posK = 1f - Mathf.Exp(-6f * dt);
             transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
 
