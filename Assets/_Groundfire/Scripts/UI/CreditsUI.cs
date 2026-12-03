@@ -128,7 +128,7 @@ namespace Groundfire
             // claimed here; the composer is not guessed.
             new CreditEntry("MUSIC",
                 "Batman Begins & Dark Knight Medley", "Batman", "Non-commercial fan work", "",
-                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler — the file's own tags name no composer"),
+                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -229,6 +229,15 @@ namespace Groundfire
                 "Batmobile — The Dark Knight Tumbler", "Gravity Jack", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/batmobile-the-dark-knight-tumbler-7ae346a9724a40faa467a3107dfb09e9",
                 "Fan-made model by Gravity Jack — based on the Tumbler from The Dark Knight movie trilogy"),
+            // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
+            // Batman" by unleasharun, CC Attribution 4.0
+            // (commercial use allowed, author must be credited —
+            // verified from the Sketchfab API, license slug "by").
+            // 295,516 triangles, 150,723 vertices.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Batpod — Batman", "unleasharun", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/batpod-batman-4bafed3b08d74541aa1ed89da366f831",
+                "Fan-made model by unleasharun — the Batpod from The Dark Knight movie trilogy"),
             new CreditEntry("DOWNLOADED MODELS",
                 "1985 DeLorean DMC-12 Time Machine", "VTX", "CC-BY-NC-SA-4.0",
                 "https://sketchfab.com/3d-models/1985-delorean-dmc-12-time-machine-bttf-6fdfe2e2adba4886b48cc523871e88be",

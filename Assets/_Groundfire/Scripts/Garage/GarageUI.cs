@@ -1872,6 +1872,10 @@ namespace Groundfire
                 // price-inserted between Gryphon (24,100) and MoonRover
                 // (26,000).
                 VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                // 2026-12-02 build #53: Batpod, 28,000 cr —
+                // price-inserted between Nasrrk (26,900) and Draaken
+                // (28,900).
+                VehicleId.Batpod,
                 VehicleId.Draaken, VehicleId.Skanarr, VehicleId.Gof2Inflict,
                 VehicleId.Gof2Hiro, VehicleId.Gof2Hector, VehicleId.Gof2Badger,
                 VehicleId.Gof2Cicero, VehicleId.Gof2Azov, VehicleId.Gof2Type43,

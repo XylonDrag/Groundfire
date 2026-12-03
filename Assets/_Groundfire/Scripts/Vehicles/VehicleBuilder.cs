@@ -915,6 +915,63 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.Batpod)
+            {
+                frontZ = 1.20f;
+                // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
+                // Batman" by unleasharun (CC-BY-4.0). Imported mesh:
+                // 150,723 verts / 295,516 tris (NOT decimated — the
+                // standing hi-poly rule; the 55.5 MB OBJ is the cost
+                // of the source's 295.5k-triangle Blender model).
+                // Nose +Z, up +Y, centred at origin; bounds
+                // X 545.37 x Y 528.15 x Z 1994.44 in source units.
+                // Scale 0.00120334 makes it 2.4 m long (0.656 m wide
+                // x 0.636 m high — the movie Batpod's ~2.4 m length);
+                // child offset +0.3178 m puts the lowest point (tyre
+                // contact patches, -264.075 source units) on y = 0.
+                // Orientation verified from a fresh preview of the
+                // final OBJ+PNG pair: front fork cannons + front
+                // wheel at the +Z (red) end, rear wheel + engine at
+                // the -Z (blue) end, wheels on the grid plane. No
+                // separate wheel objects in the source mesh, so no
+                // WheelFL/FR/RL/RR children. No thruster bar — the
+                // rear flame sits on the engine's rear face (engine
+                // mount (0, 0.30, -0.70), measured from the OBJ).
+                // Exhaust is the yellow default (DefaultColorFor:
+                // only the 1989 Batmobile is blue, Batwings red) —
+                // isMainThruster stays false (true is Batmobile-only:
+                // the disc is named "ExhaustDisc"/"ExhaustCore"
+                // here). Flame 0.35 m — smaller than the Tumbler's
+                // 0.50 m, sized to the bike.
+                Mesh batpodMesh = Resources.Load<Mesh>("Batpod/Batpod");
+                if (batpodMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.3178f, 0f);
+                    body.transform.localScale = new Vector3(0.00120334f, 0.00120334f, 0.00120334f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = batpodMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = BatpodMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] Batpod mesh not found at Resources/Batpod/Batpod — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.30f, 0f),
+                        new Vector3(0.66f, 0.5f, 2.40f),
+                        MatMetal("batpodFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 0.656 m wide x 2.4 m
+                // long, 0.636 m tall; collider centre y 0.32 covers
+                // body + handlebars.
+                AddCollider(root, new Vector3(0f, 0.32f, 0f), new Vector3(0.66f, 0.64f, 2.40f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.35f, null, null, false, exhaustSettings);
+            }
             else if (Gof2ShipSpecs.IsImported(id))
             {
                 // 2026-11-29 gof2ships: converted GoF2 stock ship (OBJ in
@@ -1646,6 +1703,47 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["tumblerBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Batpod material (2026-12-02 build #53), built in code
+        /// from the single imported texture (Resources/Batpod/):
+        /// diffuse as Base Map only — same shape as
+        /// TumblerMaterial, same reason for the override: the
+        /// runtime world has NO reflection probes, so the loader's
+        /// metallic-0.9 fallback would read as a flat black
+        /// silhouette. This texture is a flat 36-colour palette
+        /// (1024x1024, mean RGB 64.2/64.5/65.0, 30.1% near-black)
+        /// — greyer than the Tumbler's panelled texture — and the
+        /// preview viewer renders this mesh+texture correctly at
+        /// metalness 0.35 / roughness 0.55, so the fix matches it:
+        /// _Metallic 0.35 / _Smoothness 0.45. The material is
+        /// cached — the Batpod is a single built-in vehicle.
+        /// </summary>
+        private static Material BatpodMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("batpodBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Batpod material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("Batpod/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["batpodBody"] = mat;
             return mat;
         }
 

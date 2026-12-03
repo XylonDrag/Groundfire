@@ -207,6 +207,51 @@ namespace Groundfire
                             new Vector3(1.27f, 0.06f, -1.91f),
                         },
                     };
+                case VehicleId.Batpod:
+                    // 2026-12-02 build #53: Batpod.
+                    // All mounts measured from the converted OBJ
+                    // (Arwing scale 1994.4448, builder scale
+                    // 0.00120334 -> 0.656 W x 0.636 H x 2.4 L m;
+                    // ground offset 0.3178 m; frontZ 1.20 m) the same
+                    // way the Tumbler's were, in-game coords (y from
+                    // the ground = OBJ y + 0.3178): twin-gun muzzles
+                    // at the front fork cannon tips (OBJ (±0.21,
+                    // -0.05, 1.15)), missile rails on the fork body
+                    // above them, turrets on the engine top (highest
+                    // point, OBJ y 0.318 at z -0.30) + mid-body,
+                    // engine mount on the engine's rear face
+                    // (z -0.70, behind the engine block, ahead of the
+                    // rear wheel at z -0.85), underside corners from
+                    // the spec dims (halfW 0.25, halfL 0.75).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.21f, 0.27f, 1.15f),
+                            new Vector3(-0.21f, 0.27f, 1.15f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.15f, 0.42f, 0.95f),
+                            new Vector3(-0.15f, 0.42f, 0.95f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.64f, -0.30f),
+                            new Vector3(0f, 0.60f, 0.35f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.30f, -0.70f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-0.25f, 0.06f, 0.75f),
+                            new Vector3(0.25f, 0.06f, 0.75f),
+                            new Vector3(-0.25f, 0.06f, -0.75f),
+                            new Vector3(0.25f, 0.06f, -0.75f),
+                        },
+                    };
                 case VehicleId.DeLorean:
                     return new HardpointSet
                     {

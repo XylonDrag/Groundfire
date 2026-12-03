@@ -1840,6 +1840,21 @@ namespace Groundfire
                     // below the top CD2 cars (29,000–32,000).
                     return new VehicleData(VehicleId.Tumbler, "Dark Knight Tumbler",
                         25000, 44f, 24f, 1.4f, 600f, 6, "Light MG", 10f, 8f);
+                case VehicleId.Batpod:
+                    // 2026-12-02 build #53: Batpod — Sketchfab
+                    // "Batpod - Batman" by unleasharun (CC-BY-4.0).
+                    // Stats are PROPOSED (agent-proposed, not
+                    // Jesse's decision): a bike, so the fastest and
+                    // most agile ground vehicle in the roster — top
+                    // speed 50 m/s ties the Gryphon (50) and beats
+                    // the 1989 Batmobile (48); accel 30 and turn 1.9
+                    // are the best of any ground vehicle, but it is
+                    // light and fragile (250 HP vs the Tumbler's 600;
+                    // cargo 4 — a bike carries little). Price 28,000
+                    // cr sits above the Tumbler (25,000) and below the
+                    // top CD2 cars (29,000–32,000).
+                    return new VehicleData(VehicleId.Batpod, "Batpod",
+                        28000, 50f, 30f, 1.9f, 250f, 4, "Light MG", 10f, 8f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

@@ -141,6 +141,9 @@ namespace Groundfire
                 // (CC-BY-4.0, CreditsUI). The "Sketchfab —" prefix is
                 // what CategoryFor keys the Downloaded chip on.
                 case VehicleId.Tumbler: return "Sketchfab — Gravity Jack";
+                // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
+                // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
+                case VehicleId.Batpod: return "Sketchfab — unleasharun";
                 case VehicleId.Nemesis: return "Sketchfab — Swiss_Fox";
                 case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
                 case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";
