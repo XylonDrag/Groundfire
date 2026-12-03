@@ -1,6 +1,6 @@
 // NpcSpawner.cs — Groundfire (Android-only vertical slice)
-// Spawns and tracks neutral NPC traffic (20 ground + 20 air) and the
-// police response squad (up to 3 DeLorean police cars).
+// Spawns and tracks neutral NPC traffic (50 ground + 50 air, incl. 12
+// drive-only) and the police response squad (up to 3 DeLorean police cars).
 //
 // ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
 // the garages. The roster is NOT hardcoded: at spawn time the spawner
@@ -114,9 +114,16 @@ namespace Groundfire
         // the hard cap enforced by SpawnOne / SpawnHostileRaider and
         // the respawn queue; it must stay equal to Ground + Air +
         // Drive or the cap silently defeats the counts.
-        public const int MaxActiveNpcs = 52;
-        public const int GroundNpcCount = 20;
-        public const int AirNpcCount = 20;
+        // 2026-12-03 (build #76, Jesse — minimum 100 active NPCs
+        // across air and land at all times): 50 ground + 50 air per
+        // world (ground = 38 generic + 12 drive-only from #74, kept
+        // exactly as #74 set them: 8 road + 4 cross-country). The
+        // cap / respawn queue already top the population back up to
+        // the target 20 s after any loss, so the minimum is
+        // maintained by the existing mechanism — no new spawner logic.
+        public const int MaxActiveNpcs = 100;
+        public const int GroundNpcCount = 38;
+        public const int AirNpcCount = 50;
         // 2026-12-03 (build #74, Jesse — drive-only NPCs): 12 more
         // per world on top of the 20 + 20 — ground vehicles that
         // NEVER fly: 8 follow the road network (any of the 10 road
@@ -649,8 +656,8 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Spawns the opening population: 20 ground + 20 air NPCs. Safe
-        /// to call once; repeat calls are ignored.
+        /// Spawns the opening population: 50 ground + 50 air NPCs
+        /// (incl. 12 drive-only). Safe to call once; repeat calls are ignored.
         ///
         /// 2026-11-29: a failed pick used to abort the batch — a
         /// DeLorean pick throws in DeLoreanMaterial (unreadable
@@ -754,7 +761,7 @@ namespace Groundfire
 
         /// <summary>
         /// Spawns one neutral NPC with a random garage vehicle, at least
-        /// 150 m from the player. Returns null at the cap of 40 or when
+        /// 150 m from the player. Returns null at the cap of 100 or when
         /// the vehicle could not be built.
         /// </summary>
         public GameObject SpawnOne(bool isFlyer)
@@ -835,7 +842,7 @@ namespace Groundfire
         /// police) and never calls the police when destroyed. Voids
         /// always fly; Pirates and Black Guard take the rolled side.
         /// Same health / damage as a hostile NPC (8 hits to kill).
-        /// Returns null at the cap of 40 or when the vehicle could not
+        /// Returns null at the cap of 100 or when the vehicle could not
         /// be built.
         /// </summary>
         public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer)
@@ -927,7 +934,7 @@ namespace Groundfire
         /// road network (onRoad) or roams the open terrain
         /// (cross-country), at terrain height, under the 3-hit rule
         /// and the police rules exactly like any neutral NPC.
-        /// Returns null at the cap of 52 or when the vehicle could
+        /// Returns null at the cap of 100 or when the vehicle could
         /// not be built.
         /// </summary>
         public GameObject SpawnDriveNpc(bool onRoad)
@@ -995,7 +1002,7 @@ namespace Groundfire
         /// becomes Pirates (Voids always fly). Its death counts
         /// toward bounty missions (NpcAI.Die calls
         /// MissionManager.OnRaiderKilled for drive raiders).
-        /// Returns null at the cap of 52 or when the vehicle could
+        /// Returns null at the cap of 100 or when the vehicle could
         /// not be built.
         /// </summary>
         public GameObject SpawnHostileDriveRaider(FactionId faction)
@@ -1085,6 +1092,28 @@ namespace Groundfire
                 {
                     NpcAI npc = activeNpcs[i];
                     if (npc != null && npc.IsRaider)
+                    {
+                        count++;
+                    }
+                }
+                return count;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #76): raider entries already queued in
+        /// the respawn list. The raider roll (ScheduleRespawnWith-
+        /// RaiderRoll) counts these alongside live raiders, so a
+        /// burst of losses cannot queue more raiders than the max 2.
+        /// </summary>
+        private int PendingRaiders
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < pendingRespawns.Count; i++)
+                {
+                    if (pendingRespawns[i] != null && pendingRespawns[i].IsRaider)
                     {
                         count++;
                     }
@@ -1216,6 +1245,14 @@ namespace Groundfire
             activePolice.Clear();
             pendingRespawns.Clear();
             policePending = false;
+            // 2026-12-03 (build #76 — minimum 100): the population
+            // is gone and the queue is empty, so the next visit must
+            // re-seed it — without this, Update's `if
+            // (!initialSpawnDone) SpawnInitial()` never fires again
+            // and the Vossk world stays empty forever after the first
+            // departure. Terran never calls ClearPopulation, so its
+            // flag is untouched.
+            initialSpawnDone = false;
         }
 
         /// <summary>
@@ -1686,7 +1723,13 @@ namespace Groundfire
             pending.IsFlyer = isFlyer;
             pending.IsDriveNpc = isDriveNpc;
             pending.DriveOnRoad = driveOnRoad;
-            if (ActiveRaiders < MaxActiveRaiders
+            // 2026-12-03 (build #76): the cap counts raiders already
+            // QUEUED as well as live ones — the roll used to read live
+            // raiders only, so a burst of losses could queue several
+            // raider entries at once and the live count overshot 2
+            // when they spawned. At the 100 minimum the scheduling
+            // volume is 2.5x, so the burst case is routine, not rare.
+            if (ActiveRaiders + PendingRaiders < MaxActiveRaiders
                 && UnityEngine.Random.value < RaiderRespawnChance)
             {
                 pending.IsRaider = true;
