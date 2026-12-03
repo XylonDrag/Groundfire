@@ -121,6 +121,18 @@ namespace Groundfire
         public bool MusicLoadStarted;
         public bool MusicLoadFailed;
         public float Scale;
+        /// <summary>
+        /// True when mod.json specified its own "scale" (build
+        /// #77, 2026-12-03, Jesse: "unless a mod uploaded by a
+        /// user specifies otherwise"). An explicit scale exempts
+        /// the mod from the minimum-size floor — the mod's scale
+        /// wins, both for the default (VehicleScaleStore never
+        /// raises it) and for the one-time stored-scale
+        /// migration (a stored scale on such a mod is left
+        /// alone). False when the scale is the format default
+        /// (1 for .obj/.glb, 0.00210585 for .aem).
+        /// </summary>
+        public bool HasExplicitScale;
         public float GroundOffset;
         public float FrontZ;
         public Vector3 ColliderCenter;
@@ -301,6 +313,11 @@ namespace Groundfire
         {
             string previousSelection = SelectedModId;
             mods.Clear();
+            // 2026-12-03 build #77: the minimum-size floor's mod
+            // registry is per-load — a removed mod's entry must
+            // not linger, and a re-added mod re-registers when
+            // its mesh next loads.
+            VehicleScaleStore.ClearModBaseLengths();
             try
             {
                 Directory.CreateDirectory(ModsRoot);
@@ -340,6 +357,7 @@ namespace Groundfire
                 Debug.LogWarning("[ModManager] Selected mod '" + previousSelection + "' is gone; selection cleared.");
             }
             MigrateBatjetScalesOnce();
+            MigrateMinimumScalesOnce();
         }
 
         /// <summary>One-time migration (2026-12-03, build #69,
@@ -399,6 +417,90 @@ namespace Groundfire
                 Debug.Log("[ModManager] Batjet scale migration: reset built-in 'BatwingShadowbot' to the 2.30x default.");
             }
             PlayerPrefs.SetInt(BatjetScaleMigrationKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>One-time migration (2026-12-03, build #77,
+        /// Jesse: "Make all vehicles a minimum scale of this
+        /// ship" — the featured Atlas Gold). Built-ins now
+        /// default to at least the Atlas Gold size (see
+        /// VehicleScaleStore.DefaultScaleFor), but a stored
+        /// PlayerPrefs scale always wins over the default — so a
+        /// vehicle Jesse had already scaled small would have
+        /// stayed small. The first Scan after the update deletes
+        /// the stored scale key of every built-in vehicle whose
+        /// stored value is below its floor scale, so the new
+        /// floored default applies; stored values already at or
+        /// above the floor are the player's choice and stay. The
+        /// flag makes it run exactly once, so Jesse can re-scale
+        /// any vehicle afterwards in Model Settings and it
+        /// sticks. Unlike #69 (which reset Batjet keys to exactly
+        /// 2.30x even when stored higher), this only ever raises:
+        /// a deleted key returns the vehicle to its floored
+        /// default, never below it. Mods are NOT migrated here —
+        /// their staged length is only known once the mesh
+        /// loads, so each mod migrates lazily in LoadModMesh
+        /// (MigrateMinimumScaleForMod, per-mod flag). #77 never
+        /// shipped before this build, so the flag was never set
+        /// on any device.</summary>
+        private const string MinimumScaleMigrationKey = "Groundfire.MinimumScaleMigrated";
+
+        private static void MigrateMinimumScalesOnce()
+        {
+            if (PlayerPrefs.GetInt(MinimumScaleMigrationKey, 0) == 1)
+            {
+                return;
+            }
+            foreach (VehicleId id in System.Enum.GetValues(typeof(VehicleId)))
+            {
+                float floor = VehicleScaleStore.FloorScaleForLength(
+                    VehicleScaleStore.BaseLengthFor(id));
+                string key = VehicleScaleStore.KeyFor(id);
+                if (PlayerPrefs.HasKey(key)
+                    && PlayerPrefs.GetFloat(key, 1f) < floor - 0.0001f)
+                {
+                    PlayerPrefs.DeleteKey(key);
+                    Debug.Log("[ModManager] Minimum-scale migration: reset '" + id
+                        + "' to its floored default (" + floor.ToString("0.00") + "x).");
+                }
+            }
+            PlayerPrefs.SetInt(MinimumScaleMigrationKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Per-mod half of the minimum-size migration
+        /// (build #77). Runs from LoadModMesh, the first time a
+        /// mod's mesh loads after the update: the mesh bounds are
+        /// the first moment the staged length is known, and
+        /// LoadModMesh runs before BuildModVehicle reads GetScale,
+        /// so the migration lands before the vehicle builds. A
+        /// mod with an explicit mod.json scale is exempt (its
+        /// scale wins — the stored key is left alone, and the
+        /// flag is still set so the check never repeats). The
+        /// per-mod flag (not the global one) guards it, because
+        /// mods load lazily — one flag per mod id, set on first
+        /// mesh load whether or not a key was deleted.</summary>
+        private static void MigrateMinimumScaleForMod(ModVehicleDef def, float baseLengthMetres)
+        {
+            if (def == null || def.HasExplicitScale || baseLengthMetres <= 0f)
+            {
+                return;
+            }
+            string flagKey = "Groundfire.MinimumScaleMigrated.mod:" + def.Id;
+            if (PlayerPrefs.GetInt(flagKey, 0) == 1)
+            {
+                return;
+            }
+            float floor = VehicleScaleStore.FloorScaleForLength(baseLengthMetres);
+            string key = VehicleScaleStore.KeyForMod(def.Id);
+            if (PlayerPrefs.HasKey(key)
+                && PlayerPrefs.GetFloat(key, 1f) < floor - 0.0001f)
+            {
+                PlayerPrefs.DeleteKey(key);
+                Debug.Log("[ModManager] Minimum-scale migration: reset mod '" + def.Id
+                    + "' to its floored default (" + floor.ToString("0.00") + "x).");
+            }
+            PlayerPrefs.SetInt(flagKey, 1);
             PlayerPrefs.Save();
         }
 
@@ -478,14 +580,14 @@ namespace Groundfire
             {
                 return null;
             }
+            Mesh mesh = null;
             try
             {
                 if (def.MeshKind == "aem")
                 {
-                    Mesh mesh = AemImporter.LoadAem(File.ReadAllBytes(def.MeshPath));
-                    return mesh;
+                    mesh = AemImporter.LoadAem(File.ReadAllBytes(def.MeshPath));
                 }
-                if (def.MeshKind == "glb")
+                else if (def.MeshKind == "glb")
                 {
                     // GLB: metres, no scale baked in (VehicleBuilder
                     // applies def.Scale to the Body transform, like
@@ -494,30 +596,52 @@ namespace Groundfire
                     GlbLoadResult glb = RuntimeGlbLoader.LoadGlb(
                         File.ReadAllBytes(def.MeshPath),
                         Path.GetDirectoryName(def.MeshPath));
-                    if (glb == null || glb.Mesh == null)
+                    if (glb != null && glb.Mesh != null)
                     {
-                        return null;
+                        def.EmbeddedDiffuse = glb.BaseColorTexture;
+                        if (glb.HasBaseColorFactor)
+                        {
+                            def.EmbeddedBaseColor = glb.BaseColorFactor;
+                            def.HasEmbeddedBaseColor = true;
+                        }
+                        mesh = glb.Mesh;
                     }
-                    def.EmbeddedDiffuse = glb.BaseColorTexture;
-                    if (glb.HasBaseColorFactor)
-                    {
-                        def.EmbeddedBaseColor = glb.BaseColorFactor;
-                        def.HasEmbeddedBaseColor = true;
-                    }
-                    return glb.Mesh;
                 }
-                // OBJ: scale/offset are baked into the vertices here.
-                // (AEM meshes keep their own units; VehicleBuilder
-                // applies def.Scale/def.GroundOffset to the Body child
-                // transform instead — see BuildModVehicle.)
-                return RuntimeObjLoader.LoadObj(File.ReadAllText(def.MeshPath),
-                    1f, Vector3.zero);
+                else
+                {
+                    // OBJ: scale/offset are baked into the vertices here.
+                    // (AEM meshes keep their own units; VehicleBuilder
+                    // applies def.Scale/def.GroundOffset to the Body child
+                    // transform instead — see BuildModVehicle.)
+                    mesh = RuntimeObjLoader.LoadObj(File.ReadAllText(def.MeshPath),
+                        1f, Vector3.zero);
+                }
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[ModManager] Mesh load failed for mod '" + def.Id + "': " + e.Message);
                 return null;
             }
+            if (mesh != null)
+            {
+                // 2026-12-03 build #77 (Jesse): minimum-size
+                // floor — register the staged base length (mesh
+                // z-extent x def.Scale, in metres) so the default
+                // scale for this mod reads the floor from now on.
+                // LoadModMesh runs before BuildModVehicle reads
+                // GetScale, so a mod can never build below the
+                // floor; the per-mod migration below runs here too
+                // (the mesh is only known at load time, so Scan
+                // cannot migrate mods — see
+                // MigrateMinimumScaleForMod).
+                float baseLengthMetres = mesh.bounds.size.z * def.Scale;
+                if (baseLengthMetres > 0.001f)
+                {
+                    VehicleScaleStore.RegisterModBaseLength(def.Id, baseLengthMetres, def.HasExplicitScale);
+                    MigrateMinimumScaleForMod(def, baseLengthMetres);
+                }
+            }
+            return mesh;
         }
 
         /// <summary>Builds a mod's material from its texture files.
@@ -776,6 +900,9 @@ namespace Groundfire
             def.MusicPath = ResolveMusic(folder, json != null ? json.music : null);
             def.Scale = json != null && json.scale > 0f ? json.scale
                 : (meshKind == "aem" ? Gof2UnitScale : 1f);
+            // 2026-12-03 build #77 (Jesse): an explicit mod.json
+            // scale exempts the mod from the minimum-size floor.
+            def.HasExplicitScale = json != null && json.scale > 0f;
             def.GroundOffset = json != null ? json.groundOffset : 0f;
             def.FrontZ = json != null && json.frontZ > 0f ? json.frontZ : 2.1f;
             def.ColliderCenter = json != null ? json.colliderCenter : Vector3.zero;

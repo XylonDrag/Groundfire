@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Groundfire
@@ -17,7 +18,17 @@ namespace Groundfire
     /// "set the built-in Shadowbot to 2.30x too") — and Jesse's
     /// Batjet mods, which share the 1989 Batwing's 2.30x default
     /// (build #69, 2026-12-03, Jesse: "Make all my batjet mods
-    /// the same scale as the 1989 Batwing"). The two used to
+    /// the same scale as the 1989 Batwing"). On top of that,
+    /// build #77 (2026-12-03, Jesse: "Make all vehicles a
+    /// minimum scale of this ship" — the featured Atlas Gold)
+    /// raises any model's default to the floor scale that makes
+    /// it at least 6.85 m long in the world (MinEffectiveLengthM):
+    /// the default is max(own default, floor scale for the
+    /// staged base length). 219 of the 299 roster vehicles are
+    /// raised; the Batmobile (9.82 m) and the 1989 Batwing
+    /// (13.80 m) are already above the floor and unchanged. A
+    /// user-uploaded mod with an explicit mod.json scale is
+    /// exempt from the floor — its scale wins. The two used to
     /// share a 2.30x default (2026-12-01, Jesse: "make the
     /// batmobile default scale the one in this screenshot" — the
     /// Model Settings shot showing 2.30x; "The 1989 Batwing
@@ -78,18 +89,206 @@ namespace Groundfire
         /// different scale for it.</summary>
         public const float Batwing1989DefaultScale = 2.30f;
 
+        /// <summary>Minimum-size rule (2026-12-03, build #77,
+        /// Jesse: "Make all vehicles a minimum scale of this ship"
+        /// — the featured Atlas Gold, GoF3: Manticore, in the
+        /// Rustport hangar). The reference ship's effective size
+        /// (staged base length x its default scale): Atlas Gold is
+        /// 6.85 m long at 1.00x, so every vehicle must be at least
+        /// 6.85 m long in the world. The floor is an effective
+        /// LENGTH, not a scale: a vehicle's default scale is raised
+        /// just enough that baseLength x default &gt;= this value
+        /// (see FloorScaleForLength). Vehicles already at or above
+        /// it keep their scale byte-identical — the Batmobile
+        /// (5.69 m x 1.725 = 9.82 m) and the 1989 Batwing
+        /// (6.00 m x 2.30 = 13.80 m) are both already above it, so
+        /// neither is raised. The reference ship's own scale is
+        /// unchanged (its floor scale is exactly 1.00x).</summary>
+        public const float MinEffectiveLengthM = 6.85f;
+
+        /// <summary>The reference ship for the minimum-size rule:
+        /// Atlas Gold (GoF3: Manticore gunship, terran_003_gold) —
+        /// the featured ship in Jesse's 2026-12-03 screenshot.
+        /// Its staged base length (6.85 m, the OBJ z-extent, ==
+        /// its spec Length) x its 1.00x default is the floor.</summary>
+        public const VehicleId ReferenceVehicleId = VehicleId.Gof3Terran003Gold;
+
+        /// <summary>Staged base length (metres) of a built-in
+        /// vehicle: the mesh z-extent at 1.00x — which is also the
+        /// spec Length and the collider z-size for every
+        /// spec-table vehicle (verified: 254 of 289 spec Lengths
+        /// equal the staged OBJ z-extent to 0.05 m; the 35 CD2
+        /// "mismatches" are the Arwing-unit OBJs, whose Length is
+        /// 1994.4448 x BodyScale). The 10 vehicles with no spec
+        /// table carry their measured length below (mesh length
+        /// for the 7 mesh vehicles, collider z for the 3
+        /// primitive-built ones, which have no mesh). Cached —
+        /// the spec Get() calls allocate, and GetScale is read on
+        /// every menu refresh. Returns 0 when the vehicle has no
+        /// known length (unknown id) — the floor then does not
+        /// apply, and the plain default stands.</summary>
+        private static readonly Dictionary<VehicleId, float> baseLengthCache =
+            new Dictionary<VehicleId, float>();
+
+        public static float BaseLengthFor(VehicleId id)
+        {
+            float cached;
+            if (baseLengthCache.TryGetValue(id, out cached))
+            {
+                return cached;
+            }
+            float length = MeasureBaseLength(id);
+            baseLengthCache[id] = length;
+            return length;
+        }
+
+        private static float MeasureBaseLength(VehicleId id)
+        {
+            if (Gof2ShipSpecs.IsImported(id))
+            {
+                Gof2ShipSpec spec = Gof2ShipSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (Gof3ShipSpecs.IsImported(id))
+            {
+                Gof3ShipSpec spec = Gof3ShipSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (SubmarineSpecs.IsImported(id))
+            {
+                SubmarineSpec spec = SubmarineSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (JesseShipSpecs.IsImported(id))
+            {
+                JesseShipSpec spec = JesseShipSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (CrashDrive2VehicleSpecs.IsImported(id))
+            {
+                CrashDrive2VehicleSpec spec = CrashDrive2VehicleSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (GarageVehicleSpecs.IsImported(id))
+            {
+                GarageVehicleSpec spec = GarageVehicleSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (SpaceCommanderVehicleSpecs.IsImported(id))
+            {
+                SpaceCommanderVehicleSpec spec = SpaceCommanderVehicleSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            if (Driveships2VehicleSpecs.IsImported(id))
+            {
+                Driveships2VehicleSpec spec = Driveships2VehicleSpecs.Get(id);
+                if (spec != null) return spec.Length;
+            }
+            // 10 vehicles with no spec table — measured lengths
+            // (build #77): mesh vehicles use the OBJ z-extent x
+            // the Body scale from their VehicleBuilder block
+            // (all OBJs are 1994.4448 units nose-to-tail);
+            // primitive-built vehicles have no mesh, so the
+            // collider z-size is their length (the same measure
+            // the spec tables use — Length == collider z).
+            switch (id)
+            {
+                case VehicleId.Duster: return 4.3f;
+                case VehicleId.Bulwark: return 5.9f;
+                case VehicleId.Mammoth: return 7.5f;
+                case VehicleId.DeLorean: return 4.2f;
+                case VehicleId.Batmobile: return 5.69f;
+                case VehicleId.Tumbler: return 4.62f;
+                case VehicleId.Batpod: return 2.4f;
+                case VehicleId.TumblerRigged: return 6.21f;
+                case VehicleId.TumblerTracks: return 4.62f;
+                case VehicleId.TumblerCanon: return 4.62f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Default scale that makes a vehicle of this
+        /// staged base length reach the minimum effective size
+        /// (MinEffectiveLengthM): the smallest 0.05 step whose
+        /// length x scale is &gt;= the floor, clamped to the
+        /// 0.25x–4x range. The 1e-4f epsilon keeps an exact
+        /// step boundary (e.g. 6.85 m -&gt; 1.00x, 6.00 m -&gt;
+        /// 1.15x) from rounding up a step on float noise. A
+        /// base length of 0 (unknown vehicle) returns the plain
+        /// 1.00x default — no floor. The smallest staged vehicle
+        /// is the Batpod (2.40 m), whose floor scale is 2.90x,
+        /// well inside the 4x cap.</summary>
+        public static float FloorScaleForLength(float baseLengthMetres)
+        {
+            if (baseLengthMetres <= 0f)
+            {
+                return DefaultScale;
+            }
+            float needed = MinEffectiveLengthM / baseLengthMetres;
+            float stepped = Mathf.Ceil(needed / Step - 1e-4f) * Step;
+            return Mathf.Clamp(stepped, MinScale, MaxScale);
+        }
+
         private const string KeyPrefix = "Groundfire.ModelScale.";
 
         /// <summary>Default scale for a model: 1.725x for the
         /// 1989 Batmobile, 2.30x for the 1989 Batwing and the
         /// built-in THE BATJET SHADOWBOT (follow-up to #69, Jesse
-        /// 2026-12-03), 1.0x for everything else.</summary>
+        /// 2026-12-03), 1.0x for everything else — and never below
+        /// the minimum-size floor (build #77): the default is the
+        /// larger of the model's own default and the floor scale
+        /// for its staged base length, so any vehicle added later
+        /// automatically gets at least the Atlas Gold size as soon
+        /// as it has a spec Length (or a measured length above).
+        /// Vehicles already at or above the floor keep their
+        /// default byte-identical (Batmobile 1.725x, Batwing
+        /// 2.30x); 219 of the 299 roster vehicles are raised.</summary>
         public static float DefaultScaleFor(VehicleId id)
         {
-            if (id == VehicleId.Batmobile) return BatmobileDefaultScale;
-            if (id == VehicleId.Batwing1989) return Batwing1989DefaultScale;
-            if (id == VehicleId.BatwingShadowbot) return Batwing1989DefaultScale;
-            return DefaultScale;
+            float ownDefault;
+            if (id == VehicleId.Batmobile) ownDefault = BatmobileDefaultScale;
+            else if (id == VehicleId.Batwing1989) ownDefault = Batwing1989DefaultScale;
+            else if (id == VehicleId.BatwingShadowbot) ownDefault = Batwing1989DefaultScale;
+            else ownDefault = DefaultScale;
+            // 2026-12-03 build #77 (Jesse): minimum-size floor.
+            return Mathf.Max(ownDefault, FloorScaleForLength(BaseLengthFor(id)));
+        }
+
+        /// <summary>Per-mod scale info for the minimum-size floor
+        /// (build #77): a loaded mod's staged base length in
+        /// metres (mesh z-extent x def.Scale, measured by
+        /// ModManager.LoadModMesh when the mesh first loads) and
+        /// whether mod.json specified its own scale. A mod with an
+        /// explicit scale is EXEMPT from the floor — the mod's
+        /// scale wins (Jesse 2026-12-03: "unless a mod uploaded
+        /// by a user specifies otherwise"). Registered per load;
+        /// Scan() clears the registry, and the next mesh load
+        /// re-registers (the migration flag is per-mod in
+        /// PlayerPrefs, so re-registration never re-migrates).</summary>
+        private struct ModScaleInfo
+        {
+            public float BaseLengthMetres;
+            public bool HasExplicitScale;
+        }
+
+        private static readonly Dictionary<string, ModScaleInfo> modScaleInfo =
+            new Dictionary<string, ModScaleInfo>();
+
+        public static void RegisterModBaseLength(string modId, float baseLengthMetres, bool hasExplicitScale)
+        {
+            if (string.IsNullOrEmpty(modId))
+            {
+                return;
+            }
+            ModScaleInfo info;
+            info.BaseLengthMetres = baseLengthMetres;
+            info.HasExplicitScale = hasExplicitScale;
+            modScaleInfo[modId] = info;
+        }
+
+        public static void ClearModBaseLengths()
+        {
+            modScaleInfo.Clear();
         }
 
         /// <summary>Default scale for a scale key: parses the
@@ -97,7 +296,17 @@ namespace Groundfire
         /// Batmobile"); Batjet mod keys ("...mod:&lt;folder&gt;" whose
         /// folder id carries "batjet") default to the 1989
         /// Batwing's 2.30x (build #69); every other mod key and
-        /// anything unparseable defaults to 1.0x.</summary>
+        /// anything unparseable defaults to 1.0x. The minimum-size
+        /// floor (build #77) applies on top for built-ins (via
+        /// DefaultScaleFor) and for mods WITHOUT an explicit
+        /// mod.json scale (via the registered base length — the
+        /// larger of the mod's own default and its floor scale);
+        /// a mod WITH an explicit scale is exempt from the floor
+        /// and keeps its own default. A mod whose mesh has not
+        /// loaded yet has no registered length, so it reads its
+        /// plain default until its first build registers it —
+        /// the build itself always applies the floor, so a mod
+        /// can never build below it.</summary>
         public static float DefaultScaleForKey(string key)
         {
             if (!string.IsNullOrEmpty(key) && key.StartsWith(KeyPrefix))
@@ -107,11 +316,20 @@ namespace Groundfire
                 {
                     // 2026-12-03 build #69 (Jesse): Batjet mods
                     // share the 1989 Batwing's 2.30x default.
-                    if (IsBatjetMod(suffix.Substring(4), null))
+                    string modId = suffix.Substring(4);
+                    float ownDefault = IsBatjetMod(modId, null)
+                        ? Batwing1989DefaultScale
+                        : DefaultScale;
+                    // 2026-12-03 build #77 (Jesse): minimum-size
+                    // floor for mods without an explicit scale.
+                    ModScaleInfo info;
+                    if (modScaleInfo.TryGetValue(modId, out info)
+                        && !info.HasExplicitScale
+                        && info.BaseLengthMetres > 0f)
                     {
-                        return Batwing1989DefaultScale;
+                        return Mathf.Max(ownDefault, FloorScaleForLength(info.BaseLengthMetres));
                     }
-                    return DefaultScale;
+                    return ownDefault;
                 }
                 VehicleId id;
                 if (System.Enum.TryParse<VehicleId>(suffix, out id))
@@ -159,7 +377,9 @@ namespace Groundfire
         /// <summary>Scale for a model: the stored value when set,
         /// else the model's default (1.725x Batmobile, 2.30x 1989
         /// Batwing and built-in THE BATJET SHADOWBOT, 1.0x
-        /// everything else). Always clamped to the 0.25x-4x range.
+        /// everything else — each raised to the minimum-size
+        /// floor scale where the model is below it, build #77).
+        /// Always clamped to the 0.25x-4x range.
         /// Stored values always win over the default.</summary>
         public static float GetScale(string key)
         {
