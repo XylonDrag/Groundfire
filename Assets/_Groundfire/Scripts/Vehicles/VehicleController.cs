@@ -1895,6 +1895,21 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): a dive must never survive in space. A dive
+            // that reaches a gate / Kahdor / load without being
+            // cleared (JumpGateSystem never called ExitDiveToFly)
+            // would otherwise keep FollowDive clamping y to the
+            // trench floor 30 km under the moon. Any dive state
+            // in space exits to fly here, before the entry checks
+            // and before FollowDive runs — the space fly band
+            // then holds y 60–500 m. Player only: IsInSpace is
+            // the player's flag, and NPCs never go to space.
+            if (IsPlayerVehicle && IsDiving && JumpGateSystem.IsInSpace)
+            {
+                ExitDiveToFly();
+            }
+
             // 2026-11-29: dive entry + fly-to-dive conversion (player
             // and NPCs/raiders alike — they share this controller).
             // Flying into the water converts to dive; driving into

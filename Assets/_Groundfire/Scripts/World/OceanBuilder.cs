@@ -840,10 +840,19 @@ namespace Groundfire
         /// the land rect AND below the surface. (A terrain hollow on
         // land can sit below y -1 — the rect check is what makes it
         // ocean.) South behaviour is unchanged (z < -700 && y < -1).
+        /// 2026-12-03 (build #60 — Jesse: water effects in space):
+        /// there is no water in space. The moon sits outside the
+        /// land rect, so a position under it (y < -1) used to read
+        /// as "ocean" and the dive-entry check threw a space flyer
+        /// into dive mode 30 km under the Moon Station. Space is
+        /// excluded outright (IsInSpace) — the same gate the
+        /// underwater fog got in build 17. NPCs never go to space,
+        /// so this costs them nothing; OceanFishing's hunt ends
+        /// on it too.
         /// </summary>
         public static bool IsInOcean(Vector3 pos)
         {
-            return pos.y < WaterY && IsOutsideLandRect(pos);
+            return !JumpGateSystem.IsInSpace && pos.y < WaterY && IsOutsideLandRect(pos);
         }
 
         // ------------------------------------------------------------------

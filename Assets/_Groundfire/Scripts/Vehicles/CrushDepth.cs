@@ -326,7 +326,12 @@ namespace Groundfire
             // gate is a safety net at the water station (1,000 m,
             // inside the bare band, so no crush damage applies there
             // anyway).
-            if (!player.IsDiving || GarageUI.GarageOpen || player.Health <= 0f)
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): the header promises "never in space" — the
+            // gate now says so too. A stale IsDiving in space used
+            // to keep the pressure alarm + crush ticks (and the red
+            // DamageFlash) firing 30 km under the moon.
+            if (!player.IsDiving || JumpGateSystem.IsInSpace || GarageUI.GarageOpen || player.Health <= 0f)
             {
                 ResetAlarm();
                 return;

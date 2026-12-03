@@ -371,6 +371,12 @@ namespace Groundfire
             vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
             vc.SyncHeading();
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): a diving vehicle teleported here would keep
+            // FollowDive clamping y to the trench floor. Exit the
+            // dive in the same frame as the teleport (see
+            // VehicleController.ExitDiveToFly) — no-op unless diving.
+            vc.ExitDiveToFly();
             ApplySpaceRendering();
             if (HUD.Instance != null)
             {
@@ -389,6 +395,11 @@ namespace Groundfire
             vc.transform.position = GroundReturnPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, GroundReturnYaw, 0f);
             vc.SyncHeading();
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): same dive exit as TeleportToSpace — a dive
+            // state must never survive a teleport (no-op unless
+            // diving; the gate itself needs flying to fire).
+            vc.ExitDiveToFly();
             RestoreGroundRendering();
             if (HUD.Instance != null)
             {
@@ -545,6 +556,11 @@ namespace Groundfire
                 vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 vc.SyncHeading();
             }
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): same dive exit as TeleportToSpace — a dive
+            // state must never survive a teleport (no-op unless
+            // diving).
+            vc.ExitDiveToFly();
         }
 
         private void OnApplySaveData(SaveData data)
@@ -595,6 +611,12 @@ namespace Groundfire
             vc.transform.position = SpaceArrivalPositionFor(world);
             vc.transform.rotation = Quaternion.Euler(0f, SpaceArrivalYaw, 0f);
             vc.SyncHeading();
+            // 2026-12-03 (build #60 — Jesse: water effects in
+            // space): exit the dive BEFORE the ToggleFly check
+            // below — ToggleFly refuses while diving, so a loaded
+            // dive state would otherwise strand the player with
+            // neither mode. No-op unless diving.
+            vc.ExitDiveToFly();
             if (!vc.IsFlying)
             {
                 vc.ToggleFly();
