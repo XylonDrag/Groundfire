@@ -33,12 +33,19 @@ namespace Groundfire
         public string MetalGlossTexture;
         public string NormalTexture;
         public string EmissiveTexture;
+        // 2026-12-03 build #63: glTF doubleSided flag from the manifest.
+        // Unity URP Lit defaults to Cull Back; the converter's source
+        // materials are double-sided, and the Whaler's source mesh has
+        // 1,285 source-side inverted faces in Material_0 alone — under
+        // single-sided rendering they read as holes in the roof/body.
+        // Set only where the manifest says doubleSided: true.
+        public bool DoubleSided;
 
         public GarageVehicleMaterialSpec(float r, float g, float b,
             float metallic, float smoothness, float alpha, bool transparent,
             bool hasEmissive, float er, float eg, float eb, float emissiveStrength,
             string baseTexture, string metalGlossTexture, string normalTexture,
-            string emissiveTexture)
+            string emissiveTexture, bool doubleSided = false)
         {
             R = r; G = g; B = b;
             Metallic = metallic; Smoothness = smoothness;
@@ -47,6 +54,7 @@ namespace Groundfire
             EmissiveStrength = emissiveStrength;
             BaseTexture = baseTexture; MetalGlossTexture = metalGlossTexture;
             NormalTexture = normalTexture; EmissiveTexture = emissiveTexture;
+            DoubleSided = doubleSided;
         }
     }
 
@@ -294,17 +302,17 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // thruster_1
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.9900f, true, true, 1.0000f, 0.7074f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.9900f, true, true, 1.0000f, 0.7074f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // cdp_metal_2
-                            new GarageVehicleMaterialSpec(0.4204f, 0.4204f, 0.4204f, 1.0000f, 0.8712f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex2", "CyberpunkHovercar_tex3_mg", null, null),
+                            new GarageVehicleMaterialSpec(0.4204f, 0.4204f, 0.4204f, 1.0000f, 0.8712f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex2", "CyberpunkHovercar_tex3_mg", null, null, doubleSided: true),
                             // cdp_body_3
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 1.0000f, 0.9137f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, "CyberpunkHovercar_tex4_mg", "CyberpunkHovercar_tex5_n", null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 1.0000f, 0.9137f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, "CyberpunkHovercar_tex4_mg", "CyberpunkHovercar_tex5_n", null, doubleSided: true),
                             // gloss_4
-                            new GarageVehicleMaterialSpec(0.0094f, 0.0082f, 0.0146f, 0.0000f, 0.8165f, 0.7861f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex6", "CyberpunkHovercar_tex7_mg", null, null),
+                            new GarageVehicleMaterialSpec(0.0094f, 0.0082f, 0.0146f, 0.0000f, 0.8165f, 0.7861f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex6", "CyberpunkHovercar_tex7_mg", null, null, doubleSided: true),
                             // white_light_5
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.4000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, "CyberpunkHovercar_tex8_e"),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.4000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, "CyberpunkHovercar_tex8_e", doubleSided: true),
                             // cdp_plastic_6
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex9", "CyberpunkHovercar_tex10_mg", null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkHovercar_tex9", "CyberpunkHovercar_tex10_mg", null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.FlyingCar:
@@ -403,10 +411,10 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // s_car_1
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.9100f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FutureCar_tex1", "FutureCar_tex2_mg", "FutureCar_tex3_n", null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.9100f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "FutureCar_tex1", "FutureCar_tex2_mg", "FutureCar_tex3_n", null, doubleSided: true),
                             // Car_lack_2
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.8000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
-                            // glass_3
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.8000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
+                            // glass_3 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.9634f, 0.9634f, 0.9634f, 0.0000f, 0.8371f, 0.2500f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, "FutureCar_tex5_n", null),
                         },
                     };
@@ -420,21 +428,21 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // Material_0
-                            new GarageVehicleMaterialSpec(0.2540f, 0.0758f, 0.1292f, 0.0000f, 0.9956f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2540f, 0.0758f, 0.1292f, 0.0000f, 0.9956f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_001_1
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_002_2
-                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 0.0000f, 0.1960f, 1.0000f, false, true, 1.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 0.0000f, 0.1960f, 1.0000f, false, true, 1.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_003_3
-                            new GarageVehicleMaterialSpec(0.8761f, 0.8047f, 0.5660f, 0.0000f, 0.1960f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.8761f, 0.8047f, 0.5660f, 0.0000f, 0.1960f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_004_4
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.8296f, 0.7643f, 0.3955f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.8296f, 0.7643f, 0.3955f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_007_5
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.7397f, 0.7569f, 0.2700f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.7397f, 0.7569f, 0.2700f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_005_6
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.0000f, 0.1947f, 1.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.1960f, 1.0000f, false, true, 0.0000f, 0.1947f, 1.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_006_7
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.CyberpunkCar:

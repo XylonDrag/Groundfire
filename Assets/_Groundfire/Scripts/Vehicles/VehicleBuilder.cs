@@ -3106,6 +3106,17 @@ namespace Groundfire
                     mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                     mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
                 }
+                if (s.DoubleSided)
+                {
+                    // 2026-12-03 build #63: the glTF source material is
+                    // doubleSided (manifest) — URP Lit defaults to Cull
+                    // Back, which made the Whaler's source-side inverted
+                    // faces (1,285 in Material_0) read as holes in the
+                    // roof/body. Same pattern as DiveLights / PropPlacer.
+                    mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                    mat.SetFloat("_CullMode", 0f);
+                    mat.doubleSidedGI = true;
+                }
                 mats[i] = mat;
             }
             return mats;
