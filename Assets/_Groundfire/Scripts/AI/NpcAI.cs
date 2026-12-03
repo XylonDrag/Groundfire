@@ -99,6 +99,25 @@ namespace Groundfire
 
     public class NpcAI : MonoBehaviour
     {
+        /// <summary>
+        /// 2026-12-03 (build #74, Jesse — drive-only NPCs): how a
+        /// ground NPC wanders. RoadLoop is the old behaviour (the
+        /// desert triangle loop — all 20 existing ground NPCs).
+        /// RoadNetwork follows one road polyline end to end (any of
+        /// the 10 polylines in RoadBuilder.AllRoadPolylinesFor: the
+        /// loop + spur + bridge approach + the 7 new-region
+        /// connectors); CrossCountry roams the open terrain between
+        /// random land waypoints. Only the new drive-only
+        /// population uses the two new modes — flyers, moon rovers
+        /// and practice targets never touch them.
+        /// </summary>
+        public enum NpcDriveMode
+        {
+            RoadLoop,
+            RoadNetwork,
+            CrossCountry
+        }
+
         // 3-hit rule (Jesse): hits from the player to turn hostile.
         public const int HitsToProvoke = 3;
         // Kill window after provoking, in hits from the player's
@@ -306,6 +325,19 @@ namespace Groundfire
         {
             return Mathf.Clamp(z, -WorldHalfSize, WorldHalfSize);
         }
+
+        // 2026-12-03 (build #74): the drive-only roam clamp — the
+        // land rect inset 50 m on X and 10 m on Z, per world.
+        private static float ClampDriveX(float x)
+        {
+            float offset = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
+            return Mathf.Clamp(x, offset - 2950f, offset + 2950f);
+        }
+
+        private static float ClampDriveZ(float z)
+        {
+            return Mathf.Clamp(z, -690f, 2990f);
+        }
         private const float GroundSampleStep = 1f;
         private const float MarkerBobAmplitude = 0.15f;
         private const float LightFlashInterval = 0.125f; // 4 Hz alternating
@@ -356,6 +388,21 @@ namespace Groundfire
         // is a closed triangle: corners 0, 1, 2, then back to 0).
         private int loopIndex;
         private int loopDirection = 1;
+        // 2026-12-03 (build #74): road-network wander state — the
+        // road polylines of this NPC's world (one of
+        // RoadBuilder.AllRoadPolylinesFor), the polyline this NPC
+        // drives, its distance along it, and its travel direction
+        // (+1 / -1; a closed loop wraps instead of reversing).
+        private Vector2[][] roadPolylines;
+        private int roadPolyIndex;
+        private float roadDistance;
+        private int roadDirection = 1;
+        private const float RoadLookaheadDistance = 20f;
+        // 2026-12-03 (build #74): cross-country wander state — the
+        // land waypoint this NPC is driving to (roam rect inset
+        // from the land rect, land-checked at pick time).
+        private Vector3 roamTarget;
+        private bool hasRoamTarget;
         // Moon wander (2026-11-30): circular loop around the landing
         // plain centre, same layout the ambient MoonTraffic rovers
         // drove (radius 62–118 m). The loop angle advances at
@@ -425,6 +472,23 @@ namespace Groundfire
         public NpcState CurrentState { get; private set; }
         public bool IsFlyer { get; private set; }
         public bool IsPolice { get; private set; }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): true for the drive-only
+        /// population — a ground vehicle that NEVER flies, never
+        /// takes off, and (RoadNetwork / CrossCountry) wanders the
+        /// road network or the open terrain instead of the triangle
+        /// loop. False for the 20 existing ground NPCs (mixed
+        /// roster, triangle loop), flyers, police and moon rovers.
+        /// </summary>
+        public bool IsDriveOnly { get; private set; }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): this NPC's wander mode (see
+        /// NpcDriveMode). RoadLoop for everything that is not a
+        /// drive-only NPC.
+        /// </summary>
+        public NpcDriveMode DriveMode { get; private set; }
 
         /// <summary>
         /// 2026-11-30 (Jesse: moon rovers as NPCs): true for a
@@ -609,10 +673,16 @@ namespace Groundfire
         /// isMoon (2026-11-30): a lunar rover NPC — drives a circular
         /// loop on the moon (moonLoopRadius / moonLoopSpeed) instead
         /// of the road loop / town orbit; see IsMoonNpc.
+        /// driveMode (2026-12-03, build #74): the wander mode for a
+        /// ground NPC — RoadLoop (the old triangle loop, default),
+        /// RoadNetwork (follow one road polyline) or CrossCountry
+        /// (roam the open terrain). Only the drive-only population
+        /// passes anything but RoadLoop.
         /// </summary>
         public void Setup(Vector3 spawn, bool isFlyer, bool isPolice,
             VehicleId vehicle, float maxHealthValue, float damagePerShotValue,
-            bool isMoon = false, float moonLoopRadius = 80f, float moonLoopSpeed = 5f)
+            bool isMoon = false, float moonLoopRadius = 80f, float moonLoopSpeed = 5f,
+            NpcDriveMode driveMode = NpcDriveMode.RoadLoop)
         {
             spawnPoint = spawn;
             IsFlyer = isFlyer;
@@ -632,6 +702,11 @@ namespace Groundfire
             cruiseSpeed = topSpeed * 0.45f;
             chaseSpeed = topSpeed * 0.85f;
 
+            // 2026-12-03 (build #74): the drive mode is a ground
+            // NPC property only — flyers and moon rovers always
+            // read RoadLoop and IsDriveOnly stays false for them.
+            DriveMode = NpcDriveMode.RoadLoop;
+            IsDriveOnly = false;
             if (isMoon)
             {
                 SetupMoonLoop(moonLoopRadius, moonLoopSpeed);
@@ -639,6 +714,18 @@ namespace Groundfire
             else if (isFlyer)
             {
                 SetupOrbit();
+            }
+            else if (driveMode == NpcDriveMode.RoadNetwork)
+            {
+                DriveMode = NpcDriveMode.RoadNetwork;
+                IsDriveOnly = true;
+                SetupRoadNetwork();
+            }
+            else if (driveMode == NpcDriveMode.CrossCountry)
+            {
+                DriveMode = NpcDriveMode.CrossCountry;
+                IsDriveOnly = true;
+                SetupCrossCountry();
             }
             else
             {
@@ -1168,6 +1255,14 @@ namespace Groundfire
                     {
                         UpdateOrbit(dt);
                     }
+                    else if (DriveMode == NpcDriveMode.RoadNetwork)
+                    {
+                        UpdateRoadNetwork(dt);
+                    }
+                    else if (DriveMode == NpcDriveMode.CrossCountry)
+                    {
+                        UpdateCrossCountry(dt);
+                    }
                     else
                     {
                         UpdateRoadLoop(dt);
@@ -1389,6 +1484,199 @@ namespace Groundfire
             toWaypoint.y = 0f;
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
             MoveInDirection(toWaypoint, speed, dt, true);
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): road-network wander — drive one
+        /// road polyline end to end. The along-road position is
+        /// re-derived every frame (nearest point on the polyline),
+        /// never integrated, so a shove from separation, a chase or
+        /// a flinch can never drift the NPC off the road; the
+        /// waypoint is the point 20 m ahead along the polyline.
+        /// Open polylines reverse at the ends; the closed desert
+        /// loop wraps around.
+        /// </summary>
+        private void SetupRoadNetwork()
+        {
+            // Drive the road this NPC spawned on: the polyline whose
+            // centreline is nearest the spawn point, starting at the
+            // spawn's distance along it, random direction. The spawn
+            // is a PickRoadPoint point (on a polyline), so the
+            // nearest polyline is the spawn road.
+            roadPolylines = RoadBuilder.AllRoadPolylinesFor(
+                WorldData.WorldForX(transform.position.x));
+            Vector2 pos2 = new Vector2(transform.position.x, transform.position.z);
+            float bestDistSq = float.MaxValue;
+            roadPolyIndex = 0;
+            roadDistance = 0f;
+            for (int p = 0; p < roadPolylines.Length; p++)
+            {
+                Vector2[] poly = roadPolylines[p];
+                float along = RoadNearestDistanceAlong(poly, pos2);
+                Vector2 nearest = RoadPointAtDistance(poly, along);
+                float dSq = (pos2 - nearest).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    roadPolyIndex = p;
+                    roadDistance = along;
+                }
+            }
+            roadDirection = UnityEngine.Random.value < 0.5f ? 1 : -1;
+        }
+
+        private void UpdateRoadNetwork(float dt)
+        {
+            if (roadPolylines == null || roadPolylines.Length == 0)
+            {
+                UpdateRoadLoop(dt);
+                return;
+            }
+            Vector2[] poly = roadPolylines[roadPolyIndex];
+            float totalLen = RoadPolylineLength(poly);
+            if (totalLen <= 1f)
+            {
+                UpdateRoadLoop(dt);
+                return;
+            }
+            bool closed = poly.Length > 1 && poly[0] == poly[poly.Length - 1];
+            Vector2 pos2 = new Vector2(transform.position.x, transform.position.z);
+            roadDistance = RoadNearestDistanceAlong(poly, pos2);
+            float look = roadDistance + roadDirection * RoadLookaheadDistance;
+            if (closed)
+            {
+                look = look % totalLen;
+                if (look < 0f)
+                {
+                    look += totalLen;
+                }
+            }
+            else
+            {
+                if (look >= totalLen)
+                {
+                    roadDirection = -1;
+                    look = roadDistance - RoadLookaheadDistance;
+                }
+                else if (look <= 0f)
+                {
+                    roadDirection = 1;
+                    look = roadDistance + RoadLookaheadDistance;
+                }
+            }
+            Vector2 target2 = RoadPointAtDistance(poly, look);
+            Vector3 waypoint = new Vector3(target2.x, 0f, target2.y);
+            waypoint.y = TerrainGenerator.SampleHeight(waypoint.x, waypoint.z);
+            Vector3 toWaypoint = waypoint - transform.position;
+            toWaypoint.y = 0f;
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            MoveInDirection(toWaypoint, speed, dt, true);
+        }
+
+        /// <summary>Total length of a road polyline (2D).</summary>
+        private static float RoadPolylineLength(Vector2[] poly)
+        {
+            float length = 0f;
+            for (int i = 0; i < poly.Length - 1; i++)
+            {
+                length += Vector2.Distance(poly[i], poly[i + 1]);
+            }
+            return length;
+        }
+
+        /// <summary>Point on a road polyline at distance d along it
+        /// (2D), clamped to the polyline ends.</summary>
+        private static Vector2 RoadPointAtDistance(Vector2[] poly, float distance)
+        {
+            float total = RoadPolylineLength(poly);
+            float d = Mathf.Clamp(distance, 0f, total);
+            for (int i = 0; i < poly.Length - 1; i++)
+            {
+                float segLen = Vector2.Distance(poly[i], poly[i + 1]);
+                if (d <= segLen || i == poly.Length - 2)
+                {
+                    float t = segLen > 0.0001f ? Mathf.Clamp01(d / segLen) : 0f;
+                    return poly[i] + (poly[i + 1] - poly[i]) * t;
+                }
+                d -= segLen;
+            }
+            return poly[poly.Length - 1];
+        }
+
+        /// <summary>Distance along a road polyline of the point on
+        /// it nearest to p (2D). Walks the segments and projects.</summary>
+        private static float RoadNearestDistanceAlong(Vector2[] poly, Vector2 p)
+        {
+            float bestAlong = 0f;
+            float bestDistSq = float.MaxValue;
+            float walked = 0f;
+            for (int i = 0; i < poly.Length - 1; i++)
+            {
+                Vector2 a = poly[i];
+                Vector2 b = poly[i + 1];
+                Vector2 ab = b - a;
+                float lenSq = ab.x * ab.x + ab.y * ab.y;
+                float segLen = Mathf.Sqrt(lenSq);
+                float t = lenSq > 0.0001f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq) : 0f;
+                Vector2 q = a + ab * t;
+                float dSq = (p - q).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestAlong = walked + t * segLen;
+                }
+                walked += segLen;
+            }
+            return bestAlong;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): cross-country wander — pick a
+        /// random land waypoint in this world's roam rect (the land
+        /// rect inset 100 m, so a target is never on the beach or
+        /// past the shore) and drive to it, then pick another. The
+        /// straight drive between two land points inside the rect
+        /// stays on land (the rect's south edge is the shoreline).
+        /// </summary>
+        private void SetupCrossCountry()
+        {
+            PickRoamTarget();
+        }
+
+        private void PickRoamTarget()
+        {
+            float ox = WorldData.WorldOffsetFor(
+                WorldData.WorldForX(transform.position.x));
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float x = ox + UnityEngine.Random.Range(-2900f, 2900f);
+                float z = UnityEngine.Random.Range(-650f, 2950f);
+                if (TerrainGenerator.SampleHeight(x, z) > OceanBuilder.WaterY)
+                {
+                    roamTarget = new Vector3(x, 0f, z);
+                    hasRoamTarget = true;
+                    return;
+                }
+            }
+            // Fallback: the nearest road point — always land.
+            float dist;
+            Vector2 near = RoadBuilder.NearestRoadPoint(
+                new Vector2(transform.position.x, transform.position.z), out dist);
+            roamTarget = new Vector3(near.x, 0f, near.y);
+            hasRoamTarget = true;
+        }
+
+        private void UpdateCrossCountry(float dt)
+        {
+            if (!hasRoamTarget
+                || FlatDistance(transform.position, roamTarget) <= 10f)
+            {
+                PickRoamTarget();
+            }
+            Vector3 toTarget = roamTarget - transform.position;
+            toTarget.y = 0f;
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            MoveInDirection(toTarget, speed, dt, true);
         }
 
         private void SetupOrbit()
@@ -2380,6 +2668,25 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-03 (build #74, Jesse): a destroyed drive-only
+            // hostile raider counts toward bounty missions
+            // (MissionManager.OnRaiderKilled — the same call
+            // RaiderAI.Die makes), so a bounty can be worked off on
+            // the roads. Only IsRaider drive NPCs: a provoked
+            // neutral (wasHostile, not IsRaider) never counts, and
+            // neither do the existing NpcAI raiders (their rule is
+            // unchanged). No credits, no scrap, no toast — the NPC
+            // rule "no rewards for killing NPCs" stands; this is
+            // mission progress only.
+            if (IsDriveOnly && IsRaider)
+            {
+                MissionManager missionManager = MissionManager.Instance;
+                if (missionManager != null)
+                {
+                    missionManager.OnRaiderKilled();
+                }
+            }
+
             Destroy(gameObject);
         }
 
@@ -2441,8 +2748,22 @@ namespace Groundfire
                 // boundary instead.
                 if (!IsMoonNpc)
                 {
-                    position.x = ClampWorldX(position.x);
-                    position.z = ClampWorldZ(position.z);
+                    // 2026-12-03 (build #74): drive-only NPCs roam
+                    // the whole landmass (roads run to Stonepeak at
+                    // (2070, 2270)) — the ±980 desert clamp would pin
+                    // a road-network follower to the desert edge the
+                    // moment it drove a connector. The 20 existing
+                    // ground NPCs keep the old ±980 clamp.
+                    if (IsDriveOnly)
+                    {
+                        position.x = ClampDriveX(position.x);
+                        position.z = ClampDriveZ(position.z);
+                    }
+                    else
+                    {
+                        position.x = ClampWorldX(position.x);
+                        position.z = ClampWorldZ(position.z);
+                    }
                 }
                 transform.position = position;
 

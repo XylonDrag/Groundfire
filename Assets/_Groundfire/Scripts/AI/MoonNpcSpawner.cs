@@ -63,8 +63,8 @@
 //     no raider population reaches the moon, and there is no
 //     raider roll on the moon — every moon respawn is a fresh
 //     neutral rover. The moon is not a warzone.
-//   - COUNTS: the ground rules are untouched — MaxActiveNpcs 40
-//     (20 ground + 20 air) does not include the 7 moon NPCs, and
+//   - COUNTS: the ground rules are untouched — MaxActiveNpcs 52
+//     (20 ground + 20 air + 12 drive-only) does not include the 7 moon NPCs, and
 //     this spawner never touches NpcSpawner's lists. Moon NPCs
 //     ARE in NpcSpawner.GetLiveNpcs() (target lock, turrets and
 //     missiles all read that list), but they are not counted in

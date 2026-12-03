@@ -112,11 +112,21 @@ namespace Groundfire
         // 2026-11-30 (Jesse): 5x neutral NPCs — 8 at a time (4 ground
         // + 4 air) became 40 (20 ground + 20 air). MaxActiveNpcs is
         // the hard cap enforced by SpawnOne / SpawnHostileRaider and
-        // the respawn queue; it must stay equal to Ground + Air or
-        // the cap silently defeats the counts.
-        public const int MaxActiveNpcs = 40;
+        // the respawn queue; it must stay equal to Ground + Air +
+        // Drive or the cap silently defeats the counts.
+        public const int MaxActiveNpcs = 52;
         public const int GroundNpcCount = 20;
         public const int AirNpcCount = 20;
+        // 2026-12-03 (build #74, Jesse — drive-only NPCs): 12 more
+        // per world on top of the 20 + 20 — ground vehicles that
+        // NEVER fly: 8 follow the road network (any of the 10 road
+        // polylines) and 4 roam the open terrain. NOTE for build #76
+        // (minimum 100 air+land NPCs): the 100 counts ALL air+land
+        // NPCs including these 12 — this is the drive population
+        // #76 folds into its minimum, not 12 extra on top of it.
+        public const int DriveNpcCount = 12;
+        public const int RoadDriveNpcCount = 8;
+        public const int CrossCountryDriveNpcCount = 4;
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
         public const float NeutralDespawnDistance = 300f;
@@ -316,6 +326,13 @@ namespace Groundfire
             // SpawnHostileRaider(RaiderFaction) instead of SpawnOne.
             public bool IsRaider;
             public FactionId RaiderFaction;
+            // 2026-12-03 (build #74): a drive-only respawn — the
+            // slot comes back as a drive NPC (DriveOnRoad: road
+            // network vs cross-country), never as a generic ground
+            // or air NPC. Combined with IsRaider: a hostile drive
+            // raider.
+            public bool IsDriveNpc;
+            public bool DriveOnRoad;
         }
 
         /// <summary>
@@ -424,6 +441,67 @@ namespace Groundfire
             return roster[UnityEngine.Random.Range(0, roster.Count)];
         }
 
+        /// <summary>
+        /// 2026-12-03 (build #74, Jesse — drive-only NPCs): the
+        /// ground-vehicle roster for the drive-only population.
+        /// Car-shaped garage vehicles ONLY — never a ship (a GoF2
+        /// ship "driving" a road is what the mixed roster does
+        /// today), never a submarine, never a moon rover, never a
+        /// CD2 vehicle (Jesse has not asked for CD2 traffic — the
+        /// ground-only CD2 picker stays unoffered / unbuilt), never
+        /// the raider vehicles (Duster / Mammoth — those ARE the
+        /// RaiderSpawner raiders), never the police vehicles
+        /// (DeLorean / PoliceCar — those ARE the police response),
+        /// never the VTOL Nemesis (an aircraft). Same
+        /// VehicleData-entry rule as PickRandomVehicleId: an id
+        /// without a real table entry is skipped, so a vehicle
+        /// whose entry has not landed yet can never be picked.
+        /// Falls back to the Batmobile — a ground vehicle with an
+        /// entry and a builder branch since the first builds.
+        /// </summary>
+        public static VehicleId PickGroundVehicleId()
+        {
+            VehicleId[] groundVehicles = new VehicleId[]
+            {
+                VehicleId.Batmobile,
+                VehicleId.Bulwark,
+                VehicleId.TerzoMillennio,
+                VehicleId.MercHovercar,
+                VehicleId.CyberpunkHovercar,
+                VehicleId.FlyingCar,
+                VehicleId.SciFiCar,
+                VehicleId.TronCitizenCar,
+                VehicleId.RetroCar,
+                VehicleId.FutureCar,
+                VehicleId.Whaler,
+                VehicleId.CyberpunkCar,
+                VehicleId.Corvette,
+                VehicleId.MuscleCar,
+                VehicleId.CyberpunkCar2,
+                VehicleId.MagicSchoolBus,
+                VehicleId.MagicSchoolBusNormal,
+                VehicleId.Tumbler,
+                VehicleId.Batpod,
+                VehicleId.TumblerRigged,
+                VehicleId.TumblerTracks,
+                VehicleId.TumblerCanon,
+            };
+            List<VehicleId> roster = new List<VehicleId>();
+            for (int i = 0; i < groundVehicles.Length; i++)
+            {
+                VehicleData data = VehicleData.Get(groundVehicles[i]);
+                if (data != null && data.DisplayName != groundVehicles[i].ToString())
+                {
+                    roster.Add(groundVehicles[i]);
+                }
+            }
+            if (roster.Count == 0)
+            {
+                return VehicleId.Batmobile;
+            }
+            return roster[UnityEngine.Random.Range(0, roster.Count)];
+        }
+
         private void Awake()
         {
             World = s_createWorld;
@@ -518,9 +596,21 @@ namespace Groundfire
                         // 2026-11-29 (factions): a rolled raider entry
                         // spawns hostile (Pirate / Void / Black Guard)
                         // instead of a fresh neutral NPC.
-                        if (pending.IsRaider)
+                        // 2026-12-03 (build #74): a rolled drive entry
+                        // comes back as a drive NPC (or a hostile
+                        // drive raider), never as a generic ground or
+                        // air NPC.
+                        if (pending.IsRaider && pending.IsDriveNpc)
+                        {
+                            spawned = SpawnHostileDriveRaider(pending.RaiderFaction);
+                        }
+                        else if (pending.IsRaider)
                         {
                             spawned = SpawnHostileRaider(pending.RaiderFaction, pending.IsFlyer);
+                        }
+                        else if (pending.IsDriveNpc)
+                        {
+                            spawned = SpawnDriveNpc(pending.DriveOnRoad);
                         }
                         else
                         {
@@ -620,6 +710,39 @@ namespace Groundfire
                     Debug.LogWarning("[NpcSpawner] Initial population short: "
                         + (groundSpawned + airSpawned) + " of "
                         + (GroundNpcCount + AirNpcCount) + " NPCs spawned.");
+                }
+                // 2026-12-03 (build #74): the drive-only population
+                // — 8 on the road network, 4 cross-country. Same
+                // guard pattern as the ground/air batch above.
+                int driveSpawned = 0;
+                for (int i = 0; i < RoadDriveNpcCount; i++)
+                {
+                    if (SpawnDriveNpc(true) != null)
+                    {
+                        driveSpawned++;
+                    }
+                }
+                for (int i = 0; i < CrossCountryDriveNpcCount; i++)
+                {
+                    if (SpawnDriveNpc(false) != null)
+                    {
+                        driveSpawned++;
+                    }
+                }
+                int driveTopUps = 0;
+                while (driveSpawned < DriveNpcCount
+                    && ActiveNpcs < MaxActiveNpcs && driveTopUps < DriveNpcCount * 2)
+                {
+                    driveTopUps++;
+                    if (SpawnDriveNpc(driveSpawned < RoadDriveNpcCount) != null)
+                    {
+                        driveSpawned++;
+                    }
+                }
+                if (driveSpawned < DriveNpcCount)
+                {
+                    Debug.LogWarning("[NpcSpawner] Drive population short: "
+                        + driveSpawned + " of " + DriveNpcCount + " NPCs spawned.");
                 }
                 initialSpawnDone = true;
             }
@@ -784,6 +907,160 @@ namespace Groundfire
                         case FactionId.Voids:
                             warning += "Void raider in the sky!";
                             break;
+                        case FactionId.BlackGuard:
+                            warning += "Black Guard raider inbound!";
+                            break;
+                        default:
+                            warning += "Pirate raider on the road!";
+                            break;
+                    }
+                    hud.ShowMessage(warning, 3f);
+                }
+            }
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #74, Jesse — drive-only NPCs): spawns
+        /// one neutral drive-only NPC — a ground vehicle (see
+        /// PickGroundVehicleId) that NEVER flies: it drives the
+        /// road network (onRoad) or roams the open terrain
+        /// (cross-country), at terrain height, under the 3-hit rule
+        /// and the police rules exactly like any neutral NPC.
+        /// Returns null at the cap of 52 or when the vehicle could
+        /// not be built.
+        /// </summary>
+        public GameObject SpawnDriveNpc(bool onRoad)
+        {
+            if (ActiveNpcs >= MaxActiveNpcs)
+            {
+                return null;
+            }
+
+            VehicleId id = PickGroundVehicleId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for drive NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "NPC_Drive_" + id.ToString();
+            Vector3 spawnPosition = onRoad ? PickRoadPoint() : PickLandPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, false, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth,
+                driveMode: onRoad ? NpcAI.NpcDriveMode.RoadNetwork : NpcAI.NpcDriveMode.CrossCountry);
+            npcAI.SetFaction(World == WorldId.Vossk
+                ? FactionId.VosskEmpire
+                : FactionData.PickRandomMajorFaction());
+            npcAI.OwningSpawner = this;
+            if (World == WorldId.Vossk && vosskRetaliationActive)
+            {
+                npcAI.StartRetaliation();
+            }
+            activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): spawns one hostile-from-spawn
+        /// drive raider — a Pirate / Black Guard in a ground
+        /// vehicle, driving the road network, hostile on sight (no
+        /// 3-hit rule, like police) and never calling the police
+        /// when destroyed. Voids never drive: a rolled Void faction
+        /// becomes Pirates (Voids always fly). Its death counts
+        /// toward bounty missions (NpcAI.Die calls
+        /// MissionManager.OnRaiderKilled for drive raiders).
+        /// Returns null at the cap of 52 or when the vehicle could
+        /// not be built.
+        /// </summary>
+        public GameObject SpawnHostileDriveRaider(FactionId faction)
+        {
+            if (ActiveNpcs >= MaxActiveNpcs)
+            {
+                return null;
+            }
+            if (!FactionData.IsHostileFaction(faction) || faction == FactionId.Voids)
+            {
+                faction = FactionId.Pirates;
+            }
+
+            VehicleId id = PickGroundVehicleId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for drive raider vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "Raider_Drive_" + faction.ToString();
+            Vector3 spawnPosition = PickRoadPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, false, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth,
+                driveMode: NpcAI.NpcDriveMode.RoadNetwork);
+            npcAI.SetFaction(faction);
+            npcAI.OwningSpawner = this;
+            npcAI.StartHostile();
+            activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                Vector3 playerPosition = PlayerPosition();
+                float dist = Vector3.Distance(spawnPosition, playerPosition);
+                if (dist < 300f)
+                {
+                    string warning = "RAIDER — ";
+                    switch (faction)
+                    {
                         case FactionId.BlackGuard:
                             warning += "Black Guard raider inbound!";
                             break;
@@ -1002,7 +1279,11 @@ namespace Groundfire
 
             if (!npc.IsPolice)
             {
-                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer);
+                // 2026-12-03 (build #74): a drive NPC's slot comes
+                // back as a drive NPC (same road / cross-country
+                // split), never as a generic ground or air NPC.
+                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
+                    npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
             }
         }
 
@@ -1022,7 +1303,11 @@ namespace Groundfire
             activePolice.Remove(npc);
             if (!npc.IsPolice)
             {
-                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer);
+                // 2026-12-03 (build #74): a drive NPC's slot comes
+                // back as a drive NPC (same road / cross-country
+                // split), never as a generic ground or air NPC.
+                ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
+                    npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
             }
         }
 
@@ -1360,11 +1645,14 @@ namespace Groundfire
             }
         }
 
-        private void ScheduleRespawn(float delay, bool isFlyer)
+        private void ScheduleRespawn(float delay, bool isFlyer,
+            bool isDriveNpc = false, bool driveOnRoad = true)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
             pending.IsFlyer = isFlyer;
+            pending.IsDriveNpc = isDriveNpc;
+            pending.DriveOnRoad = driveOnRoad;
             pendingRespawns.Add(pending);
         }
 
@@ -1376,7 +1664,8 @@ namespace Groundfire
         /// schedule time so a queued entry keeps its decision even if
         /// the population changes while it waits.
         /// </summary>
-        private void ScheduleRespawnWithRaiderRoll(float delay, bool isFlyer)
+        private void ScheduleRespawnWithRaiderRoll(float delay, bool isFlyer,
+            bool isDriveNpc = false, bool driveOnRoad = true)
         {
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): NO
             // raider roll in Vossk — raiders are hostile-from-spawn
@@ -1385,19 +1674,30 @@ namespace Groundfire
             // Vossk respawn is a fresh neutral Vossk NPC (or a
             // hostile one while the retaliation is active — SpawnOne
             // handles that). Terran keeps the 15% roll, max 2.
+            // 2026-12-03 (build #74): the drive flags ride along —
+            // a Vossk drive slot still comes back as a drive NPC.
             if (World == WorldId.Vossk)
             {
-                ScheduleRespawn(delay, isFlyer);
+                ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad);
                 return;
             }
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
             pending.IsFlyer = isFlyer;
+            pending.IsDriveNpc = isDriveNpc;
+            pending.DriveOnRoad = driveOnRoad;
             if (ActiveRaiders < MaxActiveRaiders
                 && UnityEngine.Random.value < RaiderRespawnChance)
             {
                 pending.IsRaider = true;
                 pending.RaiderFaction = FactionData.PickRandomRaiderFaction();
+                // 2026-12-03 (build #74): a drive raider can never
+                // be a Void (Voids always fly) — a rolled Void
+                // becomes Pirates, and the slot stays on the ground.
+                if (isDriveNpc && pending.RaiderFaction == FactionId.Voids)
+                {
+                    pending.RaiderFaction = FactionId.Pirates;
+                }
                 if (pending.RaiderFaction == FactionId.Voids)
                 {
                     pending.IsFlyer = true;
@@ -1449,6 +1749,67 @@ namespace Groundfire
                 }
                 away.Normalize();
                 spawn = spawn + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+            }
+
+            spawn.y = TerrainGenerator.SampleHeight(spawn.x, spawn.z);
+            return spawn;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #74): picks a random LAND point for a
+        /// cross-country drive NPC — inside this world's roam rect
+        /// (the land rect inset 100 m), above the waterline, at
+        /// least 150 m from the player. Same 8 retries + push-away
+        /// fallback as PickRoadPoint; a pushed point that lands in
+        /// the water falls back to the nearest road point instead
+        /// of spawning a driver on the seabed.
+        /// </summary>
+        private Vector3 PickLandPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float offsetX = WorldData.WorldOffsetFor(World);
+            Vector2 point = new Vector2(offsetX, 0f);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector2 p = new Vector2(
+                    offsetX + UnityEngine.Random.Range(-2900f, 2900f),
+                    UnityEngine.Random.Range(-650f, 2950f));
+                if (TerrainGenerator.SampleHeight(p.x, p.y) <= OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                float dx = p.x - playerPosition.x;
+                float dz = p.y - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    point = p;
+                    break;
+                }
+                point = p;
+            }
+
+            Vector3 spawn = new Vector3(point.x, 0f, point.y);
+            float dx2 = spawn.x - playerPosition.x;
+            float dz2 = spawn.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = spawn - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                spawn = spawn + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+            }
+
+            if (TerrainGenerator.SampleHeight(spawn.x, spawn.z) <= OceanBuilder.WaterY)
+            {
+                float roadDist;
+                Vector2 near = RoadBuilder.NearestRoadPoint(
+                    new Vector2(spawn.x, spawn.z), out roadDist);
+                spawn = new Vector3(near.x, 0f, near.y);
             }
 
             spawn.y = TerrainGenerator.SampleHeight(spawn.x, spawn.z);
