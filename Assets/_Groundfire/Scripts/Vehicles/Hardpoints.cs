@@ -352,6 +352,58 @@ namespace Groundfire
                             new Vector3(1.25f, 0.06f, -1.91f),
                         },
                     };
+                case VehicleId.TumblerCanon:
+                    // 2026-12-03 build #56: Tumbler + Canon.
+                    // All mounts measured from the converted OBJ
+                    // (Arwing scale 1994.4448, builder scale
+                    // 0.00231643 -> 2.472 W x 1.635 H x 4.62 L m;
+                    // ground offset 0.8175 m; frontZ 2.31 m) the
+                    // same way the first Tumbler's were, in-game
+                    // coords (y from the ground = OBJ y + 0.8175):
+                    // the primary IS the cannon — a single centre
+                    // mount at the muzzle (barrel centre y 1.53 m,
+                    // muzzle face z 2.31 m, mount just inside at
+                    // 2.28); the nose hood is low (0.78 m at
+                    // z 1.6..1.8), so the missile rails sit on the
+                    // front roof beside the barrel (roof 1.40 m at
+                    // z 1.0..1.5) instead of above the nose; the
+                    // first turret is the cannon pivot (0, 1.50,
+                    // 0.7) on the barrel's breech, the second on
+                    // the rear deck (roof 1.26..1.40 m at z -1.5);
+                    // engine mount ON the rear nozzle face
+                    // (rearmost centre z -2.15 m, nozzle block y
+                    // 0.30..1.09 m); underside corners from the
+                    // spec dims (halfW 1.24, halfL 1.91, same
+                    // halfL as the first Tumbler so the ports stay
+                    // under the body).
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.53f, 2.28f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 1.15f, 1.20f),
+                            new Vector3(-0.55f, 1.15f, 1.20f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.50f, 0.70f),
+                            new Vector3(0f, 1.30f, -1.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 0.75f, -2.12f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.24f, 0.06f, 1.91f),
+                            new Vector3(1.24f, 0.06f, 1.91f),
+                            new Vector3(-1.24f, 0.06f, -1.91f),
+                            new Vector3(1.24f, 0.06f, -1.91f),
+                        },
+                    };
                 case VehicleId.DeLorean:
                     return new HardpointSet
                     {

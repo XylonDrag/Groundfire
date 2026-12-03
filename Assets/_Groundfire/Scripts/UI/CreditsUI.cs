@@ -128,7 +128,7 @@ namespace Groundfire
             // claimed here; the composer is not guessed.
             new CreditEntry("MUSIC",
                 "Batman Begins & Dark Knight Medley", "Batman", "Non-commercial fan work", "",
-                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, Dark Knight Tumbler II, Tumbler + Tank Tracks, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
+                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, Dark Knight Tumbler II, Tumbler + Canon, Tumbler + Tank Tracks, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -248,6 +248,18 @@ namespace Groundfire
                 "The Tumbler — Textured and Rigged", "Light.k", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/the-tumbler-textured-and-rigged-3543bd1c6e6e48c9b55fded42329516a",
                 "Fan-made model by Light.k — the Tumbler from The Dark Knight movie trilogy (Arkham Knight DLC Tumbler)"),
+            // 2026-12-03 build #56: fourth Tumbler — Sketchfab
+            // "Tumbler + Canon" by S.York-Designs, CC Attribution
+            // 4.0 (commercial use allowed, author must be credited
+            // — verified from the Sketchfab API, license slug
+            // "by"). 1,216,898 triangles, 607,809 vertices. Meshy
+            // AI-generated model ("Generated with AI" tag). The
+            // roof cannon is real geometry — a barrel runs
+            // dead-centre along the roof spine, muzzle at the nose.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Tumbler + Canon", "S.York-Designs", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/tumbler-canon-be7b061df7f44534a2549a84529d9920",
+                "Fan-made model by S.York-Designs — the Tumbler from The Dark Knight movie trilogy with a roof-mounted cannon (Meshy AI-generated)"),
             // 2026-12-03 build #55: third Tumbler — Sketchfab
             // "Tumbler + Tank Tracks" by S.York-Designs, CC Attribution
             // 4.0 (commercial use allowed, author must be credited

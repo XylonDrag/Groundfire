@@ -152,6 +152,10 @@ namespace Groundfire
                 // "Tumbler + Tank Tracks" by S.York-Designs (CC
                 // Attribution, CreditsUI).
                 case VehicleId.TumblerTracks: return "Sketchfab — S.York-Designs";
+                // 2026-12-03 build #56: fourth Tumbler — Sketchfab
+                // "Tumbler + Canon" by S.York-Designs (CC
+                // Attribution, CreditsUI).
+                case VehicleId.TumblerCanon: return "Sketchfab — S.York-Designs";
                 case VehicleId.Nemesis: return "Sketchfab — Swiss_Fox";
                 case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
                 case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";

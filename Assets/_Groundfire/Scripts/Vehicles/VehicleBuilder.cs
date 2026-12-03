@@ -1054,7 +1054,7 @@ namespace Groundfire
                 // at origin; bounds X 1075.87 x Y 690.25 x Z 1994.44
                 // in source units. Scale 0.00231643 makes it 4.62 m
                 // long (2.492 m wide x 1.599 m tall — same length as
-                // the first Tumbler, same base Meshy
+                // the first Tumbler and the Canon, same base Meshy
                 // model, same 1.899 raw length); child offset
                 // +0.7995 m puts the lowest point (track bottom run,
                 // -345.123 source units) on y = 0. The tank tracks
@@ -1103,6 +1103,72 @@ namespace Groundfire
                 // long, 1.599 m tall; collider centre y 0.80 covers
                 // body + roof (roof peak 1.599 m, inside the collider).
                 AddCollider(root, new Vector3(0f, 0.80f, 0f), new Vector3(2.49f, 1.60f, 4.62f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
+            else if (id == VehicleId.TumblerCanon)
+            {
+                frontZ = 2.31f;
+                // 2026-12-03 build #56: fourth Tumbler — Sketchfab
+                // "Tumbler + Canon" by S.York-Designs (CC
+                // Attribution). Imported mesh: 607,809 verts /
+                // 1,216,898 tris (NOT decimated — the standing
+                // hi-poly rule; the 134.3 MB OBJ is the cost of the
+                // source's 1.2M-triangle Meshy AI model, and it
+                // EXCEEDS GitHub's 100 MB hard per-file limit — the
+                // landing decision (LFS vs decimation) is Jesse's,
+                // see the build #56 report). Nose +Z, up +Y, centred
+                // at origin; bounds X 1067.26 x Y 705.85 x Z 1994.44
+                // in source units. Scale 0.00231643 makes it 4.62 m
+                // long (2.472 m wide x 1.635 m tall — same length as
+                // the first Tumbler); child offset +0.8175 m puts
+                // the lowest point (tyre contact patches, -352.927
+                // source units) on y = 0. The roof cannon is real
+                // geometry, not a texture: a cylindrical barrel
+                // (radius ~0.10 m) runs dead-centre along the roof
+                // spine at y ~1.53 m, muzzle brake at the nose tip
+                // (z = 2.31 m), big rear tyres at the -Z end.
+                // Orientation verified from a fresh preview of the
+                // final OBJ+PNG pair: barrel + muzzle brake pointing
+                // at the +Z (red) marker, rear tyres at the -Z
+                // (blue) end, wheels on the grid plane. No separate
+                // wheel objects in the source mesh, so no
+                // WheelFL/FR/RL/RR children. No thruster bar — the
+                // rear flame sits on the engine's rear face (engine
+                // mount (0, 0.75, -2.12), measured from the OBJ).
+                // Exhaust is the yellow default (DefaultColorFor:
+                // only the 1989 Batmobile is blue, Batwings red) —
+                // isMainThruster stays false (true is Batmobile-only:
+                // the disc is named "ExhaustDisc"/"ExhaustCore"
+                // here). Flame 0.50 m — same as the first Tumbler's,
+                // sized to the jet.
+                Mesh tumblerCanonMesh = Resources.Load<Mesh>("TumblerCanon/TumblerCanon");
+                if (tumblerCanonMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.8175f, 0f);
+                    body.transform.localScale = new Vector3(0.00231643f, 0.00231643f, 0.00231643f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = tumblerCanonMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = TumblerCanonMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] TumblerCanon mesh not found at Resources/TumblerCanon/TumblerCanon — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.82f, 0f),
+                        new Vector3(2.47f, 0.5f, 4.62f),
+                        MatMetal("tumblerCanonFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 2.472 m wide x 4.62 m
+                // long, 1.635 m tall; collider centre y 0.82 covers
+                // body + roof (the cannon barrel top is the roof peak
+                // at 1.64 m, inside the collider).
+                AddCollider(root, new Vector3(0f, 0.82f, 0f), new Vector3(2.47f, 1.64f, 4.62f));
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
@@ -1928,6 +1994,50 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["tumblerRiggedBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Tumbler + Canon material (2026-12-03 build #56), built in
+        /// code from the single imported texture
+        /// (Resources/TumblerCanon/): diffuse as Base Map only —
+        /// same shape as TumblerMaterial, same reason for the
+        /// override: the runtime world has NO reflection probes, so
+        /// the loader's metallic-0.9 fallback would read as a flat
+        /// black silhouette. This texture is the GLB's baseColor
+        /// image 0 (2048x2048 JPEG converted to PNG, desert-camo
+        /// tan, mean RGB 124.1/113.5/74.7) — the other two GLB
+        /// images (metallicRoughness, normal) were NOT staged, one
+        /// PNG deliverable like the first Tumbler. The preview
+        /// viewer renders this mesh+texture correctly at metalness
+        /// 0.35 / roughness 0.55, so the fix matches it:
+        /// _Metallic 0.35 / _Smoothness 0.45. The material is
+        /// cached — the Tumbler + Canon is a single built-in
+        /// vehicle.
+        /// </summary>
+        private static Material TumblerCanonMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("tumblerCanonBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Tumbler + Canon material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("TumblerCanon/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["tumblerCanonBody"] = mat;
             return mat;
         }
 

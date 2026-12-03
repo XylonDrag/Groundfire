@@ -1874,10 +1874,13 @@ namespace Groundfire
                 // 2026-12-02 build #54: second Tumbler ("Dark Knight
                 // Tumbler II"), also 25,000 cr — same price, so it
                 // sits directly after the first Tumbler.
+                // 2026-12-03 build #56: Tumbler + Canon, 25,500 cr —
+                // price-inserted between the second Tumbler (25,000)
+                // and MoonRover (26,000).
                 // 2026-12-03 build #55: Tumbler + Tank Tracks, 25,750
-                // cr — price-inserted between the second Tumbler
-                // (25,000) and MoonRover (26,000).
-                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.TumblerRigged, VehicleId.TumblerTracks, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                // cr — price-inserted between the Canon (25,500) and
+                // MoonRover (26,000).
+                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.TumblerRigged, VehicleId.TumblerCanon, VehicleId.TumblerTracks, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
                 // (28,900).

@@ -1320,11 +1320,30 @@ namespace Groundfire
             {
                 return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
+            // 2026-12-03 (Jesse, build #56): the fourth Tumbler
+            // ("Tumbler + Canon") plays the Dark Knight medley —
+            // the same Batman Begins & Dark Knight medley clip the
+            // first Tumbler, second Tumbler, TDKR THE BAT and the
+            // Batpod use (build #51 stages the file and owns the
+            // darkKnightMedleyClip field + load; this branch only
+            // selects it). Built-in only (TumblerCanon = 300),
+            // same SelectedDef == null guard as the Batmobile, so a
+            // mod vehicle never matches it here; per-mod music
+            // (checked below) still wins for a mod. Same fallback
+            // as the 1989 medley rule: the synthesized battle loop
+            // if the medley file is missing.
+            bool isTumblerCanon = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.TumblerCanon
+                && ModManager.SelectedDef == null;
+            if (isTumblerCanon)
+            {
+                return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
+            }
             // 2026-12-03 (Jesse, build #55): the third Tumbler
             // ("Tumbler + Tank Tracks") plays the Dark Knight
             // medley — the same Batman Begins & Dark Knight medley
-            // clip the first Tumbler, second Tumbler, TDKR THE BAT
-            // and the Batpod use (build #51
+            // clip the first Tumbler, second Tumbler, Tumbler +
+            // Canon, TDKR THE BAT and the Batpod use (build #51
             // stages the file and owns the darkKnightMedleyClip
             // field + load; this branch only selects it). Built-in
             // only (TumblerTracks = 299), same SelectedDef == null
