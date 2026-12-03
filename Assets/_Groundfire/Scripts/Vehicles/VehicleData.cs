@@ -1871,6 +1871,21 @@ namespace Groundfire
                     // the first Tumbler.
                     return new VehicleData(VehicleId.TumblerRigged, "Dark Knight Tumbler II",
                         25000, 44f, 24f, 1.4f, 600f, 6, "Light MG", 10f, 8f);
+                case VehicleId.TumblerTracks:
+                    // 2026-12-03 build #55: third Tumbler — Sketchfab
+                    // "Tumbler + Tank Tracks" by S.York-Designs (CC
+                    // Attribution). Stats are PROPOSED (agent-proposed,
+                    // not Jesse's decision): the same armoured Tumbler
+                    // as the first, but on tracks — TopSpeed 40 (down
+                    // from 44: tracks trade speed for traction),
+                    // Accel 24, TurnRate 1.4 (tracks pivot well),
+                    // HP 700 (up from 600: the track assemblies are
+                    // armoured), cargo 6, Light MG primary 10 dmg /
+                    // 8 per s, no missiles. Price 25,750 cr sits
+                    // between the second Tumbler (25,000) and the
+                    // MoonRover (26,000), same band, no tie.
+                    return new VehicleData(VehicleId.TumblerTracks, "Tumbler + Tank Tracks",
+                        25750, 40f, 24f, 1.4f, 700f, 6, "Light MG", 10f, 8f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

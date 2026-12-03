@@ -206,9 +206,10 @@ namespace Groundfire
         // 2026-12-01 Jesse ships: the 12 website/pCloud mod vehicles
         // + the 3 Discord ships as BUILT-IN ships (never insert -
         // the int values are stored in saves). Values 246..260;
-        // tanker1 / Drive-1 start at 299+ if they ever land
+        // tanker1 / Drive-1 start at 300+ if they ever land
         // (296 is the Dark Knight Tumbler, build #51; 297 is the
-        // Batpod, build #53; 298 is the second Tumbler, build #54).
+        // Batpod, build #53; 298 is the second Tumbler, build #54;
+        // 299 is the Tank Tracks Tumbler, build #55).
         SCMech = 245, BatwingFlash = 246, BatwingArkhamAsylum = 247,
         BatwingBatplane1985 = 248, BatwingShadowbot = 249,
         BatwingTAS = 250, BatwingForever = 251, BatwingJLCrisis = 252,
@@ -218,10 +219,10 @@ namespace Groundfire
 
         // 2026-12-02 crashdrive2: 35 Crash Drive 2 vehicles APPENDED
         // (never insert - the int values are stored in saves).
-        // Values 261..295; tanker1 / Drive-1 start at 299+ if they
+        // Values 261..295; tanker1 / Drive-1 start at 300+ if they
         // ever land (296 is the Dark Knight Tumbler, build #51;
         // 297 is the Batpod, build #53; 298 is the second Tumbler,
-        // build #54).
+        // build #54; 299 is the Tank Tracks Tumbler, build #55).
         CD2RustyTruck = 261, CD2Taxi = 262, CD2CargoTruck = 263,
         CD2EnergyCar = 264, CD2MuscleHazard = 265, CD2RallyCar = 266,
         CD2GreenBuggy = 267, CD2EuroTruck = 268, CD2Bus = 269,
@@ -245,7 +246,11 @@ namespace Groundfire
         // 2026-12-02 build #54: second Tumbler — Sketchfab "The
         // Tumbler - Textured and Rigged" by Light.k (CC-BY-4.0).
         // Next free id after the Batpod.
-        TumblerRigged = 298 }
+        TumblerRigged = 298,
+        // 2026-12-03 build #55: third Tumbler — Sketchfab
+        // "Tumbler + Tank Tracks" by S.York-Designs (CC
+        // Attribution). Takes the id reserved for it (299).
+        TumblerTracks = 299 }
 
     public static class WorldData
     {

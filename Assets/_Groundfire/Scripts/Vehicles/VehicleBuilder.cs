@@ -1035,6 +1035,77 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.50f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.TumblerTracks)
+            {
+                frontZ = 2.31f;
+                // 2026-12-03 build #55: third Tumbler — Sketchfab
+                // "Tumbler + Tank Tracks" by S.York-Designs (CC
+                // Attribution). Imported mesh: 1,028,532 verts /
+                // 2,059,106 tris (NOT decimated — the standing
+                // hi-poly rule; the 222.2 MB OBJ is the cost of the
+                // source's 2.1M-triangle Meshy AI model, and it
+                // EXCEEDS GitHub's 100 MB hard per-file limit —
+                // Jesse chose Git LFS, see the build #55 report).
+                // Source file is the ZIP re-export Jesse uploaded
+                // (tumbler__tank_tracks_model.glb, THREE.GLTFExporter
+                // r170, 1 merged mesh) — proven the SAME model as
+                // the Sketchfab original, triangle-for-triangle
+                // (build55/compare_drive_vs_zip.py). Nose +Z, up +Y, centred
+                // at origin; bounds X 1075.87 x Y 690.25 x Z 1994.44
+                // in source units. Scale 0.00231643 makes it 4.62 m
+                // long (2.492 m wide x 1.599 m tall — same length as
+                // the first Tumbler, same base Meshy
+                // model, same 1.899 raw length); child offset
+                // +0.7995 m puts the lowest point (track bottom run,
+                // -345.123 source units) on y = 0. The tank tracks
+                // are real geometry, not a texture: two full-length
+                // track assemblies in the side bands (z +/-0.35..0.55
+                // raw, spanning the full x -0.95..+0.95), bottom run
+                // at y ~-0.33 raw, with road wheels and tread
+                // visible; the track ends wrap around past the body
+                // at both x ends. Orientation verified from a fresh
+                // preview of the final OBJ+PNG pair: pointed nose at
+                // the +Z (red) end, tracks on the grid plane, cabin
+                // peak rear of centre, no holes. No separate wheel
+                // objects in the source mesh, so no WheelFL/FR/RL/RR
+                // children. No thruster bar — the rear flame sits on
+                // the engine's rear face (engine mount (0, 0.75,
+                // -1.97), measured from the OBJ). Exhaust is the
+                // yellow default (DefaultColorFor: only the 1989
+                // Batmobile is blue, Batwings red) — isMainThruster
+                // stays false (true is Batmobile-only: the disc is
+                // named "ExhaustDisc"/"ExhaustCore" here). Flame
+                // 0.50 m — same as the first Tumbler's, sized to
+                // the jet.
+                Mesh tumblerTracksMesh = Resources.Load<Mesh>("TumblerTracks/TumblerTracks");
+                if (tumblerTracksMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 0.7995f, 0f);
+                    body.transform.localScale = new Vector3(0.00231643f, 0.00231643f, 0.00231643f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = tumblerTracksMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = TumblerTracksMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] TumblerTracks mesh not found at Resources/TumblerTracks/TumblerTracks — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 0.80f, 0f),
+                        new Vector3(2.49f, 0.5f, 4.62f),
+                        MatMetal("tumblerTracksFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 2.492 m wide x 4.62 m
+                // long, 1.599 m tall; collider centre y 0.80 covers
+                // body + roof (roof peak 1.599 m, inside the collider).
+                AddCollider(root, new Vector3(0f, 0.80f, 0f), new Vector3(2.49f, 1.60f, 4.62f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (Gof2ShipSpecs.IsImported(id))
             {
                 // 2026-11-29 gof2ships: converted GoF2 stock ship (OBJ in
@@ -1857,6 +1928,49 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["tumblerRiggedBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// 2026-12-03 build #55: Tumbler + Tank Tracks material
+        /// (Resources/TumblerTracks/): diffuse as Base Map only —
+        /// same shape as TumblerMaterial, same reason for the
+        /// override: the runtime world has NO reflection probes, so
+        /// the loader's metallic-0.9 fallback would read as a flat
+        /// black silhouette. This texture is the GLB's baseColor
+        /// image 0 (2048x2048 JPEG converted to PNG, grey digital
+        /// camo, mean RGB 57.9/58.2/60.0) — the other two GLB
+        /// images (metallicRoughness, normal) were NOT staged, one
+        /// PNG deliverable like the first Tumbler. The preview
+        /// viewer renders this mesh+texture correctly at metalness
+        /// 0.35 / roughness 0.55, so the fix matches it:
+        /// _Metallic 0.35 / _Smoothness 0.45. The material is
+        /// cached — the Tumbler + Tank Tracks is a single built-in
+        /// vehicle.
+        /// </summary>
+        private static Material TumblerTracksMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("tumblerTracksBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the Tumbler + Tank Tracks material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("TumblerTracks/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["tumblerTracksBody"] = mat;
             return mat;
         }
 
