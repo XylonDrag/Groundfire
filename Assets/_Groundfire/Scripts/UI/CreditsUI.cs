@@ -742,6 +742,56 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Max characters in one body Text chunk (see
+        /// <see cref="BuildCreditsTextChunks"/>). One legacy UI Text is a
+        /// single mesh with 16-bit triangle indices: 65,535 vertices max,
+        /// 4 per character quad, so a Text over ~16,383 characters
+        /// renders nothing at all. 8,000 keeps every chunk comfortably
+        /// under that limit even as entries are added.
+        /// </summary>
+        public const int MaxChunkChars = 8000;
+
+        /// <summary>
+        /// The full credits text split into chunks, each at most
+        /// <see cref="MaxChunkChars"/> characters, cut only at line
+        /// boundaries so no wrapped line is ever split. The chunks stack
+        /// in order (spacing 0) and render pixel-identical to the single
+        /// block <see cref="BuildCreditsText"/> used to produce — but a
+        /// single Text holding the whole 26,194-character string
+        /// generates ~85,660 vertices, over the 65,535-vertex mesh limit,
+        /// so Unity drops the entire body Text and the panel renders
+        /// blank (build #72). No entry text, author, license or link is
+        /// changed: the chunks joined are exactly BuildCreditsText().
+        /// </summary>
+        public static List<string> BuildCreditsTextChunks()
+        {
+            string full = BuildCreditsText();
+            List<string> chunks = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            foreach (string line in full.Split('\n'))
+            {
+                // +1 for the '\n' that joins this line to the chunk.
+                // A line longer than the cap on its own still goes in
+                // whole (no single line here is anywhere near the limit).
+                if (cur.Length > 0 && cur.Length + line.Length + 1 > MaxChunkChars)
+                {
+                    chunks.Add(cur.ToString());
+                    cur.Length = 0;
+                }
+                if (cur.Length > 0)
+                {
+                    cur.Append('\n');
+                }
+                cur.Append(line);
+            }
+            if (cur.Length > 0)
+            {
+                chunks.Add(cur.ToString());
+            }
+            return chunks;
+        }
+
+        /// <summary>
         /// Every display string in the credits, one per line, without
         /// rich-text tags — for headless checks that the shipped text
         /// contains each author, license and source.
@@ -941,7 +991,10 @@ namespace Groundfire
             contentRect.anchoredPosition = Vector2.zero;
             contentRect.sizeDelta = new Vector2(0f, 0f);
             VerticalLayoutGroup contentLayout = contentGO.AddComponent<VerticalLayoutGroup>();
-            contentLayout.spacing = 8f;
+            // 2026-12-03 build #72: spacing 0 — the body is several chunk
+            // Texts stacked in order (see below); they must join
+            // seamlessly, exactly as the single block they replace did.
+            contentLayout.spacing = 0f;
             contentLayout.padding = new RectOffset(4, 4, 4, 4);
             contentLayout.childControlWidth = true;
             contentLayout.childControlHeight = true;
@@ -953,10 +1006,22 @@ namespace Groundfire
             scroll.viewport = viewportRect;
             scroll.content = contentRect;
 
-            Text body = CreateText(contentGO.transform, CreditsData.BuildCreditsText(), 20, textColor, TextAnchor.UpperLeft);
-            body.supportRichText = true;
-            LayoutElement bodySize = body.gameObject.AddComponent<LayoutElement>();
-            bodySize.flexibleWidth = 1f;
+            // 2026-12-03 build #72: the body used to be ONE Text holding
+            // the whole credits string. At 26,194 characters it generates
+            // ~85,660 vertices — over the 65,535-vertex limit of a single
+            // UI mesh (16-bit triangle indices, ~16,383 characters) — so
+            // Unity drops the entire body Text and the panel renders blank
+            // while the title and CLOSE (small separate Texts) still show.
+            // The text is now split into chunk Texts, each well under the
+            // limit, stacked in order; joined they are exactly the same
+            // string, so every section and entry renders unchanged.
+            foreach (string chunk in CreditsData.BuildCreditsTextChunks())
+            {
+                Text body = CreateText(contentGO.transform, chunk, 20, textColor, TextAnchor.UpperLeft);
+                body.supportRichText = true;
+                LayoutElement bodySize = body.gameObject.AddComponent<LayoutElement>();
+                bodySize.flexibleWidth = 1f;
+            }
         }
 
         private GameObject CreatePanel(Transform parent, Color color, string name)
