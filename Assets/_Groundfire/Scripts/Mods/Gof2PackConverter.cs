@@ -42,7 +42,7 @@ namespace Groundfire
     /// mounts (slotType 0 — primary guns fire forward, so their mean
     /// Z is the nose; 2026-11-29 Batwing lesson: position_engine
     /// mounts are weapon hardpoints, NOT engine exhausts, and the old
-    /// all-mounts mean mixed forward guns with rear turret mounts and
+    /// all-mounts mean mixed forward guns with rear engine mounts and
     /// called the Forever Batwing's nose -Z when it is +Z). A +Z nose
     /// is recorded as a warning in the derived folder's note file —
     /// the GLB is NOT rewritten here (use the offline converter's
@@ -283,29 +283,42 @@ namespace Groundfire
             json.frontZ = frontZ;
             json.colliderCenter = new Vector3(0f, groundOffset, 0f);
             json.colliderSize = new Vector3(Round4(lenX * scale), Round4(lenY * scale), Round4(lenZ * scale));
-            // 2026-11-29 hardpoints: ships.json position_engine
-            // mounts are carried into the generated mod.json, by
-            // slotType (0 = primary, 1 = secondary, 3 = turret,
-            // 2 = engine — verified against the Batwing pack's
-            // ships.json: 6x slotType 0, 3x slotType 1, 1x
-            // slotType 3, 2x slotType 2). GoF2 mount units are
-            // 20:1 to GLB units on the length axis (modelLength
-            // 1994.44 = the 99.72-unit Z span), so Unity metres =
-            // gof2 * (lenZ / modelLength) * scale; Z is negated
-            // (RuntimeGlbLoader negates Z, so a mount must land
-            // where the mesh lands AS LOADED); Y is centred-origin
-            // like the GLB (mount y + groundOffset). PROVEN on the
-            // Batwing: the single turret mount (0,-32,-312) maps to
-            // Unity (0, 0.50, +0.94) — and the re-issued GLB's
-            // centreline top surface at z +0.94 is y 0.56, so the
-            // turret base sits 0.06 into the dorsal surface (the
-            // game sinks turret bases into the roof anyway). A
+            // 2026-11-29 hardpoints (CORRECTED 2026-12-03, build
+            // #80 — Jesse: base the hardpoints off how he made
+            // them in Galaxy on Fire Remake): ships.json
+            // position_engine mounts are carried into the generated
+            // mod.json, by slotType (0 = primary, 1 = secondary,
+            // 2 = turret, 3 = engine — the PROVEN Remake mapping:
+            // the Remake-to-Original v2 converter and the slot
+            // counts in both sample packs prove slotType 2 is the
+            // turret and slotType 3 the engine; slots.turret in
+            // ships.json equals the slotType 2 count in all 11
+            // packs, and the Forever Batwing's single slotType 3
+            // mount carries turretAngles [1,1,1] — the engine
+            // intensity). The pre-#80 code had 2 and 3 SWAPPED
+            // (turretMounts <- slotType 3, engineMounts <-
+            // slotType 2), so every converted mod fired its
+            // turrets from the engine positions and vice versa,
+            // and PadTurretMounts truncated the engine bank to 2
+            // (the 1989 Batwing lost 6 of its 8 engines). GoF2
+            // mount units are 20:1 to GLB units on the length
+            // axis (modelLength 1994.44 = the 99.72-unit Z span),
+            // so Unity metres = gof2 * (lenZ / modelLength) *
+            // scale; Z is negated (RuntimeGlbLoader negates Z, so a
+            // mount must land where the mesh lands AS LOADED); Y is
+            // centred-origin like the GLB (mount y + groundOffset).
+            // The old "proof" for the swap read the Forever
+            // Batwing's single ENGINE mount (0,-32,-312) with the
+            // negated-Z mapping to Unity (0, 0.50, +0.94) and
+            // called it a turret on the dorsal surface; with the
+            // flipped mapping that mount lands at (0, 0.50,
+            // -0.94) — at the REAR, where engines belong. A
             // top-origin reading would put it at y 1.10 — 0.5 m
             // floating above the hull — so centre-origin is right.
             // Turret mounts are padded to exactly 2 (the second
             // mirrors the first, or sits 1 m behind it on the
             // centreline). exhaustPorts are left EMPTY here:
-            // ships.json has no underside-exhaust data (slotType-2
+            // ships.json has no underside-exhaust data (slotType-3
             // "engine" mounts are hardpoints, NOT exhausts), and
             // the game derives the fly jets from the mesh's own
             // underside instead (Hardpoints.DeriveExhaustFromMesh).
@@ -314,9 +327,9 @@ namespace Groundfire
             json.primaryMounts = MapMounts(ship, 0, lenZ, ship.modelLength, scale, groundOffset);
             json.secondaryMounts = MapMounts(ship, 1, lenZ, ship.modelLength, scale, groundOffset);
             json.turretMounts = HardpointSet.PadTurretMounts(
-                MapMounts(ship, 3, lenZ, ship.modelLength, scale, groundOffset),
+                MapMounts(ship, 2, lenZ, ship.modelLength, scale, groundOffset),
                 json.colliderCenter, json.colliderSize);
-            json.engineMounts = MapMounts(ship, 2, lenZ, ship.modelLength, scale, groundOffset);
+            json.engineMounts = MapMounts(ship, 3, lenZ, ship.modelLength, scale, groundOffset);
             json.exhaustPorts = new Vector3[0];
             File.WriteAllText(Path.Combine(derivedFolder, "mod.json"),
                 JsonUtility.ToJson(json, true));
@@ -426,7 +439,7 @@ namespace Groundfire
         /// 0) fire FORWARD, so the PRIMARY mounts' mean Z is the nose:
         /// mean +Z means a +Z nose, which RuntimeGlbLoader's mirror-Z
         /// lands nose-backwards. The old all-mounts mean mixed forward
-        /// guns with rear turret mounts (slotType 3) and flipped sign
+        /// guns with rear engine mounts (slotType 3) and flipped sign
         /// between ships — it called the Forever Batwing's nose -Z
         /// (6 primaries at mean +761) when it is +Z, and the ship flew
         /// backwards in-game (2026-11-29). No primary mounts: unknown
