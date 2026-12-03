@@ -182,99 +182,99 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // material_0_0
-                            new GarageVehicleMaterialSpec(0.1018f, 0.1018f, 0.1018f, 0.6644f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1018f, 0.1018f, 0.1018f, 0.6644f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Carosserie_1
-                            new GarageVehicleMaterialSpec(0.2876f, 0.2876f, 0.2876f, 1.0000f, 0.5627f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2876f, 0.2876f, 0.2876f, 1.0000f, 0.5627f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Orange_2
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.6150f, 0.5000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.6150f, 0.5000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Blanck_3
-                            new GarageVehicleMaterialSpec(0.5134f, 0.5134f, 0.5134f, 0.7800f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex0", null, null, null),
+                            new GarageVehicleMaterialSpec(0.5134f, 0.5134f, 0.5134f, 0.7800f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex0", null, null, null, doubleSided: true),
                             // CARBONE_4
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.7496f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex1", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.7496f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex1", null, null, null, doubleSided: true),
                             // Jantes_I_5
-                            new GarageVehicleMaterialSpec(0.3496f, 0.3325f, 0.3325f, 0.1935f, 0.6785f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3496f, 0.3325f, 0.3325f, 0.1935f, 0.6785f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Lumire_Orange_6
-                            new GarageVehicleMaterialSpec(1.0000f, 0.4513f, 0.0000f, 0.5307f, 1.0000f, 1.0000f, false, true, 1.0000f, 0.3657f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 0.4513f, 0.0000f, 0.5307f, 1.0000f, 1.0000f, false, true, 1.0000f, 0.3657f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Jantes_7
-                            new GarageVehicleMaterialSpec(0.3673f, 0.3673f, 0.3673f, 1.0000f, 0.5992f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3673f, 0.3673f, 0.3673f, 1.0000f, 0.5992f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // material_8
-                            new GarageVehicleMaterialSpec(0.2080f, 0.2070f, 0.2070f, 0.8590f, 0.2079f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2080f, 0.2070f, 0.2070f, 0.8590f, 0.2079f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_001_9
-                            new GarageVehicleMaterialSpec(0.4133f, 0.4133f, 0.4133f, 0.6037f, 0.2017f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.4133f, 0.4133f, 0.4133f, 0.6037f, 0.2017f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Rouge_10
-                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 0.9381f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 0.9381f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Vert_11
-                            new GarageVehicleMaterialSpec(0.0780f, 0.9063f, 0.0000f, 0.6005f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0780f, 0.9063f, 0.0000f, 0.6005f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Blanc_12
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3148f, 0.7308f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3148f, 0.7308f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_003_13
-                            new GarageVehicleMaterialSpec(0.3584f, 0.3584f, 0.3584f, 0.6568f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3584f, 0.3584f, 0.3584f, 0.6568f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_038_14
-                            new GarageVehicleMaterialSpec(0.0900f, 0.0900f, 0.0900f, 0.5660f, 0.1482f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0900f, 0.0900f, 0.0900f, 0.5660f, 0.1482f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_039_15
-                            new GarageVehicleMaterialSpec(0.1500f, 0.1500f, 0.1500f, 0.6478f, 0.7264f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1500f, 0.1500f, 0.1500f, 0.6478f, 0.7264f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_040_16
-                            new GarageVehicleMaterialSpec(0.5500f, 0.5500f, 0.5500f, 0.7421f, 0.7760f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.5500f, 0.5500f, 0.5500f, 0.7421f, 0.7760f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_041_17
-                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0716f, 0.0000f, 0.5000f, 1.0000f, false, true, 1.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0716f, 0.0000f, 0.5000f, 1.0000f, false, true, 1.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_18
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.7496f, 0.6456f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.7496f, 0.6456f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // BASE_19
-                            new GarageVehicleMaterialSpec(0.3033f, 0.3033f, 0.3033f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3033f, 0.3033f, 0.3033f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_002_20
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.4207f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "TerzoMillennio_tex2", null, null, "TerzoMillennio_tex2_e"),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.4207f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "TerzoMillennio_tex2", null, null, "TerzoMillennio_tex2_e", doubleSided: true),
                             // Lumire_rouge_21
-                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 1.0000f, 0.0000f, 1.0000f, false, true, 1.0000f, 0.1042f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 0.0000f, 0.0000f, 1.0000f, 0.0000f, 1.0000f, false, true, 1.0000f, 0.1042f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_042_22
-                            new GarageVehicleMaterialSpec(0.2233f, 0.2233f, 0.2233f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2233f, 0.2233f, 0.2233f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_017_23
-                            new GarageVehicleMaterialSpec(0.2655f, 0.2655f, 0.2655f, 0.6263f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2655f, 0.2655f, 0.2655f, 0.6263f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Vitres_24
-                            new GarageVehicleMaterialSpec(0.0442f, 0.0433f, 0.0433f, 1.0000f, 1.0000f, 0.7970f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0442f, 0.0433f, 0.0433f, 1.0000f, 1.0000f, 0.7970f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Lumire_blanche_25
-                            new GarageVehicleMaterialSpec(0.6637f, 0.9554f, 1.0000f, 1.0000f, 0.0000f, 1.0000f, false, true, 0.7469f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.6637f, 0.9554f, 1.0000f, 1.0000f, 0.0000f, 1.0000f, false, true, 0.7469f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Tire_26
-                            new GarageVehicleMaterialSpec(0.6424f, 0.6424f, 0.6424f, 0.0000f, 0.6785f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex3", null, null, null),
+                            new GarageVehicleMaterialSpec(0.6424f, 0.6424f, 0.6424f, 0.0000f, 0.6785f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex3", null, null, null, doubleSided: true),
                             // Material_023_27
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3874f, 0.4712f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex4", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3874f, 0.4712f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex4", null, null, null, doubleSided: true),
                             // Tire_001_28
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.3006f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex3", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.3006f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex3", null, null, null, doubleSided: true),
                             // Carbone_29
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.8487f, 0.5886f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex1", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.8487f, 0.5886f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex1", null, null, null, doubleSided: true),
                             // Material_018_30
-                            new GarageVehicleMaterialSpec(0.1433f, 0.1433f, 0.1433f, 0.5461f, 0.6605f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1433f, 0.1433f, 0.1433f, 0.5461f, 0.6605f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_025_31
-                            new GarageVehicleMaterialSpec(0.5500f, 0.0000f, 0.0225f, 0.5978f, 0.5959f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.5500f, 0.0000f, 0.0225f, 0.5978f, 0.5959f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_026_32
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0655f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0655f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_027_33
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_028_34
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.1107f, 0.8469f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex5", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.1107f, 0.8469f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex5", null, null, null, doubleSided: true),
                             // Material_029_35
-                            new GarageVehicleMaterialSpec(0.2434f, 0.2434f, 0.2434f, 0.5756f, 0.7362f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2434f, 0.2434f, 0.2434f, 0.5756f, 0.7362f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Volant_003_36
-                            new GarageVehicleMaterialSpec(0.3933f, 0.3933f, 0.3933f, 0.4165f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3933f, 0.3933f, 0.3933f, 0.4165f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_030_37
-                            new GarageVehicleMaterialSpec(0.0561f, 0.0259f, 0.0757f, 0.2435f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0561f, 0.0259f, 0.0757f, 0.2435f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_031_38
-                            new GarageVehicleMaterialSpec(0.1100f, 0.1100f, 0.1100f, 0.5018f, 0.2122f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1100f, 0.1100f, 0.1100f, 0.5018f, 0.2122f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_032_39
-                            new GarageVehicleMaterialSpec(0.4167f, 0.4167f, 0.4167f, 0.7528f, 0.7878f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.4167f, 0.4167f, 0.4167f, 0.7528f, 0.7878f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_033_40
-                            new GarageVehicleMaterialSpec(0.4900f, 0.4900f, 0.4900f, 0.5535f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.4900f, 0.4900f, 0.4900f, 0.5535f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Fer_001_41
-                            new GarageVehicleMaterialSpec(0.4067f, 0.4067f, 0.4067f, 0.3148f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.4067f, 0.4067f, 0.4067f, 0.3148f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_034_42
-                            new GarageVehicleMaterialSpec(0.3584f, 0.3584f, 0.3584f, 0.3764f, 0.4103f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.3584f, 0.3584f, 0.3584f, 0.3764f, 0.4103f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_036_43
-                            new GarageVehicleMaterialSpec(0.1700f, 0.1700f, 0.1700f, 0.5387f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1700f, 0.1700f, 0.1700f, 0.5387f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_037_44
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Material_044_45
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3874f, 0.6840f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex4", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.3874f, 0.6840f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TerzoMillennio_tex4", null, null, null, doubleSided: true),
                             // Material_049_46
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.5044f, 1.0000f, 0.1143f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.5044f, 1.0000f, 0.1143f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.MercHovercar:
@@ -352,22 +352,22 @@ namespace Groundfire
                         GroundOffset = 0.6696f, HoverLift = 0.0000f,
                         Materials = new GarageVehicleMaterialSpec[]
                         {
-                            // steel_0
+                            // steel_0 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.4845f, 0.4845f, 0.4845f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TronCitizenCar_tex0", null, null, null),
                             // colored_glass_1
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TronCitizenCar_tex0", null, "TronCitizenCar_tex2_n", null),
-                            // steel_2_2
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "TronCitizenCar_tex0", null, "TronCitizenCar_tex2_n", null, doubleSided: true),
+                            // steel_2_2 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.4000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, "TronCitizenCar_tex1", null, "TronCitizenCar_tex2_n", "TronCitizenCar_tex1_e"),
                             // light_3
-                            new GarageVehicleMaterialSpec(0.2492f, 0.8273f, 1.0000f, 0.0000f, 0.4000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null),
-                            // plastic_4
+                            new GarageVehicleMaterialSpec(0.2492f, 0.8273f, 1.0000f, 0.0000f, 0.4000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null, doubleSided: true),
+                            // plastic_4 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.1079f, 0.1079f, 0.1079f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, "TronCitizenCar_tex3_n", null),
-                            // glass_5
+                            // glass_5 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.1141f, 0.1141f, 0.1141f, 0.0000f, 0.4000f, 0.8163f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, "TronCitizenCar_tex3_n", null),
-                            // wheel_6
+                            // wheel_6 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.2646f, 0.2646f, 0.2646f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
                             // interior_7
-                            new GarageVehicleMaterialSpec(0.1079f, 0.1079f, 0.1079f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, "TronCitizenCar_tex2_n", null),
+                            new GarageVehicleMaterialSpec(0.1079f, 0.1079f, 0.1079f, 0.0000f, 0.4000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, "TronCitizenCar_tex2_n", null, doubleSided: true),
                         },
                     };
                 case VehicleId.RetroCar:
@@ -380,25 +380,25 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // material_0
-                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0437f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0437f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // material_1_1
-                            new GarageVehicleMaterialSpec(0.9028f, 0.8881f, 0.9063f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9028f, 0.8881f, 0.9063f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // white_2
-                            new GarageVehicleMaterialSpec(1.0000f, 0.8839f, 0.7083f, 0.0000f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 0.8839f, 0.7083f, 0.0000f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // black_3
-                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
-                            // Material_002_4
+                            new GarageVehicleMaterialSpec(0.0000f, 0.0000f, 0.0000f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
+                            // Material_002_4 (manifest doubleSided: false — stays single-sided)
                             new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.5000f, 1.0000f, false, true, 1.0000f, 1.0000f, 1.0000f, 1.0000f, null, null, null, null),
                             // Material_001_5
-                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0437f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.0000f, 0.0437f, 0.0000f, 1.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // glass__6
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 1.0000f, 0.0625f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 1.0000f, 0.0625f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // black_001_7
-                            new GarageVehicleMaterialSpec(0.2930f, 0.2930f, 0.2930f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.2930f, 0.2930f, 0.2930f, 0.0000f, 0.5000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // glass_001_8
-                            new GarageVehicleMaterialSpec(0.9063f, 0.4622f, 0.1138f, 0.0000f, 1.0000f, 1.0000f, false, true, 1.0000f, 0.6817f, 0.0973f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.4622f, 0.1138f, 0.0000f, 1.0000f, 1.0000f, false, true, 1.0000f, 0.6817f, 0.0973f, 1.0000f, null, null, null, null, doubleSided: true),
                             // glass_9
-                            new GarageVehicleMaterialSpec(0.8469f, 0.8852f, 1.0000f, 0.0000f, 1.0000f, 0.0868f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.8469f, 0.8852f, 1.0000f, 0.0000f, 1.0000f, 0.0868f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.FutureCar:
@@ -455,9 +455,9 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // Material_001_0
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkCar_tex0", "CyberpunkCar_tex1_mg", "CyberpunkCar_tex2_n", null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 1.0000f, 0.0000f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "CyberpunkCar_tex0", "CyberpunkCar_tex1_mg", "CyberpunkCar_tex2_n", null, doubleSided: true),
                             // Material_002_1
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0000f, 1.0000f, true, true, 1.0000f, 1.0000f, 1.0000f, 6.6286f, "CyberpunkCar_tex3", "CyberpunkCar_tex4_mg", "CyberpunkCar_tex6_n", "CyberpunkCar_tex5_e"),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0000f, 1.0000f, true, true, 1.0000f, 1.0000f, 1.0000f, 6.6286f, "CyberpunkCar_tex3", "CyberpunkCar_tex4_mg", "CyberpunkCar_tex6_n", "CyberpunkCar_tex5_e", doubleSided: true),
                         },
                     };
                 case VehicleId.Corvette:
@@ -488,21 +488,21 @@ namespace Groundfire
                         Materials = new GarageVehicleMaterialSpec[]
                         {
                             // Wheel_FL_gameasset_Mat_1_0
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null, doubleSided: true),
                             // Wheel_RL_gameasset_Mat_1_1
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null, doubleSided: true),
                             // Wheel_FR_gameasset_Mat_1_2
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null, doubleSided: true),
                             // Wheel_RR_gameasset_Mat_1_3
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex0", null, null, null, doubleSided: true),
                             // Body_gameasset_Mat_1_4
-                            new GarageVehicleMaterialSpec(0.1545f, 0.1732f, 0.1818f, 1.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.1545f, 0.1732f, 0.1818f, 1.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // material_0_5
-                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 0.5774f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex1", null, null, null),
+                            new GarageVehicleMaterialSpec(1.0000f, 1.0000f, 1.0000f, 0.0000f, 0.0841f, 0.5774f, true, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, "MuscleCar_tex1", null, null, null, doubleSided: true),
                             // Body_gameasset_Mat_5_6
-                            new GarageVehicleMaterialSpec(0.9059f, 0.3947f, 0.1093f, 1.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9059f, 0.3947f, 0.1093f, 1.0000f, 0.0841f, 1.0000f, false, false, 0.0000f, 0.0000f, 0.0000f, 1.0000f, null, null, null, null, doubleSided: true),
                             // Body_gameasset_Mat_6_7
-                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.0841f, 1.0000f, false, true, 1.0000f, 0.9025f, 0.2328f, 1.0000f, null, null, null, null),
+                            new GarageVehicleMaterialSpec(0.9063f, 0.9063f, 0.9063f, 0.0000f, 0.0841f, 1.0000f, false, true, 1.0000f, 0.9025f, 0.2328f, 1.0000f, null, null, null, null, doubleSided: true),
                         },
                     };
                 case VehicleId.PoliceCar:
