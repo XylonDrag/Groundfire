@@ -2855,6 +2855,16 @@ namespace Groundfire
                             new Vector3(2.1000f, 0.0600f, -4.5500f),
                         },
                     };
+                case VehicleId.VolNoor:
+                    // 2026-12-03 build #59 (hardpoint audit): GoF1 Vol Noor
+                    // uses the byte-identical GoF2 Vol Noor mesh
+                    // (ship_042_retro.aem; staged OBJs byte-identical, MD5
+                    // 3186912d7696a91136568e93457225af) with identical spec
+                    // (5.267 x 0.899 x 6.00 m, GroundOffset 0.45) — copy
+                    // Gof2VolNoor's mounts verbatim (verified original GoF2
+                    // mounts, weapons_hd.bin idx 42). Was on the Mammoth
+                    // defaults (guns 0.85 m ahead of the nose).
+                    return Gof2ShipSpecs.Hardpoints(VehicleId.Gof2VolNoor);
                 default: // Mammoth
                     // 2026-11-29 gof2ships: converted GoF2 stock ships derive
                     // their hardpoints from the REAL GoF2 mounts (weapons_hd.bin,
@@ -2876,23 +2886,108 @@ namespace Groundfire
                     if (cd2Spec != null)
                     {
                         float w = cd2Spec.Width, h = cd2Spec.Height, l = cd2Spec.Length;
+                        Vector3[] primaryMounts = new Vector3[]
+                        {
+                            new Vector3(w * 0.30f, h * 0.75f, l * 0.48f),
+                            new Vector3(-w * 0.30f, h * 0.75f, l * 0.48f),
+                        };
+                        Vector3[] turretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, h * 1.02f, l * 0.15f),
+                            new Vector3(0f, h * 1.02f, -l * 0.25f),
+                        };
+                        // 2026-12-03 build #59 (hardpoint audit): the 6 CD2
+                        // tanks have ONE central barrel (muzzle at the barrel
+                        // tip) and ONE turret pivoting on its base — not the
+                        // generic formula's twin sponson guns + roof turret
+                        // (which floats above the whole vehicle). Muzzle /
+                        // turret pivot from the CD2 prefab turret/gun
+                        // Transforms + level1 shootingPoint (muzzle tip =
+                        // fire origin, proven to <=25 mm); secondaries /
+                        // engine / exhaust keep the formula values (CD2 has
+                        // no missiles/secondary weapons — no original data).
+                        // PadTurretMounts supplies the 2nd slot 1 m behind
+                        // the centreline pivot.
+                        Vector3 cd2ColliderCenter = new Vector3(0f, h * 0.5f, 0f);
+                        Vector3 cd2ColliderSize = new Vector3(w, h, l);
+                        switch (id)
+                        {
+                            case VehicleId.CD2Tank:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(-0.009f, 2.142f, 5.124f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.022f, 1.684f, -0.787f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                            case VehicleId.CD2TankFastfire:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(-0.010f, 2.888f, 3.945f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.008f, 2.274f, -0.619f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                            case VehicleId.CD2TankHeavy:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(0.001f, 3.048f, 5.259f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.000f, 2.318f, -1.558f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                            case VehicleId.CD2TankLight:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(0.005f, 2.014f, 3.770f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.000f, 1.704f, -0.575f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                            case VehicleId.CD2TankRegular:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(0.012f, 2.148f, 5.129f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.009f, 1.815f, -0.893f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                            case VehicleId.CD2TankSmasher:
+                                primaryMounts = new Vector3[]
+                                {
+                                    new Vector3(-0.008f, 3.477f, 3.176f),
+                                };
+                                turretMounts = HardpointSet.PadTurretMounts(
+                                    new Vector3[]
+                                    {
+                                        new Vector3(0.000f, 2.951f, -0.282f),
+                                    }, cd2ColliderCenter, cd2ColliderSize);
+                                break;
+                        }
                         return new HardpointSet
                         {
-                            PrimaryMounts = new Vector3[]
-                            {
-                                new Vector3(w * 0.30f, h * 0.75f, l * 0.48f),
-                                new Vector3(-w * 0.30f, h * 0.75f, l * 0.48f),
-                            },
+                            PrimaryMounts = primaryMounts,
                             SecondaryMounts = new Vector3[]
                             {
                                 new Vector3(w * 0.30f, h * 0.85f, l * 0.30f),
                                 new Vector3(-w * 0.30f, h * 0.85f, l * 0.30f),
                             },
-                            TurretMounts = new Vector3[]
-                            {
-                                new Vector3(0f, h * 1.02f, l * 0.15f),
-                                new Vector3(0f, h * 1.02f, -l * 0.25f),
-                            },
+                            TurretMounts = turretMounts,
                             EngineMounts = new Vector3[]
                             {
                                 new Vector3(0f, h * 0.35f, -l * 0.5f),

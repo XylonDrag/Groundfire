@@ -2813,66 +2813,76 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.Gof2DarkAngel:
+                    // 2026-12-03 build #59 (hardpoint audit): mounts were
+                    // computed from the stock .aem bounds centre, but the
+                    // staged mesh is the FHD .aem whose Z centre is mirrored
+                    // (dz +0.214 m) — every mount shifts +Z, X/Y unchanged.
+                    // (Was: engines at z -2.771 poked 0.075 m past the tail.)
                     return new HardpointSet
                     {
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(-1.811f, 0.643f, 0.441f),
-                            new Vector3(-2.341f, 0.396f, 1.798f),
-                            new Vector3(1.811f, 0.643f, 0.441f),
-                            new Vector3(2.341f, 0.396f, 1.798f),
+                            new Vector3(-1.811f, 0.643f, 0.655f),
+                            new Vector3(-2.341f, 0.396f, 2.012f),
+                            new Vector3(1.811f, 0.643f, 0.655f),
+                            new Vector3(2.341f, 0.396f, 2.012f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(-1.089f, 0.672f, 0.205f),
-                            new Vector3(1.089f, 0.672f, 0.205f),
+                            new Vector3(-1.089f, 0.672f, 0.419f),
+                            new Vector3(1.089f, 0.672f, 0.419f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             new Vector3[]
                             {
-                                new Vector3(0f, 1.583f, -0.775f),
+                                new Vector3(0f, 1.583f, -0.561f),
                             }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(0f, 1.053f, -1.736f),
-                            new Vector3(0.465f, 1.565f, -2.771f),
-                            new Vector3(-0.472f, 1.565f, -2.771f),
+                            new Vector3(0f, 1.053f, -1.522f),
+                            new Vector3(0.465f, 1.565f, -2.557f),
+                            new Vector3(-0.472f, 1.565f, -2.557f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(0f, 0.06f, -1.736f),
-                            new Vector3(0.465f, 0.06f, -2.771f),
-                            new Vector3(-0.472f, 0.06f, -2.771f),
+                            new Vector3(0f, 0.06f, -1.522f),
+                            new Vector3(0.465f, 0.06f, -2.557f),
+                            new Vector3(-0.472f, 0.06f, -2.557f),
                         },
                     };
                 case VehicleId.Gof2NTirrk:
+                    // 2026-12-03 build #59 (hardpoint audit): mounts were
+                    // computed from the stock .aem bounds centre, but the
+                    // staged mesh is the FHD .aem whose Z centre is mirrored
+                    // (dz +0.789 m) — every mount shifts +Z, X/Y unchanged.
+                    // (Was: primaries at z 1.49 instead of 2.278; nose is 3.0.)
                     return new HardpointSet
                     {
                         PrimaryMounts = new Vector3[]
                         {
-                            new Vector3(1.771f, 0.098f, 1.49f),
-                            new Vector3(-1.771f, 0.098f, 1.49f),
+                            new Vector3(1.771f, 0.098f, 2.278f),
+                            new Vector3(-1.771f, 0.098f, 2.278f),
                         },
                         SecondaryMounts = new Vector3[]
                         {
-                            new Vector3(-1.013f, 0.24f, 1.555f),
-                            new Vector3(1.013f, 0.24f, 1.555f),
-                            new Vector3(0.998f, 0.24f, 1.555f),
-                            new Vector3(-0.998f, 0.24f, 1.555f),
+                            new Vector3(-1.013f, 0.24f, 2.344f),
+                            new Vector3(1.013f, 0.24f, 2.344f),
+                            new Vector3(0.998f, 0.24f, 2.344f),
+                            new Vector3(-0.998f, 0.24f, 2.344f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
                             HardpointSet.Empty(), colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
-                            new Vector3(1.771f, 0.269f, -1.059f),
-                            new Vector3(-1.771f, 0.269f, -1.059f),
-                            new Vector3(0f, 0.744f, -2.373f),
+                            new Vector3(1.771f, 0.269f, -0.27f),
+                            new Vector3(-1.771f, 0.269f, -0.27f),
+                            new Vector3(0f, 0.744f, -1.584f),
                         },
                         ExhaustPorts = new Vector3[]
                         {
-                            new Vector3(1.771f, 0.06f, -1.059f),
-                            new Vector3(-1.771f, 0.06f, -1.059f),
-                            new Vector3(0f, 0.06f, -2.373f),
+                            new Vector3(1.771f, 0.06f, -0.27f),
+                            new Vector3(-1.771f, 0.06f, -0.27f),
+                            new Vector3(0f, 0.06f, -1.584f),
                         },
                     };
                 default:
