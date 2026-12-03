@@ -972,6 +972,69 @@ namespace Groundfire
                 rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
                     0.35f, null, null, false, exhaustSettings);
             }
+            else if (id == VehicleId.TumblerRigged)
+            {
+                frontZ = 3.10f;
+                // 2026-12-02 build #54: second Tumbler — Sketchfab
+                // "The Tumbler - Textured and Rigged" by Light.k
+                // (CC-BY-4.0). Imported mesh: 111,420 verts /
+                // 202,326 tris (NOT decimated — the standing hi-poly
+                // rule; the 35.0 MB OBJ is the cost of the source's
+                // 202.5k-triangle Arkham Knight DLC model). Nose +Z,
+                // up +Y, centred at origin; bounds X 1244.77 x Y
+                // 642.98 x Z 1994.44 in source units. Scale
+                // 0.00311314 makes it 6.209 m long (3.875 m wide x
+                // 2.002 m high — the Arkham Knight Tumbler is bigger
+                // than the Gravity Jack Tumbler, 4.62 m long); child
+                // offset +1.0008 m puts the lowest point (tyre
+                // contact patches, -321.490 source units) on y = 0.
+                // The source is a SKINNED mesh (1 skin, 209 joints):
+                // the converter applied the full glTF skinning
+                // equation to the bind pose — the rig does NOT carry
+                // over, the vehicle is a static pose like every
+                // other built-in. Orientation verified from a fresh
+                // preview of the final OBJ+PNG pair: front wheels +
+                // low nose at the +Z (red) end, big rear tyres +
+                // rear jet at the -Z (blue) end, wheels on the grid
+                // plane. No separate wheel objects in the source
+                // mesh, so no WheelFL/FR/RL/RR children. No thruster
+                // bar — the rear flame sits on the engine's rear
+                // face (engine mount (0, 1.03, -3.04), measured from
+                // the OBJ). Exhaust is the yellow default
+                // (DefaultColorFor: only the 1989 Batmobile is blue,
+                // Batwings red) — isMainThruster stays false (true
+                // is Batmobile-only: the disc is named
+                // "ExhaustDisc"/"ExhaustCore" here). Flame 0.50 m —
+                // same as the first Tumbler's, sized to the jet.
+                Mesh tumblerRiggedMesh = Resources.Load<Mesh>("TumblerRigged/TumblerRigged");
+                if (tumblerRiggedMesh != null)
+                {
+                    GameObject body = new GameObject("Body");
+                    body.transform.SetParent(root.transform, false);
+                    body.transform.localPosition = new Vector3(0f, 1.0008f, 0f);
+                    body.transform.localScale = new Vector3(0.00311314f, 0.00311314f, 0.00311314f);
+                    MeshFilter filter = body.AddComponent<MeshFilter>();
+                    filter.mesh = tumblerRiggedMesh;
+                    MeshRenderer renderer = body.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = TumblerRiggedMaterial();
+                }
+                else
+                {
+                    // Imported mesh missing (e.g. Resources import failed):
+                    // fall back to a plain box body so the vehicle still
+                    // spawns and drives instead of crashing the spawn.
+                    Debug.LogError("[VehicleBuilder] TumblerRigged mesh not found at Resources/TumblerRigged/TumblerRigged — using fallback body.");
+                    Part(root, "Chassis", PrimitiveType.Cube, new Vector3(0f, 1.00f, 0f),
+                        new Vector3(3.88f, 0.5f, 6.21f),
+                        MatMetal("tumblerRiggedFallbackBody", new Color(0.05f, 0.05f, 0.06f), 0.35f, 0.5f));
+                }
+                // Footprint of the scaled mesh: 3.875 m wide x 6.209 m
+                // long, 2.002 m tall; collider centre y 1.00 covers
+                // body + roof.
+                AddCollider(root, new Vector3(0f, 1.00f, 0f), new Vector3(3.88f, 2.00f, 6.21f));
+                rearExhaust = AddRearExhaustFlame(root, hp.EngineMounts,
+                    0.50f, null, null, false, exhaustSettings);
+            }
             else if (Gof2ShipSpecs.IsImported(id))
             {
                 // 2026-11-29 gof2ships: converted GoF2 stock ship (OBJ in
@@ -1744,6 +1807,56 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.45f);
             materialCache["batpodBody"] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Second Tumbler material (2026-12-02 build #54), built in
+        /// code from the single imported texture
+        /// (Resources/TumblerRigged/): diffuse as Base Map only —
+        /// same shape as TumblerMaterial, same reason for the
+        /// override: the runtime world has NO reflection probes, so
+        /// the loader's metallic-0.9 fallback would read as a flat
+        /// black silhouette. This texture is the Body material's
+        /// baseColor (2048x2048, mean RGB 33.7/32.9/33.1, 7.3%
+        /// near-black) — the other 8 baseColor textures (tyres,
+        /// wheels, interior, small/medium parts, undercarriage)
+        /// were NOT staged, so every part samples this one texture
+        /// with its own UVs; all nine are dark (means 13-48), so
+        /// the error is bounded (dark parts stay dark). The Glass
+        /// canopy (baseColorFactor 0.8 grey, alpha 0.47) renders as
+        /// dark body texture instead of light grey glass — the same
+        /// class of compromise as build #51's unstaged emissive.
+        /// The 9 blue-dominant images in the GLB are NORMAL maps,
+        /// not colour. The preview viewer renders this mesh+texture
+        /// correctly at metalness 0.35 / roughness 0.55, so the fix
+        /// matches it: _Metallic 0.35 / _Smoothness 0.45. The
+        /// material is cached — the second Tumbler is a single
+        /// built-in vehicle.
+        /// </summary>
+        private static Material TumblerRiggedMaterial()
+        {
+            Material cached;
+            if (materialCache.TryGetValue("tumblerRiggedBody", out cached))
+            {
+                return cached;
+            }
+            Shader shader = FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[VehicleBuilder] No usable shader found for the second Tumbler material.");
+                return null;
+            }
+            Texture2D diffuse = Resources.Load<Texture2D>("TumblerRigged/diffuse");
+            Material mat = RuntimeTextureLoader.BuildVehicleMaterial(
+                diffuse, null, null, null, null, null, shader);
+            if (mat == null)
+            {
+                return null;
+            }
+            mat.SetFloat("_Metallic", 0.35f);
+            mat.SetFloat("_Smoothness", 0.45f);
+            materialCache["tumblerRiggedBody"] = mat;
             return mat;
         }
 

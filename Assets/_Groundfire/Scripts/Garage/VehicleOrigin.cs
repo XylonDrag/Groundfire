@@ -144,6 +144,10 @@ namespace Groundfire
                 // 2026-12-02 build #53: Batpod — Sketchfab "Batpod -
                 // Batman" by unleasharun (CC-BY-4.0, CreditsUI).
                 case VehicleId.Batpod: return "Sketchfab — unleasharun";
+                // 2026-12-02 build #54: second Tumbler — Sketchfab
+                // "The Tumbler - Textured and Rigged" by Light.k
+                // (CC-BY-4.0, CreditsUI).
+                case VehicleId.TumblerRigged: return "Sketchfab — Light.k";
                 case VehicleId.Nemesis: return "Sketchfab — Swiss_Fox";
                 case VehicleId.TerzoMillennio: return "Sketchfab — SDC Performance";
                 case VehicleId.MercHovercar: return "Sketchfab — Karol Miklas";

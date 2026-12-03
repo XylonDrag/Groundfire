@@ -1855,6 +1855,22 @@ namespace Groundfire
                     // top CD2 cars (29,000–32,000).
                     return new VehicleData(VehicleId.Batpod, "Batpod",
                         28000, 50f, 30f, 1.9f, 250f, 4, "Light MG", 10f, 8f);
+                case VehicleId.TumblerRigged:
+                    // 2026-12-02 build #54: second Tumbler — Sketchfab
+                    // "The Tumbler - Textured and Rigged" by Light.k
+                    // (CC-BY-4.0). Same vehicle as the first Tumbler,
+                    // different model — so the first Tumbler's stats
+                    // (TopSpeed 44, Accel 24, TurnRate 1.4, HP 600)
+                    // carry over unchanged: no stat difference is
+                    // justified by the model alone. Price 25,000 cr —
+                    // the same band as the first Tumbler (25,000),
+                    // not a premium: it is a second version of the
+                    // same vehicle, and the two sit side by side in
+                    // the garage at the same price. Cargo 6, Light MG
+                    // primary 10 dmg / 8 per s, no missiles — same as
+                    // the first Tumbler.
+                    return new VehicleData(VehicleId.TumblerRigged, "Dark Knight Tumbler II",
+                        25000, 44f, 24f, 1.4f, 600f, 6, "Light MG", 10f, 8f);
                 default:
                     return new VehicleData(id, id.ToString(),
                         0, 30f, 16f, 1.2f, 100f, 6, "Light MG", 8f, 8f);

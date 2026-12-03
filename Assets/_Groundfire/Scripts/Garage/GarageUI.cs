@@ -1871,7 +1871,10 @@ namespace Groundfire
                 // 2026-12-02 build #51: Dark Knight Tumbler, 25,000 cr —
                 // price-inserted between Gryphon (24,100) and MoonRover
                 // (26,000).
-                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
+                // 2026-12-02 build #54: second Tumbler ("Dark Knight
+                // Tumbler II"), also 25,000 cr — same price, so it
+                // sits directly after the first Tumbler.
+                VehicleId.Gryphon, VehicleId.Tumbler, VehicleId.TumblerRigged, VehicleId.MoonRover, VehicleId.Gof2NightOwl, VehicleId.Nasrrk,
                 // 2026-12-02 build #53: Batpod, 28,000 cr —
                 // price-inserted between Nasrrk (26,900) and Draaken
                 // (28,900).

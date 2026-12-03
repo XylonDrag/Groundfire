@@ -252,6 +252,56 @@ namespace Groundfire
                             new Vector3(0.25f, 0.06f, -0.75f),
                         },
                     };
+                case VehicleId.TumblerRigged:
+                    // 2026-12-02 build #54: second Tumbler.
+                    // All mounts measured from the converted OBJ
+                    // (Arwing scale 1994.4448, builder scale
+                    // 0.00311314 -> 3.875 W x 2.002 H x 6.209 L m;
+                    // ground offset 1.0008 m; frontZ 3.10 m) the
+                    // same way the first Tumbler's were, in-game
+                    // coords (y from the ground = OBJ y + 1.0008):
+                    // twin-gun muzzles at the nose, missile rails
+                    // above them, turrets on the canopy peak + rear
+                    // deck, engine mount ON the rear jet nozzle
+                    // face (jet centroid y 1.03 m, rear face z
+                    // -3.10 m), underside corners from the spec
+                    // dims (halfW 1.79, halfL 2.70). The mount
+                    // fractions match the first Tumbler's exactly
+                    // (primary z 93% of frontZ, turret y 88% of
+                    // height, engine y 52% of height) — the two
+                    // Tumblers are the same vehicle shape, and the
+                    // Arkham Knight DLC model is simply bigger
+                    // (6.21 m vs 4.62 m) and wider (3.88 m vs
+                    // 2.84 m) than the Gravity Jack model.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 0.91f, 2.89f),
+                            new Vector3(-0.55f, 0.91f, 2.89f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.55f, 1.16f, 2.30f),
+                            new Vector3(-0.55f, 1.16f, 2.30f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.76f, 1.21f),
+                            new Vector3(0f, 1.16f, -2.02f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0f, 1.03f, -3.04f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(-1.79f, 0.06f, 2.70f),
+                            new Vector3(1.79f, 0.06f, 2.70f),
+                            new Vector3(-1.79f, 0.06f, -2.70f),
+                            new Vector3(1.79f, 0.06f, -2.70f),
+                        },
+                    };
                 case VehicleId.DeLorean:
                     return new HardpointSet
                     {

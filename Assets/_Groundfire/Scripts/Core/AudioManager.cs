@@ -1301,6 +1301,25 @@ namespace Groundfire
             {
                 return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
+            // 2026-12-02 (Jesse, build #54): the second Tumbler
+            // ("Dark Knight Tumbler II") plays the Dark Knight
+            // medley — the same Batman Begins & Dark Knight medley
+            // clip the first Tumbler, TDKR THE BAT and the Batpod
+            // use (build #51 stages the file and owns the
+            // darkKnightMedleyClip field + load; this branch only
+            // selects it). Built-in only (TumblerRigged = 298),
+            // same SelectedDef == null guard as the Batmobile, so a
+            // mod vehicle never matches it here; per-mod music
+            // (checked below) still wins for a mod. Same fallback
+            // as the 1989 medley rule: the synthesized battle loop
+            // if the medley file is missing.
+            bool isTumblerRigged = gameManager != null
+                && gameManager.CurrentVehicle == VehicleId.TumblerRigged
+                && ModManager.SelectedDef == null;
+            if (isTumblerRigged)
+            {
+                return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
+            }
             // 2026-11-29 (Jesse): the Batman Forever fanfare whenever
             // the Batman Forever Batwing is equipped — flying or
             // driving. It loops and never swaps back to the cyberpunk

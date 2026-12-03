@@ -128,7 +128,7 @@ namespace Groundfire
             // claimed here; the composer is not guessed.
             new CreditEntry("MUSIC",
                 "Batman Begins & Dark Knight Medley", "Batman", "Non-commercial fan work", "",
-                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
+                "Fan-made medley supplied by Jesse, played for the Dark Knight Tumbler, Dark Knight Tumbler II, TDKR THE BAT and the Batpod — the file's own tags name no composer"),
             // 2026-11-30 (Jesse): the docking voice line that plays in
             // every hangar — "Ground crew is ready. Welcome home!" —
             // taken from Space Commander: War and Trade.
@@ -238,6 +238,16 @@ namespace Groundfire
                 "Batpod — Batman", "unleasharun", "CC-BY-4.0",
                 "https://sketchfab.com/3d-models/batpod-batman-4bafed3b08d74541aa1ed89da366f831",
                 "Fan-made model by unleasharun — the Batpod from The Dark Knight movie trilogy"),
+            // 2026-12-02 build #54: second Tumbler — Sketchfab "The
+            // Tumbler - Textured and Rigged" by Light.k, CC
+            // Attribution 4.0 (commercial use allowed, author must
+            // be credited — verified from the Sketchfab API, license
+            // slug "by"). 202,326 triangles, 111,420 vertices. The
+            // author asks for credit in the model description.
+            new CreditEntry("DOWNLOADED MODELS",
+                "The Tumbler — Textured and Rigged", "Light.k", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/the-tumbler-textured-and-rigged-3543bd1c6e6e48c9b55fded42329516a",
+                "Fan-made model by Light.k — the Tumbler from The Dark Knight movie trilogy (Arkham Knight DLC Tumbler)"),
             new CreditEntry("DOWNLOADED MODELS",
                 "1985 DeLorean DMC-12 Time Machine", "VTX", "CC-BY-NC-SA-4.0",
                 "https://sketchfab.com/3d-models/1985-delorean-dmc-12-time-machine-bttf-6fdfe2e2adba4886b48cc523871e88be",
