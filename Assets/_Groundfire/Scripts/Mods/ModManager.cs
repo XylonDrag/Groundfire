@@ -339,6 +339,67 @@ namespace Groundfire
                 SelectedModId = null;
                 Debug.LogWarning("[ModManager] Selected mod '" + previousSelection + "' is gone; selection cleared.");
             }
+            MigrateBatjetScalesOnce();
+        }
+
+        /// <summary>One-time migration (2026-12-03, build #69,
+        /// Jesse: "Make all my batjet mods the same scale as the
+        /// 1989 Batwing"). Batjet mods now default to 2.30x (see
+        /// VehicleScaleStore.DefaultScaleForKey), but a stored
+        /// PlayerPrefs scale always wins over the default — so a
+        /// Batjet mod Jesse had already scaled would have stayed
+        /// at its old size. The first Scan after the update deletes
+        /// the stored scale key of every loaded Batjet mod whose
+        /// stored value is not already 2.30x, so the new default
+        /// applies; the flag makes it run exactly once, so Jesse
+        /// can re-scale any Batjet mod afterwards in Model
+        /// Settings and it sticks. Fresh Batjet imports need no
+        /// migration — they have no stored key and read the 2.30x
+        /// default directly. Follow-up the same day (Jesse: "set
+        /// the built-in Shadowbot to 2.30x too"): the built-in
+        /// THE BATJET SHADOWBOT (VehicleId.BatwingShadowbot) now
+        /// defaults to 2.30x as well, and its stored key gets the
+        /// same one-time reset below — the mods loop cannot see
+        /// it, because it is a roster vehicle, not a loaded mod.
+        /// Scan runs at startup and on every mod-list refresh, so
+        /// the flag guard keeps repeat calls to one GetInt.</summary>
+        private const string BatjetScaleMigrationKey = "Groundfire.BatjetScaleMigrated";
+
+        private static void MigrateBatjetScalesOnce()
+        {
+            if (PlayerPrefs.GetInt(BatjetScaleMigrationKey, 0) == 1)
+            {
+                return;
+            }
+            for (int i = 0; i < mods.Count; i++)
+            {
+                ModVehicleDef def = mods[i];
+                if (def == null || !VehicleScaleStore.IsBatjetMod(def.Id, def.Name))
+                {
+                    continue;
+                }
+                string key = VehicleScaleStore.KeyForMod(def.Id);
+                if (PlayerPrefs.HasKey(key)
+                    && !Mathf.Approximately(PlayerPrefs.GetFloat(key, 1f), VehicleScaleStore.Batwing1989DefaultScale))
+                {
+                    PlayerPrefs.DeleteKey(key);
+                    Debug.Log("[ModManager] Batjet scale migration: reset '" + def.Id + "' to the 2.30x default.");
+                }
+            }
+            // Built-in THE BATJET SHADOWBOT (follow-up to #69,
+            // Jesse 2026-12-03): same reset as the mods above. A
+            // stored scale for the built-in would otherwise win
+            // over its new 2.30x default, and the loop above never
+            // sees it — it iterates loaded mods only.
+            string shadowbotKey = VehicleScaleStore.KeyFor(VehicleId.BatwingShadowbot);
+            if (PlayerPrefs.HasKey(shadowbotKey)
+                && !Mathf.Approximately(PlayerPrefs.GetFloat(shadowbotKey, 1f), VehicleScaleStore.Batwing1989DefaultScale))
+            {
+                PlayerPrefs.DeleteKey(shadowbotKey);
+                Debug.Log("[ModManager] Batjet scale migration: reset built-in 'BatwingShadowbot' to the 2.30x default.");
+            }
+            PlayerPrefs.SetInt(BatjetScaleMigrationKey, 1);
+            PlayerPrefs.Save();
         }
 
         /// <summary>Selects a mod (or clears with null/empty). Does NOT

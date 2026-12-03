@@ -12,7 +12,12 @@ namespace Groundfire
     /// saves, the way a setting should).
     ///
     /// DEFAULT is 1.0x for every model EXCEPT the 1989 Batmobile
-    /// (1.725x) and the 1989 Batwing (2.30x). The two used to
+    /// (1.725x), the 1989 Batwing (2.30x), the built-in THE BATJET
+    /// SHADOWBOT (2.30x, follow-up to #69, Jesse 2026-12-03:
+    /// "set the built-in Shadowbot to 2.30x too") — and Jesse's
+    /// Batjet mods, which share the 1989 Batwing's 2.30x default
+    /// (build #69, 2026-12-03, Jesse: "Make all my batjet mods
+    /// the same scale as the 1989 Batwing"). The two used to
     /// share a 2.30x default (2026-12-01, Jesse: "make the
     /// batmobile default scale the one in this screenshot" — the
     /// Model Settings shot showing 2.30x; "The 1989 Batwing
@@ -23,7 +28,13 @@ namespace Groundfire
     /// deletes the key, so it returns to the model's default,
     /// not to 1.0x. Stored values always win over the default —
     /// a Batmobile already stored at 2.30x is unaffected by the
-    /// new default.
+    /// new default — so build #69 also ships a one-time
+    /// migration (ModManager.MigrateBatjetScalesOnce) that deletes
+    /// any stored Batjet scale that is not already 2.30x — mod
+    /// keys and the built-in Shadowbot's key alike — so the
+    /// new default actually applies to Batjets Jesse had already
+    /// scaled. After the migration runs once, Jesse can re-scale
+    /// any Batjet in Model Settings and it sticks.
     ///
     /// The multiplier applies ON TOP of the staged base size:
     /// SeaQuest at 1.0x is its current 27 m (OBJ vertices x3 in
@@ -70,34 +81,69 @@ namespace Groundfire
         private const string KeyPrefix = "Groundfire.ModelScale.";
 
         /// <summary>Default scale for a model: 1.725x for the
-        /// 1989 Batmobile, 2.30x for the 1989 Batwing, 1.0x for
-        /// everything else.</summary>
+        /// 1989 Batmobile, 2.30x for the 1989 Batwing and the
+        /// built-in THE BATJET SHADOWBOT (follow-up to #69, Jesse
+        /// 2026-12-03), 1.0x for everything else.</summary>
         public static float DefaultScaleFor(VehicleId id)
         {
             if (id == VehicleId.Batmobile) return BatmobileDefaultScale;
             if (id == VehicleId.Batwing1989) return Batwing1989DefaultScale;
+            if (id == VehicleId.BatwingShadowbot) return Batwing1989DefaultScale;
             return DefaultScale;
         }
 
         /// <summary>Default scale for a scale key: parses the
         /// VehicleId out of a built-in key ("Groundfire.ModelScale.
-        /// Batmobile"); mod keys ("...mod:&lt;folder&gt;") and anything
-        /// unparseable default to 1.0x.</summary>
+        /// Batmobile"); Batjet mod keys ("...mod:&lt;folder&gt;" whose
+        /// folder id carries "batjet") default to the 1989
+        /// Batwing's 2.30x (build #69); every other mod key and
+        /// anything unparseable defaults to 1.0x.</summary>
         public static float DefaultScaleForKey(string key)
         {
             if (!string.IsNullOrEmpty(key) && key.StartsWith(KeyPrefix))
             {
                 string suffix = key.Substring(KeyPrefix.Length);
-                if (!suffix.StartsWith("mod:"))
+                if (suffix.StartsWith("mod:"))
                 {
-                    VehicleId id;
-                    if (System.Enum.TryParse<VehicleId>(suffix, out id))
+                    // 2026-12-03 build #69 (Jesse): Batjet mods
+                    // share the 1989 Batwing's 2.30x default.
+                    if (IsBatjetMod(suffix.Substring(4), null))
                     {
-                        return DefaultScaleFor(id);
+                        return Batwing1989DefaultScale;
                     }
+                    return DefaultScale;
+                }
+                VehicleId id;
+                if (System.Enum.TryParse<VehicleId>(suffix, out id))
+                {
+                    return DefaultScaleFor(id);
                 }
             }
             return DefaultScale;
+        }
+
+        /// <summary>True when a mod is one of Jesse's Batjet mods:
+        /// its folder id or display name contains "batjet"
+        /// (underscores count as spaces, case-insensitive) — the
+        /// same token idiom as VehicleExhaustStore's Batwing
+        /// tokens. Covers batjet_shadowbot_gf and the Ship Mod
+        /// Builder Batjets (batman_forever_batjet,
+        /// batman_vs_superman_batjet,
+        /// kenner_1990_batjet_dark_knight_collection,
+        /// batmans_batjet_toy). Batjet mods default to the 1989
+        /// Batwing's 2.30x (build #69, Jesse 2026-12-03).</summary>
+        public static bool IsBatjetMod(string id, string name)
+        {
+            return MatchesBatjetToken(id) || MatchesBatjetToken(name);
+        }
+
+        private static bool MatchesBatjetToken(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+            return text.ToLowerInvariant().Replace('_', ' ').Contains("batjet");
         }
 
         public static string KeyFor(VehicleId id)
@@ -112,9 +158,9 @@ namespace Groundfire
 
         /// <summary>Scale for a model: the stored value when set,
         /// else the model's default (1.725x Batmobile, 2.30x 1989
-        /// Batwing, 1.0x everything else). Always clamped to the
-        /// 0.25x-4x range. Stored values always win over the
-        /// default.</summary>
+        /// Batwing and built-in THE BATJET SHADOWBOT, 1.0x
+        /// everything else). Always clamped to the 0.25x-4x range.
+        /// Stored values always win over the default.</summary>
         public static float GetScale(string key)
         {
             if (string.IsNullOrEmpty(key))
@@ -133,8 +179,8 @@ namespace Groundfire
         }
 
         /// <summary>True when a model has a scale different from
-        /// its own default (1.725x Batmobile, 2.30x 1989 Batwing,
-        /// 1.0x others).</summary>
+        /// its own default (1.725x Batmobile, 2.30x 1989 Batwing
+        /// and built-in THE BATJET SHADOWBOT, 1.0x others).</summary>
         public static bool HasCustomScale(string key)
         {
             return !Mathf.Approximately(GetScale(key), DefaultScaleForKey(key));
