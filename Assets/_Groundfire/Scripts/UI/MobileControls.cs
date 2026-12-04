@@ -461,7 +461,6 @@ namespace Groundfire
         private bool worldMapButtonVisible;
         private GameObject galaxyMapPicker;
         private Transform galaxyMapContent;
-        private ScrollRect galaxyMapScroll;
         // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
         // hangar (TargetLockSystem.DockNearestGarage): garage opens
         // at once when already down on the pad inside a zone, else
@@ -5958,20 +5957,18 @@ namespace Groundfire
         }
 
         // 2026-12-02 (Jesse): galaxy map (build 19) — the DEST
-        // picker's shape (dim blocker, centred panel, title, X,
-        // scrollable rows), a plain child of the touch canvas
-        // like DEST (build 85 revert — see BuildDestPicker).
-        // Rows-first, per the plan: no drawn star map yet — the
-        // rows ARE the map for now, data-driven from
-        // GalaxyTravel.Homeworlds so the third, fourth, …
-        // homeworlds slot in by appending to that list. The
-        // current world's row is active blue + "YOU ARE HERE";
-        // the Vossk row is green-accented (the row colour, not
-        // the HUD chrome — the chrome stays gold). Tapping a
-        // homeworld starts a FLOWN autopilot trip there (ground
-        // gate → space → corridor → destination pad), never a
-        // teleport. Cancel (X / tap outside) closes it with no
-        // travel. All offline, all local.
+        // picker's shape (dim blocker, centred panel, title, X),
+        // a plain child of the touch canvas like DEST (build 85
+        // revert — see BuildDestPicker). 2026-12-04 (build 96,
+        // Jesse): drawn star map — two points, Terran +
+        // Vossk, instead of the row list. Data-driven from
+        // GalaxyTravel.Homeworlds (first = left, second =
+        // right); the current world's point gets a gold halo +
+        // "YOU ARE HERE". Tapping a point starts a FLOWN
+        // autopilot trip there (ground gate → space → corridor
+        // → destination pad), never a teleport. Cancel (X / tap
+        // outside) closes it with no travel. All offline, all
+        // local.
         private void BuildGalaxyMap()
         {
             galaxyMapPicker = new GameObject("GalaxyMap");
@@ -6035,55 +6032,43 @@ namespace Groundfire
                 closeButton.onClick.AddListener(CloseGalaxyMap);
             });
 
-            // Scrollable row list (GarageUI pattern, same as DEST).
-            GameObject scrollObj = new GameObject("GalaxyMapScroll",
-                typeof(RectTransform), typeof(ScrollRect));
-            scrollObj.transform.SetParent(panelObj.transform, false);
-            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
-            scrollRectT.anchorMin = new Vector2(0f, 0f);
-            scrollRectT.anchorMax = new Vector2(1f, 1f);
-            scrollRectT.offsetMin = new Vector2(10f, 10f);
-            scrollRectT.offsetMax = new Vector2(-10f, -58f);
-            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-
-            GameObject viewportObj = new GameObject("GalaxyMapViewport",
+            // 2026-12-04 (build 96, Jesse): drawn star map — two
+            // points, Terran + Vossk, instead of the row list.
+            // The map area below the title is a starfield with
+            // one tappable point per homeworld. The starfield +
+            // corridor line are built once; only the points are
+            // rebuilt on open (so YOU ARE HERE follows the
+            // current world).
+            GameObject mapAreaObj = new GameObject("GalaxyMapStarMap",
                 typeof(RectTransform));
-            viewportObj.transform.SetParent(scrollObj.transform, false);
-            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
-            viewportRect.anchorMin = Vector2.zero;
-            viewportRect.anchorMax = Vector2.one;
-            viewportRect.offsetMin = Vector2.zero;
-            viewportRect.offsetMax = Vector2.zero;
-            Image viewportImage = viewportObj.AddComponent<Image>();
-            viewportImage.color = new Color(1f, 1f, 1f, 0f);
-            viewportObj.AddComponent<RectMask2D>();
+            mapAreaObj.transform.SetParent(panelObj.transform, false);
+            RectTransform mapAreaRect = mapAreaObj.GetComponent<RectTransform>();
+            mapAreaRect.anchorMin = new Vector2(0f, 0f);
+            mapAreaRect.anchorMax = new Vector2(1f, 1f);
+            mapAreaRect.offsetMin = new Vector2(10f, 10f);
+            mapAreaRect.offsetMax = new Vector2(-10f, -58f);
 
-            GameObject contentObj = new GameObject("GalaxyMapContent",
+            GameObject starsObj = new GameObject("GalaxyMapStars",
                 typeof(RectTransform));
-            contentObj.transform.SetParent(viewportObj.transform, false);
-            RectTransform contentRect = contentObj.GetComponent<RectTransform>();
-            contentRect.anchorMin = new Vector2(0f, 1f);
-            contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.pivot = new Vector2(0.5f, 1f);
-            contentRect.anchoredPosition = Vector2.zero;
-            contentRect.sizeDelta = new Vector2(0f, 0f);
-            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
-            contentLayout.spacing = 8f;
-            contentLayout.padding = new RectOffset(4, 4, 4, 4);
-            contentLayout.childControlWidth = true;
-            contentLayout.childControlHeight = true;
-            contentLayout.childForceExpandWidth = true;
-            contentLayout.childForceExpandHeight = false;
-            ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            starsObj.transform.SetParent(mapAreaObj.transform, false);
+            RectTransform starsRect = starsObj.GetComponent<RectTransform>();
+            starsRect.anchorMin = Vector2.zero;
+            starsRect.anchorMax = Vector2.one;
+            starsRect.offsetMin = Vector2.zero;
+            starsRect.offsetMax = Vector2.zero;
+            BuildGalaxyMapStars(starsObj.transform,
+                panelRect.sizeDelta.x - 20f, panelRect.sizeDelta.y - 68f);
 
-            scroll.viewport = viewportRect;
-            scroll.content = contentRect;
-            galaxyMapScroll = scroll;
-            galaxyMapContent = contentObj.transform;
+            GameObject pointsObj = new GameObject("GalaxyMapPoints",
+                typeof(RectTransform));
+            pointsObj.transform.SetParent(mapAreaObj.transform, false);
+            RectTransform pointsRect = pointsObj.GetComponent<RectTransform>();
+            pointsRect.anchorMin = Vector2.zero;
+            pointsRect.anchorMax = Vector2.one;
+            pointsRect.offsetMin = Vector2.zero;
+            pointsRect.offsetMax = Vector2.zero;
+
+            galaxyMapContent = pointsObj.transform;
             galaxyMapPicker.SetActive(false);
         }
 
@@ -6187,11 +6172,11 @@ namespace Groundfire
             CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
             try
             {
-                RebuildGalaxyMapRows();
+                RebuildGalaxyMapPoints();
             }
             catch (System.Exception e)
             {
-                Debug.LogError("[MobileControls] RebuildGalaxyMapRows failed: "
+                Debug.LogError("[MobileControls] RebuildGalaxyMapPoints failed: "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
                 if (HUD.IsCreated)
@@ -6204,10 +6189,6 @@ namespace Groundfire
             // OpenDestPicker).
             SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             galaxyMapPicker.SetActive(true);
-            if (galaxyMapScroll != null)
-            {
-                galaxyMapScroll.verticalNormalizedPosition = 1f;
-            }
             // 2026-12-04 (build 84): open-success line — the
             // next device test proves open-vs-fail in logcat.
             Debug.Log("[MobileControls] GALAXY MAP opened");
@@ -6238,86 +6219,171 @@ namespace Groundfire
             }
         }
 
-        private void RebuildGalaxyMapRows()
+        private void RebuildGalaxyMapPoints()
         {
             for (int i = galaxyMapContent.childCount - 1; i >= 0; i--)
             {
                 Destroy(galaxyMapContent.GetChild(i).gameObject);
             }
-            // 2026-12-04 (build 84): each row guarded on its own
-            // (see RebuildDestPickerRows) — one bad homeworld row
-            // skips that row instead of emptying the whole map.
+            // 2026-12-04 (build 84): each point guarded on its
+            // own (see RebuildDestPickerRows) — one bad homeworld
+            // point skips that point instead of emptying the
+            // whole map.
             WorldId current = GameManager.CurrentWorld;
             GalaxyTravel.HomeworldInfo[] worlds = GalaxyTravel.Homeworlds;
             for (int i = 0; i < worlds.Length; i++)
             {
                 try
                 {
-                    AddGalaxyMapRow(worlds[i], current);
+                    AddGalaxyMapPoint(worlds[i], current, i);
                 }
                 catch (System.Exception e)
                 {
-                    Debug.LogError("[MobileControls] GALAXY MAP row skipped: "
+                    Debug.LogError("[MobileControls] GALAXY MAP point skipped: "
                         + e.GetType().Name + ": " + e.Message);
                 }
             }
         }
 
-        private void AddGalaxyMapRow(GalaxyTravel.HomeworldInfo world, WorldId current)
+        // Map-area position of a homeworld point, by Homeworlds
+        // index: first = left, second = right. The map is the
+        // two-homeworld map — a third homeworld would need a
+        // layout entry here.
+        private static Vector2 GalaxyPointPosition(int index)
         {
-                bool isCurrent = world.Id == current;
-                GameObject rowObj = new GameObject("GalaxyRow_" + world.Id);
-                rowObj.transform.SetParent(galaxyMapContent, false);
-                Image rowImage = rowObj.AddComponent<Image>();
-                rowImage.color = isCurrent
-                    ? new Color(0.05f, 0.55f, 0.75f, 0.90f)
-                    : world.RowColor;
-                rowImage.raycastTarget = true;
-                Button rowButton = rowObj.AddComponent<Button>();
-                ColorBlock colors = rowButton.colors;
-                colors.normalColor = rowImage.color;
-                colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
-                colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
-                rowButton.colors = colors;
-                LayoutElement layout = rowObj.AddComponent<LayoutElement>();
-                layout.preferredHeight = 72f;
-                // Two lines: the name (20 pt) on top, the station
-                // count (14 pt) under it.
-                Text titleText = CreateLabel(rowObj.transform,
-                    world.Name + (isCurrent ? " — YOU ARE HERE" : ""), 20);
-                RectTransform titleRect = titleText.rectTransform;
-                titleRect.anchorMin = new Vector2(0f, 1f);
-                titleRect.anchorMax = new Vector2(1f, 1f);
-                titleRect.pivot = new Vector2(0f, 1f);
-                titleRect.anchoredPosition = new Vector2(12f, -6f);
-                titleRect.sizeDelta = new Vector2(-24f, 32f);
-                titleText.alignment = TextAnchor.MiddleLeft;
-                Text subText = CreateLabel(rowObj.transform, world.Subtitle, 14);
-                subText.color = world.AccentColor;
-                RectTransform subRect = subText.rectTransform;
-                subRect.anchorMin = new Vector2(0f, 0f);
-                subRect.anchorMax = new Vector2(1f, 0f);
-                subRect.pivot = new Vector2(0f, 0f);
-                subRect.anchoredPosition = new Vector2(12f, 6f);
-                subRect.sizeDelta = new Vector2(-24f, 26f);
-                subText.alignment = TextAnchor.MiddleLeft;
-                // Capture per-row (a loop-variable closure would
-                // send every row to the last homeworld). The tap
-                // handler is the DEST rows' — a tap, not a scroll
-                // (see RebuildDestPickerRows).
-                WorldId captured = world.Id;
-                DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
-                tapHandler.onTap = delegate { OnGalaxyMapRowTapped(captured); };
+            return new Vector2(index == 0 ? -140f : 140f, 0f);
         }
 
-        // A galaxy map row was tapped: close the map, then start
+        // One-off starfield + corridor line for the galaxy map:
+        // deterministic (seeded) so the stars never jump between
+        // opens. Built once in BuildGalaxyMap, never rebuilt.
+        private void BuildGalaxyMapStars(Transform parent, float width, float height)
+        {
+            System.Random rng = new System.Random(96);
+            for (int i = 0; i < 36; i++)
+            {
+                float x = (float)(rng.NextDouble() * 2.0 - 1.0) * (width * 0.5f - 8f);
+                float y = (float)(rng.NextDouble() * 2.0 - 1.0) * (height * 0.5f - 8f);
+                float size = 2f + (float)rng.NextDouble() * 2f;
+                float alpha = 0.25f + (float)rng.NextDouble() * 0.35f;
+                GameObject starObj = new GameObject("Star");
+                starObj.transform.SetParent(parent, false);
+                Image starImage = starObj.AddComponent<Image>();
+                starImage.sprite = GoF2RoundButtonStyle.Centre;
+                starImage.color = new Color(1f, 1f, 1f, alpha);
+                starImage.raycastTarget = false;
+                RectTransform starRect = starObj.GetComponent<RectTransform>();
+                starRect.anchorMin = new Vector2(0.5f, 0.5f);
+                starRect.anchorMax = new Vector2(0.5f, 0.5f);
+                starRect.pivot = new Vector2(0.5f, 0.5f);
+                starRect.sizeDelta = new Vector2(size, size);
+                starRect.anchoredPosition = new Vector2(x, y);
+            }
+            // Faint corridor line between the two points (drawn
+            // under the points — the points container is a later
+            // sibling, so it renders on top).
+            GameObject lineObj = new GameObject("CorridorLine");
+            lineObj.transform.SetParent(parent, false);
+            Image lineImage = lineObj.AddComponent<Image>();
+            lineImage.color = new Color(0.85f, 0.65f, 0.15f, 0.4f);
+            lineImage.raycastTarget = false;
+            RectTransform lineRect = lineObj.GetComponent<RectTransform>();
+            lineRect.anchorMin = new Vector2(0.5f, 0.5f);
+            lineRect.anchorMax = new Vector2(0.5f, 0.5f);
+            lineRect.pivot = new Vector2(0.5f, 0.5f);
+            lineRect.sizeDelta = new Vector2(280f, 2f);
+            lineRect.anchoredPosition = Vector2.zero;
+        }
+
+        private void AddGalaxyMapPoint(GalaxyTravel.HomeworldInfo world, WorldId current, int index)
+        {
+            bool isCurrent = world.Id == current;
+            Vector2 pos = GalaxyPointPosition(index);
+            GameObject pointObj = new GameObject("GalaxyPoint_" + world.Id);
+            pointObj.transform.SetParent(galaxyMapContent, false);
+            // Tap target: a generous invisible square over the
+            // disc + labels, so a thumb tap anywhere on the
+            // point travels. DestRowTapHandler is the rows' tap
+            // (tap, not scroll) — the same behaviour here, with
+            // no scroll to fight.
+            Image hitImage = pointObj.AddComponent<Image>();
+            hitImage.color = new Color(1f, 1f, 1f, 0f);
+            hitImage.raycastTarget = true;
+            RectTransform pointRect = pointObj.GetComponent<RectTransform>();
+            pointRect.anchorMin = new Vector2(0.5f, 0.5f);
+            pointRect.anchorMax = new Vector2(0.5f, 0.5f);
+            pointRect.pivot = new Vector2(0.5f, 0.5f);
+            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.anchoredPosition = pos;
+            // Current world: gold halo behind the disc.
+            if (isCurrent)
+            {
+                GameObject haloObj = new GameObject("Halo");
+                haloObj.transform.SetParent(pointObj.transform, false);
+                Image haloImage = haloObj.AddComponent<Image>();
+                haloImage.sprite = GoF2RoundButtonStyle.Centre;
+                haloImage.color = new Color(0.85f, 0.65f, 0.15f, 1f);
+                haloImage.raycastTarget = false;
+                RectTransform haloRect = haloObj.GetComponent<RectTransform>();
+                haloRect.anchorMin = new Vector2(0.5f, 0.5f);
+                haloRect.anchorMax = new Vector2(0.5f, 0.5f);
+                haloRect.pivot = new Vector2(0.5f, 0.5f);
+                haloRect.sizeDelta = new Vector2(58f, 58f);
+                haloRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            // The disc itself: Terran steel blue, Vossk green.
+            GameObject discObj = new GameObject("Disc");
+            discObj.transform.SetParent(pointObj.transform, false);
+            Image discImage = discObj.AddComponent<Image>();
+            discImage.sprite = GoF2RoundButtonStyle.Centre;
+            discImage.color = world.Id == WorldId.Vossk
+                ? new Color(0.15f, 0.70f, 0.30f, 1f)
+                : new Color(0.25f, 0.55f, 0.85f, 1f);
+            discImage.raycastTarget = false;
+            RectTransform discRect = discObj.GetComponent<RectTransform>();
+            discRect.anchorMin = new Vector2(0.5f, 0.5f);
+            discRect.anchorMax = new Vector2(0.5f, 0.5f);
+            discRect.pivot = new Vector2(0.5f, 0.5f);
+            discRect.sizeDelta = new Vector2(44f, 44f);
+            discRect.anchoredPosition = new Vector2(0f, 28f);
+            // Name under the disc; "YOU ARE HERE" under that
+            // on the current world.
+            Text nameText = CreateLabel(pointObj.transform, world.Name, 18);
+            nameText.color = world.AccentColor;
+            nameText.alignment = TextAnchor.MiddleCenter;
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0.5f, 0.5f);
+            nameRect.anchorMax = new Vector2(0.5f, 0.5f);
+            nameRect.pivot = new Vector2(0.5f, 0.5f);
+            nameRect.sizeDelta = new Vector2(170f, 26f);
+            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            if (isCurrent)
+            {
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.alignment = TextAnchor.MiddleCenter;
+                RectTransform hereRect = hereText.rectTransform;
+                hereRect.anchorMin = new Vector2(0.5f, 0.5f);
+                hereRect.anchorMax = new Vector2(0.5f, 0.5f);
+                hereRect.pivot = new Vector2(0.5f, 0.5f);
+                hereRect.sizeDelta = new Vector2(170f, 20f);
+                hereRect.anchoredPosition = new Vector2(0f, -52f);
+            }
+            // Capture per-point (a loop-variable closure would
+            // send every point to the last homeworld).
+            WorldId captured = world.Id;
+            DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
+            tapHandler.onTap = delegate { OnGalaxyMapPointTapped(captured); };
+        }
+
+        // A galaxy map point was tapped: close the map, then start
         // the flown trip to that homeworld (the lock system owns
         // the guards and the toasts). Tapping the current world
         // just closes the map. The held-input clear is the DEST
         // row tap's (see OnDestRowTapped): a held button sends no
         // new press event until lifted, so clearing them is safe
         // and the autopilot's engagement snapshot agrees with it.
-        private void OnGalaxyMapRowTapped(WorldId world)
+        private void OnGalaxyMapPointTapped(WorldId world)
         {
             AudioManager.PlayClick();
             CloseGalaxyMap();
