@@ -6462,10 +6462,124 @@ namespace Groundfire
             DiveHeld = false;
             AscendHeld = false;
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            // 2026-12-04 (build #93 — Jesse: DOCK should drive to
+            // the hangar opening): a grounded driver gets the
+            // doorway route below; anything else (flying, diving,
+            // space, underground) keeps the old DockNearestGarage
+            // path, unchanged.
+            if (TryDockDriveToNearestGarage())
+            {
+                return;
+            }
             if (lockSystem != null)
             {
                 lockSystem.DockNearestGarage();
             }
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #93 — Jesse: DOCK should drive to the
+        /// hangar opening): the driving DOCK path. Grounded on land
+        /// in the current world only — flying, diving, space and
+        /// underground return false and keep DockNearestGarage's
+        /// own routing. Picks the nearest drive-to garage (a land
+        /// town in this world, on the land rect — the rig, sky and
+        /// water stations are not drivable, so they never qualify),
+        /// then either docks right there if the vehicle is already
+        /// inside its zone and down on the pad, or engages the
+        /// existing grounded autopilot on [doorway approach point,
+        /// pad] so the drive goes around to the opening and straight
+        /// through it. The arrival stamp + IsReadyToDock open the
+        /// garage on arrival, exactly like an autopilot arrival —
+        /// an explicit DOCK tap docks regardless of the AUTODOCK
+        /// toggle. True when this path handled the tap (engaged or
+        /// docked); false when it does not apply, so the caller
+        /// falls back to DockNearestGarage.
+        /// </summary>
+        private bool TryDockDriveToNearestGarage()
+        {
+            if (GameManager.Instance == null)
+            {
+                return false;
+            }
+            VehicleController controller = GameManager.Instance.PlayerVehicle;
+            if (controller == null || controller.Health <= 0f)
+            {
+                return false;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return false;
+            }
+            if (controller.IsFlying || controller.IsDiving
+                || JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            {
+                return false;
+            }
+            Vector3 myPos = controller.transform.position;
+            GarageZone nearest = null;
+            float nearestDist = float.MaxValue;
+            GarageZone[] zones = FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
+            for (int i = 0; i < zones.Length; i++)
+            {
+                GarageZone zone = zones[i];
+                if (zone == null || !zone.IsDriveToGarage)
+                {
+                    continue;
+                }
+                Vector3 pos = zone.transform.position;
+                if (WorldData.WorldForX(pos.x) != GameManager.CurrentWorld)
+                {
+                    continue;
+                }
+                if (OceanBuilder.IsOutsideLandRect(pos))
+                {
+                    continue;
+                }
+                float d = Vector3.Distance(pos, myPos);
+                if (d < nearestDist)
+                {
+                    nearestDist = d;
+                    nearest = zone;
+                }
+            }
+            if (nearest == null)
+            {
+                return false;
+            }
+            // In place: the nearest garage's dock radius already
+            // contains the vehicle, and it is down on the pad
+            // (IsReadyToDock — the same gate ShouldAutoDock uses,
+            // so DOCK never opens the garage mid-air). Dock right
+            // there, the same as DockNearestGarage's in-place branch.
+            if (nearestDist <= nearest.Radius && controller.IsReadyToDock)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("DOCKED — " + nearest.Town, 2f);
+                }
+                nearest.DockNow();
+                return true;
+            }
+            Vector3[] waypoints = new Vector3[]
+            {
+                nearest.DockApproachPoint(),
+                nearest.transform.position
+            };
+            controller.EngageAutopilot(waypoints, nearest.Radius, -1, true, true);
+            if (!controller.IsAutopilotActive)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return false;
+            }
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("DOCKING — " + nearest.Town, 1.5f);
+            }
+            return true;
         }
 
         // 2026-11-30 (Jesse): FREEZE tap — photo mode / action freeze

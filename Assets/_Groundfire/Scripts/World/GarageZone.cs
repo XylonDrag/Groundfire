@@ -295,6 +295,69 @@ namespace Groundfire
             Dock();
         }
 
+        // 2026-12-04 (build #93 — Jesse: DOCK should drive to the
+        // hangar opening): true when this zone is a land-town
+        // garage a car can actually drive to — the eight ground
+        // towns per world (WorldData.GroundTownsFor). The rig, sky
+        // and water stations are not drivable (off the land rect /
+        // up a deck / underwater), and the mine stations are
+        // underground — those keep DockNearestGarage's own routing.
+        public bool IsDriveToGarage
+        {
+            get
+            {
+                TownId[] ground = WorldData.GroundTownsFor(WorldData.WorldOf(town));
+                for (int i = 0; i < ground.Length; i++)
+                {
+                    if (ground[i] == town)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #93 — Jesse: DOCK should drive to the
+        /// hangar opening): the doorway approach point for a
+        /// drive-to-dock run. The door face sits 7 m out from the
+        /// pad centre (TownBuilder.GarageDoorFace2D) on the road
+        /// side; this point is a further 23 m out along the same
+        /// line, so it sits 30 m from the pad — just outside the
+        /// 25 m zone, on the driveway / road in front of the
+        /// doorway, aligned with the ~18 m opening. A route that
+        /// ends [approach, pad] therefore drives up to the opening
+        /// and straight through it, instead of driving at the pad
+        /// from whatever side the player is on and meeting the
+        /// shelter wall (Arch / Shell / DoorFrame all carry
+        /// colliders). The y is the terrain height there, so the
+        /// grounded autopilot treats it as a ground waypoint and
+        /// never takes off for it. Only meaningful for a drive-to
+        /// garage (IsDriveToGarage); otherwise returns the pad.
+        /// </summary>
+        public const float DockApproachBeyondDoorMetres = 23f;
+
+        public Vector3 DockApproachPoint()
+        {
+            Vector3 pad = transform.position;
+            if (!IsDriveToGarage)
+            {
+                return pad;
+            }
+            Vector2 centre = new Vector2(pad.x, pad.z);
+            Vector2 doorFace = TownBuilder.GarageDoorFace2D(town);
+            Vector2 outward = doorFace - centre;
+            if (outward.sqrMagnitude < 0.01f)
+            {
+                return pad;
+            }
+            outward.Normalize();
+            Vector2 approach = doorFace + outward * DockApproachBeyondDoorMetres;
+            float y = TerrainGenerator.SampleHeight(approach.x, approach.y);
+            return new Vector3(approach.x, y, approach.y);
+        }
+
         /// <summary>
         /// 2026-11-30 (Jesse): true when this zone should open the
         /// garage by itself — the AUTODOCK toggle is on (any
