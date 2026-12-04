@@ -54,6 +54,36 @@ namespace Groundfire
 
         public static bool IsCreated { get { return instance != null; } }
 
+        /// <summary>
+        /// The last exception a Run / RunAsync work step threw, as
+        /// "ExceptionType: message" (truncated for toast use — the
+        /// full exception still goes to the log at the record site),
+        /// or null when the last run succeeded. Callers that must
+        /// tell a build failure from a success read this after the
+        /// yield (their own result flags stay the primary signal;
+        /// this is the diagnostic net for throws that escape the
+        /// work's own handling — the v88 Vossk bounce died exactly
+        /// there, with no toast and no LastBuildError).
+        /// </summary>
+        public static string LastError { get; private set; }
+
+        /// <summary>One-line "Type: message" for a failure, cut to
+        /// toast length. The builder / stage name is prepended by
+        /// the caller (see VosskWorld.FormatStepError).</summary>
+        internal static string FormatError(System.Exception e)
+        {
+            if (e == null)
+            {
+                return "Unknown error";
+            }
+            string message = e.Message ?? string.Empty;
+            if (message.Length > 120)
+            {
+                message = message.Substring(0, 120) + "…";
+            }
+            return e.GetType().Name + ": " + message;
+        }
+
         public bool IsShowing { get; private set; }
 
         private GameObject canvasObj;
@@ -122,10 +152,14 @@ namespace Groundfire
         /// before its own failure handling (e.g. the save slot's
         /// "could not be loaded" line, or the trip's
         /// LastBuildError check). Callers detect the failure
-        /// through their own result flags.
+        /// through their own result flags, and through
+        /// LastError (2026-12-04, build 89 — the swallow used to
+        /// be silent except for the log, so a caller that had to
+        /// act on the failure had no signal to read).
         /// </summary>
         public static IEnumerator Run(Action work, string status)
         {
+            LastError = null;
             Instance.Show(status);
             // One frame so the splash + bar actually render before
             // the synchronous load work blocks the main thread.
@@ -139,11 +173,12 @@ namespace Groundfire
             }
             catch (System.Exception e)
             {
+                LastError = FormatError(e);
                 Debug.LogException(e);
             }
             finally
             {
-                Instance.Hide();
+                HideSafely();
             }
             yield return null;
         }
@@ -154,29 +189,79 @@ namespace Groundfire
         /// moves and the game never sits frozen on one frame — see
         /// VosskWorld.EnsureBuiltAsync). Same hide guarantee as
         /// Run: the screen always hides, even if the work throws.
-        /// An exception inside the work still propagates (the
-        /// caller cannot catch across a yield, and the work's own
-        /// per-step handling reports the failure through its
-        /// result flag) — but only after the screen is hidden.
+        /// <para>
+        /// 2026-12-04 (build 89 — the v88 Vossk bounce): the work
+        /// used to be yielded directly ("yield return work"), so a
+        /// throw inside it propagated out of the yield and killed
+        /// the caller's coroutine before its failure handling — the
+        /// gate's LastBuildError check never ran, the player sat
+        /// in Terran with no toast and no diagnosis. The work is
+        /// now driven manually (MoveNext in a try): its own yields
+        /// pass straight through (null / WaitForSeconds / nested
+        /// IEnumerator), a throw is recorded in LastError and
+        /// swallowed, and the screen always hides (finally). A
+        /// caller cannot catch across a yield, so this wrapper is
+        /// the only guard around a build step's throw path: don't
+        /// inline a bare yield return of the work elsewhere.
+        /// </para>
         /// </summary>
         public static IEnumerator RunAsync(IEnumerator work, string status)
         {
+            LastError = null;
             Instance.Show(status);
             // One frame so the splash + bar actually render before
             // the work starts.
             yield return null;
+            System.IDisposable disposable = work as System.IDisposable;
             try
             {
                 if (work != null)
                 {
-                    yield return work;
+                    while (true)
+                    {
+                        bool moved;
+                        try
+                        {
+                            moved = work.MoveNext();
+                        }
+                        catch (System.Exception e)
+                        {
+                            LastError = FormatError(e);
+                            Debug.LogException(e);
+                            break;
+                        }
+                        if (!moved)
+                        {
+                            break;
+                        }
+                        yield return work.Current;
+                    }
                 }
             }
             finally
             {
-                Instance.Hide();
+                if (disposable != null)
+                {
+                    disposable.Dispose();
+                }
+                HideSafely();
             }
             yield return null;
+        }
+
+        /// <summary>Hide the screen; a failure to hide is logged,
+        /// never thrown (a throwing finally would mask the work's
+        /// own error).</summary>
+        private static void HideSafely()
+        {
+            try
+            {
+                Instance.Hide();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[LoadingScreen] Hide failed: " + FormatError(e));
+            }
         }
 
         private void SetVisible(bool visible)

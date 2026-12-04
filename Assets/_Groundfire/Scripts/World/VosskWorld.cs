@@ -88,10 +88,15 @@ namespace Groundfire
         public static bool IsBuilt { get { return s_built; } }
 
         /// <summary>
-        /// Name of the builder that failed the last build attempt,
-        /// or null when the last attempt succeeded (or none ran).
-        /// The travel paths check this after EnsureBuiltAsync
-        /// instead of assuming the world exists.
+        /// Builder + exception of the last failed build attempt,
+        /// as "Builder: ExceptionType: message" (truncated for
+        /// toast use — the full exception still goes to the log
+        /// via RunStep's Debug.LogException), or null when the
+        /// last attempt succeeded (or none ran). The travel paths
+        /// check this after a build instead of assuming the world
+        /// exists, and show it in the refusal toast — the v88
+        /// bounce named only the builder, and the toast never
+        /// fired at all when the build died outside a step.
         /// </summary>
         public static string LastBuildError { get; private set; }
 
@@ -139,10 +144,21 @@ namespace Groundfire
             LastBuildError = null;
             for (int i = 0; i < s_stepRuns.Length; i++)
             {
-                // Throws on failure — s_built stays false, so the
-                // next attempt retries the builders that never
-                // finished (their own flags moved the same way).
-                RunStep(i);
+                // 2026-12-04 (build 89): a failed step used to
+                // rethrow out of here (RunStep rethrows) — the
+                // Kahdor caller never checked the result, so the
+                // jump went ahead into a half-built world, and
+                // the save-load caller had no failure signal at
+                // all. Record the builder + exception and return
+                // instead: this method never throws now, and
+                // s_built stays false so the next attempt retries
+                // the builders that never finished (their own
+                // flags moved the same way).
+                if (!TryRunStep(i, out System.Exception stepError))
+                {
+                    LastBuildError = FormatStepError(s_stepNames[i], stepError);
+                    return;
+                }
             }
             // 2026-12-04 (build 84): Reapply is guarded and the
             // built flag is set AFTER it — Reapply used to run
@@ -179,10 +195,10 @@ namespace Groundfire
         /// (map trip, gate jump) use this through
         /// LoadingScreen.RunAsync — a slow build shows a moving
         /// bar instead of a frozen screen, and a failed builder
-        /// stops the build with its name in LastBuildError. Never
-        /// throws: a failure is reported through LastBuildError
-        /// so the caller can refuse the trip instead of flying
-        /// into a half-built world.
+        /// stops the build with its name + exception in
+        /// LastBuildError. Never throws: a failure is reported
+        /// through LastBuildError so the caller can refuse the
+        /// trip instead of flying into a half-built world.
         /// </summary>
         public static IEnumerator EnsureBuiltAsync()
         {
@@ -195,9 +211,9 @@ namespace Groundfire
             {
                 SafeSetProgress(0.25f + 0.75f * i / s_stepRuns.Length,
                     "Building the Vossk homeworld…");
-                if (!TryRunStep(i))
+                if (!TryRunStep(i, out System.Exception stepError))
                 {
-                    LastBuildError = s_stepNames[i];
+                    LastBuildError = FormatStepError(s_stepNames[i], stepError);
                     yield break;
                 }
                 yield return null;
@@ -266,15 +282,25 @@ namespace Groundfire
                 + " done in " + sw.ElapsedMilliseconds + " ms.");
         }
 
-        private static bool TryRunStep(int i)
+        /// <summary>"Builder: ExceptionType: message" for the
+        /// refusal toast (the builder name first, so it survives
+        /// the truncation in LoadingScreen.FormatError).</summary>
+        private static string FormatStepError(string stepName, System.Exception e)
         {
+            return stepName + ": " + LoadingScreen.FormatError(e);
+        }
+
+        private static bool TryRunStep(int i, out System.Exception error)
+        {
+            error = null;
             try
             {
                 RunStep(i);
                 return true;
             }
-            catch (System.Exception)
+            catch (System.Exception e)
             {
+                error = e;
                 return false;
             }
         }

@@ -3086,11 +3086,18 @@ namespace Groundfire
         {
             yield return StartCoroutine(LoadingScreen.RunAsync(
                 VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
-            if (VosskWorld.LastBuildError != null)
+            // 2026-12-04 (build 89): name the failing builder +
+            // exception (was an unnamed 2.5 s toast) and cover a
+            // RunAsync-level failure too — the v88 bounce died
+            // silently because the old RunAsync rethrew out of
+            // the yield and this check never ran.
+            string buildError = VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld", 2.5f);
+                    HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                        + buildError + ")", 4f);
                 }
                 yield break;
             }

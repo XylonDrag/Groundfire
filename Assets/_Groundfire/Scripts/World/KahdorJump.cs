@@ -108,6 +108,22 @@ public class KahdorJump : MonoBehaviour
     {
         yield return StartCoroutine(LoadingScreen.Run(
             () => VosskWorld.EnsureBuilt(), "Building the Vossk homeworld…"));
+        // 2026-12-04 (build 89): the sync build used to fail
+        // silently (Run swallows the throw) and this coroutine
+        // jumped anyway, into an unbuilt world. Refuse with the
+        // builder + exception named instead — the world builds
+        // first or the jump doesn't happen.
+        string buildError = VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Vossk build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                    + buildError + ")", 4f);
+            }
+            yield break;
+        }
         BeginJumpNow(dest);
     }
 
@@ -514,6 +530,13 @@ public class KahdorJump : MonoBehaviour
             }
             Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionFor(target.World);
             JumpGateSystem.TeleportPlayer(gatePos, JumpGateSystem.InterWorldGateArrivalYawFor(target.World), true);
+            // 2026-12-04 (build 89): arriving 40 m short is not
+            // enough on its own — flying forward through the ring
+            // still fires its trigger, and this arrival never
+            // re-armed the cooldown the way the gate's own arrival
+            // does (10 s), so a Kahdor gate jump bounced the player
+            // straight back to the origin world. Re-arm it here.
+            JumpGateSystem.RearmInterWorldCooldown();
             return;
         }
         if (target.IsJumpgate)

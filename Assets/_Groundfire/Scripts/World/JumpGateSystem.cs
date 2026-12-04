@@ -441,6 +441,24 @@ namespace Groundfire
             StartCoroutine(InterWorldJumpRoutine(destination));
         }
 
+        /// <summary>
+        /// 2026-12-04 (build 89): a Kahdor gate-row arrival lands
+        /// 40 m short of the destination ring facing it — without
+        /// this re-arm the ship flies into the r14 trigger with an
+        /// expired cooldown and jumps straight back to the origin
+        /// world (the v88 bounce after a Kahdor gate jump: the
+        /// gate's own arrival re-arms 10 s, but Kahdor's gate-row
+        /// arrival never did). Same 10 s as the gate's own arrival
+        /// re-arm (covers approaches down to 2.6 m/s).
+        /// </summary>
+        public static void RearmInterWorldCooldown()
+        {
+            if (instance != null)
+            {
+                instance.jumpCooldownUntil = Time.time + 10f;
+            }
+        }
+
         // 2026-12-02 (build 24 — the Vossk build hang): the build
         // runs one builder per frame through RunAsync, so the bar
         // moves and the game never sits frozen on one frame; a
@@ -460,7 +478,17 @@ namespace Groundfire
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building Vossk homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
                         VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
-                    if (VosskWorld.LastBuildError != null)
+                    // 2026-12-04 (build 89): the build failure
+                    // used to die silently — RunAsync rethrew out
+                    // of the yield and this check never ran, so the
+                    // player sat in Terran with no toast (the v88
+                    // bounce). RunAsync now records the failure in
+                    // LoadingScreen.LastError instead of
+                    // propagating, and the build records builder +
+                    // exception in LastBuildError — either way the
+                    // jump is refused with the failure named.
+                    string buildError = VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                    if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
                         // builder in the toast — "Couldn't build
@@ -469,25 +497,75 @@ namespace Groundfire
                         // throws on the phone, instead of leaving
                         // the gate dead with no diagnosis. The
                         // toast is 4 s now so the builder name can
-                        // actually be read.
-                        Debug.LogError("[JumpGateSystem] Vossk build failed at step: "
-                            + VosskWorld.LastBuildError);
-                        if (HUD.IsCreated)
-                        {
-                            HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
-                                + VosskWorld.LastBuildError + ")", 4f);
-                        }
+                        // actually be read. (Build 89: the toast
+                        // now names the exception too — "Terrain:
+                        // NullReferenceException: …".)
+                        Debug.LogError("[JumpGateSystem] Vossk build failed: " + buildError);
+                        ShowJumpRefusedToast("Couldn't build the Vossk homeworld ("
+                            + buildError + ")", 4f);
                         yield break;
                     }
                     Debug.Log("[JumpGateSystem] Vossk homeworld built");
                 }
                 Debug.Log("[JumpGateSystem] Teleporting to " + destination);
-                yield return StartCoroutine(LoadingScreen.Run(() => TeleportInterWorld(destination),
-                    "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
+                // 2026-12-04 (build 89): Run swallows work
+                // exceptions, so a teleport throw used to vanish
+                // with the player still in Terran and no
+                // diagnosis. Drive it through a checked lambda:
+                // on failure, roll the world back (the teleport
+                // sets CurrentWorld first) and refuse with the
+                // exception named — the player stays safely in
+                // the origin world, never half-jumped.
+                WorldId origin = GameManager.CurrentWorld;
+                System.Exception teleportError = null;
+                yield return StartCoroutine(LoadingScreen.Run(() =>
+                {
+                    try
+                    {
+                        TeleportInterWorld(destination);
+                    }
+                    catch (System.Exception e)
+                    {
+                        teleportError = e;
+                    }
+                }, "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
+                if (teleportError != null)
+                {
+                    Debug.LogError("[JumpGateSystem] Inter-world teleport failed: "
+                        + LoadingScreen.FormatError(teleportError));
+                    Debug.LogException(teleportError);
+                    if (GameManager.CurrentWorld != origin)
+                    {
+                        GameManager.CurrentWorld = origin;
+                    }
+                    ShowJumpRefusedToast("Couldn't jump to the "
+                        + GalaxyTravel.DisplayName(destination) + " ("
+                        + LoadingScreen.FormatError(teleportError) + ")", 4f);
+                    yield break;
+                }
             }
             finally
             {
                 jumpInProgress = false;
+            }
+        }
+
+        /// <summary>The refusal toast, guarded: a toast failure
+        /// (a torn-down HUD) must never kill the jump routine —
+        /// the failure itself is already in the log.</summary>
+        private static void ShowJumpRefusedToast(string message, float seconds)
+        {
+            try
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(message, seconds);
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[JumpGateSystem] Refusal toast failed: "
+                    + LoadingScreen.FormatError(e));
             }
         }
 
