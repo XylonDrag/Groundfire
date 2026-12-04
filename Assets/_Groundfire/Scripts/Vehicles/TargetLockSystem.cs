@@ -3319,10 +3319,11 @@ namespace Groundfire
             string buildError = VosskWorld.LastBuildError ?? LoadingScreen.LastError;
             if (buildError != null)
             {
+                VosskTravelLog.RecordBuildFailure("GalaxyMap", buildError);
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
-                        + buildError + ")", 4f);
+                        + buildError + ")", 8f);
                 }
                 yield break;
             }
@@ -3417,7 +3418,33 @@ namespace Groundfire
                     // this is the new world now, before Leg 2
                     // routes (the clamp, the lists and the markers
                     // all read CurrentWorld).
-                    GameManager.CurrentWorld = galaxyTripTarget;
+                    // 2026-12-04 (build #105): the world switch
+                    // is the one step here with no guard — if it
+                    // throws, CurrentWorld stays Terran while the
+                    // player stands in Vossk space, and the space
+                    // clamp (which reads CurrentWorld) shoves them
+                    // back into the Terran box: a silent bounce to
+                    // Terran with no toast. Catch it, cancel the
+                    // trip and name it instead.
+                    try
+                    {
+                        GameManager.CurrentWorld = galaxyTripTarget;
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[TargetLockSystem] Galaxy trip world switch failed: "
+                            + LoadingScreen.FormatError(e));
+                        Debug.LogException(e);
+                        VosskTravelLog.RecordTeleportFailure("GalaxyMap", galaxyTripTarget, e);
+                        CancelGalaxyTrip();
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage("Couldn't reach the "
+                                + GalaxyTravel.DisplayName(galaxyTripTarget) + " ("
+                                + LoadingScreen.FormatError(e) + ")", 8f);
+                        }
+                        return;
+                    }
                     galaxyTripPhase = GalaxyPhase.Leg2;
                     if (!EngageGalaxyLeg2())
                     {
@@ -3476,6 +3503,7 @@ namespace Groundfire
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             GalaxyTravel.InTransit = false;
+            VosskTravelLog.RecordArrived("GalaxyMap", arrived);
             GameManager.CurrentWorld = arrived;
             if (HUD.IsCreated)
             {

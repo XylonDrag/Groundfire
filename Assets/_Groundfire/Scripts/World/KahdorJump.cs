@@ -68,7 +68,7 @@ public class KahdorJump : MonoBehaviour
     // a second cached spiral for the Vossk world.
     private static Texture2D spiralTextureVossk;
 
-    private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle }
+    private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
     private void Awake()
     {
@@ -89,11 +89,24 @@ public class KahdorJump : MonoBehaviour
     {
         if (JumpInProgress)
         {
+            // 2026-12-04 (build #105): never fail silently — a
+            // stranded JumpInProgress (a throw in the portal
+            // flight used to leave it true forever, see
+            // TeleportToDestination) made every later tap do
+            // nothing with no toast at all.
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Kahdor jump already in progress", 1.5f);
+            }
             return;
         }
         VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
         if (vc == null)
         {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
+            }
             return;
         }
         if (dest.World == WorldId.Vossk && !VosskWorld.IsBuilt)
@@ -117,10 +130,11 @@ public class KahdorJump : MonoBehaviour
         if (buildError != null)
         {
             Debug.LogError("[KahdorJump] Vossk build failed: " + buildError);
+            VosskTravelLog.RecordBuildFailure("Kahdor", buildError);
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
-                    + buildError + ")", 4f);
+                    + buildError + ")", 8f);
             }
             yield break;
         }
@@ -456,8 +470,21 @@ public class KahdorJump : MonoBehaviour
         }
         if (arrived)
         {
-            TeleportToDestination();
-            EndJump(JumpEnd.Arrived);
+            // 2026-12-04 (build #105): the teleport reports
+            // success now — a throw used to kill this coroutine
+            // before EndJump, stranding JumpInProgress = true
+            // forever and leaving the player half-jumped with no
+            // toast. On failure the named refusal is already
+            // shown by TeleportToDestination, so EndJump takes
+            // Failed (no second toast) — the portal still
+            // despawns, the slider restores and the flag drops,
+            // so the next jump works.
+            bool teleported = TeleportToDestination();
+            if (teleported)
+            {
+                VosskTravelLog.RecordArrived("Kahdor", target.World);
+            }
+            EndJump(teleported ? JumpEnd.Arrived : JumpEnd.Failed);
         }
         else if (lost)
         {
@@ -487,14 +514,27 @@ public class KahdorJump : MonoBehaviour
     /// landing is legal, and the mine / space funnels set their
     /// own flags. No forced DockNow — the garage prompt /
     /// INTERACT takes it from there, like a jumpgate arrival.
+    /// 2026-12-04 (build #105): checked, like the gate's
+    /// teleport — this used to run bare inside the portal
+    /// flight, so a throw left CurrentWorld already flipped
+    /// with the player still in the origin world (half-jump,
+    /// no toast) and killed the coroutine before EndJump,
+    /// stranding JumpInProgress = true forever. Now a throw
+    /// rolls the world back, records the failure and toasts it
+    /// named, and the caller ends the jump Failed (portal
+    /// despawned, slider restored, flag dropped) instead of
+    /// dying mid-flight. Returns false when nothing moved.
     /// </summary>
-    private void TeleportToDestination()
+    private bool TeleportToDestination()
     {
         VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
         if (vc == null)
         {
-            return;
+            return false;
         }
+        WorldId origin = GameManager.CurrentWorld;
+        try
+        {
         float yaw = vc.transform.eulerAngles.y;
         // 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
         // the world first (see the doc comment above).
@@ -541,7 +581,7 @@ public class KahdorJump : MonoBehaviour
             // does (10 s), so a Kahdor gate jump bounced the player
             // straight back to the origin world. Re-arm it here.
             JumpGateSystem.RearmInterWorldCooldown();
-            return;
+            return true;
         }
         if (target.IsJumpgate)
         {
@@ -565,7 +605,7 @@ public class KahdorJump : MonoBehaviour
             Vector3 pos = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                 + gateForward * 40f;
             JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
-            return;
+            return true;
         }
         if (target.IsMineExit)
         {
@@ -587,7 +627,7 @@ public class KahdorJump : MonoBehaviour
             {
                 gateway.TeleportPlayer(pos, MineGateway.SurfaceReturnYaw, false);
             }
-            return;
+            return true;
         }
         if (target.IsStuntGate)
         {
@@ -611,7 +651,7 @@ public class KahdorJump : MonoBehaviour
             Vector3 pos = StuntGate.TerranGateApproachPosition;
             JumpGateSystem.TeleportPlayer(pos, StuntGate.TerranGateApproachYaw, false);
             vc.SnapToGround();
-            return;
+            return true;
         }
         switch (target.Kind)
         {
@@ -692,6 +732,34 @@ public class KahdorJump : MonoBehaviour
                 break;
             }
         }
+        }
+        catch (System.Exception e)
+        {
+            // The world was set first (see the doc comment) — a
+            // throw after that leaves the player half-jumped:
+            // CurrentWorld says the destination, the vehicle is
+            // still in the origin world. Roll it back (same
+            // pattern as the gate's checked teleport, build 89)
+            // and refuse with the exception named, instead of
+            // dying silently inside the portal flight.
+            if (GameManager.CurrentWorld != origin)
+            {
+                GameManager.CurrentWorld = origin;
+            }
+            Debug.LogError("[KahdorJump] Teleport to "
+                + GalaxyTravel.DisplayName(target.World) + " failed: "
+                + LoadingScreen.FormatError(e));
+            Debug.LogException(e);
+            VosskTravelLog.RecordTeleportFailure("Kahdor", target.World, e);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't jump to the "
+                    + GalaxyTravel.DisplayName(target.World) + " ("
+                    + LoadingScreen.FormatError(e) + ")", 8f);
+            }
+            return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -741,6 +809,11 @@ public class KahdorJump : MonoBehaviour
                     HUD.Instance.ShowMessage("Kahdor jump cancelled", 2f);
                     break;
                 case JumpEnd.LostVehicle:
+                    break;
+                case JumpEnd.Failed:
+                    // 2026-12-04 (build #105): the teleport
+                    // failed — the named refusal toast is already
+                    // showing (8 s), so no second toast here.
                     break;
             }
         }

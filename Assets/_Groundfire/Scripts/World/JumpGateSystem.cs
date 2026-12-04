@@ -501,8 +501,9 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] Vossk build failed: " + buildError);
+                        VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         ShowJumpRefusedToast("Couldn't build the Vossk homeworld ("
-                            + buildError + ")", 4f);
+                            + buildError + ")", 8f);
                         yield break;
                     }
                     Debug.Log("[JumpGateSystem] Vossk homeworld built");
@@ -538,11 +539,13 @@ namespace Groundfire
                     {
                         GameManager.CurrentWorld = origin;
                     }
+                    VosskTravelLog.RecordTeleportFailure("Gate", destination, teleportError);
                     ShowJumpRefusedToast("Couldn't jump to the "
                         + GalaxyTravel.DisplayName(destination) + " ("
-                        + LoadingScreen.FormatError(teleportError) + ")", 4f);
+                        + LoadingScreen.FormatError(teleportError) + ")", 8f);
                     yield break;
                 }
+                VosskTravelLog.RecordArrived("Gate", destination);
             }
             finally
             {
@@ -574,7 +577,12 @@ namespace Groundfire
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null)
             {
-                return;
+                // 2026-12-04 (build #105): a silent return here
+                // reported success while the player never moved —
+                // the checked lambda in InterWorldJumpRoutine
+                // only records a throw. Fail loudly instead, so
+                // the routine rolls back and names it.
+                throw new System.InvalidOperationException("no player vehicle");
             }
             // Set the world BEFORE the teleport (same-frame
             // ordering, like Kahdor's mode-first rule): the space
