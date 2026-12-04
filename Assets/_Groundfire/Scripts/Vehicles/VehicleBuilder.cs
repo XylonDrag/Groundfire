@@ -2699,9 +2699,7 @@ namespace Groundfire
 
         /// <summary>
         /// Builds the Material[] for one Deep submarine: exactly one material
-        /// (the shared deep.png hull-detail texture, tinted by the spec's
-        /// per-sub identity colour -- build #86; the texture is grayscale
-        /// detail, so texture x tint = detailed + correctly coloured;
+        /// (the recovered deep.png atlas, white base so the atlas shows true;
         /// metallic 0.5 / smoothness 0.5). Mirrors BuildGof2ShipMaterials.
         /// </summary>
         private static Material[] BuildSubmarineMaterials(VehicleId id, SubmarineSpec spec)

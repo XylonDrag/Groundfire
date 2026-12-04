@@ -96,7 +96,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.243f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubOkeanos:
@@ -109,7 +109,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubTriops:
@@ -122,7 +122,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubDagon:
@@ -135,25 +135,20 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.545f, 0.545f, 0.545f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubDerketo:
                     // 2026-11-29 submarine: Derketo (Deep u4, 9 verts).
-                    // 2026-12-01 deep-sub fix: the source dart is authored
-                    // rotated 90 deg (tall/narrow) while the other five
-                    // darts are horizontal, so the lofted hull is built
-                    // horizontal -- Width/Height exchanged (same two
-                    // numbers), GroundOffset = Height/2 as for all subs.
                     return new SubmarineSpec
                     {
                         ResourcePath = "SubDerketo",
-                        Width = 3.19f, Height = 1.59f, Length = 5.00f,
-                        GroundOffset = 0.79f,
+                        Width = 1.59f, Height = 3.19f, Length = 5.00f,
+                        GroundOffset = 1.59f,
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.263f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubNymphe:
@@ -166,7 +161,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.306f, 0.306f, 0.306f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubTitan:
@@ -179,7 +174,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.51f, 0.51f, 0.51f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubHyperion:
@@ -192,7 +187,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.239f, 0.239f, 0.239f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubPontos:
@@ -205,7 +200,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubLir:
@@ -218,7 +213,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(0.745f, 0.745f, 0.745f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SubAquarius:
@@ -231,7 +226,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1.0f, 0.204f, 0.263f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
                         },
                     };
                 case VehicleId.SeaQuest:
