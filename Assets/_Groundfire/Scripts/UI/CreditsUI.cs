@@ -189,14 +189,28 @@ namespace Groundfire
             // its author, license and source link (see SOUNDS.md in
             // build98/). Loops are .ogg (gapless), one-shots .mp3;
             // all peak-normalized to -1 dBFS at stage time.
+            // 2026-12-04 (build #104, Jesse): the two muscle-car
+            // sounds were replaced by layered turbine-whine + V8
+            // sounds (see BUILD104_NOTES.md). No movie audio is used
+            // anywhere — the film Tumbler sound is copyrighted, so
+            // these are the closest freely-licensed turbine + V8
+            // combinations, credited honestly for what they are.
+            new CreditEntry("SOUND EFFECTS",
+                "Start-up Sound - U.S. Army M1A1 Tank - Gas Turbine Engine", "adr1911", "CC0",
+                "https://freesound.org/people/adr1911/sounds/542582/",
+                "Real M1A1 Abrams gas-turbine start (spool-up into ignition roar) — the turbine whine over the V8 crank in the engine-start sound. NOT the movie Tumbler — no free recording of it exists"),
             new CreditEntry("SOUND EFFECTS",
                 "Starting of Ford V8 5 Liter engine", "noiseloop", "CC BY 3.0",
                 "https://freesound.org/people/noiseloop/sounds/455925/",
-                "Muscle-car V8 engine crank + roar — played once when the player starts driving"),
+                "Ford V8 crank + roar, now the V8 layer under the M1A1 turbine start — played once when the player starts driving"),
+            new CreditEntry("SOUND EFFECTS",
+                "Jet Turbine Noise", "qubodup", "CC0",
+                "https://freesound.org/s/205581",
+                "Steady jet-turbine test noise — the turbine whine over the V8 loop in the driving loop. NOT the movie Tumbler — no free recording of it exists"),
             new CreditEntry("SOUND EFFECTS",
                 "Car Engine - V8 High Revs (loop)", "vinish.dev", "CC BY 4.0",
                 "https://vinish.dev/free-sound-effects/car-engine-loops",
-                "V8 high-rev engine loop, pitch follows speed — loops while the player is driving on the ground"),
+                "V8 high-rev engine loop, now the V8 body under the turbine whine — loops while the player is driving on the ground, pitch follows speed"),
             new CreditEntry("SOUND EFFECTS",
                 "G09-07-Constant Jet Noise", "craigsmith", "CC0",
                 "https://freesound.org/people/craigsmith/sounds/437900/",
