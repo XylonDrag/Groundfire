@@ -230,6 +230,14 @@ namespace Groundfire
         private int initialWaterSpawned;
         private int initialFailed;
         private bool initialSpawnDone;
+        // 2026-12-04 (build #103, Jesse — same NPC count in the
+        // stunt area): whether the population this spawner
+        // currently owns is the stunt manifest (true) or the land
+        // manifest (false). Flipped by the stunt presence gate in
+        // Update; SpawnInitial enqueues the matching manifest.
+        // Terran only — the Vossk instance never sees the stunt
+        // area (no Vossk CD2 copy yet).
+        private bool stuntPopulationActive;
         private bool policePending;
         private float policeDueTime;
         private float sweepTimer;
@@ -444,6 +452,15 @@ namespace Groundfire
             // OnNpcDestroyed / OnNpcDespawned). Never combined with
             // IsRaider, IsDriveNpc or IsWater.
             public bool IsExtraNeutralAir;
+            // 2026-12-04 (build #103, Jesse — same NPC count in
+            // the stunt area): a stunt respawn — the slot comes
+            // back as a stunt-area NPC (SpawnOne / SpawnDriveNpc /
+            // SpawnExtraAirNpc / SpawnHostileRaider with
+            // isStunt), driving the race courses / flying the air
+            // maneuvers over the stunt area, never as a land NPC.
+            // The slot keeps its kind (ground / air / drive /
+            // extra-neutral) — only the area changes.
+            public bool IsStunt;
         }
 
         /// <summary>
@@ -460,6 +477,11 @@ namespace Groundfire
             public bool DriveOnRoad;
             public bool IsWater;
             public bool IsExtraNeutralAir;
+            // 2026-12-04 (build #103): a stunt-manifest entry —
+            // spawned in the stunt area (MarkStuntNpc), driving
+            // the race courses / flying the air maneuvers, never
+            // on land. Same counts as the land manifest.
+            public bool IsStunt;
             public int Attempts;
         }
 
@@ -610,9 +632,9 @@ namespace Groundfire
         /// (no raider roll). Returns null at the cap of 200 or when
         /// the vehicle could not be built.
         /// </summary>
-        public GameObject SpawnExtraAirNpc()
+        public GameObject SpawnExtraAirNpc(bool isStunt = false)
         {
-            GameObject npcObject = SpawnOne(true);
+            GameObject npcObject = SpawnOne(true, isStunt);
             if (npcObject == null)
             {
                 return null;
@@ -748,6 +770,41 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-04 (build #103, Jesse — same NPC count in
+            // the stunt area): stunt presence gate (Terran only).
+            // The same pattern as the Vossk gate above, but for
+            // the stunt area: the Terran land population only
+            // exists while the player is on land, and the stunt
+            // population only while the player is in the stunt
+            // area. Without this the Terran spawner picks land
+            // points 60 km from a player in the stunt area, so
+            // they instantly far-despawn and churn — the stunt
+            // area stays empty. Entering clears the land
+            // population and enqueues the stunt manifest (the
+            // same 200 counts); leaving clears the stunt
+            // population and re-enqueues the land manifest.
+            // POSITION-based (StuntArea.Contains), NOT the
+            // StuntGate.IsInStuntArea flag: the flag is only set
+            // / cleared by the gate teleports, so a Kahdor jump
+            // out of the stunt area to a land town would leave
+            // it stale-true and the stunt population would stay
+            // active 60 km from the player. The rect is the
+            // authority — it is right for gate transit, Kahdor
+            // jumps, and save loads alike. Runs before the
+            // queue drain below, so a swap never lets a land
+            // NPC spawn into the stunt area (or vice versa).
+            if (World == WorldId.Terran)
+            {
+                Vector3 playerPos = PlayerPosition();
+                bool playerInStunt = StuntArea.Contains(playerPos.x, playerPos.z);
+                if (playerInStunt != stuntPopulationActive)
+                {
+                    ClearPopulation();
+                    stuntPopulationActive = playerInStunt;
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-04 (build #91): drain the staggered initial
             // spawn (a few per frame). Runs after the Vossk presence
             // gate above, so it never builds the Vossk population
@@ -802,15 +859,15 @@ namespace Groundfire
                         // ground or air NPC.
                         if (pending.IsRaider && pending.IsDriveNpc)
                         {
-                            spawned = SpawnHostileDriveRaider(pending.RaiderFaction);
+                            spawned = SpawnHostileDriveRaider(pending.RaiderFaction, pending.IsStunt);
                         }
                         else if (pending.IsRaider)
                         {
-                            spawned = SpawnHostileRaider(pending.RaiderFaction, pending.IsFlyer);
+                            spawned = SpawnHostileRaider(pending.RaiderFaction, pending.IsFlyer, pending.IsStunt);
                         }
                         else if (pending.IsDriveNpc)
                         {
-                            spawned = SpawnDriveNpc(pending.DriveOnRoad);
+                            spawned = SpawnDriveNpc(pending.DriveOnRoad, pending.IsStunt);
                         }
                         else if (pending.IsWater)
                         {
@@ -818,11 +875,11 @@ namespace Groundfire
                         }
                         else if (pending.IsExtraNeutralAir)
                         {
-                            spawned = SpawnExtraAirNpc();
+                            spawned = SpawnExtraAirNpc(pending.IsStunt);
                         }
                         else
                         {
-                            spawned = SpawnOne(pending.IsFlyer);
+                            spawned = SpawnOne(pending.IsFlyer, pending.IsStunt);
                         }
                     }
                     catch (Exception e)
@@ -868,6 +925,19 @@ namespace Groundfire
         /// as the respawn queue); a spawn refused by the cap is
         /// dropped, not retried.
         ///
+        /// 2026-12-04 (build #103, Jesse — same NPC count in the
+        /// stunt area): when stuntPopulationActive (the player is
+        /// in the stunt area) the manifest is the SAME 200 counts
+        /// — 38 ground + 50 regular air + 100 extra neutral air +
+        /// 12 drive-only — with every entry flagged IsStunt, and
+        /// NO water entries: there is no water in the stunt area,
+        /// and the land population's 4 water NPCs stay with the
+        /// land manifest (they respawn when the player leaves).
+        /// The drive entries keep their road / cross-country split
+        /// for slot fidelity, but in the stunt area the road /
+        /// cross-country distinction is meaningless (no roads) —
+        /// all 50 ground NPCs drive the race courses (NpcAI).
+        ///
         /// 2026-11-29: a failed pick used to abort the batch — a
         /// DeLorean pick throws in DeLoreanMaterial (unreadable
         /// metallic map), the throw escaped the loop, and
@@ -893,29 +963,35 @@ namespace Groundfire
                 initialDriveSpawned = 0;
                 initialWaterSpawned = 0;
                 initialFailed = 0;
+                bool stunt = stuntPopulationActive;
                 for (int i = 0; i < GroundNpcCount; i++)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = false });
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = false, IsStunt = stunt });
                 }
                 for (int i = 0; i < RegularAirNpcCount; i++)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true });
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsStunt = stunt });
                 }
                 for (int i = 0; i < ExtraAirNpcCount; i++)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsExtraNeutralAir = true });
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsExtraNeutralAir = true, IsStunt = stunt });
                 }
                 for (int i = 0; i < RoadDriveNpcCount; i++)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = true });
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = true, IsStunt = stunt });
                 }
                 for (int i = 0; i < CrossCountryDriveNpcCount; i++)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = false });
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = false, IsStunt = stunt });
                 }
-                for (int i = 0; i < WaterNpcCount; i++)
+                // No water entries in the stunt manifest (no water
+                // in the stunt area — see the header above).
+                if (!stunt)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsWater = true });
+                    for (int i = 0; i < WaterNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsWater = true });
+                    }
                 }
                 initialSpawnStarted = true;
             }
@@ -956,15 +1032,15 @@ namespace Groundfire
                     }
                     else if (entry.IsDriveNpc)
                     {
-                        spawned = SpawnDriveNpc(entry.DriveOnRoad);
+                        spawned = SpawnDriveNpc(entry.DriveOnRoad, entry.IsStunt);
                     }
                     else if (entry.IsExtraNeutralAir)
                     {
-                        spawned = SpawnExtraAirNpc();
+                        spawned = SpawnExtraAirNpc(entry.IsStunt);
                     }
                     else
                     {
-                        spawned = SpawnOne(entry.IsFlyer);
+                        spawned = SpawnOne(entry.IsFlyer, entry.IsStunt);
                     }
                 }
                 catch (Exception e)
@@ -1032,9 +1108,13 @@ namespace Groundfire
         /// <summary>
         /// Spawns one neutral NPC with a random garage vehicle, at least
         /// 150 m from the player. Returns null at the cap of 200 or when
-        /// the vehicle could not be built.
+        /// the vehicle could not be built. 2026-12-04 (build #103):
+        /// isStunt spawns in the stunt area (PickStuntAirPoint /
+        /// PickStuntGroundPoint) and flags the NPC (MarkStuntNpc) so
+        /// it drives the race courses / flies the air maneuvers there
+        /// instead of the land wander.
         /// </summary>
-        public GameObject SpawnOne(bool isFlyer)
+        public GameObject SpawnOne(bool isFlyer, bool isStunt = false)
         {
             if (ActiveNpcs >= MaxActiveNpcs)
             {
@@ -1069,7 +1149,9 @@ namespace Groundfire
             }
 
             npcObject.name = "NPC_" + id.ToString();
-            Vector3 spawnPosition = isFlyer ? PickAirPoint() : PickRoadPoint();
+            Vector3 spawnPosition = isStunt
+                ? (isFlyer ? PickStuntAirPoint() : PickStuntGroundPoint())
+                : (isFlyer ? PickAirPoint() : PickRoadPoint());
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
                 0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -1100,6 +1182,10 @@ namespace Groundfire
                 ? FactionId.VosskEmpire
                 : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
+            if (isStunt)
+            {
+                npcAI.MarkStuntNpc();
+            }
             if (World == WorldId.Vossk && vosskRetaliationActive)
             {
                 npcAI.StartRetaliation();
@@ -1120,9 +1206,12 @@ namespace Groundfire
         /// always fly; Pirates and Black Guard take the rolled side.
         /// Same health / damage as a hostile NPC (8 hits to kill).
         /// Returns null at the cap of 200 or when the vehicle could not
-        /// be built.
+        /// be built. 2026-12-04 (build #103): isStunt spawns in the
+        /// stunt area and flags the NPC — a stunt raider still
+        /// attacks (hostile), and returns to stunt driving when it
+        /// drops back to Wander there.
         /// </summary>
-        public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer)
+        public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer, bool isStunt = false)
         {
             if (ActiveNpcs >= MaxActiveNpcs)
             {
@@ -1154,7 +1243,9 @@ namespace Groundfire
             }
 
             npcObject.name = "Raider_" + faction.ToString();
-            Vector3 spawnPosition = isFlyer ? PickAirPoint() : PickRoadPoint();
+            Vector3 spawnPosition = isStunt
+                ? (isFlyer ? PickStuntAirPoint() : PickStuntGroundPoint())
+                : (isFlyer ? PickAirPoint() : PickRoadPoint());
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
                 0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -1171,6 +1262,10 @@ namespace Groundfire
                 NpcAI.HostileDamageFraction * playerMaxHealth);
             npcAI.SetFaction(faction);
             npcAI.OwningSpawner = this;
+            if (isStunt)
+            {
+                npcAI.MarkStuntNpc();
+            }
             npcAI.StartHostile();
             activeNpcs.Add(npcAI);
             if (garageHidden)
@@ -1212,9 +1307,13 @@ namespace Groundfire
         /// (cross-country), at terrain height, under the 3-hit rule
         /// and the police rules exactly like any neutral NPC.
         /// Returns null at the cap of 200 or when the vehicle could
-        /// not be built.
+        /// not be built. 2026-12-04 (build #103): isStunt spawns
+        /// in the stunt area and flags the NPC — there are no
+        /// roads there, so the road / cross-country split is
+        /// meaningless and the NPC drives the race courses like
+        /// every other stunt ground NPC.
         /// </summary>
-        public GameObject SpawnDriveNpc(bool onRoad)
+        public GameObject SpawnDriveNpc(bool onRoad, bool isStunt = false)
         {
             if (ActiveNpcs >= MaxActiveNpcs)
             {
@@ -1238,7 +1337,9 @@ namespace Groundfire
             }
 
             npcObject.name = "NPC_Drive_" + id.ToString();
-            Vector3 spawnPosition = onRoad ? PickRoadPoint() : PickLandPoint();
+            Vector3 spawnPosition = isStunt
+                ? PickStuntGroundPoint()
+                : (onRoad ? PickRoadPoint() : PickLandPoint());
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
                 0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -1258,6 +1359,10 @@ namespace Groundfire
                 ? FactionId.VosskEmpire
                 : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
+            if (isStunt)
+            {
+                npcAI.MarkStuntNpc();
+            }
             if (World == WorldId.Vossk && vosskRetaliationActive)
             {
                 npcAI.StartRetaliation();
@@ -1280,9 +1385,12 @@ namespace Groundfire
         /// toward bounty missions (NpcAI.Die calls
         /// MissionManager.OnRaiderKilled for drive raiders).
         /// Returns null at the cap of 200 or when the vehicle could
-        /// not be built.
+        /// not be built. 2026-12-04 (build #103): isStunt spawns
+        /// in the stunt area and flags the NPC — a stunt drive
+        /// raider attacks from the courses, and returns to course
+        /// driving when it drops back to Wander there.
         /// </summary>
-        public GameObject SpawnHostileDriveRaider(FactionId faction)
+        public GameObject SpawnHostileDriveRaider(FactionId faction, bool isStunt = false)
         {
             if (ActiveNpcs >= MaxActiveNpcs)
             {
@@ -1310,7 +1418,7 @@ namespace Groundfire
             }
 
             npcObject.name = "Raider_Drive_" + faction.ToString();
-            Vector3 spawnPosition = PickRoadPoint();
+            Vector3 spawnPosition = isStunt ? PickStuntGroundPoint() : PickRoadPoint();
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
                 0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -1328,6 +1436,10 @@ namespace Groundfire
                 driveMode: NpcAI.NpcDriveMode.RoadNetwork);
             npcAI.SetFaction(faction);
             npcAI.OwningSpawner = this;
+            if (isStunt)
+            {
+                npcAI.MarkStuntNpc();
+            }
             npcAI.StartHostile();
             activeNpcs.Add(npcAI);
             if (garageHidden)
@@ -1815,18 +1927,24 @@ namespace Groundfire
                 // 2026-12-04 (build #91): an extra neutral air slot
                 // comes back as an extra neutral air NPC — no raider
                 // roll, ever.
+                // 2026-12-04 (build #103): a stunt NPC's slot comes
+                // back as a stunt NPC (same kind, same area) — the
+                // IsStunt flag rides along in both respawn paths
+                // below, so the population stays 200 in the area
+                // the player is actually in.
                 if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
                 }
                 else if (isExtraNeutralAir)
                 {
-                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true);
+                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true, isStunt: npc.IsStuntNpc);
                 }
                 else
                 {
                     ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
-                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork,
+                        npc.IsStuntNpc);
                 }
             }
         }
@@ -1862,18 +1980,21 @@ namespace Groundfire
                 // 2026-12-04 (build #91): an extra neutral air slot
                 // comes back as an extra neutral air NPC — no raider
                 // roll, ever.
+                // 2026-12-04 (build #103): a stunt slot comes back
+                // as a stunt NPC (see OnNpcDestroyed above).
                 if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
                 }
                 else if (isExtraNeutralAir)
                 {
-                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true);
+                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true, isStunt: npc.IsStuntNpc);
                 }
                 else
                 {
                     ScheduleRespawnWithRaiderRoll(RespawnDelay, npc.IsFlyer,
-                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork);
+                        npc.IsDriveOnly, npc.DriveMode == NpcAI.NpcDriveMode.RoadNetwork,
+                        npc.IsStuntNpc);
                 }
             }
         }
@@ -1911,7 +2032,17 @@ namespace Groundfire
                 // spread over 6000 m, a random town could put the
                 // response kilometres away from a player in Winter
                 // or the Mountains. The ≥150 m rule still applies.
-                Vector3 spawnPosition = PickAirPoint(nearestTown: true);
+                // 2026-12-04 (build #103): in the stunt area there
+                // are no towns — the response spawns over the area
+                // itself (PickStuntAirPoint) and is flagged stunt,
+                // so when it stands down / drops to Wander there it
+                // flies the air maneuvers instead of orbiting a
+                // town 60 km away.
+                bool policeInStunt = World == WorldId.Terran
+                    && StuntArea.Contains(PlayerPosition().x, PlayerPosition().z);
+                Vector3 spawnPosition = policeInStunt
+                    ? PickStuntAirPoint()
+                    : PickAirPoint(nearestTown: true);
                 policeObject.transform.position = spawnPosition;
                 policeObject.transform.rotation = Quaternion.Euler(
                     0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -1931,6 +2062,10 @@ namespace Groundfire
                 // leaves the red marker + pale blue tracer alone.
                 policeAI.SetFaction(FactionId.MidorianConfederation);
                 policeAI.OwningSpawner = this;
+                if (policeInStunt)
+                {
+                    policeAI.MarkStuntNpc();
+                }
                 activePolice.Add(policeAI);
                 if (garageHidden)
                 {
@@ -2238,7 +2373,7 @@ namespace Groundfire
 
         private void ScheduleRespawn(float delay, bool isFlyer,
             bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false,
-            bool isExtraNeutralAir = false)
+            bool isExtraNeutralAir = false, bool isStunt = false)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
@@ -2247,6 +2382,7 @@ namespace Groundfire
             pending.DriveOnRoad = driveOnRoad;
             pending.IsWater = isWater;
             pending.IsExtraNeutralAir = isExtraNeutralAir;
+            pending.IsStunt = isStunt;
             pendingRespawns.Add(pending);
         }
 
@@ -2259,7 +2395,7 @@ namespace Groundfire
         /// the population changes while it waits.
         /// </summary>
         private void ScheduleRespawnWithRaiderRoll(float delay, bool isFlyer,
-            bool isDriveNpc = false, bool driveOnRoad = true)
+            bool isDriveNpc = false, bool driveOnRoad = true, bool isStunt = false)
         {
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): NO
             // raider roll in Vossk — raiders are hostile-from-spawn
@@ -2272,7 +2408,7 @@ namespace Groundfire
             // a Vossk drive slot still comes back as a drive NPC.
             if (World == WorldId.Vossk)
             {
-                ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad);
+                ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;
             }
             PendingRespawn pending = new PendingRespawn();
@@ -2280,6 +2416,7 @@ namespace Groundfire
             pending.IsFlyer = isFlyer;
             pending.IsDriveNpc = isDriveNpc;
             pending.DriveOnRoad = driveOnRoad;
+            pending.IsStunt = isStunt;
             // 2026-12-03 (build #76): the cap counts raiders already
             // QUEUED as well as live ones — the roll used to read live
             // raiders only, so a burst of losses could queue several
@@ -2529,6 +2666,116 @@ namespace Groundfire
 
             float altitude = UnityEngine.Random.Range(12f, 25f);
             point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+            return point;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #103, Jesse — same NPC count in the
+        /// stunt area): a spawn point for a stunt flyer — a random
+        /// point inside the stunt rect (inset 50 m, so an orbit
+        /// never starts on the boundary), at least 150 m from the
+        /// player, at terrain + 12–25 m (the same altitude band as
+        /// PickAirPoint). No town orbit: there are no towns in the
+        /// stunt area. Same 8 retries + push-away fallback as
+        /// PickAirPoint, clamped to the rect so the fallback can
+        /// never land outside it.
+        /// </summary>
+        private Vector3 PickStuntAirPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float minX = StuntArea.RectMinX + 50f;
+            float maxX = StuntArea.RectMaxX - 50f;
+            float minZ = StuntArea.RectMinZ + 50f;
+            float maxZ = StuntArea.RectMaxZ - 50f;
+            Vector3 point = new Vector3(
+                (minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 p = new Vector3(
+                    UnityEngine.Random.Range(minX, maxX), 0f,
+                    UnityEngine.Random.Range(minZ, maxZ));
+                float dx = p.x - playerPosition.x;
+                float dz = p.z - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    point = p;
+                    break;
+                }
+                point = p;
+            }
+
+            float dx2 = point.x - playerPosition.x;
+            float dz2 = point.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = point - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                point = point + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+                point.x = Mathf.Clamp(point.x, minX, maxX);
+                point.z = Mathf.Clamp(point.z, minZ, maxZ);
+            }
+
+            float altitude = UnityEngine.Random.Range(12f, 25f);
+            point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+            return point;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #103): a spawn point for a stunt
+        /// ground NPC — a random point inside the stunt rect (inset
+        /// 50 m), at least 150 m from the player, at the stunt
+        /// terrain height (SampleHeight routes the rect to the
+        /// baked LVL1 heightmap). Same 8 retries + push-away
+        /// fallback as PickLandPoint, clamped to the rect.
+        /// </summary>
+        private Vector3 PickStuntGroundPoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float minX = StuntArea.RectMinX + 50f;
+            float maxX = StuntArea.RectMaxX - 50f;
+            float minZ = StuntArea.RectMinZ + 50f;
+            float maxZ = StuntArea.RectMaxZ - 50f;
+            Vector3 point = new Vector3(
+                (minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 p = new Vector3(
+                    UnityEngine.Random.Range(minX, maxX), 0f,
+                    UnityEngine.Random.Range(minZ, maxZ));
+                float dx = p.x - playerPosition.x;
+                float dz = p.z - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    point = p;
+                    break;
+                }
+                point = p;
+            }
+
+            float dx2 = point.x - playerPosition.x;
+            float dz2 = point.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = point - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                point = point + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+                point.x = Mathf.Clamp(point.x, minX, maxX);
+                point.z = Mathf.Clamp(point.z, minZ, maxZ);
+            }
+
+            point.y = TerrainGenerator.SampleHeight(point.x, point.z);
             return point;
         }
 

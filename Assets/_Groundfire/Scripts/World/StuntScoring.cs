@@ -59,12 +59,21 @@ namespace Groundfire
     ///      gap, which would make a pure jump score nothing. A combo
     ///      opens on the first trick of ANY kind (air, skid, gap,
     ///      reverse), so jumps score.
-    ///   5. GAPS — the two gap_corona markers in the stunt area are
-    ///      the named jump gaps, with names/points verbatim from the
-    ///      §4.5 table: (0,-450) = GAP_LEAPOFFAITH 2500, (356,-150)
-    ///      = GAP_CROSSTHERIVER 1500. The four loops each carry a
-    ///      GAP_LOOP 250 trigger at the top (15 s per-loop cooldown,
-    ///      §4.1). 2 s global gap cooldown (§4.3). Six gaps total.
+    ///   5. GAPS (build #103 — the real LVL1 gaps, from the level3
+    ///      manifest: 7 named + 3 loop = 10 total). The 7 gap_corona
+    ///      markers in the stunt area are the named jump gaps, with
+    ///      names/points/radii verbatim from the manifest (the trigger
+    ///      sphere radius is the Gap GO's scale x 0.5): GAP_DIZZY 1000
+    ///      r 13.178, GAP_THEDROP 2500 r 12.825, GAP_WALLRIDER 1500
+    ///      r 15.963, GAP_SKY 1500 r 15.963, GAP_TRAINHOP 2000
+    ///      r 13.178, GAP_SIGHTSEEING 2500 r 19.262, GAP_TRAIN 1500
+    ///      r 10.0. All can_trigger_on_ground: false — airborne only.
+    ///      The three big_looping loops each carry a GAP_LOOP 250
+    ///      trigger at the top (15 s per-loop cooldown, §4.1). 2 s
+    ///      global gap cooldown (§4.3). The #28 invented gaps
+    ///      (GAP_LEAPOFFAITH, GAP_CROSSTHERIVER) are GONE — they were
+    ///      never in Level One (LEAPOFFAITH and CROSSTHERIVER are
+    ///      LVL3 Forest gaps).
     ///   6. CLEAN LANDING (§3.6, thresholds CONFIRMED, vector mapping
     ///      PARTIAL): speed > 10 m/s, tilt from upright <= 25 deg (or
     ///      within 35 deg of fully inverted), yaw misalignment <= 35
@@ -158,28 +167,29 @@ namespace Groundfire
             public float PlanX, PlanZ;
             public string Name;
             public int Points;
+            public float Radius; // trigger sphere radius, metres (manifest)
         }
 
-        // §4.5 table, verbatim. (0,-450) is the deck-1 gap (36 SU
-        // wide, "jump it"); (356,-150) is the NE gap (60 SU wide).
+        // The 7 real LVL1 named gaps (level3 manifest, verbatim — names,
+        // points, radii, and the corona plan positions, which match the
+        // gap positions to 0.01 m). All airborne-only.
         private static readonly NamedGapDef[] NamedGaps = new NamedGapDef[]
         {
-            new NamedGapDef { PlanX = 0f, PlanZ = -450f, Name = "GAP_LEAPOFFAITH", Points = 2500 },
-            new NamedGapDef { PlanX = 356f, PlanZ = -150f, Name = "GAP_CROSSTHERIVER", Points = 1500 },
+            new NamedGapDef { PlanX = 434.15f, PlanZ = 1007.42f, Name = "GAP_DIZZY", Points = 1000, Radius = 13.178f },
+            new NamedGapDef { PlanX = 1114.63f, PlanZ = 858.06f, Name = "GAP_THEDROP", Points = 2500, Radius = 12.825f },
+            new NamedGapDef { PlanX = 592.35f, PlanZ = 178.94f, Name = "GAP_WALLRIDER", Points = 1500, Radius = 15.963f },
+            new NamedGapDef { PlanX = 829.76f, PlanZ = 836.69f, Name = "GAP_SKY", Points = 1500, Radius = 15.963f },
+            new NamedGapDef { PlanX = 359.94f, PlanZ = 1131.83f, Name = "GAP_TRAINHOP", Points = 2000, Radius = 13.178f },
+            new NamedGapDef { PlanX = 973.23f, PlanZ = 536.76f, Name = "GAP_SIGHTSEEING", Points = 2500, Radius = 19.262f },
+            new NamedGapDef { PlanX = 661.29f, PlanZ = 845.55f, Name = "GAP_TRAIN", Points = 1500, Radius = 10.0f },
         };
-
-        // 3D distance from the player to a gap's centre (metres):
-        // 12.5 SU — generous on a 36 SU gap (a long crest-launch
-        // landing near the gap counts), tight enough that a routine
-        // drive-by on the road 400 m south does not. Was 500 m at x40
-        // (same 12.5 SU).
-        private const float NamedGapRadius = 12.5f;
 
         private struct NamedGapRuntime
         {
             public Vector3 Centre;
             public string Name;
             public int Points;
+            public float Radius; // per-gap trigger radius (manifest)
             public bool Inside;
         }
 
@@ -236,6 +246,26 @@ namespace Groundfire
         public int CourseRunScore
         {
             get { return courseRunActive ? GetRealtimeScore() - courseRunBaseline : 0; }
+        }
+
+        /// <summary>Build #103: the 7 named gap centres in world
+        /// (x, z) for stunt NPCs — a ground NPC whose course takes
+        /// it near a gap steers for the gap's ground position at
+        /// speed (NpcAI.UpdateStuntCourse). The gaps themselves
+        /// stay airborne-only and unscored for NPCs (see the
+        /// header): the trigger spheres sit 57–209 m up, no ground
+        /// vehicle can reach them. A fresh array each call, so
+        /// callers may cache it.</summary>
+        public static Vector2[] NamedGapCentresWorld()
+        {
+            Vector2[] centres = new Vector2[NamedGaps.Length];
+            for (int i = 0; i < NamedGaps.Length; i++)
+            {
+                centres[i] = new Vector2(
+                    StuntArea.WorldX(NamedGaps[i].PlanX),
+                    StuntArea.WorldZ(NamedGaps[i].PlanZ));
+            }
+            return centres;
         }
 
         public int TotalGaps
@@ -307,6 +337,7 @@ namespace Groundfire
                                     StuntArea.WorldZ(p.Z)),
                                 Name = NamedGaps[i].Name,
                                 Points = NamedGaps[i].Points,
+                                Radius = NamedGaps[i].Radius,
                                 Inside = false,
                             });
                             matched = true;
@@ -493,8 +524,9 @@ namespace Groundfire
                 NamedGapRuntime gap = namedGapRuns[i];
                 // CD2 GapTrigger: canBeTriggeredOnGround is false in
                 // every shipped gap — the trigger only fires airborne.
+                // Radius is the gap's own trigger sphere (manifest).
                 bool inside = airborne
-                    && Vector3.Distance(pos, gap.Centre) <= NamedGapRadius;
+                    && Vector3.Distance(pos, gap.Centre) <= gap.Radius;
                 if (inside && !gap.Inside)
                 {
                     TriggerGap(gap.Name, gap.Points);

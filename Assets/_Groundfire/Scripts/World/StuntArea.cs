@@ -16,19 +16,33 @@
 // never a lookalike. Everything offline.
 // Credit is already in (M2H CreditsUI entry, build #23).
 //
+// Build #103 (2026-12-04, Jesse): the area is now an EXACT COPY of
+// CD2 Level One (LVL1. Canyons&Desert, scene level3) — 457 placed
+// instances from crashdrive2/level1_layout/lvl1_placements.json, real
+// Unity terrain from the 257x257 heightmap, the western town, the train
+// line, the two HugeRamp staircases (rotated slopes), the Stuntbox, the
+// real RaceTrack1/2 and the 7 real named gaps. The #27 composite (its
+// invented zones, rings, piles, f16 wrecks, Volcano) is GONE — none of
+// it is in Level One. New rect x 60000..61500, z 0..1500 (1500x1500).
+// Colliders: CD2's own MeshCollider set (322 instances) is now solid —
+// except ramps/loops/decks/slopes, which drive on analytic surfaces and
+// carry no collider (it would fight the surface). WoodChests and fences
+// carry CD2's solid BoxCollider. Cacti, banners, coronas, campfires and
+// firepoints are non-solid, per CD2's own collider set. Train: static.
+//
 // Layout (plan SU, x = east, z = south, y = up; world = origin + plan*Scale):
-//   A entry spine (x 0, z +480..-512)  B ramp field (west)  C loop zone
-//   D mega ramps (SE)  E jump gaps  F race gates (z -540)  G graveyard
-//   H small ring arena (+490,+30)  E-NE big ring arena (+490,-340)
-//   I train line (z +520) + bridge  J volcano pool (-560,-500).
+//   Western town (x ~100..700, z ~100..1200, two clusters)  Cacti/rocks
+//   scattered  Train line (rail x67, tunnels x2, train x1, z ~30..1390)
+//   HugeRamp staircases (x ~600..1350, z ~145..940, tops ~218/227 m)
+//   Stuntbox (x ~1205..1334, z ~1302..1399, base 115.6, roof 147.6)
+//   3x big_looping + 1x big_half_loop  RaceTrack1 (11 gates) + RaceTrack2
+//   (12 gates)  7 named gaps + 3 loop gaps  Spawnpoint1 (1083.5, 974.1).
 //
 // Ground follow: ramps/decks/slopes work through GroundHeight.At (the
 // stunt branch there); loops need a pitch override (FollowGround clamps
 // pitch to +-20 deg, so a vehicle cannot invert from height samples
 // alone) — the loop lock in VehicleController (StuntLoop state) drives
 // the pitch from the loop angle instead, and the height from the circle.
-// No colliders on stunt props (drivable surfaces work via GroundHeight;
-// piles are visual only, like trees).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -50,16 +64,17 @@ namespace Groundfire
         public const float OriginX = 60000f;
         public const float OriginZ = 0f;
 
-        // Plan span x -650..+750, z -600..+550 (props to +813/-668 with
-        // extents, yaw-aware) -> world x 59332..60813, z -640..+544.
-        // Stunt rect with margin (plan -700..+820, -650..+600):
-        // x 59300..60820, z -650..+600 (1,520 x 1,250). Clear of Terran
-        // terrain (x -3300..3300), Vossk terrain (x 16700..23300), the
-        // inter-world corridor (x ~7000..29000) and both space boxes.
-        public const float RectMinX = 59300f;
-        public const float RectMaxX = 60820f;
-        public const float RectMinZ = -650f;
-        public const float RectMaxZ = 600f;
+        // Build #103 (2026-12-04, Jesse): LVL1 is 1500x1500 (plan
+        // 0..1500, 0..1500) — the #87 rect (1520x1250) does not fit it.
+        // Plan span x 0..1500, z 0..1500 (props to -42/+1561 with
+        // extents, yaw-aware) -> world x 60000..61500, z 0..1500.
+        // Clear of Terran terrain (x -3300..3300), Vossk terrain
+        // (x 16700..23300), the inter-world corridor (x ~7000..29000)
+        // and both space boxes.
+        public const float RectMinX = 60000f;
+        public const float RectMaxX = 61500f;
+        public const float RectMinZ = 0f;
+        public const float RectMaxZ = 1500f;
 
         // 2026-12-04 (build #87): the pre-rescale rect (x40) — only
         // for remapping old saves (see RemapOldPosition). The new rect
@@ -72,6 +87,21 @@ namespace Groundfire
         public const float OldRectMinZ = -26000f;
         public const float OldRectMaxZ = 24000f;
         public const float OldScale = 40f;
+
+        // Build #103: the #87 rect (the composite area, x 59300..60820,
+        // z -650..600) — only for the #103 save migration (see
+        // StuntGate.OnApplySaveData): a save in the #87 rect but outside
+        // the new LVL1 rect is moved to the new arrival point (the old
+        // arrival sat inside the west canyon wall in the exact copy).
+        public const float PrevRectMinX = 59300f;
+        public const float PrevRectMaxX = 60820f;
+        public const float PrevRectMinZ = -650f;
+        public const float PrevRectMaxZ = 600f;
+
+        public static bool ContainsPrevRect(float x, float z)
+        {
+            return x >= PrevRectMinX && x <= PrevRectMaxX && z >= PrevRectMinZ && z <= PrevRectMaxZ;
+        }
 
         public static bool ContainsOld(float x, float z)
         {
@@ -126,9 +156,18 @@ namespace Groundfire
             public Vector3 Max;
             public Vector2[] Profile;
             public float LoopCy, LoopCz, LoopR;
-            // Slope only: plan rect + y at its z ends.
-            public float SlopeMinX, SlopeMaxX, SlopeMinZ, SlopeMaxZ;
-            public float SlopeYAtMinZ, SlopeYAtMaxZ;
+            // Deck only: the deck's local height (spec Max.y, unless the
+            // placement overrides it — big_corner_top decks on its bottom
+            // plate, local y 0, not its unreachable top plate).
+            public float DeckY;
+            // Slope only, in PLAN coords: the ramp runs from
+            // (SlopeOriginX, SlopeOriginZ, SlopeYBottom) along Yaw for
+            // SlopeLength, SlopeWidth across, rising to SlopeYTop.
+            // Build #103: LVL1's two HugeRamp staircases are rotated
+            // (yaw +41 and -139), so the old axis-aligned form (a rect
+            // varying with z) cannot express them.
+            public float SlopeOriginX, SlopeOriginZ, SlopeYaw;
+            public float SlopeLength, SlopeWidth, SlopeYBottom, SlopeYTop;
         }
 
         private static List<Surface> s_surfaces;
@@ -164,6 +203,7 @@ namespace Groundfire
                 s.LoopCy = spec.LoopCy;
                 s.LoopCz = spec.LoopCz;
                 s.LoopR = spec.LoopR;
+                s.DeckY = float.IsNaN(p.DeckY) ? spec.Max.y : p.DeckY;
                 switch (spec.Kind)
                 {
                     case StuntSurfaceKind.Ramp: s.Kind = SurfaceKind.Ramp; break;
@@ -172,10 +212,10 @@ namespace Groundfire
                     case StuntSurfaceKind.Flat: s.Kind = SurfaceKind.Deck; break;
                     default: s.Kind = SurfaceKind.Deck; break;
                 }
-                // big_straight decks (gap decks) and the bridge deck are
-                // Flat/None kinds placed as decks: a flat rect at the
-                // slab's top. Ramps/loops keep their measured kind.
-                if (p.Type == "big_straight" || p.Type == "bridge_low")
+                // big_straight decks are Flat/None kinds placed as decks:
+                // a flat rect at the slab's top. Ramps/loops keep their
+                // measured kind.
+                if (p.Type == "big_straight")
                 {
                     s.Kind = SurfaceKind.Deck;
                 }
@@ -189,12 +229,13 @@ namespace Groundfire
             {
                 Surface s = new Surface();
                 s.Kind = SurfaceKind.Slope;
-                s.SlopeMinX = WorldX(slope.MinX);
-                s.SlopeMaxX = WorldX(slope.MaxX);
-                s.SlopeMinZ = WorldZ(slope.MinZ);
-                s.SlopeMaxZ = WorldZ(slope.MaxZ);
-                s.SlopeYAtMinZ = WorldY(slope.YAtMinZ);
-                s.SlopeYAtMaxZ = WorldY(slope.YAtMaxZ);
+                s.SlopeOriginX = slope.OriginX;
+                s.SlopeOriginZ = slope.OriginZ;
+                s.SlopeYaw = slope.Yaw;
+                s.SlopeLength = slope.Length;
+                s.SlopeWidth = slope.Width;
+                s.SlopeYBottom = slope.YBottom;
+                s.SlopeYTop = slope.YTop;
                 s_surfaces.Add(s);
             }
         }
@@ -257,28 +298,40 @@ namespace Groundfire
             }
             if (s.Kind == SurfaceKind.Slope)
             {
-                if (x < s.SlopeMinX || x > s.SlopeMaxX || z < s.SlopeMinZ || z > s.SlopeMaxZ)
+                // Rotated slope (build #103): translate to the slope
+                // origin in plan coords, rotate by -yaw into the slope's
+                // frame — lz along the ascent (0..Length), lx across
+                // (-Width/2..Width/2) — then lerp the height.
+                float px = PlanX(x), pz = PlanZ(z);
+                float dx = px - s.SlopeOriginX, dz = pz - s.SlopeOriginZ;
+                float th = s.SlopeYaw * Mathf.Deg2Rad;
+                float c = Mathf.Cos(th), sn = Mathf.Sin(th);
+                float lx = dx * c - dz * sn;
+                float lz = dx * sn + dz * c;
+                if (lx < -s.SlopeWidth * 0.5f || lx > s.SlopeWidth * 0.5f
+                    || lz < 0f || lz > s.SlopeLength)
                 {
                     return false;
                 }
-                float t = (z - s.SlopeMinZ) / (s.SlopeMaxZ - s.SlopeMinZ);
-                height = Mathf.Lerp(s.SlopeYAtMinZ, s.SlopeYAtMaxZ, t);
+                float t = lz / s.SlopeLength;
+                height = WorldY(Mathf.Lerp(s.SlopeYBottom, s.SlopeYTop, t));
                 return y >= height - RampTolerance;
             }
             float planX = PlanX(x), planZ = PlanZ(z);
-            float lx, lz;
-            ToLocal(s, planX, planZ, out lx, out lz);
-            if (lx < s.Min.x || lx > s.Max.x || lz < s.Min.z || lz > s.Max.z)
+            float lx2, lz2;
+            ToLocal(s, planX, planZ, out lx2, out lz2);
+            if (lx2 < s.Min.x || lx2 > s.Max.x || lz2 < s.Min.z || lz2 > s.Max.z)
             {
                 return false;
             }
             if (s.Kind == SurfaceKind.Ramp)
             {
-                height = s.Origin.y + ProfileHeight(s.Profile, lz) * Scale * s.Scale.y;
+                height = s.Origin.y + ProfileHeight(s.Profile, lz2) * Scale * s.Scale.y;
                 return y >= height - RampTolerance;
             }
-            // Deck: flat rect at the slab's top (local Max.y).
-            height = s.Origin.y + s.Max.y * Scale * s.Scale.y;
+            // Deck: flat rect at the deck's local height (spec Max.y,
+            // unless the placement overrides it — big_corner_top).
+            height = s.Origin.y + s.DeckY * Scale * s.Scale.y;
             return y >= height - 0.5f;
         }
 
@@ -511,6 +564,45 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>Build #103 (NPC stunt driving): a point ON a loop's
+        /// circle at a given angle, plus the travel tangent there — the
+        /// same circle LoopAngle/LoopHeight use (local y = cy - R cos t,
+        /// z = cz + R sin t; the tangent is d/dt of that, rotated by the
+        /// placement yaw into world space). NPCs traverse loops with this
+        /// instead of the player's loop lock: position from the angle,
+        /// pitch from the tangent, exit at 360 (180 for a half-loop).</summary>
+        public static void LoopPoint(int loopIndex, float angleDeg,
+            out Vector3 pos, out Vector3 tangent)
+        {
+            EnsureSurfaces();
+            Surface s = s_loops[loopIndex];
+            float t = angleDeg * Mathf.Deg2Rad;
+            float trackCx = (s.Min.x + s.Max.x) * 0.5f;
+            // Local point on the circle.
+            float lx = trackCx;
+            float ly = s.LoopCy - s.LoopR * Mathf.Cos(t);
+            float lz = s.LoopCz + s.LoopR * Mathf.Sin(t);
+            // Local tangent (direction of travel, d/dt): (0, R sin t, R cos t).
+            float tx = 0f;
+            float ty = s.LoopR * Mathf.Sin(t);
+            float tz = s.LoopR * Mathf.Cos(t);
+            float th = s.Yaw * Mathf.Deg2Rad;
+            float c = Mathf.Cos(th), sn = Mathf.Sin(th);
+            // Unity Y rotation: world = R(yaw) * local, i.e.
+            // wx = lx*c + lz*sn, wz = -lx*sn + lz*c (see LoopEntryPoint).
+            float wx = lx * c + lz * sn;
+            float wz = -lx * sn + lz * c;
+            float wtx = tx * c + tz * sn;
+            float wtz = -tx * sn + tz * c;
+            pos = new Vector3(
+                s.Origin.x + wx * Scale * s.Scale.x,
+                s.Origin.y + ly * Scale * s.Scale.y,
+                s.Origin.z + wz * Scale * s.Scale.z);
+            tangent = new Vector3(
+                wtx * Scale * s.Scale.x, ty * Scale * s.Scale.y,
+                wtz * Scale * s.Scale.z).normalized;
+        }
+
         // --- lazy build (VosskWorld pattern: one step per frame, the
         // built flag set only after every step succeeds) ---
 
@@ -520,15 +612,14 @@ namespace Groundfire
 
         private static readonly string[] s_stepNames = new string[]
         {
-            "Terrain", "Spine", "RampField", "Loops", "MegaRamps", "Gaps",
-            "Gates", "Graveyard", "Rings", "Train", "Volcano",
+            "Terrain", "Town", "Nature", "Ramps", "Loops", "Gaps",
+            "Gates", "Train", "Markers",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
-            BuildTerrain, BuildSpine, BuildRampField, BuildLoops, BuildMegaRamps,
-            BuildGaps, BuildGates, BuildGraveyard, BuildRings, BuildTrain,
-            BuildVolcano,
+            BuildTerrain, BuildTown, BuildNature, BuildRamps, BuildLoops,
+            BuildGaps, BuildGates, BuildTrain, BuildMarkers,
         };
 
         public static void EnsureBuilt()
@@ -601,159 +692,86 @@ namespace Groundfire
             Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
         }
 
-        // --- build steps ---
+        // --- build steps (build #103: LVL1, one step per frame) ---
 
         private static void BuildTerrain()
         {
             TerrainGenerator.EnsureStunt();
         }
 
-        // Zone predicates on plan coords (the placements are in plan SU).
-        private static bool InRect(StuntPlacement p, float minX, float maxX, float minZ, float maxZ)
-        {
-            return p.X >= minX && p.X <= maxX && p.Z >= minZ && p.Z <= maxZ;
-        }
-
-        private static void BuildSpine()
+        // Place every placement whose type is in the set, under one parent.
+        private static void PlaceTypes(string parentName, params string[] types)
         {
             foreach (StuntPlacement p in StuntPlacements.All)
             {
-                if (p.Type == "big_straight" && !p.Surface && InRect(p, -60f, 60f, -520f, 520f))
+                for (int i = 0; i < types.Length; i++)
                 {
-                    InstantiateProp(p, "StuntSpine");
-                }
-                else if (p.Type == "small_straight")
-                {
-                    InstantiateProp(p, "StuntSpine");
+                    if (p.Type == types[i])
+                    {
+                        InstantiateProp(p, parentName);
+                        break;
+                    }
                 }
             }
         }
 
-        private static void BuildRampField()
+        // Western town (two clusters): buildings, fences, chests, gallows,
+        // mine, campfires, firepoints, graveyard props.
+        private static void BuildTown()
         {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (InRect(p, -650f, -140f, 100f, 500f))
-                {
-                    InstantiateProp(p, "StuntRampField");
-                }
-            }
+            PlaceTypes("StuntTown",
+                "house", "hotel", "bank", "salloon", "jail", "tipi",
+                "water_tower", "windmill", "mine", "galgen", "WoodChest",
+                "Fence_04", "Fence_06", "campfire", "firepoint",
+                "Bones", "Cow_Head", "Skeleton02", "Skull01", "Scythe01",
+                "Throne_01");
+        }
+
+        // Scattered nature: cacti and rocks.
+        private static void BuildNature()
+        {
+            PlaceTypes("StuntNature", "polySurface8", "Rock_06", "Rock_06_Grp");
+        }
+
+        // Every drivable surface and its ramps: ramps, loops' approach
+        // ramps, decks (big_straight), corners, the HugeRamp staircase
+        // steps (their surface is the rotated Slope, the slabs are visual).
+        private static void BuildRamps()
+        {
+            PlaceTypes("StuntRamps",
+                "big_ramp", "big_ramp_half", "small_ramp", "small_ramp_half",
+                "inverse_small_ramp", "mine_cart_ramp", "mine_cart_tilt",
+                "big_straight", "big_corner", "big_corner_top");
         }
 
         private static void BuildLoops()
         {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (p.Type == "big_looping" || p.Type == "small_looping" || p.Type == "big_half_loop")
-                {
-                    InstantiateProp(p, "StuntLoops");
-                }
-            }
-        }
-
-        private static void BuildMegaRamps()
-        {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (InRect(p, 240f, 560f, 60f, 520f))
-                {
-                    InstantiateProp(p, "StuntMegaRamps");
-                }
-            }
+            PlaceTypes("StuntLoops", "big_looping", "big_half_loop");
         }
 
         private static void BuildGaps()
         {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if ((p.Type == "big_straight" && p.Surface) || p.Type == "gap_corona")
-                {
-                    InstantiateProp(p, "StuntGaps");
-                }
-            }
+            PlaceTypes("StuntGaps", "gap_corona");
         }
 
         private static void BuildGates()
         {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (p.Type == "checkpoint_plane")
-                {
-                    InstantiateProp(p, "StuntGates");
-                }
-            }
+            PlaceTypes("StuntGates", "checkpoint_plane");
         }
 
-        private static void BuildGraveyard()
-        {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (InRect(p, -650f, -140f, -450f, 60f))
-                {
-                    InstantiateProp(p, "StuntGraveyard");
-                }
-            }
-        }
-
-        private static void BuildRings()
-        {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (p.Type == "big_ring" || p.Type == "small_ring" || p.Type == "cylinder"
-                    || p.Type == "wall" || p.Type == "wall_broken" || p.Type == "block")
-                {
-                    InstantiateProp(p, "StuntRings");
-                }
-            }
-        }
-
+        // Train line: rails, tunnels, the train itself, mine carts, wagons.
         private static void BuildTrain()
         {
-            foreach (StuntPlacement p in StuntPlacements.All)
-            {
-                if (p.Type == "rail" || p.Type == "train_tunnel" || p.Type == "train"
-                    || p.Type == "bridge_low"
-                    || (p.Type == "small_straight_ramp" && InRect(p, -100f, 100f, 280f, 340f)))
-                {
-                    InstantiateProp(p, "StuntTrain");
-                }
-            }
+            PlaceTypes("StuntTrain",
+                "rail", "train_tunnel", "train", "mine_cart",
+                "wagon", "wagon_burned", "wagon_crashed");
         }
 
-        // J. Volcano pool (SW corner): no CD2 mesh exists — the game uses
-        // stock primitives (flat red), so they are built here, not staged.
-        // A lava pool, not a cone: there is no volcano-cone mesh in CD2.
-        private static void BuildVolcano()
+        // Flat markers: the ShadyDealer path planes, the WallOfFame plaque
+        // and the M2H logo (all single quads / a thin plaque).
+        private static void BuildMarkers()
         {
-            GameObject root = new GameObject("StuntVolcano");
-            root.transform.position = new Vector3(WorldX(-560f), 0f, WorldZ(-500f));
-            Material slabMat = WorldMaterials.Get(new Color(0.70f, 0.08f, 0.05f), 0f, 0.5f);
-            // Volcano slab: 52.5 x 0.65 x 58.1, top just above the ground.
-            GameObject slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            slab.name = "VolcanoSlab";
-            slab.transform.SetParent(root.transform, false);
-            slab.transform.localPosition = Vector3.zero;
-            slab.transform.localScale = new Vector3(52.5f * Scale, 0.65f * Scale, 58.1f * Scale);
-            UnityEngine.Object.Destroy(slab.GetComponent<Collider>());
-            slab.GetComponent<MeshRenderer>().sharedMaterial = slabMat;
-            // Deathzone lava slab under it: 48.8 x 0.7 x 51.6.
-            GameObject death = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            death.name = "VolcanoDeathzone";
-            death.transform.SetParent(root.transform, false);
-            death.transform.localPosition = Vector3.zero;
-            death.transform.localScale = new Vector3(48.8f * Scale, 0.7f * Scale, 51.6f * Scale);
-            UnityEngine.Object.Destroy(death.GetComponent<Collider>());
-            death.GetComponent<MeshRenderer>().sharedMaterial = slabMat;
-            // Lava surface: flat red plane 47.1 x 60.2 SU at y +2 SU, glowing.
-            // The Plane primitive is 10x10 units, so the scale is size/10.
-            Material lavaMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.15f, 0.05f), false);
-            GameObject lava = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            lava.name = "VolcanoLava";
-            lava.transform.SetParent(root.transform, false);
-            lava.transform.localPosition = new Vector3(0f, WorldY(2f), 0f);
-            lava.transform.localScale = new Vector3(47.1f * Scale / 10f, 1f, 60.2f * Scale / 10f);
-            UnityEngine.Object.Destroy(lava.GetComponent<Collider>());
-            lava.GetComponent<MeshRenderer>().sharedMaterial = lavaMat;
+            PlaceTypes("StuntMarkers", "Plane", "plane_walloffame", "rounded_corner_logo");
         }
 
         // --- prop instantiation (PropPlacer pattern) ---
@@ -792,8 +810,14 @@ namespace Groundfire
                     + type + "/" + type + " — flat colour used.");
             }
             // Single quads must read from both sides (the race-gate
-            // banners face the drivers; the gap coronas lie flat).
-            if (type == "checkpoint_plane" || type == "gap_corona")
+            // banners face the drivers; the gap coronas lie flat; the
+            // path/dealer markers and the WallOfFame plaque are vertical
+            // quads seen from either side; the firepoint glow patches
+            // lie flat on the ground). The M2H logo is a closed rounded
+            // box, not a quad — it needs no double-siding.
+            if (type == "checkpoint_plane" || type == "gap_corona"
+                || type == "Plane" || type == "plane_walloffame"
+                || type == "firepoint")
             {
                 mat.SetFloat("_CullMode", 0f);
             }
@@ -824,15 +848,41 @@ namespace Groundfire
             GameObject go = new GameObject(p.Type);
             go.transform.SetParent(parent.transform, false);
             go.transform.position = new Vector3(WorldX(p.X), WorldY(p.Y), WorldZ(p.Z));
-            go.transform.rotation = Quaternion.Euler(p.Pitch, p.Yaw, 0f);
+            go.transform.rotation = Quaternion.Euler(p.Pitch, p.Yaw, p.Roll);
             go.transform.localScale = new Vector3(
                 p.Scale.x * Scale, p.Scale.y * Scale, p.Scale.z * Scale);
             MeshFilter mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = PropMaterial(p.Type);
-            // No colliders: drivable surfaces work via GroundHeight, and
-            // piles/walls/blocks are visual only (like trees).
+            // Build #103: CD2's own collider set. Solid props get a
+            // non-convex MeshCollider (WoodChests and fences get CD2's
+            // solid BoxCollider, sized from the spec bounds in local
+            // space — the GO's scale applies it). Ramps, loops, decks
+            // and slopes carry NO collider: the analytic drive surfaces
+            // own them, and a collider there would shove the car off.
+            // Triggers stay triggers (they are not placed as props).
+            // The push-out lives in VehicleController.ResolveCollisions
+            // (same pattern as TownBuilder / HangarExterior).
+            if (p.Solid)
+            {
+                if (p.BoxCollider)
+                {
+                    StuntPropSpec spec = StuntPropSpecs.Get(p.Type);
+                    BoxCollider box = go.AddComponent<BoxCollider>();
+                    if (spec != null)
+                    {
+                        box.center = (spec.Min + spec.Max) * 0.5f;
+                        box.size = spec.Max - spec.Min;
+                    }
+                }
+                else
+                {
+                    MeshCollider mc = go.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mesh;
+                    mc.convex = false;
+                }
+            }
         }
 
         /// <summary>Build #29: recolors the gap_corona prop nearest

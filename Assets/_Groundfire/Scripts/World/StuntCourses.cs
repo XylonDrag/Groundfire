@@ -21,52 +21,38 @@ namespace Groundfire
     /// StuntScoring (spins, flips, airtime, drift, gaps, clean
     /// landings — banked continuously at banked / 50 cash).
     ///
-    /// COURSES (plan SU; world = origin + plan*1 (build #87: 1 SU is 1 m); north = -Z):
-    ///   1 Spine Sprint — entry spine, 6 gates north along x 0.
-    ///   2 Ramp Field Run — west column of the ramp field, 4 gates
-    ///     (big_ramp, car_ramp, small_ramp_half, finish).
-    ///   3 Loop Run — the two big loops, 4 gates (entry + exit each).
-    ///   4 HugeRamp Climb — staircase 1 (x 301), 5 gates up the slope.
-    ///   5 Gap Run — under gap deck 2, 4 gates east along z -164/-150.
-    ///   6 Race Gates — the middle three checkpoint_plane banners, 3.
-    ///   7 Ring Run — small ring, mid-point, big ring, finish, 4.
-    ///   8 Train Line Run — east along the rails, 3 gates.
-    ///   9 Volcano Lap — a lap around the volcano pool, 4 gates.
+    /// COURSES (build #103, 2026-12-04, Jesse): the 9 invented #28
+    /// courses are GONE — replaced by CD2 Level One's own two race
+    /// tracks (plan SU; world = origin + plan*1; north = -Z):
+    ///   RaceTrack1 — 11 gates, starting near Spawnpoint1 (1052, 332).
+    ///   RaceTrack2 — 12 gates, starting at (510, 426).
+    /// Gate order: First CheckPoint first, then greedy nearest-neighbour
+    /// (a RECONSTRUCTION — the hierarchy's RaceTrack children order is
+    /// not the race order: First CheckPoint 1 is 4th in it). Gate jumps
+    /// 93-355 m, a coherent track. Each gate's trigger is CD2's own
+    /// BoxCollider: centre (0, 27.5, 0), size (40, 71.9, 4.5) — 40 wide
+    /// x 71.9 tall x 4.5 deep, centred 27.5 m above the cube origin —
+    /// plus the child Plane banner (40 x 56.8). Start = gate 1 moved
+    /// back ~40 m along the gate-1 -> gate-2 direction, on the ground,
+    /// facing gate 1.
     ///
-    /// GATE PASS RULE (the sky course's plane-crossing rule, adapted
-    /// for ground gates): crossing a gate's plane in the travel
-    /// direction counts only when the player is inside the gate's
-    /// corridor — horizontal distance from the gate centre at most
-    /// the half-width, and height inside the gate's band
-    /// (surface - 100 m .. top + 400 m, generous so kicker launches
-    /// and ramp air still count). Crossing outside the corridor is
-    /// a miss and the run fails. Driving around a gate without
-    /// crossing its plane does not fail — the player can turn around
-    /// and try again. A run also fails if the player takes off
-    /// (these are DRIVING courses — flying over the gates is not
-    /// driving them), leaves the stunt area, or docks mid-run.
+    /// GATE PASS RULE (build #103 — a DELIBERATE change from #28's
+    /// plane-crossing rule, to be read with it): the gate counts when
+    /// the player's position ENTERS the trigger box (3D overlap, like
+    /// CD2's trigger). Per-frame inside-test is safe (4.5 m deep vs
+    /// at most 1.4 m/frame at 84 m/s). A plane crossing outside the box
+    /// does NOT fail the run — the player can circle back and jump
+    /// through it. Rationale: half the gates' box bottoms are above
+    /// ground level (cube_y up to 49.4 m), so high gates REQUIRE ramp
+    /// launches — that IS the stunt-race design. The run still fails
+    /// on takeoff / leaving the area / docking / timer out.
     ///
-    /// GATE HEIGHTS: each gate carries a plan Y (the expected driving
-    /// height in SU, 0 = ground). The runtime reads the driving
-    /// surface under the gate with the y-aware GroundHeight.At, seeded
-    /// with that height — the same surface the vehicle actually drives
-    /// on, so a gate on a ramp, a staircase or a deck sits on its
-    /// surface and a gate under an elevated deck sits on the ground
-    /// below it. The ring visual is a vertical torus (the sky course's
-    /// BuildTorusMesh): radius = half-width, centre half-width above
-    /// the surface so the ring stands on the ground like an arch.
-    /// Next gate gold, upcoming cyan, passed green.
-    ///
-    /// THE GAP DECKS ARE NOT JUMPABLE BY DRIVING (found while
-    /// designing course 5): the deck-1 gap is 36 m wide and the decks
-    /// sit 24 m up; at 48 m/s (84 boosted) a car crosses 36 m in
-    /// 0.75 s (0.43 s) but drops only ~2.8 m (~0.9 m) in that time —
-    /// and landing on deck 2 would need to GAIN 24 m, which the crest
-    /// launch never gives off a flat deck edge — so no driving line
-    /// spans the gap. Course 5 therefore runs on the ground UNDER gap
-    /// deck 2, through the gap's shadow, with the decks overhead. A future build could
-    /// add a real jump (kicker + launch) if Jesse wants the decks
-    /// themselves driven.
+    /// GATE HEIGHTS: each gate carries a plan Y — the trigger CUBE's
+    /// y (the box centre is cube_y + 27.5, the box spans
+    /// centre +/- 35.95). The ring visual is a vertical torus (the sky
+    /// course's BuildTorusMesh): radius = half-width (20 m), centre at
+    /// the box centre — it sits inside the banner's span. Next gate
+    /// gold, upcoming cyan, passed green.
     ///
     /// POPUP GATING: the popup only opens in the stunt area, on the
     /// ground (not flying, not diving), with the area built. The
@@ -87,6 +73,43 @@ namespace Groundfire
             Instance = go.AddComponent<StuntCourses>();
         }
 
+        // Build #103 (NPC stunt driving): the race-gate world (x, z)
+        // positions for a course, in gate order — null when the courses
+        // are not built yet (the caller falls back to normal wandering).
+        public static int CourseCount
+        {
+            get { return Courses.Length; }
+        }
+
+        public static string CourseName(int courseIndex)
+        {
+            if (courseIndex < 0 || courseIndex >= Courses.Length)
+            {
+                return null;
+            }
+            return Courses[courseIndex].Name;
+        }
+
+        public static Vector2[] RaceGatePositions(int courseIndex)
+        {
+            if (Instance == null || courseIndex < 0
+                || courseIndex >= Courses.Length)
+            {
+                return null;
+            }
+            Gate[] gates = Instance.courseGates[courseIndex];
+            if (gates == null)
+            {
+                return null;
+            }
+            Vector2[] positions = new Vector2[gates.Length];
+            for (int i = 0; i < gates.Length; i++)
+            {
+                positions[i] = new Vector2(gates[i].Centre.x, gates[i].Centre.z);
+            }
+            return positions;
+        }
+
         public const int RewardCredits = 10000;
 
         // Popup / run radii (metres — player-scale, not area-scale:
@@ -103,25 +126,21 @@ namespace Groundfire
         // scales it by gates). Bonus on a clean run that beats the
         // target: floor(score / 10,000) x 1,000 credits (CD2's
         // Event_Stunt reward formula, §8.3).
+        // Real trigger box depth (CD2: 4.5 m) — half of it, for the
+        // box-entry test in RunUpdate.
+        private const float TriggerBoxHalfDepth = 2.25f;
+
         private const float CourseTimeSeconds = 300f;
         private const int TargetPointsPerGate = 2500;
         private const int BonusScoreStep = 10000;
         private const int BonusCashPerStep = 1000;
-
-        // Height band slack around a gate (metres): the player must be
-        // inside [surface - 100, top + 400] at the crossing — generous
-        // so kicker launches and ramp air still count, tight enough
-        // that flying over a gate does not (and takeoff fails the run
-        // outright anyway).
-        private const float GateBandBelow = 100f;
-        private const float GateBandAbove = 400f;
 
         // --- course definitions (plan SU) ---
 
         private struct GateDef
         {
             public float X, Z;      // plan position
-            public float PlanY;     // expected driving height (SU, 0 = ground)
+            public float PlanY;     // trigger cube y (SU); box centre = PlanY + 27.5
             public float Yaw;       // travel direction (0 S, 90 E, 180 N, 270 W)
             public float HalfWidth; // corridor half-width (m) == ring radius
         }
@@ -134,147 +153,45 @@ namespace Groundfire
         }
 
         // Yaw 180 = north (-Z), 90 = east (+X), 0 = south (+Z), 270 = west.
+        // Gate order is the reconstruction (see the header).
         private static readonly CourseDef[] Courses = new CourseDef[]
         {
             new CourseDef
             {
-                Name = "SPINE SPRINT",
-                StartX = 0f, StartZ = 460f, StartYaw = 180f,
+                Name = "RaceTrack1", StartX = 1092.49f, StartZ = 327.09f, StartYaw = -82.56f,
                 Gates = new GateDef[]
                 {
-                    new GateDef { X = 0f, Z = 400f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 0f, Z = 320f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 0f, Z = 240f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 0f, Z = 160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 0f, Z = 80f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 0f, Z = 0f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                },
+                    new GateDef { X = 1052.83f, Z = 332.27f, PlanY = 34.81f, Yaw = -82.56f, HalfWidth = 20f },
+                    new GateDef { X = 933.75f, Z = 347.82f, PlanY = 30.19f, Yaw = 58.50f, HalfWidth = 20f },
+                    new GateDef { X = 1156.41f, Z = 484.26f, PlanY = 29.19f, Yaw = 21.79f, HalfWidth = 20f },
+                    new GateDef { X = 1221.73f, Z = 647.62f, PlanY = 34.91f, Yaw = -38.71f, HalfWidth = 20f },
+                    new GateDef { X = 1098.72f, Z = 801.12f, PlanY = 34.91f, Yaw = -37.72f, HalfWidth = 20f },
+                    new GateDef { X = 889.37f, Z = 1071.79f, PlanY = 33.96f, Yaw = -81.63f, HalfWidth = 20f },
+                    new GateDef { X = 648.60f, Z = 1107.19f, PlanY = 30.86f, Yaw = -122.42f, HalfWidth = 20f },
+                    new GateDef { X = 349.24f, Z = 917.10f, PlanY = 14.10f, Yaw = -161.18f, HalfWidth = 20f },
+                    new GateDef { X = 300.64f, Z = 774.52f, PlanY = 28.59f, Yaw = 146.72f, HalfWidth = 20f },
+                    new GateDef { X = 388.32f, Z = 640.95f, PlanY = 27.26f, Yaw = 117.14f, HalfWidth = 20f },
+                    new GateDef { X = 689.29f, Z = 486.68f, PlanY = 28.26f, Yaw = 117.14f, HalfWidth = 20f },
+                }
             },
             new CourseDef
             {
-                Name = "RAMP FIELD RUN",
-                StartX = -560f, StartZ = 460f, StartYaw = 180f,
+                Name = "RaceTrack2", StartX = 528.52f, StartZ = 461.93f, StartYaw = -152.41f,
                 Gates = new GateDef[]
                 {
-                    // big_ramp (-520, 400): gate at the ramp midpoint
-                    // (local z 16, profile ~7.8 SU).
-                    new GateDef { X = -520f, Z = 384f, PlanY = 8f, Yaw = 180f, HalfWidth = 2.5f },
-                    // car_ramp (-520, 280): tiny ramp, gate at its centre.
-                    new GateDef { X = -520f, Z = 280f, PlanY = 3f, Yaw = 180f, HalfWidth = 2.5f },
-                    // small_ramp_half (-520, 160): midpoint (local z 8,
-                    // profile ~2.3 SU).
-                    new GateDef { X = -520f, Z = 144f, PlanY = 2f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = -520f, Z = 60f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "LOOP RUN",
-                StartX = 0f, StartZ = -80f, StartYaw = 180f,
-                Gates = new GateDef[]
-                {
-                    // big_looping 1 at (0, -160): entry gate on the
-                    // ground at the loop's bottom point; the loop lock
-                    // engages just before the crossing.
-                    new GateDef { X = 0f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    // Exit gate 80 SU past the loop's bottom point.
-                    new GateDef { X = 0f, Z = -240f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    // big_looping 2 at (0, -320).
-                    new GateDef { X = 0f, Z = -320f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    // Finish 60 SU past loop 2 — clear of gap deck 1,
-                    // whose south slab edge is at z -400.
-                    new GateDef { X = 0f, Z = -380f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "HUGERAMP CLIMB",
-                StartX = 301f, StartZ = 560f, StartYaw = 180f,
-                Gates = new GateDef[]
-                {
-                    // Staircase 1 (x 301): slope 105 SU over z 480->160.
-                    // Gate 1 sits past the kicker landing zone (the
-                    // base kicker at z 512 launches the player onto the
-                    // slope around z 466 — a gate at z 480 would be
-                    // crossed mid-air, above its band). Heights are the
-                    // slope height at each z: 105 * (480 - z) / 320.
-                    new GateDef { X = 301f, Z = 440f, PlanY = 13f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 301f, Z = 360f, PlanY = 39f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 301f, Z = 280f, PlanY = 66f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 301f, Z = 200f, PlanY = 92f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 301f, Z = 160f, PlanY = 105f, Yaw = 180f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "GAP RUN",
-                StartX = 246f, StartZ = -164f, StartYaw = 90f,
-                Gates = new GateDef[]
-                {
-                    // Under gap deck 2 (slabs at y 24 SU, 24 m up):
-                    // west group, the gap shadow (corona at (356, -150)),
-                    // east group, finish. All on the ground.
-                    new GateDef { X = 310f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                    new GateDef { X = 356f, Z = -150f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                    new GateDef { X = 402f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                    new GateDef { X = 466f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "RACE GATES",
-                StartX = -320f, StartZ = -540f, StartYaw = 90f,
-                Gates = new GateDef[]
-                {
-                    // The middle three checkpoint_plane banners
-                    // (z -540). Wider corridor (7.5 m) — the banners
-                    // are 40 m wide; the rings mark the gate.
-                    new GateDef { X = -240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
-                    new GateDef { X = 0f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
-                    new GateDef { X = 240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "RING RUN",
-                StartX = 490f, StartZ = 200f, StartYaw = 180f,
-                Gates = new GateDef[]
-                {
-                    // Small ring centre (490, 30), mid-point, big ring
-                    // centre (490, -340), finish.
-                    new GateDef { X = 490f, Z = 30f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 490f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 490f, Z = -340f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = 490f, Z = -520f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "TRAIN LINE RUN",
-                StartX = -440f, StartZ = 520f, StartYaw = 90f,
-                Gates = new GateDef[]
-                {
-                    // East along the rails. The train spans x -634..-476,
-                    // so the start (and gate 1) sit east of it.
-                    new GateDef { X = -200f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                    new GateDef { X = 80f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                    new GateDef { X = 360f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                },
-            },
-            new CourseDef
-            {
-                Name = "VOLCANO LAP",
-                StartX = -500f, StartZ = -380f, StartYaw = 0f,
-                Gates = new GateDef[]
-                {
-                    // A lap around the volcano pool (-560, -500):
-                    // east edge southbound, south edge westbound, west
-                    // edge northbound, north edge eastbound (finish).
-                    new GateDef { X = -500f, Z = -500f, PlanY = 0f, Yaw = 0f, HalfWidth = 2.5f },
-                    new GateDef { X = -560f, Z = -560f, PlanY = 0f, Yaw = 270f, HalfWidth = 2.5f },
-                    new GateDef { X = -620f, Z = -500f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
-                    new GateDef { X = -560f, Z = -440f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
-                },
+                    new GateDef { X = 509.99f, Z = 426.48f, PlanY = 27.87f, Yaw = -152.41f, HalfWidth = 20f },
+                    new GateDef { X = 443.49f, Z = 299.24f, PlanY = 21.12f, Yaw = -99.82f, HalfWidth = 20f },
+                    new GateDef { X = 351.61f, Z = 283.34f, PlanY = 21.12f, Yaw = -16.19f, HalfWidth = 20f },
+                    new GateDef { X = 285.85f, Z = 509.77f, PlanY = 21.12f, Yaw = -27.60f, HalfWidth = 20f },
+                    new GateDef { X = 195.54f, Z = 682.55f, PlanY = 26.65f, Yaw = 34.69f, HalfWidth = 20f },
+                    new GateDef { X = 338.56f, Z = 889.14f, PlanY = 13.18f, Yaw = 54.45f, HalfWidth = 20f },
+                    new GateDef { X = 609.27f, Z = 1082.57f, PlanY = 35.63f, Yaw = 78.02f, HalfWidth = 20f },
+                    new GateDef { X = 743.43f, Z = 1111.04f, PlanY = 29.62f, Yaw = 125.49f, HalfWidth = 20f },
+                    new GateDef { X = 908.83f, Z = 993.10f, PlanY = 49.44f, Yaw = 169.83f, HalfWidth = 20f },
+                    new GateDef { X = 940.08f, Z = 818.83f, PlanY = 31.25f, Yaw = -131.89f, HalfWidth = 20f },
+                    new GateDef { X = 777.93f, Z = 673.37f, PlanY = 22.58f, Yaw = -128.90f, HalfWidth = 20f },
+                    new GateDef { X = 626.58f, Z = 551.26f, PlanY = 27.18f, Yaw = -128.90f, HalfWidth = 20f },
+                }
             },
         };
 
@@ -285,8 +202,9 @@ namespace Groundfire
             public Vector3 Centre;   // world, ring centre (surface + halfWidth)
             public Vector3 Normal;   // horizontal travel direction
             public float HalfWidth;
-            public float SurfaceY;
-            public float TopY;       // SurfaceY + 2 * HalfWidth
+            public float SurfaceY;   // trigger box bottom (= BottomY)
+            public float BottomY;    // box bottom (cube y + 27.5 - 35.95)
+            public float TopY;       // box top (cube y + 27.5 + 35.95)
         }
 
         private Gate[][] courseGates;
@@ -301,7 +219,6 @@ namespace Groundfire
         private bool runActive;
         private int activeCourse = -1;
         private int nextGate;
-        private float prevPlaneDist;
         private float runTimeLeft;
         private string lastStatusString;
 
@@ -409,18 +326,19 @@ namespace Groundfire
                     GateDef gd = def.Gates[g];
                     float gx = StuntArea.WorldX(gd.X);
                     float gz = StuntArea.WorldZ(gd.Z);
-                    // The driving surface under the gate, seeded with
-                    // the definition's expected height: a ramp / slope /
-                    // deck gate reads its surface, a gate under an
-                    // elevated deck reads the ground below it (the deck
-                    // only counts when at or above it).
-                    float surfaceY = GroundHeight.At(gx, gz, StuntArea.WorldY(gd.PlanY));
+                    // Build #103: the REAL trigger box — CD2's own
+                    // BoxCollider, centre (0, 27.5, 0), size (40, 71.9,
+                    // 4.5): 40 wide x 71.9 tall x 4.5 deep, centred
+                    // 27.5 m above the cube origin (PlanY). The ring
+                    // visual sits at the box centre (radius 20 m).
+                    float centreY = StuntArea.WorldY(gd.PlanY + 27.5f);
                     Gate gate = new Gate();
                     gate.Normal = YawNormal(gd.Yaw);
                     gate.HalfWidth = gd.HalfWidth;
-                    gate.SurfaceY = surfaceY;
-                    gate.TopY = surfaceY + 2f * gd.HalfWidth;
-                    gate.Centre = new Vector3(gx, surfaceY + gd.HalfWidth, gz);
+                    gate.BottomY = centreY - 35.95f;
+                    gate.SurfaceY = gate.BottomY;
+                    gate.TopY = centreY + 35.95f;
+                    gate.Centre = new Vector3(gx, centreY, gz);
                     gates[g] = gate;
                 }
                 courseGates[c] = gates;
@@ -558,8 +476,6 @@ namespace Groundfire
             {
                 StuntScoring.Instance.BeginCourseRun(target);
             }
-            Gate first = courseGates[course][0];
-            prevPlaneDist = Vector3.Dot(first.Centre - start, first.Normal);
             declinedCourse = -1;
             UpdateRingMaterials();
             if (statusText != null)
@@ -614,37 +530,27 @@ namespace Groundfire
                 return;
             }
             UpdateStatusText();
-            // Plane crossing for the next gate only (gates are
-            // sequential — the player must drive through them in
-            // order). plane > 0: gate still ahead; plane <= 0:
-            // crossed. Only the forward (+ to -) crossing counts;
-            // a backward crossing is the player going the wrong
-            // way and is ignored. The crossing counts only inside
-            // the gate's corridor (horizontal distance from the
-            // centre at most the half-width) and height band
-            // (surface - 100 m .. top + 400 m) — crossing outside
-            // either is a miss.
+            // Box entry for the next gate only (gates are sequential
+            // — the player must drive through them in order). The gate
+            // counts when the player's position is INSIDE the real
+            // trigger box (40 wide x 71.9 tall x 4.5 deep): lateral
+            // distance from the centre at most the half-width, along
+            // distance at most 2.25 m, height inside the box. A pass
+            // outside the box is NOT a fail — the player circles back
+            // and jumps through it (see the header: half the boxes sit
+            // above ground level, so high gates need ramp launches).
             Gate gate = courseGates[activeCourse][nextGate];
             Vector3 toGate = gate.Centre - vc.transform.position;
-            float plane = Vector3.Dot(toGate, gate.Normal);
-            if (prevPlaneDist > 0f && plane <= 0f)
+            float along = Vector3.Dot(toGate, gate.Normal);
+            Vector3 lateral = toGate - gate.Normal * along;
+            float horiz = Mathf.Sqrt(lateral.x * lateral.x + lateral.z * lateral.z);
+            float py = vc.transform.position.y;
+            if (Mathf.Abs(along) <= TriggerBoxHalfDepth
+                && horiz <= gate.HalfWidth
+                && py >= gate.BottomY && py <= gate.TopY)
             {
-                Vector3 lateral = toGate - gate.Normal * plane;
-                float horiz = Mathf.Sqrt(lateral.x * lateral.x + lateral.z * lateral.z);
-                float py = vc.transform.position.y;
-                if (horiz <= gate.HalfWidth
-                    && py >= gate.SurfaceY - GateBandBelow
-                    && py <= gate.TopY + GateBandAbove)
-                {
-                    PassGate();
-                }
-                else
-                {
-                    FailRun("Missed a gate — course failed");
-                    return;
-                }
+                PassGate();
             }
-            prevPlaneDist = plane;
         }
 
         private void PassGate()

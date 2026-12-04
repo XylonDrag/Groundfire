@@ -20,13 +20,14 @@ namespace Groundfire
     /// destination (gold ◆) and the tracked mission target (gold ★,
     /// the build-32 language). The jump gate and the stunt area sit
     /// outside the drawn rect, so they are labelled edge markers,
-    /// never fake positions inside it. The CD2 stunt area (plan
-    /// origin world x 60000, rect x 59,300–60,820) is ~54 km east of
-    /// the ocean's east edge — drawing it to scale would crush the
-    /// homeworld to a sliver, so it is an edge marker instead
-    /// ("STUNT AREA ▶"); the Terran stunt gate itself (-450, -450)
-    /// IS inside the land rect and gets a real dot ("STUNT AREA",
-    /// build 92 — Jesse named the gate).
+    /// never fake positions inside it. The CD2 stunt area (build #103:
+    /// the exact LVL1 copy, plan origin world x 60000, rect x
+    /// 60,000–61,500, z 0–1,500) is ~54 km east of the ocean's east
+    /// edge — drawing it to scale would crush the homeworld to a
+    /// sliver, so it is an edge marker instead ("STUNT AREA ▶"); the
+    /// Terran stunt gate itself (-450, -450) IS inside the land rect
+    /// and gets a real dot ("STUNT AREA", build 92 — Jesse named the
+    /// gate).
     ///
     /// TAP-TO-TRAVEL (build 92, Jesse): tapping a dot or its
     /// label offers travel there ("Travel to X?") — towns go
@@ -674,12 +675,13 @@ namespace Groundfire
                 TargetLockSystem.InterWorldGateDestinationName(shownWorld),
                 GateEdgeColor, TapKind.InterWorldGate);
 
-            // Stunt area itself: far east off-map (rect x
-            // 59,300–60,820). Edge marker at the Terran gate's
-            // map height; Terran only.
+            // Stunt area itself: far east off-map (build #103 rect x
+            // 60,000–61,500, z 0–1,500). Edge marker at the gate
+            // arrival's map height (plan z 974, the new arrival
+            // latitude) on the rect's west edge; Terran only.
             if (shownWorld == WorldId.Terran)
             {
-                AddEdgeMarker(new Vector3(60000f, 0f, -450f),
+                AddEdgeMarker(new Vector3(60000f, 0f, 974f),
                     "STUNT AREA", StuntGateColor, TapKind.StuntGate);
             }
 

@@ -37,24 +37,29 @@ namespace Groundfire
     ///     RestoreGroundRendering keep owning its enabled flag.
     ///   RoadBuilder, RoadBuilderVossk, PropPlacer, PropPlacerVossk — roads, driveways, glows,
     ///     rails and ground props (children of the builder hosts; neither builder has an Update).
-    ///   StuntArea, StuntVolcano — the CD2 stunt area: all 283 props + the volcano slabs. The
-    ///     stunt rect (x 59300..60800) sits ~30 km east of the Vossk space zone, far beyond
-    ///     the far clip — it never renders from space, and it is hidden by name here anyway.
+    ///   StuntArea — the CD2 stunt area (build #103: the exact LVL1
+    ///     copy, 457 props; no volcano — LVL1 has none, and the
+    ///     "StuntVolcano" root no longer exists). The stunt rect
+    ///     (x 60000..61500) sits ~30 km east of the Vossk space zone,
+    ///     far beyond the far clip — it never renders from space, and
+    ///     it is hidden by name here anyway.
     ///   StuntGateTerran, StuntGateReturn — the magenta ground/stunt gates + light columns.
     ///     The "StuntGate" component host stays enabled (its Update only pulses the disc
     ///     material — invisible while hidden, harmless).
-    ///   StuntCourses — the 9 ground course gates live under this root's ring objects (see
-    ///     prefixes). Hiding it pauses StuntCourses.Update (proximity/popup logic) — nothing can
-    ///     trigger 31+ km from the courses, and it resumes on return. Its StuntCourseUI popup
-    ///     child is hidden with it; the popup can never be open in space (it only opens within
-    ///     500 m of a course start on the ground and dismisses 1200 m out — the nearest space
-    ///     gate is 31+ km away).
+    ///   StuntCourses — the 2 real race courses' 23 gate rings live
+    ///     under this root's ring objects (see prefixes). Hiding it
+    ///     pauses StuntCourses.Update (proximity/popup logic) — nothing
+    ///     can trigger 31+ km from the courses, and it resumes on
+    ///     return. Its StuntCourseUI popup child is hidden with it; the
+    ///     popup can never be open in space (it only opens within
+    ///     500 m of a course start on the ground and dismisses 1200 m
+    ///     out — the nearest space gate is 31+ km away).
     ///   SkyRingCourse — the sky course root (the 300 m gold start beacon is a child). Hiding it
     ///     pauses SkyRingCourse.Update the same way; its RingCourseUI popup child follows the
     ///     same argument as StuntCourses. The 15 rings themselves are scene roots (see prefixes).
     /// Scene-root PREFIXES (course rings are scene roots, not children of the course roots):
     ///   "RingCourse_Ring" — the 15 sky rings (SkyRingCourse.RingCount, x = 1500, y = 120).
-    ///   "StuntCourse_" — the 37 stunt-course gate rings (the trailing underscore keeps the
+    ///   "StuntCourse_" — the 23 stunt-course gate rings (the trailing underscore keeps the
     ///     "StuntCourses" root itself out of the prefix match; it is hidden by exact name).
     ///
     /// WHAT STAYS VISIBLE, no exceptions: the planet + atmosphere, stars, asteroids, the moon,

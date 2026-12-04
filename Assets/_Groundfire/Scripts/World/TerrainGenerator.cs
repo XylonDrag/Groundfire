@@ -88,13 +88,16 @@ namespace Groundfire
         // coords too, so its heights route the same way.)
         public static float SampleHeight(float x, float z)
         {
-            // 2026-12-02 (build #27 — CD2 stunt area): the stunt rect is
-            // flat desert (0 m). FIRST, before the Vossk routing below:
+            // 2026-12-04 (build #103 — CD2 Level One): the stunt rect is
+            // the REAL LVL1 terrain (baked 257x257 heightmap, 1.1..200 m),
+            // not flat desert. FIRST, before the Vossk routing below:
             // WorldForX routes x >= 10000 to Vossk, so the stunt rect
             // would otherwise sample Terran hills minus 20,000.
+            // Bilinear over the baked grid, so this matches the Unity
+            // Terrain object's own sampling of the same data exactly.
             if (StuntArea.Contains(x, z))
             {
-                return 0f;
+                return StuntTerrainData.Sample(x, z);
             }
             if (WorldData.WorldForX(x) == WorldId.Vossk)
             {
@@ -599,15 +602,19 @@ namespace Groundfire
             s_vosskBuilt = true;
         }
 
-        // 2026-12-02 (build #27 — CD2 stunt area): the third terrain —
-        // a flat desert slab over the stunt rect (1,520 x 1,250 m at
-        // y = 0). Built lazily by StuntArea.EnsureBuilt on the first
-        // gate trip, never at startup. Unlike GenerateForWorld (fixed
-        // 6600x4300, 1025 heightmap, ~32 MB TerrainData), this one is
-        // flat, so it uses a tiny heightmap (33) and a single desert
-        // layer — the whole TerrainData is a few KB. The visual ground
-        // must match SampleHeight exactly (flat 0 in the rect), or the
-        // vehicle would drive above/below the visible ground.
+        // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
+        // the REAL LVL1 heightmap (1500x1500 m, 257x257 samples, heights
+        // 1.1..200 m) from StuntTerrainData. Built lazily by
+        // StuntArea.EnsureBuilt on the first gate trip, never at startup.
+        // The heightmap loop samples at WORLD coords (SampleHeight routes
+        // by position, so it reads the baked grid); the terrain object
+        // is positioned at the area's origin. The visual ground must
+        // match SampleHeight exactly, or the vehicle would drive
+        // above/below the visible ground — both sample the same grid
+        // bilinearly, so they agree to float precision. The splat is a
+        // single desert layer (Groundfire desert sand; CD2's own terrain
+        // textures were named but not extracted — the look does not
+        // justify a second extraction pass).
         private static bool s_stuntBuilt;
         public static void EnsureStunt()
         {
@@ -624,27 +631,31 @@ namespace Groundfire
             float width = StuntArea.RectMaxX - StuntArea.RectMinX;
             float depth = StuntArea.RectMaxZ - StuntArea.RectMinZ;
             TerrainData data = new TerrainData();
-            data.heightmapResolution = 33;
+            data.heightmapResolution = StuntTerrainData.GridSize;
             data.size = new Vector3(width, TerrainHeight, depth);
-            data.alphamapResolution = 32;
-            data.SetDetailResolution(32, 8);
-            float[,] heights = new float[33, 33];
-            float flat = HeightOffset / TerrainHeight;
-            for (int z = 0; z < 33; z++)
+            data.alphamapResolution = StuntTerrainData.GridSize - 1;
+            data.SetDetailResolution(StuntTerrainData.GridSize - 1, 8);
+            int res = StuntTerrainData.GridSize;
+            float[,] heights = new float[res, res];
+            for (int z = 0; z < res; z++)
             {
-                for (int x = 0; x < 33; x++)
+                for (int x = 0; x < res; x++)
                 {
-                    heights[z, x] = flat;
+                    float worldX = (x / (float)(res - 1)) * width + StuntArea.RectMinX;
+                    float worldZ = (z / (float)(res - 1)) * depth + StuntArea.RectMinZ;
+                    float h = SampleHeight(worldX, worldZ);
+                    heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
                 }
             }
             data.SetHeights(0, 0, heights);
             TerrainLayer dust = MakeTextureLayer("DesertDust",
                 new Color(0.20f, 0.17f, 0.16f), new Vector2(200f, 200f));
             data.terrainLayers = new TerrainLayer[] { dust };
-            float[,,] splat = new float[32, 32, 1];
-            for (int z = 0; z < 32; z++)
+            int splatRes = StuntTerrainData.GridSize - 1;
+            float[,,] splat = new float[splatRes, splatRes, 1];
+            for (int z = 0; z < splatRes; z++)
             {
-                for (int x = 0; x < 32; x++)
+                for (int x = 0; x < splatRes; x++)
                 {
                     splat[z, x, 0] = 1f;
                 }

@@ -29,20 +29,33 @@ namespace Groundfire
         public static readonly Vector2 TerranGateXZ = new Vector2(-450f, -450f);
         public const float TerranGateYaw = 225f;
 
-        // Stunt return gate: east of the spine's south end (plan +80,+480),
-        // clear of the spine itself so arriving does not re-trigger it.
+        // Stunt return gate: 64 m east of the arrival (plan +1147,+974),
+        // facing north (yaw 0, as before) — the old 64 m gap is kept, so
+        // the arrival stop still fits between the two and there is no
+        // accidental re-trigger (the trigger is 5 m). The nearest prop
+        // (a mine_cart_tilt) is 13.9 m away — just outside the ring edge
+        // (12 m radius + 1.5 m tube = 13.5 m), tight but clear.
         public static readonly Vector3 StuntGatePosition =
-            new Vector3(StuntArea.WorldX(80f), 0f, StuntArea.WorldZ(480f));
+            new Vector3(StuntArea.WorldX(1147f), 0f, StuntArea.WorldZ(974f));
         public const float StuntGateYaw = 0f;
 
-        // Arrival in the stunt area: the spine's south end (plan +16,+480),
-        // facing north (yaw 180) into the area — 64 m west of the return
-        // gate (was 2560 m at x40, which is why the way home was
-        // unfindable), so there is no accidental re-trigger: the arrival
-        // point is 64 m from the gate and the trigger is 5 m.
+        // Arrival in the stunt area (build #103): near CD2 Spawnpoint1
+        // (plan +1083,+974), facing WEST (yaw 270) toward the town and
+        // the stunts. The old arrival (plan +16,+480) lands inside the
+        // west canyon wall in the exact LVL1 copy (terrain 144.1 m there)
+        // — see OnApplySaveData for the migration. 64 m west of the
+        // return gate (as before), so there is no accidental re-trigger:
+        // the arrival point is 64 m from the gate and the trigger is 5 m.
         public static readonly Vector3 StuntArrivalPosition =
+            new Vector3(StuntArea.WorldX(1083f), 0f, StuntArea.WorldZ(974f));
+        public const float StuntArrivalYaw = 270f;
+
+        // The OLD arrival (plan +16,+480) — only for the #103 save
+        // migration below: a save within 150 m of it loads on the canyon
+        // wall in the exact copy and is moved to the new arrival.
+        public static readonly Vector3 OldStuntArrivalPosition =
             new Vector3(StuntArea.WorldX(16f), 0f, StuntArea.WorldZ(480f));
-        public const float StuntArrivalYaw = 180f;
+        public const float OldArrivalMoveRadius = 150f;
 
         // Arrival back in Terran: 40 m short of the Terran gate, facing it
         // (the inter-world gate's rule — arriving AT the centre would fire
@@ -364,6 +377,16 @@ namespace Groundfire
             brakingAfterArrival = true;
         }
 
+        // The new arrival with its ground height (terrain ~12.7 m at
+        // Spawnpoint1) — used by the #103 save migration, so a moved save
+        // lands on the ground even if the restore path never snaps it.
+        private static Vector3 NewArrivalPosition()
+        {
+            return new Vector3(StuntArrivalPosition.x,
+                TerrainGenerator.SampleHeight(StuntArrivalPosition.x, StuntArrivalPosition.z),
+                StuntArrivalPosition.z);
+        }
+
         private void OnApplySaveData(SaveData data)
         {
             // A save in the stunt area restores there: build the area
@@ -387,6 +410,32 @@ namespace Groundfire
                 && StuntArea.ContainsOld(data.playerPosition.x, data.playerPosition.z))
             {
                 data.playerPosition = StuntArea.RemapOldPosition(data.playerPosition);
+            }
+
+            // 2026-12-04 (build #103 — LVL1 exact copy): the #87 rect
+            // (x 59300..60820, z -650..600) no longer matches the area
+            // (now x 60000..61500, z 0..1500). A save in the #87 rect but
+            // outside the new rect is moved to the new arrival (near
+            // Spawnpoint1) instead of loading in the void. And a save
+            // within 150 m of the OLD arrival (60016, 480) — inside the
+            // new rect, but on top of the west canyon wall in the exact
+            // copy (terrain 144.1 m there) — is moved to the new arrival
+            // too. A save already inside the new rect and clear of the
+            // old arrival is untouched (SnapToGround handles a wall-top
+            // load anywhere else).
+            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z)
+                && StuntArea.ContainsPrevRect(data.playerPosition.x, data.playerPosition.z))
+            {
+                data.playerPosition = NewArrivalPosition();
+            }
+            else
+            {
+                float dx = data.playerPosition.x - OldStuntArrivalPosition.x;
+                float dz = data.playerPosition.z - OldStuntArrivalPosition.z;
+                if (dx * dx + dz * dz <= OldArrivalMoveRadius * OldArrivalMoveRadius)
+                {
+                    data.playerPosition = NewArrivalPosition();
+                }
             }
 
             if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z))

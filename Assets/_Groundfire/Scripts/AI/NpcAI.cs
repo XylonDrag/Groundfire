@@ -325,20 +325,77 @@ namespace Groundfire
         private const float WanderOverlapFallbackDistance = 2f;
         private const float WorldHalfSize = 980f;
 
+        // 2026-12-04 (build #103, Jesse — NPCs do the stunts):
+        // the stunt-area constants. The hill-jump numbers mirror
+        // the player's (VehicleController: HillJumpMinSpeed 15,
+        // Min/MaxVy 3/12, RiseGravity 6, FallGravity 20, AirPitch
+        // -8) so an NPC cresting a hill at speed launches and
+        // lands like the player does. The gate radius is the
+        // course rule (20 m flat, height ignored); the gap
+        // detour is how close a course gate must be to a gap
+        // centre for the NPC to steer for the gap instead.
+        // Air maneuvers run every 6–18 s of orbit. Airtime is
+        // capped at 4 s (force-land). The rect inset keeps NPCs
+        // off the boundary where the heightmap clamps.
+        private const float StuntGateReachDistance = 20f;
+        private const float StuntGapDetourDistance = 80f;
+        private const float StuntManeuverMinDelay = 6f;
+        private const float StuntManeuverMaxDelay = 18f;
+        private const float StuntMaxAirTime = 4f;
+        private const float StuntClampInset = 25f;
+        private const float StuntLaunchMinSpeed = 15f;
+        private const float StuntLaunchMinVy = 3f;
+        private const float StuntLaunchMaxVy = 12f;
+        private const float StuntRiseGravity = 6f;
+        private const float StuntFallGravity = 20f;
+        private const float StuntAirPitch = -8f;
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the desert
         // clamp follows the position's own world — Terran ±980,
         // Vossk 19020..20980. The z clamp never moves (both worlds
         // span z -980..980). Every ±WorldHalfSize clamp in this file
         // routes through these helpers.
-        private static float ClampWorldX(float x)
+        // 2026-12-04 (build #103): stunt NPCs clamp to the stunt
+        // rect instead — the land clamps would teleport a stunt NPC
+        // 60 km back to the desert (and WorldForX routes the rect's
+        // x to Vossk, so even the offset form is wrong there). The
+        // methods are instance methods (not static) so they can
+        // read the NPC's own stunt flag; every call site is an
+        // instance method in this class.
+        private float ClampWorldX(float x)
         {
+            if (IsStuntNpc)
+            {
+                return ClampStuntX(x);
+            }
             float offset = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
             return Mathf.Clamp(x, offset - WorldHalfSize, offset + WorldHalfSize);
         }
 
-        private static float ClampWorldZ(float z)
+        private float ClampWorldZ(float z)
         {
+            if (IsStuntNpc)
+            {
+                return ClampStuntZ(z);
+            }
             return Mathf.Clamp(z, -WorldHalfSize, WorldHalfSize);
+        }
+
+        // 2026-12-04 (build #103): the stunt-rect clamp (rect
+        // inset StuntClampInset, so an NPC never sits on the
+        // boundary where the heightmap clamps).
+        private static float ClampStuntX(float x)
+        {
+            return Mathf.Clamp(x,
+                StuntArea.RectMinX + StuntClampInset,
+                StuntArea.RectMaxX - StuntClampInset);
+        }
+
+        private static float ClampStuntZ(float z)
+        {
+            return Mathf.Clamp(z,
+                StuntArea.RectMinZ + StuntClampInset,
+                StuntArea.RectMaxZ - StuntClampInset);
         }
 
         // 2026-12-03 (build #74): the drive-only roam clamp — the
@@ -600,6 +657,86 @@ namespace Groundfire
             practiceHoldPosition = transform.position;
             practiceHoldYaw = transform.eulerAngles.y;
         }
+
+        /// <summary>
+        /// 2026-12-04 (build #103, Jesse — NPCs do the stunts in
+        /// the crash drive area): true for a stunt-area NPC
+        /// (NpcSpawner's stunt manifest). A stunt NPC prioritises
+        /// stunts while wandering in the area — ground NPCs drive
+        /// the real RaceTrack1/2 courses (UpdateStuntCourse),
+        /// flyers orbit over the area and run the air maneuvers
+        /// (UpdateOrbit's maneuver state) — instead of the land
+        /// wander. Combat is unchanged: a stunt NPC that turns
+        /// hostile (raider roll / provoked) fights exactly like
+        /// any NPC (Chase / Attack, 20 m fire range, police,
+        /// bounties), and returns to stunting when it drops back
+        /// to Wander in the area. Set once by NpcSpawner right
+        /// after Setup, via MarkStuntNpc.
+        /// </summary>
+        public bool IsStuntNpc { get; private set; }
+
+        /// <summary>
+        /// 2026-12-04 (build #103): flag this NPC as a stunt-area
+        /// NPC. Call right after Setup, before the first Update
+        /// runs — it resets the course state so the first
+        /// UpdateStuntCourse picks a track.
+        /// </summary>
+        public void MarkStuntNpc()
+        {
+            IsStuntNpc = true;
+            stuntCourseIndex = -1;
+            stuntGateIndex = 0;
+            stuntGatePositions = null;
+            stuntInLoop = false;
+            stuntLoopIndex = -1;
+            stuntLoopAngle = 0f;
+            stuntLoopCooldown = 0f;
+            stuntAirborne = false;
+            stuntAirVy = 0f;
+            stuntAirTime = 0f;
+            stuntManeuverActive = false;
+            stuntManeuverTimer = UnityEngine.Random.Range(
+                StuntManeuverMinDelay, StuntManeuverMaxDelay);
+        }
+
+        // --- stunt-area state (build #103) ---
+        // Course driving: which real track (0 = RaceTrack1,
+        // 1 = RaceTrack2) and which gate of it the NPC is
+        // steering for; the gate positions are cached per
+        // course pick (StuntCourses.RaceGatePositions allocates).
+        private int stuntCourseIndex = -1;
+        private int stuntGateIndex;
+        private Vector2[] stuntGatePositions;
+        // Loop traversal: the loop being driven (index into
+        // StuntArea's loops), the unwrapped angle on it, and
+        // the world radius the angle advances over.
+        private bool stuntInLoop;
+        private int stuntLoopIndex = -1;
+        private float stuntLoopAngle;
+        private float stuntLoopRadius;
+        // Entry cooldown after a loop exit (seconds): the
+        // parametric traversal ends ON the entry point, so
+        // without it the NPC would re-enter on the next frame
+        // and loop forever (the player's forward-driven loop
+        // exits past the entry point and needs no cooldown).
+        private float stuntLoopCooldown;
+        // Hill-jump airtime: the bounded airborne state for a
+        // ground stunt NPC (the player's hill-jump, mirrored —
+        // same launch rule, same rise/fall gravity, same
+        // nose-up attitude; see ApplyGroundFollow).
+        private bool stuntAirborne;
+        private float stuntAirVy;
+        private float stuntAirTime;
+        // Air maneuvers: the flyer's stunt state inside
+        // UpdateOrbit — a countdown to the next maneuver, then
+        // the running kind + progress (roll / pitch / heading
+        // from the VehicleController profiles).
+        private float stuntManeuverTimer;
+        private bool stuntManeuverActive;
+        private SpecialManeuver stuntManeuverKind;
+        private float stuntManeuverElapsed;
+        private float stuntManeuverDuration;
+        private float stuntManeuverStartHeading;
 
         private void Awake()
         {
@@ -1324,6 +1461,20 @@ namespace Groundfire
                     {
                         UpdateWaterWander(dt);
                     }
+                    // 2026-12-04 (build #103, Jesse — NPCs do the
+                    // stunts): a stunt ground NPC drives the real
+                    // race courses instead of any land wander — the
+                    // road / cross-country / triangle distinction
+                    // is meaningless with no roads in the area, so
+                    // all 50 ground NPCs (38 generic + 12
+                    // drive-only) take this branch. Flyers take
+                    // UpdateOrbit above (with the air-maneuver
+                    // state). Combat is untouched: this branch only
+                    // runs in Wander.
+                    else if (IsStuntNpc)
+                    {
+                        UpdateStuntCourse(dt);
+                    }
                     else if (DriveMode == NpcDriveMode.RoadNetwork)
                     {
                         UpdateRoadNetwork(dt);
@@ -1788,6 +1939,251 @@ namespace Groundfire
             MoveInDirection(moveDir, speed * speedFactor, dt, true);
         }
 
+        /// <summary>
+        /// 2026-12-04 (build #103, Jesse — NPCs do the stunts):
+        /// the stunt course drive — a ground stunt NPC's Wander
+        /// priority. It picks a real track (RaceTrack1/2) and
+        /// steers through its gates in order (gate (x,z) from
+        /// StuntCourses.RaceGatePositions — cached per course
+        /// pick), advancing when within StuntGateReachDistance
+        /// (20 m, flat — height ignored, the NPCs can't fly
+        /// through the 3D gate boxes). After the last gate it
+        /// picks a (possibly different) track and starts over,
+        /// so the courses are driven endlessly. Ramps and decks
+        /// work through the normal ground follow (SampleGround
+        /// answers the analytic surfaces in the rect); loops are
+        /// entered through the same TryLoopEntry the player uses
+        /// and traversed on the circle (UpdateStuntLoop); gaps are
+        /// attempted when the course takes the NPC near one (a
+        /// detour to the gap's ground position at speed — the NPCs
+        /// do NOT score gap passes, the trigger spheres sit 57–209
+        /// m up and can_trigger_on_ground is false). Separation
+        /// (build #101) applies, like every other ground wander:
+        /// course drivers on the same gate would pile onto one
+        /// line without it.
+        /// </summary>
+        private void UpdateStuntCourse(float dt)
+        {
+            if (stuntLoopCooldown > 0f)
+            {
+                stuntLoopCooldown -= dt;
+            }
+
+            // Loop traversal owns the movement while it runs.
+            if (stuntInLoop)
+            {
+                // Self-heal: if the NPC left the loop (turned
+                // hostile and chased the player away mid-loop,
+                // then dropped back to Wander), the stored angle
+                // is stale — the circle point is far away. Drop
+                // the loop and resume the course instead of
+                // teleporting back onto the circle.
+                bool stale = stuntLoopIndex < 0
+                    || stuntLoopIndex >= StuntArea.LoopCount;
+                if (!stale)
+                {
+                    Vector3 circlePos, circleTan;
+                    StuntArea.LoopPoint(stuntLoopIndex, stuntLoopAngle,
+                        out circlePos, out circleTan);
+                    stale = Vector3.Distance(transform.position, circlePos) > 30f;
+                }
+                if (stale)
+                {
+                    stuntInLoop = false;
+                    stuntLoopIndex = -1;
+                    stuntLoopCooldown = 2f;
+                }
+                else
+                {
+                    UpdateStuntLoop(dt);
+                    return;
+                }
+            }
+
+            // Pick a track the first time (or after a course
+            // finishes below): a random one, gates cached.
+            if (stuntCourseIndex < 0 || stuntGatePositions == null)
+            {
+                PickStuntCourse();
+            }
+            // The courses may not be built yet (first frame in
+            // the area) — fall back to a roam point in the rect
+            // until the gate positions arrive.
+            if (stuntGatePositions == null || stuntGatePositions.Length == 0)
+            {
+                DriveStuntRoam(dt);
+                return;
+            }
+
+            Vector2 gate = stuntGatePositions[stuntGateIndex];
+            Vector3 waypoint = new Vector3(gate.x, 0f, gate.y);
+
+            // Gap attempt: when the course gate the NPC is
+            // steering for sits near a gap centre, steer for the
+            // gap's ground position instead, at speed — the NPC
+            // tries the jump (the airtime launch in
+            // ApplyGroundFollow may fire it off a crest near the
+            // gap). The gate still advances when the NPC reaches
+            // the gap centre.
+            Vector2[] gapCentres = StuntScoring.NamedGapCentresWorld();
+            for (int i = 0; i < gapCentres.Length; i++)
+            {
+                if (Vector2.Distance(gate, gapCentres[i]) <= StuntGapDetourDistance)
+                {
+                    waypoint = new Vector3(gapCentres[i].x, 0f, gapCentres[i].y);
+                    break;
+                }
+            }
+
+            // Loop entry: the same check the player uses (bottom
+            // point, heading in, at speed) — a course driver
+            // that reaches a loop entry drives the loop. Skipped
+            // briefly after an exit (see EnterStuntLoop): the
+            // parametric traversal ends ON the entry point, so
+            // without the cooldown the NPC would loop forever.
+            if (stuntLoopCooldown <= 0f)
+            {
+                Vector3 forward = ForwardFromHeading();
+                int entry = StuntArea.TryLoopEntry(
+                    transform.position, forward, currentSpeed);
+                if (entry >= 0)
+                {
+                    EnterStuntLoop(entry);
+                    return;
+                }
+            }
+
+            if (FlatDistance(transform.position, waypoint) <= StuntGateReachDistance)
+            {
+                stuntGateIndex++;
+                if (stuntGateIndex >= stuntGatePositions.Length)
+                {
+                    PickStuntCourse();
+                }
+                return;
+            }
+
+            Vector3 toWaypoint = waypoint - transform.position;
+            toWaypoint.y = 0f;
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            // 2026-12-04 (build #101): same wander separation
+            // as the land wander methods.
+            float speedFactor = 1f;
+            Vector3 moveDir = toWaypoint;
+            if (toWaypoint.sqrMagnitude > 0.001f)
+            {
+                moveDir = SeparateGroundMove(transform.position, this,
+                    toWaypoint.normalized, toWaypoint.normalized, out speedFactor);
+            }
+            MoveInDirection(moveDir, speed * speedFactor, dt, true);
+        }
+
+        /// <summary>Pick a random real track and cache its gate
+        /// positions (world x,z, in order). A null / empty result
+        /// (courses not built yet) is kept, so the caller falls
+        /// back to a roam point until the gates arrive.</summary>
+        private void PickStuntCourse()
+        {
+            stuntCourseIndex = UnityEngine.Random.Range(0, StuntCourses.CourseCount);
+            stuntGateIndex = 0;
+            stuntGatePositions = StuntCourses.RaceGatePositions(stuntCourseIndex);
+        }
+
+        /// <summary>Fallback when the courses are not built yet:
+        /// drive to a random point in the stunt rect, then pick
+        /// another (same shape as UpdateCrossCountry, but the
+        /// rect is the stunt area, not the land roam rect).</summary>
+        private void DriveStuntRoam(float dt)
+        {
+            if (!hasRoamTarget
+                || FlatDistance(transform.position, roamTarget) <= 10f)
+            {
+                roamTarget = new Vector3(
+                    UnityEngine.Random.Range(
+                        StuntArea.RectMinX + 50f, StuntArea.RectMaxX - 50f),
+                    0f,
+                    UnityEngine.Random.Range(
+                        StuntArea.RectMinZ + 50f, StuntArea.RectMaxZ - 50f));
+                hasRoamTarget = true;
+            }
+            Vector3 toTarget = roamTarget - transform.position;
+            toTarget.y = 0f;
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            float speedFactor = 1f;
+            Vector3 moveDir = toTarget;
+            if (toTarget.sqrMagnitude > 0.001f)
+            {
+                moveDir = SeparateGroundMove(transform.position, this,
+                    toTarget.normalized, toTarget.normalized, out speedFactor);
+            }
+            MoveInDirection(moveDir, speed * speedFactor, dt, true);
+        }
+
+        /// <summary>Enter a loop traversal: angle 0 at the bottom,
+        /// radius from the circle itself (two LoopPoint samples —
+        /// exact in world space regardless of the loop's internal
+        /// scaling), speed the NPC's current speed (at least the
+        /// cruise speed, so a slow approach still climbs the
+        /// tube). The traversal is parametric (UpdateStuntLoop):
+        /// the position always comes from LoopPoint, so the NPC
+        /// can never leave the tube.</summary>
+        private void EnterStuntLoop(int loopIndex)
+        {
+            stuntInLoop = true;
+            stuntLoopIndex = loopIndex;
+            stuntLoopAngle = 0f;
+            Vector3 p0, t0, p90, t90;
+            StuntArea.LoopPoint(loopIndex, 0f, out p0, out t0);
+            StuntArea.LoopPoint(loopIndex, 90f, out p90, out t90);
+            stuntLoopRadius = Vector3.Distance(p90, p0) / Mathf.Sqrt(2f);
+            if (stuntLoopRadius < 1f)
+            {
+                stuntLoopRadius = 1f;
+            }
+            // A loop entry at crawl speed would stall on the tube
+            // (the angle advances by speed / radius) — take the
+            // cruise speed as the floor.
+            currentSpeed = Mathf.Max(currentSpeed, cruiseSpeed);
+        }
+
+        /// <summary>Drive a loop on its circle: advance the angle
+        /// by speed / radius, position + tangent from LoopPoint,
+        /// pitch from the tangent (inverted at the top, like the
+        /// player's loop lock). Exit at 360 deg (180 for a
+        /// half-loop — the track ends at the top and the vehicle
+        /// launches off it), then resume the course. The exit sets
+        /// a 2 s entry cooldown: the parametric traversal ends ON
+        /// the entry point, so without it the NPC would re-enter
+        /// on the next frame and loop forever.</summary>
+        private void UpdateStuntLoop(float dt)
+        {
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            currentSpeed = Mathf.MoveTowards(currentSpeed, speed, 20f * dt);
+            stuntLoopAngle += (currentSpeed / stuntLoopRadius) * Mathf.Rad2Deg * dt;
+            bool half = StuntArea.LoopIsHalf(stuntLoopIndex);
+            float exitAngle = half ? 180f : 360f;
+            if (stuntLoopAngle >= exitAngle)
+            {
+                // Exit: the NPC is on the tube near the bottom
+                // (full loop) or at the top (half-loop — the track
+                // ends there and the vehicle launches off it).
+                // The next course frame's ground follow re-snaps
+                // it to the surface below; nothing to set here.
+                stuntInLoop = false;
+                stuntLoopIndex = -1;
+                stuntLoopCooldown = 2f;
+                return;
+            }
+            Vector3 pos, tangent;
+            StuntArea.LoopPoint(stuntLoopIndex, stuntLoopAngle, out pos, out tangent);
+            transform.position = pos;
+            float pitch = Mathf.Atan2(tangent.y,
+                Mathf.Sqrt(tangent.x * tangent.x + tangent.z * tangent.z)) * Mathf.Rad2Deg;
+            float yaw = YawOf(tangent);
+            headingDeg = yaw;
+            transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+        }
+
         private void SetupOrbit()
         {
             orbitCentre = transform.position;
@@ -1814,6 +2210,16 @@ namespace Groundfire
 
         private void UpdateOrbit(float dt)
         {
+            // 2026-12-04 (build #103, Jesse — NPCs do the stunts):
+            // a stunt flyer periodically breaks out of its orbit
+            // and runs an air maneuver (UpdateStuntAirManeuver
+            // owns the frame while one runs — the orbit resumes
+            // from wherever it ends).
+            if (IsStuntNpc && UpdateStuntAirManeuver(dt))
+            {
+                return;
+            }
+
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
             float angularSpeed = speed / orbitRadius;
             orbitAngle += orbitDirection * angularSpeed * dt;
@@ -1830,6 +2236,8 @@ namespace Groundfire
             // centre is world-clamped so a drifted orbit can never
             // leave the world; altitude and radius are untouched, so
             // the NPC keeps orbiting its town the same way.
+            // 2026-12-04 (build #103): the clamp is the stunt rect
+            // for a stunt NPC (ClampWorldX/Z are stunt-aware).
             Vector3 push = SeparationOffset(transform.position, this);
             if (push.sqrMagnitude < 0.0001f
                 && NearestNeighbourDistanceSq(transform.position, this)
@@ -1857,6 +2265,17 @@ namespace Groundfire
                 Mathf.Cos(orbitAngle) * orbitRadius, 0f,
                 Mathf.Sin(orbitAngle) * orbitRadius);
             pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + groundAltitude;
+            // 2026-12-04 (build #103): a stunt orbit's position is
+            // clamped to the rect too (the centre clamp alone lets
+            // the circle hang up to a radius past the edge, where
+            // SampleHeight leaves the rect and returns land heights
+            // routed through the Vossk offset). Land orbits keep
+            // the old unclamped position.
+            if (IsStuntNpc)
+            {
+                pos.x = ClampWorldX(pos.x);
+                pos.z = ClampWorldZ(pos.z);
+            }
             transform.position = pos;
 
             // Face along the tangent, banked into the turn.
@@ -1866,6 +2285,247 @@ namespace Groundfire
             headingDeg = yaw;
             float bank = 15f * orbitDirection;
             transform.rotation = Quaternion.Euler(0f, yaw, bank);
+        }
+
+        // The 16 fly-only maneuver kinds (VehicleController's AIR
+        // ROLL A / B radials) a stunt flyer picks from.
+        private static readonly SpecialManeuver[] StuntAirKinds = new SpecialManeuver[]
+        {
+            SpecialManeuver.Barrel, SpecialManeuver.Aileron,
+            SpecialManeuver.Ruade, SpecialManeuver.Corkscrew,
+            SpecialManeuver.SnapRoll, SpecialManeuver.KnifeEdge,
+            SpecialManeuver.Spin, SpecialManeuver.Lomcevak,
+            SpecialManeuver.Loop, SpecialManeuver.CubanEight,
+            SpecialManeuver.Hammerhead, SpecialManeuver.Immelmann,
+            SpecialManeuver.SplitS, SpecialManeuver.FallingLeaf,
+            SpecialManeuver.Tailslide, SpecialManeuver.UTurn,
+        };
+
+        /// <summary>
+        /// 2026-12-04 (build #103, Jesse — NPCs do the stunts):
+        /// a stunt flyer's air-maneuver state, inside UpdateOrbit.
+        /// Between maneuvers the NPC orbits (the countdown runs
+        /// 6–18 s); a maneuver flies straight ahead at cruise
+        /// speed while rolling / pitching through the
+        /// VehicleController profile for the kind (durations from
+        /// VehicleController.ManeuverDuration, so the NPC's rolls
+        /// and loops run exactly as long as the player's). Returns
+        /// true while a maneuver is running (the caller skips the
+        /// orbit advance for the frame). On ending, the orbit
+        /// resumes from the new position: the angle is recomputed
+        /// and the radius re-fit to the distance from the centre,
+        /// so the circle passes through the NPC instead of
+        /// snapping it back onto the old one.
+        /// </summary>
+        private bool UpdateStuntAirManeuver(float dt)
+        {
+            if (!stuntManeuverActive)
+            {
+                stuntManeuverTimer -= dt;
+                if (stuntManeuverTimer > 0f)
+                {
+                    return false;
+                }
+                stuntManeuverKind = StuntAirKinds[
+                    UnityEngine.Random.Range(0, StuntAirKinds.Length)];
+                stuntManeuverDuration = VehicleController.ManeuverDuration(stuntManeuverKind);
+                if (stuntManeuverDuration <= 0f)
+                {
+                    stuntManeuverDuration = 1f;
+                }
+                stuntManeuverElapsed = 0f;
+                stuntManeuverStartHeading = headingDeg;
+                stuntManeuverActive = true;
+            }
+
+            stuntManeuverElapsed += dt;
+            float p = Mathf.Clamp01(stuntManeuverElapsed / stuntManeuverDuration);
+            float roll, pitch, headingOffset;
+            StuntManeuverAttitude(stuntManeuverKind, p, stuntManeuverElapsed,
+                out roll, out pitch, out headingOffset);
+            float yaw = stuntManeuverStartHeading + headingOffset;
+            headingDeg = yaw;
+
+            // Fly straight ahead at cruise speed, at the orbit
+            // altitude (the attitude is the maneuver — the NPC
+            // does not climb / descend with it). Clamped to the
+            // rect so a maneuver can never carry the NPC out of
+            // the area.
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            Vector3 pos = transform.position;
+            pos += ForwardFromHeading() * speed * dt;
+            pos.x = ClampWorldX(pos.x);
+            pos.z = ClampWorldZ(pos.z);
+            pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + groundAltitude;
+            transform.position = pos;
+            transform.rotation = Quaternion.Euler(pitch, yaw, roll);
+
+            if (stuntManeuverElapsed >= stuntManeuverDuration)
+            {
+                // Immelmann / Split S end reversed (the player's
+                // EndManeuver flips the heading there — the
+                // pre-completion attitude is level-reversed-upright,
+                // so the flip is seamless).
+                if (stuntManeuverKind == SpecialManeuver.Immelmann
+                    || stuntManeuverKind == SpecialManeuver.SplitS)
+                {
+                    headingDeg = Mathf.Repeat(headingDeg + 180f, 360f);
+                }
+                stuntManeuverActive = false;
+                stuntManeuverTimer = UnityEngine.Random.Range(
+                    StuntManeuverMinDelay, StuntManeuverMaxDelay);
+                // Re-fit the orbit to the new position (see the
+                // header): the circle passes through the NPC, so
+                // the next orbit frame is continuous, not a snap.
+                Vector3 offset = transform.position - orbitCentre;
+                orbitAngle = Mathf.Atan2(offset.z, offset.x);
+                orbitRadius = Mathf.Clamp(
+                    Mathf.Sqrt(offset.x * offset.x + offset.z * offset.z),
+                    40f, 150f);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The roll / pitch / heading profile for one air maneuver
+        /// kind, mirroring VehicleController.AdvanceManeuver's air
+        /// cases (p = progress 0..1, t = elapsed seconds). The NPC
+        /// flies straight ahead, so the speed overrides in the
+        /// player's Hammerhead / Tailslide are not reproduced —
+        /// the attitude is the visible part.
+        /// </summary>
+        private static void StuntManeuverAttitude(SpecialManeuver kind,
+            float p, float t, out float roll, out float pitch, out float headingOffset)
+        {
+            roll = 0f;
+            pitch = 0f;
+            headingOffset = 0f;
+            switch (kind)
+            {
+                case SpecialManeuver.Barrel:
+                case SpecialManeuver.Aileron:
+                case SpecialManeuver.SnapRoll:
+                    roll = -360f * p;
+                    break;
+                case SpecialManeuver.Ruade:
+                    roll = -360f * p;
+                    headingOffset = 45f * p;
+                    break;
+                case SpecialManeuver.Corkscrew:
+                    roll = -360f * p;
+                    pitch = 25f * Mathf.Sin(2f * Mathf.PI * p);
+                    headingOffset = 19.9f * (1f - Mathf.Cos(2f * Mathf.PI * p));
+                    break;
+                case SpecialManeuver.KnifeEdge:
+                    if (p < 1f / 6f)
+                    {
+                        roll = -90f * (p / (1f / 6f));
+                    }
+                    else if (p < 5f / 6f)
+                    {
+                        roll = -90f;
+                    }
+                    else
+                    {
+                        roll = -90f * (1f - (p - 5f / 6f) / (1f / 6f));
+                    }
+                    break;
+                case SpecialManeuver.Spin:
+                    roll = -720f * p;
+                    headingOffset = 360f * p;
+                    pitch = -25f;
+                    break;
+                case SpecialManeuver.Lomcevak:
+                    pitch = -360f * p;
+                    roll = -45f * Mathf.Sin(2f * Mathf.PI * p);
+                    break;
+                case SpecialManeuver.Loop:
+                    pitch = 360f * p;
+                    break;
+                case SpecialManeuver.CubanEight:
+                    if (p < 5f / 12f)
+                    {
+                        pitch = 225f * (p / (5f / 12f));
+                        roll = 0f;
+                    }
+                    else if (p < 7f / 12f)
+                    {
+                        pitch = 225f;
+                        roll = -180f * ((p - 5f / 12f) / (2f / 12f));
+                    }
+                    else
+                    {
+                        float q = (p - 7f / 12f) / (5f / 12f);
+                        pitch = 225f * (1f - q);
+                        roll = -180f * (1f + q);
+                    }
+                    break;
+                case SpecialManeuver.Hammerhead:
+                    if (t < 1.5f)
+                    {
+                        pitch = 85f * (t / 1.5f);
+                    }
+                    else if (t < 2.5f)
+                    {
+                        pitch = 85f;
+                        headingOffset = 180f * (t - 1.5f);
+                    }
+                    else
+                    {
+                        pitch = 85f - 170f * (t - 2.5f);
+                        headingOffset = 180f;
+                    }
+                    break;
+                case SpecialManeuver.Immelmann:
+                    if (p < 2f / 3f)
+                    {
+                        pitch = 180f * (p / (2f / 3f));
+                        roll = 0f;
+                    }
+                    else
+                    {
+                        pitch = 180f;
+                        roll = -180f * ((p - 2f / 3f) / (1f / 3f));
+                    }
+                    break;
+                case SpecialManeuver.SplitS:
+                    if (p < 1f / 3f)
+                    {
+                        roll = -180f * (p / (1f / 3f));
+                        pitch = 0f;
+                    }
+                    else
+                    {
+                        roll = -180f;
+                        pitch = -180f * ((p - 1f / 3f) / (2f / 3f));
+                    }
+                    break;
+                case SpecialManeuver.FallingLeaf:
+                    headingOffset = 20f * Mathf.Sin(4f * Mathf.PI * p);
+                    roll = 15f * Mathf.Sin(4f * Mathf.PI * p);
+                    pitch = -5f;
+                    break;
+                case SpecialManeuver.Tailslide:
+                    if (t < 1f)
+                    {
+                        pitch = 85f * t;
+                    }
+                    else if (t < 2f)
+                    {
+                        pitch = 85f;
+                    }
+                    else
+                    {
+                        pitch = 85f * (1f - (t - 2f));
+                    }
+                    break;
+                case SpecialManeuver.UTurn:
+                    headingOffset = 180f * p;
+                    roll = -45f * Mathf.Sin(Mathf.PI * p);
+                    break;
+                default:
+                    break;
+            }
         }
 
         private void SetupWater()
@@ -3208,13 +3868,24 @@ namespace Groundfire
                 // boundary instead.
                 if (!IsMoonNpc)
                 {
+                    // 2026-12-04 (build #103): a stunt NPC clamps
+                    // to the stunt rect, NOT the drive roam — a
+                    // stunt drive-only NPC would otherwise be
+                    // pinned to the ±2950 land rect 60 km away.
+                    // ClampWorldX/Z are stunt-aware (they route a
+                    // stunt NPC to the rect).
+                    if (IsStuntNpc)
+                    {
+                        position.x = ClampWorldX(position.x);
+                        position.z = ClampWorldZ(position.z);
+                    }
                     // 2026-12-03 (build #74): drive-only NPCs roam
                     // the whole landmass (roads run to Stonepeak at
                     // (2070, 2270)) — the ±980 desert clamp would pin
                     // a road-network follower to the desert edge the
                     // moment it drove a connector. The 20 existing
                     // ground NPCs keep the old ±980 clamp.
-                    if (IsDriveOnly)
+                    else if (IsDriveOnly)
                     {
                         position.x = ClampDriveX(position.x);
                         position.z = ClampDriveZ(position.z);
@@ -3256,6 +3927,73 @@ namespace Groundfire
             Vector3 normal;
             SampleGround(position.x, position.z, out height, out normal);
             groundNormal = normal;
+
+            // 2026-12-04 (build #103, Jesse — NPCs do the stunts):
+            // hill-jump airtime for a ground stunt NPC — the
+            // player's hill-jump, mirrored (same launch rule, same
+            // rise / fall gravity, same nose-up attitude; see
+            // VehicleController.FollowGround). Gated to the stunt
+            // area and to ground stunt NPCs only: the launch fires
+            // when the NPC crests at speed (still climbing right
+            // ahead, the ground 4 m ahead already falling away).
+            // While airborne the y is ballistic; landing is y
+            // reaching the surface under the vehicle (terrain,
+            // deck, or ramp alike — a jump off a deck edge lands
+            // on the terrain below, not hover). Capped at
+            // StuntMaxAirTime (force-land) and forced down if the
+            // NPC leaves the rect (a jump off the area edge must
+            // not fly it into the void). Never inside a loop
+            // traversal (the loop owns the position there).
+            if (IsStuntNpc && !IsFlyer && !IsWater && !IsMoonNpc && !stuntInLoop)
+            {
+                if (stuntAirborne)
+                {
+                    stuntAirTime += dt;
+                    float gravity = stuntAirVy > 0f ? StuntRiseGravity : StuntFallGravity;
+                    stuntAirVy -= gravity * dt;
+                    position.y += stuntAirVy * dt;
+                    bool outsideRect = !StuntArea.Contains(position.x, position.z);
+                    if (position.y <= height || stuntAirTime >= StuntMaxAirTime || outsideRect)
+                    {
+                        position.y = height;
+                        stuntAirborne = false;
+                        stuntAirVy = 0f;
+                        stuntAirTime = 0f;
+                    }
+                    transform.position = position;
+                    // Nose up in the air (the player's -8 deg),
+                    // wings level — the terrain slope is meaningless
+                    // while airborne.
+                    Quaternion airRotation = Quaternion.Euler(StuntAirPitch, headingDeg, 0f);
+                    transform.rotation = Quaternion.Slerp(
+                        transform.rotation, airRotation, Mathf.Clamp01(5f * dt));
+                    return;
+                }
+
+                // Grounded: crest launch check (the player's rule,
+                // same thresholds, same samples).
+                if (currentSpeed >= StuntLaunchMinSpeed)
+                {
+                    Vector3 fwd = ForwardFromHeading();
+                    float hFwd, hAhead, hBack;
+                    Vector3 n;
+                    SampleGround(position.x + fwd.x * 1.6f, position.z + fwd.z * 1.6f,
+                        out hFwd, out n);
+                    SampleGround(position.x + fwd.x * 4f, position.z + fwd.z * 4f,
+                        out hAhead, out n);
+                    if (hFwd > height + 0.1f && hAhead < height - 0.2f)
+                    {
+                        SampleGround(position.x - fwd.x * 1.6f, position.z - fwd.z * 1.6f,
+                            out hBack, out n);
+                        float slope = Mathf.Atan2(hFwd - hBack, 3.2f);
+                        stuntAirVy = Mathf.Clamp(currentSpeed * Mathf.Sin(slope),
+                            StuntLaunchMinVy, StuntLaunchMaxVy);
+                        stuntAirborne = true;
+                        stuntAirTime = 0f;
+                    }
+                }
+            }
+
             position.y = height;
             transform.position = position;
 
@@ -3282,6 +4020,31 @@ namespace Groundfire
                 float mSlopeX = (mHeightRight - mHeightLeft) / (2f * mStep);
                 float mSlopeZ = (mHeightForward - mHeightBack) / (2f * mStep);
                 normal = new Vector3(-mSlopeX, 1f, -mSlopeZ).normalized;
+                return;
+            }
+            // 2026-12-04 (build #103): in the stunt rect the ground
+            // is the analytic surface stack (ramps / decks / slopes
+            // over the baked terrain), not the terrain alone — the
+            // player's GroundHeight.At(x, z, y), y-aware, so a deck
+            // counts only when the NPC is at or above it (the same
+            // rule as the player's ground follow). Without this a
+            // course driver would clip through every ramp and deck
+            // (SampleHeight returns terrain only). Outside the rect
+            // this branch never fires, so all existing behaviour is
+            // untouched. The normal comes from the same stack (the
+            // player's pitch / roll sampling uses it the same way).
+            if (StuntArea.Contains(x, z))
+            {
+                float y = transform.position.y;
+                height = GroundHeight.At(x, z, y);
+                float sStep = GroundSampleStep;
+                float sHeightRight = GroundHeight.At(x + sStep, z, y);
+                float sHeightLeft = GroundHeight.At(x - sStep, z, y);
+                float sHeightForward = GroundHeight.At(x, z + sStep, y);
+                float sHeightBack = GroundHeight.At(x, z - sStep, y);
+                float sSlopeX = (sHeightRight - sHeightLeft) / (2f * sStep);
+                float sSlopeZ = (sHeightForward - sHeightBack) / (2f * sStep);
+                normal = new Vector3(-sSlopeX, 1f, -sSlopeZ).normalized;
                 return;
             }
             height = TerrainGenerator.SampleHeight(x, z);

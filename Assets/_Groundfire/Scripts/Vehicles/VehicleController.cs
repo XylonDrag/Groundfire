@@ -1209,12 +1209,15 @@ namespace Groundfire
         /// vertical circle (4.0 s); Cuban Eight two 5/8 loops plus
         /// the half-roll (6.0 s). Wall of Death's 6 s is the
         /// fallback circle — a loop-targeted run overrides it to
-        /// 20 s in TryStartManeuver.
+        /// 20 s in TryStartManeuver. Public (build #103): stunt
+        /// NPCs run the same air maneuvers over the stunt area,
+        /// reusing these durations (NpcAI).
         /// </summary>
-        private static float ManeuverDuration(SpecialManeuver kind)
+        public static float ManeuverDuration(SpecialManeuver kind)
         {
             switch (kind)
             {
+                case SpecialManeuver.Barrel: return 1.25f;
                 case SpecialManeuver.Aileron: return 0.9f;
                 case SpecialManeuver.Ruade: return 2.0f;
                 case SpecialManeuver.Corkscrew: return 2.5f;
