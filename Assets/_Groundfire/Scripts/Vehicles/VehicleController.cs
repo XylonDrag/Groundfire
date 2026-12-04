@@ -3505,15 +3505,38 @@ namespace Groundfire
             // within 2.4 m of the parked vehicle shoved it (and
             // played the thud) every frame. While the garage is open
             // the parked vehicle is exempt: no push-out, no thud, no
-            // speed cut. Driving / flying / diving with the garage
-            // closed is untouched — the gate reads the live
-            // GarageOpen flag, so the first frame after LEAVE
-            // collides normally again. Player only: NPC controllers
-            // are disabled and never reach this method. The player's
-            // own collider is deliberately NOT disabled: the
-            // GarageZone trigger and the hangar SpinHit raycast both
-            // need it live while docked.
-            if (IsPlayerVehicle && GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            // speed cut. Player only: NPC controllers are disabled
+            // and never reach this method. The player's own collider
+            // is deliberately NOT disabled: the GarageZone trigger
+            // and the hangar SpinHit raycast both need it live
+            // while docked.
+            // 2026-12-03 (build #81, Jesse): "When the user docks
+            // at the hangar, there should be no collision and no
+            // collision sound." The Dec 1 gate only covered the
+            // open garage — but the garage is still closed through
+            // the whole docking approach (entering the zone,
+            // driving / flying in through the doorway, landing on
+            // the pad, waiting for INTERACT or auto-dock), so the
+            // hangar shell (Arch / Shell / DoorFrame MeshColliders)
+            // and any NPC ship inside the zone could still shove
+            // the player, play the thud, and tick 5 HP collision
+            // damage on the way in. The gate now also covers being
+            // inside any garage zone (GarageZone.
+            // PlayerInsideAnyZone): the zone sphere IS the hangar
+            // for gameplay (25 m towns, 15–20 m stations), so
+            // inside it the hangar is a safe zone — no push-out, no
+            // thud, no damage, on either side (the NPC tick is
+            // called from this same method, so it is suppressed
+            // too). The first frame after LEAVE still collides
+            // normally only once the player has left the zone; a
+            // player who closes the garage while still standing in
+            // it stays collision-free until they drive out. Outside
+            // every zone the gate lifts and collisions are exactly
+            // as before — same 2.4 m sphere, same thud, same 5 HP
+            // tick, same anti-collision shield intake.
+            if (IsPlayerVehicle
+                && ((GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+                    || GarageZone.PlayerInsideAnyZone))
             {
                 return;
             }
@@ -3574,10 +3597,13 @@ namespace Groundfire
         /// same test the game's own push-out already uses).
         /// Player only: NPC controllers are disabled and never reach
         /// ResolveCollisions, so this runs once per pair, from the
-        /// player side. No damage while the garage is open — the
+        /// player side. No damage while the garage is open or the
+        /// player is inside a garage zone (build #81) — the
         /// ResolveCollisions gate above already returns before any
         /// contact is processed, and ApplyCollisionDamage re-checks
-        /// the garage block itself.
+        /// the garage block itself (garage-open only — the zone
+        /// case is covered by the ResolveCollisions gate, the only
+        /// caller of this path).
         /// "Other ships" = NPC vehicles only (traffic, raiders,
         /// police). Moon rovers (NpcAI with IsMoonNpc) are excluded
         /// by Jesse's rule; ambient creatures have no NpcAI /

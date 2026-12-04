@@ -63,6 +63,36 @@ namespace Groundfire
         private bool playerInside;
         private float promptTimer;
 
+        // 2026-12-03 (build #81, Jesse): "When the user docks at
+        // the hangar, there should be no collision and no collision
+        // sound." The garage-open gate in VehicleController.
+        // ResolveCollisions does not cover the docking approach —
+        // the garage is still closed while the player drives /
+        // flies in, lands on the pad, and waits for INTERACT or
+        // auto-dock — so the hangar shell and any NPC ship inside
+        // the zone could still shove the player, play the thud,
+        // and tick collision damage. This counter tracks whether
+        // the player is inside ANY garage zone, so the collision
+        // gate can cover the whole docking window, not just the
+        // open garage. Maintained by OnTriggerEnter / Exit with a
+        // per-frame distance re-check in Update (see below), so a
+        // missed exit — OnTriggerExit never fires on a teleport —
+        // can never leave the suppression stuck on.
+        private static int playerInsideZoneCount;
+
+        /// <summary>Build #81: true while the player vehicle is
+        /// inside any garage zone sphere (25 m towns, 15–20 m
+        /// stations) — the docking window, garage open or not.
+        /// Read by VehicleController.ResolveCollisions to make the
+        /// hangar a safe zone: no push-out, no thud, no collision
+        /// damage while inside. False the moment the player leaves
+        /// every zone, so collisions resume exactly as before
+        /// outside the hangar.</summary>
+        public static bool PlayerInsideAnyZone
+        {
+            get { return playerInsideZoneCount > 0; }
+        }
+
         // 2026-11-30 (Jesse): auto-dock — true once this zone has
         // auto-docked the player on this entry, so closing the
         // garage while still standing in the zone does not re-open
@@ -116,6 +146,13 @@ namespace Groundfire
         {
             if (IsPlayerVehicle(other))
             {
+                // Build #81: count the entry once — a duplicate
+                // enter without an exit must not double-count, or
+                // the exit would leave the counter stuck above 0.
+                if (!playerInside)
+                {
+                    playerInsideZoneCount++;
+                }
                 playerInside = true;
                 autoDockedThisEntry = false;
                 // 2026-12-02 (build #31 — Jesse): fly-in auto-dock
@@ -134,9 +171,26 @@ namespace Groundfire
         {
             if (IsPlayerVehicle(other))
             {
-                playerInside = false;
-                autoDockedThisEntry = false;
-                enteredFlying = false;
+                ClearPlayerInside();
+            }
+        }
+
+        /// <summary>Build #81: clears this zone's player-inside
+        /// state — the flags and the shared zone counter, exactly
+        /// once. Called by OnTriggerExit and by the Update
+        /// distance re-check below.</summary>
+        private void ClearPlayerInside()
+        {
+            if (!playerInside)
+            {
+                return;
+            }
+            playerInside = false;
+            autoDockedThisEntry = false;
+            enteredFlying = false;
+            if (playerInsideZoneCount > 0)
+            {
+                playerInsideZoneCount--;
             }
         }
 
@@ -144,6 +198,23 @@ namespace Groundfire
         {
             if (!playerInside)
             {
+                return;
+            }
+            // Build #81: distance re-check — OnTriggerExit never
+            // fires on a teleport (see the 2026-12-03 build #60
+            // note), so a teleported-out player would leave
+            // playerInside stuck true and the hangar a safe zone
+            // forever. If the player is now outside this zone's
+            // sphere (1 m margin, so a player sitting on the
+            // boundary never flaps), clear the entry here. The
+            // player vehicle must exist to measure against; with
+            // no vehicle yet (scene load) the flag is left alone.
+            VehicleController playerVehicle = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (playerVehicle != null
+                && Vector3.Distance(playerVehicle.transform.position, transform.position) > Radius + 1f)
+            {
+                ClearPlayerInside();
                 return;
             }
             // W6 integration fix: never consume the INTERACT tap while a
