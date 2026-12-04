@@ -188,8 +188,17 @@ namespace Groundfire
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
             }
+            // 2026-12-04 (build 85): the map is a touch-canvas
+            // child — raise the touch canvas over the garage
+            // while it is open (see MobileControls.
+            // SetTouchCanvasAboveGarage). From the HUD the garage
+            // is closed and this is a no-op.
+            if (MobileControls.Instance != null)
+            {
+                MobileControls.Instance.SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
+            }
             mapRoot.SetActive(true);
-            // 2026-12-04 (build 84): open-success line — the
+            // 2026-12-04 (build 85): open-success line — the
             // next device test proves open-vs-fail in logcat.
             Debug.Log("[WorldMapUI] WORLD MAP opened");
             return true;
@@ -200,6 +209,12 @@ namespace Groundfire
             if (mapRoot != null)
             {
                 mapRoot.SetActive(false);
+            }
+            // 2026-12-04 (build 85): restore the touch canvas
+            // (see Open).
+            if (MobileControls.Instance != null)
+            {
+                MobileControls.Instance.SetTouchCanvasAboveGarage(false);
             }
         }
 
@@ -265,19 +280,27 @@ namespace Groundfire
         }
 
         // ---------- chrome (galaxy-map picker shape) ----------
+        // 2026-12-04 (build 85): the map is a plain child of the
+        // touch canvas (no own canvas) — the same revert as the
+        // DEST/KAHDOR/GALAXY MAP pickers (see MobileControls.
+        // BuildDestPicker). The map itself is new in build 36, so
+        // it has no "worked before" state; it gets the revert
+        // because it shares the failing own-canvas shape and the
+        // same "…unavailable" toast as the pickers. The
+        // garage-covering problem is solved by raising the touch
+        // canvas while the map is open (see Open / Close).
 
         private void Build()
         {
             mapRoot = new GameObject("WorldMap");
-            mapRoot.transform.SetParent(transform, false);
-            Canvas canvas = mapRoot.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 140;
-            CanvasScaler scaler = mapRoot.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1280f, 720f);
-            scaler.matchWidthOrHeight = 0.5f;
-            mapRoot.AddComponent<GraphicRaycaster>();
+            Transform touchCanvas = MobileControls.Instance != null
+                ? MobileControls.Instance.TouchCanvasTransform : null;
+            if (touchCanvas == null)
+            {
+                throw new System.InvalidOperationException(
+                    "WorldMapUI: touch canvas unavailable");
+            }
+            mapRoot.transform.SetParent(touchCanvas, false);
             RectTransform rootRect = mapRoot.AddComponent<RectTransform>();
             rootRect.anchorMin = Vector2.zero;
             rootRect.anchorMax = Vector2.one;

@@ -352,6 +352,11 @@ namespace Groundfire
         private bool autoPressed;
 
         private GameObject canvasObj;
+        // 2026-12-04 (build 85): the touch canvas itself — the
+        // pickers + world map are its children again (see
+        // BuildDestPicker), so the modal layer raise/restore
+        // (SetTouchCanvasAboveGarage) needs it. Set in BuildUI.
+        private Canvas touchCanvas;
         private RectTransform joystickRingRect;
         private RectTransform joystickKnobRect;
         private ChaseCamera cachedCamera;
@@ -416,11 +421,11 @@ namespace Groundfire
         // destination from TargetLockSystem's live list (stations
         // nearest-first + Jumpgate last); tapping one engages the
         // autopilot through the same path AUTO uses. The picker
-        // root is its own canvas (sortingOrder 120, see
-        // BuildDestPicker) so it can open above the garage —
-        // it hides with the rest of the touch controls because
-        // every hide path calls CloseDestPicker explicitly
-        // (pause / garage / main menu / photo mode).
+        // is a plain child of the touch canvas (build 85 revert
+        // — see BuildDestPicker); it hides with the rest of the
+        // touch controls because every hide path calls
+        // CloseDestPicker explicitly (pause / garage / main menu
+        // / photo mode).
         private Button destButton;
         private GameObject destPickerObj;
         private Transform destPickerContent;
@@ -432,22 +437,24 @@ namespace Groundfire
         // clears it (CloseDestPicker).
         private bool destPickerFromGarage;
         // 2026-12-02 (Jesse): KAHDOR picker — the same modal
-        // shape as the DEST picker (own canvas, sortingOrder
-        // 130, above DEST's 120), listing the same live
-        // destinations; a row tap opens the portal and jumps
-        // instead of engaging the autopilot. No from-garage
-        // flag: the KAHDOR button never shows in the garage.
+        // shape as the DEST picker (a plain child of the touch
+        // canvas, build 85 revert — see BuildDestPicker),
+        // listing the same live destinations; a row tap opens
+        // the portal and jumps instead of engaging the
+        // autopilot. No from-garage flag: the KAHDOR button
+        // never shows in the garage.
         private GameObject kahdorPickerObj;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
-        // 2026-12-02 (Jesse): galaxy map (build 19) — own canvas
-        // sortingOrder 140 (above KAHDOR 130, DEST 120, garage
-        // 100), data-driven rows from GalaxyTravel.Homeworlds, so
-        // the third, fourth, … homeworlds slot in by appending to
-        // that list. The map buttons (GALAXY MAP + WORLD MAP)
-        // are poll-gated like EQUIP (NOT in hideableButtons):
-        // always visible in gameplay, hidden with HIDE BUTTONS
-        // and while the hangar is open.
+        // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
+        // child of the touch canvas like the pickers (build 85
+        // revert — see BuildDestPicker), data-driven rows from
+        // GalaxyTravel.Homeworlds, so the third, fourth, …
+        // homeworlds slot in by appending to that list. The map
+        // buttons (GALAXY MAP + WORLD MAP) are poll-gated like
+        // EQUIP (NOT in hideableButtons): always visible in
+        // gameplay, hidden with HIDE BUTTONS and while the
+        // hangar is open.
         private Button mapButton;
         private bool mapButtonVisible;
         private Button worldMapButton;
@@ -2585,6 +2592,13 @@ namespace Groundfire
                 // it must never sit open over one of those
                 // screens, or reopen with them.
                 CloseGalaxyMap();
+                // 2026-12-04 (build 85): same for the world map —
+                // it is a touch-canvas child now, so hiding the
+                // canvas would hide it without closing it, and it
+                // would reopen with the controls. Close it here
+                // like the pickers (this also restores the touch
+                // canvas to sortingOrder 50).
+                CloseWorldMap();
                 // 2026-11-30 (Jesse): same for the self-destruct
                 // dialog — a stale confirm must never reopen over
                 // the garage / pause menu / photo mode.
@@ -3683,6 +3697,7 @@ namespace Groundfire
             canvasObj = new GameObject("TouchCanvas");
             canvasObj.transform.SetParent(transform, false);
             Canvas canvas = canvasObj.AddComponent<Canvas>();
+            touchCanvas = canvas;
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 50;
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
@@ -4863,27 +4878,58 @@ namespace Groundfire
         // built fresh on every open from TargetLockSystem's live
         // list, so stations added while playing show up. Built
         // hidden; OpenDestPicker shows it.
+        /// <summary>Build 85: the touch canvas root — the pickers
+        /// and the world map parent to it (no own canvas, see
+        /// BuildDestPicker). Null until BuildUI runs.</summary>
+        public Transform TouchCanvasTransform
+        {
+            get { return canvasObj != null ? canvasObj.transform : null; }
+        }
+
+        /// <summary>Build 85: raise the touch canvas above the
+        /// garage canvas (100) while a picker / map is open over
+        /// the garage, so the garage panel cannot hide it (the
+        /// pickers are touch-canvas children again — see
+        /// BuildDestPicker). From the HUD the garage is closed
+        /// and no raise is needed; the touch canvas is already
+        /// the top gameplay canvas. Restored to 50 on close.
+        /// The picker's own dim blocker is a later sibling on
+        /// the same canvas, so it sits above the HUD buttons
+        /// and eats their touches while the picker is open.</summary>
+        public void SetTouchCanvasAboveGarage(bool above)
+        {
+            if (touchCanvas == null)
+            {
+                return;
+            }
+            touchCanvas.sortingOrder = above ? 120 : 50;
+        }
+
         private void BuildDestPicker()
         {
+            // 2026-12-04 (build 85): REGRESSION REVERT — the
+            // picker is a plain child of the touch canvas
+            // (sortingOrder 50) again, the shape it had on
+            // 2026-12-01 when DEST provably worked on Jesse's
+            // phone (video: picker opened, Water Station tap
+            // engaged). Build 23 moved it to its own runtime
+            // canvas (sortingOrder 120) and the pickers have
+            // failed to build with the same "…unavailable"
+            // toast ever since — in BuildUI and on the on-demand
+            // retry, through the build-24 X-button fix and the
+            // build-83/84 hardening. The own-canvas move is the
+            // only structural change to the picker construction
+            // in that window, and every call in it also appears
+            // in working builders (garage canvas + scroll, HUD
+            // canvas), so the failure is in the own-canvas
+            // configuration itself, not in any one call. The
+            // garage-covering problem build 23 was solving
+            // (garage canvas 100 hides the touch canvas 50) is
+            // solved differently now: OpenDestPicker raises the
+            // touch canvas to 120 while the picker is open over
+            // the garage (SetTouchCanvasAboveGarage).
             destPickerObj = new GameObject("DestPicker");
-            // 2026-12-02 (Jesse): DEST from inside the hangar —
-            // the picker must sit above the garage canvas
-            // (sortingOrder 100), so it lives on its own canvas
-            // at 120, the same shape as SaveSlotPicker (above the
-            // pause menu 40, the slot-select screen 70, the garage
-            // 100 and the mod browser 110), with its own scaler
-            // (same 1280x720 / match 0.5 as the touch canvas) and
-            // raycaster. It used to be a plain child of the touch
-            // canvas (50) and the garage panel hid it completely.
-            destPickerObj.transform.SetParent(transform, false);
-            Canvas pickerCanvas = destPickerObj.AddComponent<Canvas>();
-            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            pickerCanvas.sortingOrder = 120;
-            CanvasScaler pickerScaler = destPickerObj.AddComponent<CanvasScaler>();
-            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
-            pickerScaler.matchWidthOrHeight = 0.5f;
-            destPickerObj.AddComponent<GraphicRaycaster>();
+            destPickerObj.transform.SetParent(canvasObj.transform, false);
             RectTransform pickerRect = destPickerObj.AddComponent<RectTransform>();
             pickerRect.anchorMin = Vector2.zero;
             pickerRect.anchorMax = Vector2.one;
@@ -5101,6 +5147,11 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
                 }
             }
+            // 2026-12-04 (build 85): the picker is a touch-canvas
+            // child — over the garage the touch canvas must sort
+            // above the garage canvas (100), or the garage panel
+            // hides it. From the HUD no raise is needed.
+            SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
             {
@@ -5123,6 +5174,10 @@ namespace Groundfire
             {
                 destPickerObj.SetActive(false);
             }
+            // 2026-12-04 (build 85): the picker raised the touch
+            // canvas over the garage — put it back (see
+            // SetTouchCanvasAboveGarage).
+            SetTouchCanvasAboveGarage(false);
         }
 
         // 2026-11-30 (Jesse): SELF-DESTRUCT confirm dialog — the
@@ -5605,25 +5660,18 @@ namespace Groundfire
         }
 
         // 2026-12-02 (Jesse): KAHDOR destination picker — the
-        // DEST picker's own shape (own canvas, dim blocker, centred
-        // panel, title, X, scrollable rows), one canvas above it
-        // (sortingOrder 130 vs DEST's 120), listing the same live
-        // destinations (TargetLockSystem.GetAutopilotDestinations —
-        // same rows, filters and distances). A row tap opens the
-        // portal and jumps instead of engaging the autopilot.
+        // DEST picker's shape (dim blocker, centred panel,
+        // title, X, scrollable rows), a plain child of the
+        // touch canvas like DEST (build 85 revert — see
+        // BuildDestPicker), listing the same live destinations
+        // (TargetLockSystem.GetAutopilotDestinations — same rows,
+        // filters and distances). A row tap opens the portal
+        // and jumps instead of engaging the autopilot.
         // Cancel (X / tap outside) closes it with no jump.
         private void BuildKahdorPicker()
         {
             kahdorPickerObj = new GameObject("KahdorPicker");
-            kahdorPickerObj.transform.SetParent(transform, false);
-            Canvas pickerCanvas = kahdorPickerObj.AddComponent<Canvas>();
-            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            pickerCanvas.sortingOrder = 130;
-            CanvasScaler pickerScaler = kahdorPickerObj.AddComponent<CanvasScaler>();
-            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
-            pickerScaler.matchWidthOrHeight = 0.5f;
-            kahdorPickerObj.AddComponent<GraphicRaycaster>();
+            kahdorPickerObj.transform.SetParent(canvasObj.transform, false);
             RectTransform pickerRect = kahdorPickerObj.AddComponent<RectTransform>();
             pickerRect.anchorMin = Vector2.zero;
             pickerRect.anchorMax = Vector2.one;
@@ -5882,6 +5930,11 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
                 }
             }
+            // 2026-12-04 (build 85): touch-canvas child — raise
+            // over the garage like the DEST picker (see
+            // OpenDestPicker). The KAHDOR button never shows in
+            // the garage, so this is normally a no-op.
+            SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             kahdorPickerObj.SetActive(true);
             if (kahdorPickerScroll != null)
             {
@@ -5899,12 +5952,15 @@ namespace Groundfire
             {
                 kahdorPickerObj.SetActive(false);
             }
+            // 2026-12-04 (build 85): restore the touch canvas
+            // (see CloseDestPicker).
+            SetTouchCanvasAboveGarage(false);
         }
 
         // 2026-12-02 (Jesse): galaxy map (build 19) — the DEST
-        // picker's own shape (own canvas, dim blocker, centred
-        // panel, title, X, scrollable rows), one canvas above
-        // KAHDOR (sortingOrder 140 vs 130, DEST 120, garage 100).
+        // picker's shape (dim blocker, centred panel, title, X,
+        // scrollable rows), a plain child of the touch canvas
+        // like DEST (build 85 revert — see BuildDestPicker).
         // Rows-first, per the plan: no drawn star map yet — the
         // rows ARE the map for now, data-driven from
         // GalaxyTravel.Homeworlds so the third, fourth, …
@@ -5919,15 +5975,7 @@ namespace Groundfire
         private void BuildGalaxyMap()
         {
             galaxyMapPicker = new GameObject("GalaxyMap");
-            galaxyMapPicker.transform.SetParent(transform, false);
-            Canvas mapCanvas = galaxyMapPicker.AddComponent<Canvas>();
-            mapCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            mapCanvas.sortingOrder = 140;
-            CanvasScaler mapScaler = galaxyMapPicker.AddComponent<CanvasScaler>();
-            mapScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            mapScaler.referenceResolution = new Vector2(1280f, 720f);
-            mapScaler.matchWidthOrHeight = 0.5f;
-            galaxyMapPicker.AddComponent<GraphicRaycaster>();
+            galaxyMapPicker.transform.SetParent(canvasObj.transform, false);
             RectTransform mapRect = galaxyMapPicker.AddComponent<RectTransform>();
             mapRect.anchorMin = Vector2.zero;
             mapRect.anchorMax = Vector2.one;
@@ -6151,6 +6199,10 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("GALAXY MAP unavailable", 1.5f);
                 }
             }
+            // 2026-12-04 (build 85): touch-canvas child — raise
+            // over the garage like the DEST picker (see
+            // OpenDestPicker).
+            SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             galaxyMapPicker.SetActive(true);
             if (galaxyMapScroll != null)
             {
@@ -6168,6 +6220,9 @@ namespace Groundfire
             {
                 galaxyMapPicker.SetActive(false);
             }
+            // 2026-12-04 (build 85): restore the touch canvas
+            // (see CloseDestPicker).
+            SetTouchCanvasAboveGarage(false);
             // One modal at a time — every CloseGalaxyMap call
             // site (garage/pause/photo mode, the pickers, the
             // ring course) closes the world map too, so the two
@@ -6775,28 +6830,30 @@ namespace Groundfire
         // 2026-12-02 (build 24 — the DEST/KAHDOR/MAP
         // "…unavailable" bug, build 19): all three pickers
         // failed to build with the same toast, in BuildUI and
-        // on the on-demand retry. The picker builders share
-        // exactly one call with no working counterpart: the X
-        // button went through CreateTapButton, whose
-        // FitButtonToLabel reads Text.preferredWidth (and whose
-        // GoF2RoundButtonStyle bakes textures) — the working
-        // LoadoutPanel builder (same modal shape, opens fine)
-        // builds its X plain instead (CreatePanelButton: Image
-        // + Button + Text, no label measuring, no baked style).
-        // The picker X buttons are built plain here, the same
-        // shape: dark 44x44 button, white X, no measuring. If
-        // the pickers open again, the cause was in that chain;
-        // the ring can be re-added once it is proven, not
-        // before.
+        // on the on-demand retry. Build 24 blamed the X button
+        // (CreateTapButton → FitButtonToLabel reading
+        // Text.preferredWidth + GoF2RoundButtonStyle baking
+        // textures) and built the picker X buttons plain — but
+        // the bug survived build 24, and the build-83/84
+        // hardening (this TryBuildChrome guard, per-row guards,
+        // open-even-on-rebuild-failure) did not fix it either,
+        // so the X-button theory is DISPROVEN. 2026-12-04
+        // (build 85): the regression is the build-23 own-canvas
+        // move itself — the pickers worked as plain children of
+        // the touch canvas on 2026-12-01 and broke when moved
+        // to their own runtime canvases (see BuildDestPicker).
+        // The picker X buttons stay plain (no measuring, no
+        // baked style) — that part of the build-24 change was
+        // harmless and is kept.
         // 2026-12-04 (build 84): each picker chrome piece
         // (blocker, title, X button) builds in its own guard —
         // a failure in one piece must not kill the whole picker.
         // The picker still opens (rows work, the other dismiss
         // paths still close it) and the failure is logged,
         // instead of the tap showing "X unavailable" with no
-        // picker. The core (canvas / panel / scroll / content)
-        // is not guarded — it is the minimum a picker needs,
-        // and if it fails there is nothing to show.
+        // picker. The core (panel / scroll / content) is not
+        // guarded — it is the minimum a picker needs, and if
+        // it fails there is nothing to show.
         private void TryBuildChrome(string what, System.Action build)
         {
             try
