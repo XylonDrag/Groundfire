@@ -11,8 +11,9 @@
 // If the generator is ever re-run, re-add the SeaQuest case + id.
 // Materials: ONE material per ship — the recovered deep.png atlas
 // (128x128 RGBA) with a white base colour so the atlas shows true;
-// metallic 0.5 / smoothness 0.5 (inside the 0.6 cap — no reflection
-// probes in the runtime world). Hardpoints are in Hardpoints.cs
+// metallic 0 / smoothness 0.9 (2026-12-04 build #108: the Deep
+// originals are white Phong, shininess 128 — no metallic, maximum
+// gloss). Hardpoints are in Hardpoints.cs
 // (per-ship cases in the hardpoints patch); exhaust ports are 2 for
 // narrow hulls, 4 for wide hulls (Jesse: however many makes sense
 // for that model — never a blanket four-corner rule).
@@ -96,7 +97,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubOkeanos:
@@ -109,7 +110,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubTriops:
@@ -122,7 +123,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubDagon:
@@ -135,7 +136,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubDerketo:
@@ -148,7 +149,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubNymphe:
@@ -161,7 +162,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubTitan:
@@ -174,7 +175,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubHyperion:
@@ -187,7 +188,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubPontos:
@@ -200,7 +201,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubLir:
@@ -213,7 +214,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SubAquarius:
@@ -226,7 +227,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.0f, 0.9f, "deep"),
                         },
                     };
                 case VehicleId.SeaQuest:
