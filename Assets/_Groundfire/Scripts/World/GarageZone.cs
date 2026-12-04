@@ -295,6 +295,33 @@ namespace Groundfire
             Dock();
         }
 
+        /// <summary>
+        /// 2026-12-04 (build #110 — Jesse): marks the zone the
+        /// player is currently inside as already docked for this
+        /// entry, so closing the garage does not re-open it at once.
+        /// The #71 docked-save restore opens the garage without
+        /// going through this zone's auto-dock, so
+        /// autoDockedThisEntry was never set for that entry; the
+        /// AUTODOCK off-on-leave window (OnLeftGarage, 10 s) covers
+        /// the auto-dock branch only while it lasts, and a stale
+        /// entry would otherwise re-open the garage after it. A
+        /// manual INTERACT tap still re-opens (by design — that
+        /// branch ignores this flag), and driving out and back in
+        /// resets the flag via OnTriggerEnter. Called by
+        /// GarageUI.CloseGarage when the garage was open.
+        /// </summary>
+        public static void SuppressReDockForCurrentEntry()
+        {
+            GarageZone[] zones = FindObjectsByType<GarageZone>(FindObjectsSortMode.None);
+            foreach (GarageZone zone in zones)
+            {
+                if (zone.playerInside)
+                {
+                    zone.autoDockedThisEntry = true;
+                }
+            }
+        }
+
         // 2026-12-04 (build #93 — Jesse: DOCK should drive to the
         // hangar opening): true when this zone is a land-town
         // garage a car can actually drive to — the eight ground

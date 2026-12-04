@@ -452,6 +452,24 @@ namespace Groundfire
         /// </summary>
         public bool Show(Transform vehicle)
         {
+            // 2026-12-04 (build #110 — Jesse): re-entry guard.
+            // The CONTINUE load path can double-open the garage for
+            // one visit — the zone auto-dock (GarageZone.Update) and
+            // the #71 docked-save restore
+            // (GameManager.RestoreDockedHangarAfterLoad) both call
+            // OpenGarage, and they can land in the same frame. A
+            // second Show() used to overwrite savedViewport with the
+            // already-narrowed rect (and savedHudVisible /
+            // savedControlsVisible with the already-hidden state),
+            // so the next Hide() "restored" the camera to the left
+            // half of the screen and left the HUD hidden — the
+            // half-screen hangar glitch Jesse saw after CONTINUE.
+            // Already shown means already saved: a no-op that
+            // reports success, so OpenGarage still clears the dim.
+            if (IsShown)
+            {
+                return true;
+            }
             if (vehicle == null)
             {
                 Debug.LogWarning("[HangarView] Show called with no vehicle.");
@@ -623,7 +641,17 @@ namespace Groundfire
             }
             if (mainCamera != null)
             {
-                mainCamera.rect = savedViewport;
+                // 2026-12-04 (build #110): a saved viewport narrower
+                // than full can only be a stale double-Show capture
+                // (the rect was already narrowed when Show ran) —
+                // restoring it would strand the camera on the left
+                // half forever. Restore full instead.
+                Rect restore = savedViewport;
+                if (restore.width < 0.99f)
+                {
+                    restore = new Rect(0f, 0f, 1f, 1f);
+                }
+                mainCamera.rect = restore;
             }
             if (chaseCamera != null)
             {
@@ -636,6 +664,30 @@ namespace Groundfire
             if (MobileControls.IsCreated)
             {
                 MobileControls.Instance.SetVisible(savedControlsVisible);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #110 — Jesse): belt-and-braces — after
+        /// the garage closes, the main camera must be full-viewport
+        /// with the chase camera enabled, whatever state the hangar
+        /// view machine is in. A double-Show (see Show) could leave
+        /// savedViewport narrowed, and a missed Hide could leave the
+        /// camera narrowed with IsShown already false; this forces
+        /// the known-good gameplay state unconditionally. Called by
+        /// GarageUI.CloseGarage after Hide(). Safe to call when the
+        /// hangar was never shown (mainCamera is null until the
+        /// first Show, and the rect was never narrowed then).
+        /// </summary>
+        public void EnsureGameplayViewport()
+        {
+            if (mainCamera != null)
+            {
+                mainCamera.rect = new Rect(0f, 0f, 1f, 1f);
+            }
+            if (chaseCamera != null)
+            {
+                chaseCamera.enabled = true;
             }
         }
 

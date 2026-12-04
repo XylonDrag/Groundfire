@@ -246,6 +246,22 @@ namespace Groundfire
 
         public void OpenGarage(TownId town)
         {
+            // 2026-12-04 (build #110 — Jesse): the CONTINUE load
+            // path can open the garage twice for one visit — the
+            // zone auto-dock and the #71 docked-save restore both
+            // call OpenGarage, and they can land in the same frame.
+            // Re-running the open (price re-roll, tab rebuild,
+            // hangar re-show) on an already-open garage at the same
+            // town is a duplicate that used to corrupt the hangar
+            // view's saved state (see HangarView.Show) and rebuild
+            // the content twice in one frame. Already open at this
+            // town means already done: return. A different town
+            // still proceeds (the open sequence re-runs for it).
+            // Read currentTown before the assignment below.
+            if (GarageOpen && currentTown == town)
+            {
+                return;
+            }
             currentTown = town;
             GarageOpen = true;
             // 2026-12-01 (Jesse): no outside vehicles visible inside
@@ -344,11 +360,28 @@ namespace Groundfire
             if (hangarView != null)
             {
                 hangarView.Hide();
+                // 2026-12-04 (build #110 — Jesse): belt-and-braces
+                // — the camera must be full-viewport when the garage
+                // closes, even if Hide()'s saved viewport was
+                // corrupted by a double-Show (see HangarView).
+                hangarView.EnsureGameplayViewport();
             }
             SetDimAlpha(dimColor.a);
             if (garageCanvas != null)
             {
                 garageCanvas.gameObject.SetActive(false);
+            }
+            // 2026-12-04 (build #110 — Jesse): the touch canvas
+            // must be back at its normal order when the garage
+            // closes. A picker opened over the garage raises it to
+            // 120 (SetTouchCanvasAboveGarage); only the picker
+            // closes restored it, so a garage closed by any other
+            // path left the HUD buttons rendering over the panel —
+            // the overlap in Jesse's screenshot. Restore it here,
+            // unconditionally, on every close.
+            if (MobileControls.IsCreated)
+            {
+                MobileControls.Instance.SetTouchCanvasAboveGarage(false);
             }
             // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving
             // a hangar turns the toggle off for 10 s so the garage
@@ -360,6 +393,18 @@ namespace Groundfire
             if (wasOpen)
             {
                 MobileControls.OnLeftGarage();
+            }
+            // 2026-12-04 (build #110 — Jesse): the #71 docked-save
+            // restore opens the garage without going through this
+            // zone's auto-dock, so autoDockedThisEntry was never set
+            // for that entry — without this, the zone would re-open
+            // the garage the moment the player leaves (the auto-dock
+            // branch fires on the same entry). Mark the entry docked
+            // on close, so the zone only auto-docks on a fresh entry.
+            // A manual INTERACT tap still re-opens (by design).
+            if (wasOpen)
+            {
+                GarageZone.SuppressReDockForCurrentEntry();
             }
             // 2026-11-30 (Jesse): leaving the sky station — fly
             // mode on. Sky station only (TownId.SkyStation, disc
@@ -4933,9 +4978,21 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-04 (build #110 — Jesse): DestroyImmediate,
+            // not Destroy. A tab rebuild runs synchronously and
+            // FinalizeContent forces a layout in the same frame; a
+            // deferred Destroy left the old rows present (pending
+            // end-of-frame destroy) while the new rows were built,
+            // so a double rebuild in one frame — the CONTINUE
+            // double-open (zone auto-dock + #71 restore) — laid the
+            // content out over a mixed old+new set and the rows
+            // piled into the garbled chain in Jesse's screenshot.
+            // Immediate destroy is safe here: this runs on the main
+            // thread from UI code, and the rows are plain UI objects
+            // with no cross-references to preserve.
             for (int i = contentRoot.childCount - 1; i >= 0; i--)
             {
-                Destroy(contentRoot.GetChild(i).gameObject);
+                DestroyImmediate(contentRoot.GetChild(i).gameObject);
             }
         }
 
