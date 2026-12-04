@@ -4893,17 +4893,20 @@ namespace Groundfire
             // Dim blocker: taps outside the panel close the popup.
             // It is a sibling UNDER the panel (added first), so
             // taps on the panel never reach it.
-            GameObject blockerObj = new GameObject("DestPickerBlocker");
-            blockerObj.transform.SetParent(destPickerObj.transform, false);
-            Image blockerImage = blockerObj.AddComponent<Image>();
-            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
-            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
-            blockerRect.anchorMin = Vector2.zero;
-            blockerRect.anchorMax = Vector2.one;
-            blockerRect.offsetMin = Vector2.zero;
-            blockerRect.offsetMax = Vector2.zero;
-            Button blockerButton = blockerObj.AddComponent<Button>();
-            blockerButton.onClick.AddListener(CloseDestPicker);
+            TryBuildChrome("DestPicker blocker", () =>
+            {
+                GameObject blockerObj = new GameObject("DestPickerBlocker");
+                blockerObj.transform.SetParent(destPickerObj.transform, false);
+                Image blockerImage = blockerObj.AddComponent<Image>();
+                blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                blockerRect.anchorMin = Vector2.zero;
+                blockerRect.anchorMax = Vector2.one;
+                blockerRect.offsetMin = Vector2.zero;
+                blockerRect.offsetMax = Vector2.zero;
+                Button blockerButton = blockerObj.AddComponent<Button>();
+                blockerButton.onClick.AddListener(CloseDestPicker);
+            });
 
             // Centred panel.
             GameObject panelObj = new GameObject("DestPickerPanel");
@@ -4918,23 +4921,29 @@ namespace Groundfire
             panelRect.anchoredPosition = Vector2.zero;
 
             // Title.
-            Text titleText = CreateLabel(panelObj.transform, "SELECT DESTINATION", 22);
-            RectTransform titleRect = titleText.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -14f);
-            titleRect.sizeDelta = new Vector2(0f, 36f);
+            TryBuildChrome("DestPicker title", () =>
+            {
+                Text titleText = CreateLabel(panelObj.transform, "SELECT DESTINATION", 22);
+                RectTransform titleRect = titleText.rectTransform;
+                titleRect.anchorMin = new Vector2(0f, 1f);
+                titleRect.anchorMax = new Vector2(1f, 1f);
+                titleRect.pivot = new Vector2(0.5f, 1f);
+                titleRect.anchoredPosition = new Vector2(0f, -14f);
+                titleRect.sizeDelta = new Vector2(0f, 36f);
+            });
 
             // X button, top-right of the panel (build 24: plain
             // builder — see CreatePickerCloseButton).
-            Button closeButton = CreatePickerCloseButton(panelObj.transform, "DestPickerClose");
-            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
-            closeRect.anchorMin = new Vector2(1f, 1f);
-            closeRect.anchorMax = new Vector2(1f, 1f);
-            closeRect.pivot = new Vector2(1f, 1f);
-            closeRect.anchoredPosition = new Vector2(-10f, -10f);
-            closeButton.onClick.AddListener(CloseDestPicker);
+            TryBuildChrome("DestPicker close button", () =>
+            {
+                Button closeButton = CreatePickerCloseButton(panelObj.transform, "DestPickerClose");
+                RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                closeRect.anchorMin = new Vector2(1f, 1f);
+                closeRect.anchorMax = new Vector2(1f, 1f);
+                closeRect.pivot = new Vector2(1f, 1f);
+                closeRect.anchoredPosition = new Vector2(-10f, -10f);
+                closeButton.onClick.AddListener(CloseDestPicker);
+            });
 
             // Scrollable row list (GarageUI pattern).
             GameObject scrollObj = new GameObject("DestPickerScroll",
@@ -5097,6 +5106,9 @@ namespace Groundfire
             {
                 destPickerScroll.verticalNormalizedPosition = 1f;
             }
+            // 2026-12-04 (build 84): open-success line — the
+            // next device test proves open-vs-fail in logcat.
+            Debug.Log("[MobileControls] DEST picker opened");
             return true;
         }
 
@@ -5413,25 +5425,65 @@ namespace Groundfire
             {
                 Destroy(destPickerContent.GetChild(i).gameObject);
             }
-            List<TargetLockSystem.AutopilotDestination> destinations =
-                TargetLockSystem.GetAutopilotDestinations();
+            // 2026-12-04 (build 84): each list and each row is
+            // guarded on its own — one bad destination (a mission
+            // with a bad target, a station row that fails to build)
+            // skips that row instead of emptying the whole picker.
+            // A toast plus a working (even if partial) picker beats
+            // a dead button.
             TargetLockSystem lockSystem = TargetLockSystem.Instance;
             string activeName = lockSystem != null && lockSystem.HasStationLock
                 ? lockSystem.StationTargetName
                 : null;
-            for (int i = 0; i < destinations.Count; i++)
+            try
             {
-                AddDestPickerRow(destinations[i], fromPos, activeName);
+                List<TargetLockSystem.AutopilotDestination> destinations =
+                    TargetLockSystem.GetAutopilotDestinations();
+                for (int i = 0; i < destinations.Count; i++)
+                {
+                    try
+                    {
+                        AddDestPickerRow(destinations[i], fromPos, activeName);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[MobileControls] DEST row skipped: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] DEST station list failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
             }
             // 2026-12-02 (build 32, Jesse): the active missions
             // list after the stations (nearest first) — same rows,
             // same tap, engaging the mission target through
             // EngageDestination's mission dispatch.
-            List<TargetLockSystem.AutopilotDestination> missions =
-                TargetLockSystem.GetMissionDestinations();
-            for (int i = 0; i < missions.Count; i++)
+            try
             {
-                AddDestPickerRow(missions[i], fromPos, activeName);
+                List<TargetLockSystem.AutopilotDestination> missions =
+                    TargetLockSystem.GetMissionDestinations();
+                for (int i = 0; i < missions.Count; i++)
+                {
+                    try
+                    {
+                        AddDestPickerRow(missions[i], fromPos, activeName);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[MobileControls] DEST mission row skipped: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] DEST mission list failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
             }
         }
 
@@ -5578,17 +5630,20 @@ namespace Groundfire
             pickerRect.offsetMin = Vector2.zero;
             pickerRect.offsetMax = Vector2.zero;
 
-            GameObject blockerObj = new GameObject("KahdorPickerBlocker");
-            blockerObj.transform.SetParent(kahdorPickerObj.transform, false);
-            Image blockerImage = blockerObj.AddComponent<Image>();
-            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
-            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
-            blockerRect.anchorMin = Vector2.zero;
-            blockerRect.anchorMax = Vector2.one;
-            blockerRect.offsetMin = Vector2.zero;
-            blockerRect.offsetMax = Vector2.zero;
-            Button blockerButton = blockerObj.AddComponent<Button>();
-            blockerButton.onClick.AddListener(CloseKahdorPicker);
+            TryBuildChrome("KahdorPicker blocker", () =>
+            {
+                GameObject blockerObj = new GameObject("KahdorPickerBlocker");
+                blockerObj.transform.SetParent(kahdorPickerObj.transform, false);
+                Image blockerImage = blockerObj.AddComponent<Image>();
+                blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                blockerRect.anchorMin = Vector2.zero;
+                blockerRect.anchorMax = Vector2.one;
+                blockerRect.offsetMin = Vector2.zero;
+                blockerRect.offsetMax = Vector2.zero;
+                Button blockerButton = blockerObj.AddComponent<Button>();
+                blockerButton.onClick.AddListener(CloseKahdorPicker);
+            });
 
             GameObject panelObj = new GameObject("KahdorPickerPanel");
             panelObj.transform.SetParent(kahdorPickerObj.transform, false);
@@ -5601,21 +5656,27 @@ namespace Groundfire
             panelRect.sizeDelta = new Vector2(560f, 600f);
             panelRect.anchoredPosition = Vector2.zero;
 
-            Text titleText = CreateLabel(panelObj.transform, "KAHDOR JUMP", 22);
-            RectTransform titleRect = titleText.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -14f);
-            titleRect.sizeDelta = new Vector2(0f, 36f);
+            TryBuildChrome("KahdorPicker title", () =>
+            {
+                Text titleText = CreateLabel(panelObj.transform, "KAHDOR JUMP", 22);
+                RectTransform titleRect = titleText.rectTransform;
+                titleRect.anchorMin = new Vector2(0f, 1f);
+                titleRect.anchorMax = new Vector2(1f, 1f);
+                titleRect.pivot = new Vector2(0.5f, 1f);
+                titleRect.anchoredPosition = new Vector2(0f, -14f);
+                titleRect.sizeDelta = new Vector2(0f, 36f);
+            });
 
-            Button closeButton = CreatePickerCloseButton(panelObj.transform, "KahdorPickerClose");
-            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
-            closeRect.anchorMin = new Vector2(1f, 1f);
-            closeRect.anchorMax = new Vector2(1f, 1f);
-            closeRect.pivot = new Vector2(1f, 1f);
-            closeRect.anchoredPosition = new Vector2(-10f, -10f);
-            closeButton.onClick.AddListener(CloseKahdorPicker);
+            TryBuildChrome("KahdorPicker close button", () =>
+            {
+                Button closeButton = CreatePickerCloseButton(panelObj.transform, "KahdorPickerClose");
+                RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                closeRect.anchorMin = new Vector2(1f, 1f);
+                closeRect.anchorMax = new Vector2(1f, 1f);
+                closeRect.pivot = new Vector2(1f, 1f);
+                closeRect.anchoredPosition = new Vector2(-10f, -10f);
+                closeButton.onClick.AddListener(CloseKahdorPicker);
+            });
 
             GameObject scrollObj = new GameObject("KahdorPickerScroll",
                 typeof(RectTransform), typeof(ScrollRect));
@@ -5826,6 +5887,9 @@ namespace Groundfire
             {
                 kahdorPickerScroll.verticalNormalizedPosition = 1f;
             }
+            // 2026-12-04 (build 84): open-success line — the
+            // next device test proves open-vs-fail in logcat.
+            Debug.Log("[MobileControls] KAHDOR picker opened");
             return true;
         }
 
@@ -5871,17 +5935,20 @@ namespace Groundfire
             mapRect.offsetMax = Vector2.zero;
 
             // Dim blocker: taps outside the panel close the map.
-            GameObject blockerObj = new GameObject("GalaxyMapBlocker");
-            blockerObj.transform.SetParent(galaxyMapPicker.transform, false);
-            Image blockerImage = blockerObj.AddComponent<Image>();
-            blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
-            RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
-            blockerRect.anchorMin = Vector2.zero;
-            blockerRect.anchorMax = Vector2.one;
-            blockerRect.offsetMin = Vector2.zero;
-            blockerRect.offsetMax = Vector2.zero;
-            Button blockerButton = blockerObj.AddComponent<Button>();
-            blockerButton.onClick.AddListener(CloseGalaxyMap);
+            TryBuildChrome("GalaxyMap blocker", () =>
+            {
+                GameObject blockerObj = new GameObject("GalaxyMapBlocker");
+                blockerObj.transform.SetParent(galaxyMapPicker.transform, false);
+                Image blockerImage = blockerObj.AddComponent<Image>();
+                blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                blockerRect.anchorMin = Vector2.zero;
+                blockerRect.anchorMax = Vector2.one;
+                blockerRect.offsetMin = Vector2.zero;
+                blockerRect.offsetMax = Vector2.zero;
+                Button blockerButton = blockerObj.AddComponent<Button>();
+                blockerButton.onClick.AddListener(CloseGalaxyMap);
+            });
 
             // Centred panel.
             GameObject panelObj = new GameObject("GalaxyMapPanel");
@@ -5896,23 +5963,29 @@ namespace Groundfire
             panelRect.anchoredPosition = Vector2.zero;
 
             // Title.
-            Text titleText = CreateLabel(panelObj.transform, "GALAXY MAP", 22);
-            RectTransform titleRect = titleText.rectTransform;
-            titleRect.anchorMin = new Vector2(0f, 1f);
-            titleRect.anchorMax = new Vector2(1f, 1f);
-            titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -14f);
-            titleRect.sizeDelta = new Vector2(0f, 36f);
+            TryBuildChrome("GalaxyMap title", () =>
+            {
+                Text titleText = CreateLabel(panelObj.transform, "GALAXY MAP", 22);
+                RectTransform titleRect = titleText.rectTransform;
+                titleRect.anchorMin = new Vector2(0f, 1f);
+                titleRect.anchorMax = new Vector2(1f, 1f);
+                titleRect.pivot = new Vector2(0.5f, 1f);
+                titleRect.anchoredPosition = new Vector2(0f, -14f);
+                titleRect.sizeDelta = new Vector2(0f, 36f);
+            });
 
             // X button, top-right of the panel (build 24: plain
             // builder — see CreatePickerCloseButton).
-            Button closeButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapClose");
-            RectTransform closeRect = closeButton.GetComponent<RectTransform>();
-            closeRect.anchorMin = new Vector2(1f, 1f);
-            closeRect.anchorMax = new Vector2(1f, 1f);
-            closeRect.pivot = new Vector2(1f, 1f);
-            closeRect.anchoredPosition = new Vector2(-10f, -10f);
-            closeButton.onClick.AddListener(CloseGalaxyMap);
+            TryBuildChrome("GalaxyMap close button", () =>
+            {
+                Button closeButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapClose");
+                RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                closeRect.anchorMin = new Vector2(1f, 1f);
+                closeRect.anchorMax = new Vector2(1f, 1f);
+                closeRect.pivot = new Vector2(1f, 1f);
+                closeRect.anchoredPosition = new Vector2(-10f, -10f);
+                closeButton.onClick.AddListener(CloseGalaxyMap);
+            });
 
             // Scrollable row list (GarageUI pattern, same as DEST).
             GameObject scrollObj = new GameObject("GalaxyMapScroll",
@@ -6083,6 +6156,9 @@ namespace Groundfire
             {
                 galaxyMapScroll.verticalNormalizedPosition = 1f;
             }
+            // 2026-12-04 (build 84): open-success line — the
+            // next device test proves open-vs-fail in logcat.
+            Debug.Log("[MobileControls] GALAXY MAP opened");
             return true;
         }
 
@@ -6113,11 +6189,27 @@ namespace Groundfire
             {
                 Destroy(galaxyMapContent.GetChild(i).gameObject);
             }
+            // 2026-12-04 (build 84): each row guarded on its own
+            // (see RebuildDestPickerRows) — one bad homeworld row
+            // skips that row instead of emptying the whole map.
             WorldId current = GameManager.CurrentWorld;
             GalaxyTravel.HomeworldInfo[] worlds = GalaxyTravel.Homeworlds;
             for (int i = 0; i < worlds.Length; i++)
             {
-                GalaxyTravel.HomeworldInfo world = worlds[i];
+                try
+                {
+                    AddGalaxyMapRow(worlds[i], current);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] GALAXY MAP row skipped: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+        }
+
+        private void AddGalaxyMapRow(GalaxyTravel.HomeworldInfo world, WorldId current)
+        {
                 bool isCurrent = world.Id == current;
                 GameObject rowObj = new GameObject("GalaxyRow_" + world.Id);
                 rowObj.transform.SetParent(galaxyMapContent, false);
@@ -6161,7 +6253,6 @@ namespace Groundfire
                 WorldId captured = world.Id;
                 DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
                 tapHandler.onTap = delegate { OnGalaxyMapRowTapped(captured); };
-            }
         }
 
         // A galaxy map row was tapped: close the map, then start
@@ -6198,11 +6289,37 @@ namespace Groundfire
             {
                 Destroy(kahdorPickerContent.GetChild(i).gameObject);
             }
-            List<TargetLockSystem.AutopilotDestination> destinations =
-                TargetLockSystem.GetKahdorDestinations();
-            for (int i = 0; i < destinations.Count; i++)
+            // 2026-12-04 (build 84): the list and each row are
+            // guarded on their own (see RebuildDestPickerRows) —
+            // one bad destination skips that row instead of
+            // emptying the whole picker.
+            try
             {
-                TargetLockSystem.AutopilotDestination dest = destinations[i];
+                List<TargetLockSystem.AutopilotDestination> destinations =
+                    TargetLockSystem.GetKahdorDestinations();
+                for (int i = 0; i < destinations.Count; i++)
+                {
+                    try
+                    {
+                        AddKahdorPickerRow(destinations[i], fromPos);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[MobileControls] KAHDOR row skipped: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] KAHDOR list failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+            }
+        }
+
+        private void AddKahdorPickerRow(TargetLockSystem.AutopilotDestination dest, Vector3 fromPos)
+        {
                 // 2026-12-02 (galaxy map, build 22 — Kahdor
                 // cross-world): the list is both worlds now, and
                 // the inter-world gate row IS a Kahdor row — it
@@ -6244,7 +6361,6 @@ namespace Groundfire
                 TargetLockSystem.AutopilotDestination captured = dest;
                 DestRowTapHandler tapHandler = rowObj.AddComponent<DestRowTapHandler>();
                 tapHandler.onTap = delegate { OnKahdorRowTapped(captured); };
-            }
         }
 
         // A Kahdor row was tapped: close the popup, clear stale
@@ -6672,6 +6788,29 @@ namespace Groundfire
         // the pickers open again, the cause was in that chain;
         // the ring can be re-added once it is proven, not
         // before.
+        // 2026-12-04 (build 84): each picker chrome piece
+        // (blocker, title, X button) builds in its own guard —
+        // a failure in one piece must not kill the whole picker.
+        // The picker still opens (rows work, the other dismiss
+        // paths still close it) and the failure is logged,
+        // instead of the tap showing "X unavailable" with no
+        // picker. The core (canvas / panel / scroll / content)
+        // is not guarded — it is the minimum a picker needs,
+        // and if it fails there is nothing to show.
+        private void TryBuildChrome(string what, System.Action build)
+        {
+            try
+            {
+                build();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] picker chrome failed (" + what + "): "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+            }
+        }
+
         private Button CreatePickerCloseButton(Transform parent, string name)
         {
             GameObject go = new GameObject(name);

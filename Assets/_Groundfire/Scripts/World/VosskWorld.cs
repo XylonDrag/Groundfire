@@ -144,12 +144,32 @@ namespace Groundfire
                 // finished (their own flags moved the same way).
                 RunStep(i);
             }
-            s_built = true;
+            // 2026-12-04 (build 84): Reapply is guarded and the
+            // built flag is set AFTER it — Reapply used to run
+            // unguarded after s_built = true, so a throw there
+            // broke this method's "never throws" contract: the
+            // exception escaped through LoadingScreen.RunAsync
+            // (which has no catch), killed the jump routine, hid
+            // the loading screen, and left the player in Terran
+            // with no toast and no LastBuildError. A visibility
+            // failure must never kill the build — the world is
+            // built, and the visibility re-applies on the next
+            // jump or return.
             // 2026-12-02 (build #37): the world can be built while
             // the player is already in space (the inter-world jump
             // builds it before teleporting) — the new land-side
             // objects must start hidden and appear on return.
-            SpaceVisibility.Reapply();
+            try
+            {
+                SpaceVisibility.Reapply();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[VosskWorld] SpaceVisibility.Reapply failed (world still built): "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+            }
+            s_built = true;
             Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
         }
 
@@ -173,12 +193,8 @@ namespace Groundfire
             LastBuildError = null;
             for (int i = 0; i < s_stepRuns.Length; i++)
             {
-                if (LoadingScreen.IsCreated)
-                {
-                    LoadingScreen.Instance.SetProgress(
-                        0.25f + 0.75f * i / s_stepRuns.Length,
-                        "Building the Vossk homeworld…");
-                }
+                SafeSetProgress(0.25f + 0.75f * i / s_stepRuns.Length,
+                    "Building the Vossk homeworld…");
                 if (!TryRunStep(i))
                 {
                     LastBuildError = s_stepNames[i];
@@ -186,15 +202,45 @@ namespace Groundfire
                 }
                 yield return null;
             }
-            if (LoadingScreen.IsCreated)
-            {
-                LoadingScreen.Instance.SetProgress(1f, "Building the Vossk homeworld…");
-            }
-            s_built = true;
+            SafeSetProgress(1f, "Building the Vossk homeworld…");
+            // 2026-12-04 (build 84): see EnsureBuilt — Reapply
+            // is guarded and the built flag is set after it, so
+            // this method keeps its "never throws" contract and a
+            // visibility failure can never kill the jump routine.
             // 2026-12-02 (build #37): see EnsureBuilt — a world
             // built while the player is in space starts hidden.
-            SpaceVisibility.Reapply();
+            try
+            {
+                SpaceVisibility.Reapply();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[VosskWorld] SpaceVisibility.Reapply failed (world still built): "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+            }
+            s_built = true;
             Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
+        }
+
+        // 2026-12-04 (build 84): the progress bar is a nicety,
+        // not the build — a throw here (a torn-down loading
+        // screen) must never break this method's "never throws"
+        // contract and, through RunAsync, kill the jump routine.
+        private static void SafeSetProgress(float value, string status)
+        {
+            try
+            {
+                if (LoadingScreen.IsCreated)
+                {
+                    LoadingScreen.Instance.SetProgress(value, status);
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[VosskWorld] progress update failed: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
         }
 
         // One builder, with its name and timing in the log — so a

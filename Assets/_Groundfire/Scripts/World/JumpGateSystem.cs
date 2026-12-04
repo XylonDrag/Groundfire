@@ -457,17 +457,31 @@ namespace Groundfire
             {
                 if (destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                 {
+                    Debug.Log("[JumpGateSystem] Inter-world jump requested: building Vossk homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
                         VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
                     if (VosskWorld.LastBuildError != null)
                     {
+                        // 2026-12-04 (build 84): name the failing
+                        // builder in the toast — "Couldn't build
+                        // the Vossk homeworld (Terrain)" tells the
+                        // next device test exactly which builder
+                        // throws on the phone, instead of leaving
+                        // the gate dead with no diagnosis. The
+                        // toast is 4 s now so the builder name can
+                        // actually be read.
+                        Debug.LogError("[JumpGateSystem] Vossk build failed at step: "
+                            + VosskWorld.LastBuildError);
                         if (HUD.IsCreated)
                         {
-                            HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld", 2.5f);
+                            HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                                + VosskWorld.LastBuildError + ")", 4f);
                         }
                         yield break;
                     }
+                    Debug.Log("[JumpGateSystem] Vossk homeworld built");
                 }
+                Debug.Log("[JumpGateSystem] Teleporting to " + destination);
                 yield return StartCoroutine(LoadingScreen.Run(() => TeleportInterWorld(destination),
                     "Jumping to the " + GalaxyTravel.DisplayName(destination) + "…"));
             }
@@ -509,10 +523,17 @@ namespace Groundfire
             // arrival; the ship then flew into the r14 trigger 40 m
             // ahead (facing the ring) and jumped straight back.
             // Re-arm it at arrival so the player cannot re-trigger
-            // for 5 s after arriving. The RequestInterWorldJump
+            // after arriving. The RequestInterWorldJump
             // arming stays — it guards double-taps during the
             // build. Gate positions and arrival offsets unchanged.
-            jumpCooldownUntil = Time.time + 5f;
+            // 2026-12-04 (build 84): 5 s only covers approaches
+            // faster than 5.2 m/s for the 26 m to the trigger
+            // (40 m arrival minus the r14 sphere) — a slow
+            // approach still re-fired after the cooldown expired.
+            // 10 s covers down to 2.6 m/s, a near-hover; a
+            // deliberate return through the ring after 10 s still
+            // jumps back, as designed (the gate is bidirectional).
+            jumpCooldownUntil = Time.time + 10f;
             if (HUD.Instance != null)
             {
                 HUD.Instance.ShowMessage("Welcome to the " + GalaxyTravel.DisplayName(destination), 3f);

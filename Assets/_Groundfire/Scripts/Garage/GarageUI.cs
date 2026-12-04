@@ -646,10 +646,22 @@ namespace Groundfire
             scroll.horizontal = false;
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;
+            // 2026-12-04 (build 84): the content scroll is the
+            // panel's flex row — it takes whatever height is left
+            // after the fixed rows, and shrinks to 80 on the
+            // crowded tabs. Its old 200 floor was a hard minimum
+            // the layout could never go below, so on the Vehicles
+            // tab (fixed rows 430 + gaps 30 + padding 20 = 480)
+            // the stack totalled 680 against a 613 panel and the
+            // bottom row (DEST / FULL SCREEN / LEAVE) hung 67
+            // units below the screen, half cut off. At 80 the
+            // stack fits every tab (Vehicles 560, Trading 570)
+            // and the scroll still expands to fill the panel on
+            // the roomy tabs (flexibleHeight is already 1).
             LayoutElement scrollSize = scrollGO.AddComponent<LayoutElement>();
             scrollSize.flexibleHeight = 1f;
             scrollSize.flexibleWidth = 1f;
-            scrollSize.minHeight = 200f;
+            scrollSize.minHeight = 80f;
 
             GameObject viewportGO = new GameObject("Viewport", typeof(RectTransform));
             viewportGO.transform.SetParent(scrollGO.transform, false);
@@ -806,7 +818,10 @@ namespace Groundfire
             // Commander", "Made by Jesse") at any readable font.
             // 2026-12-03 (Jesse, build #78): a third row holds the
             // ownership filter (All vehicles / Owned / For Sale), so
-            // the bar is 198 px tall (3 x 60 px rows + 2 x 6 px gaps).
+            // the bar is 192 px tall (3 x 60 px rows + 2 x 6 px gaps).
+            // 2026-12-04 (build 84): was 198 — 6 px of dead space
+            // (the comment's own math is 192); trimmed so the
+            // crowded tabs have more room for the content scroll.
             vehicleFilterBar = new GameObject("VehicleFilterBar", typeof(RectTransform));
             vehicleFilterBar.transform.SetParent(parent, false);
             VerticalLayoutGroup barLayout = vehicleFilterBar.AddComponent<VerticalLayoutGroup>();
@@ -816,7 +831,7 @@ namespace Groundfire
             barLayout.childForceExpandWidth = true;
             barLayout.childForceExpandHeight = false;
             LayoutElement barSize = vehicleFilterBar.AddComponent<LayoutElement>();
-            barSize.minHeight = 198f;
+            barSize.minHeight = 192f;
             barSize.flexibleHeight = 0f;
             Image barImage = vehicleFilterBar.AddComponent<Image>();
             barImage.color = rowColor;

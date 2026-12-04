@@ -168,13 +168,14 @@ namespace Groundfire
                 return false;
             }
             shownWorld = CurrentPlayerWorld();
-            // 2026-12-04 (build 83 — Jesse: WORLD MAP does
-            // nothing when tapped): RebuildDots / RefreshMarkers
-            // ran OUTSIDE the try above, so a throw there (a bad
-            // town position, a marker rebuild) killed the tap
-            // silently — no toast, no log, no map. They run
-            // guarded now, so a failure returns false and the
-            // caller toasts "WORLD MAP unavailable".
+            // 2026-12-04 (build 84): the dots / subtitle /
+            // markers are decorative — a failure there must not
+            // kill the open. RebuildDots is per-town guarded too,
+            // so one bad town skips its dot. Open the map even
+            // when the rebuild fails (the player arrow and the
+            // map chrome are the point) and log the failure,
+            // instead of returning false and letting the caller
+            // toast "WORLD MAP unavailable" with no map.
             try
             {
                 RebuildDots();
@@ -183,12 +184,14 @@ namespace Groundfire
             }
             catch (System.Exception e)
             {
-                Debug.LogError("[WorldMapUI] Open failed: "
+                Debug.LogError("[WorldMapUI] Open rebuild failed (map still opens): "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
-                return false;
             }
             mapRoot.SetActive(true);
+            // 2026-12-04 (build 84): open-success line — the
+            // next device test proves open-vs-fail in logcat.
+            Debug.Log("[WorldMapUI] WORLD MAP opened");
             return true;
         }
 
@@ -243,8 +246,20 @@ namespace Groundfire
                 if (now != shownWorld)
                 {
                     shownWorld = now;
-                    RebuildDots();
-                    UpdateSubtitle();
+                    // 2026-12-04 (build 84): guarded like Open —
+                    // a rebuild failure here must not kill the
+                    // live map update (the per-town guard in
+                    // RebuildDots makes a throw unlikely).
+                    try
+                    {
+                        RebuildDots();
+                        UpdateSubtitle();
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogError("[WorldMapUI] world-change rebuild failed: "
+                            + e.GetType().Name + ": " + e.Message);
+                    }
                 }
             }
         }
@@ -486,9 +501,20 @@ namespace Groundfire
                 {
                     continue;
                 }
-                Vector3 pos = WorldData.TownPos(town);
-                string name = MissionText.TownName(town);
-                AddDot(pos, name, StationColor(name, pos));
+                // 2026-12-04 (build 84): each town's dot is
+                // guarded on its own — one bad town skips its dot
+                // instead of killing the whole map.
+                try
+                {
+                    Vector3 pos = WorldData.TownPos(town);
+                    string name = MissionText.TownName(town);
+                    AddDot(pos, name, StationColor(name, pos));
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[WorldMapUI] dot skipped for town " + town + ": "
+                        + e.GetType().Name + ": " + e.Message);
+                }
             }
 
             // Terran stunt gate (-450, -450): inside the land rect,
