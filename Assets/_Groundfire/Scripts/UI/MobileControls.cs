@@ -4275,12 +4275,20 @@ namespace Groundfire
 
             // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
             // radials): the old single ROLL button is gone — four
-            // radial mains in its place. AIR STUNT A / AIR STUNT B
-            // (fly-only) sit at centres (795,237) / (917,237);
-            // DRIVE STUNT A / B (drive-only) at (795,146) /
-            // (917,146) — all 84x80 except the drive mains at
-            // 107.3x80 (their labels are longer). The old ROLL sat
-            // at (1112,395) with MISSILE / BOOST below, the tracker
+            // radial mains in its place. 2026-12-04 (build #102 —
+            // Jesse: "put the air stunt B below the air stunt A
+            // and the drive stunt B below the drive stunt A"):
+            // the pairs are STACKED in one column at x 795 —
+            // AIR STUNT A / B (fly-only) at centres (795,327) /
+            // (795,237); DRIVE STUNT A / B (drive-only) at
+            // (795,147) / (795,57). Four 90 px rows (10 px gaps):
+            // B-below-A at the old rows would have collided with
+            // the row below, so the whole column re-spaced up.
+            // Stacking also clears the old speed-slider overlap
+            // on the B buttons' right edge (#97 known issue).
+            // All 84x80 except the drive mains at 107.3x80
+            // (their labels are longer). The old ROLL sat at
+            // (1112,395) with MISSILE / BOOST below, the tracker
             // panel above, FLY / TARGET right and TASK / CAM /
             // DRIVE left — no free arc in any direction, so the
             // mains moved here (centre-left, clear of the
@@ -4304,7 +4312,7 @@ namespace Groundfire
             {
                 airRollALabel.fontSize = 11;
             }
-            airRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 237f);
+            airRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 327f);
             airRollAButton.onClick.AddListener(OnAirRollATapped);
             FitButtonToLabel(airRollAButton.gameObject, 84f, ButtonLabelPad);
             SetRimColor(airRollAButton.gameObject, RimOrange);
@@ -4320,7 +4328,7 @@ namespace Groundfire
             {
                 airRollBLabel.fontSize = 11;
             }
-            airRollBRect.anchoredPosition = new Vector2(-(safeRight + 365f), safeBottom + 237f);
+            airRollBRect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 237f);
             airRollBButton.onClick.AddListener(OnAirRollBTapped);
             FitButtonToLabel(airRollBButton.gameObject, 84f, ButtonLabelPad);
             SetRimColor(airRollBButton.gameObject, RimOrange);
@@ -4336,7 +4344,7 @@ namespace Groundfire
             {
                 groundRollALabel.fontSize = 12;
             }
-            groundRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 146f);
+            groundRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 147f);
             groundRollAButton.onClick.AddListener(OnGroundRollATapped);
             FitButtonToLabel(groundRollAButton.gameObject, 116f, ButtonLabelPad);
             SetRimColor(groundRollAButton.gameObject, RimOrange);
@@ -4352,7 +4360,7 @@ namespace Groundfire
             {
                 groundRollBLabel.fontSize = 12;
             }
-            groundRollBRect.anchoredPosition = new Vector2(-(safeRight + 365f), safeBottom + 146f);
+            groundRollBRect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 57f);
             groundRollBButton.onClick.AddListener(OnGroundRollBTapped);
             FitButtonToLabel(groundRollBButton.gameObject, 116f, ButtonLabelPad);
             SetRimColor(groundRollBButton.gameObject, RimOrange);
