@@ -571,7 +571,10 @@ namespace Groundfire
             {
                 return true;
             }
-            return selectedCategory == VehicleOrigin.OriginCategory.ImportedMods;
+            // 2026-12-04 (Jesse, build #94): Batman mods also list
+            // under Batman vehicles, not only under Imported mods
+            // (VehicleOrigin.IsInCategoryForMod).
+            return VehicleOrigin.IsInCategoryForMod(def, selectedCategory);
         }
 
         // ---------- list ----------

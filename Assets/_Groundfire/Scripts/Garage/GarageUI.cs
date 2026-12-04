@@ -1996,7 +1996,7 @@ namespace Groundfire
             SelectedVehicle(out featuredId, out featuredMod);
             bool featuredPinned = featuredMod != null
                 ? (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
-                    || VehicleOrigin.CategoryForMod(featuredMod) == selectedVehicleCategory)
+                    || VehicleOrigin.IsInCategoryForMod(featuredMod, selectedVehicleCategory))
                     && VehicleOrigin.PassesOwnership(ModManager.IsOwned(featuredMod.Id), selectedOwnershipFilter)
                 : (selectedVehicleCategory == VehicleOrigin.OriginCategory.All
                     || VehicleOrigin.IsInCategory(featuredId, selectedVehicleCategory))
@@ -2242,10 +2242,11 @@ namespace Groundfire
                     continue;
                 }
                 // 2026-11-30 (Jesse): origin filter — mods are their
-                // own category (VehicleOrigin.CategoryForMod), so they
-                // only list under All or Imported mods.
+                // own category (VehicleOrigin.IsInCategoryForMod), so
+                // they only list under All, Imported mods, or — for a
+                // Batman mod — Batman vehicles (2026-12-04 build #94).
                 if (selectedVehicleCategory != VehicleOrigin.OriginCategory.All
-                    && VehicleOrigin.CategoryForMod(def) != selectedVehicleCategory)
+                    && !VehicleOrigin.IsInCategoryForMod(def, selectedVehicleCategory))
                     continue;
                 // 2026-12-03 (Jesse, build #78): ownership filter —
                 // same as the built-ins above (ModManager.IsOwned is
@@ -2317,17 +2318,24 @@ namespace Groundfire
         // "No vehicles for sale at this hangar.".
         private string EmptyFilterMessage()
         {
+            // 2026-12-04 (Jesse, build #94): the Batman category's
+            // label already ends in "vehicles", so the word must
+            // come from the origin part, not from the message
+            // template — otherwise it reads "No Batman vehicles
+            // vehicles at this hangar.". All keeps "vehicles" from
+            // here too, so its message is unchanged.
+            string label = VehicleOrigin.Label(selectedVehicleCategory);
             string origin = selectedVehicleCategory == VehicleOrigin.OriginCategory.All
-                ? ""
-                : VehicleOrigin.Label(selectedVehicleCategory) + " ";
+                ? "vehicles "
+                : (label.EndsWith("vehicles") ? label + " " : label + " vehicles ");
             switch (selectedOwnershipFilter)
             {
                 case VehicleOrigin.OwnershipFilter.Owned:
-                    return "No owned " + origin + "vehicles at this hangar.";
+                    return "No owned " + origin + "at this hangar.";
                 case VehicleOrigin.OwnershipFilter.ForSale:
-                    return "No " + origin + "vehicles for sale at this hangar.";
+                    return "No " + origin + "for sale at this hangar.";
                 default:
-                    return "No " + origin + "vehicles at this hangar.";
+                    return "No " + origin + "at this hangar.";
             }
         }
 

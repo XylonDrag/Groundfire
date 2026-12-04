@@ -32,16 +32,25 @@ namespace Groundfire
         /// Built in-game — plus ImportedMods for mod vehicles, which
         /// carry no game origin of their own. Unknown is never a chip:
         /// a vehicle whose tag matches nothing only ever shows under All.
-        /// </summary>
+        ///
+        /// 2026-12-04 (Jesse, build #94): BatmanVehicles is a
+        /// cross-origin category — every Batman vehicle in the game,
+        /// built-in or mod, whatever its primary origin is. It
+        /// follows the build #64 dual-membership pattern: a Batman
+        /// vehicle keeps its primary category AND shows here
+        /// (IsInCategory / IsInCategoryForMod), so buying it in one
+        /// category owns it in every category it appears in — the
+        /// ownership record is per vehicle, not per category.</summary>
         public enum OriginCategory
         {
             All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
             GoFAlliances, CrashDrive2, Downloaded, MadeByJesse, BuiltInGame,
-            ImportedMods, Unknown
+            ImportedMods, BatmanVehicles, Unknown
         }
 
         /// <summary>Categories shown as filter chips on the Vehicles
-        /// tab, in display order.</summary>
+        /// tab, in display order. BatmanVehicles sits last (after
+        /// ImportedMods) so no existing chip moves.</summary>
         public static readonly OriginCategory[] FilterCategories = new OriginCategory[]
         {
             OriginCategory.All, OriginCategory.GoF2, OriginCategory.GoF1,
@@ -49,7 +58,8 @@ namespace Groundfire
             OriginCategory.Deep, OriginCategory.GoFAlliances,
             OriginCategory.CrashDrive2, OriginCategory.Downloaded,
             OriginCategory.MadeByJesse,
-            OriginCategory.BuiltInGame, OriginCategory.ImportedMods
+            OriginCategory.BuiltInGame, OriginCategory.ImportedMods,
+            OriginCategory.BatmanVehicles
         };
 
         /// <summary>Short chip label for a category. "Space Cmdr" is
@@ -73,6 +83,7 @@ namespace Groundfire
                 case OriginCategory.MadeByJesse: return "Made by Jesse";
                 case OriginCategory.BuiltInGame: return "Built in-game";
                 case OriginCategory.ImportedMods: return "Imported mods";
+                case OriginCategory.BatmanVehicles: return "Batman vehicles";
                 default: return "Unknown";
             }
         }
@@ -162,12 +173,111 @@ namespace Groundfire
         /// vehicle belong to this one chip". The row tag
         /// (ForVehicle) still shows each vehicle's primary origin
         /// only; the dual membership is a filter behaviour, not a
-        /// second origin.</summary>
+        /// second origin.
+        ///
+        /// 2026-12-04 (Jesse, build #94): BatmanVehicles is a
+        /// cross-origin category on the same pattern — every
+        /// Batman built-in (IsBatmanVehicle) shows here AND under
+        /// its primary category (Downloaded for the Sketchfab
+        /// Batmobile/Tumblers/Batpod, Made by Jesse for the
+        /// Batwings).</summary>
         public static bool IsInCategory(VehicleId id, OriginCategory category)
         {
             if (CategoryFor(id) == category) return true;
             if (category == OriginCategory.MadeByJesse && id == VehicleId.VoidCarrierV2) return true;
             if (category == OriginCategory.GoFAlliances && id == VehicleId.VoidCommandShip) return true;
+            if (category == OriginCategory.BatmanVehicles && IsBatmanVehicle(id)) return true;
+            return false;
+        }
+
+        /// <summary>Whether a built-in vehicle is a Batman vehicle
+        /// (2026-12-04, Jesse, build #94): the 16 built-ins — the
+        /// Sketchfab Batmobile, Batpod and four Tumblers plus the
+        /// ten Batwings Jesse built (246–255). Explicit enum set,
+        /// not name matching: the roster is authoritative and a
+        /// display-name change must not move a vehicle in or out
+        /// of the category. The DeLorean is NOT here (not a Batman
+        /// vehicle), nor are InnerspaceXForm, StarFury, ShadowShip
+        /// or the Void ships (the other 246–260 built-ins).</summary>
+        public static bool IsBatmanVehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.Batmobile:
+                case VehicleId.BatwingFlash:
+                case VehicleId.BatwingArkhamAsylum:
+                case VehicleId.BatwingBatplane1985:
+                case VehicleId.BatwingShadowbot:
+                case VehicleId.BatwingTAS:
+                case VehicleId.BatwingForever:
+                case VehicleId.BatwingJLCrisis:
+                case VehicleId.BatwingTDKR:
+                case VehicleId.BatwingArkhamKnight:
+                case VehicleId.Batwing1989:
+                case VehicleId.Tumbler:
+                case VehicleId.Batpod:
+                case VehicleId.TumblerRigged:
+                case VehicleId.TumblerTracks:
+                case VehicleId.TumblerCanon:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether a mod vehicle shows under a filter
+        /// category (2026-12-04, Jesse, build #94). Mods carry no
+        /// game origin, so every mod shows under ImportedMods; a
+        /// Batman mod (IsBatmanMod) ALSO shows under BatmanVehicles.
+        /// "All" is handled by the callers, not here — same
+        /// convention as IsInCategory.</summary>
+        public static bool IsInCategoryForMod(ModVehicleDef def, OriginCategory category)
+        {
+            if (category == OriginCategory.ImportedMods) return true;
+            if (category == OriginCategory.BatmanVehicles) return IsBatmanMod(def);
+            return false;
+        }
+
+        /// <summary>Whole-word Batman tokens matched against a mod's
+        /// id and name (2026-12-04, Jesse, build #94). Mods are
+        /// scanned from the device Mods folder at runtime, so the
+        /// membership has to be detected from the def, not from a
+        /// hard-coded id list — a future Batman mod joins the
+        /// category with no code change. Whole words only, so
+        /// "combat" and "battle" never match; the "dark knight"
+        /// phrase covers ids like kenner_1990_batjet_dark_knight_
+        /// collection. Covers all 14 known Batman mods: the 10
+        /// Remake-pack ids (arkham_asylum_batwing_gf, arkham_knight_
+        /// batwing_gf, batjet_shadowbot_gf, batplane_1985_gf,
+        /// batwing_1989_gf, flash_batwing_gf, forever_batwing_gf,
+        /// jl_crisis_batwing_gf, tas_batwing_gf, tdkr_the_bat_gf)
+        /// and the 4 Batjet mods (batman_forever_batjet, batman_vs_
+        /// superman_batjet, kenner_1990_batjet_dark_knight_
+        /// collection, batmans_batjet_toy).</summary>
+        private static readonly string[] BatmanModTokens = new string[]
+        {
+            "batman", "batwing", "batjet", "batmobile", "batpod",
+            "tumbler", "tdkr", "batplane"
+        };
+
+        public static bool IsBatmanMod(ModVehicleDef def)
+        {
+            if (def == null) return false;
+            string text = ((def.Id ?? "") + " " + (def.Name ?? "")).ToLowerInvariant();
+            // Normalise separators so "dark_knight" reads as the
+            // phrase and every token is a whole word.
+            text = text.Replace('_', ' ').Replace('-', ' ').Replace('.', ' ')
+                .Replace('/', ' ').Replace('\\', ' ');
+            if (text.Contains("dark knight")) return true;
+            string[] words = text.Split(new char[] { ' ' },
+                System.StringSplitOptions.RemoveEmptyEntries);
+            foreach (string word in words)
+            {
+                foreach (string token in BatmanModTokens)
+                {
+                    if (word == token) return true;
+                }
+            }
             return false;
         }
 
