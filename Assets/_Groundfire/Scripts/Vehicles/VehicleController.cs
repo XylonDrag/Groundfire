@@ -12,6 +12,54 @@ namespace Groundfire
     /// RaiderAI through SetExternalInput (see DEVIATIONS.md).
     /// Speed is signed: positive forward, negative reversing.
     /// </summary>
+    /// <summary>
+    /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+    /// radials): every one-tap special maneuver in the game, driven
+    /// by one generic TryStartManeuver(kind) + AdvanceManeuver.
+    /// Barrel is the existing 360° spin (TryStartBarrelRoll keeps
+    /// its own path — see TryStartManeuver); the other 25 are new.
+    /// AIR ROLL A = the roll family, AIR ROLL B = loops / turns /
+    /// stalls, GROUND ROLL A = turns and slides, GROUND ROLL B =
+    /// balance and specialty. Air kinds run only while flying,
+    /// ground kinds only while driving — see TryStartManeuver for
+    /// the guards, and AdvanceManeuver for each kind's profile
+    /// (durations in ManeuverDuration).
+    /// </summary>
+    public enum SpecialManeuver
+    {
+        None = 0,
+        // AIR ROLL A — roll family (fly-only).
+        Barrel,
+        Aileron,
+        Ruade,
+        Corkscrew,
+        SnapRoll,
+        KnifeEdge,
+        Spin,
+        Lomcevak,
+        // AIR ROLL B — loops, turns and stalls (fly-only).
+        Loop,
+        CubanEight,
+        Hammerhead,
+        Immelmann,
+        SplitS,
+        FallingLeaf,
+        Tailslide,
+        UTurn,
+        // GROUND ROLL A — turns and slides (drive-only).
+        Drifting,
+        Donuts,
+        JTurn,
+        RockfordTurn,
+        BootlegTurn,
+        // GROUND ROLL B — balance and specialty (drive-only).
+        TwoWheelSkiing,
+        Wheelies,
+        FirewallRuns,
+        WallOfDeath,
+        ControlledRollovers,
+    }
+
     [RequireComponent(typeof(VehicleHealth))]
     public class VehicleController : MonoBehaviour
     {
@@ -609,6 +657,50 @@ namespace Groundfire
         /// <summary>One full roll takes this long (Jesse asked
         // for roughly 1–1.5 s).</summary>
         private const float BarrelRollDuration = 1.25f;
+        // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+        // radials): the special-maneuver state machine. One generic
+        // timer (maneuverTimer counts down from maneuverDuration)
+        // drives all 25 new maneuvers; AdvanceManeuver (called from
+        // Update right after input/autopilot) computes the per-frame
+        // outputs from the progress p = 1 - timer/duration:
+        // maneuverRollAngle / maneuverPitchAngle are additive at the
+        // rotation lines (FollowAir's three lines take the roll,
+        // FollowGround takes roll + pitch), so attitude never
+        // touches the bank / terrain pitch underneath; flyPitch is
+        // set directly for the air maneuvers that own it (the pitch
+        // block is gated off while a maneuver runs, so the stick
+        // never fights it); the heading is driven absolutely (from
+        // maneuverStartHeading) or by a yaw rate, and persists
+        // after the maneuver; maneuverSpeedOverride (when set)
+        // replaces the speed block's target; maneuverLateralSpeed
+        // is a sideways position offset in the movement step (same
+        // shape as the dodge burst — StuntScoring measures the
+        // position delta, so a drift slide scores through the
+        // normal drift path, with no direct DoTrick call).
+        // groundRolloverAngle is the PERSISTENT part of Controlled
+        // Rollovers: after a flip the car stays on its roof (-180)
+        // until the player taps it again (back to 0). The barrel
+        // roll is NOT here — it keeps its own timer/angle above,
+        // and TryStartManeuver(Barrel) delegates to it.
+        private SpecialManeuver maneuverKind = SpecialManeuver.None;
+        private float maneuverTimer;
+        private float maneuverDuration;
+        private float maneuverStartHeading;
+        private float maneuverStartSpeed;
+        private float maneuverRollAngle;
+        private float maneuverPitchAngle;
+        private float maneuverLateralSpeed;
+        private bool maneuverHasSpeedOverride;
+        private float maneuverSpeedOverride;
+        private float groundRolloverAngle;
+        private GameObject firewallEffect;
+        private bool wallOfDeathLoopEntered;
+        private bool wallOfDeathHasTarget;
+        private Vector3 wallOfDeathTarget;
+        // Shared unit quad (1x1, XY plane, facing +Z, UV v=1 at
+        // the bottom) for the Firewall Runs flame wall — built
+        // once, reused by every quad of every wall.
+        private static Mesh firewallQuadMesh;
         // 2026-12-01 (Jesse): swipe to dodge — a quick lateral
         // sidestep in the swipe direction (left/right) to get out
         // of the line of fire. dodgeTimer counts down from
@@ -965,6 +1057,857 @@ namespace Groundfire
             barrelRollTimer = BarrelRollDuration;
             barrelRollAngle = 0f;
             return true;
+        }
+
+        /// <summary>True while any of the 25 new maneuvers runs
+        /// (the barrel roll has its own timer — see
+        /// IsAnyManeuverRunning).</summary>
+        public bool IsSpecialManeuverRunning
+        {
+            get { return maneuverTimer > 0f; }
+        }
+
+        /// <summary>True while any maneuver runs, barrel roll
+        /// included — the radial mains' disabled-while-running
+        /// check. The barrel roll is not a SpecialManeuver (it
+        /// keeps its own timer), so it is OR-ed in here.</summary>
+        public bool IsAnyManeuverRunning
+        {
+            get { return maneuverTimer > 0f || barrelRollTimer > 0f; }
+        }
+
+        /// <summary>True while an AIR maneuver runs — the chase
+        /// camera's roll-with-the-ship blend (ChaseCamera). Ground
+        /// maneuvers never move the camera (air only).</summary>
+        public bool IsAirManeuverRunning
+        {
+            get { return maneuverTimer > 0f && IsAirManeuver(maneuverKind); }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+        /// radials): start one of the 25 new maneuvers. Guards (same
+        /// shape as TryStartBarrelRoll): player vehicle only, no
+        /// maneuver already running (barrel roll included), air
+        /// kinds need flying + not diving, ground kinds need
+        /// driving (not flying, not diving, not mid hill-jump, not
+        /// loop-locked). Barrel delegates to TryStartBarrelRoll —
+        /// the radial's BARREL option is the old ROLL button's
+        /// behaviour, byte-identical. A maneuver is a deliberate
+        /// move input: it clears the STOP latch (same as a stick
+        /// move) so the maneuver's speed override is not fought by
+        /// a latched stop. The autopilot is NOT disengaged — its
+        /// steer is zeroed while the maneuver runs (AdvanceManeuver)
+        /// and it resumes when the maneuver ends. False when it
+        /// refuses (wrong mode, already running).
+        /// </summary>
+        public bool TryStartManeuver(SpecialManeuver kind)
+        {
+            if (kind == SpecialManeuver.None)
+            {
+                return false;
+            }
+            if (kind == SpecialManeuver.Barrel)
+            {
+                return TryStartBarrelRoll();
+            }
+            if (!IsPlayerVehicle || maneuverTimer > 0f || barrelRollTimer > 0f)
+            {
+                return false;
+            }
+            if (IsAirManeuver(kind))
+            {
+                if (!IsFlying || IsDiving)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (IsFlying || IsDiving || airJumping || loopActive)
+                {
+                    return false;
+                }
+            }
+            stopLatched = false;
+            MobileControls.ClearStopLatch();
+            maneuverKind = kind;
+            maneuverDuration = ManeuverDuration(kind);
+            maneuverTimer = maneuverDuration;
+            maneuverStartHeading = heading;
+            maneuverStartSpeed = Speed;
+            maneuverRollAngle = 0f;
+            maneuverPitchAngle = 0f;
+            maneuverLateralSpeed = 0f;
+            maneuverHasSpeedOverride = false;
+            maneuverSpeedOverride = 0f;
+            wallOfDeathLoopEntered = false;
+            wallOfDeathHasTarget = false;
+            if (kind == SpecialManeuver.FirewallRuns)
+            {
+                SpawnFirewallEffect();
+            }
+            if (kind == SpecialManeuver.WallOfDeath)
+            {
+                // In the stunt area the run steers for the nearest
+                // loop and lasts until the loop is driven (20 s
+                // timeout); anywhere else — or with no loop built —
+                // it is the 6 s banked circle instead.
+                AcquireWallOfDeathTarget();
+                maneuverDuration = wallOfDeathHasTarget ? 20f : 6f;
+                maneuverTimer = maneuverDuration;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): how long each maneuver runs.
+        /// The numbers are the maneuver's own definition (see
+        /// AdvanceManeuver for the profile each duration carries):
+        /// Aileron is the quick axial roll (0.9 s — faster than the
+        /// 1.25 s barrel roll, the honest distinction between the
+        /// two); Snap Roll is twice that rate again (0.45 s — the
+        /// "rapid, high-G" snap); Ruade is the slow rolling turn
+        /// (2.0 s); Corkscrew the helix (2.5 s); Loop the full
+        /// vertical circle (4.0 s); Cuban Eight two 5/8 loops plus
+        /// the half-roll (6.0 s). Wall of Death's 6 s is the
+        /// fallback circle — a loop-targeted run overrides it to
+        /// 20 s in TryStartManeuver.
+        /// </summary>
+        private static float ManeuverDuration(SpecialManeuver kind)
+        {
+            switch (kind)
+            {
+                case SpecialManeuver.Aileron: return 0.9f;
+                case SpecialManeuver.Ruade: return 2.0f;
+                case SpecialManeuver.Corkscrew: return 2.5f;
+                case SpecialManeuver.SnapRoll: return 0.45f;
+                case SpecialManeuver.KnifeEdge: return 3.0f;
+                case SpecialManeuver.Spin: return 3.0f;
+                case SpecialManeuver.Lomcevak: return 2.0f;
+                case SpecialManeuver.Loop: return 4.0f;
+                case SpecialManeuver.CubanEight: return 6.0f;
+                case SpecialManeuver.Hammerhead: return 3.5f;
+                case SpecialManeuver.Immelmann: return 3.0f;
+                case SpecialManeuver.SplitS: return 3.0f;
+                case SpecialManeuver.FallingLeaf: return 4.0f;
+                case SpecialManeuver.Tailslide: return 3.0f;
+                case SpecialManeuver.UTurn: return 2.0f;
+                case SpecialManeuver.Drifting: return 3.0f;
+                case SpecialManeuver.Donuts: return 4.0f;
+                case SpecialManeuver.JTurn: return 2.5f;
+                case SpecialManeuver.RockfordTurn: return 1.5f;
+                case SpecialManeuver.BootlegTurn: return 1.2f;
+                case SpecialManeuver.TwoWheelSkiing: return 3.0f;
+                case SpecialManeuver.Wheelies: return 2.0f;
+                case SpecialManeuver.FirewallRuns: return 2.5f;
+                case SpecialManeuver.WallOfDeath: return 6.0f;
+                case SpecialManeuver.ControlledRollovers: return 1.2f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): air vs ground kinds. Air kinds
+        /// are the 16 in the AIR ROLL A / B radials (fly-only);
+        /// ground kinds are the 10 in the GROUND ROLL A / B radials
+        /// (drive-only). Barrel counts as air (it is the fly-only
+        /// barrel roll, even though it runs on its own timer).
+        /// </summary>
+        private static bool IsAirManeuver(SpecialManeuver kind)
+        {
+            switch (kind)
+            {
+                case SpecialManeuver.Barrel:
+                case SpecialManeuver.Aileron:
+                case SpecialManeuver.Ruade:
+                case SpecialManeuver.Corkscrew:
+                case SpecialManeuver.SnapRoll:
+                case SpecialManeuver.KnifeEdge:
+                case SpecialManeuver.Spin:
+                case SpecialManeuver.Lomcevak:
+                case SpecialManeuver.Loop:
+                case SpecialManeuver.CubanEight:
+                case SpecialManeuver.Hammerhead:
+                case SpecialManeuver.Immelmann:
+                case SpecialManeuver.SplitS:
+                case SpecialManeuver.FallingLeaf:
+                case SpecialManeuver.Tailslide:
+                case SpecialManeuver.UTurn:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): advance the running maneuver
+        /// one frame. Called from Update right after input /
+        /// autopilot and before the pitch / speed / heading blocks,
+        /// so the maneuver's outputs are what those blocks see.
+        /// The maneuver zeroes the steering (player stick and
+        /// autopilot alike — the autopilot stays engaged and
+        /// resumes when the maneuver ends) and owns flyPitch (the
+        /// pitch block is gated off while a maneuver runs).
+        /// Mode guards: a maneuver ends at once if the mode that
+        /// owns it goes away (landed mid-loop, crested a hill
+        /// mid-donut, dived, destroyed) — the end path restores
+        /// flyPitch / roll and destroys the firewall effect, so no
+        /// state ever sticks. Wall of Death is the one exception
+        /// to the loop-lock guard: the loop lock IS its goal, so a
+        /// loop entry does not end it — the run ends when the loop
+        /// completes instead. Outputs are computed from the
+        /// progress p = 1 - timer/duration (0..1) or the elapsed
+        /// seconds t, per kind — see the case comments for each
+        /// maneuver's flight / driving profile.
+        /// </summary>
+        private void AdvanceManeuver(float dt, ref float steer)
+        {
+            if (!IsPlayerVehicle || maneuverTimer <= 0f)
+            {
+                return;
+            }
+            bool air = IsAirManeuver(maneuverKind);
+            bool modeOk = air
+                ? (IsFlying && !IsDiving)
+                : (!IsFlying && !IsDiving && !airJumping
+                    && (maneuverKind == SpecialManeuver.WallOfDeath || !loopActive));
+            if (!modeOk || (health != null && health.Destroyed))
+            {
+                EndManeuver();
+                return;
+            }
+            steer = 0f;
+            maneuverTimer -= dt;
+            float t = maneuverDuration - maneuverTimer;
+            float p = maneuverDuration > 0f
+                ? Mathf.Clamp01(t / maneuverDuration)
+                : 1f;
+            switch (maneuverKind)
+            {
+                // --- AIR ROLL A: the roll family ---
+                // Aileron: fast axial 360° (0.9 s), heading
+                // unchanged — the classic aileron roll. Faster than
+                // the 1.25 s barrel roll; that rate is the honest
+                // distinction between the two (the game's barrel
+                // roll is itself an axial spin).
+                case SpecialManeuver.Aileron:
+                    maneuverRollAngle = -360f * p;
+                    break;
+                // Ruade (Jesse's name — not "rudder"): slow roll
+                // with yaw coupling — a rolling turn. 2.0 s, roll
+                // 0..-360° while the heading swings +45° (22.5°/s),
+                // same altitude: the nose swings as it rolls, so
+                // the ship comes out on a different heading.
+                case SpecialManeuver.Ruade:
+                    maneuverRollAngle = -360f * p;
+                    heading = Mathf.Repeat(maneuverStartHeading + 45f * p, 360f);
+                    break;
+                // Corkscrew: roll combined with a continuous pitch
+                // change — the ship traces a helix. 2.5 s, roll
+                // 0..-360° while flyPitch oscillates ±25° (one full
+                // sine) and the heading oscillates with a 50°/s
+                // sine yaw rate (amplitude 50*T/2π ≈ 19.9°, it
+                // integrates to 0) — the nose describes a circle
+                // as it rolls, the screenshot's "barrel" shape.
+                case SpecialManeuver.Corkscrew:
+                    maneuverRollAngle = -360f * p;
+                    flyPitch = 25f * Mathf.Sin(2f * Mathf.PI * p);
+                    heading = Mathf.Repeat(maneuverStartHeading
+                        + 19.9f * (1f - Mathf.Cos(2f * Mathf.PI * p)), 360f);
+                    break;
+                // Snap Roll: much faster axial roll than the
+                // aileron roll — 360° in 0.45 s, twice the
+                // aileron's rate (the "rapid, high-G" snap).
+                case SpecialManeuver.SnapRoll:
+                    maneuverRollAngle = -360f * p;
+                    break;
+                // Knife-Edge Pass: sustained sideways flight at
+                // ~90° bank. 3.0 s: bank eases to -90° (0.5 s),
+                // holds 2 s, eases back to level (0.5 s). Heading
+                // unchanged — the ship flies straight, on its side.
+                case SpecialManeuver.KnifeEdge:
+                    if (p < 1f / 6f)
+                    {
+                        maneuverRollAngle = -90f * (p / (1f / 6f));
+                    }
+                    else if (p < 5f / 6f)
+                    {
+                        maneuverRollAngle = -90f;
+                    }
+                    else
+                    {
+                        maneuverRollAngle = -90f * (1f - (p - 5f / 6f) / (1f / 6f));
+                    }
+                    break;
+                // Spin (one option covers the upright spin and the
+                // inverted flat spin — the inverted entry differs
+                // only in attitude, not in what this engine can
+                // implement distinctly): descending spiral stall.
+                // 3.0 s, roll -720° (2 turns) + heading +360°
+                // (120°/s) + flyPitch forced -25° (descending
+                // spiral). Ends on the same heading, lower.
+                case SpecialManeuver.Spin:
+                    maneuverRollAngle = -720f * p;
+                    heading = Mathf.Repeat(maneuverStartHeading + 360f * p, 360f);
+                    flyPitch = -25f;
+                    break;
+                // Lomcevak: end-over-end tumbling. 2.0 s, flyPitch
+                // 0..-360° (the nose tumbles through the vertical
+                // plane) + roll wobble -45°·sin(2πp). Heading
+                // unchanged, ends level.
+                case SpecialManeuver.Lomcevak:
+                    flyPitch = -360f * p;
+                    maneuverRollAngle = -45f * Mathf.Sin(2f * Mathf.PI * p);
+                    break;
+                // --- AIR ROLL B: loops, turns and stalls ---
+                // Loop: full vertical circle from straight, level
+                // flight. 4.0 s, flyPitch 0..+360° — the nose
+                // traces the circle through the vertical (up,
+                // inverted at the top, down the back side) and the
+                // ship ends level on the same heading/altitude.
+                case SpecialManeuver.Loop:
+                    flyPitch = 360f * p;
+                    break;
+                // Cuban Eight: figure-eight of loops and half-rolls.
+                // 6.0 s in three phases: A (2.5 s) flyPitch
+                // 0..+225° (5/8 loop, past the top, descending on
+                // the back side); B (1 s) half-roll 0..-180°; C
+                // (2.5 s) flyPitch +225°..0° (second loop in the
+                // opposite sense). The roll MUST unwind -180°..-360°
+                // through phase C: in Euler terms the roll is not
+                // the body roll once the nose is pitched, and a
+                // fixed -180° roll would end the maneuver inverted
+                // — unwinding it is what brings the ship back
+                // upright on the same heading. Ends level, same
+                // heading, roughly the start altitude.
+                case SpecialManeuver.CubanEight:
+                    if (p < 5f / 12f)
+                    {
+                        flyPitch = 225f * (p / (5f / 12f));
+                        maneuverRollAngle = 0f;
+                    }
+                    else if (p < 7f / 12f)
+                    {
+                        flyPitch = 225f;
+                        maneuverRollAngle = -180f * ((p - 5f / 12f) / (2f / 12f));
+                    }
+                    else
+                    {
+                        float q = (p - 7f / 12f) / (5f / 12f);
+                        flyPitch = 225f * (1f - q);
+                        maneuverRollAngle = -180f * (1f + q);
+                    }
+                    break;
+                // Hammerhead / Stall Turn: vertical climb, rudder
+                // pivot at the top, straight-down dive. 3.5 s: A
+                // (1.5 s) climb flyPitch 0..+85°, speed easing to
+                // 10 m/s; B (1 s) pivot — flyPitch held at +85°
+                // while the heading sweeps +180° (the stall turn,
+                // pivoting around the near-vertical nose); C (1 s)
+                // pitch over flyPitch +85°..-85° into the dive.
+                // Ends diving at -85° on the reciprocal heading —
+                // flyPitch is deliberately NOT reset at the end
+                // (EndManeuver leaves it), so the player recovers
+                // from the dive with the stick.
+                case SpecialManeuver.Hammerhead:
+                    if (t < 1.5f)
+                    {
+                        flyPitch = 85f * (t / 1.5f);
+                        SetManeuverSpeed(Mathf.Lerp(maneuverStartSpeed, 10f, t / 1.5f));
+                    }
+                    else if (t < 2.5f)
+                    {
+                        flyPitch = 85f;
+                        heading += 180f * dt;
+                        SetManeuverSpeed(10f);
+                    }
+                    else
+                    {
+                        flyPitch = 85f - 170f * ((t - 2.5f) / 1f);
+                        ClearManeuverSpeed();
+                    }
+                    break;
+                // Immelmann: half-loop then half-roll, ends higher
+                // and reversed. 3.0 s: A (2 s) flyPitch 0..+180°
+                // (up, over the top, inverted); B (1 s) half-roll
+                // 0..-180° with flyPitch HELD at +180° (the roll
+                // is about the nose axis — dropping flyPitch at
+                // the phase boundary would pop the visual upright
+                // a second early). The heading flip (+180°) and
+                // the flyPitch reset happen at the END
+                // (EndManeuver), not the boundary: the
+                // pre-completion attitude (flyPitch +180°, roll
+                // -180°) is exactly level-reversed-upright, so the
+                // flip is seamless.
+                case SpecialManeuver.Immelmann:
+                    if (p < 2f / 3f)
+                    {
+                        flyPitch = 180f * (p / (2f / 3f));
+                        maneuverRollAngle = 0f;
+                    }
+                    else
+                    {
+                        flyPitch = 180f;
+                        maneuverRollAngle = -180f * ((p - 2f / 3f) / (1f / 3f));
+                    }
+                    break;
+                // Split S: half-roll then half-loop, ends lower and
+                // reversed — the Immelmann in reverse order. 3.0 s:
+                // A (1 s) half-roll 0..-180° (inverted, level); B
+                // (2 s) half-loop flyPitch 0..-180° in the inverted
+                // frame (nose down through the vertical, ending
+                // upright). Same end rule as the Immelmann: the
+                // heading flip + flyPitch reset land in
+                // EndManeuver, where the attitude is already
+                // level-reversed-upright.
+                case SpecialManeuver.SplitS:
+                    if (p < 1f / 3f)
+                    {
+                        maneuverRollAngle = -180f * (p / (1f / 3f));
+                        flyPitch = 0f;
+                    }
+                    else
+                    {
+                        maneuverRollAngle = -180f;
+                        flyPitch = -180f * ((p - 1f / 3f) / (2f / 3f));
+                    }
+                    break;
+                // Falling Leaf: controlled, alternating stall and
+                // slip — the plane drifts side to side. 4.0 s,
+                // heading oscillates ±20° (2 full cycles) + roll
+                // wobble ±15° (same 2 cycles) + flyPitch forced
+                // -5° (gentle sink). Ends level, same heading,
+                // slightly lower.
+                case SpecialManeuver.FallingLeaf:
+                    heading = Mathf.Repeat(maneuverStartHeading
+                        + 20f * Mathf.Sin(4f * Mathf.PI * p), 360f);
+                    maneuverRollAngle = 15f * Mathf.Sin(4f * Mathf.PI * p);
+                    flyPitch = -5f;
+                    break;
+                // Tailslide: climb vertically until the airspeed
+                // drops to zero, slide backward briefly, pitch
+                // over. 3.0 s: A (1 s) climb flyPitch 0..+85°,
+                // speed easing to 5 m/s; B (1 s) backward slide —
+                // speed override -6 m/s with the nose still at
+                // +85°, so the slide runs straight DOWN the climb
+                // (tail-first, as the real slide does); C (1 s)
+                // pitch over flyPitch +85°..0°. Ends level, slow.
+                case SpecialManeuver.Tailslide:
+                    if (t < 1f)
+                    {
+                        flyPitch = 85f * t;
+                        SetManeuverSpeed(Mathf.Lerp(maneuverStartSpeed, 5f, t));
+                    }
+                    else if (t < 2f)
+                    {
+                        flyPitch = 85f;
+                        SetManeuverSpeed(-6f);
+                    }
+                    else
+                    {
+                        flyPitch = 85f * (1f - (t - 2f));
+                        ClearManeuverSpeed();
+                    }
+                    break;
+                // U-Turn: quick 180° heading reversal while
+                // flying. 2.0 s, heading +180° (90°/s, right) +
+                // bank -45°·sin(πp) (banks in, levels out). Ends
+                // level, reversed, same altitude, still flying.
+                case SpecialManeuver.UTurn:
+                    heading = Mathf.Repeat(maneuverStartHeading + 180f * p, 360f);
+                    maneuverRollAngle = -45f * Mathf.Sin(Mathf.PI * p);
+                    break;
+                // --- GROUND ROLL A: turns and slides ---
+                // Drifting: sliding sideways around a corner with
+                // controlled oversteer while keeping momentum.
+                // 3.0 s, speed held (at least 15 m/s — the skid
+                // threshold), heading +45°/s, lateral slide -18
+                // m/s (left). The slide is a genuine position
+                // displacement, so StuntScoring's drift path (which
+                // measures the position delta, localVel.x > 15
+                // m/s) observes and scores it — no direct DoTrick
+                // call, no double count.
+                case SpecialManeuver.Drifting:
+                    heading += 45f * dt;
+                    maneuverLateralSpeed = -18f;
+                    SetManeuverSpeed(Mathf.Max(maneuverStartSpeed, 15f));
+                    break;
+                // Donuts: spinning continuously in tight circles
+                // around the rear axis. 4.0 s, heading +180°/s (2
+                // full turns), speed override 5 m/s, lateral slide
+                // -18 m/s — the lateral + the turn rate put the
+                // position on a ~6 m circle. Ends on the same
+                // heading, in place.
+                case SpecialManeuver.Donuts:
+                    heading += 180f * dt;
+                    maneuverLateralSpeed = -18f;
+                    SetManeuverSpeed(5f);
+                    break;
+                // J-Turn: reversing fast, then whipping the
+                // steering to spin 180° and drive forward in the
+                // same direction (the direction the car was
+                // reversing in). 2.5 s: A (1 s) reverse at
+                // -0.8x top speed; B (0.8 s) spin +180° right
+                // (225°/s) with the speed bled to 0 (the car
+                // pivots as the reverse slide decays); C (0.7 s)
+                // forward at +0.8x top speed. Ends facing and
+                // travelling -D (D = the original facing).
+                case SpecialManeuver.JTurn:
+                    if (t < 1f)
+                    {
+                        SetManeuverSpeed(-0.8f * Data.TopSpeed);
+                    }
+                    else if (t < 1.8f)
+                    {
+                        SetManeuverSpeed(0f);
+                        heading += 225f * dt;
+                    }
+                    else
+                    {
+                        SetManeuverSpeed(0.8f * Data.TopSpeed);
+                    }
+                    break;
+                // Rockford Turn / Reverse 180: reversing at speed,
+                // steering + handbrake to spin 180°, then
+                // accelerating forward in the opposite direction
+                // (opposite to the original facing — the same end
+                // state as the J-turn, from the other reference
+                // frame; the difference is the entry: no reverse
+                // phase, the spin starts at once). 1.5 s: A (0.8 s)
+                // immediate 180° spin LEFT (225°/s) with handbrake
+                // lateral slide -18 m/s, speed bled to 0; B (0.7 s)
+                // forward at +0.8x top speed.
+                case SpecialManeuver.RockfordTurn:
+                    if (t < 0.8f)
+                    {
+                        SetManeuverSpeed(0f);
+                        heading -= 225f * dt;
+                        maneuverLateralSpeed = -18f;
+                    }
+                    else
+                    {
+                        SetManeuverSpeed(0.8f * Data.TopSpeed);
+                        maneuverLateralSpeed = 0f;
+                    }
+                    break;
+                // Bootleg Turn: handbrake + steering to slide the
+                // rear end around and flip direction quickly — the
+                // fastest of the three 180° flips. 1.2 s: A (0.8 s)
+                // spin +180° right (225°/s) with lateral slide
+                // -18 m/s, speed bled to 0; B (0.4 s) forward at
+                // +0.8x top speed.
+                case SpecialManeuver.BootlegTurn:
+                    if (t < 0.8f)
+                    {
+                        SetManeuverSpeed(0f);
+                        heading += 225f * dt;
+                        maneuverLateralSpeed = -18f;
+                    }
+                    else
+                    {
+                        SetManeuverSpeed(0.8f * Data.TopSpeed);
+                        maneuverLateralSpeed = 0f;
+                    }
+                    break;
+                // --- GROUND ROLL B: balance and specialty ---
+                // Two-Wheel Skiing: balancing the car on two side
+                // wheels, kept upright through steering. 3.0 s,
+                // roll eases to -45° (0.5 s, up on the two right
+                // wheels — the same right-bank sign as the rolls),
+                // holds 2 s, eases back (0.5 s). Heading straight,
+                // speed held.
+                case SpecialManeuver.TwoWheelSkiing:
+                    if (p < 1f / 6f)
+                    {
+                        maneuverRollAngle = -45f * (p / (1f / 6f));
+                    }
+                    else if (p < 5f / 6f)
+                    {
+                        maneuverRollAngle = -45f;
+                    }
+                    else
+                    {
+                        maneuverRollAngle = -45f * (1f - (p - 5f / 6f) / (1f / 6f));
+                    }
+                    SetManeuverSpeed(maneuverStartSpeed);
+                    break;
+                // Wheelies: lifting the front wheels off the ground
+                // under heavy acceleration. 2.0 s, pitch eases to
+                // -25° nose-up (0.3 s), holds 1.4 s, eases out
+                // (0.3 s); speed override = top speed.
+                case SpecialManeuver.Wheelies:
+                    if (p < 0.15f)
+                    {
+                        maneuverPitchAngle = -25f * (p / 0.15f);
+                    }
+                    else if (p < 0.85f)
+                    {
+                        maneuverPitchAngle = -25f;
+                    }
+                    else
+                    {
+                        maneuverPitchAngle = -25f * (1f - (p - 0.85f) / 0.15f);
+                    }
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
+                // Firewall Runs: driving through a wall of fire on
+                // the ground. 2.5 s straight run at top speed,
+                // heading locked. The wall itself: there is no fire
+                // wall prop in the world, so the maneuver stages
+                // one — a row of 9 flame quads across the path,
+                // ~15 m ahead, built from the exhaust flames'
+                // gradient texture/material (SpawnFirewallEffect),
+                // visual only (no colliders, no damage), destroyed
+                // when the maneuver ends.
+                case SpecialManeuver.FirewallRuns:
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
+                // Wall of Death / Loop Driving: driving at high
+                // speed along steep, curved surfaces. There is no
+                // vertical-cylinder wall prop — but the CD2 stunt
+                // area HAS drivable loops (StuntArea.s_loops), so
+                // in the stunt area the run steers for the nearest
+                // loop entry at top speed and the existing loop
+                // lock drives the loop (the run ends when the loop
+                // completes, or at the 20 s timeout). Anywhere else
+                // it is the fallback: a fast banked circle (top
+                // speed, +60°/s for 6 s, roll -30°) — the turn
+                // itself is the wall.
+                case SpecialManeuver.WallOfDeath:
+                    SetManeuverSpeed(Data.TopSpeed);
+                    if (loopActive)
+                    {
+                        // In the tube: the loop lock owns the pitch,
+                        // hold the bank level and let it drive.
+                        wallOfDeathLoopEntered = true;
+                        maneuverRollAngle = 0f;
+                    }
+                    else if (wallOfDeathLoopEntered)
+                    {
+                        // The loop finished — the run is done.
+                        EndManeuver();
+                        return;
+                    }
+                    else if (wallOfDeathHasTarget)
+                    {
+                        Vector3 toEntry = wallOfDeathTarget - transform.position;
+                        float want = Mathf.Atan2(toEntry.x, toEntry.z) * Mathf.Rad2Deg;
+                        float diff = Mathf.DeltaAngle(heading, want);
+                        float yawRate = Mathf.Clamp(diff * 2f, -90f, 90f);
+                        heading += yawRate * dt;
+                        maneuverRollAngle = -Mathf.Clamp(yawRate * 0.3f, -30f, 30f);
+                    }
+                    else
+                    {
+                        heading += 60f * dt;
+                        maneuverRollAngle = -30f;
+                    }
+                    break;
+                // Controlled Rollovers: flipping a vehicle onto its
+                // roof or sides during choreographed stunts. 1.2 s
+                // per flip: roll 0..-180° (relative), and the flip
+                // PERSISTS — EndManeuver toggles groundRolloverAngle
+                // (0 <-> -180), so the car stays on its roof until
+                // the player taps it again (roll -180°..-360°, back
+                // upright). The persistent angle rides at the
+                // FollowGround rotation line, so it never touches
+                // the terrain pitch/roll underneath; flying is
+                // unaffected (FollowAir never reads it).
+                case SpecialManeuver.ControlledRollovers:
+                    maneuverRollAngle = -180f * p;
+                    break;
+            }
+            if (maneuverTimer <= 0f)
+            {
+                EndManeuver();
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): finish a maneuver — restore
+        /// the attitude the maneuver owned, destroy the staged
+        /// firewall effect, clear the state. Most kinds reset
+        /// flyPitch to level (their profiles already land at a
+        /// level-equivalent attitude, so this is seamless).
+        /// Immelmann / Split S flip the heading +180° here (see
+        /// AdvanceManeuver: the pre-completion attitude is already
+        /// level-reversed-upright, so the flip + flyPitch reset
+        /// changes nothing visually). Hammerhead is the exception:
+        /// it ends in a dive, so flyPitch stays at -85° and the
+        /// player recovers with the stick. Controlled Rollovers
+        /// toggles the persistent roof angle (see the case
+        /// comment). A destroyed vehicle also lands here with its
+        /// roof angle cleared, so a respawn never starts on its
+        /// roof.
+        /// </summary>
+        private void EndManeuver()
+        {
+            SpecialManeuver kind = maneuverKind;
+            maneuverKind = SpecialManeuver.None;
+            maneuverTimer = 0f;
+            maneuverDuration = 0f;
+            maneuverRollAngle = 0f;
+            maneuverPitchAngle = 0f;
+            maneuverLateralSpeed = 0f;
+            maneuverHasSpeedOverride = false;
+            maneuverSpeedOverride = 0f;
+            DestroyFirewallEffect();
+            if (kind == SpecialManeuver.Immelmann || kind == SpecialManeuver.SplitS)
+            {
+                heading = Mathf.Repeat(maneuverStartHeading + 180f, 360f);
+                flyPitch = 0f;
+            }
+            else if (kind == SpecialManeuver.Hammerhead)
+            {
+                // Ends diving — flyPitch stays at -85°; the pitch
+                // block (ungated now) eases it level as the player
+                // recovers. Nothing else to restore.
+            }
+            else if (kind == SpecialManeuver.ControlledRollovers)
+            {
+                groundRolloverAngle = (groundRolloverAngle == 0f) ? -180f : 0f;
+                flyPitch = 0f;
+            }
+            else
+            {
+                flyPitch = 0f;
+            }
+            if (health != null && health.Destroyed)
+            {
+                groundRolloverAngle = 0f;
+            }
+        }
+
+        private void SetManeuverSpeed(float targetSpeed)
+        {
+            maneuverHasSpeedOverride = true;
+            maneuverSpeedOverride = targetSpeed;
+        }
+
+        private void ClearManeuverSpeed()
+        {
+            maneuverHasSpeedOverride = false;
+            maneuverSpeedOverride = 0f;
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): pick the Wall of Death loop
+        /// target — the nearest loop entry in the CD2 stunt area
+        /// (StuntArea.NearestLoopEntry), or nothing when not in
+        /// the area / no loop is built (the run falls back to the
+        /// banked circle, and TryStartManeuver gives it the 6 s
+        /// duration instead of 20 s).
+        /// </summary>
+        private void AcquireWallOfDeathTarget()
+        {
+            wallOfDeathHasTarget = false;
+            if (!StuntArea.Contains(transform.position.x, transform.position.z))
+            {
+                return;
+            }
+            Vector3 entry;
+            Vector3 forward;
+            if (StuntArea.NearestLoopEntry(transform.position, out entry, out forward))
+            {
+                wallOfDeathTarget = entry;
+                wallOfDeathHasTarget = true;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82 — Jesse: Firewall Runs): stage
+        /// the temporary flame wall — a row of 9 flame quads
+        /// across the path, ~15 m ahead of the vehicle, 2.5 m
+        /// apart (22.5 m wide), 4 m tall, standing on the ground
+        /// under the run. Built from the exhaust flames' own
+        /// assets: the gradient texture + MatFlameGlow recipe
+        /// (VehicleBuilder.CreateFlameGlowMaterial), orange flame
+        /// colour, double-sided transparent, render queue 3000 —
+        /// the same flames the exhausts use. No colliders, no
+        /// damage, visual only; the whole wall is one GameObject
+        /// destroyed by DestroyFirewallEffect when the maneuver
+        /// ends (or the next wall spawns).
+        /// </summary>
+        private void SpawnFirewallEffect()
+        {
+            DestroyFirewallEffect();
+            Material flameMat = VehicleBuilder.CreateFlameGlowMaterial(
+                new Color(1f, 0.45f, 0.05f));
+            if (flameMat == null)
+            {
+                return;
+            }
+            if (firewallQuadMesh == null)
+            {
+                firewallQuadMesh = BuildFirewallQuadMesh();
+            }
+            GameObject wall = new GameObject("FirewallRunWall");
+            Vector3 forward = new Vector3(
+                Mathf.Sin(heading * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(heading * Mathf.Deg2Rad));
+            Vector3 centre = transform.position + forward * 15f;
+            float groundY = GroundY(centre.x, centre.z, centre.y);
+            wall.transform.position = new Vector3(centre.x, groundY + 2f, centre.z);
+            wall.transform.rotation = Quaternion.Euler(0f, heading, 0f);
+            for (int i = 0; i < 9; i++)
+            {
+                GameObject quad = new GameObject("FirewallQuad");
+                quad.transform.SetParent(wall.transform, false);
+                quad.transform.localPosition = new Vector3((i - 4) * 2.5f, 0f, 0f);
+                quad.transform.localScale = new Vector3(2.5f, 4f, 1f);
+                MeshFilter filter = quad.AddComponent<MeshFilter>();
+                filter.sharedMesh = firewallQuadMesh;
+                MeshRenderer renderer = quad.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = flameMat;
+            }
+            firewallEffect = wall;
+        }
+
+        private void DestroyFirewallEffect()
+        {
+            if (firewallEffect != null)
+            {
+                Object.Destroy(firewallEffect);
+                firewallEffect = null;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-03 (build #82): the firewall quad — a unit
+        /// 1x1 quad in the XY plane, facing +Z, UV v=1 at the
+        /// bottom edge (the flame gradient's bright base, so the
+        /// wall burns brightest at the ground and dissolves
+        /// toward the top, like the exhaust plumes).
+        /// </summary>
+        private static Mesh BuildFirewallQuadMesh()
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = "FirewallQuad";
+            mesh.vertices = new Vector3[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f),
+            };
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 0f),
+            };
+            mesh.normals = new Vector3[]
+            {
+                Vector3.forward,
+                Vector3.forward,
+                Vector3.forward,
+                Vector3.forward,
+            };
+            mesh.triangles = new int[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         /// <summary>True while a swipe dodge is running.</summary>
@@ -1856,6 +2799,25 @@ namespace Groundfire
                 TryStartBarrelRoll();
             }
 
+            // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+            // radials): one maneuver-request edge from the radials
+            // (InputProvider.ManeuverRequested carries the kind the
+            // player picked; Barrel dispatches to the untouched
+            // TryStartBarrelRoll). Same guards as the roll: player,
+            // flying, not diving, no maneuver running — all inside
+            // TryStartManeuver. The maneuver is a visual / driving
+            // takeover, not an autopilot drop: the autopilot stays
+            // engaged (its steer is zeroed while the maneuver runs)
+            // and resumes when the maneuver ends.
+            if (IsPlayerVehicle && !inputBlocked)
+            {
+                SpecialManeuver requested = InputProvider.ManeuverRequested;
+                if (requested != SpecialManeuver.None)
+                {
+                    TryStartManeuver(requested);
+                }
+            }
+
             // 2026-12-01 (Jesse): stealth cloak — one tap with a
             // cloak device fitted turns the vehicle invisible for
             // the item's GoF2 duration (TryActivateCloak gates on
@@ -2044,6 +3006,15 @@ namespace Groundfire
                 verticalDive = 0f;
             }
 
+            // 2026-12-03 (build #82): advance the special maneuver
+            // (if any) — right after input/autopilot, before the
+            // pitch / speed / heading blocks, so the maneuver's
+            // outputs (yaw rate, pitch target, roll angle, speed
+            // override, lateral speed) are what those blocks see.
+            // The maneuver zeroes the steering (player + autopilot)
+            // while it runs; the autopilot itself stays engaged.
+            AdvanceManeuver(dt, ref steer);
+
             // 2026-11-29 (Jesse): fly pitch changes the VEHICLE'S
             // ANGLE — the move stick's vertical axis sets a target
             // pitch angle while flying (push up = nose up, pull down
@@ -2056,7 +3027,10 @@ namespace Groundfire
             // flips the mapping. Stick centred eases back to level.
             // Input blocked (dialogue / garage / destroyed) also
             // eases level — the vehicle hovers instead of cruising.
-            if (IsPlayerVehicle && airborne)
+            // 2026-12-03 (build #82): gated off while a maneuver
+            // runs — the maneuver owns flyPitch (AdvanceManeuver
+            // sets it directly), so the stick must not fight it.
+            if (IsPlayerVehicle && airborne && maneuverTimer <= 0f)
             {
                 float pitchInput = 0f;
                 if (!inputBlocked && !stopLatched)
@@ -2399,6 +3373,16 @@ namespace Groundfire
             {
                 targetSpeed *= AutopilotDockingSpeedMultiplier;
             }
+            // 2026-12-03 (build #82): a running maneuver may
+            // override the target speed (J-turn reverse, donuts
+            // crawl, wheelie top speed...) — applied after the
+            // autopilot docking cruise so the maneuver wins while
+            // it runs; the accel / decel rate is the normal one,
+            // so the override is approached, never snapped to.
+            if (maneuverTimer > 0f && maneuverHasSpeedOverride)
+            {
+                targetSpeed = maneuverSpeedOverride;
+            }
             Speed = Mathf.MoveTowards(Speed, targetSpeed, rate * dt);
 
             // Heading integrates steer * turnRate * (speed / topSpeed) (§2).
@@ -2489,6 +3473,20 @@ namespace Groundfire
             {
                 Vector3 dodgeRight = new Vector3(Mathf.Cos(yawRad), 0f, -Mathf.Sin(yawRad));
                 pos += dodgeRight * dodgeDirection * DodgeSpeed * dt;
+            }
+
+            // 2026-12-03 (build #82): maneuver lateral slide
+            // (drifting, donuts, the 180° flips) — same shape as
+            // the dodge burst above: a position offset along the
+            // yaw-only right vector, before the world clamps, so a
+            // slide can never push through a bound. It is a real
+            // displacement, so StuntScoring (which measures the
+            // position delta) sees the sideways speed and scores
+            // the drift — no direct DoTrick call, no double count.
+            if (maneuverTimer > 0f && maneuverLateralSpeed != 0f)
+            {
+                Vector3 maneuverRight = new Vector3(Mathf.Cos(yawRad), 0f, -Mathf.Sin(yawRad));
+                pos += maneuverRight * maneuverLateralSpeed * dt;
             }
 
             // 2026-11-29 jump gate: in space the ground-world clamp
@@ -2817,10 +3815,11 @@ namespace Groundfire
                 // 2026-11-29 flight banking: ease toward the bank
                 // target (0 when not turning) instead of level.
                 // 2026-12-01: + the barrel-roll angle (0 unless a
-                // roll is running).
+                // roll is running). 2026-12-03 (build #82): + the
+                // maneuver roll angle (0 unless a maneuver runs).
                 roll = Mathf.Lerp(roll, flyBankTarget, spaceLevelK);
                 pitch = -flyPitch;
-                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
                 return;
             }
 
@@ -2874,7 +3873,7 @@ namespace Groundfire
                 float mineLevelK = 1f - Mathf.Exp(-4f * dt);
                 roll = Mathf.Lerp(roll, flyBankTarget, mineLevelK);
                 pitch = -flyPitch;
-                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
+                transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
                 return;
             }
 
@@ -2996,11 +3995,12 @@ namespace Groundfire
             // 2026-11-29 flight banking: ease toward the bank target
             // (0 when not turning) instead of level.
             // 2026-12-01: + the barrel-roll angle (0 unless a roll
-            // is running).
+            // is running). 2026-12-03 (build #82): + the maneuver
+            // roll angle (0 unless a maneuver runs).
             roll = Mathf.Lerp(roll, flyBankTarget, levelK);
             // flyPitch + = nose up; Unity Euler +X pitches the nose down.
             pitch = -flyPitch;
-            transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + dodgeRoll);
+            transform.rotation = Quaternion.Euler(pitch, heading, roll + barrelRollAngle + maneuverRollAngle + dodgeRoll);
         }
 
         /// <summary>
@@ -4011,7 +5011,14 @@ namespace Groundfire
             // heading visually — the travel heading itself never
             // changes in the air, and the offset folds into it on
             // landing (EvaluateStuntLanding).
-            transform.rotation = Quaternion.Euler(pitch, heading + stuntAirYaw, roll + dodgeRoll);
+            // 2026-12-03 (build #82): + the maneuver roll/pitch
+            // (ground maneuvers — wheelies pitch, two-wheel
+            // skiing and rollovers roll) and the persistent
+            // rollover angle (a car flipped onto its roof stays
+            // there until the player flips it back). All three are
+            // additive, like dodgeRoll, so they never touch the
+            // terrain pitch/roll underneath.
+            transform.rotation = Quaternion.Euler(pitch + maneuverPitchAngle, heading + stuntAirYaw, roll + maneuverRollAngle + groundRolloverAngle + dodgeRoll);
         }
     }
 }

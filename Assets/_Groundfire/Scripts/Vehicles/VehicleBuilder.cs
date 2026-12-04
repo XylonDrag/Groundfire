@@ -370,6 +370,23 @@ namespace Groundfire
             return mat;
         }
 
+        /// <summary>
+        /// 2026-12-03 (build #82 — Jesse: Firewall Runs): the
+        /// exhaust flames' gradient material, for other systems
+        /// that need a flame glow — the Firewall Runs wall is
+        /// built from exactly this (same gradient texture, same
+        /// transparent double-sided recipe), so the staged wall
+        /// reads as fire from the same family as the exhausts.
+        /// Fresh material per call (the caller owns it — the
+        /// controller drives nothing on it, so sharing is safe
+        /// here, but a fresh one keeps the exhausts' per-vehicle
+        /// materials untouched).
+        /// </summary>
+        public static Material CreateFlameGlowMaterial(Color color)
+        {
+            return MatFlameGlow(color);
+        }
+
         /// <summary>Mesh part (no primitive, no collider): a plain
         /// GameObject with a MeshFilter + MeshRenderer, used for the
         /// flame plumes (a primitive's collider would join the

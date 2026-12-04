@@ -76,6 +76,10 @@ namespace Groundfire
         // 2026-12-01: ROLL / STEALTH tap edge frame guards (same pattern).
         private static int rollConsumedFrame = -1;
         private static int stealthConsumedFrame = -1;
+        // 2026-12-03 (build #82): maneuver-request edge frame guard
+        // (same pattern — ManeuverRequested carries the kind, so one
+        // edge serves all 26 maneuvers).
+        private static int maneuverConsumedFrame = -1;
         // 2026-12-01: AUTO FIRE editor toggle (G key) — the editor
         // side of the touch AUTO FIRE button. State + frame guard
         // so the toggle fires once per frame even if Fire is read
@@ -662,6 +666,37 @@ namespace Groundfire
                     rollConsumedFrame = Time.frameCount;
                 }
                 return pressed;
+            }
+        }
+
+        /// <summary>2026-12-03 (build #82 — Jesse: aerobatic +
+        /// ground-stunt radials): the maneuver the player picked in
+        /// a radial (None = no pick this frame). Edge,
+        /// single-consume — same pattern as RollPressed, but it
+        /// carries the kind (SpecialManeuver) instead of a bool, so
+        /// one edge serves all 26 maneuvers. Read by
+        /// VehicleController next to RollPressed; TryStartManeuver
+        /// gates on mode. No editor key: the radials are the only
+        /// source (R still fires the plain barrel roll).</summary>
+        public static SpecialManeuver ManeuverRequested
+        {
+            get
+            {
+                if (Time.frameCount == maneuverConsumedFrame)
+                {
+                    return SpecialManeuver.None;
+                }
+                SpecialManeuver kind = SpecialManeuver.None;
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    if (controls != null)
+                    {
+                        kind = controls.ConsumeManeuverRequest();
+                    }
+                }
+                maneuverConsumedFrame = Time.frameCount;
+                return kind;
             }
         }
 

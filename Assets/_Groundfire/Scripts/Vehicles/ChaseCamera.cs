@@ -197,6 +197,12 @@ namespace Groundfire
         private float freeLookYaw;
         private float freeLookPitch = 25f;
         private float freeLookDistance = FarDistance;
+        // 2026-12-03 (build #82 — Jesse: the camera should
+        // maneuver with the ship during each roll): the blend
+        // (0 = level chase, 1 = rolled with the ship) eases
+        // 0→1 while an air maneuver runs and back to 0 after
+        // (0.35 s each way) — see LateUpdate.
+        private float maneuverCamBlend;
         // Touch tracking: only touches that BEGIN on empty screen (not
         // on UI) may orbit/pinch. IDs are TouchControl touchIds.
         private int orbitTouchId = -1;
@@ -255,6 +261,19 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-03 (build #82 — Jesse: the camera should
+            // maneuver with the ship during each roll): while an
+            // air maneuver runs (barrel roll included), the blend
+            // eases 0→1 (0.35 s) and back to 0 after — the chase /
+            // high-rear offset follows the ship's full forward
+            // and the look-up follows the ship's up (see below).
+            // Free-look stays player-owned (blend 0); ground
+            // maneuvers never move the camera (air only).
+            bool maneuverCam = targetVehicle != null && !FreeLookEnabled
+                && (targetVehicle.IsBarrelRolling || targetVehicle.IsAirManeuverRunning);
+            maneuverCamBlend = Mathf.MoveTowards(maneuverCamBlend,
+                maneuverCam ? 1f : 0f, dt / 0.35f);
+
             // 2026-12-01 (Jesse): cockpit mode hides the player
             // vehicle's own opaque hull so the pilot sees out.
             UpdateOwnShipVisibility();
@@ -310,6 +329,14 @@ namespace Groundfire
                     targetForward = Vector3.forward;
                 }
                 targetForward.Normalize();
+                // 2026-12-03 (build #82): while an air maneuver
+                // runs, the offset follows the ship's full forward
+                // (pitched), not the flattened one — the camera
+                // travels with the ship through the loop instead
+                // of sitting level while the ship goes over it.
+                // A pure roll never changes forward, so rolls move
+                // only the up vector (see LookAt below).
+                targetForward = Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
                 desiredPos = target.position
                     - targetForward * rearDistance
                     + Vector3.up * rearHeight;
@@ -344,6 +371,10 @@ namespace Groundfire
                     targetForward = Vector3.forward;
                 }
                 targetForward.Normalize();
+                // 2026-12-03 (build #82): same follow as the
+                // high-rear branch above — the offset follows the
+                // ship's full forward while an air maneuver runs.
+                targetForward = Vector3.Slerp(targetForward, target.forward, maneuverCamBlend);
                 Quaternion orbit = Quaternion.AngleAxis(orbitYaw, Vector3.up);
                 Vector3 offsetDir = orbit * -targetForward;
                 // 2026-12-02 (Jesse, build 42): +/− zoom offset.
@@ -385,7 +416,31 @@ namespace Groundfire
             }
             float lookK = 1f - Mathf.Exp(-8f * dt);
             lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
-            transform.LookAt(lookPoint);
+            // 2026-12-03 (build #82 — Jesse: the camera should
+            // maneuver with the ship during each roll): while an
+            // air maneuver runs, the camera's up blends from world
+            // up to the ship's up, so the horizon tilts and spins
+            // with the ship instead of staying level while the
+            // ship rolls. Same in cockpit (its seat/view already
+            // follow the ship — only the up was level). Slerp is
+            // degenerate for exactly-opposite vectors (an inverted
+            // ship mid Split S / at a loop top): the blend snaps
+            // to 0 or 1 there instead of easing through the
+            // singularity — a one-frame step in an edge case
+            // beats a NaN up vector. The blend eases back to 0
+            // after the maneuver, so the camera never sticks
+            // rolled.
+            Vector3 camUp = Vector3.up;
+            if (maneuverCamBlend > 0f)
+            {
+                float upBlend = maneuverCamBlend;
+                if (Vector3.Dot(Vector3.up, target.up) < -0.999f)
+                {
+                    upBlend = maneuverCamBlend > 0.5f ? 1f : 0f;
+                }
+                camUp = Vector3.Slerp(Vector3.up, target.up, upBlend);
+            }
+            transform.LookAt(lookPoint, camUp);
 
             float speedRatio = 0f;
             if (targetVehicle != null && targetVehicle.Data != null && targetVehicle.Data.TopSpeed > 0.1f)

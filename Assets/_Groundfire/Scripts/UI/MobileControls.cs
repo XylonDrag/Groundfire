@@ -1067,7 +1067,14 @@ namespace Groundfire
             // Sticks are never hidden by HIDE BUTTONS (same as the
             // main stick) — only by the scheme. Called from
             // ApplyControlScheme and from the Update poll.
-            bool show = CurrentControlScheme == ControlScheme.GalaxyOnFire3;
+            // 2026-12-03 (build #82): hidden while a maneuver
+            // radial is open — the GoF3 right stick is the only
+            // stick overlapping a radial option (AIR ROLL B's
+            // right column). The main joystick keeps steering
+            // while choosing; the radial blocker leaves it
+            // uncovered.
+            bool show = CurrentControlScheme == ControlScheme.GalaxyOnFire3
+                && openRadial == RadialNone;
             if (rightStickRingRect != null && rightStickRingRect.gameObject.activeSelf != show)
             {
                 rightStickRingRect.gameObject.SetActive(show);
@@ -1238,12 +1245,42 @@ namespace Groundfire
         private GameObject diveButtonObj;
         private GameObject ascendButtonObj;
         private bool diveButtonsVisible;
-        // 2026-12-01 (Jesse): ROLL button (tap, fly-only) — hidden
-        // unless the player vehicle is flying (Update poll), bright
-        // while a roll is running.
-        private Button rollButton;
-        private bool rollButtonVisible;
-        private bool rollButtonRolling;
+        // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+        // radials): the old single ROLL button is gone — replaced by
+        // four radial mains. AIR ROLL A / AIR ROLL B open fly-only
+        // radials of 8 air maneuvers each; GROUND ROLL A / B open
+        // drive-only radials of 5 ground maneuvers each. The mains
+        // keep the old ROLL poll pattern (fly-only / drive-only +
+        // !ButtonsHidden, bright + disabled while a maneuver runs);
+        // the radials are built once in BuildUI and hidden until
+        // opened. openRadial is 0 (none) or 1..4 (Air A, Air B,
+        // Ground A, Ground B). pendingManeuver is the radial pick
+        // InputProvider reads once (ConsumeManeuverRequest).
+        // maneuverBlockerObj is the tap-outside catcher (three
+        // transparent buttons tiling the screen around the main
+        // joystick, so the stick still steers while a radial is
+        // open — see BuildManeuverBlocker).
+        private Button airRollAButton;
+        private Button airRollBButton;
+        private Button groundRollAButton;
+        private Button groundRollBButton;
+        private bool airRollAVisible;
+        private bool airRollBVisible;
+        private bool groundRollAVisible;
+        private bool groundRollBVisible;
+        private bool maneuverButtonsRunning;
+        private int openRadial;
+        private SpecialManeuver pendingManeuver = SpecialManeuver.None;
+        private Button[] airRollAOptions;
+        private Button[] airRollBOptions;
+        private Button[] groundRollAOptions;
+        private Button[] groundRollBOptions;
+        private GameObject maneuverBlockerObj;
+        private const int RadialNone = 0;
+        private const int RadialAirA = 1;
+        private const int RadialAirB = 2;
+        private const int RadialGroundA = 3;
+        private const int RadialGroundB = 4;
         private static readonly Color RollIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color RollActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
         // 2026-12-01 (Jesse): STEALTH button (tap, cloak fitted
@@ -1627,42 +1664,12 @@ namespace Groundfire
                     }
                 }
             }
-            // 2026-12-01 (Jesse): ROLL is fly-only — show it while
-            // the player vehicle is flying (space flight counts),
-            // hide it driving / diving / in the garage. Bright
-            // while a roll is running, same pattern as FLY.
-            if (rollButton != null)
-            {
-                GameManager gameManager = GameManager.Instance;
-                VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
-                // 2026-12-02 (Jesse): HIDE BUTTONS gates it too (see
-                // the DIVE / ASCEND block above for why the poll does
-                // this instead of a forced SetActive).
-                bool flying = vehicle != null && vehicle.IsFlying && !ButtonsHidden;
-                if (flying != rollButtonVisible
-                    || rollButton.gameObject.activeSelf != flying)
-                {
-                    rollButtonVisible = flying;
-                    rollButton.gameObject.SetActive(flying);
-                }
-                if (flying)
-                {
-                    bool rolling = vehicle.IsBarrelRolling;
-                    if (rolling != rollButtonRolling)
-                    {
-                        rollButtonRolling = rolling;
-                        Color color = rolling ? RollActiveColor : RollIdleColor;
-                        Image image = rollButton.GetComponent<Image>();
-                        if (image != null)
-                        {
-                            image.color = color;
-                        }
-                        ColorBlock colors = rollButton.colors;
-                        colors.normalColor = color;
-                        rollButton.colors = colors;
-                    }
-                }
-            }
+            // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+            // radials): the four radial mains + radial management
+            // (see UpdateManeuverButtons — fly-only air mains,
+            // drive-only ground mains, bright + disabled while a
+            // maneuver runs, radial forced closed on mode change).
+            UpdateManeuverButtons();
             // 2026-12-01 (Jesse): STEALTH is cloak-only — show it
             // only when a cloak device is fitted, never a dead
             // button. While the cloak runs the label counts the
@@ -2582,6 +2589,10 @@ namespace Groundfire
                 // dialog — a stale confirm must never reopen over
                 // the garage / pause menu / photo mode.
                 CloseSelfDestructDialog();
+                // 2026-12-03 (build #82): same for a maneuver
+                // radial — it must never sit open over one of
+                // those screens, or reopen with them.
+                CloseManeuverRadial();
                 // 2026-12-02 (Jesse): same for the in-flight
                 // loadout panel and the ring course popup — both
                 // are gameplay-only modals, never over a menu.
@@ -2661,6 +2672,20 @@ namespace Groundfire
             return value;
         }
 
+        /// <summary>2026-12-03 (build #82): InputProvider reads +
+        /// clears the maneuver picked in a radial (None = no pick
+        /// since the last read). Same read-once shape as
+        /// ConsumeRollPressed, but it carries the kind — one edge
+        /// serves all 26 maneuvers. The old rollPressed edge stays
+        /// (the GoF3 right-stick trigger + the editor R key still
+        /// fire the plain barrel roll through it).</summary>
+        public SpecialManeuver ConsumeManeuverRequest()
+        {
+            SpecialManeuver value = pendingManeuver;
+            pendingManeuver = SpecialManeuver.None;
+            return value;
+        }
+
         /// <summary>2026-12-01: InputProvider reads + clears: STEALTH was tapped.</summary>
         public bool ConsumeStealthPressed()
         {
@@ -2713,13 +2738,176 @@ namespace Groundfire
             AudioManager.PlayClick();
         }
 
-        // 2026-12-01 (Jesse): ROLL tap — one full 360° barrel roll
-        // while flying (VehicleController.TryStartBarrelRoll; taps
-        // on the ground, while diving, or mid-roll do nothing).
-        private void OnRollTapped()
+        // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+        // radials): the old ROLL tap is gone — the four mains now
+        // OPEN their radial (tap again closes it), and a radial
+        // option tap sets pendingManeuver and closes the radial.
+        // The barrel roll itself is unchanged (pick BARREL in AIR
+        // ROLL A, or fire the GoF3 right-stick / editor R key
+        // through the untouched rollPressed edge).
+        private void OnAirRollATapped()
         {
-            rollPressed = true;
+            ToggleRadial(RadialAirA);
+        }
+
+        private void OnAirRollBTapped()
+        {
+            ToggleRadial(RadialAirB);
+        }
+
+        private void OnGroundRollATapped()
+        {
+            ToggleRadial(RadialGroundA);
+        }
+
+        private void OnGroundRollBTapped()
+        {
+            ToggleRadial(RadialGroundB);
+        }
+
+        private void ToggleRadial(int radial)
+        {
             AudioManager.PlayClick();
+            if (openRadial == radial)
+            {
+                CloseManeuverRadial();
+                return;
+            }
+            OpenManeuverRadial(radial);
+        }
+
+        private void OpenManeuverRadial(int radial)
+        {
+            CloseManeuverRadial();
+            openRadial = radial;
+            SetRadialVisible(radial, true);
+            if (maneuverBlockerObj != null)
+            {
+                maneuverBlockerObj.SetActive(true);
+            }
+            // The ship flies straight while choosing — the
+            // joystick zeroes on open (same ResetJoystick the
+            // garage uses when the controls hide).
+            ResetJoystick();
+            UpdateRightStickVisibility();
+        }
+
+        private void CloseManeuverRadial()
+        {
+            if (openRadial == RadialNone && maneuverBlockerObj != null
+                && !maneuverBlockerObj.activeSelf)
+            {
+                return;
+            }
+            if (openRadial != RadialNone)
+            {
+                SetRadialVisible(openRadial, false);
+                openRadial = RadialNone;
+            }
+            if (maneuverBlockerObj != null)
+            {
+                maneuverBlockerObj.SetActive(false);
+            }
+            UpdateRightStickVisibility();
+        }
+
+        private void SetRadialVisible(int radial, bool visible)
+        {
+            Button[] options = null;
+            switch (radial)
+            {
+                case RadialAirA: options = airRollAOptions; break;
+                case RadialAirB: options = airRollBOptions; break;
+                case RadialGroundA: options = groundRollAOptions; break;
+                case RadialGroundB: options = groundRollBOptions; break;
+            }
+            if (options == null)
+            {
+                return;
+            }
+            foreach (Button option in options)
+            {
+                if (option != null)
+                {
+                    option.gameObject.SetActive(visible);
+                }
+            }
+        }
+
+        private void OnManeuverOptionTapped(SpecialManeuver kind)
+        {
+            AudioManager.PlayClick();
+            pendingManeuver = kind;
+            CloseManeuverRadial();
+        }
+
+        // 2026-12-03 (build #82): the four radial mains' poll —
+        // same pattern as the old ROLL poll it replaces (fly-only
+        // air mains, drive-only ground mains, + !ButtonsHidden;
+        // bright + disabled while a maneuver runs, like ROLL's
+        // bright-while-rolling). The two pairs never show together
+        // (fly-only vs drive-only are disjoint), and a radial is
+        // forced closed when its gating fails (mode change,
+        // garage, HIDE BUTTONS) or while a maneuver runs.
+        private void UpdateManeuverButtons()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            bool flying = vehicle != null && vehicle.IsFlying && !ButtonsHidden;
+            bool driving = vehicle != null && !vehicle.IsFlying && !vehicle.IsDiving && !ButtonsHidden;
+            bool maneuverRunning = vehicle != null
+                && (vehicle.IsBarrelRolling || vehicle.IsSpecialManeuverRunning);
+            if (maneuverRunning != maneuverButtonsRunning)
+            {
+                maneuverButtonsRunning = maneuverRunning;
+                if (maneuverRunning)
+                {
+                    CloseManeuverRadial();
+                }
+            }
+            SetManeuverMainButton(airRollAButton, flying, ref airRollAVisible, maneuverRunning);
+            SetManeuverMainButton(airRollBButton, flying, ref airRollBVisible, maneuverRunning);
+            SetManeuverMainButton(groundRollAButton, driving, ref groundRollAVisible, maneuverRunning);
+            SetManeuverMainButton(groundRollBButton, driving, ref groundRollBVisible, maneuverRunning);
+            if (openRadial != RadialNone)
+            {
+                bool openGateOk = (openRadial == RadialAirA || openRadial == RadialAirB) ? flying : driving;
+                if (!openGateOk)
+                {
+                    CloseManeuverRadial();
+                }
+            }
+        }
+
+        private void SetManeuverMainButton(Button button, bool visible, ref bool visibleField, bool maneuverRunning)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            if (visible != visibleField || button.gameObject.activeSelf != visible)
+            {
+                visibleField = visible;
+                button.gameObject.SetActive(visible);
+            }
+            if (visible)
+            {
+                // While a maneuver runs the mains stay visible in
+                // the active colour but do not accept taps
+                // (reconciles the brief's "hidden/disabled" with
+                // the old ROLL pattern — visible + bright while
+                // rolling, taps ignored by the maneuver guard).
+                button.interactable = !maneuverRunning;
+                Color color = maneuverRunning ? RollActiveColor : RollIdleColor;
+                Image image = button.GetComponent<Image>();
+                if (image != null)
+                {
+                    image.color = color;
+                }
+                ColorBlock colors = button.colors;
+                colors.normalColor = color;
+                button.colors = colors;
+            }
         }
 
         // 2026-12-01 (Jesse): STEALTH tap — turn invisible for the
@@ -4054,27 +4242,86 @@ namespace Groundfire
             missileButton.onClick.AddListener(OnMissileTapped);
             FitButtonToLabel(missileButton.gameObject, 89f, ButtonLabelPad);
 
-            // 2026-12-01 (Jesse): ROLL — tap button, 80x64, directly
-            // above MISSILE in the same column (x right 128–208,
-            // y 355–435 from the bottom): 10 px of clear space above
-            // MISSILE's top edge (+345), 33 px clear of the tracker
-            // panel's bottom edge (+468, top-right), clear of the FLY
-            // column (x right 16–80) and the speed slider (x right
-            // 330–370). One tap = one full 360° barrel roll while
-            // flying; the button starts hidden and the Update poll
-            // shows it only while flying (same pattern as DIVE /
-            // ASCEND). Editor key R lives in InputProvider.
-            rollButton = CreateTapButton("RollButton", "ROLL", 80f);
-            RectTransform rollRect = rollButton.GetComponent<RectTransform>();
-            rollRect.anchorMin = new Vector2(1f, 0f);
-            rollRect.anchorMax = new Vector2(1f, 0f);
-            rollRect.sizeDelta = new Vector2(80f, 64f);
-            // 2026-12-01 (Jesse): GoF2 strip pair, not the round pair.
-            GoF2RoundButtonStyle.SetStrip(rollButton.gameObject);
-            rollRect.anchoredPosition = new Vector2(-(safeRight + 168f), safeBottom + 395f);
-            rollButton.onClick.AddListener(OnRollTapped);
-            FitButtonToLabel(rollButton.gameObject, 104f, StripLabelPad);
-            rollButton.gameObject.SetActive(false);
+            // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+            // radials): the old single ROLL button is gone — four
+            // radial mains in its place. AIR ROLL A / AIR ROLL B
+            // (fly-only) sit at centres (380,430) / (483,430);
+            // GROUND ROLL A / B (drive-only) at (320,430) /
+            // (460,430) — all 84x80 except the ground mains at
+            // 115.4x80 (their labels are longer). The old ROLL sat
+            // at (1112,395) with MISSILE / BOOST below, the tracker
+            // panel above, FLY / TARGET right and TASK / CAM /
+            // DRIVE left — no free arc in any direction, so the
+            // mains moved here (centre-left, clear of the
+            // joystick ring, the FLY column, and the GoF3 right
+            // stick). Each main is built at 18pt by CreateTapButton
+            // (which calls FitButtonToLabel internally), then reset
+            // to its designed size with a 12pt label and fitted
+            // again — the 18pt fit would leave the button too wide
+            // (115 px for AIR ROLL A). The cap keeps the final
+            // size exact (84 for the air mains, 116 for the ground
+            // mains — the ground fit needs 115.4). All four start
+            // hidden; the Update poll shows the fly pair while
+            // flying and the drive pair while driving.
+            airRollAButton = CreateTapButton("AirRollAButton", "AIR ROLL A", 84f);
+            RectTransform airRollARect = airRollAButton.GetComponent<RectTransform>();
+            airRollARect.anchorMin = new Vector2(1f, 0f);
+            airRollARect.anchorMax = new Vector2(1f, 0f);
+            airRollARect.sizeDelta = new Vector2(84f, 80f);
+            Text airRollALabel = airRollAButton.GetComponentInChildren<Text>();
+            if (airRollALabel != null)
+            {
+                airRollALabel.fontSize = 12;
+            }
+            airRollARect.anchoredPosition = new Vector2(-(safeRight + 900f), safeBottom + 430f);
+            airRollAButton.onClick.AddListener(OnAirRollATapped);
+            FitButtonToLabel(airRollAButton.gameObject, 84f, ButtonLabelPad);
+            airRollAButton.gameObject.SetActive(false);
+
+            airRollBButton = CreateTapButton("AirRollBButton", "AIR ROLL B", 84f);
+            RectTransform airRollBRect = airRollBButton.GetComponent<RectTransform>();
+            airRollBRect.anchorMin = new Vector2(1f, 0f);
+            airRollBRect.anchorMax = new Vector2(1f, 0f);
+            airRollBRect.sizeDelta = new Vector2(84f, 80f);
+            Text airRollBLabel = airRollBButton.GetComponentInChildren<Text>();
+            if (airRollBLabel != null)
+            {
+                airRollBLabel.fontSize = 12;
+            }
+            airRollBRect.anchoredPosition = new Vector2(-(safeRight + 797f), safeBottom + 430f);
+            airRollBButton.onClick.AddListener(OnAirRollBTapped);
+            FitButtonToLabel(airRollBButton.gameObject, 84f, ButtonLabelPad);
+            airRollBButton.gameObject.SetActive(false);
+
+            groundRollAButton = CreateTapButton("GroundRollAButton", "GROUND ROLL A", 84f);
+            RectTransform groundRollARect = groundRollAButton.GetComponent<RectTransform>();
+            groundRollARect.anchorMin = new Vector2(1f, 0f);
+            groundRollARect.anchorMax = new Vector2(1f, 0f);
+            groundRollARect.sizeDelta = new Vector2(115.4f, 80f);
+            Text groundRollALabel = groundRollAButton.GetComponentInChildren<Text>();
+            if (groundRollALabel != null)
+            {
+                groundRollALabel.fontSize = 12;
+            }
+            groundRollARect.anchoredPosition = new Vector2(-(safeRight + 960f), safeBottom + 430f);
+            groundRollAButton.onClick.AddListener(OnGroundRollATapped);
+            FitButtonToLabel(groundRollAButton.gameObject, 116f, ButtonLabelPad);
+            groundRollAButton.gameObject.SetActive(false);
+
+            groundRollBButton = CreateTapButton("GroundRollBButton", "GROUND ROLL B", 84f);
+            RectTransform groundRollBRect = groundRollBButton.GetComponent<RectTransform>();
+            groundRollBRect.anchorMin = new Vector2(1f, 0f);
+            groundRollBRect.anchorMax = new Vector2(1f, 0f);
+            groundRollBRect.sizeDelta = new Vector2(115.4f, 80f);
+            Text groundRollBLabel = groundRollBButton.GetComponentInChildren<Text>();
+            if (groundRollBLabel != null)
+            {
+                groundRollBLabel.fontSize = 12;
+            }
+            groundRollBRect.anchoredPosition = new Vector2(-(safeRight + 820f), safeBottom + 430f);
+            groundRollBButton.onClick.AddListener(OnGroundRollBTapped);
+            FitButtonToLabel(groundRollBButton.gameObject, 116f, ButtonLabelPad);
+            groundRollBButton.gameObject.SetActive(false);
 
             // 2026-11-29: boost charge bar — thin (80x10) bar directly
             // under the BOOST button (button bottom edge safeBottom+165,
@@ -4504,6 +4751,22 @@ namespace Groundfire
             sliderLabelRect.sizeDelta = new Vector2(64f, 24f);
             speedSliderLabel = sliderLabelText;
             lastSpeedSliderFraction = SpeedSliderFraction;
+
+            // 2026-12-03 (build #82): the maneuver radials (4
+            // mains' option grids + the tap-outside blocker) build
+            // here, after every other canvas child, so the options
+            // sit on top. A failure here must never kill the
+            // pickers below (same per-modal try/catch pattern).
+            try { BuildManeuverRadials(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                airRollAOptions = null;
+                airRollBOptions = null;
+                groundRollAOptions = null;
+                groundRollBOptions = null;
+                maneuverBlockerObj = null;
+            }
 
             // 2026-12-02 (Jesse): each modal builds on its own —
             // a failure in one picker must never kill the others,
@@ -4978,6 +5241,20 @@ namespace Groundfire
             }
             if (destPickerObj != null && destPickerObj.activeSelf)
             {
+                return;
+            }
+            // 2026-12-03 (build #82): a maneuver radial and the
+            // self-destruct dialog are mutually exclusive (the
+            // radial's bottom option row overlaps the dialog's
+            // YES/NO buttons) — the radial's blocker normally
+            // catches this tap first, but if a radial is somehow
+            // open, close it and do not open the dialog (same
+            // guard as the DEST picker above). The reverse holds
+            // too: the dialog's full-screen dim swallows every
+            // touch, so a radial cannot open while it is open.
+            if (openRadial != RadialNone)
+            {
+                CloseManeuverRadial();
                 return;
             }
             if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
@@ -6134,6 +6411,204 @@ namespace Groundfire
             labelRect.offsetMax = Vector2.zero;
             FitButtonToLabel(go, 120f, ButtonLabelPad);
             return button;
+        }
+
+        // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
+        // radials): one option in a radial grid. Label widths were
+        // measured with Liberation Sans = Arial metrics (the same
+        // method hud_layout_check.py uses): every option fits its
+        // fixed 96x80 button (round fill 84.5 px, rule textW <=
+        // fill - 4 = 80.5 px). Two-line labels split long names
+        // (CUBAN/EIGHT, HAMMER/HEAD, FALLING/LEAF, ROCKFORD/TURN,
+        // TWO-WHEEL/SKIING, WALL OF/DEATH, FIREWALL/RUNS,
+        // KNIFE/EDGE, IMMEL/MANN, BOOTLEG/TURN); CORKSCREW is
+        // 10pt single-line (79.3 px at 12pt), CONTROLLED
+        // ROLLOVERS 10pt two-line (82.0 px at 12pt),
+        // TWO-WHEEL SKIING 11pt two-line (74.7 px at 12pt).
+        private struct ManeuverOptionDef
+        {
+            public string Label;
+            public int FontSize;
+            public float Cx;
+            public float Cy;
+            public SpecialManeuver Kind;
+        }
+
+        // 2026-12-03 (build #82): builds the four radial option
+        // grids + the tap-outside blocker. Called once at the end
+        // of BuildUI (after every other canvas child, so the
+        // options sit on top). Options start hidden; the blocker
+        // is built FIRST so the options (built after) sit above
+        // it and stay tappable. The mains are built earlier, so
+        // the blocker covers them while a radial is open — a tap
+        // on a main then closes the radial through the blocker,
+        // which is exactly what "tap main again" does.
+        private void BuildManeuverRadials()
+        {
+            BuildManeuverBlocker();
+            airRollAOptions = BuildManeuverOptionGrid(RadialAirA, new ManeuverOptionDef[]
+            {
+                // AIR ROLL A — the roll family (4x2 grid, rows
+                // cy 340/250, columns cx 304/410/516/622,
+                // centre (463,295); 10 px gaps). The grid sits
+                // 69 px right of the main's column: the GoF2
+                // scheme moves BRAKE to (204,340) and a left
+                // column at 235 would cover it — 304 puts the
+                // left edge at 256, 10 px clear of BRAKE's right
+                // edge (246).
+                new ManeuverOptionDef { Label = "BARREL", FontSize = 12, Cx = 304f, Cy = 340f, Kind = SpecialManeuver.Barrel },
+                new ManeuverOptionDef { Label = "AILERON", FontSize = 12, Cx = 410f, Cy = 340f, Kind = SpecialManeuver.Aileron },
+                new ManeuverOptionDef { Label = "RUADE", FontSize = 12, Cx = 516f, Cy = 340f, Kind = SpecialManeuver.Ruade },
+                new ManeuverOptionDef { Label = "CORKSCREW", FontSize = 10, Cx = 622f, Cy = 340f, Kind = SpecialManeuver.Corkscrew },
+                new ManeuverOptionDef { Label = "SNAP ROLL", FontSize = 12, Cx = 304f, Cy = 250f, Kind = SpecialManeuver.SnapRoll },
+                new ManeuverOptionDef { Label = "KNIFE\nEDGE", FontSize = 12, Cx = 410f, Cy = 250f, Kind = SpecialManeuver.KnifeEdge },
+                new ManeuverOptionDef { Label = "SPIN", FontSize = 12, Cx = 516f, Cy = 250f, Kind = SpecialManeuver.Spin },
+                new ManeuverOptionDef { Label = "LOMCEVAK", FontSize = 12, Cx = 622f, Cy = 250f, Kind = SpecialManeuver.Lomcevak },
+            });
+            airRollBOptions = BuildManeuverOptionGrid(RadialAirB, new ManeuverOptionDef[]
+            {
+                // AIR ROLL B — loops, turns & stalls (4x2 grid,
+                // rows cy 340/250, columns cx 331/437/543/649,
+                // centre (490,295); 10 px gaps).
+                new ManeuverOptionDef { Label = "LOOP", FontSize = 12, Cx = 331f, Cy = 340f, Kind = SpecialManeuver.Loop },
+                new ManeuverOptionDef { Label = "CUBAN\nEIGHT", FontSize = 12, Cx = 437f, Cy = 340f, Kind = SpecialManeuver.CubanEight },
+                new ManeuverOptionDef { Label = "HAMMER\nHEAD", FontSize = 12, Cx = 543f, Cy = 340f, Kind = SpecialManeuver.Hammerhead },
+                new ManeuverOptionDef { Label = "IMMEL\nMANN", FontSize = 12, Cx = 649f, Cy = 340f, Kind = SpecialManeuver.Immelmann },
+                new ManeuverOptionDef { Label = "SPLIT S", FontSize = 12, Cx = 331f, Cy = 250f, Kind = SpecialManeuver.SplitS },
+                new ManeuverOptionDef { Label = "FALLING\nLEAF", FontSize = 12, Cx = 437f, Cy = 250f, Kind = SpecialManeuver.FallingLeaf },
+                new ManeuverOptionDef { Label = "TAILSLIDE", FontSize = 12, Cx = 543f, Cy = 250f, Kind = SpecialManeuver.Tailslide },
+                new ManeuverOptionDef { Label = "U-TURN", FontSize = 12, Cx = 649f, Cy = 250f, Kind = SpecialManeuver.UTurn },
+            });
+            groundRollAOptions = BuildManeuverOptionGrid(RadialGroundA, new ManeuverOptionDef[]
+            {
+                // GROUND ROLL A — Turns and Slides (3+2: top row
+                // cy 340 cx 304/410/516, bottom row cy 250 cx
+                // 357/463; 10 px gaps). Shifted 90 px right of
+                // the first design (214/320/426, 267/373) for
+                // the same GoF2 BRAKE reason as AIR ROLL A (see
+                // above) — DRIFTING at 214 would have covered
+                // BRAKE at (204,340); 304 puts its left edge at
+                // 256, 10 px clear.
+                new ManeuverOptionDef { Label = "DRIFTING", FontSize = 12, Cx = 304f, Cy = 340f, Kind = SpecialManeuver.Drifting },
+                new ManeuverOptionDef { Label = "DONUTS", FontSize = 12, Cx = 410f, Cy = 340f, Kind = SpecialManeuver.Donuts },
+                new ManeuverOptionDef { Label = "J-TURN", FontSize = 12, Cx = 516f, Cy = 340f, Kind = SpecialManeuver.JTurn },
+                new ManeuverOptionDef { Label = "ROCKFORD\nTURN", FontSize = 12, Cx = 357f, Cy = 250f, Kind = SpecialManeuver.RockfordTurn },
+                new ManeuverOptionDef { Label = "BOOTLEG\nTURN", FontSize = 12, Cx = 463f, Cy = 250f, Kind = SpecialManeuver.BootlegTurn },
+            });
+            groundRollBOptions = BuildManeuverOptionGrid(RadialGroundB, new ManeuverOptionDef[]
+            {
+                // GROUND ROLL B — Balance and Specialty (3+2:
+                // top row cy 340 cx 354/460/566, bottom row cy
+                // 250 cx 407/513; 10 px gaps).
+                new ManeuverOptionDef { Label = "TWO-WHEEL\nSKIING", FontSize = 11, Cx = 354f, Cy = 340f, Kind = SpecialManeuver.TwoWheelSkiing },
+                new ManeuverOptionDef { Label = "WHEELIES", FontSize = 12, Cx = 460f, Cy = 340f, Kind = SpecialManeuver.Wheelies },
+                new ManeuverOptionDef { Label = "FIREWALL\nRUNS", FontSize = 12, Cx = 566f, Cy = 340f, Kind = SpecialManeuver.FirewallRuns },
+                new ManeuverOptionDef { Label = "WALL OF\nDEATH", FontSize = 12, Cx = 407f, Cy = 250f, Kind = SpecialManeuver.WallOfDeath },
+                new ManeuverOptionDef { Label = "CONTROLLED\nROLLOVERS", FontSize = 10, Cx = 513f, Cy = 250f, Kind = SpecialManeuver.ControlledRollovers },
+            });
+        }
+
+        private Button[] BuildManeuverOptionGrid(int radial, ManeuverOptionDef[] defs)
+        {
+            Button[] options = new Button[defs.Length];
+            for (int i = 0; i < defs.Length; i++)
+            {
+                ManeuverOptionDef def = defs[i];
+                options[i] = CreateManeuverOptionButton(radial, def);
+            }
+            return options;
+        }
+
+        // 2026-12-03 (build #82): one radial option button —
+        // fixed 96x80 (never grown: growing one would break the
+        // grid), same GoF2 round style as the mains, label at the
+        // def's font size. A label that overflows logs a warning
+        // (same shape as FitButtonToLabel's) instead of growing
+        // the button.
+        private Button CreateManeuverOptionButton(int radial, ManeuverOptionDef def)
+        {
+            string name = "ManeuverOption_" + radial + "_" + def.Kind.ToString();
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(canvasObj.transform, false);
+            Image image = go.AddComponent<Image>();
+            image.color = RollIdleColor;
+            image.sprite = GoF2RoundButtonStyle.Centre;
+            GoF2RoundButtonStyle.AddRing(go);
+            GoF2RoundButtonStyle.SetRound(go);
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = RollIdleColor;
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(96f, 80f);
+            // Centre at the def's (cx, cy) in layout-script
+            // coordinates (safe-area insets included — the same
+            // helper the scheme buttons use).
+            SetSchemeButtonPosition(rect, 1f, 0f, def.Cx, def.Cy);
+            Text labelText = CreateLabel(go.transform, def.Label, def.FontSize);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            float textW = labelText.preferredWidth;
+            if (textW > 80.5f)
+            {
+                Debug.LogWarning("[MobileControls] Maneuver option '" + def.Label
+                    + "' is " + textW.ToString("F1")
+                    + " px wide in a 96 px button (limit 80.5 px) — text touches the ring.");
+            }
+            SpecialManeuver captured = def.Kind;
+            button.onClick.AddListener(delegate { OnManeuverOptionTapped(captured); });
+            go.SetActive(false);
+            return button;
+        }
+
+        // 2026-12-03 (build #82): the tap-outside catcher — four
+        // transparent buttons tiling the screen EXCEPT the main
+        // joystick ring (x 21-199, y 21-199), so the stick keeps
+        // steering while a radial is open (a full-screen blocker
+        // would raycast-block joystick drags). In tilt schemes
+        // the stick is hidden, so the hole is just dead space
+        // there; the main button always closes the radial. Not
+        // modelled by hud_layout_check.py (same as the DEST
+        // picker's dim — it is a modal catcher, not a button).
+        private void BuildManeuverBlocker()
+        {
+            maneuverBlockerObj = new GameObject("ManeuverBlocker");
+            maneuverBlockerObj.transform.SetParent(canvasObj.transform, false);
+            BuildManeuverBlockerRect(739.5f, 360f, 1081f, 720f); // right panel
+            BuildManeuverBlockerRect(99.5f, 459.5f, 199f, 521f); // top-left
+            BuildManeuverBlockerRect(10.5f, 99.5f, 21f, 199f); // left strip
+            BuildManeuverBlockerRect(99.5f, 10.5f, 199f, 21f); // bottom strip
+            maneuverBlockerObj.SetActive(false);
+        }
+
+        private void BuildManeuverBlockerRect(float cx, float cy, float w, float h)
+        {
+            GameObject go = new GameObject("ManeuverBlockerRect");
+            go.transform.SetParent(maneuverBlockerObj.transform, false);
+            Image image = go.AddComponent<Image>();
+            image.color = new Color(0f, 0f, 0f, 0f);
+            image.raycastTarget = true;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0f, 0f, 0f, 0f);
+            colors.highlightedColor = new Color(0f, 0f, 0f, 0f);
+            colors.pressedColor = new Color(0f, 0f, 0f, 0f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(w, h);
+            SetSchemeButtonPosition(rect, 1f, 0f, cx, cy);
+            button.onClick.AddListener(OnManeuverBlockerTapped);
+        }
+
+        private void OnManeuverBlockerTapped()
+        {
+            AudioManager.PlayClick();
+            CloseManeuverRadial();
         }
 
         // 2026-12-02 (build 24 — the DEST/KAHDOR/MAP

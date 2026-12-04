@@ -359,6 +359,38 @@ namespace Groundfire
             return -1;
         }
 
+        /// <summary>
+        /// 2026-12-03 (build #82 — Jesse: Wall of Death / Loop
+        /// Driving): the nearest loop's entry point + travel
+        /// direction, so the Wall of Death maneuver can steer for
+        /// it. False when no loop is built (or the caller is
+        /// outside the area — the caller checks Contains itself).
+        /// Same entry point TryLoopEntry uses (LoopEntryPoint), so
+        /// steering for it lands the vehicle inside the entry
+        /// window; the loop lock itself still decides the entry.
+        /// </summary>
+        public static bool NearestLoopEntry(Vector3 pos, out Vector3 entry, out Vector3 forward)
+        {
+            entry = Vector3.zero;
+            forward = Vector3.forward;
+            EnsureSurfaces();
+            float best = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < s_loops.Count; i++)
+            {
+                Vector3 candidate = LoopEntryPoint(s_loops[i]);
+                float d = (candidate - pos).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    entry = candidate;
+                    forward = LoopForward(s_loops[i]);
+                    found = true;
+                }
+            }
+            return found;
+        }
+
         public static int LoopCount
         {
             get { EnsureSurfaces(); return s_loops.Count; }
