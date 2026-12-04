@@ -4993,6 +4993,10 @@ namespace Groundfire
         // no popup — there is nothing to fly.
         private void OnDestTapped()
         {
+            // 2026-12-04 (build 83): tap diagnostic — a logcat
+            // line proves the tap reached the handler, so the next
+            // device test can tell a dead tap from a failed open.
+            Debug.Log("[MobileControls] DEST tapped");
             AudioManager.PlayClick();
             if (destPickerObj != null && destPickerObj.activeSelf)
             {
@@ -5065,24 +5069,28 @@ namespace Groundfire
             // the destination list) used to kill the open
             // silently, with no toast and no picker. It is now
             // logged and reported with the same toast.
+            // 2026-12-04 (build 83): split the guard — each close
+            // is guarded on its own (CloseStep), and a failed row
+            // rebuild still opens the picker (possibly empty) so
+            // the button visibly works and the failure is logged,
+            // instead of the tap doing nothing at all.
+            CloseStep(CloseKahdorPicker, "CloseKahdorPicker");
+            CloseStep(CloseGalaxyMap, "CloseGalaxyMap");
+            CloseStep(LoadoutPanel.HideIfOpen, "LoadoutPanel.HideIfOpen");
+            CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
             try
             {
-                CloseKahdorPicker();
-                CloseGalaxyMap();
-                LoadoutPanel.HideIfOpen();
-                SkyRingCourse.ClosePopup();
                 RebuildDestPickerRows(vehicle.transform.position);
             }
             catch (System.Exception e)
             {
-                Debug.LogError("[MobileControls] OpenDestPicker failed: "
+                Debug.LogError("[MobileControls] RebuildDestPickerRows failed: "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
                 }
-                return false;
             }
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
@@ -5706,8 +5714,35 @@ namespace Groundfire
                 || (selfDestructDialogObj != null && selfDestructDialogObj.activeSelf);
         }
 
+        // 2026-12-04 (build 83 — Jesse: DEST / KAHDOR / WORLD MAP
+        // / GALAXY MAP do nothing when tapped): run one
+        // close-other-modals step guarded — a throw in a modal
+        // close must never kill the picker being opened. The three
+        // picker openers used to run all closes plus the row
+        // rebuild in one try, so one bad step refused the open
+        // with only a toast; now each close is guarded on its own
+        // and the rebuild is guarded separately, so the picker
+        // still opens.
+        private static void CloseStep(System.Action step, string stepName)
+        {
+            try
+            {
+                step();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] " + stepName
+                    + " failed while opening a picker: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+            }
+        }
+
         private void OnKahdorTapped()
         {
+            // 2026-12-04 (build 83): tap diagnostic — see
+            // OnDestTapped.
+            Debug.Log("[MobileControls] KAHDOR tapped");
             AudioManager.PlayClick();
             KahdorJump jump = KahdorJump.Instance;
             if (jump != null && jump.JumpInProgress)
@@ -5765,24 +5800,26 @@ namespace Groundfire
             // Same for the galaxy map, the loadout panel and the
             // ring popup. (Build 24: guarded like OpenDestPicker —
             // a throw here used to kill the open silently.)
+            // 2026-12-04 (build 83): split the guard like
+            // OpenDestPicker — each close on its own, and a failed
+            // row rebuild still opens the picker.
+            CloseStep(CloseDestPicker, "CloseDestPicker");
+            CloseStep(CloseGalaxyMap, "CloseGalaxyMap");
+            CloseStep(LoadoutPanel.HideIfOpen, "LoadoutPanel.HideIfOpen");
+            CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
             try
             {
-                CloseDestPicker();
-                CloseGalaxyMap();
-                LoadoutPanel.HideIfOpen();
-                SkyRingCourse.ClosePopup();
                 RebuildKahdorPickerRows(vehicle.transform.position);
             }
             catch (System.Exception e)
             {
-                Debug.LogError("[MobileControls] OpenKahdorPicker failed: "
+                Debug.LogError("[MobileControls] RebuildKahdorPickerRows failed: "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("KAHDOR unavailable", 1.5f);
                 }
-                return false;
             }
             kahdorPickerObj.SetActive(true);
             if (kahdorPickerScroll != null)
@@ -5934,6 +5971,9 @@ namespace Groundfire
         // there is nothing to fly.
         private void OnMapTapped()
         {
+            // 2026-12-04 (build 83): tap diagnostic — see
+            // OnDestTapped.
+            Debug.Log("[MobileControls] GALAXY MAP tapped");
             AudioManager.PlayClick();
             if (galaxyMapPicker != null && galaxyMapPicker.activeSelf)
             {
@@ -5953,13 +5993,16 @@ namespace Groundfire
         // nothing — the build-24 lesson from the MAP button.
         private void OnWorldMapTapped()
         {
+            // 2026-12-04 (build 83): tap diagnostic — see
+            // OnDestTapped.
+            Debug.Log("[MobileControls] WORLD MAP tapped");
             AudioManager.PlayClick();
             if (WorldMapUI.IsCreated && WorldMapUI.Instance.IsOpen)
             {
                 WorldMapUI.Instance.Close();
                 return;
             }
-            CloseGalaxyMap();
+            CloseStep(CloseGalaxyMap, "CloseGalaxyMap");
             if (!WorldMapUI.Instance.Open())
             {
                 if (HUD.IsCreated)
@@ -6013,25 +6056,27 @@ namespace Groundfire
             // ring popup. (Build 24: guarded like
             // OpenDestPicker — a throw here used to kill the open
             // silently.)
+            // 2026-12-04 (build 83): split the guard like
+            // OpenDestPicker — each close on its own, and a failed
+            // row rebuild still opens the map.
+            CloseStep(CloseDestPicker, "CloseDestPicker");
+            CloseStep(CloseKahdorPicker, "CloseKahdorPicker");
+            CloseStep(CloseWorldMap, "CloseWorldMap");
+            CloseStep(LoadoutPanel.HideIfOpen, "LoadoutPanel.HideIfOpen");
+            CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
             try
             {
-                CloseDestPicker();
-                CloseKahdorPicker();
-                CloseWorldMap();
-                LoadoutPanel.HideIfOpen();
-                SkyRingCourse.ClosePopup();
                 RebuildGalaxyMapRows();
             }
             catch (System.Exception e)
             {
-                Debug.LogError("[MobileControls] OpenGalaxyMap failed: "
+                Debug.LogError("[MobileControls] RebuildGalaxyMapRows failed: "
                     + e.GetType().Name + ": " + e.Message);
                 Debug.LogException(e);
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("GALAXY MAP unavailable", 1.5f);
                 }
-                return false;
             }
             galaxyMapPicker.SetActive(true);
             if (galaxyMapScroll != null)

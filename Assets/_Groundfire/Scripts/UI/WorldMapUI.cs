@@ -141,6 +141,9 @@ namespace Groundfire
         /// throws (caller toasts "WORLD MAP unavailable").</summary>
         public bool Open()
         {
+            // 2026-12-04 (build 83): tap diagnostic — a logcat
+            // line proves the tap reached the map.
+            Debug.Log("[WorldMapUI] Open");
             if (mapRoot == null)
             {
                 try
@@ -165,10 +168,27 @@ namespace Groundfire
                 return false;
             }
             shownWorld = CurrentPlayerWorld();
-            RebuildDots();
-            UpdateSubtitle();
+            // 2026-12-04 (build 83 — Jesse: WORLD MAP does
+            // nothing when tapped): RebuildDots / RefreshMarkers
+            // ran OUTSIDE the try above, so a throw there (a bad
+            // town position, a marker rebuild) killed the tap
+            // silently — no toast, no log, no map. They run
+            // guarded now, so a failure returns false and the
+            // caller toasts "WORLD MAP unavailable".
+            try
+            {
+                RebuildDots();
+                UpdateSubtitle();
+                RefreshMarkers(true);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[WorldMapUI] Open failed: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                return false;
+            }
             mapRoot.SetActive(true);
-            RefreshMarkers(true);
             return true;
         }
 

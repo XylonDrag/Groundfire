@@ -501,6 +501,18 @@ namespace Groundfire
             vc.transform.position = InterWorldGateArrivalPositionFor(destination);
             vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawFor(destination), 0f);
             vc.SyncHeading();
+            // 2026-12-04 (build 83 — Jesse: the gate bounces back
+            // to Terran): the 5 s cooldown was armed in
+            // RequestInterWorldJump BEFORE the async Vossk build,
+            // which runs one builder per frame and takes well over
+            // 5 s on a phone, so it had already expired on
+            // arrival; the ship then flew into the r14 trigger 40 m
+            // ahead (facing the ring) and jumped straight back.
+            // Re-arm it at arrival so the player cannot re-trigger
+            // for 5 s after arriving. The RequestInterWorldJump
+            // arming stays — it guards double-taps during the
+            // build. Gate positions and arrival offsets unchanged.
+            jumpCooldownUntil = Time.time + 5f;
             if (HUD.Instance != null)
             {
                 HUD.Instance.ShowMessage("Welcome to the " + GalaxyTravel.DisplayName(destination), 3f);
