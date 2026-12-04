@@ -1243,9 +1243,13 @@ namespace Groundfire
             }
 
             npcObject.name = "Raider_" + faction.ToString();
+            // 2026-12-04 (build #112): raiders keep the town
+            // pick (PickAirPointNearTown) — a raider must arrive
+            // while its 30 s far-grace lasts, so it still spawns
+            // near a town instead of anywhere in the rect.
             Vector3 spawnPosition = isStunt
                 ? (isFlyer ? PickStuntAirPoint() : PickStuntGroundPoint())
-                : (isFlyer ? PickAirPoint() : PickRoadPoint());
+                : (isFlyer ? PickAirPointNearTown() : PickRoadPoint());
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
                 0f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -2283,12 +2287,14 @@ namespace Groundfire
         {
             PruneActive();
 
-            // Neutral NPCs that wandered (or were left behind) farther
-            // than 300 m despawn at once; hostile ones get 30 s of
-            // grace to catch up before they despawn (they stay hostile
-            // until destroyed — despawning is the player escaping, not
-            // the NPC calming down). Either way the slot refills with
-            // a fresh neutral NPC 20 s later.
+            // 2026-12-04 (build #112): neutral NPCs that left their
+            // world's roam bounds despawn at once; hostile ones get
+            // 30 s of grace to catch up before they despawn (they
+            // stay hostile until destroyed — despawning is the player
+            // escaping, not the NPC calming down). Either way the slot
+            // refills with a fresh neutral NPC 20 s later. (Before
+            // #112 neutrals despawned past 300 m from the player —
+            // the funnel that kept the population in one area.)
             for (int i = activeNpcs.Count - 1; i >= 0; i--)
             {
                 NpcAI npc = activeNpcs[i];
@@ -2301,8 +2307,16 @@ namespace Groundfire
                 // state is mid-fight — never despawn it out from
                 // under its target (it exits Defend to Wander when
                 // the fight ends, and the sweep catches it then).
-                if (!npc.IsHostile && npc.FarTimer > 0f
-                    && npc.CurrentState != NpcState.Defend)
+                // 2026-12-04 (build #112, Jesse — NPCs roam the
+                // ENTIRE map): neutrals no longer despawn at 300 m
+                // — that funnel kept the whole population in a disc
+                // around the player. A neutral despawns only when
+                // it has left its world's roam bounds (land rect +
+                // 500 m, IsOutsideRoamBounds). Hostiles keep the
+                // 30 s far-grace (they chase the player; despawning
+                // is the player escaping).
+                if (!npc.IsHostile && npc.CurrentState != NpcState.Defend
+                    && npc.IsOutsideRoamBounds())
                 {
                     npc.Despawn();
                 }
@@ -2594,14 +2608,101 @@ namespace Groundfire
             return RoadBuilder.LoopPointsFor(World)[0];
         }
 
-        // 2026-11-30 (Jesse: new regions): flyers orbit all 8 towns.
-        // Centres are the live WorldData positions — Stonepeak sits
-        // at (2070, 2270), not the spec (2000, 2000), so these must
-        // read WorldData, not local spec coordinates.
-        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the towns
-        // are this world's 8 ground towns (GroundTownsFor), so
-        // Vossk flyers orbit the Vossk towns, never the Terran ones.
+        // 2026-12-04 (build #112, Jesse — air NPCs should fly
+        // around the ENTIRE map): the default pick is a uniform
+        // random point in this world's land rect (inset 100 m,
+        // same bounds as PickLandPoint), at least 150 m from the
+        // player, at terrain + 12–25 m. The old town-orbit pick
+        // (100–250 m from a random town) is kept as
+        // PickAirPointNearTown for raiders only — with the 300 m
+        // far-despawn gone, a town pick is no longer the
+        // distribution; the rect pick is. Same 8 retries +
+        // push-away fallback as PickLandPoint. Police keep the
+        // nearest-town branch (the response must arrive close by).
+        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
+        // rect is world-routed (WorldOffsetFor), so Vossk flyers
+        // spawn across the Vossk rect, never the Terran one.
         private Vector3 PickAirPoint(bool nearestTown = false)
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float offsetX = WorldData.WorldOffsetFor(World);
+
+            // Police only: orbit the nearest town so the response
+            // arrives from close by wherever the player is.
+            if (nearestTown)
+            {
+                TownId[] groundTowns = WorldData.GroundTownsFor(World);
+                Vector3 nearest = WorldData.TownPos(groundTowns[0]);
+                float best = float.MaxValue;
+                for (int i = 0; i < groundTowns.Length; i++)
+                {
+                    Vector3 town = WorldData.TownPos(groundTowns[i]);
+                    float dx = town.x - playerPosition.x;
+                    float dz = town.z - playerPosition.z;
+                    float d = dx * dx + dz * dz;
+                    if (d < best)
+                    {
+                        best = d;
+                        nearest = town;
+                    }
+                }
+                float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                float radius = UnityEngine.Random.Range(100f, 250f);
+                Vector3 point = nearest + new Vector3(
+                    Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                float altitude = UnityEngine.Random.Range(12f, 25f);
+                point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+                return point;
+            }
+
+            Vector3 rectPoint = new Vector3(offsetX, 0f, 0f);
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 p = new Vector3(
+                    offsetX + UnityEngine.Random.Range(-2900f, 2900f),
+                    0f,
+                    UnityEngine.Random.Range(-650f, 2950f));
+                float dx = p.x - playerPosition.x;
+                float dz = p.z - playerPosition.z;
+                if (dx * dx + dz * dz >= MinSpawnDistanceFromPlayer * MinSpawnDistanceFromPlayer)
+                {
+                    rectPoint = p;
+                    break;
+                }
+                rectPoint = p;
+            }
+
+            float dx2 = rectPoint.x - playerPosition.x;
+            float dz2 = rectPoint.z - playerPosition.z;
+            float dist = Mathf.Sqrt(dx2 * dx2 + dz2 * dz2);
+            if (dist < MinSpawnDistanceFromPlayer)
+            {
+                Vector3 away = rectPoint - playerPosition;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f)
+                {
+                    away = Vector3.forward;
+                }
+                away.Normalize();
+                rectPoint = rectPoint + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+                rectPoint.x = Mathf.Clamp(rectPoint.x, offsetX - 2900f, offsetX + 2900f);
+                rectPoint.z = Mathf.Clamp(rectPoint.z, -650f, 2950f);
+            }
+
+            float rectAltitude = UnityEngine.Random.Range(12f, 25f);
+            rectPoint.y = TerrainGenerator.SampleHeight(rectPoint.x, rectPoint.z) + rectAltitude;
+            return rectPoint;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #112): the pre-#112 air spawn pick —
+        /// 100–250 m from a random town, at least 150 m from the
+        /// player. Kept for hostile raiders only (SpawnHostileRaider):
+        /// a raider must arrive while its 30 s far-grace lasts, so
+        /// it still spawns near a town (and usually near the
+        /// player) instead of anywhere in the rect.
+        /// </summary>
+        private Vector3 PickAirPointNearTown()
         {
             Vector3 playerPosition = PlayerPosition();
             TownId[] groundTowns = WorldData.GroundTownsFor(World);
@@ -2609,26 +2710,6 @@ namespace Groundfire
             for (int i = 0; i < groundTowns.Length; i++)
             {
                 towns[i] = WorldData.TownPos(groundTowns[i]);
-            }
-
-            // Police only: orbit the nearest town so the response
-            // arrives from close by wherever the player is.
-            if (nearestTown)
-            {
-                Vector3 nearest = towns[0];
-                float best = float.MaxValue;
-                for (int i = 0; i < towns.Length; i++)
-                {
-                    float dx = towns[i].x - playerPosition.x;
-                    float dz = towns[i].z - playerPosition.z;
-                    float d = dx * dx + dz * dz;
-                    if (d < best)
-                    {
-                        best = d;
-                        nearest = towns[i];
-                    }
-                }
-                towns = new Vector3[] { nearest };
             }
 
             Vector3 point = towns[UnityEngine.Random.Range(0, towns.Length)];

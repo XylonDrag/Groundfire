@@ -323,6 +323,34 @@ namespace Groundfire
         // RepulsionFrom returns zero below 0.01 m, so two NPCs on
         // the same point would otherwise never split.
         private const float WanderOverlapFallbackDistance = 2f;
+        // Map-wide roam (2026-12-04, build #112, Jesse — NPCs
+        // should fly/drive around the ENTIRE map, not cluster in
+        // one area): a wandering air NPC's orbit centre migrates
+        // toward a random point in the roam rect (the land rect
+        // inset 100 m, same bounds as the cross-country roam) at
+        // this speed, retargeting ONLY on arrival (within
+        // OrbitRoamArriveDistance) — the centre walks the full
+        // leg between two uniform rect points, so the population
+        // stays spread over the whole rect. A retarget TIMER
+        // would NOT do: abandoning legs mid-way pulls every
+        // centre toward the rect middle (each leg points at a
+        // uniform target, so the mean direction is centre-ward)
+        // and the population re-clusters in the central ~1000 m
+        // — proven by verify_build112.py (timer version: 17/36
+        // cells covered, 38% beyond 1000 m). The centre clamp
+        // for a roaming orbit is the roam rect, not the ±980
+        // desert clamp — the desert clamp would drag every orbit
+        // back to the centre.
+        private const float OrbitRoamSpeed = 10f;
+        private const float OrbitRoamArriveDistance = 100f;
+        private const float RoamRectHalfX = 2900f;
+        private const float RoamRectMinZ = -650f;
+        private const float RoamRectMaxZ = 2950f;
+        // Defend cap (2026-12-04, build #112, Jesse — only two
+        // neutral NPCs should attack any one hostile NPC at a
+        // time): the most neutral defenders allowed on a single
+        // hostile target (NpcAI or RaiderAI) at once.
+        private const int MaxDefendersPerHostile = 2;
         private const float WorldHalfSize = 980f;
 
         // 2026-12-04 (build #103, Jesse — NPCs do the stunts):
@@ -379,6 +407,22 @@ namespace Groundfire
                 return ClampStuntZ(z);
             }
             return Mathf.Clamp(z, -WorldHalfSize, WorldHalfSize);
+        }
+
+        // 2026-12-04 (build #112): the roam-rect clamp — the land
+        // rect inset 100 m, per world (same bounds as the
+        // cross-country roam and PickRoamTarget). Used by the
+        // orbit-centre roam; the ±980 desert clamp would pin a
+        // roaming orbit to the centre.
+        private static float ClampRoamX(float x)
+        {
+            float offset = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
+            return Mathf.Clamp(x, offset - RoamRectHalfX, offset + RoamRectHalfX);
+        }
+
+        private static float ClampRoamZ(float z)
+        {
+            return Mathf.Clamp(z, RoamRectMinZ, RoamRectMaxZ);
         }
 
         // 2026-12-04 (build #103): the stunt-rect clamp (rect
@@ -511,6 +555,12 @@ namespace Groundfire
         private Vector3 orbitCentre;
         private float orbitRadius = 80f;
         private float orbitAltitude = 18f;
+        // 2026-12-04 (build #112): the orbit centre's roam
+        // target — a random point in the roam rect the centre
+        // migrates toward (see UpdateOrbit). Stunt NPCs never
+        // use it (their orbit stays in the stunt rect).
+        private Vector3 orbitRoamTarget;
+        private bool hasOrbitRoamTarget;
         private float orbitAngle;
         private float orbitDirection = 1f;
 
@@ -604,6 +654,13 @@ namespace Groundfire
         /// </summary>
         public bool IsMoonNpc { get; private set; }
         public bool IsHostile { get { return wasHostile || IsPolice; } }
+        /// <summary>
+        /// 2026-12-04 (build #112): the hostile this NPC is
+        /// currently defending the player against (Defend state),
+        /// or null. Read by the defend-cap count — a defender
+        /// holds one of its target's two slots while this is set.
+        /// </summary>
+        public Transform DefendTarget { get { return defendTarget; } }
         public int PlayerHitCount { get { return playerHitCount; } }
         public float CurrentHealth { get { return currentHealth; } }
         public float MaxHealth { get { return maxHealth; } }
@@ -922,7 +979,22 @@ namespace Groundfire
             }
             else
             {
-                SetupRoadLoop();
+                // 2026-12-04 (build #112, Jesse — driving NPCs
+                // should drive around the ENTIRE map): the 38
+                // generic ground NPCs drive the road network
+                // (one polyline end to end, like the drive-only
+                // road NPCs) instead of the single desert
+                // triangle — the triangle kept all 38 on the same
+                // 1200 m loop in the central desert. IsDriveOnly
+                // stays false (they are the mixed-roster ground
+                // population, not the car-only drive population)
+                // so respawn slot fidelity is unchanged; the
+                // land-rect clamp follows DriveMode (see
+                // MoveInDirection). SetupRoadLoop stays as the
+                // UpdateRoadNetwork fallback (loopIndex /
+                // loopDirection keep their field defaults).
+                DriveMode = NpcDriveMode.RoadNetwork;
+                SetupRoadNetwork();
             }
 
             BuildMarker();
@@ -1156,7 +1228,11 @@ namespace Groundfire
         /// picks the nearest live hostile NPC / ground raider within
         /// its weapon range and enters the Defend state. Scanned at
         /// most every 0.5 s. Moon NPCs, police and already-hostile
-        /// NPCs never defend. Returns true when defence started.
+        /// NPCs never defend. 2026-12-04 (build #112): at most two
+        /// neutrals defend one hostile at a time
+        /// (MaxDefendersPerHostile) — a full target is skipped for
+        /// the next-nearest hostile with a free slot. Returns true
+        /// when defence started.
         /// </summary>
         private bool TryStartDefence(float dt)
         {
@@ -1204,6 +1280,14 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-12-04 (build #112): the defend cap — at most
+                // two neutrals on one hostile. A full target is
+                // skipped, so this NPC takes the next-nearest
+                // hostile with a free slot (or none this tick).
+                if (CountDefendersFor(npc.transform, npcs) >= MaxDefendersPerHostile)
+                {
+                    continue;
+                }
                 best = npc.transform;
                 bestNpc = npc;
                 bestRaider = null;
@@ -1226,6 +1310,14 @@ namespace Groundfire
                     {
                         continue;
                     }
+                    // 2026-12-04 (build #112): the defend cap, same
+                    // as for NpcAI hostiles — a raider counts its
+                    // defenders by transform, so the two slots are
+                    // shared across both hostile kinds.
+                    if (CountDefendersFor(raider.transform, npcs) >= MaxDefendersPerHostile)
+                    {
+                        continue;
+                    }
                     best = raider.transform;
                     bestNpc = null;
                     bestRaider = raider;
@@ -1244,6 +1336,31 @@ namespace Groundfire
             burstTimer = 0f;
             shotTimer = 0f;
             return true;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #112): how many neutral NPCs are
+        /// currently in Defend against this target (its transform
+        /// is the identity for NpcAI hostiles and RaiderAI
+        /// raiders alike). A defender holds its slot until its
+        /// target dies or it exits Defend (UpdateDefend /
+        /// ClearDefendTarget), so the count is live and slots free
+        /// on their own. The list is the caller's snapshot
+        /// (TryStartDefence's GetAllLiveNpcs) — no re-allocation.
+        /// </summary>
+        private static int CountDefendersFor(Transform target, System.Collections.Generic.List<NpcAI> npcs)
+        {
+            int count = 0;
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc != null && npc.CurrentState == NpcState.Defend
+                    && npc.DefendTarget == target)
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         /// <summary>
@@ -1560,10 +1677,44 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Distance beyond which the spawner may despawn this NPC.</summary>
+        /// <summary>Distance beyond which the spawner may despawn a hostile / police NPC (FarTimer grace). Neutrals no longer use this — 2026-12-04 (build #112) they despawn only outside their roam bounds (IsOutsideRoamBounds).</summary>
         public float DespawnDistance()
         {
             return IsPolice ? NpcSpawner.PoliceDespawnDistance : 300f;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #112, Jesse — NPCs roam the entire
+        /// map): has this NPC left its world's roam bounds? A
+        /// neutral NPC is despawned ONLY on this now — the old
+        /// 300 m far-despawn funnelled the whole population into
+        /// a disc around the player. The bounds are the land rect
+        /// plus a 500 m margin (a genuine escape, not a roam);
+        /// stunt NPCs use the stunt rect instead. Moon / water
+        /// NPCs never report outside (they are not swept by the
+        /// land loop). Hostiles still use the FarTimer grace
+        /// (DespawnDistance) — this is neutrals only.
+        /// </summary>
+        public bool IsOutsideRoamBounds()
+        {
+            if (IsMoonNpc || IsWater)
+            {
+                return false;
+            }
+            if (IsStuntNpc)
+            {
+                const float margin = 500f;
+                return transform.position.x < StuntArea.RectMinX - margin
+                    || transform.position.x > StuntArea.RectMaxX + margin
+                    || transform.position.z < StuntArea.RectMinZ - margin
+                    || transform.position.z > StuntArea.RectMaxZ + margin;
+            }
+            WorldId world = WorldData.WorldForX(transform.position.x);
+            const float roamMargin = 500f;
+            return transform.position.x < WorldData.LandMinXFor(world) - roamMargin
+                || transform.position.x > WorldData.LandMaxXFor(world) + roamMargin
+                || transform.position.z < WorldData.LandMinZ - roamMargin
+                || transform.position.z > WorldData.LandMaxZ + roamMargin;
         }
 
         private void UpdatePoliceStandDown(float dt)
@@ -2196,6 +2347,24 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-04 (build #112): pick a random roam-rect point
+        /// for the orbit centre to migrate toward. World-routed:
+        /// a Vossk NPC roams the Vossk rect (+20,000 m X).
+        /// Retargeting is arrival-only (see UpdateOrbit) — no
+        /// timer, so the centre walks the full leg.
+        /// </summary>
+        private void PickOrbitRoamTarget()
+        {
+            float offset = WorldData.WorldOffsetFor(
+                WorldData.WorldForX(transform.position.x));
+            orbitRoamTarget = new Vector3(
+                offset + UnityEngine.Random.Range(-RoamRectHalfX, RoamRectHalfX),
+                0f,
+                UnityEngine.Random.Range(RoamRectMinZ, RoamRectMaxZ));
+            hasOrbitRoamTarget = true;
+        }
+
+        /// <summary>
         /// 2026-12-02 (build #46): a practice target's whole
         /// movement — it holds its hover point and yaw. Re-asserted
         /// every frame (same pattern as UpdateOrbit's position set):
@@ -2255,9 +2424,41 @@ namespace Groundfire
             if (push.sqrMagnitude > 0.0001f)
             {
                 orbitCentre += push * WanderOrbitCentreDriftSpeed * dt;
-                orbitCentre.x = ClampWorldX(orbitCentre.x);
-                orbitCentre.z = ClampWorldZ(orbitCentre.z);
+                // 2026-12-04 (build #112): a roaming orbit's centre
+                // clamps to the roam rect, not the ±980 desert
+                // clamp — the desert clamp would drag every drifted
+                // orbit back to the centre. Stunt NPCs keep the
+                // stunt rect (ClampWorldX/Z are stunt-aware).
+                orbitCentre.x = IsStuntNpc ? ClampWorldX(orbitCentre.x) : ClampRoamX(orbitCentre.x);
+                orbitCentre.z = IsStuntNpc ? ClampWorldZ(orbitCentre.z) : ClampRoamZ(orbitCentre.z);
                 orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+            }
+
+            // 2026-12-04 (build #112, Jesse — air NPCs should fly
+            // around the ENTIRE map): the orbit centre migrates
+            // toward a random roam-rect target, so the circle
+            // wanders the whole map instead of sitting over one
+            // town. Retargeting is arrival-only — the centre walks
+            // the full leg to its target (a timer would re-cluster
+            // the population at the rect centre; see the constants
+            // above). Stunt NPCs skip this — their orbit stays in
+            // the stunt rect (maneuvers are their wander).
+            if (!IsStuntNpc)
+            {
+                if (!hasOrbitRoamTarget
+                    || FlatDistance(orbitCentre, orbitRoamTarget) <= OrbitRoamArriveDistance)
+                {
+                    PickOrbitRoamTarget();
+                }
+                Vector3 toRoam = orbitRoamTarget - orbitCentre;
+                toRoam.y = 0f;
+                if (toRoam.sqrMagnitude > 0.001f)
+                {
+                    orbitCentre += toRoam.normalized * OrbitRoamSpeed * dt;
+                    orbitCentre.x = ClampRoamX(orbitCentre.x);
+                    orbitCentre.z = ClampRoamZ(orbitCentre.z);
+                    orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+                }
             }
 
             Vector3 centre = orbitCentre;
@@ -3883,9 +4084,15 @@ namespace Groundfire
                     // the whole landmass (roads run to Stonepeak at
                     // (2070, 2270)) — the ±980 desert clamp would pin
                     // a road-network follower to the desert edge the
-                    // moment it drove a connector. The 20 existing
-                    // ground NPCs keep the old ±980 clamp.
-                    else if (IsDriveOnly)
+                    // moment it drove a connector. 2026-12-04 (build
+                    // #112): the 38 generic ground NPCs drive the
+                    // road network too, so the land-rect clamp
+                    // follows DriveMode, not just IsDriveOnly — a
+                    // road-network driver is clamped to the roam
+                    // rect either way. RoadLoop drivers (the
+                    // UpdateRoadNetwork fallback only) keep the old
+                    // ±980 clamp.
+                    else if (IsDriveOnly || DriveMode == NpcDriveMode.RoadNetwork)
                     {
                         position.x = ClampDriveX(position.x);
                         position.z = ClampDriveZ(position.z);
