@@ -153,11 +153,28 @@ namespace Groundfire
         /// Wheel: a cylinder rotated so its axis lies along local X.
         /// localScale (2R, W/2, 2R) gives radius R and width W, because the
         /// stock cylinder has radius 0.5 and height 2.
+        /// 2026-12-04 build #95 (Jesse): spinning wheels while driving —
+        /// the wheel is a pivot (named WheelFL etc., identity rotation,
+        /// positioned at the axle) with the cylinder as a "Tire" child,
+        /// and a WheelInfo carrying the radius. WheelSpinner rotates the
+        /// pivot about local X (the axle). Before #95 the cylinder itself
+        /// was the named wheel (rotation (0,0,90°)); rotating that
+        /// cylinder about X would spin it around the wrong axis (its
+        /// local X is the parent's Y after the 90° Z rotation). The Tire
+        /// keeps the collider the cylinder had (same shape/position), so
+        /// collision behaviour is unchanged. Nothing outside this file
+        /// references the wheel names, and the controller never touches
+        /// them.
         /// </summary>
         private static void Wheel(GameObject parent, string name, Vector3 localPos,
             float radius, float width, Material tireMat)
         {
-            Part(parent, name, PrimitiveType.Cylinder, localPos,
+            GameObject pivot = new GameObject(name);
+            pivot.transform.SetParent(parent.transform, false);
+            pivot.transform.localPosition = localPos;
+            WheelInfo info = pivot.AddComponent<WheelInfo>();
+            info.Radius = radius;
+            Part(pivot, "Tire", PrimitiveType.Cylinder, Vector3.zero,
                 new Vector3(radius * 2f, width * 0.5f, radius * 2f),
                 tireMat, new Vector3(0f, 0f, 90f));
         }
@@ -1324,6 +1341,18 @@ namespace Groundfire
             // their jets stay off — built here only so every vehicle
             // goes through the same path.
             flyExhaust = AddFlyExhaust(root, hp.ExhaustPorts);
+            // 2026-12-04 build #95 (Jesse): spinning wheels while driving —
+            // split the Body mesh's wheel components into their own
+            // children (VehicleWheelSplitter) so WheelSpinner can rotate
+            // them. Display models skip it (parked in the hangar, never
+            // driven); drivable vehicles get it before
+            // AttachCommonComponents adds the spinner. No-op for
+            // vehicles without measured wheel data, and fail-safe: a
+            // failed validation leaves the Body exactly as it was.
+            if (!displayOnly)
+            {
+                VehicleWheelSplitter.Split(root, id);
+            }
             // Display models (hangar parked ships) skip the gameplay
             // components entirely — see BuildDisplayVehicle. The
             // exhaust handoff below is null-safe without a controller.
@@ -1561,6 +1590,18 @@ namespace Groundfire
                 // Y cycles stations and engages the autopilot).
                 // Player-only, like the missiles and turrets above.
                 root.AddComponent<TargetLockSystem>();
+            }
+
+            // 2026-12-04 build #95 (Jesse): spinning wheels while
+            // driving — add the spinner iff this vehicle has any
+            // WheelInfo (procedural wheels carry one from Wheel();
+            // imported / CD2 wheels get one from the Body split in
+            // BuildVehicle). No WheelInfo (ships, hover vehicles,
+            // mods, track vehicles) = no spinner, no behaviour change.
+            WheelInfo[] wheelInfos = root.GetComponentsInChildren<WheelInfo>(true);
+            if (wheelInfos != null && wheelInfos.Length > 0)
+            {
+                root.AddComponent<WheelSpinner>();
             }
         }
 
