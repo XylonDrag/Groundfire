@@ -1,6 +1,7 @@
 // NpcSpawner.cs — Groundfire (Android-only vertical slice)
-// Spawns and tracks neutral NPC traffic (50 ground + 50 air, incl. 12
-// drive-only) and the police response squad (up to 3 DeLorean police cars).
+// Spawns and tracks neutral NPC traffic (50 ground + 150 air, incl. 12
+// drive-only and 100 extra neutral air) and the police response squad
+// (up to 3 DeLorean police cars).
 //
 // ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
 // the garages. The roster is NOT hardcoded: at spawn time the spawner
@@ -121,14 +122,29 @@ namespace Groundfire
         // cap / respawn queue already top the population back up to
         // the target 20 s after any loss, so the minimum is
         // maintained by the existing mechanism — no new spawner logic.
-        public const int MaxActiveNpcs = 100;
+        // 2026-12-04 (build #91, Jesse — 100 more neutral NPCs in
+        // the sky, both worlds): air 50 -> 150 per world (50 regular
+        // + 100 extra neutral — see RegularAirNpcCount /
+        // ExtraAirNpcCount), total 100 -> 200. The extra 100 are
+        // NEVER raiders: they bypass the 15% raider roll entirely
+        // (extraNeutralAir set + PendingRespawn.IsExtraNeutralAir),
+        // in both worlds. Ground (38 + 12 drive), the raider cap
+        // (2), the 3-hit rule and police are unchanged.
+        public const int MaxActiveNpcs = 200;
         public const int GroundNpcCount = 38;
-        public const int AirNpcCount = 50;
+        public const int AirNpcCount = 150;
+        // 2026-12-04 (build #91): the air split — 50 regular air
+        // NPCs (same as #76: subject to the 15% raider roll on
+        // respawn in Terran) + 100 extra air NPCs that are neutral
+        // forever (never raiders, never hostile on spawn). The two
+        // add up to AirNpcCount; keep them in sync.
+        public const int RegularAirNpcCount = 50;
+        public const int ExtraAirNpcCount = 100;
         // 2026-12-03 (build #74, Jesse — drive-only NPCs): 12 more
         // per world on top of the 20 + 20 — ground vehicles that
         // NEVER fly: 8 follow the road network (any of the 10 road
         // polylines) and 4 roam the open terrain. NOTE for build #76
-        // (minimum 100 air+land NPCs): the 100 counts ALL air+land
+        // (minimum 200 air+land NPCs): the 200 counts ALL air+land
         // NPCs including these 12 — this is the drive population
         // #76 folds into its minimum, not 12 extra on top of it.
         public const int DriveNpcCount = 12;
@@ -136,8 +152,8 @@ namespace Groundfire
         public const int CrossCountryDriveNpcCount = 4;
         // 2026-12-03 (build #79, Jesse — hostile water NPCs): 4
         // submarines per world in the ocean — a SEPARATE population
-        // with its own cap, NOT inside the 100 air+land NPCs (the
-        // 100 = 38 ground + 50 air + 12 drive, unchanged) and NOT
+        // with its own cap, NOT inside the 200 air+land NPCs (the
+        // 200 = 38 ground + 150 air + 12 drive, unchanged) and NOT
         // counted against the max-2 raider cap (see SpawnWaterNpc).
         public const int WaterNpcCount = 4;
         public const float MinSpawnDistanceFromPlayer = 150f;
@@ -184,6 +200,35 @@ namespace Groundfire
         // activeNpcs only). Pruned and swept with the other lists.
         private readonly List<NpcAI> activeWaterNpcs = new List<NpcAI>();
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
+        // 2026-12-04 (build #91): the extra neutral air NPCs
+        // (100 per world) — live instances, tracked by reference so
+        // a death / despawn knows its slot comes back neutral
+        // (ScheduleRespawn, no raider roll) instead of through the
+        // 15% roll. NpcAI carries no never-raider flag, so the
+        // spawner owns the index: entries are added by
+        // SpawnExtraAirNpc, removed by OnNpcDestroyed /
+        // OnNpcDespawned, and null-pruned by PruneActive. Cleared
+        // by ClearPopulation (leaving the world drops the whole
+        // population, extra slots included).
+        private readonly HashSet<NpcAI> extraNeutralAir = new HashSet<NpcAI>();
+        // 2026-12-04 (build #91): staggered initial spawn — the
+        // opening population (204 vehicles) is enqueued by
+        // SpawnInitial and built a few per frame by Update, instead
+        // of all synchronously in one frame (the #76 note flagged
+        // 100 synchronous spawns as a possible load hitch; 204
+        // would double it). InitialSpawnsPerFrame is the per-frame
+        // budget: 10/frame fills the world in ~21 frames (~0.35 s
+        // at 60 fps) with no single-frame spike. initialSpawnDone
+        // is set only when the queue drains.
+        private const int InitialSpawnsPerFrame = 10;
+        private readonly Queue<InitialSpawnEntry> initialSpawnQueue = new Queue<InitialSpawnEntry>();
+        private bool initialSpawnStarted;
+        private int initialGroundSpawned;
+        private int initialAirSpawned;
+        private int initialExtraSpawned;
+        private int initialDriveSpawned;
+        private int initialWaterSpawned;
+        private int initialFailed;
         private bool initialSpawnDone;
         private bool policePending;
         private float policeDueTime;
@@ -224,7 +269,7 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-03 (build #79): live water NPCs in this world
         /// (submarines, 4 per world). Separate from ActiveNpcs —
-        /// the 100 air+land cap never counts them.
+        /// the 200 air+land cap never counts them.
         /// </summary>
         public int ActiveWaterNpcs
         {
@@ -272,7 +317,7 @@ namespace Groundfire
             // target lock, turrets and missiles read this list, so
             // a submarine can be locked and shot exactly like a
             // ground NPC. They are NOT counted in ActiveNpcs /
-            // MaxActiveNpcs (100): the water population (4) is
+            // MaxActiveNpcs (200): the water population (4) is
             // separate and never consumes a ground/air slot.
             for (int i = 0; i < activeWaterNpcs.Count; i++)
             {
@@ -392,6 +437,30 @@ namespace Groundfire
             // and always neutral in Vossk, so no raider roll runs
             // for them (see OnNpcDestroyed / OnNpcDespawned).
             public bool IsWater;
+            // 2026-12-04 (build #91): an extra-neutral air respawn
+            // — the slot comes back as an extra neutral air NPC
+            // (SpawnExtraAirNpc), never as a regular air NPC and
+            // never as a raider: no raider roll runs for it (see
+            // OnNpcDestroyed / OnNpcDespawned). Never combined with
+            // IsRaider, IsDriveNpc or IsWater.
+            public bool IsExtraNeutralAir;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #91): one entry of the staggered
+        /// initial-spawn manifest — the slot type to build, plus the
+        /// retry count for a failed build (same 3-attempt rule as
+        /// PendingRespawn). A spawn that returns null because the
+        /// population is already at its cap is dropped, not retried.
+        /// </summary>
+        private sealed class InitialSpawnEntry
+        {
+            public bool IsFlyer;
+            public bool IsDriveNpc;
+            public bool DriveOnRoad;
+            public bool IsWater;
+            public bool IsExtraNeutralAir;
+            public int Attempts;
         }
 
         /// <summary>
@@ -498,6 +567,62 @@ namespace Groundfire
             }
 
             return roster[UnityEngine.Random.Range(0, roster.Count)];
+        }
+
+        // 2026-12-04 (build #91, Jesse — Vossk skies are Vossk
+        // ships): the authoritative Vossk ship set, from the tree
+        // — the five GoF2 ships whose Gof2ShipSpecs.Faction is
+        // "vossk" / "vossk_prototype" (VehicleOrigin.FromGof2Faction
+        // maps both to VosskEmpire) plus GoF1 Hera, enum 89, display
+        // "Vossk Carrier". All six have real VehicleData entries and
+        // builder branches (GoF2: Gof2ShipSpecs.IsImported;
+        // Hera: GarageVehicleSpecs.IsImported), so a Vossk flyer is
+        // always a real Vossk ship — no Terran share is needed and
+        // none is mixed in. The picker applies the same
+        // VehicleData-entry rule as PickRandomVehicleId, so a ship
+        // whose entry has not landed yet can never be picked.
+        private static readonly VehicleId[] VosskShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2HSoc, VehicleId.Gof2SKanarr, VehicleId.Gof2KSuukk,
+            VehicleId.Gof2Nasrrk, VehicleId.Gof2NTirrk, VehicleId.Hera,
+        };
+
+        public static VehicleId PickVosskShipId()
+        {
+            for (int attempt = 0; attempt < VosskShipIds.Length; attempt++)
+            {
+                VehicleId id = VosskShipIds[UnityEngine.Random.Range(0, VosskShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Hera;
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #91): spawns one EXTRA neutral air NPC
+        /// — one of the 100-per-world sky slots that are neutral
+        /// forever (never raiders, never hostile on spawn). Same
+        /// build path as SpawnOne(true) plus the extraNeutralAir
+        /// index entry, so its death / despawn comes back neutral
+        /// (no raider roll). Returns null at the cap of 200 or when
+        /// the vehicle could not be built.
+        /// </summary>
+        public GameObject SpawnExtraAirNpc()
+        {
+            GameObject npcObject = SpawnOne(true);
+            if (npcObject == null)
+            {
+                return null;
+            }
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI != null)
+            {
+                extraNeutralAir.Add(npcAI);
+            }
+            return npcObject;
         }
 
         /// <summary>
@@ -623,6 +748,12 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-04 (build #91): drain the staggered initial
+            // spawn (a few per frame). Runs after the Vossk presence
+            // gate above, so it never builds the Vossk population
+            // while the player is elsewhere.
+            ProcessInitialSpawnQueue();
+
             if (policePending && now >= policeDueTime)
             {
                 policePending = false;
@@ -648,7 +779,7 @@ namespace Groundfire
 
                 pendingRespawns.RemoveAt(i);
                 // 2026-12-03 (build #79): water slots top up
-                // against their own cap (4), not the 100 air+land
+                // against their own cap (4), not the 200 air+land
                 // cap — a full air+land population must never
                 // starve a water respawn, and vice versa.
                 bool atCap = pending.IsWater
@@ -684,6 +815,10 @@ namespace Groundfire
                         else if (pending.IsWater)
                         {
                             spawned = SpawnWaterNpc();
+                        }
+                        else if (pending.IsExtraNeutralAir)
+                        {
+                            spawned = SpawnExtraAirNpc();
                         }
                         else
                         {
@@ -722,139 +857,181 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// Spawns the opening population: 50 ground + 50 air NPCs
-        /// (incl. 12 drive-only). Safe to call once; repeat calls are ignored.
+        /// Enqueues the opening population: 50 ground + 150 air NPCs
+        /// (50 regular + 100 extra neutral, incl. 12 drive-only) +
+        /// 4 water NPCs. Safe to call once; repeat calls are ignored.
+        /// Nothing spawns here — Update builds InitialSpawnsPerFrame
+        /// entries per frame from initialSpawnQueue (build #91
+        /// stagger: 204 synchronous builds in one frame would hitch
+        /// load), and initialSpawnDone is set only when the queue
+        /// drains. A failed build is re-queued (3 attempts, same rule
+        /// as the respawn queue); a spawn refused by the cap is
+        /// dropped, not retried.
         ///
         /// 2026-11-29: a failed pick used to abort the batch — a
         /// DeLorean pick throws in DeLoreanMaterial (unreadable
         /// metallic map), the throw escaped the loop, and
         /// initialSpawnDone was already true so it never retried
-        /// (0–2 NPCs forever). Now each pick is guarded, the batch is
-        /// topped up with fresh picks, and the done-flag is set only
-        /// after the loop — an escaping throw leaves a later retry
-        /// possible and can never abort GameManager.Start.
+        /// (0–2 NPCs forever). The per-spawn guards (each Spawn*
+        /// call catches its own build failure and returns null)
+        /// plus the re-queue keep that impossible now, and an
+        /// escaping throw here leaves the flags unset so a later call
+        /// retries the enqueue — it can never abort GameManager.Start.
         /// </summary>
         public void SpawnInitial()
         {
-            if (initialSpawnDone)
+            if (initialSpawnDone || initialSpawnStarted)
             {
                 return;
             }
 
             try
             {
-                int groundSpawned = 0;
-                int airSpawned = 0;
+                initialGroundSpawned = 0;
+                initialAirSpawned = 0;
+                initialExtraSpawned = 0;
+                initialDriveSpawned = 0;
+                initialWaterSpawned = 0;
+                initialFailed = 0;
                 for (int i = 0; i < GroundNpcCount; i++)
                 {
-                    if (SpawnOne(false) != null)
-                    {
-                        groundSpawned++;
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = false });
                 }
-                for (int i = 0; i < AirNpcCount; i++)
+                for (int i = 0; i < RegularAirNpcCount; i++)
                 {
-                    if (SpawnOne(true) != null)
-                    {
-                        airSpawned++;
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true });
                 }
-                int topUps = 0;
-                int maxTopUps = (GroundNpcCount + AirNpcCount) * 2;
-                while ((groundSpawned < GroundNpcCount || airSpawned < AirNpcCount)
-                    && ActiveNpcs < MaxActiveNpcs && topUps < maxTopUps)
+                for (int i = 0; i < ExtraAirNpcCount; i++)
                 {
-                    topUps++;
-                    bool flyer = groundSpawned >= GroundNpcCount;
-                    if (SpawnOne(flyer) != null)
-                    {
-                        if (flyer)
-                        {
-                            airSpawned++;
-                        }
-                        else
-                        {
-                            groundSpawned++;
-                        }
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsExtraNeutralAir = true });
                 }
-                if (groundSpawned + airSpawned < GroundNpcCount + AirNpcCount)
-                {
-                    Debug.LogWarning("[NpcSpawner] Initial population short: "
-                        + (groundSpawned + airSpawned) + " of "
-                        + (GroundNpcCount + AirNpcCount) + " NPCs spawned.");
-                }
-                // 2026-12-03 (build #74): the drive-only population
-                // — 8 on the road network, 4 cross-country. Same
-                // guard pattern as the ground/air batch above.
-                int driveSpawned = 0;
                 for (int i = 0; i < RoadDriveNpcCount; i++)
                 {
-                    if (SpawnDriveNpc(true) != null)
-                    {
-                        driveSpawned++;
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = true });
                 }
                 for (int i = 0; i < CrossCountryDriveNpcCount; i++)
                 {
-                    if (SpawnDriveNpc(false) != null)
-                    {
-                        driveSpawned++;
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = false });
                 }
-                int driveTopUps = 0;
-                while (driveSpawned < DriveNpcCount
-                    && ActiveNpcs < MaxActiveNpcs && driveTopUps < DriveNpcCount * 2)
-                {
-                    driveTopUps++;
-                    if (SpawnDriveNpc(driveSpawned < RoadDriveNpcCount) != null)
-                    {
-                        driveSpawned++;
-                    }
-                }
-                if (driveSpawned < DriveNpcCount)
-                {
-                    Debug.LogWarning("[NpcSpawner] Drive population short: "
-                        + driveSpawned + " of " + DriveNpcCount + " NPCs spawned.");
-                }
-                // 2026-12-03 (build #79): the water population — 4
-                // submarines in the ocean. Same guard pattern as the
-                // batches above, but against the water cap (4), not
-                // the 100 air+land cap.
-                int waterSpawned = 0;
                 for (int i = 0; i < WaterNpcCount; i++)
                 {
-                    if (SpawnWaterNpc() != null)
-                    {
-                        waterSpawned++;
-                    }
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsWater = true });
                 }
-                int waterTopUps = 0;
-                while (waterSpawned < WaterNpcCount
-                    && ActiveWaterNpcs < WaterNpcCount && waterTopUps < WaterNpcCount * 2)
-                {
-                    waterTopUps++;
-                    if (SpawnWaterNpc() != null)
-                    {
-                        waterSpawned++;
-                    }
-                }
-                if (waterSpawned < WaterNpcCount)
-                {
-                    Debug.LogWarning("[NpcSpawner] Water population short: "
-                        + waterSpawned + " of " + WaterNpcCount + " NPCs spawned.");
-                }
-                initialSpawnDone = true;
+                initialSpawnStarted = true;
             }
             catch (Exception e)
             {
+                initialSpawnQueue.Clear();
                 Debug.LogWarning("[NpcSpawner] SpawnInitial failed: " + e.Message);
             }
         }
 
         /// <summary>
+        /// 2026-12-04 (build #91): builds the next
+        /// InitialSpawnsPerFrame entries of the opening population
+        /// (enqueued by SpawnInitial). Called from Update, after the
+        /// Vossk presence gate — so a Vossk queue only drains while
+        /// the player is in the Vossk world, and ClearPopulation
+        /// (leaving the world) drops the unfinished manifest with it.
+        /// Sets initialSpawnDone when the queue drains and warns if
+        /// any build failed all of its retries.
+        /// </summary>
+        private void ProcessInitialSpawnQueue()
+        {
+            if (!initialSpawnStarted || initialSpawnDone)
+            {
+                return;
+            }
+            int budget = InitialSpawnsPerFrame;
+            while (budget > 0 && initialSpawnQueue.Count > 0)
+            {
+                budget--;
+                InitialSpawnEntry entry = initialSpawnQueue.Dequeue();
+                GameObject spawned = null;
+                try
+                {
+                    if (entry.IsWater)
+                    {
+                        spawned = SpawnWaterNpc();
+                    }
+                    else if (entry.IsDriveNpc)
+                    {
+                        spawned = SpawnDriveNpc(entry.DriveOnRoad);
+                    }
+                    else if (entry.IsExtraNeutralAir)
+                    {
+                        spawned = SpawnExtraAirNpc();
+                    }
+                    else
+                    {
+                        spawned = SpawnOne(entry.IsFlyer);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[NpcSpawner] Initial spawn build failed: " + e.Message);
+                }
+                if (spawned != null)
+                {
+                    if (entry.IsWater)
+                    {
+                        initialWaterSpawned++;
+                    }
+                    else if (entry.IsDriveNpc)
+                    {
+                        initialDriveSpawned++;
+                    }
+                    else if (entry.IsExtraNeutralAir)
+                    {
+                        initialExtraSpawned++;
+                    }
+                    else if (entry.IsFlyer)
+                    {
+                        initialAirSpawned++;
+                    }
+                    else
+                    {
+                        initialGroundSpawned++;
+                    }
+                    continue;
+                }
+                // Null spawn: at the cap, the population is already
+                // full — drop the entry (the rest will drop the same
+                // way as the queue drains). Any other null is a
+                // build failure — re-queue for another try, up to 3
+                // attempts, then count it failed.
+                bool atCap = entry.IsWater
+                    ? ActiveWaterNpcs >= WaterNpcCount
+                    : ActiveNpcs >= MaxActiveNpcs;
+                if (!atCap && entry.Attempts < 3)
+                {
+                    entry.Attempts++;
+                    initialSpawnQueue.Enqueue(entry);
+                }
+                else if (!atCap)
+                {
+                    initialFailed++;
+                }
+            }
+            if (initialSpawnQueue.Count == 0)
+            {
+                initialSpawnDone = true;
+                if (initialFailed > 0)
+                {
+                    Debug.LogWarning("[NpcSpawner] Initial population short: "
+                        + initialGroundSpawned + " ground, "
+                        + initialAirSpawned + " air, "
+                        + initialExtraSpawned + " extra air, "
+                        + initialDriveSpawned + " drive, "
+                        + initialWaterSpawned + " water ("
+                        + initialFailed + " failed).");
+                }
+            }
+        }
+
+        /// <summary>
         /// Spawns one neutral NPC with a random garage vehicle, at least
-        /// 150 m from the player. Returns null at the cap of 100 or when
+        /// 150 m from the player. Returns null at the cap of 200 or when
         /// the vehicle could not be built.
         /// </summary>
         public GameObject SpawnOne(bool isFlyer)
@@ -864,7 +1041,14 @@ namespace Groundfire
                 return null;
             }
 
-            VehicleId id = PickRandomVehicleId();
+            // 2026-12-04 (build #91, Jesse — Vossk skies are Vossk
+            // ships): a Vossk flyer is always one of the six Vossk
+            // ships (GoF2 Vossk faction + Hera / Vossk Carrier) —
+            // never a Terran ship or car in the Vossk sky. Ground
+            // NPCs keep the mixed roster (drive-only must be cars).
+            VehicleId id = (World == WorldId.Vossk && isFlyer)
+                ? PickVosskShipId()
+                : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -935,7 +1119,7 @@ namespace Groundfire
         /// police) and never calls the police when destroyed. Voids
         /// always fly; Pirates and Black Guard take the rolled side.
         /// Same health / damage as a hostile NPC (8 hits to kill).
-        /// Returns null at the cap of 100 or when the vehicle could not
+        /// Returns null at the cap of 200 or when the vehicle could not
         /// be built.
         /// </summary>
         public GameObject SpawnHostileRaider(FactionId faction, bool isFlyer)
@@ -1027,7 +1211,7 @@ namespace Groundfire
         /// road network (onRoad) or roams the open terrain
         /// (cross-country), at terrain height, under the 3-hit rule
         /// and the police rules exactly like any neutral NPC.
-        /// Returns null at the cap of 100 or when the vehicle could
+        /// Returns null at the cap of 200 or when the vehicle could
         /// not be built.
         /// </summary>
         public GameObject SpawnDriveNpc(bool onRoad)
@@ -1095,7 +1279,7 @@ namespace Groundfire
         /// becomes Pirates (Voids always fly). Its death counts
         /// toward bounty missions (NpcAI.Die calls
         /// MissionManager.OnRaiderKilled for drive raiders).
-        /// Returns null at the cap of 100 or when the vehicle could
+        /// Returns null at the cap of 200 or when the vehicle could
         /// not be built.
         /// </summary>
         public GameObject SpawnHostileDriveRaider(FactionId faction)
@@ -1537,6 +1721,7 @@ namespace Groundfire
             activeNpcs.Clear();
             activePolice.Clear();
             activeWaterNpcs.Clear();
+            extraNeutralAir.Clear();
             pendingRespawns.Clear();
             policePending = false;
             // 2026-12-03 (build #76 — minimum 100): the population
@@ -1546,6 +1731,11 @@ namespace Groundfire
             // and the Vossk world stays empty forever after the first
             // departure. Terran never calls ClearPopulation, so its
             // flag is untouched.
+            // 2026-12-04 (build #91): the staggered initial-spawn
+            // manifest is dropped too, and the started flag resets so
+            // the next visit re-enqueues it from scratch.
+            initialSpawnQueue.Clear();
+            initialSpawnStarted = false;
             initialSpawnDone = false;
         }
 
@@ -1564,6 +1754,10 @@ namespace Groundfire
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
+            // 2026-12-04 (build #91): an extra neutral air NPC
+            // leaves the index with its slot — its respawn below
+            // comes back neutral (no raider roll).
+            bool isExtraNeutralAir = extraNeutralAir.Remove(npc);
 
             // 2026-11-29 (factions): standing for the kill. Police:
             // -5 Midorian (you destroyed a marshal). Hostile raider
@@ -1618,9 +1812,16 @@ namespace Groundfire
                 // back as a water NPC — no raider roll (water slots
                 // are always raiders in Terran, always neutral in
                 // Vossk).
+                // 2026-12-04 (build #91): an extra neutral air slot
+                // comes back as an extra neutral air NPC — no raider
+                // roll, ever.
                 if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else if (isExtraNeutralAir)
+                {
+                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true);
                 }
                 else
                 {
@@ -1645,6 +1846,10 @@ namespace Groundfire
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
+            // 2026-12-04 (build #91): an extra neutral air NPC
+            // leaves the index with its slot — its respawn below
+            // comes back neutral (no raider roll).
+            bool isExtraNeutralAir = extraNeutralAir.Remove(npc);
             if (!npc.IsPolice)
             {
                 // 2026-12-03 (build #74): a drive NPC's slot comes
@@ -1654,9 +1859,16 @@ namespace Groundfire
                 // back as a water NPC — no raider roll (water slots
                 // are always raiders in Terran, always neutral in
                 // Vossk).
+                // 2026-12-04 (build #91): an extra neutral air slot
+                // comes back as an extra neutral air NPC — no raider
+                // roll, ever.
                 if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else if (isExtraNeutralAir)
+                {
+                    ScheduleRespawn(RespawnDelay, true, isExtraNeutralAir: true);
                 }
                 else
                 {
@@ -2025,7 +2237,8 @@ namespace Groundfire
         }
 
         private void ScheduleRespawn(float delay, bool isFlyer,
-            bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false)
+            bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false,
+            bool isExtraNeutralAir = false)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
@@ -2033,6 +2246,7 @@ namespace Groundfire
             pending.IsDriveNpc = isDriveNpc;
             pending.DriveOnRoad = driveOnRoad;
             pending.IsWater = isWater;
+            pending.IsExtraNeutralAir = isExtraNeutralAir;
             pendingRespawns.Add(pending);
         }
 
@@ -2070,8 +2284,8 @@ namespace Groundfire
             // QUEUED as well as live ones — the roll used to read live
             // raiders only, so a burst of losses could queue several
             // raider entries at once and the live count overshot 2
-            // when they spawned. At the 100 minimum the scheduling
-            // volume is 2.5x, so the burst case is routine, not rare.
+            // when they spawned. At the 200 minimum the scheduling
+            // volume is 5x, so the burst case is routine, not rare.
             if (ActiveRaiders + PendingRaiders < MaxActiveRaiders
                 && UnityEngine.Random.value < RaiderRespawnChance)
             {
@@ -2323,6 +2537,11 @@ namespace Groundfire
             activeNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             activePolice.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             activeWaterNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+            // 2026-12-04 (build #91): the extra-neutral index holds
+            // the same instances — prune dead references with the
+            // lists above so a destroyed NPC can never be mistaken
+            // for a live extra slot.
+            extraNeutralAir.RemoveWhere(delegate (NpcAI npc) { return npc == null; });
         }
 
         private Vector3 PlayerPosition()
