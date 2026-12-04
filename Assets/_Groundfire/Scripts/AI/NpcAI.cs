@@ -308,6 +308,21 @@ namespace Groundfire
         // NPCs on top of each other): a different pass lane, not a
         // nudge — the pass lateral offset is only 15–30 m.
         private const float SeparationAirOffset = 40f;
+        // Wander separation (2026-12-04, build #101, Jesse — NPCs
+        // still clustered): the #48 separation only covered
+        // ENGAGING NPCs, so neutral air NPCs orbiting a town and
+        // ground NPCs driving the road loop could sit on top of
+        // each other. The same 30 m radius now steers wanderers
+        // too. Rate at which a wandering air NPC's orbit centre
+        // drifts away from a neighbour at full repulsion: two
+        // piled NPCs open a 30 m gap in ~1.5 s (each drifts at
+        // this speed, so they part at twice it).
+        private const float WanderOrbitCentreDriftSpeed = 10f;
+        // Exact-overlap fallback (build #101): how close a
+        // neighbour must be for the fallback to fire.
+        // RepulsionFrom returns zero below 0.01 m, so two NPCs on
+        // the same point would otherwise never split.
+        private const float WanderOverlapFallbackDistance = 2f;
         private const float WorldHalfSize = 980f;
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the desert
@@ -1543,7 +1558,21 @@ namespace Groundfire
             Vector3 toWaypoint = waypoint - transform.position;
             toWaypoint.y = 0f;
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
-            MoveInDirection(toWaypoint, speed, dt, true);
+            // 2026-12-04 (build #101, Jesse — NPCs still clustered):
+            // the #48 separation only covered ENGAGING NPCs, so
+            // neutral ground NPCs driving the same triangle to the
+            // same corner piled onto one line. Steer through the
+            // shared rule: the push's toward-waypoint component is
+            // dropped, and a trailing NPC yields so the leader pulls
+            // away and the gap opens.
+            float speedFactor = 1f;
+            Vector3 moveDir = toWaypoint;
+            if (toWaypoint.sqrMagnitude > 0.001f)
+            {
+                moveDir = SeparateGroundMove(transform.position, this,
+                    toWaypoint.normalized, toWaypoint.normalized, out speedFactor);
+            }
+            MoveInDirection(moveDir, speed * speedFactor, dt, true);
         }
 
         /// <summary>
@@ -1630,7 +1659,17 @@ namespace Groundfire
             Vector3 toWaypoint = waypoint - transform.position;
             toWaypoint.y = 0f;
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
-            MoveInDirection(toWaypoint, speed, dt, true);
+            // 2026-12-04 (build #101): same wander separation as
+            // UpdateRoadLoop — drive-only NPCs on the same road
+            // polyline piled onto one line without it.
+            float speedFactor = 1f;
+            Vector3 moveDir = toWaypoint;
+            if (toWaypoint.sqrMagnitude > 0.001f)
+            {
+                moveDir = SeparateGroundMove(transform.position, this,
+                    toWaypoint.normalized, toWaypoint.normalized, out speedFactor);
+            }
+            MoveInDirection(moveDir, speed * speedFactor, dt, true);
         }
 
         /// <summary>Total length of a road polyline (2D).</summary>
@@ -1736,7 +1775,17 @@ namespace Groundfire
             Vector3 toTarget = roamTarget - transform.position;
             toTarget.y = 0f;
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
-            MoveInDirection(toTarget, speed, dt, true);
+            // 2026-12-04 (build #101): same wander separation as
+            // UpdateRoadLoop — cross-country NPCs driving for the
+            // same roam area piled onto one line without it.
+            float speedFactor = 1f;
+            Vector3 moveDir = toTarget;
+            if (toTarget.sqrMagnitude > 0.001f)
+            {
+                moveDir = SeparateGroundMove(transform.position, this,
+                    toTarget.normalized, toTarget.normalized, out speedFactor);
+            }
+            MoveInDirection(moveDir, speed * speedFactor, dt, true);
         }
 
         private void SetupOrbit()
@@ -1768,6 +1817,40 @@ namespace Groundfire
             float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
             float angularSpeed = speed / orbitRadius;
             orbitAngle += orbitDirection * angularSpeed * dt;
+
+            // 2026-12-04 (build #101, Jesse — NPCs still clustered):
+            // the #48 separation only covered ENGAGING NPCs, so
+            // neutral air NPCs orbiting the same town sat on top of
+            // each other — overlapping 60–100 m circles at 12–25 m,
+            // funnelled to the player's town by the 300 m despawn
+            // (#91 tripled the count, so the pile tripled too).
+            // Drift the orbit centre away from neighbours: the drift
+            // is persistent (the centre stays moved), so the circles
+            // spread apart instead of re-overlapping every lap. The
+            // centre is world-clamped so a drifted orbit can never
+            // leave the world; altitude and radius are untouched, so
+            // the NPC keeps orbiting its town the same way.
+            Vector3 push = SeparationOffset(transform.position, this);
+            if (push.sqrMagnitude < 0.0001f
+                && NearestNeighbourDistanceSq(transform.position, this)
+                    < WanderOverlapFallbackDistance * WanderOverlapFallbackDistance)
+            {
+                // Exact overlap: RepulsionFrom returns zero below
+                // 0.01 m, so a pair on the same point would never
+                // split. Fall back to the orbit tangent, with a
+                // per-NPC deterministic sign so the pair moves in
+                // opposite directions along the circle.
+                Vector3 fallbackTangent = new Vector3(
+                    -Mathf.Sin(orbitAngle), 0f, Mathf.Cos(orbitAngle)) * orbitDirection;
+                push = fallbackTangent * ((GetInstanceID() & 1) == 0 ? 1f : -1f);
+            }
+            if (push.sqrMagnitude > 0.0001f)
+            {
+                orbitCentre += push * WanderOrbitCentreDriftSpeed * dt;
+                orbitCentre.x = ClampWorldX(orbitCentre.x);
+                orbitCentre.z = ClampWorldZ(orbitCentre.z);
+                orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+            }
 
             Vector3 centre = orbitCentre;
             Vector3 pos = centre + new Vector3(
@@ -2497,6 +2580,56 @@ namespace Groundfire
                 return Vector3.zero;
             }
             return away / dist * (1f - dist / SeparationRadius);
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #101): squared flat distance to the
+        /// nearest live NPC / raider that can repel this one — the
+        /// same exclusions as ComputeSeparation (self, Dead, moon,
+        /// practice target, water). Returns float.MaxValue when
+        /// there is no such neighbour. Used only to tell an exact
+        /// overlap (no push) apart from empty air, so the orbit
+        /// fallback above fires only when a neighbour is really
+        /// on top of this NPC.
+        /// </summary>
+        private static float NearestNeighbourDistanceSq(Vector3 pos, MonoBehaviour self)
+        {
+            RefreshSeparationSnapshot();
+            float best = float.MaxValue;
+            for (int i = 0; i < s_sepNpcs.Count; i++)
+            {
+                NpcAI npc = s_sepNpcs[i];
+                if (npc == null || (MonoBehaviour)npc == self
+                    || npc.CurrentState == NpcState.Dead
+                    || npc.IsMoonNpc || npc.IsPracticeTarget || npc.IsWater)
+                {
+                    continue;
+                }
+                Vector3 d = new Vector3(
+                    pos.x - npc.transform.position.x, 0f,
+                    pos.z - npc.transform.position.z);
+                if (d.sqrMagnitude < best)
+                {
+                    best = d.sqrMagnitude;
+                }
+            }
+            for (int i = 0; i < s_sepRaiders.Count; i++)
+            {
+                RaiderAI raider = s_sepRaiders[i];
+                if (raider == null || (MonoBehaviour)raider == self
+                    || raider.CurrentState == RaiderState.Dead)
+                {
+                    continue;
+                }
+                Vector3 d = new Vector3(
+                    pos.x - raider.transform.position.x, 0f,
+                    pos.z - raider.transform.position.z);
+                if (d.sqrMagnitude < best)
+                {
+                    best = d.sqrMagnitude;
+                }
+            }
+            return best;
         }
 
         /// <summary>Separation push for an NpcAI (flat, unit-clamped).</summary>
