@@ -96,7 +96,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.243f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubOkeanos:
@@ -109,7 +109,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubTriops:
@@ -122,7 +122,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubDagon:
@@ -135,7 +135,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.545f, 0.545f, 0.545f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubDerketo:
@@ -153,7 +153,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.263f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubNymphe:
@@ -166,7 +166,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.306f, 0.306f, 0.306f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubTitan:
@@ -179,7 +179,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.51f, 0.51f, 0.51f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubHyperion:
@@ -192,7 +192,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.239f, 0.239f, 0.239f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubPontos:
@@ -205,7 +205,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.208f, 1.0f, 1.0f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubLir:
@@ -218,7 +218,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(0.745f, 0.745f, 0.745f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SubAquarius:
@@ -231,7 +231,7 @@ namespace Groundfire
                         HasModel = true,
                         Materials = new SubmarineMaterialSpec[]
                         {
-                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "deep"),
+                            new SubmarineMaterialSpec(1.0f, 0.204f, 0.263f, 0.5f, 0.5f, "deep"),  // build #86: source identity colour (was white 1,1,1)
                         },
                     };
                 case VehicleId.SeaQuest:

@@ -1,15 +1,6 @@
 # CD2GreenBuggy — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+# build #86: single material (merged; all faces UV-mapped into the one atlas)
 newmtl buggy_green
-Ka 0.2 0.2 0.2
-Kd 1.0 1.0 1.0
-Ks 0.4 0.4 0.4
-map_Kd CD2GreenBuggy_tex0.png
-newmtl monster_wheel_yellow
-Ka 0.2 0.2 0.2
-Kd 1.0 1.0 1.0
-Ks 0.4 0.4 0.4
-map_Kd CD2GreenBuggy_tex0.png
-newmtl buggy
 Ka 0.2 0.2 0.2
 Kd 1.0 1.0 1.0
 Ks 0.4 0.4 0.4

@@ -1,10 +1,6 @@
 # CD2NewsVan — Crash Drive 2 (M2H) vehicle, converted for Groundfire
+# build #86: single material (merged; all faces UV-mapped into the one atlas)
 newmtl news_van
-Ka 0.2 0.2 0.2
-Kd 1.0 1.0 1.0
-Ks 0.4 0.4 0.4
-map_Kd CD2NewsVan_tex0.png
-newmtl wheel_03_red
 Ka 0.2 0.2 0.2
 Kd 1.0 1.0 1.0
 Ks 0.4 0.4 0.4
