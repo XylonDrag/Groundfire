@@ -585,6 +585,30 @@ public class KahdorJump : MonoBehaviour
             }
             return;
         }
+        if (target.IsStuntGate)
+        {
+            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // gate row — arrive 40 m short of the Terran gate
+            // on the Dusthaven (approach) side, facing it
+            // (yaw 45) — arriving AT the centre would fire its
+            // trigger and jump the player straight into the
+            // stunt area (the inter-world gate row's rule).
+            // Grounded on the planet, like the Ground-kind
+            // arrival below (a flyer lands first — ToggleFly
+            // refuses in space, so a space jump arrives flying
+            // at the gate, gate style, and lands by hand).
+            // Terran only — the row only exists in Terran (the
+            // stunt area is Terran-only), so the StuntGate
+            // statics are the right gate.
+            if (vc.IsFlying && !JumpGateSystem.IsInSpace)
+            {
+                vc.ToggleFly();
+            }
+            Vector3 pos = StuntGate.TerranGateApproachPosition;
+            JumpGateSystem.TeleportPlayer(pos, StuntGate.TerranGateApproachYaw, false);
+            vc.SnapToGround();
+            return;
+        }
         switch (target.Kind)
         {
             case TargetLockSystem.StationKind.Ground:

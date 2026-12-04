@@ -6,8 +6,14 @@
 // teleport behind LoadingScreen.Run. The stunt area itself is built
 // lazily on the first trip (StuntArea.EnsureBuiltAsync) — never at
 // startup. NOT a TownId (WorldData.WorldOf classifies towns >= 22 as
-// Vossk, so a new TownId would misclassify); no DEST/MAP wiring here.
-// The gate is magenta so it never reads as the cyan space gate.
+// Vossk, so a new TownId would misclassify). The gate is magenta so
+// it never reads as the cyan space gate.
+// 2026-12-04 (build #90, Jesse): the gate fires on a FLY-through
+// too (a second trigger at the ring centre — see BuildGate), and it
+// is a DEST / KAHDOR destination ("Crash Drive Gate", listed by
+// TargetLockSystem.GetAutopilotDestinations / GetKahdorDestinations
+// and engaged by TargetLockSystem.EngageStuntGate, arrived at by
+// KahdorJump.TeleportToDestination).
 using System.Collections;
 using UnityEngine;
 
@@ -54,7 +60,46 @@ namespace Groundfire
         public const float GateRingRadius = 12f;
         public const float GateTubeRadius = 1.5f;
         public const float TriggerRadius = 5f;
+        // 2026-12-04 (build #90, Jesse: fly-through): the ring-centre
+        // trigger's radius — the energy disc's radius (ring minus
+        // 1 m), so any pass through the disc fires it, driving or
+        // flying. Deliberately NOT the full ring radius: at disc
+        // radius the sphere's ground-level cross-section (4.6 m at
+        // the 2 m foot height) stays inside the foot trigger's 5 m,
+        // so the ground behaviour is exactly what it was — the air
+        // trigger adds fly-throughs, it never widens the drive catch.
+        public const float RingTriggerRadius = GateRingRadius - 1f;
         private const float JumpCooldownSeconds = 5f;
+
+        // 2026-12-04 (build #90, Jesse): the Terran gate as a
+        // destination — the DEST / KAHDOR row's position (the
+        // ring's foot, on the ground) and the Kahdor arrival:
+        // 40 m short of the gate on the Dusthaven (approach) side,
+        // facing it (yaw 45, NE) — arriving AT the centre would
+        // fire the trigger and jump straight into the stunt area
+        // (the inter-world gate row's rule). The gate's own return
+        // arrival (TerranArrivalPosition, far side, yaw 225) is
+        // unchanged.
+        public static Vector3 TerranGateGroundPosition
+        {
+            get
+            {
+                return new Vector3(TerranGateXZ.x,
+                    TerrainGenerator.SampleHeight(TerranGateXZ.x, TerranGateXZ.y),
+                    TerranGateXZ.y);
+            }
+        }
+        public static Vector3 TerranGateApproachPosition
+        {
+            get
+            {
+                float yaw = TerranGateYaw * Mathf.Deg2Rad;
+                Vector3 forward = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+                Vector2 xz = TerranGateXZ + new Vector2(forward.x, forward.z) * 40f;
+                return new Vector3(xz.x, TerrainGenerator.SampleHeight(xz.x, xz.y), xz.y);
+            }
+        }
+        public const float TerranGateApproachYaw = 45f;
 
         // Magenta: distinct from the cyan space gates and the amber mine.
         private static readonly Color GateDiscColor = new Color(1.0f, 0.2f, 0.8f, 0.25f);
@@ -324,22 +369,47 @@ namespace Groundfire
 
             // The trigger: 5 m sphere at the ring's foot, 2 m up — only a
             // deliberate drive-through fires it.
+            // 2026-12-04 (build #90, Jesse: the gate must fire on a
+            // FLY-through too): the foot sphere never sees a flyer —
+            // the ring centre is 12 m up and the disc spans 1–23 m,
+            // so flying through the ring passed ~10 m over it. A
+            // second trigger sits at the ring centre, disc radius
+            // (11 m): any pass through the disc fires it, driving or
+            // flying. The foot trigger is kept unchanged so the
+            // ground behaviour is byte-identical to before; a pass
+            // that enters both fires RequestEnter/RequestReturn
+            // twice, and the second call is a no-op (jumpInProgress
+            // is set by the first).
             GameObject trigger = new GameObject("StuntGateTrigger");
             trigger.transform.SetParent(root.transform, false);
             trigger.transform.localPosition = new Vector3(0f, 2f, 0f);
             StuntGateTrigger st = trigger.AddComponent<StuntGateTrigger>();
             st.IsReturnGate = isReturn;
+            GameObject airTrigger = new GameObject("StuntGateTriggerAir");
+            airTrigger.transform.SetParent(root.transform, false);
+            airTrigger.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
+            StuntGateTrigger sat = airTrigger.AddComponent<StuntGateTrigger>();
+            sat.IsReturnGate = isReturn;
+            sat.Radius = RingTriggerRadius;
         }
     }
 
     /// <summary>
     /// Trigger for a stunt gate. Same recipe as MineGatewayTrigger
     /// (sphere + kinematic Rigidbody; the vehicle has none): fires when
-    /// the player's vehicle enters the volume.
+    /// the player's vehicle enters the volume. No direction or facing
+    /// check — any entry fires, from any side, at any angle, driving
+    /// or flying (2026-12-04, build #90: the intermittency report
+    /// was checked against this — there is no directional gate here).
     /// </summary>
     public class StuntGateTrigger : MonoBehaviour
     {
         public bool IsReturnGate;
+
+        // 2026-12-04 (build #90): the sphere's radius — the foot
+        // trigger keeps the drive radius (5 m); the ring-centre
+        // trigger uses the disc radius (see RingTriggerRadius).
+        public float Radius = StuntGate.TriggerRadius;
 
         private StuntGate gate;
 
@@ -347,7 +417,7 @@ namespace Groundfire
         {
             SphereCollider col = gameObject.AddComponent<SphereCollider>();
             col.isTrigger = true;
-            col.radius = StuntGate.TriggerRadius;
+            col.radius = Radius;
             Rigidbody rb = gameObject.GetComponent<Rigidbody>();
             if (rb == null)
             {

@@ -1371,6 +1371,11 @@ namespace Groundfire
         /// gate on the ground side, the return gate in space).</summary>
         public const string JumpgateDestinationName = "Jumpgate";
 
+        /// <summary>2026-12-04 (build #90, Jesse): the Crash
+        /// Drive gate as a destination — the purple ring in the
+        /// desert NE of Dusthaven, in DEST and KAHDOR alike.</summary>
+        public const string StuntGateDestinationName = "Crash Drive Gate";
+
         /// <summary>2026-12-02 (galaxy map, build 20 — inter-world
         /// gate): the DEST row for this world's end of the
         /// inter-world link, named for where it goes — "Vossk
@@ -1407,6 +1412,16 @@ namespace Groundfire
             // ring; Kahdor's own gate row (build 22) is the
             // OTHER world's ring, arrived at 40 m short.
             public bool IsInterWorldGate;
+            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // gate — the purple ring in the desert NE of
+            // Dusthaven. NOT a station: EngageDestination
+            // dispatches it to EngageStuntGate (autopilot to the
+            // ring with a drive-through point past it, so the
+            // trigger fires mid-route), and KahdorJump arrives
+            // 40 m short of it, facing it. The row is Terran
+            // only (the stunt area is Terran-only — no Vossk
+            // copy yet).
+            public bool IsStuntGate;
             // 2026-12-02 (galaxy map, build 22 — Kahdor
             // cross-world): which homeworld this row lives in.
             // DEST rows are always the current world; Kahdor
@@ -1588,6 +1603,36 @@ namespace Groundfire
                     IsMineExit = stations[i].IsMineExit
                 });
             }
+            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // gate — the purple ring in the desert NE of
+            // Dusthaven, a destination in its own right (DEST
+            // and KAHDOR share this list — see
+            // GetKahdorDestinations — so it shows in both
+            // pickers). Terran only: the stunt area is
+            // Terran-only (no Vossk copy yet), so there is no
+            // such row in Vossk. Never underground: no route
+            // from the mine (same rule as the jumpgate row —
+            // EngageStuntGate refuses there too). In space it
+            // stays, like the other ground stations: the route
+            // runs the return-gate leg first (see
+            // EngageStuntGate). Kind Ground, so the HUD marker
+            // and the world-map dot follow from this same list,
+            // and the AUTO cycle never sees it (the cycle reads
+            // BuildStationList, not this list).
+            if (!MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran)
+            {
+                list.Add(new AutopilotDestination
+                {
+                    Name = StuntGateDestinationName,
+                    Position = StuntGate.TerranGateGroundPosition,
+                    IsJumpgate = false,
+                    IsInterWorldGate = false,
+                    IsStuntGate = true,
+                    Kind = StationKind.Ground,
+                    World = WorldId.Terran,
+                    IsMineExit = false
+                });
+            }
             // Underground the exit is already in the station list
             // above (sorted by distance); the ground gate has no
             // route from the mine, so no Jumpgate row at all.
@@ -1642,40 +1687,79 @@ namespace Groundfire
         /// the KAHDOR picker's list. Unlike DEST (current world
         /// only), Kahdor sees BOTH homeworlds — the drive reaches
         /// anywhere in the entire Vossk homeworld, and back.
-        /// Zone rules apply per world: rows in the player's
-        /// current world keep DEST's rules (underground ⇒ mine
-        /// rows only; on land/sea ⇒ no space rows; in space ⇒
-        /// everything), but rows in the OTHER world are never
+        /// 2026-12-04 (build #90, Jesse: the two pickers must
+        /// share the same destinations, Kahdor additionally
+        /// reaching Vossk): the current-world portion IS DEST's
+        /// list — GetAutopilotDestinations() itself, filtered
+        /// to the non-gate rows (stations plus the Crash Drive
+        /// gate row) — so DEST and KAHDOR can never drift apart
+        /// again. The gate rows are NOT reused: DEST's
+        /// inter-world row is THIS world's ring while Kahdor's
+        /// is the OTHER world's ring (same name, different
+        /// ring, by design since builds 20/22) — reusing both
+        /// would put two identically-named "Vossk Gate" rows
+        /// in Kahdor. The gate rows below are the same as
+        /// before (current world's Jumpgate row in space only,
+        /// the other world's always, the inter-world row the
+        /// other world's end). Missions stay DEST-only (they
+        /// are mission targets, not destinations; KahdorJump
+        /// has no mission dispatch) — the one deliberate
+        /// exception to the shared list. Zone rules apply per
+        /// world: rows in the player's current world keep
+        /// DEST's rules (underground ⇒ mine rows only; on
+        /// land/sea ⇒ no space rows; in space ⇒ everything),
+        /// but rows in the OTHER world are never
         /// zone-filtered — the cross-world teleport leaves the
         /// zone by definition, and BeginJump's refusals only
-        /// apply same-world (a Vossk town from the Terran mine,
-        /// a Vossk mine from Terran space, both work). The
-        /// inter-world gate is one row, the other world's end,
-        /// named for where it goes ("Vossk Gate" in Terran) —
-        /// Kahdor arrives 40 m short of it, facing it, so it
-        /// never teleports into the trigger. The return-gate
-        /// ("Jumpgate") row exists per world; the other world's
-        /// carries a " — Vossk" / " — Terran" suffix, like the
-        /// mine-exit row. Vossk rows only appear once the Vossk
-        /// world is built (first travel / gate jump builds it);
-        /// before that the list is Terran-only, exactly as today.
-        /// Stations sort nearest-first across both worlds, then
-        /// the gate rows, like DEST's stations-then-gate order.
+        /// apply same-world (a Vossk town from the Terran
+        /// mine, a Vossk mine from Terran space, both work).
+        /// The return-gate ("Jumpgate") row exists per world;
+        /// the other world's carries a " — Vossk" / " — Terran"
+        /// suffix, like the mine-exit row. Vossk station rows
+        /// only appear once the Vossk world is built (first
+        /// travel / gate jump builds it); before that the
+        /// other-world stations are Terran-only. The
+        /// homeworld rows below are the exception: they are
+        /// always listed, because BeginJump builds Vossk on
+        /// demand (the Vossk homeworld row IS a way into an
+        /// unbuilt Vossk). Order: current-world rows first
+        /// (nearest-first stations, then the Crash Drive gate),
+        /// then the other world's stations nearest-first
+        /// among themselves, then the gate rows, then the
+        /// homeworld rows — the SET is identical to before
+        /// (plus the gate and homeworld rows); only the
+        /// cross-world interleaving by distance is gone.
         /// </summary>
         public static List<AutopilotDestination> GetKahdorDestinations()
         {
             List<AutopilotDestination> list = new List<AutopilotDestination>();
-            List<StationDestination> stations = new List<StationDestination>();
-            stations.AddRange(BuildStationListForWorld(GameManager.CurrentWorld));
+            // Current-world portion: DEST's own list, gate rows
+            // excluded (see the summary — the gate rows are
+            // rebuilt below, Kahdor-style). This keeps every
+            // station plus the Crash Drive gate row identical
+            // between the two pickers, including DEST's zone
+            // filtering (underground ⇒ mine rows only; on
+            // land/sea ⇒ no space rows).
+            List<AutopilotDestination> dest = GetAutopilotDestinations();
+            for (int i = 0; i < dest.Count; i++)
+            {
+                if (dest[i].IsJumpgate || dest[i].IsInterWorldGate)
+                {
+                    continue;
+                }
+                list.Add(dest[i]);
+            }
             // The other world, once it exists — its zones are
             // discovered live, so an unbuilt world contributes
             // nothing (its synthetic rows are gated on the same
-            // flag below).
+            // flag below). Cross-world rows are never
+            // zone-filtered.
             WorldId otherWorld = GameManager.CurrentWorld == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk;
             bool otherBuilt = otherWorld == WorldId.Terran || VosskWorld.IsBuilt;
+            List<StationDestination> otherStations = new List<StationDestination>();
             if (otherBuilt)
             {
-                stations.AddRange(BuildStationListForWorld(otherWorld));
+                otherStations.AddRange(BuildStationListForWorld(otherWorld));
             }
             Vector3 myPos = Vector3.zero;
             GameManager gameManager = GameManager.Instance;
@@ -1683,30 +1767,15 @@ namespace Groundfire
             {
                 myPos = gameManager.PlayerVehicle.transform.position;
             }
-            stations.Sort(delegate (StationDestination a, StationDestination b)
+            otherStations.Sort(delegate (StationDestination a, StationDestination b)
             {
                 float da = Vector3.Distance(a.Position, myPos);
                 float db = Vector3.Distance(b.Position, myPos);
                 return da.CompareTo(db);
             });
-            bool inSpace = JumpGateSystem.IsInSpace;
-            bool underground = MineGateway.IsUnderground;
-            for (int i = 0; i < stations.Count; i++)
+            for (int i = 0; i < otherStations.Count; i++)
             {
-                StationDestination station = stations[i];
-                if (station.World == GameManager.CurrentWorld)
-                {
-                    // Same-world rows keep DEST's zone rules.
-                    if (underground && station.Kind != StationKind.Mine)
-                    {
-                        continue;
-                    }
-                    if (!inSpace && station.Kind == StationKind.Space)
-                    {
-                        continue;
-                    }
-                }
-                // Cross-world rows are never zone-filtered.
+                StationDestination station = otherStations[i];
                 string name = station.Name;
                 if (station.IsMineExit && station.World != GameManager.CurrentWorld)
                 {
@@ -1731,6 +1800,7 @@ namespace Groundfire
             // keeps DEST's space-only rule; the other world's is
             // always offered — the cross-world teleport leaves
             // the zone by definition.
+            bool inSpace = JumpGateSystem.IsInSpace;
             AddKahdorJumpgateRow(list, GameManager.CurrentWorld, inSpace);
             if (otherBuilt)
             {
@@ -1752,7 +1822,43 @@ namespace Groundfire
                     IsMineExit = false
                 });
             }
+            // 2026-12-04 (build #90, Jesse: Kahdor must reach
+            // the Terran homeworld AND the Vossk homeworld, both
+            // ways): both homeworlds as destinations — the
+            // galaxy map's trip endpoints, reached here by
+            // Kahdor instead (the spawn pad: Dusthaven's pad in
+            // Terran, the same pad mirrored in Vossk). Kahdor
+            // only — DEST never lists them (DEST stays
+            // current-world per the shared-list rule). Both rows
+            // always show, from either world: BeginJump builds
+            // Vossk on demand, so the Vossk row works before
+            // the first trip. The same-world row keeps DEST's
+            // zone rule (hidden underground, like a ground
+            // station — BeginJump would refuse it there); the
+            // cross-world row is never filtered (the teleport
+            // leaves the zone).
+            bool underground = MineGateway.IsUnderground;
+            AddHomeworldRow(list, WorldId.Terran, underground);
+            AddHomeworldRow(list, WorldId.Vossk, underground);
             return list;
+        }
+
+        private static void AddHomeworldRow(List<AutopilotDestination> list, WorldId world, bool underground)
+        {
+            if (world == GameManager.CurrentWorld && underground)
+            {
+                return;
+            }
+            list.Add(new AutopilotDestination
+            {
+                Name = GalaxyTravel.DisplayName(world),
+                Position = GalaxyTravel.SpawnPadFor(world),
+                IsJumpgate = false,
+                IsInterWorldGate = false,
+                Kind = StationKind.Ground,
+                World = world,
+                IsMineExit = false
+            });
         }
 
         private static void AddKahdorJumpgateRow(List<AutopilotDestination> list, WorldId world, bool include)
@@ -1804,6 +1910,15 @@ namespace Groundfire
             if (destination.IsInterWorldGate)
             {
                 EngageInterWorldGate();
+                return;
+            }
+            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // gate row — not a station (no garage, no pad), so
+            // the position match below would never find it; it
+            // engages by flag, before that match.
+            if (destination.IsStuntGate)
+            {
+                EngageStuntGate();
                 return;
             }
             // 2026-12-02 (build 32): a mission row engages the
@@ -2396,6 +2511,113 @@ namespace Groundfire
                 return;
             }
             SetStationLock(name, gatePos);
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #90, Jesse): the Crash Drive gate
+        /// as an autopilot destination — the DEST / KAHDOR row
+        /// "Crash Drive Gate". Same shape as EngagePoint (a
+        /// synthetic Ground station at the gate feeds
+        /// BuildWaypoints, so the route is mode-aware like a
+        /// station route: a grounded start on land drives
+        /// straight to the ring; a flying start flies 150 m /
+        /// 14 m over it and descends through the ring; from
+        /// space the return-gate leg comes first — gateIndex 0
+        /// / gateExpectSpace false, exactly like a ground
+        /// station from space). Not a docking run (no 2x, no
+        /// auto-dock — the gate is a ring, not a hangar). The
+        /// route ends 6 m PAST the ring (AppendMineExitDrive-
+        /// Through — the mine exit's proven pattern): the
+        /// autopilot steers through the ring instead of
+        /// arriving short of it, and the trigger fires
+        /// mid-route. Arrive radius 5 m — the smallest the
+        /// controller allows — so the autopilot can only
+        /// disengage 1 m past the ring, after the trigger has
+        /// fired: at 10 m it would disengage 4 m short of the
+        /// ring, one metre inside the foot trigger's edge — a
+        /// race between the trigger and the disengage. Note the
+        /// flying start descends diagonally to the drive-
+        /// through point (the gate waypoint is skipped at 40 m)
+        /// — the air trigger (11 m sphere at the ring centre)
+        /// is what catches that descent, not the foot sphere.
+        /// Guards: garage open, underground ("Drive through
+        /// the return portal first" — no route from the mine),
+        /// and Terran-only (a stale row in Vossk — the stunt
+        /// area is Terran-only). The lock HUD reads "TARGET —
+        /// Crash Drive Gate N m".
+        /// </summary>
+        private void EngageStuntGate()
+        {
+            if (controller == null)
+            {
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
+                }
+                return;
+            }
+            if (MineGateway.IsUnderground)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
+                }
+                return;
+            }
+            if (GameManager.CurrentWorld != WorldId.Terran)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Crash Drive Gate is in the Terran homeworld", 2f);
+                }
+                return;
+            }
+            Vector3 gatePos = StuntGate.TerranGateGroundPosition;
+            StationDestination gate = new StationDestination
+            {
+                Name = StuntGateDestinationName,
+                Position = gatePos,
+                Kind = StationKind.Ground,
+                Town = TownId.Dusthaven,
+                ArriveRadius = 5f
+            };
+            bool startInSpace = JumpGateSystem.IsInSpace;
+            bool startGrounded = !controller.IsFlying && !controller.IsDiving;
+            Vector3[] waypoints = BuildWaypoints(gate, startInSpace, controller.IsDiving,
+                startGrounded, controller.transform.position);
+            // The route's last waypoint is the ring — extend it
+            // 6 m past, so the autopilot passes through the ring
+            // instead of arriving short of it (the mine exit's
+            // pattern). For a flying start the previous waypoint
+            // sits directly above the gate, so the direction
+            // falls back to east — the trigger fires at the ring
+            // itself either way, so the exit direction does not
+            // matter here.
+            waypoints = AppendMineExitDriveThrough(waypoints, controller.transform.position);
+            int gateIndex = -1;
+            bool gateExpectSpace = false;
+            if (startInSpace)
+            {
+                // A ground destination from space: BuildWaypoints
+                // prefixed the return-gate leg, which advances
+                // when the space flag flips (same as EngageStation).
+                gateIndex = 0;
+                gateExpectSpace = false;
+            }
+            controller.EngageAutopilot(waypoints, 5f, gateIndex, gateExpectSpace);
+            if (!controller.IsAutopilotActive)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+            SetStationLock(StuntGateDestinationName, waypoints[waypoints.Length - 1]);
         }
 
         /// <summary>
