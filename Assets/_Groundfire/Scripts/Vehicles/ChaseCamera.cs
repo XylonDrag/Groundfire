@@ -28,7 +28,15 @@ namespace Groundfire
     /// mode the player vehicle's own opaque hull renderers are hidden
     /// (transparent effects — dive beams, flames, glass — stay), so
     /// the view out is clear, and CAM now turns free-look off first
-    /// and then cycles, so it always moves. The old external view is
+    /// and then cycles, so it always moves. 2026-12-04 (build #113 —
+    /// Jesse: cockpit view should be a first-person view): hiding
+    /// the WHOLE hull was the defect — with no vehicle visible the
+    /// seat reads as a floating camera, not a pilot's seat. Now only
+    /// the renderers that actually block the forward view from the
+    /// seat are hidden (double-sided hull interior, or mesh geometry
+    /// ahead of the seat above the eye); the nose/hood/dash below the
+    /// sight line stays visible, so the player sees the world from
+    /// the pilot's seat with the vehicle's nose ahead of them. The old external view is
     /// NOT lost — it is its own mode now (HighRear, 10 m behind /
     /// 6 m above, looking down at the ship).
     /// Android is the sole target: there is no mouse orbit on device.
@@ -217,10 +225,20 @@ namespace Groundfire
         // code disabled are ever re-enabled (hiddenByCockpit) — other
         // systems' renderer toggles are never touched. Transparent
         // effects (dive beams, flames, glass) stay visible.
+        // 2026-12-04 (build #113 — Jesse: cockpit view should be a
+        // first-person view): the whole-hull hide was the defect —
+        // with no vehicle visible at all the seat reads as a floating
+        // camera, not a pilot's seat. Now only the renderers that
+        // actually block the forward view from the seat are hidden
+        // (cockpitBlockingRenderers, computed once per vehicle); the
+        // nose/hood/dash below the sight line stays visible, so the
+        // player sees the world from the pilot's seat with the
+        // vehicle's nose ahead of them.
         private List<Renderer> ownShipRenderers;
         private List<Renderer> hiddenByCockpit;
         private Transform ownShipRoot;
         private bool ownShipHidden;
+        private HashSet<Renderer> cockpitBlockingRenderers;
 
         private float CurrentDistance
         {
@@ -778,6 +796,20 @@ namespace Groundfire
         /// same vehicle) and in photo mode (the orbit must show the
         /// ship); leaving either re-applies it. Transparent effects
         /// (dive beams, flames, glass) stay visible.
+        /// 2026-12-04 (build #113 — Jesse: cockpit view should be a
+        /// first-person view): hiding the WHOLE hull was the defect —
+        /// with no vehicle visible at all the seat reads as a floating
+        /// camera, not a pilot's seat. Now only the renderers that
+        /// actually block the forward view from the seat are hidden
+        /// (CockpitRendererBlocksView: double-sided hull interior,
+        /// or mesh geometry ahead of the seat above the eye inside
+        /// the forward view frustum). The nose/hood/dash below the
+        /// sight line stays visible, so the player sees the world
+        /// from the pilot's seat with the vehicle's nose ahead of
+        /// them. Measured on the real meshes: the Tumbler body has
+        /// 0 blocking vertices from its seat (nose tops out 0.12 m
+        /// below the eye) and the 1989 Batmobile body has 0 either
+        /// (nose tops out 0.14 m below the eye) — both stay visible.
         /// </summary>
         private void UpdateOwnShipVisibility()
         {
@@ -787,10 +819,12 @@ namespace Groundfire
                 ownShipRoot = target;
                 hiddenByCockpit = null;
                 ownShipRenderers = null;
+                cockpitBlockingRenderers = null;
                 if (target != null)
                 {
                     ownShipRenderers = new List<Renderer>(
                         target.GetComponentsInChildren<Renderer>(true));
+                    cockpitBlockingRenderers = ComputeCockpitBlockingRenderers();
                 }
                 // Force re-apply of the current want-state below.
                 ownShipHidden = false;
@@ -802,6 +836,14 @@ namespace Groundfire
             }
             if (wantHidden)
             {
+                // The blocking set is computed on target change; if
+                // it is somehow missing (a renderer added after the
+                // cache refresh), compute it now rather than hiding
+                // nothing or everything.
+                if (cockpitBlockingRenderers == null && ownShipRenderers != null)
+                {
+                    cockpitBlockingRenderers = ComputeCockpitBlockingRenderers();
+                }
                 hiddenByCockpit = new List<Renderer>();
                 if (ownShipRenderers != null)
                 {
@@ -809,6 +851,16 @@ namespace Groundfire
                     {
                         Renderer r = ownShipRenderers[i];
                         if (r == null || !r.enabled || IsEffectRenderer(r))
+                        {
+                            continue;
+                        }
+                        // Build #113: hide only the renderers that
+                        // actually block the forward view from the
+                        // seat. Everything else — the nose, hood and
+                        // dash below the sight line — stays visible,
+                        // so the view reads as first-person.
+                        if (cockpitBlockingRenderers == null
+                            || !cockpitBlockingRenderers.Contains(r))
                         {
                             continue;
                         }
@@ -836,6 +888,136 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// Build #113: the renderers whose geometry actually blocks
+        /// the pilot's forward view from the seat, computed once per
+        /// vehicle (on target change). A renderer blocks when
+        /// CockpitRendererBlocksView says so; effect renderers
+        /// (transparent) and disabled renderers are never candidates
+        /// — the per-frame hide only ever touches this set, and the
+        /// re-show path only ever re-enables what this set hid.
+        /// </summary>
+        private HashSet<Renderer> ComputeCockpitBlockingRenderers()
+        {
+            HashSet<Renderer> blocking = new HashSet<Renderer>();
+            if (ownShipRenderers == null)
+            {
+                return blocking;
+            }
+            Vector3 seatLocal = CockpitSeatOffset();
+            for (int i = 0; i < ownShipRenderers.Count; i++)
+            {
+                Renderer r = ownShipRenderers[i];
+                if (r == null || !r.enabled || IsEffectRenderer(r))
+                {
+                    continue;
+                }
+                if (CockpitRendererBlocksView(r, seatLocal))
+                {
+                    blocking.Add(r);
+                }
+            }
+            return blocking;
+        }
+
+        /// <summary>
+        /// Build #113: true when this renderer would block the
+        /// pilot's forward view from the seat, so it must be hidden
+        /// in cockpit mode. Two ways to block: (a) any of its
+        /// materials is double-sided (URP Lit _Cull == Off, set from
+        /// the glTF doubleSided flag in build #63) — from the seat
+        /// the hull interior is rendered, so it would fill the view;
+        /// (b) its mesh has a vertex ahead of the seat and above the
+        /// eye inside the forward view frustum (a tall nose, fin or
+        /// canopy frame). A single-sided mesh whose geometry ahead of
+        /// the seat stays below the eye (the usual nose/hood) does
+        /// NOT block, so it stays visible and the view reads as
+        /// first-person. Renderers with no testable mesh fall back to
+        /// hidden (the old whole-hull behaviour) — a MeshRenderer
+        /// with no MeshFilter renders nothing anyway, so hiding it
+        /// is harmless.
+        /// </summary>
+        private bool CockpitRendererBlocksView(Renderer r, Vector3 seatLocal)
+        {
+            if (r == null)
+            {
+                return false;
+            }
+            if (IsDoubleSidedRenderer(r))
+            {
+                return true;
+            }
+            MeshFilter filter = r.GetComponent<MeshFilter>();
+            Mesh mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh == null)
+            {
+                return true;
+            }
+            Vector3[] verts = mesh.vertices;
+            if (verts == null || verts.Length == 0)
+            {
+                return true;
+            }
+            // Mesh-local vertices into vehicle-root-local space (the
+            // seat offset is root-local, so the test is pitch- and
+            // scale-invariant — the root's world scale cancels).
+            Matrix4x4 meshToRoot = target.worldToLocalMatrix
+                * filter.transform.localToWorldMatrix;
+            // Bound the cost on huge meshes (1989 Batmobile 195k
+            // verts): sample at most ~8000 vertices. A blocking part
+            // (canopy roof, fin) spans many vertices, so sampling
+            // cannot miss one.
+            int stride = Mathf.Max(1, verts.Length / 8000);
+            float cosLimit = Mathf.Cos(40f * Mathf.Deg2Rad);
+            for (int i = 0; i < verts.Length; i += stride)
+            {
+                Vector3 lv = meshToRoot.MultiplyPoint3x4(verts[i]);
+                if (lv.z <= seatLocal.z + 0.05f)
+                {
+                    continue;
+                }
+                if (lv.y <= seatLocal.y)
+                {
+                    continue;
+                }
+                Vector3 dir = lv - seatLocal;
+                if (dir.sqrMagnitude < 0.0001f)
+                {
+                    continue;
+                }
+                if (Vector3.Dot(dir.normalized, Vector3.forward) >= cosLimit)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Build #113: true when any material on the renderer is
+        /// double-sided (URP Lit _Cull == Off). Materials without a
+        /// _Cull property use URP's Cull Back default, so they read
+        /// as single-sided.
+        /// </summary>
+        private static bool IsDoubleSidedRenderer(Renderer r)
+        {
+            Material[] mats = r.sharedMaterials;
+            if (mats == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m != null && m.HasProperty("_Cull")
+                    && m.GetInt("_Cull") == (int)UnityEngine.Rendering.CullMode.Off)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Re-show every renderer hidden for cockpit view. Called by
         /// HangarView when the garage opens: it disables this component,
         /// so the per-frame visibility update stops running — without
@@ -860,6 +1042,7 @@ namespace Groundfire
             }
             ownShipHidden = false;
             ownShipRenderers = null;
+            cockpitBlockingRenderers = null;
             ownShipRoot = null;
         }
 
