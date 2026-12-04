@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -24,9 +25,18 @@ namespace Groundfire
     /// the ocean's east edge — drawing it to scale would crush the
     /// homeworld to a sliver, so it is an edge marker instead
     /// ("STUNT AREA ▶"); the Terran stunt gate itself (-450, -450)
-    /// IS inside the land rect and gets a real dot.
+    /// IS inside the land rect and gets a real dot ("STUNT AREA",
+    /// build 92 — Jesse named the gate).
     ///
-    /// VIEW-ONLY: no tap-to-travel — DEST already does travel.
+    /// TAP-TO-TRAVEL (build 92, Jesse): tapping a dot or its
+    /// label offers travel there ("Travel to X?") — towns go
+    /// through TargetLockSystem.EngageTown, everything else
+    /// through EngageDestination with the matching row from
+    /// GetAutopilotDestinations (the stunt gate by its
+    /// IsStuntGate flag, the jump gate by IsInterWorldGate,
+    /// the target range and space stations by position).
+    /// A tap on empty map does nothing. The prompt bar hides
+    /// on close, on world change, and on ✕.
     /// Does NOT pause the game (same as the galaxy map).
     ///
     /// WIRING (MobileControls.cs, build 36): the WORLD MAP button
@@ -102,6 +112,29 @@ namespace Groundfire
         // Per-open dot/label objects (rebuilt on Open + world change).
         private readonly List<GameObject> dotObjects = new List<GameObject>();
         private readonly List<LabelEntry> labelEntries = new List<LabelEntry>();
+
+        // 2026-12-04 (build #92, Jesse): tap-to-travel targets,
+        // rebuilt with the dots on Open + world change.
+        private enum TapKind { Town, StuntGate, InterWorldGate, Place }
+
+        private struct TapTarget
+        {
+            public string displayName;
+            public Vector3 worldPos;
+            public TapKind kind;
+            public TownId? town; // only when kind == Town
+            public Vector2 dotPos; // map coords of the dot / label centre
+            public RectTransform labelRect; // live rect — DeoverlapLabels moves it
+            public bool isEdge;
+        }
+
+        private readonly List<TapTarget> tapTargets = new List<TapTarget>();
+        private TapTarget pendingTarget;
+        private bool hasPendingTarget;
+
+        // Travel prompt bar (built once with the chrome).
+        private GameObject travelPromptRoot;
+        private Text travelPromptLabel;
 
         // Live markers, built once with the chrome, repositioned.
         private Text playerArrowText;
@@ -206,6 +239,7 @@ namespace Groundfire
 
         public void Close()
         {
+            HideTravelPrompt();
             if (mapRoot != null)
             {
                 mapRoot.SetActive(false);
@@ -478,6 +512,71 @@ namespace Groundfire
             missionLabelRect.pivot = new Vector2(0f, 0.5f);
             missionLabelRect.sizeDelta = new Vector2(10f, LabelHeight);
 
+            // 2026-12-04 (build #92, Jesse): tap-to-travel —
+            // a transparent catcher over the whole map area
+            // (last child, so it sits above the dots and labels,
+            // which are raycastTarget=false and need no clicks).
+            // A tap on a dot / label offers travel there; a tap
+            // on empty map does nothing (the dim blocker outside
+            // the panel still closes the map).
+            GameObject catcherObj = new GameObject("MapTapCatcher");
+            catcherObj.transform.SetParent(mapAreaRect, false);
+            Image catcherImage = catcherObj.AddComponent<Image>();
+            catcherImage.color = new Color(0f, 0f, 0f, 0f);
+            RectTransform catcherRect = catcherObj.GetComponent<RectTransform>();
+            catcherRect.anchorMin = Vector2.zero;
+            catcherRect.anchorMax = Vector2.one;
+            catcherRect.offsetMin = Vector2.zero;
+            catcherRect.offsetMax = Vector2.zero;
+            MapTapHandler tapHandler = catcherObj.AddComponent<MapTapHandler>();
+            tapHandler.map = this;
+
+            // 2026-12-04 (build #92, Jesse): the tap-to-travel
+            // prompt bar — "Travel to X?" with TRAVEL / ✕. A
+            // panel child, added after the map area, so its
+            // buttons sit above the tap catcher. Hidden until a
+            // dot is tapped; hidden again on close / ✕ / travel.
+            GameObject promptObj = new GameObject("TravelPrompt");
+            promptObj.transform.SetParent(panelObj.transform, false);
+            Image promptImage = promptObj.AddComponent<Image>();
+            promptImage.color = new Color(0.14f, 0.16f, 0.22f, 0.97f);
+            RectTransform promptRect = promptObj.GetComponent<RectTransform>();
+            promptRect.anchorMin = new Vector2(0.5f, 0f);
+            promptRect.anchorMax = new Vector2(0.5f, 0f);
+            promptRect.pivot = new Vector2(0.5f, 0f);
+            promptRect.sizeDelta = new Vector2(560f, 48f);
+            promptRect.anchoredPosition = new Vector2(0f, 36f);
+            travelPromptRoot = promptObj;
+
+            travelPromptLabel = CreateLabel(promptObj.transform, string.Empty, 18);
+            travelPromptLabel.alignment = TextAnchor.MiddleLeft;
+            RectTransform promptLabelRect = travelPromptLabel.rectTransform;
+            promptLabelRect.anchorMin = new Vector2(0f, 0f);
+            promptLabelRect.anchorMax = new Vector2(0f, 1f);
+            promptLabelRect.pivot = new Vector2(0f, 0.5f);
+            promptLabelRect.anchoredPosition = new Vector2(14f, 0f);
+            promptLabelRect.sizeDelta = new Vector2(340f, 0f);
+
+            Button travelButton = CreatePromptButton(promptObj.transform, "TRAVEL");
+            RectTransform travelRect = travelButton.GetComponent<RectTransform>();
+            travelRect.anchorMin = new Vector2(1f, 0.5f);
+            travelRect.anchorMax = new Vector2(1f, 0.5f);
+            travelRect.pivot = new Vector2(1f, 0.5f);
+            travelRect.anchoredPosition = new Vector2(-58f, 0f);
+            travelRect.sizeDelta = new Vector2(110f, 36f);
+            travelButton.onClick.AddListener(OnTravelTapped);
+
+            Button promptCloseButton = CreatePromptButton(promptObj.transform, "✕");
+            RectTransform promptCloseRect = promptCloseButton.GetComponent<RectTransform>();
+            promptCloseRect.anchorMin = new Vector2(1f, 0.5f);
+            promptCloseRect.anchorMax = new Vector2(1f, 0.5f);
+            promptCloseRect.pivot = new Vector2(1f, 0.5f);
+            promptCloseRect.anchoredPosition = new Vector2(-8f, 0f);
+            promptCloseRect.sizeDelta = new Vector2(40f, 36f);
+            promptCloseButton.onClick.AddListener(OnPromptCloseTapped);
+
+            promptObj.SetActive(false);
+
             mapRoot.SetActive(false);
         }
 
@@ -487,9 +586,12 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-04 (build #92): the tap-to-travel hint
+            // rides in the subtitle — the legend is already
+            // full at 12 pt.
             subtitleText.text = shownWorld == WorldId.Vossk
-                ? "VOSSK HOMEWORLD"
-                : "TERRAN HOMEWORLD";
+                ? "VOSSK HOMEWORLD — tap a dot to travel"
+                : "TERRAN HOMEWORLD — tap a dot to travel";
         }
 
         // ---------- dots (rebuilt on Open + world change) ----------
@@ -505,6 +607,10 @@ namespace Groundfire
             }
             dotObjects.Clear();
             labelEntries.Clear();
+            // 2026-12-04 (build #92): the dots moved — any
+            // pending travel target is stale with them.
+            tapTargets.Clear();
+            HideTravelPrompt();
             shownWorldOffsetX = WorldData.WorldOffsetFor(shownWorld);
             if (mapAreaRect == null)
             {
@@ -531,7 +637,7 @@ namespace Groundfire
                 {
                     Vector3 pos = WorldData.TownPos(town);
                     string name = MissionText.TownName(town);
-                    AddDot(pos, name, StationColor(name, pos));
+                    AddDot(pos, name, StationColor(name, pos), town);
                 }
                 catch (System.Exception e)
                 {
@@ -542,11 +648,14 @@ namespace Groundfire
 
             // Terran stunt gate (-450, -450): inside the land rect,
             // so it gets a real dot. No Vossk stunt gate exists.
+            // 2026-12-04 (build #92, Jesse): the gate is named
+            // "Stunt Area" — the dot carries the name, like the
+            // DEST / KAHDOR row and the in-world label.
             if (shownWorld == WorldId.Terran)
             {
                 Vector3 gatePos = new Vector3(
                     StuntGate.TerranGateXZ.x, 0f, StuntGate.TerranGateXZ.y);
-                AddDot(gatePos, "STUNT GATE", StuntGateColor);
+                AddDot(gatePos, "STUNT AREA", StuntGateColor, TapKind.StuntGate);
             }
 
             // 2026-12-02 (build #46 — target practice range): a
@@ -554,7 +663,7 @@ namespace Groundfire
             // range centre is on land at (1800, -300) /
             // (21800, -300), same position the DEST entry routes
             // to, so the map can never disagree with the world).
-            AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor);
+            AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor, TapKind.Place);
 
             // Jump gate: off-map east in both worlds (Terran
             // 8800, Vossk 28800). Labelled edge marker, never a
@@ -563,7 +672,7 @@ namespace Groundfire
                 + new Vector3(shownWorldOffsetX, 0f, 0f);
             AddEdgeMarker(jumpPos,
                 TargetLockSystem.InterWorldGateDestinationName(shownWorld),
-                GateEdgeColor);
+                GateEdgeColor, TapKind.InterWorldGate);
 
             // Stunt area itself: far east off-map (rect x
             // 59,300–60,820). Edge marker at the Terran gate's
@@ -571,7 +680,7 @@ namespace Groundfire
             if (shownWorld == WorldId.Terran)
             {
                 AddEdgeMarker(new Vector3(60000f, 0f, -450f),
-                    "STUNT AREA", StuntGateColor);
+                    "STUNT AREA", StuntGateColor, TapKind.StuntGate);
             }
 
             // Space + Moon stations, only while in space (the
@@ -592,7 +701,7 @@ namespace Groundfire
                             continue;
                         }
                         AddEdgeMarker(dest.Position, dest.Name,
-                            StationColor(dest.Name, dest.Position));
+                            StationColor(dest.Name, dest.Position), TapKind.Place);
                     }
                 }
             }
@@ -600,7 +709,17 @@ namespace Groundfire
             DeoverlapLabels();
         }
 
-        private void AddDot(Vector3 worldPos, string name, Color color)
+        private void AddDot(Vector3 worldPos, string name, Color color, TownId town)
+        {
+            AddDotCore(worldPos, name, color, TapKind.Town, town);
+        }
+
+        private void AddDot(Vector3 worldPos, string name, Color color, TapKind kind)
+        {
+            AddDotCore(worldPos, name, color, kind, null);
+        }
+
+        private void AddDotCore(Vector3 worldPos, string name, Color color, TapKind kind, TownId? town)
         {
             Vector2 p = MapTransform(worldPos);
             GameObject dotObj = new GameObject("Dot_" + name);
@@ -642,9 +761,24 @@ namespace Groundfire
                 width = width,
             });
             dotObjects.Add(label.gameObject);
+
+            // 2026-12-04 (build #92): tap-to-travel — the dot
+            // and its label are one target. The label rect is
+            // read live at tap time (DeoverlapLabels moves it),
+            // so the stored RectTransform stays correct.
+            tapTargets.Add(new TapTarget
+            {
+                displayName = name,
+                worldPos = worldPos,
+                kind = kind,
+                town = town,
+                dotPos = p,
+                labelRect = labelRect,
+                isEdge = false,
+            });
         }
 
-        private void AddEdgeMarker(Vector3 worldPos, string name, Color color)
+        private void AddEdgeMarker(Vector3 worldPos, string name, Color color, TapKind kind)
         {
             // Clamp the point into the drawn rect (inset 18 px),
             // then label it with an arrow in the direction of the
@@ -682,6 +816,22 @@ namespace Groundfire
             labelRect.sizeDelta = new Vector2(label.preferredWidth + 6f, LabelHeight);
             labelRect.anchoredPosition = p;
             dotObjects.Add(label.gameObject);
+
+            // 2026-12-04 (build #92): tap-to-travel — the edge
+            // marker is its own target; the label IS the hit
+            // area (no dot). worldPos is the REAL position
+            // (off-map), never the clamped marker position, so
+            // the destination match below sees the true point.
+            tapTargets.Add(new TapTarget
+            {
+                displayName = name,
+                worldPos = worldPos,
+                kind = kind,
+                town = null,
+                dotPos = p,
+                labelRect = labelRect,
+                isEdge = true,
+            });
         }
 
         /// <summary>Label de-overlap (AABB, not just y): two
@@ -796,6 +946,227 @@ namespace Groundfire
             float px = (worldPos.x - ox) * mapScale - mapPixelW * 0.5f;
             float py = (worldPos.z - oz) * mapScale - mapPixelH * 0.5f;
             return new Vector2(px, py);
+        }
+
+        // ---------- tap-to-travel (build #92, Jesse) ----------
+
+        /// <summary>Click forwarder for the map-area tap
+        /// catcher (the DEST rows' DestRowTapHandler shape):
+        /// IPointerClickHandler only fires on a tap, not a
+        /// drag, so a swipe across the map never trips travel.</summary>
+        private class MapTapHandler : MonoBehaviour, IPointerClickHandler
+        {
+            public WorldMapUI map;
+
+            public void OnPointerClick(PointerEventData eventData)
+            {
+                if (map != null)
+                {
+                    map.OnMapAreaTapped(eventData);
+                }
+            }
+        }
+
+        private void OnMapAreaTapped(PointerEventData eventData)
+        {
+            if (mapAreaRect == null || eventData == null)
+            {
+                return;
+            }
+            Vector2 local;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                mapAreaRect, eventData.position, eventData.pressEventCamera, out local))
+            {
+                return;
+            }
+            TapTarget? best = null;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < tapTargets.Count; i++)
+            {
+                TapTarget target = tapTargets[i];
+                float score;
+                if (!TapHit(target, local, out score))
+                {
+                    continue;
+                }
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = target;
+                }
+            }
+            // A tap on empty map does nothing — the dim
+            // blocker outside the panel still closes the map.
+            if (best.HasValue)
+            {
+                ShowTravelPrompt(best.Value);
+            }
+        }
+
+        /// <summary>Hit test for one target: the dot (22 px
+        /// touch slop) or its label's live rect; edge markers
+        /// are label-only. Score is the distance to the dot /
+        /// label centre — the nearest hit wins when labels
+        /// overlap.</summary>
+        private bool TapHit(TapTarget target, Vector2 p, out float score)
+        {
+            score = float.MaxValue;
+            if (target.isEdge)
+            {
+                if (!LabelHit(target.labelRect, p, 10f))
+                {
+                    return false;
+                }
+                score = Vector2.Distance(p, target.labelRect.anchoredPosition);
+                return true;
+            }
+            float d = Vector2.Distance(p, target.dotPos);
+            if (d <= 22f)
+            {
+                score = d;
+                return true;
+            }
+            if (LabelHit(target.labelRect, p, 8f))
+            {
+                score = d;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>A label's rect in map-area coords, from
+        /// its live anchored position + pivot (DeoverlapLabels
+        /// moves labels after RebuildDots, so the rect is read
+        /// at tap time, never cached).</summary>
+        private static bool LabelHit(RectTransform rt, Vector2 p, float pad)
+        {
+            if (rt == null)
+            {
+                return false;
+            }
+            Vector2 ap = rt.anchoredPosition;
+            Vector2 size = rt.sizeDelta;
+            Vector2 pivot = rt.pivot;
+            float x0 = ap.x - pivot.x * size.x - pad;
+            float x1 = ap.x + (1f - pivot.x) * size.x + pad;
+            float y0 = ap.y - pivot.y * size.y - pad;
+            float y1 = ap.y + (1f - pivot.y) * size.y + pad;
+            return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+        }
+
+        private void ShowTravelPrompt(TapTarget target)
+        {
+            pendingTarget = target;
+            hasPendingTarget = true;
+            if (travelPromptLabel != null)
+            {
+                travelPromptLabel.text = "Travel to " + target.displayName + "?";
+            }
+            if (travelPromptRoot != null)
+            {
+                travelPromptRoot.SetActive(true);
+            }
+        }
+
+        private void HideTravelPrompt()
+        {
+            hasPendingTarget = false;
+            if (travelPromptRoot != null)
+            {
+                travelPromptRoot.SetActive(false);
+            }
+        }
+
+        private void OnPromptCloseTapped()
+        {
+            AudioManager.PlayClick();
+            HideTravelPrompt();
+        }
+
+        private void OnTravelTapped()
+        {
+            AudioManager.PlayClick();
+            if (!hasPendingTarget)
+            {
+                return;
+            }
+            TapTarget target = pendingTarget;
+            HideTravelPrompt();
+            Close();
+            TravelTo(target);
+        }
+
+        /// <summary>Engage travel to a tapped target through
+        /// the existing mechanisms — towns through
+        /// EngageTown (the mission board's tap-to-travel,
+        /// build 30), everything else through
+        /// EngageDestination with the matching row from
+        /// GetAutopilotDestinations. Guards and toasts are
+        /// the destinations' own (garage open, no vehicle,
+        /// underground) — the map never invents a route.</summary>
+        private void TravelTo(TapTarget target)
+        {
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
+                }
+                return;
+            }
+            if (target.kind == TapKind.Town && target.town.HasValue)
+            {
+                lockSystem.EngageTown(target.town.Value);
+                return;
+            }
+            List<TargetLockSystem.AutopilotDestination> dests =
+                TargetLockSystem.GetAutopilotDestinations();
+            TargetLockSystem.AutopilotDestination? match = null;
+            if (dests != null)
+            {
+                for (int i = 0; i < dests.Count; i++)
+                {
+                    TargetLockSystem.AutopilotDestination d = dests[i];
+                    if (target.kind == TapKind.StuntGate && d.IsStuntGate)
+                    {
+                        match = d;
+                        break;
+                    }
+                    if (target.kind == TapKind.InterWorldGate && d.IsInterWorldGate)
+                    {
+                        match = d;
+                        break;
+                    }
+                    // Target range + space stations: no flag of
+                    // their own, so match by position. 150 m is
+                    // generous (garage zones are 25 m) and the
+                    // list holds one row per position, so the
+                    // first match is the only match.
+                    if (target.kind == TapKind.Place
+                        && Vector3.Distance(d.Position, target.worldPos) < 150f)
+                    {
+                        match = d;
+                        break;
+                    }
+                }
+            }
+            if (match.HasValue)
+            {
+                lockSystem.EngageDestination(match.Value);
+                return;
+            }
+            if (HUD.IsCreated)
+            {
+                if (target.kind == TapKind.InterWorldGate)
+                {
+                    HUD.Instance.ShowMessage("The jump gate is only reachable from space", 2.5f);
+                }
+                else
+                {
+                    HUD.Instance.ShowMessage("No route to " + target.displayName, 2f);
+                }
+            }
         }
 
         /// <summary>Station-kind colours — the HUD's
@@ -1010,6 +1381,35 @@ namespace Groundfire
             Outline outline = label.gameObject.AddComponent<Outline>();
             outline.effectColor = Color.black;
             outline.effectDistance = new Vector2(1f, -1f);
+        }
+
+        /// <summary>Plain text button (Image + Button + Text,
+        /// no label measuring) for the travel prompt bar —
+        /// the build-24 lesson, same shape as the close
+        /// button below. The caller sets the size.</summary>
+        private static Button CreatePromptButton(Transform parent, string text)
+        {
+            GameObject buttonObj = new GameObject("PromptButton_" + text);
+            buttonObj.transform.SetParent(parent, false);
+            Image buttonImage = buttonObj.AddComponent<Image>();
+            buttonImage.color = new Color(0.2f, 0.22f, 0.28f, 1f);
+            buttonImage.sprite = GoF2RoundButtonStyle.Centre;
+            Button button = buttonObj.AddComponent<Button>();
+            GameObject textObj = new GameObject("Label");
+            textObj.transform.SetParent(buttonObj.transform, false);
+            Text label = textObj.AddComponent<Text>();
+            label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            label.text = text;
+            label.fontSize = 18;
+            label.color = Color.white;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+            RectTransform textRect = textObj.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = Vector2.zero;
+            textRect.offsetMax = Vector2.zero;
+            return button;
         }
 
         /// <summary>Plain 44x44 close button (Image + Button +

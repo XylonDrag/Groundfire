@@ -2,15 +2,17 @@
 // A gate pair between the Terran desert (near Dusthaven) and the stunt
 // area: drive through the Terran ring to reach the stunt tracks, drive
 // through the stunt ring to come home. Same recipe as the mine gateway
-// (MineGateway): a visible ring + trigger sphere, a cooldown, and the
-// teleport behind LoadingScreen.Run. The stunt area itself is built
+// (MineGateway): a visible ring + trigger sphere and the
+// teleport behind LoadingScreen.Run — no cooldown (build
+// #92 removed it; the arrival stop kills the momentum
+// instead, so every pass fires). The stunt area itself is built
 // lazily on the first trip (StuntArea.EnsureBuiltAsync) — never at
 // startup. NOT a TownId (WorldData.WorldOf classifies towns >= 22 as
 // Vossk, so a new TownId would misclassify). The gate is magenta so
 // it never reads as the cyan space gate.
 // 2026-12-04 (build #90, Jesse): the gate fires on a FLY-through
 // too (a second trigger at the ring centre — see BuildGate), and it
-// is a DEST / KAHDOR destination ("Crash Drive Gate", listed by
+// is a DEST / KAHDOR destination ("Stunt Area", listed by
 // TargetLockSystem.GetAutopilotDestinations / GetKahdorDestinations
 // and engaged by TargetLockSystem.EngageStuntGate, arrived at by
 // KahdorJump.TeleportToDestination).
@@ -69,7 +71,19 @@ namespace Groundfire
         // so the ground behaviour is exactly what it was — the air
         // trigger adds fly-throughs, it never widens the drive catch.
         public const float RingTriggerRadius = GateRingRadius - 1f;
-        private const float JumpCooldownSeconds = 5f;
+
+        // 2026-12-04 (build #92, Jesse — the gate intermittency
+        // fix): there is NO jump cooldown any more. The old 5 s
+        // request-time arming (build #90's finding) is what made
+        // the gate "not work sometimes": the teleport never
+        // zeroed the vehicle's speed, so the vehicle coasted
+        // back into the ring inside the 5 s window and the pass
+        // was swallowed silently. The arrival stop below kills
+        // the momentum instead, so every pass through the ring
+        // fires — and an arrival 40 m / 64 m short of a trigger
+        // can never re-fire by accident. jumpInProgress alone
+        // serializes jumps (a pass entering both trigger
+        // spheres fires the second call as a no-op).
 
         // 2026-12-04 (build #90, Jesse): the Terran gate as a
         // destination — the DEST / KAHDOR row's position (the
@@ -111,7 +125,18 @@ namespace Groundfire
         private static StuntGate instance;
 
         private bool jumpInProgress;
-        private float jumpCooldownUntil;
+
+        // 2026-12-04 (build #92): the arrival stop — the
+        // vehicle the teleports braked to a standstill, and
+        // whether the brake is still holding it. Released in
+        // Update once Speed has fallen to a standstill (or the
+        // autopilot takes over, or the vehicle changes).
+        private bool brakingAfterArrival;
+        private VehicleController brakeVehicle;
+
+        // 2026-12-04 (build #92): the Terran gate's floating
+        // "STUNT AREA" label (billboarded in Update).
+        private Transform terranGateLabel;
 
         private Material terranDiscMat;
         private Material stuntDiscMat;
@@ -160,12 +185,47 @@ namespace Groundfire
             {
                 stuntDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
             }
+
+            // 2026-12-04 (build #92): billboard the "STUNT
+            // AREA" label so it reads from any approach —
+            // Y-only, so it never tips over.
+            if (terranGateLabel != null && Camera.main != null)
+            {
+                Vector3 toCam = Camera.main.transform.position - terranGateLabel.position;
+                float yaw = Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg;
+                terranGateLabel.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+
+            // 2026-12-04 (build #92): release the arrival
+            // brake once the vehicle has stopped (or the
+            // autopilot has taken over — it overwrites the
+            // input locals, so the brake is inert under it —
+            // or the player vehicle changed / vanished). The
+            // brake only exists to kill arrival momentum, never
+            // to hold the player: the moment it has done its
+            // job it lets go.
+            if (brakingAfterArrival)
+            {
+                VehicleController vc = GameManager.Instance != null
+                    ? GameManager.Instance.PlayerVehicle : null;
+                bool done = vc == null || vc != brakeVehicle
+                    || vc.IsAutopilotActive || vc.Speed <= 0.5f;
+                if (done)
+                {
+                    if (brakeVehicle != null)
+                    {
+                        brakeVehicle.ClearExternalInput();
+                    }
+                    brakingAfterArrival = false;
+                    brakeVehicle = null;
+                }
+            }
         }
 
         /// <summary>Called by StuntGateTrigger at the Terran ring.</summary>
         public void RequestEnter()
         {
-            if (jumpInProgress || Time.time < jumpCooldownUntil || IsInStuntArea)
+            if (jumpInProgress || IsInStuntArea)
             {
                 return;
             }
@@ -173,14 +233,13 @@ namespace Groundfire
             {
                 return;
             }
-            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
             StartCoroutine(JumpRoutine(true));
         }
 
         /// <summary>Called by StuntGateTrigger at the stunt return ring.</summary>
         public void RequestReturn()
         {
-            if (jumpInProgress || Time.time < jumpCooldownUntil || !IsInStuntArea)
+            if (jumpInProgress || !IsInStuntArea)
             {
                 return;
             }
@@ -188,7 +247,6 @@ namespace Groundfire
             {
                 return;
             }
-            jumpCooldownUntil = Time.time + JumpCooldownSeconds;
             StartCoroutine(JumpRoutine(false));
         }
 
@@ -242,6 +300,7 @@ namespace Groundfire
             vc.transform.rotation = Quaternion.Euler(0f, StuntArrivalYaw, 0f);
             vc.SyncHeading();
             vc.SnapToGround();
+            StopAfterArrival(vc);
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Stunt area — drive the tracks, mind the loops", 4f);
@@ -269,10 +328,40 @@ namespace Groundfire
             vc.transform.rotation = Quaternion.Euler(0f, TerranArrivalYaw, 0f);
             vc.SyncHeading();
             vc.SnapToGround();
+            StopAfterArrival(vc);
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Back in the Dustlands", 4f);
             }
+        }
+
+        /// <summary>2026-12-04 (build #92, Jesse — the gate
+        /// intermittency fix): kill arrival momentum. The
+        /// teleports land the player 40 m (Terran) / 64 m
+        /// (stunt) short of a gate, facing it — at entry speed
+        /// the vehicle would coast straight into the ring and
+        /// re-fire the trigger before the player can react
+        /// (the old 5 s request-time cooldown used to swallow
+        /// that pass, which is what made the gate "not work
+        /// sometimes"). The speed is zeroed with the public
+        /// external-input brake (the KahdorJump pattern —
+        /// VehicleController.Speed has no public setter): full
+        /// brake until Speed falls to a standstill, then the
+        /// brake releases in Update. At BrakeDecel 40 the
+        /// worst case (50 m/s, the fastest top speed) stops
+        /// in ~31 m — inside the 40 m arrival gap, so the
+        /// vehicle can never reach the ring on momentum alone.
+        /// The autopilot overwrites the input locals, so
+        /// engaging AUTO during the stop releases it at once.</summary>
+        private void StopAfterArrival(VehicleController vc)
+        {
+            if (vc == null)
+            {
+                return;
+            }
+            vc.SetExternalInput(0f, 0f, true);
+            brakeVehicle = vc;
+            brakingAfterArrival = true;
         }
 
         private void OnApplySaveData(SaveData data)
@@ -366,6 +455,32 @@ namespace Groundfire
             UnityEngine.Object.Destroy(column.GetComponent<Collider>());
             column.GetComponent<MeshRenderer>().sharedMaterial =
                 JumpGateSystem.MakeTransparentUnlit(GateColumnColor);
+
+            // 2026-12-04 (build #92, Jesse): the Terran gate is
+            // named "Stunt Area" — a floating label above the
+            // ring, so the name reads in the world itself (the
+            // return gate, the way home, carries no label).
+            // TextMesh (legacy 3D text, Arial — no TextMeshPro
+            // in this project), billboarded in Update so it
+            // reads from any approach. A child of the gate root,
+            // so SpaceVisibility hides it with the gate in
+            // space. No collider, and 3 m above the ring top, so
+            // it can never block a drive- or fly-through.
+            if (!isReturn)
+            {
+                GameObject labelObj = new GameObject("GateLabel");
+                labelObj.transform.SetParent(root.transform, false);
+                labelObj.transform.localPosition =
+                    new Vector3(0f, GateRingRadius + 15f, 0f);
+                TextMesh label = labelObj.AddComponent<TextMesh>();
+                label.text = "STUNT AREA";
+                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                label.fontSize = 48;
+                label.characterSize = 0.1f;
+                label.anchor = TextAnchor.MiddleCenter;
+                label.color = Color.white;
+                terranGateLabel = labelObj.transform;
+            }
 
             // The trigger: 5 m sphere at the ring's foot, 2 m up — only a
             // deliberate drive-through fires it.

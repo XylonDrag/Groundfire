@@ -1371,10 +1371,13 @@ namespace Groundfire
         /// gate on the ground side, the return gate in space).</summary>
         public const string JumpgateDestinationName = "Jumpgate";
 
-        /// <summary>2026-12-04 (build #90, Jesse): the Crash
-        /// Drive gate as a destination — the purple ring in the
-        /// desert NE of Dusthaven, in DEST and KAHDOR alike.</summary>
-        public const string StuntGateDestinationName = "Crash Drive Gate";
+        /// <summary>2026-12-04 (build #90, Jesse): the Stunt
+        /// Area gate as a destination — the purple ring in the
+        /// desert NE of Dusthaven, in DEST and KAHDOR alike.
+        /// 2026-12-04 (build #92, Jesse): named "Stunt Area" —
+        /// the gate's name in the world, on the maps and in the
+        /// pickers alike.</summary>
+        public const string StuntGateDestinationName = "Stunt Area";
 
         /// <summary>2026-12-02 (galaxy map, build 20 — inter-world
         /// gate): the DEST row for this world's end of the
@@ -1412,7 +1415,7 @@ namespace Groundfire
             // ring; Kahdor's own gate row (build 22) is the
             // OTHER world's ring, arrived at 40 m short.
             public bool IsInterWorldGate;
-            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // 2026-12-04 (build #90, Jesse): the Stunt Area
             // gate — the purple ring in the desert NE of
             // Dusthaven. NOT a station: EngageDestination
             // dispatches it to EngageStuntGate (autopilot to the
@@ -1603,7 +1606,7 @@ namespace Groundfire
                     IsMineExit = stations[i].IsMineExit
                 });
             }
-            // 2026-12-04 (build #90, Jesse): the Crash Drive
+            // 2026-12-04 (build #90, Jesse): the Stunt Area
             // gate — the purple ring in the desert NE of
             // Dusthaven, a destination in its own right (DEST
             // and KAHDOR share this list — see
@@ -2516,7 +2519,7 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-04 (build #90, Jesse): the Crash Drive gate
         /// as an autopilot destination — the DEST / KAHDOR row
-        /// "Crash Drive Gate". Same shape as EngagePoint (a
+        /// "Stunt Area". Same shape as EngagePoint (a
         /// synthetic Ground station at the gate feeds
         /// BuildWaypoints, so the route is mode-aware like a
         /// station route: a grounded start on land drives
@@ -2544,7 +2547,7 @@ namespace Groundfire
         /// the return portal first" — no route from the mine),
         /// and Terran-only (a stale row in Vossk — the stunt
         /// area is Terran-only). The lock HUD reads "TARGET —
-        /// Crash Drive Gate N m".
+        /// Stunt Area N m".
         /// </summary>
         private void EngageStuntGate()
         {
@@ -2572,7 +2575,7 @@ namespace Groundfire
             {
                 if (HUD.IsCreated)
                 {
-                    HUD.Instance.ShowMessage("Crash Drive Gate is in the Terran homeworld", 2f);
+                    HUD.Instance.ShowMessage("Stunt Area is in the Terran homeworld", 2f);
                 }
                 return;
             }
