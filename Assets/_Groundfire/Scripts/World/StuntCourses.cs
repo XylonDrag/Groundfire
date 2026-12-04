@@ -21,7 +21,7 @@ namespace Groundfire
     /// StuntScoring (spins, flips, airtime, drift, gaps, clean
     /// landings — banked continuously at banked / 50 cash).
     ///
-    /// COURSES (plan SU; world = origin + plan*40; north = -Z):
+    /// COURSES (plan SU; world = origin + plan*1 (build #87: 1 SU is 1 m); north = -Z):
     ///   1 Spine Sprint — entry spine, 6 gates north along x 0.
     ///   2 Ramp Field Run — west column of the ramp field, 4 gates
     ///     (big_ramp, car_ramp, small_ramp_half, finish).
@@ -58,13 +58,13 @@ namespace Groundfire
     /// Next gate gold, upcoming cyan, passed green.
     ///
     /// THE GAP DECKS ARE NOT JUMPABLE BY DRIVING (found while
-    /// designing course 5): the deck-1 gap is 36 SU (1,440 m) wide
-    /// and the decks sit 24 SU (960 m) up; at 48 m/s (84 boosted) a
-    /// car crosses 1,440 m in 17–30 s but falls 960 m in ~10 s, and
-    /// the crest launch only fires on a rising slope, never off a
-    /// flat deck edge — so no driving line spans the gap. Course 5
-    /// therefore runs on the ground UNDER gap deck 2, through the
-    /// gap's shadow, with the decks overhead. A future build could
+    /// designing course 5): the deck-1 gap is 36 m wide and the decks
+    /// sit 24 m up; at 48 m/s (84 boosted) a car crosses 36 m in
+    /// 0.75 s (0.43 s) but drops only ~2.8 m (~0.9 m) in that time —
+    /// and landing on deck 2 would need to GAIN 24 m, which the crest
+    /// launch never gives off a flat deck edge — so no driving line
+    /// spans the gap. Course 5 therefore runs on the ground UNDER gap
+    /// deck 2, through the gap's shadow, with the decks overhead. A future build could
     /// add a real jump (kicker + launch) if Jesse wants the decks
     /// themselves driven.
     ///
@@ -89,8 +89,10 @@ namespace Groundfire
 
         public const int RewardCredits = 10000;
 
-        // Popup / run radii (metres — the area is x40, the speeds are
-        // not, so these are ~7x the sky course's, not 40x).
+        // Popup / run radii (metres — player-scale, not area-scale:
+        // the sky course uses the same 500 m since build #34, and the
+        // nearest course start is 134 m away, so the nearest-wins
+        // selection below keeps them from fighting).
         private const float PopupRadius = 500f;
         private const float PopupDismissDistance = 1200f;
         private const float RepromptClearDistance = 1000f;
@@ -140,12 +142,12 @@ namespace Groundfire
                 StartX = 0f, StartZ = 460f, StartYaw = 180f,
                 Gates = new GateDef[]
                 {
-                    new GateDef { X = 0f, Z = 400f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 0f, Z = 320f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 0f, Z = 240f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 0f, Z = 160f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 0f, Z = 80f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 0f, Z = 0f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 0f, Z = 400f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 0f, Z = 320f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 0f, Z = 240f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 0f, Z = 160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 0f, Z = 80f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 0f, Z = 0f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -156,13 +158,13 @@ namespace Groundfire
                 {
                     // big_ramp (-520, 400): gate at the ramp midpoint
                     // (local z 16, profile ~7.8 SU).
-                    new GateDef { X = -520f, Z = 384f, PlanY = 8f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = -520f, Z = 384f, PlanY = 8f, Yaw = 180f, HalfWidth = 2.5f },
                     // car_ramp (-520, 280): tiny ramp, gate at its centre.
-                    new GateDef { X = -520f, Z = 280f, PlanY = 3f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = -520f, Z = 280f, PlanY = 3f, Yaw = 180f, HalfWidth = 2.5f },
                     // small_ramp_half (-520, 160): midpoint (local z 8,
                     // profile ~2.3 SU).
-                    new GateDef { X = -520f, Z = 144f, PlanY = 2f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = -520f, Z = 60f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = -520f, Z = 144f, PlanY = 2f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = -520f, Z = 60f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -174,14 +176,14 @@ namespace Groundfire
                     // big_looping 1 at (0, -160): entry gate on the
                     // ground at the loop's bottom point; the loop lock
                     // engages just before the crossing.
-                    new GateDef { X = 0f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 0f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                     // Exit gate 80 SU past the loop's bottom point.
-                    new GateDef { X = 0f, Z = -240f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 0f, Z = -240f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                     // big_looping 2 at (0, -320).
-                    new GateDef { X = 0f, Z = -320f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 0f, Z = -320f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                     // Finish 60 SU past loop 2 — clear of gap deck 1,
                     // whose south slab edge is at z -400.
-                    new GateDef { X = 0f, Z = -380f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 0f, Z = -380f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -196,11 +198,11 @@ namespace Groundfire
                     // slope around z 466 — a gate at z 480 would be
                     // crossed mid-air, above its band). Heights are the
                     // slope height at each z: 105 * (480 - z) / 320.
-                    new GateDef { X = 301f, Z = 440f, PlanY = 13f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 301f, Z = 360f, PlanY = 39f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 301f, Z = 280f, PlanY = 66f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 301f, Z = 200f, PlanY = 92f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 301f, Z = 160f, PlanY = 105f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 301f, Z = 440f, PlanY = 13f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 301f, Z = 360f, PlanY = 39f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 301f, Z = 280f, PlanY = 66f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 301f, Z = 200f, PlanY = 92f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 301f, Z = 160f, PlanY = 105f, Yaw = 180f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -209,13 +211,13 @@ namespace Groundfire
                 StartX = 246f, StartZ = -164f, StartYaw = 90f,
                 Gates = new GateDef[]
                 {
-                    // Under gap deck 2 (slabs at y 24 SU, 960 m up):
+                    // Under gap deck 2 (slabs at y 24 SU, 24 m up):
                     // west group, the gap shadow (corona at (356, -150)),
                     // east group, finish. All on the ground.
-                    new GateDef { X = 310f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
-                    new GateDef { X = 356f, Z = -150f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
-                    new GateDef { X = 402f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
-                    new GateDef { X = 466f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
+                    new GateDef { X = 310f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
+                    new GateDef { X = 356f, Z = -150f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
+                    new GateDef { X = 402f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
+                    new GateDef { X = 466f, Z = -164f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -225,11 +227,11 @@ namespace Groundfire
                 Gates = new GateDef[]
                 {
                     // The middle three checkpoint_plane banners
-                    // (z -540). Wider corridor (300 m) — the banners
-                    // are 1,600 m wide; the rings mark the gate.
-                    new GateDef { X = -240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 300f },
-                    new GateDef { X = 0f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 300f },
-                    new GateDef { X = 240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 300f },
+                    // (z -540). Wider corridor (7.5 m) — the banners
+                    // are 40 m wide; the rings mark the gate.
+                    new GateDef { X = -240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
+                    new GateDef { X = 0f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
+                    new GateDef { X = 240f, Z = -540f, PlanY = 0f, Yaw = 90f, HalfWidth = 7.5f },
                 },
             },
             new CourseDef
@@ -240,10 +242,10 @@ namespace Groundfire
                 {
                     // Small ring centre (490, 30), mid-point, big ring
                     // centre (490, -340), finish.
-                    new GateDef { X = 490f, Z = 30f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 490f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 490f, Z = -340f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = 490f, Z = -520f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
+                    new GateDef { X = 490f, Z = 30f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 490f, Z = -160f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 490f, Z = -340f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = 490f, Z = -520f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -254,9 +256,9 @@ namespace Groundfire
                 {
                     // East along the rails. The train spans x -634..-476,
                     // so the start (and gate 1) sit east of it.
-                    new GateDef { X = -200f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
-                    new GateDef { X = 80f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
-                    new GateDef { X = 360f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
+                    new GateDef { X = -200f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
+                    new GateDef { X = 80f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
+                    new GateDef { X = 360f, Z = 520f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
                 },
             },
             new CourseDef
@@ -268,10 +270,10 @@ namespace Groundfire
                     // A lap around the volcano pool (-560, -500):
                     // east edge southbound, south edge westbound, west
                     // edge northbound, north edge eastbound (finish).
-                    new GateDef { X = -500f, Z = -500f, PlanY = 0f, Yaw = 0f, HalfWidth = 100f },
-                    new GateDef { X = -560f, Z = -560f, PlanY = 0f, Yaw = 270f, HalfWidth = 100f },
-                    new GateDef { X = -620f, Z = -500f, PlanY = 0f, Yaw = 180f, HalfWidth = 100f },
-                    new GateDef { X = -560f, Z = -440f, PlanY = 0f, Yaw = 90f, HalfWidth = 100f },
+                    new GateDef { X = -500f, Z = -500f, PlanY = 0f, Yaw = 0f, HalfWidth = 2.5f },
+                    new GateDef { X = -560f, Z = -560f, PlanY = 0f, Yaw = 270f, HalfWidth = 2.5f },
+                    new GateDef { X = -620f, Z = -500f, PlanY = 0f, Yaw = 180f, HalfWidth = 2.5f },
+                    new GateDef { X = -560f, Z = -440f, PlanY = 0f, Yaw = 90f, HalfWidth = 2.5f },
                 },
             },
         };
@@ -443,7 +445,11 @@ namespace Groundfire
                     Mesh torus;
                     if (!meshByRadius.TryGetValue(radius, out torus))
                     {
-                        float tube = Mathf.Max(2f, radius * 0.04f);
+                        // Tube = 10% of the radius — the sky course's
+                        // ratio (12 m ring, 1.2 m tube). The old 2 m
+                        // floor was a blob on a 2.5 m ring (build #87:
+                        // HalfWidth went 100 m -> 2.5 m with the rescale).
+                        float tube = radius * 0.1f;
                         torus = JumpGateSystem.BuildTorusMesh(radius, tube, 28, 10);
                         meshByRadius[radius] = torus;
                     }

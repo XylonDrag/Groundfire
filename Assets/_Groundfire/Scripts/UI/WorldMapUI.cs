@@ -20,7 +20,7 @@ namespace Groundfire
     /// the build-32 language). The jump gate and the stunt area sit
     /// outside the drawn rect, so they are labelled edge markers,
     /// never fake positions inside it. The CD2 stunt area (plan
-    /// origin world x 60000, rect x 32,000–92,000) is ~27 km east of
+    /// origin world x 60000, rect x 59,300–60,820) is ~54 km east of
     /// the ocean's east edge — drawing it to scale would crush the
     /// homeworld to a sliver, so it is an edge marker instead
     /// ("STUNT AREA ▶"); the Terran stunt gate itself (-450, -450)
@@ -566,7 +566,7 @@ namespace Groundfire
                 GateEdgeColor);
 
             // Stunt area itself: far east off-map (rect x
-            // 32,000–92,000). Edge marker at the Terran gate's
+            // 59,300–60,820). Edge marker at the Terran gate's
             // map height; Terran only.
             if (shownWorld == WorldId.Terran)
             {

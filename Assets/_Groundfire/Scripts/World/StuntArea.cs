@@ -1,14 +1,22 @@
-// Groundfire — Crash Drive 2 stunt area (build #27, 2026-12-02, Jesse).
-// ALL of CD2's stunt tracks in ONE area at x40 (S2, Jesse 2026-12-02
-// 13:16 — S1 x4 kickers rejected; loops genuinely drivable at x40).
-// The area is its own region east of the Vossk homeworld, ~9x the land
-// rect in each linear dimension. Sources: the real CD2 meshes/textures
+// Groundfire — Crash Drive 2 stunt area (build #27, 2026-12-02, Jesse;
+// rescaled x40 -> x1 in build #87, 2026-12-04, Jesse: the x40 area was
+// 60,000 x 50,000 m with a 1,280 m road and loops 2,560 m across. The
+// S2 "vehicle-proportional" reasoning compared the loop diameter to the
+// vehicle's 1994 OBJ units as if they were metres; in metres the car
+// is 6.85 m, so the loop was really 374 car lengths. 1 SU is 1 m in
+// CD2's world (a CD2 car is 4-5 SU, and the spec Lengths ARE the SU
+// bounds used as metres), so x1 IS the authored scale: 32 m road,
+// 64 m loops, 1,520 x 1,250 m area — a stunt park, not a continent.
+// The return gate ends up 64 m from the arrival point instead of
+// 2,560 m, so the way home is findable. Terran-only: no Vossk stunt
+// area exists (build #27 predates the standing every-world rule;
+// a Vossk copy is a separate decision for Jesse, not this build).
+// Sources: the real CD2 meshes/textures
 // (~/workspace/crashdrive2/stunt_objects/, placement_plan.md §2) —
-// never a lookalike. Everything offline. No courses, no scoring, no
-// controls in this build — the area only (those are later builds).
+// never a lookalike. Everything offline.
 // Credit is already in (M2H CreditsUI entry, build #23).
 //
-// Layout (plan SU, x = east, z = south, y = up; world = origin + plan*40):
+// Layout (plan SU, x = east, z = south, y = up; world = origin + plan*Scale):
 //   A entry spine (x 0, z +480..-512)  B ramp field (west)  C loop zone
 //   D mega ramps (SE)  E jump gaps  F race gates (z -540)  G graveyard
 //   H small ring arena (+490,+30)  E-NE big ring arena (+490,-340)
@@ -30,23 +38,56 @@ namespace Groundfire
 {
     public static class StuntArea
     {
-        // S2 — x40 (Jesse 2026-12-02). Every plan coordinate and every
-        // per-instance scale is multiplied by this.
-        public const float Scale = 40f;
+        // Build #87 (2026-12-04, Jesse): x1 — 1 SU is 1 m in CD2's
+        // world, so the plan coords ARE metres. Every plan coordinate
+        // and every per-instance scale is multiplied by this.
+        public const float Scale = 1f;
 
         // Plan origin in world coords: plan (0, 0) -> world (60000, 0).
+        // Unchanged by the rescale — the area shrinks in place around
+        // the plan origin, so the arrival point, the return gate and
+        // every prop keep their relative layout.
         public const float OriginX = 60000f;
         public const float OriginZ = 0f;
 
-        // Plan span x -650..+750, z -600..+550 -> world x 34000..90000,
-        // z -24000..+22000. Stunt rect with margin: x 32000..92000,
-        // z -26000..+24000 (60,000 x 50,000). Clear of Terran terrain
-        // (x -3300..3300), Vossk terrain (x 16700..23300), the inter-world
-        // corridor (x ~7000..29000) and both space boxes.
-        public const float RectMinX = 32000f;
-        public const float RectMaxX = 92000f;
-        public const float RectMinZ = -26000f;
-        public const float RectMaxZ = 24000f;
+        // Plan span x -650..+750, z -600..+550 (props to +813/-668 with
+        // extents, yaw-aware) -> world x 59332..60813, z -640..+544.
+        // Stunt rect with margin (plan -700..+820, -650..+600):
+        // x 59300..60820, z -650..+600 (1,520 x 1,250). Clear of Terran
+        // terrain (x -3300..3300), Vossk terrain (x 16700..23300), the
+        // inter-world corridor (x ~7000..29000) and both space boxes.
+        public const float RectMinX = 59300f;
+        public const float RectMaxX = 60820f;
+        public const float RectMinZ = -650f;
+        public const float RectMaxZ = 600f;
+
+        // 2026-12-04 (build #87): the pre-rescale rect (x40) — only
+        // for remapping old saves (see RemapOldPosition). The new rect
+        // sits inside it, so a save is remapped only when it is in the
+        // old rect but OUTSIDE the new one; a save already in the new
+        // rect is untouched, and no Terran/Vossk/space/mine save can
+        // ever be inside the old rect (all of those top out at x 29000).
+        public const float OldRectMinX = 32000f;
+        public const float OldRectMaxX = 92000f;
+        public const float OldRectMinZ = -26000f;
+        public const float OldRectMaxZ = 24000f;
+        public const float OldScale = 40f;
+
+        public static bool ContainsOld(float x, float z)
+        {
+            return x >= OldRectMinX && x <= OldRectMaxX && z >= OldRectMinZ && z <= OldRectMaxZ;
+        }
+
+        /// <summary>Remap a position saved in the old x40 area to the
+        /// same plan point at the new scale (x and z through the plan
+        /// coords, y divided by the old scale — a save on the 4200 m
+        /// HugeRamp lands on the 105 m one).</summary>
+        public static Vector3 RemapOldPosition(Vector3 oldPos)
+        {
+            float planX = (oldPos.x - OriginX) / OldScale;
+            float planZ = (oldPos.z - OriginZ) / OldScale;
+            return new Vector3(OriginX + planX * Scale, oldPos.y / OldScale, OriginZ + planZ * Scale);
+        }
 
         public static bool Contains(float x, float z)
         {
@@ -62,11 +103,12 @@ namespace Groundfire
 
         // A ramp counts as ground only when the vehicle is at or above it
         // (minus this tolerance): a vehicle on the ground under an
-        // elevated ramp must NOT snap up onto it. 300 m covers the
-        // steepest entry step (the bridge on-ramps step up 4 SU = 160 m
+        // elevated ramp must NOT snap up onto it. 7.5 m covers the
+        // steepest entry step (the bridge on-ramps step up 4 SU = 4 m
         // at their base, plus the profile's 1 SU start) while staying
-        // far below the HugeRamp kicker (105 SU = 4200 m up).
-        public const float RampTolerance = 300f;
+        // far below the HugeRamp kicker (105 SU = 105 m up). Was 300 m
+        // at x40 (same 7.5 SU).
+        public const float RampTolerance = 7.5f;
 
         // --- drivable surfaces (built lazily from StuntPlacements) ---
 
@@ -157,7 +199,7 @@ namespace Groundfire
             }
         }
 
-        // World -> a surface's local frame (plan SU, before the x40 factor):
+        // World -> a surface's local frame (plan SU, before the area factor):
         // translate to the placement origin, rotate by -yaw, divide by the
         // per-instance scale. Yaw is about Y, so local Y is just the plan
         // height above the placement origin.
@@ -703,7 +745,7 @@ namespace Groundfire
             UnityEngine.Object.Destroy(death.GetComponent<Collider>());
             death.GetComponent<MeshRenderer>().sharedMaterial = slabMat;
             // Lava surface: flat red plane 47.1 x 60.2 SU at y +2 SU, glowing.
-            // The Plane primitive is 10x10 units, so the scale is size*40/10.
+            // The Plane primitive is 10x10 units, so the scale is size/10.
             Material lavaMat = WorldMaterials.GetEmissive(new Color(1.0f, 0.15f, 0.05f), false);
             GameObject lava = GameObject.CreatePrimitive(PrimitiveType.Plane);
             lava.name = "VolcanoLava";

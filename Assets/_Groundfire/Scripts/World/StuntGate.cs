@@ -28,8 +28,10 @@ namespace Groundfire
         public const float StuntGateYaw = 0f;
 
         // Arrival in the stunt area: the spine's south end (plan +16,+480),
-        // facing north (yaw 180) into the area — 2560 m west of the return
-        // gate, so there is no accidental re-trigger.
+        // facing north (yaw 180) into the area — 64 m west of the return
+        // gate (was 2560 m at x40, which is why the way home was
+        // unfindable), so there is no accidental re-trigger: the arrival
+        // point is 64 m from the gate and the trigger is 5 m.
         public static readonly Vector3 StuntArrivalPosition =
             new Vector3(StuntArea.WorldX(16f), 0f, StuntArea.WorldZ(480f));
         public const float StuntArrivalYaw = 180f;
@@ -235,7 +237,25 @@ namespace Groundfire
             // Vossk save restore in GameManager). The load runs behind
             // LoadingScreen.Run already, so the synchronous build happens
             // under that screen; Terran/Vossk loads are untouched.
-            if (data == null || !StuntArea.Contains(data.playerPosition.x, data.playerPosition.z))
+            if (data == null)
+            {
+                return;
+            }
+
+            // 2026-12-04 (build #87 — CD2 area rescaled x40 -> x1): a save
+            // made inside the old x40 area loads at a stale position (up
+            // to 60 km across, far outside the new rect) and would strand
+            // the player in the void. Remap it through the plan coords
+            // (same plan point, new scale) so the player lands at the same
+            // spot in the shrunken area, then restore normally. A save
+            // already inside the new rect is untouched.
+            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z)
+                && StuntArea.ContainsOld(data.playerPosition.x, data.playerPosition.z))
+            {
+                data.playerPosition = StuntArea.RemapOldPosition(data.playerPosition);
+            }
+
+            if (!StuntArea.Contains(data.playerPosition.x, data.playerPosition.z))
             {
                 return;
             }

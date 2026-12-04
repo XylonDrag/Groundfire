@@ -38,16 +38,17 @@ namespace Groundfire
     ///   RoadBuilder, RoadBuilderVossk, PropPlacer, PropPlacerVossk — roads, driveways, glows,
     ///     rails and ground props (children of the builder hosts; neither builder has an Update).
     ///   StuntArea, StuntVolcano — the CD2 stunt area: all 283 props + the volcano slabs. The
-    ///     stunt rect (x 32000..92000) sits 4 km from the Vossk space zone, inside the far clip.
+    ///     stunt rect (x 59300..60800) sits ~30 km east of the Vossk space zone, far beyond
+    ///     the far clip — it never renders from space, and it is hidden by name here anyway.
     ///   StuntGateTerran, StuntGateReturn — the magenta ground/stunt gates + light columns.
     ///     The "StuntGate" component host stays enabled (its Update only pulses the disc
     ///     material — invisible while hidden, harmless).
     ///   StuntCourses — the 9 ground course gates live under this root's ring objects (see
     ///     prefixes). Hiding it pauses StuntCourses.Update (proximity/popup logic) — nothing can
-    ///     trigger 24+ km from the courses, and it resumes on return. Its StuntCourseUI popup
+    ///     trigger 31+ km from the courses, and it resumes on return. Its StuntCourseUI popup
     ///     child is hidden with it; the popup can never be open in space (it only opens within
     ///     500 m of a course start on the ground and dismisses 1200 m out — the nearest space
-    ///     gate is 24+ km away).
+    ///     gate is 31+ km away).
     ///   SkyRingCourse — the sky course root (the 300 m gold start beacon is a child). Hiding it
     ///     pauses SkyRingCourse.Update the same way; its RingCourseUI popup child follows the
     ///     same argument as StuntCourses. The 15 rings themselves are scene roots (see prefixes).

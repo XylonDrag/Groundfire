@@ -600,7 +600,7 @@ namespace Groundfire
         }
 
         // 2026-12-02 (build #27 — CD2 stunt area): the third terrain —
-        // a flat desert slab over the stunt rect (60,000 x 50,000 m at
+        // a flat desert slab over the stunt rect (1,520 x 1,250 m at
         // y = 0). Built lazily by StuntArea.EnsureBuilt on the first
         // gate trip, never at startup. Unlike GenerateForWorld (fixed
         // 6600x4300, 1025 heightmap, ~32 MB TerrainData), this one is

@@ -168,7 +168,12 @@ namespace Groundfire
             new NamedGapDef { PlanX = 356f, PlanZ = -150f, Name = "GAP_CROSSTHERIVER", Points = 1500 },
         };
 
-        private const float NamedGapRadius = 500f;
+        // 3D distance from the player to a gap's centre (metres):
+        // 12.5 SU — generous on a 36 SU gap (a long crest-launch
+        // landing near the gap counts), tight enough that a routine
+        // drive-by on the road 400 m south does not. Was 500 m at x40
+        // (same 12.5 SU).
+        private const float NamedGapRadius = 12.5f;
 
         private struct NamedGapRuntime
         {

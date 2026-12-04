@@ -3,7 +3,7 @@
 // Game coords: OBJ coords with X negated (UnityPy export negates X;
 // Unity's OBJ importer negates it back — net identity, OBJs used as-is).
 // Bounds are the measured mesh bounds in Crash Drive 2 SU (local,
-// before the x40 area factor and the per-instance scale).
+// before the area factor and the per-instance scale).
 using UnityEngine;
 
 namespace Groundfire
