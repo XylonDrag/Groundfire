@@ -268,6 +268,25 @@ namespace Groundfire
                 "Water Splash", "AardsReal", "CC0",
                 "https://freesound.org/people/AardsReal/sounds/829676/",
                 "Short splash for something splashing out of the water — played when the vehicle comes UP OUT of the water (surfacing, beach exit, FLY from a dive)"),
+            // 2026-12-04 (build #106, Jesse): underwater movement
+            // loop + sonar ping. The loop is two layers from the
+            // same Hollywood vintage submarine-effects set (USC
+            // Cinema, digitized by craigsmith): a deep propeller
+            // throb over a steady motor whirr, crossfaded into a
+            // seamless 8 s loop. The ping is a REAL 625 Hz active
+            // sonar ping (Peter_Gross), trimmed to a single ping.
+            new CreditEntry("SOUND EFFECTS",
+                "S34-28 Submarine propeller under water", "craigsmith", "CC0",
+                "https://freesound.org/people/craigsmith/sounds/675797/",
+                "Submarine propeller under water (Hollywood vintage effects, USC Cinema) — the deep propeller throb in the underwater movement loop, which plays while the player is diving and moving, pitch follows speed"),
+            new CreditEntry("SOUND EFFECTS",
+                "G45-20-Submarine Motor Underwater", "craigsmith", "CC0",
+                "https://freesound.org/people/craigsmith/sounds/438722/",
+                "Submarine motor underwater, steady whirr muffled by the water (Hollywood vintage effects, USC Cinema) — the midrange body under the propeller throb in the underwater movement loop"),
+            new CreditEntry("SOUND EFFECTS",
+                "Sonar_pings", "Peter_Gross", "CC0",
+                "https://freesound.org/people/Peter_Gross/sounds/12677/",
+                "A real 625 Hz active sonar ping, trimmed to a single ping — sounds every 5 seconds while the player is diving"),
             // 2026-11-30 (Jesse: credit every game we use data from,
             // to the original creators). Each creator below was
             // verified from that game's own files — package/bundle

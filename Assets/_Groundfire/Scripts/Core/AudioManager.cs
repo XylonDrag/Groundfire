@@ -324,6 +324,10 @@ namespace Groundfire
         private AudioClip muscleStartClip;
         private AudioClip muscleDriveLoopClip;
         private AudioClip jetFlyLoopClip;
+        // 2026-12-04 (build #106, Jesse): underwater movement
+        // loop + sonar ping (see SOUNDS106.md in build106/).
+        private AudioClip diveLoopClip;
+        private AudioClip sonarPingClip;
         private AudioClip brakeClip;
         private AudioClip boostDownloadedClip;
         private AudioClip stealthClip;
@@ -335,11 +339,14 @@ namespace Groundfire
         private AudioClip driveStuntClip;
         private AudioClip portalClip;
         private bool downloadedSfxLoaded;
-        // Dedicated looping sources for the two engine loops (like
+        // Dedicated looping sources for the three engine loops (like
         // engineSource, but one per mode — the loops never play at
         // the same time). Created in Awake.
         private AudioSource driveLoopSource;
         private AudioSource flyLoopSource;
+        // 2026-12-04 (build #106, Jesse): one more looping source,
+        // for the underwater movement loop while diving.
+        private AudioSource diveLoopSource;
         // Build #98 polled edge state (same shape as prevFlying /
         // prevBoosting): prevBrake = BRAKE held last frame;
         // prevDrivingMoving = speed > 0.5 last frame (muscle-start
@@ -349,6 +356,12 @@ namespace Groundfire
         private bool prevBrake;
         private bool prevDrivingMoving;
         private float lastMuscleStartTime = -100f;
+        // 2026-12-04 (build #106, Jesse): sonar ping timer — the
+        // ping repeats every SonarPingIntervalSeconds while the
+        // player is diving; lastSonarPingTime is the last ping, for
+        // the interval check in UpdateSonarPing.
+        private float lastSonarPingTime = -100f;
+        private const float SonarPingIntervalSeconds = 5f;
         private bool downloadedLoopActive;
 
         // 2026-11-30 (Jesse): real firing/collision SFX from the
@@ -418,6 +431,12 @@ namespace Groundfire
             flyLoopSource.loop = true;
             flyLoopSource.playOnAwake = false;
             flyLoopSource.volume = 0f;
+            // 2026-12-04 (build #106): one looping source for the
+            // underwater movement loop while diving.
+            diveLoopSource = gameObject.AddComponent<AudioSource>();
+            diveLoopSource.loop = true;
+            diveLoopSource.playOnAwake = false;
+            diveLoopSource.volume = 0f;
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
@@ -739,6 +758,10 @@ namespace Groundfire
             muscleStartClip = LoadWeaponClip("MuscleStart");
             muscleDriveLoopClip = LoadWeaponClip("MuscleDriveLoop");
             jetFlyLoopClip = LoadWeaponClip("JetFlyLoop");
+            // 2026-12-04 (build #106, Jesse): underwater movement
+            // loop + sonar ping.
+            diveLoopClip = LoadWeaponClip("SubDiveLoop");
+            sonarPingClip = LoadWeaponClip("SonarPing");
             brakeClip = LoadWeaponClip("BrakeSqueal");
             boostDownloadedClip = LoadWeaponClip("BoostWhoosh");
             stealthClip = LoadWeaponClip("StealthShimmer");
@@ -1190,6 +1213,27 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-12-04 (build #106, Jesse): one sonar ping.
+        /// Player only, fired by UpdateSonarPing every
+        /// SonarPingIntervalSeconds while diving. A one-shot on the
+        /// SFX source at 0.6f — a clear ping that sits under the
+        /// movement loop rather than blasting over it. Lazily
+        /// loaded by EnsureDownloadedSfx; silent if the file is
+        /// missing.</summary>
+        public static void PlaySonarPing()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.sonarPingClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.sonarPingClip, 0.6f);
+            }
+        }
+
         // ---------- per-frame polling ----------
 
         private void Update()
@@ -1235,6 +1279,7 @@ namespace Groundfire
             // run before UpdateEngine so the hum-suppression flag
             // (downloadedLoopActive) is fresh when the hum reads it.
             UpdateDriveFlyLoops(vehicle, menuShowing, paused);
+            UpdateSonarPing(vehicle, menuShowing, paused);
             UpdateEngine(vehicle, menuShowing, paused);
             UpdateFlyBoostEdges(vehicle);
             UpdateBuild98Edges(vehicle, menuShowing, paused);
@@ -1376,19 +1421,23 @@ namespace Groundfire
             prevBoosting = vehicle.IsBoosting;
         }
 
-        /// <summary>2026-12-04 (build #98, Jesse): the two
+        /// <summary>2026-12-04 (build #98, Jesse) / #106: the three
         /// downloaded engine loops, polled every frame like
         /// UpdateEngine. Driving loop: player, ground DRIVE mode,
         /// moving (|Speed| &gt; 0.5); flying loop: player, air mode,
-        /// moving. The conditions are disjoint on IsFlying, so the
-        /// loops never play at the same time. Both stop when parked,
-        /// diving, in space, in the mine, on the menu, or paused.
-        /// Pitch follows speed like the engine hum; while either
-        /// loop sounds, the synthesized hum is suppressed (see
+        /// moving; diving loop (build #106): player, diving, moving
+        /// in any direction — descending, ascending or horizontal
+        /// swimming (Speed is the scalar rate in the move
+        /// direction, so |Speed| covers vertical dives too). The
+        /// conditions are disjoint on IsDiving / IsFlying, so the
+        /// loops never play at the same time. All stop when parked,
+        /// in space, in the mine, on the menu, or paused. Pitch
+        /// follows speed like the engine hum; while any loop
+        /// sounds, the synthesized hum is suppressed (see
         /// UpdateEngine / downloadedLoopActive).</summary>
         private void UpdateDriveFlyLoops(VehicleController vehicle, bool menuShowing, bool paused)
         {
-            if (driveLoopSource == null || flyLoopSource == null)
+            if (driveLoopSource == null || flyLoopSource == null || diveLoopSource == null)
             {
                 downloadedLoopActive = false;
                 return;
@@ -1396,16 +1445,21 @@ namespace Groundfire
             EnsureDownloadedSfx();
             bool wantDrive = false;
             bool wantFly = false;
+            bool wantDive = false;
             float speedRatio = 0f;
             if (vehicle != null && vehicle.IsPlayerVehicle && !menuShowing && !paused
-                && !DialogueUI.IsDialogueOpen && !vehicle.IsDiving
+                && !DialogueUI.IsDialogueOpen
                 && !JumpGateSystem.IsInSpace && !MineGateway.IsUnderground
                 && Mathf.Abs(vehicle.Speed) > 0.5f)
             {
                 float topSpeed = vehicle.Data != null && vehicle.Data.TopSpeed > 0.01f
                     ? vehicle.Data.TopSpeed : 38f;
                 speedRatio = Mathf.Clamp01(Mathf.Abs(vehicle.Speed) / topSpeed);
-                if (vehicle.IsFlying)
+                if (vehicle.IsDiving)
+                {
+                    wantDive = true;
+                }
+                else if (vehicle.IsFlying)
                 {
                     wantFly = true;
                 }
@@ -1419,11 +1473,37 @@ namespace Groundfire
             // fallback when a download is absent).
             bool driveActive = wantDrive && muscleDriveLoopClip != null;
             bool flyActive = wantFly && jetFlyLoopClip != null;
-            downloadedLoopActive = driveActive || flyActive;
+            bool diveActive = wantDive && diveLoopClip != null;
+            downloadedLoopActive = driveActive || flyActive || diveActive;
             UpdateLoopSource(driveLoopSource, muscleDriveLoopClip, driveActive,
                 (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.80f + 0.60f * speedRatio);
             UpdateLoopSource(flyLoopSource, jetFlyLoopClip, flyActive,
                 (0.08f + 0.22f * speedRatio) * SfxFactor(), 0.90f + 0.40f * speedRatio);
+            UpdateLoopSource(diveLoopSource, diveLoopClip, diveActive,
+                (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.85f + 0.50f * speedRatio);
+        }
+
+        /// <summary>2026-12-04 (build #106, Jesse): the sonar ping
+        /// timer — one ping every SonarPingIntervalSeconds while
+        /// the player is diving. Fires whether the player is moving
+        /// or parked underwater (a sub at rest still pings); stops
+        /// the moment the player surfaces, flies or drives. The
+        /// timer is not reset on surfacing, so the first ping after
+        /// a new dive comes promptly. Polled from Update, next to
+        /// UpdateDriveFlyLoops.</summary>
+        private void UpdateSonarPing(VehicleController vehicle, bool menuShowing, bool paused)
+        {
+            if (vehicle == null || !vehicle.IsPlayerVehicle || menuShowing || paused
+                || DialogueUI.IsDialogueOpen || !vehicle.IsDiving
+                || JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            {
+                return;
+            }
+            if (Time.time - lastSonarPingTime >= SonarPingIntervalSeconds)
+            {
+                lastSonarPingTime = Time.time;
+                PlaySonarPing();
+            }
         }
 
         /// <summary>One looping source's per-frame target (same
