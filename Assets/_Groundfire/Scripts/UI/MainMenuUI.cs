@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -25,6 +26,17 @@ namespace Groundfire
     /// slots; slot 1 is the original groundfire_save.json). Load and
     /// New Game into a slot go through StartNewGameInSlot / the slot
     /// UI's LoadSlot path, which set the active slot first.
+    ///
+    /// 2026-12-04 (build #107, Jesse): RESUME sits directly under
+    /// CONTINUE and loads the dock autosave DIRECTLY — no slot
+    /// picker — via GameManager.LoadGameFromAutosave (restores the
+    /// active slot to the autosave's source slot, so later manual
+    /// saves go back there). It is greyed out (BeveledButtonStyle
+    /// disabled sprite) when no valid autosave exists, so it can
+    /// never be tapped into an error; a load that fails anyway
+    /// (corrupt file) leaves the menu up and re-greys the button.
+    /// The 8-button stack tightens to 40-tall buttons on a 44 px
+    /// pitch so the last button still clears the footer on 21:9.
     ///
     /// Shown on start; hides when play begins. W6 must add a MainMenuUI
     /// GameObject to MainScene (like every other manager) — a scene-placed
@@ -66,6 +78,7 @@ namespace Groundfire
 
         private GameObject canvasObj;
         private Button continueButton;
+        private Button resumeButton;
         private Text titleText;
 
         private void Awake()
@@ -100,6 +113,13 @@ namespace Groundfire
             {
                 // 2026-11-29 (save slots): enabled when ANY slot holds a save.
                 continueButton.interactable = SaveSystem.AnySave();
+            }
+            if (resumeButton != null)
+            {
+                // 2026-12-04 (build #107): RESUME is offered only
+                // when a VALID autosave exists — HasAutosave parses
+                // the file, so a corrupt autosave greys it out too.
+                resumeButton.interactable = SaveSystem.HasAutosave();
             }
             if (HUD.IsCreated)
             {
@@ -142,6 +162,46 @@ namespace Groundfire
             // screen in Load mode — the load itself happens there
             // (SaveSlotUI.LoadSlot), which sets the active slot first.
             SaveSlotUI.Instance.ShowForLoad(false);
+        }
+
+        /// <summary>
+        /// 2026-12-04 (build #107, Jesse): RESUME loads the dock
+        /// autosave DIRECTLY — no slot picker. Same loading-screen
+        /// pattern as SaveSlotUI's autosave row, but from this menu:
+        /// the load runs behind "Loading autosave…", then the menu
+        /// hides and play starts at the autosave's position. The
+        /// button is disabled when no valid autosave exists, so
+        /// this path is only reachable with one — a load that fails
+        /// anyway (corrupt file) leaves the menu up and re-greys
+        /// the button, since HasAutosave() now returns false.
+        /// </summary>
+        private void OnResumeClicked()
+        {
+            StartCoroutine(LoadAutosaveDirectly());
+        }
+
+        private IEnumerator LoadAutosaveDirectly()
+        {
+            bool loaded = false;
+            yield return LoadingScreen.Run(() =>
+            {
+                GameManager gameManager = GameManager.Instance;
+                loaded = gameManager != null && gameManager.LoadGameFromAutosave();
+            }, "Loading autosave…");
+            if (!loaded)
+            {
+                Debug.LogWarning("[MainMenuUI] RESUME: the autosave could not be loaded.");
+                if (resumeButton != null)
+                {
+                    resumeButton.interactable = SaveSystem.HasAutosave();
+                }
+                yield break;
+            }
+            Hide();
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Loaded autosave.", 3f);
+            }
         }
 
         private void OnNewGameClicked()
@@ -292,7 +352,7 @@ namespace Groundfire
             RectTransform scrimRect = scrimGO.GetComponent<RectTransform>();
             scrimRect.anchorMin = new Vector2(0.5f, 0.5f);
             scrimRect.anchorMax = new Vector2(0.5f, 0.5f);
-            scrimRect.anchoredPosition = new Vector2(0f, -96f);
+            scrimRect.anchoredPosition = new Vector2(0f, -93f);
             scrimRect.sizeDelta = new Vector2(440f, 360f);
 
             // 2026-11-30 (Jesse, screenshot): the button stack
@@ -315,28 +375,50 @@ namespace Groundfire
             // 82 still clears the subtitle bottom (96 on 19.5:9).
             // The scrim recentres to -96 at 360 tall to cover the
             // whole 7-button stack.
+            // 2026-12-04 (build #107, Jesse): RESUME joins the
+            // stack (8th button, directly under CONTINUE) — the
+            // stack tightens again, to 40-tall buttons on a 44 px
+            // pitch: MODEL SETTINGS bottom sits at -268, 18 units
+            // clear of the footer top on 19.5:9 (-286) and 8 clear
+            // on 21:9 (-276); CONTINUE top stays at 80 and still
+            // clears the subtitle bottom (94 on 19.5:9, 85 on
+            // 21:9). The scrim recentres to -93 at 360 tall to
+            // cover the whole 8-button stack (80..-268).
             continueButton = CreateButton(canvasObj.transform, "ContinueButton", "CONTINUE", 24);
             RectTransform continueRect = continueButton.GetComponent<RectTransform>();
             continueRect.anchorMin = new Vector2(0.5f, 0.5f);
             continueRect.anchorMax = new Vector2(0.5f, 0.5f);
             continueRect.anchoredPosition = new Vector2(0f, 60f);
-            continueRect.sizeDelta = new Vector2(340f, 44f);
+            continueRect.sizeDelta = new Vector2(340f, 40f);
             continueButton.onClick.AddListener(OnContinueClicked);
+
+            // 2026-12-04 (build #107, Jesse): RESUME — loads the
+            // dock autosave directly, no slot picker. Same gold
+            // pill as the rest; greyed out (BeveledButtonStyle
+            // disabled sprite) when no valid autosave exists —
+            // interactable is set in Show().
+            resumeButton = CreateButton(canvasObj.transform, "ResumeButton", "RESUME", 24);
+            RectTransform resumeRect = resumeButton.GetComponent<RectTransform>();
+            resumeRect.anchorMin = new Vector2(0.5f, 0.5f);
+            resumeRect.anchorMax = new Vector2(0.5f, 0.5f);
+            resumeRect.anchoredPosition = new Vector2(0f, 16f);
+            resumeRect.sizeDelta = new Vector2(340f, 40f);
+            resumeButton.onClick.AddListener(OnResumeClicked);
 
             Button newGameButton = CreateButton(canvasObj.transform, "NewGameButton", "NEW GAME", 24);
             RectTransform newGameRect = newGameButton.GetComponent<RectTransform>();
             newGameRect.anchorMin = new Vector2(0.5f, 0.5f);
             newGameRect.anchorMax = new Vector2(0.5f, 0.5f);
-            newGameRect.anchoredPosition = new Vector2(0f, 8f);
-            newGameRect.sizeDelta = new Vector2(340f, 44f);
+            newGameRect.anchoredPosition = new Vector2(0f, -28f);
+            newGameRect.sizeDelta = new Vector2(340f, 40f);
             newGameButton.onClick.AddListener(OnNewGameClicked);
 
             Button quitButton = CreateButton(canvasObj.transform, "QuitButton", "QUIT", 24);
             RectTransform quitRect = quitButton.GetComponent<RectTransform>();
             quitRect.anchorMin = new Vector2(0.5f, 0.5f);
             quitRect.anchorMax = new Vector2(0.5f, 0.5f);
-            quitRect.anchoredPosition = new Vector2(0f, -44f);
-            quitRect.sizeDelta = new Vector2(340f, 44f);
+            quitRect.anchoredPosition = new Vector2(0f, -72f);
+            quitRect.sizeDelta = new Vector2(340f, 40f);
             quitButton.onClick.AddListener(OnQuitClicked);
 
             // 2026-11-28: mod browser (mod system) — below QUIT.
@@ -344,8 +426,8 @@ namespace Groundfire
             RectTransform modsRect = modsButton.GetComponent<RectTransform>();
             modsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modsRect.anchoredPosition = new Vector2(0f, -96f);
-            modsRect.sizeDelta = new Vector2(340f, 44f);
+            modsRect.anchoredPosition = new Vector2(0f, -116f);
+            modsRect.sizeDelta = new Vector2(340f, 40f);
             modsButton.onClick.AddListener(OnModsClicked);
 
             // 2026-11-29: credits (authors of every downloaded asset +
@@ -354,8 +436,8 @@ namespace Groundfire
             RectTransform creditsRect = creditsButton.GetComponent<RectTransform>();
             creditsRect.anchorMin = new Vector2(0.5f, 0.5f);
             creditsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            creditsRect.anchoredPosition = new Vector2(0f, -148f);
-            creditsRect.sizeDelta = new Vector2(340f, 44f);
+            creditsRect.anchoredPosition = new Vector2(0f, -160f);
+            creditsRect.sizeDelta = new Vector2(340f, 40f);
             creditsButton.onClick.AddListener(OnCreditsClicked);
 
             // 2026-12-01 (Jesse): options (movement input + audio) —
@@ -365,8 +447,8 @@ namespace Groundfire
             RectTransform optionsRect = optionsButton.GetComponent<RectTransform>();
             optionsRect.anchorMin = new Vector2(0.5f, 0.5f);
             optionsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            optionsRect.anchoredPosition = new Vector2(0f, -200f);
-            optionsRect.sizeDelta = new Vector2(340f, 44f);
+            optionsRect.anchoredPosition = new Vector2(0f, -204f);
+            optionsRect.sizeDelta = new Vector2(340f, 40f);
             optionsButton.onClick.AddListener(OnOptionsClicked);
 
             // 2026-12-01 (Jesse): model settings (paint + scale for
@@ -376,8 +458,8 @@ namespace Groundfire
             RectTransform modelSettingsRect = modelSettingsButton.GetComponent<RectTransform>();
             modelSettingsRect.anchorMin = new Vector2(0.5f, 0.5f);
             modelSettingsRect.anchorMax = new Vector2(0.5f, 0.5f);
-            modelSettingsRect.anchoredPosition = new Vector2(0f, -252f);
-            modelSettingsRect.sizeDelta = new Vector2(340f, 44f);
+            modelSettingsRect.anchoredPosition = new Vector2(0f, -248f);
+            modelSettingsRect.sizeDelta = new Vector2(340f, 40f);
             modelSettingsButton.onClick.AddListener(OnModelSettingsClicked);
 
             Text footer = CreateText(canvasObj.transform, "Footer",
