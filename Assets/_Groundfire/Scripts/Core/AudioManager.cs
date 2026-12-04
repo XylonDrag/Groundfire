@@ -94,6 +94,12 @@
 //     chime, button click, collision thud, boost whoosh, fly lift/land.
 //     Thud and chime are rate-limited so a collision scrape or a credit
 //     burst cannot spam them.
+//   * Downloaded sounds (2026-12-04, build #98, Jesse): muscle start +
+//     driving loop, jet flying loop, brake squeal, boost riser, stealth
+//     shimmer, laser + bullet fire, missile launch, jet landing, air /
+//     drive stunt, portal wormhole — staged in Resources/Audio/, lazily
+//     loaded by EnsureDownloadedSfx, each with the previous sound kept
+//     as the missing-file fallback. See SOUNDS.md in build98/.
 //
 // Singleton pattern follows MobileControls (lazy Instance, auto-creates
 // its GameObject, DontDestroyOnLoad). All public static Play* methods
@@ -278,12 +284,17 @@ namespace Groundfire
         // the player docks at any hangar/garage (GarageZone), as a
         // one-shot over the ducked music, never looped.
         private AudioClip welcomeHomeClip;
-        // 2026-12-01 (Jesse): the water splash — played once on
-        // every water enter/exit transition (dive entry from ground
-        // or fly, surfacing at the ceiling, beach exit), player
-        // only. Lazily loaded by PlaySplash; silent with a warning
-        // if the file is missing.
-        private AudioClip waterSplashClip;
+        // 2026-12-04 (build #98, Jesse): the water splashes,
+        // REPLACED — two downloaded sounds instead of the one
+        // vinish cannonball splash: SplashIn for entering the water
+        // (dive entry from ground or fly), SplashOut for coming up
+        // out of it (surfacing at the ceiling, beach exit, FLY from
+        // a dive). Player only. Lazily loaded by
+        // EnsureDownloadedSfx; silent if a file is missing. The old
+        // WaterSplash.mp3 + its credit entry are removed (see
+        // build98/orig_splash/ for the retired file).
+        private AudioClip splashInClip;
+        private AudioClip splashOutClip;
 
         private bool musicPlaying;
         private bool musicPaused;
@@ -297,6 +308,48 @@ namespace Groundfire
         private AudioClip boostClip;
         private AudioClip liftClip;
         private AudioClip landClip;
+
+        // 2026-12-04 (build #98, Jesse): downloaded engine / action
+        // sounds — muscle start + driving loop, jet flying loop,
+        // brake squeal, boost, stealth, laser + bullet fire, missile
+        // launch, jet landing, air/drive stunt, portal wormhole.
+        // (The two splash sounds live with the old splash field,
+        // below — they replace WaterSplash.) Staged in
+        // Resources/Audio/ (see SOUNDS.md in build98/ for author +
+        // license + URL per clip); lazily loaded by
+        // EnsureDownloadedSfx, same LoadWeaponClip pattern as the
+        // weapon SFX above. Null until loaded; every Play* method
+        // falls back to the previous (synthesized / game-clip) sound
+        // when its staged file is missing.
+        private AudioClip muscleStartClip;
+        private AudioClip muscleDriveLoopClip;
+        private AudioClip jetFlyLoopClip;
+        private AudioClip brakeClip;
+        private AudioClip boostDownloadedClip;
+        private AudioClip stealthClip;
+        private AudioClip laserDownloadedClip;
+        private AudioClip bulletDownloadedClip;
+        private AudioClip missileDownloadedClip;
+        private AudioClip jetLandingClip;
+        private AudioClip airStuntClip;
+        private AudioClip driveStuntClip;
+        private AudioClip portalClip;
+        private bool downloadedSfxLoaded;
+        // Dedicated looping sources for the two engine loops (like
+        // engineSource, but one per mode — the loops never play at
+        // the same time). Created in Awake.
+        private AudioSource driveLoopSource;
+        private AudioSource flyLoopSource;
+        // Build #98 polled edge state (same shape as prevFlying /
+        // prevBoosting): prevBrake = BRAKE held last frame;
+        // prevDrivingMoving = speed > 0.5 last frame (muscle-start
+        // trigger); lastMuscleStartTime = last crank, for the
+        // stop-and-go cooldown; downloadedLoopActive = either engine
+        // loop is sounding, which silences the synth engine hum.
+        private bool prevBrake;
+        private bool prevDrivingMoving;
+        private float lastMuscleStartTime = -100f;
+        private bool downloadedLoopActive;
 
         // 2026-11-30 (Jesse): real firing/collision SFX from the
         // three source games, staged in Resources/Audio/ and lazily
@@ -354,6 +407,17 @@ namespace Groundfire
             engineSource.loop = true;
             engineSource.playOnAwake = false;
             engineSource.volume = 0f;
+            // 2026-12-04 (build #98): one looping source per engine
+            // loop — driving (muscle V8) and flying (jet). Never
+            // both at once (see UpdateDriveFlyLoops).
+            driveLoopSource = gameObject.AddComponent<AudioSource>();
+            driveLoopSource.loop = true;
+            driveLoopSource.playOnAwake = false;
+            driveLoopSource.volume = 0f;
+            flyLoopSource = gameObject.AddComponent<AudioSource>();
+            flyLoopSource.loop = true;
+            flyLoopSource.playOnAwake = false;
+            flyLoopSource.volume = 0f;
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
@@ -520,6 +584,7 @@ namespace Groundfire
             }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
+            manager.EnsureDownloadedSfx();
             AudioClip clip = manager.PrimaryFireClip(def);
             if (clip == null)
             {
@@ -545,6 +610,17 @@ namespace Groundfire
             }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
+            // 2026-12-04 (build #98, Jesse): the downloaded TOW
+            // launch replaces the per-missile game clip; the game
+            // clips stay as the fallback if the file is missing.
+            // VehicleMissileSystem is player-only (VehicleBuilder),
+            // so this is the player's MISSILE button by construction.
+            manager.EnsureDownloadedSfx();
+            if (manager.missileDownloadedClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.missileDownloadedClip, 0.5f);
+                return;
+            }
             AudioClip clip = manager.MissileLaunchClip(def);
             if (clip == null)
             {
@@ -646,6 +722,37 @@ namespace Groundfire
             deepHarpoonClip = LoadWeaponClip("DeepHarpoon");
         }
 
+        /// <summary>2026-12-04 (build #98, Jesse): the downloaded
+        /// engine / action sounds, staged in Resources/Audio/ (see
+        /// SOUNDS.md in build98/ for author + license + URL per
+        /// clip). Same lazy LoadWeaponClip pattern as the weapon
+        /// SFX: a missing file leaves its clip null and the Play*
+        /// methods fall back to the previous sound, so the game
+        /// never goes silent over a missing file.</summary>
+        private void EnsureDownloadedSfx()
+        {
+            if (downloadedSfxLoaded)
+            {
+                return;
+            }
+            downloadedSfxLoaded = true;
+            muscleStartClip = LoadWeaponClip("MuscleStart");
+            muscleDriveLoopClip = LoadWeaponClip("MuscleDriveLoop");
+            jetFlyLoopClip = LoadWeaponClip("JetFlyLoop");
+            brakeClip = LoadWeaponClip("BrakeSqueal");
+            boostDownloadedClip = LoadWeaponClip("BoostWhoosh");
+            stealthClip = LoadWeaponClip("StealthShimmer");
+            laserDownloadedClip = LoadWeaponClip("LaserFire");
+            bulletDownloadedClip = LoadWeaponClip("BulletFire");
+            missileDownloadedClip = LoadWeaponClip("MissileLaunch");
+            jetLandingClip = LoadWeaponClip("JetLanding");
+            airStuntClip = LoadWeaponClip("AirStuntWhoosh");
+            driveStuntClip = LoadWeaponClip("DriveStuntSkid");
+            portalClip = LoadWeaponClip("PortalWormhole");
+            splashInClip = LoadWeaponClip("SplashIn");
+            splashOutClip = LoadWeaponClip("SplashOut");
+        }
+
         private static AudioClip LoadWeaponClip(string resourceName)
         {
             AudioClip clip = Resources.Load<AudioClip>("Audio/" + resourceName);
@@ -673,6 +780,22 @@ namespace Groundfire
             if (def == null)
             {
                 return gof2BlasterClip;
+            }
+            // 2026-12-04 (build #98, Jesse): the player's primary
+            // fire is the downloaded sound for the weapon's own
+            // class — WeaponDef.IsLaser (the catalogue's laser flag,
+            // from the source games' weapon classes) picks the laser
+            // blast, every other fitted primary the bullet burst.
+            // The per-class GoF2 / SC / Deep mapping below stays as
+            // the fallback when a downloaded file is missing; the
+            // staged game clips are NOT deleted.
+            if (def.IsLaser && laserDownloadedClip != null)
+            {
+                return laserDownloadedClip;
+            }
+            if (!def.IsLaser && bulletDownloadedClip != null)
+            {
+                return bulletDownloadedClip;
             }
             string id = def.Id ?? "";
             string name = def.Name ?? "";
@@ -852,6 +975,15 @@ namespace Groundfire
                 return;
             }
             AudioManager manager = Instance;
+            // 2026-12-04 (build #98, Jesse): the downloaded riser
+            // replaces the synthesized boost whoosh; the synth stays
+            // as the fallback if the file is missing.
+            manager.EnsureDownloadedSfx();
+            if (manager.boostDownloadedClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.boostDownloadedClip, 0.7f);
+                return;
+            }
             manager.EnsureSfx();
             if (manager.boostClip != null)
             {
@@ -880,10 +1012,112 @@ namespace Groundfire
                 return;
             }
             AudioManager manager = Instance;
+            // 2026-12-04 (build #98, Jesse): the downloaded jet
+            // landing roar replaces the synthesized land thump; the
+            // synth stays as the fallback if the file is missing.
+            manager.EnsureDownloadedSfx();
+            if (manager.jetLandingClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.jetLandingClip, 0.7f);
+                return;
+            }
             manager.EnsureSfx();
             if (manager.landClip != null)
             {
                 manager.sfxSource.PlayOneShot(manager.landClip, 0.7f);
+            }
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): cloak-engage
+        /// shimmer — called from VehicleController.TryActivateCloak
+        /// on a successful cloak (player only, fitted device).</summary>
+        public static void PlayStealth()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.stealthClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.stealthClip, 0.7f);
+            }
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): stunt-radial
+        /// sounds — one air whoosh for every air maneuver, one tire
+        /// screech for every ground maneuver (the A/B split is a UI
+        /// grouping, not a sound difference). Called from
+        /// VehicleController.TryStartManeuver / TryStartBarrelRoll on
+        /// a successful start (player only).</summary>
+        public static void PlayStuntSound(bool isAir)
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            AudioClip clip = isAir ? manager.airStuntClip : manager.driveStuntClip;
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, 0.7f);
+            }
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): Khador-jump
+        /// wormhole sweep — called from KahdorJump.BeginJumpNow when
+        /// a jump commits (after the reachability refusals).</summary>
+        public static void PlayPortal()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.portalClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.portalClip, 0.7f);
+            }
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): brake squeal —
+        /// polled rising edge of the BRAKE button (see
+        /// UpdateBuild98Edges). Ground driving only: a squeal is a
+        /// tire sound, and there are no tires to squeal in the air
+        /// or underwater — the brake itself still works there (see
+        /// VehicleController), it just sounds like nothing.</summary>
+        private static void PlayBrake()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.brakeClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.brakeClip, 0.7f);
+            }
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): muscle-car
+        /// engine start — polled speed rising edge (see
+        /// UpdateBuild98Edges). One crank when the player starts
+        /// driving from a stop, ground drive mode only.</summary>
+        private static void PlayMuscleStart()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.muscleStartClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.muscleStartClip, 0.8f);
             }
         }
 
@@ -915,34 +1149,45 @@ namespace Groundfire
             manager.sfxSource.PlayOneShot(manager.welcomeHomeClip, 0.9f);
         }
 
-        /// <summary>2026-12-01 (Jesse): the water splash — a heavy
-        /// cannonball splash (vinish.dev "Water - Big Splash", CC BY
-        /// 4.0; see CreditsUI) — played once on every water
-        /// enter/exit transition (VehicleController: dive entry from
-        /// ground or fly, surfacing at the ceiling, beach exit),
-        /// player only. A one-shot on the SFX source; each call site
-        /// fires on the single frame the mode flips, so it never
-        /// repeats while staying in the water. Lazily loaded from
-        /// Resources/Audio/WaterSplash on first use; silent with a
-        /// warning if the file is missing. No rate limit — the
-        /// transitions are discrete events.</summary>
-        public static void PlaySplash()
+        /// <summary>2026-12-04 (build #98, Jesse): the water
+        /// splashes, REPLACED — the old single cannonball splash
+        /// (vinish.dev "Water - Big Splash") is gone; two downloaded
+        /// sounds take its place. SplashIn: a big water splash
+        /// (qubodup, CC0) — played once on entering the water (dive
+        /// entry from ground or fly). SplashOut: a short splash-out
+        /// (AardsReal, CC0) — played once on coming up out of the
+        /// water (surfacing at the ceiling, beach exit, FLY from a
+        /// dive). Player only. A one-shot on the SFX source; each
+        /// call site fires on the single frame the mode flips, so it
+        /// never repeats while staying in the water. Lazily loaded
+        /// by EnsureDownloadedSfx; silent if a file is missing. No
+        /// rate limit — the transitions are discrete events.</summary>
+        public static void PlaySplashIn()
         {
             if (MenuShowing())
             {
                 return;
             }
             AudioManager manager = Instance;
-            if (manager.waterSplashClip == null)
+            manager.EnsureDownloadedSfx();
+            if (manager.splashInClip != null)
             {
-                manager.waterSplashClip = Resources.Load<AudioClip>("Audio/WaterSplash");
-                if (manager.waterSplashClip == null)
-                {
-                    Debug.LogWarning("[AudioManager] WaterSplash not found — no water splash sound.");
-                    return;
-                }
+                manager.sfxSource.PlayOneShot(manager.splashInClip, 0.9f);
             }
-            manager.sfxSource.PlayOneShot(manager.waterSplashClip, 0.9f);
+        }
+
+        public static void PlaySplashOut()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.splashOutClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.splashOutClip, 0.9f);
+            }
         }
 
         // ---------- per-frame polling ----------
@@ -986,8 +1231,13 @@ namespace Groundfire
             }
 
             UpdateMusic(dt, vehicle, menuShowing, paused);
+            // 2026-12-04 (build #98): the downloaded engine loops
+            // run before UpdateEngine so the hum-suppression flag
+            // (downloadedLoopActive) is fresh when the hum reads it.
+            UpdateDriveFlyLoops(vehicle, menuShowing, paused);
             UpdateEngine(vehicle, menuShowing, paused);
             UpdateFlyBoostEdges(vehicle);
+            UpdateBuild98Edges(vehicle, menuShowing, paused);
         }
 
         private void UpdateMusic(float dt, VehicleController vehicle, bool menuShowing, bool paused)
@@ -1060,7 +1310,10 @@ namespace Groundfire
             }
             float targetVolume = 0f;
             float targetPitch = 0.8f;
-            if (vehicle != null && !menuShowing && !paused && !DialogueUI.IsDialogueOpen)
+            // 2026-12-04 (build #98): while a downloaded engine
+            // loop is sounding, the synthesized hum stays silent —
+            // the V8 / jet loop IS the engine sound now.
+            if (vehicle != null && !menuShowing && !paused && !DialogueUI.IsDialogueOpen && !downloadedLoopActive)
             {
                 EnsureEngine();
                 float topSpeed = vehicle.Data != null && vehicle.Data.TopSpeed > 0.01f
@@ -1108,8 +1361,11 @@ namespace Groundfire
             {
                 PlayLift();
             }
-            else if (!vehicle.IsFlying && prevFlying)
+            else if (!vehicle.IsFlying && prevFlying && !vehicle.IsDiving)
             {
+                // 2026-12-04 (build #98): a landing is fly -> DRIVE,
+                // not fly -> dive — entering a dive plays the splash,
+                // not the landing roar.
                 PlayLand();
             }
             if (vehicle.IsBoosting && !prevBoosting)
@@ -1118,6 +1374,122 @@ namespace Groundfire
             }
             prevFlying = vehicle.IsFlying;
             prevBoosting = vehicle.IsBoosting;
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): the two
+        /// downloaded engine loops, polled every frame like
+        /// UpdateEngine. Driving loop: player, ground DRIVE mode,
+        /// moving (|Speed| &gt; 0.5); flying loop: player, air mode,
+        /// moving. The conditions are disjoint on IsFlying, so the
+        /// loops never play at the same time. Both stop when parked,
+        /// diving, in space, in the mine, on the menu, or paused.
+        /// Pitch follows speed like the engine hum; while either
+        /// loop sounds, the synthesized hum is suppressed (see
+        /// UpdateEngine / downloadedLoopActive).</summary>
+        private void UpdateDriveFlyLoops(VehicleController vehicle, bool menuShowing, bool paused)
+        {
+            if (driveLoopSource == null || flyLoopSource == null)
+            {
+                downloadedLoopActive = false;
+                return;
+            }
+            EnsureDownloadedSfx();
+            bool wantDrive = false;
+            bool wantFly = false;
+            float speedRatio = 0f;
+            if (vehicle != null && vehicle.IsPlayerVehicle && !menuShowing && !paused
+                && !DialogueUI.IsDialogueOpen && !vehicle.IsDiving
+                && !JumpGateSystem.IsInSpace && !MineGateway.IsUnderground
+                && Mathf.Abs(vehicle.Speed) > 0.5f)
+            {
+                float topSpeed = vehicle.Data != null && vehicle.Data.TopSpeed > 0.01f
+                    ? vehicle.Data.TopSpeed : 38f;
+                speedRatio = Mathf.Clamp01(Mathf.Abs(vehicle.Speed) / topSpeed);
+                if (vehicle.IsFlying)
+                {
+                    wantFly = true;
+                }
+                else
+                {
+                    wantDrive = true;
+                }
+            }
+            // A missing staged file silences that loop — and must
+            // NOT silence the synth hum with it (the hum is the
+            // fallback when a download is absent).
+            bool driveActive = wantDrive && muscleDriveLoopClip != null;
+            bool flyActive = wantFly && jetFlyLoopClip != null;
+            downloadedLoopActive = driveActive || flyActive;
+            UpdateLoopSource(driveLoopSource, muscleDriveLoopClip, driveActive,
+                (0.10f + 0.30f * speedRatio) * SfxFactor(), 0.80f + 0.60f * speedRatio);
+            UpdateLoopSource(flyLoopSource, jetFlyLoopClip, flyActive,
+                (0.08f + 0.22f * speedRatio) * SfxFactor(), 0.90f + 0.40f * speedRatio);
+        }
+
+        /// <summary>One looping source's per-frame target (same
+        /// shape as UpdateEngine's hum: lerp volume + pitch toward
+        /// the target, Pause when the target is ~0).</summary>
+        private void UpdateLoopSource(AudioSource source, AudioClip clip, bool active, float targetVolume, float targetPitch)
+        {
+            if (!active || clip == null)
+            {
+                if (source.isPlaying)
+                {
+                    source.Pause();
+                }
+                source.volume = 0f;
+                return;
+            }
+            if (source.clip != clip)
+            {
+                source.clip = clip;
+            }
+            if (!source.isPlaying)
+            {
+                source.Play();
+            }
+            float k = Time.deltaTime > 0f ? 1f - Mathf.Exp(-6f * Time.deltaTime) : 1f;
+            source.volume = Mathf.Lerp(source.volume, targetVolume, k);
+            source.pitch = Mathf.Lerp(source.pitch, targetPitch, k);
+        }
+
+        /// <summary>2026-12-04 (build #98, Jesse): polled rising
+        /// edges for the BRAKE press and the start-of-driving
+        /// transition (same shape as UpdateFlyBoostEdges).
+        /// BRAKE squeal: ground driving + moving only (a tire
+        /// squeal has no business in the air or underwater).
+        /// Muscle start: speed crosses 0.5 m/s upward while ground
+        /// driving — covers starting from a stop and drive-mode
+        /// entry at low speed; a fly-&gt;drive landing at speed plays
+        /// the landing roar instead, not the crank. 8 s cooldown so
+        /// stop-and-go traffic does not spam the crank.</summary>
+        private void UpdateBuild98Edges(VehicleController vehicle, bool menuShowing, bool paused)
+        {
+            if (vehicle == null || !vehicle.IsPlayerVehicle)
+            {
+                prevBrake = false;
+                prevDrivingMoving = false;
+                return;
+            }
+            bool groundDriving = !vehicle.IsFlying && !vehicle.IsDiving
+                && !JumpGateSystem.IsInSpace && !MineGateway.IsUnderground;
+            // BRAKE press (rising edge), ground + moving.
+            bool brakeHeld = InputProvider.Brake;
+            if (brakeHeld && !prevBrake && !menuShowing && !paused
+                && groundDriving && Mathf.Abs(vehicle.Speed) > 0.5f)
+            {
+                PlayBrake();
+            }
+            prevBrake = brakeHeld;
+            // Start of driving (speed rising edge), ground + cooldown.
+            bool moving = Mathf.Abs(vehicle.Speed) > 0.5f;
+            if (moving && !prevDrivingMoving && !menuShowing && !paused
+                && groundDriving && Time.time - lastMuscleStartTime > 8f)
+            {
+                lastMuscleStartTime = Time.time;
+                PlayMuscleStart();
+            }
+            prevDrivingMoving = moving;
         }
 
         // ---------- clip generation (once, on first use) ----------

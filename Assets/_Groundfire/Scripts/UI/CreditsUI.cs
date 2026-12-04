@@ -175,14 +175,6 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "seaQuest DSV — Opening Theme (The Pilot: To Be or Not to Be)", "John Debney", "seaQuest DSV", "",
                 "Opening theme from the TV series, played for the SeaQuest submarine"),
-            // 2026-12-01 (Jesse): the water splash, played when the
-            // vehicle enters or leaves the water. vinish.dev is
-            // already credited under DOWNLOADED MODELS for the mine
-            // models — this is a separate sound-effects entry.
-            new CreditEntry("SOUND EFFECTS",
-                "Water - Big Splash", "vinish.dev", "CC BY 4.0",
-                "https://vinish.dev/free-sound-effects",
-                "Sound effects by vinish.dev (https://vinish.dev/free-sound-effects), CC BY 4.0 — heavy cannonball splash, played on every water enter/exit transition"),
             // 2026-12-02 (Jesse): takeoff roar for the drive-to-fly
             // sound — real F-16 takeoff recording. No free Harrier
             // recording exists (Wikimedia Commons / Freesound /
@@ -192,6 +184,76 @@ namespace Groundfire
                 "F16 takeoff 1", "Sandermotions", "CC0",
                 "https://freesound.org/people/Sandermotions/sounds/275990/",
                 "F-16 fighter jet takeoff recording, trimmed to the spool-up into full roar (7 s) — played when a vehicle goes from driving to fly mode"),
+            // 2026-12-04 (build #98, Jesse): muscle / jet / action
+            // sounds — every downloaded clip below is credited with
+            // its author, license and source link (see SOUNDS.md in
+            // build98/). Loops are .ogg (gapless), one-shots .mp3;
+            // all peak-normalized to -1 dBFS at stage time.
+            new CreditEntry("SOUND EFFECTS",
+                "Starting of Ford V8 5 Liter engine", "noiseloop", "CC BY 3.0",
+                "https://freesound.org/people/noiseloop/sounds/455925/",
+                "Muscle-car V8 engine crank + roar — played once when the player starts driving"),
+            new CreditEntry("SOUND EFFECTS",
+                "Car Engine - V8 High Revs (loop)", "vinish.dev", "CC BY 4.0",
+                "https://vinish.dev/free-sound-effects/car-engine-loops",
+                "V8 high-rev engine loop, pitch follows speed — loops while the player is driving on the ground"),
+            new CreditEntry("SOUND EFFECTS",
+                "G09-07-Constant Jet Noise", "craigsmith", "CC0",
+                "https://freesound.org/people/craigsmith/sounds/437900/",
+                "Steady jet engine noise, crossfaded into a seamless 9 s loop, pitch follows speed — loops while the player is flying"),
+            new CreditEntry("SOUND EFFECTS",
+                "Car Brakes sqeak screech squeal stop", "WavJunction.com", "CC0",
+                "https://freesound.org/people/WavJunction.com/sounds/456764/",
+                "Brake squeal, trimmed to the strongest 3 s squeal — played when the player presses BRAKE while driving on the ground"),
+            new CreditEntry("SOUND EFFECTS",
+                "RISER SWOOSH", "johnjohnfm", "CC BY 4.0",
+                "https://freesound.org/people/johnjohnfm/sounds/837887/",
+                "White-noise riser sweeping up in frequency and volume, trimmed to the 3 s sweep — played when the player presses BOOST"),
+            new CreditEntry("SOUND EFFECTS",
+                "Transition,action,jump,pitch-shift,short,shimmer,whoosh,positive,soft", "CJDeets", "CC0",
+                "https://freesound.org/people/CJDeets/sounds/449645/",
+                "Shimmer whoosh — played when the stealth cloak engages"),
+            new CreditEntry("SOUND EFFECTS",
+                "Laser - Pew", "vinish.dev", "CC BY 4.0",
+                "https://vinish.dev/free-sound-effects/lasers-and-blasters",
+                "Laser pew — played for every laser-type primary (WeaponDef.IsLaser) when the player fires"),
+            new CreditEntry("SOUND EFFECTS",
+                "BigGun", "Willary1", "CC0",
+                "https://freesound.org/people/Willary1/sounds/342184/",
+                "Big machine-gun burst — played for every gun-type primary (any fitted primary that is not a laser) when the player fires"),
+            new CreditEntry("SOUND EFFECTS",
+                "BGM 71 TOW Missile Launch 1 (less echo)", "qubodup", "CC0",
+                "https://freesound.org/people/qubodup/sounds/67542/",
+                "Real BGM-71 TOW missile launch, from public-domain US military video material — played when the player fires a missile"),
+            new CreditEntry("SOUND EFFECTS",
+                "airport5quiet.mp3", "NoiseCollector", "CC BY 3.0",
+                "https://freesound.org/people/NoiseCollector/sounds/73288/",
+                "Jet landing at Palm Beach International Airport, trimmed to the 4 s landing roar — played when the vehicle switches from FLY to DRIVE mode. NOT a Harrier recording: no free Harrier landing exists, this is the closest free jet-landing recording"),
+            new CreditEntry("SOUND EFFECTS",
+                "Whoosh - Slow Pass", "vinish.dev", "CC BY 4.0",
+                "https://vinish.dev/free-sound-effects/whooshes-and-swings",
+                "Slow stereo whoosh pass — played when an AIR STUNT maneuver starts"),
+            new CreditEntry("SOUND EFFECTS",
+                "R03-19-Old Auto Tire Skid", "craigsmith", "CC0",
+                "https://freesound.org/s/481668/",
+                "Classic car tire skid (Hollywood optical/mag effects from the 1930s-'60s, digitized by USC Cinema), trimmed to the longer skid — played when a DRIVE STUNT maneuver starts"),
+            new CreditEntry("SOUND EFFECTS",
+                "Retro, Space Wormhole 01", "LilMati", "CC0",
+                "https://freesound.org/people/LilMati/sounds/461012/",
+                "Retro space wormhole sweep — played when the Khador jump fires"),
+            // 2026-12-04 (build #98, Jesse): the water splashes,
+            // REPLACED — the old single vinish.dev "Water - Big
+            // Splash" (CC BY 4.0, credited 2026-12-01) is retired;
+            // these two downloaded sounds take its place, one per
+            // direction of the transition.
+            new CreditEntry("SOUND EFFECTS",
+                "Big Water Splash", "qubodup", "CC0",
+                "https://freesound.org/people/qubodup/sounds/442773/",
+                "Large water splash — played when the vehicle splashes INTO the water (dive entry from ground or fly)"),
+            new CreditEntry("SOUND EFFECTS",
+                "Water Splash", "AardsReal", "CC0",
+                "https://freesound.org/people/AardsReal/sounds/829676/",
+                "Short splash for something splashing out of the water — played when the vehicle comes UP OUT of the water (surfacing, beach exit, FLY from a dive)"),
             // 2026-11-30 (Jesse: credit every game we use data from,
             // to the original creators). Each creator below was
             // verified from that game's own files — package/bundle

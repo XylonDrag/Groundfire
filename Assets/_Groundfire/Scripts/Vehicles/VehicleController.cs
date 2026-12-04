@@ -897,10 +897,41 @@ namespace Groundfire
             {
                 return;
             }
-            // 2026-11-29: FLY is disabled while submerged — the
-            // vehicle dives instead (see Update).
+            // 2026-12-04 (build #99 — Jesse: fly above the ocean
+            // after leaving it): FLY from a dive surfaces the
+            // vehicle and switches to flight, instead of doing
+            // nothing. A diving player had no way out with the
+            // FLY button — the tap even disengaged the autopilot
+            // first (see Update) and then returned here, so the
+            // button looked dead. The vehicle is lifted just
+            // above the water plane in the same frame (WaterY +
+            // 0.5, same as FollowDive's surfacing branch) or the
+            // dive-entry check at the top of Update (IsInOcean
+            // needs y < WaterY) would convert it straight back
+            // to a dive. Takeoff assist is armed, so it rises to
+            // the 14 m hover like a normal takeoff, and the
+            // splash plays like any other surfacing. The mine has
+            // no water surface to lift to — diving cannot happen
+            // underground (the dive entry is gated on
+            // !IsUnderground), so that state is unreachable and
+            // keeps the old no-op. Explicit DIVE is untouched:
+            // pitching down from flight still enters the water
+            // through the dive-entry check.
             if (IsDiving)
             {
+                if (MineGateway.IsUnderground)
+                {
+                    return;
+                }
+                IsDiving = false;
+                IsFlying = true;
+                DiveDepth = 0f;
+                flyPitch = 0f;
+                Vector3 surfacedPos = transform.position;
+                surfacedPos.y = OceanBuilder.WaterY + 0.5f;
+                transform.position = surfacedPos;
+                flyTakeoffAssist = true;
+                AudioManager.PlaySplashOut();
                 return;
             }
             // 2026-12-03 (build #68 — Jesse: fly in the mines):
@@ -1056,6 +1087,8 @@ namespace Groundfire
             }
             barrelRollTimer = BarrelRollDuration;
             barrelRollAngle = 0f;
+            // 2026-12-04 (build #98, Jesse): air-stunt whoosh.
+            AudioManager.PlayStuntSound(true);
             return true;
         }
 
@@ -1157,6 +1190,10 @@ namespace Groundfire
                 maneuverDuration = wallOfDeathHasTarget ? 20f : 6f;
                 maneuverTimer = maneuverDuration;
             }
+            // 2026-12-04 (build #98, Jesse): stunt-radial sound —
+            // air whoosh for air maneuvers, tire screech for ground
+            // ones (the A/B split is a UI grouping, not a sound).
+            AudioManager.PlayStuntSound(IsAirManeuver(kind));
             return true;
         }
 
@@ -2022,6 +2059,8 @@ namespace Groundfire
             cloakTimer = durationS;
             cloakRechargeTimer = 0f;
             SetCloakHidden(true);
+            // 2026-12-04 (build #98, Jesse): cloak-engage shimmer.
+            AudioManager.PlayStealth();
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage(
@@ -2927,7 +2966,7 @@ namespace Groundfire
                 ClearStuntAir();
                 if (IsPlayerVehicle)
                 {
-                    AudioManager.PlaySplash();
+                    AudioManager.PlaySplashIn();
                 }
             }
             else if (!MineGateway.IsUnderground
@@ -2951,7 +2990,7 @@ namespace Groundfire
                     ClearStuntAir();
                     if (IsPlayerVehicle)
                     {
-                        AudioManager.PlaySplash();
+                        AudioManager.PlaySplashIn();
                     }
                 }
             }
@@ -3083,11 +3122,13 @@ namespace Groundfire
                     // above the terrain — there is no terrain out there.
                     bool inSpace = IsPlayerVehicle && JumpGateSystem.IsInSpace;
                     float altitude;
+                    float climbAltitude;
                     float altMax;
                     float altMin;
                     if (inSpace)
                     {
                         altitude = transform.position.y;
+                        climbAltitude = altitude;
                         altMax = JumpGateSystem.SpaceMaxY;
                         altMin = JumpGateSystem.SpaceMinY;
                         // 2026-11-30 moon: over the moon the floor
@@ -3105,10 +3146,10 @@ namespace Groundfire
                     }
                     else
                     {
-                        altitude = transform.position.y
-                            - GroundY(
-                                transform.position.x, transform.position.z,
-                                transform.position.y);
+                        float groundY0 = GroundY(
+                            transform.position.x, transform.position.z,
+                            transform.position.y);
+                        altitude = transform.position.y - groundY0;
                         altMax = FlyMaxAltitude;
                         altMin = FlyMinAltitude;
                         // 2026-12-03 (build #68 — Jesse: fly in the
@@ -3122,8 +3163,36 @@ namespace Groundfire
                         {
                             altMax = UndergroundMine.FlyBandMaxY - UndergroundMine.FloorY;
                         }
+                        // 2026-12-04 (build #100 — Jesse: climb over
+                        // the ocean): the climb ceiling over the ocean
+                        // is the water surface + 400 m, not the seabed
+                        // + 400 m — the seabed (down to -30,000 m in
+                        // the trench) made the stick think it was
+                        // already 30 km up, so a climb was suppressed
+                        // the moment the vehicle left the water. This
+                        // mirrors FollowAir's groundY (outside the
+                        // land rect with the seabed below the surface,
+                        // the reference is the water surface), so the
+                        // climb now eases level at the same ceiling
+                        // FollowAir clamps to. The FLOOR check below
+                        // deliberately keeps the raw seabed altitude:
+                        // a push-down over the ocean must never be
+                        // suppressed, or the vehicle could never push
+                        // through the surface into a dive (the
+                        // dive-entry check converts it the frame y
+                        // drops below WaterY). Gated off underground:
+                        // the mine's south tunnels sit outside the
+                        // land rect, and the mine floor is the right
+                        // reference down there.
+                        climbAltitude = altitude;
+                        if (!(IsPlayerVehicle && MineGateway.IsUnderground)
+                            && OceanBuilder.IsOutsideLandRect(transform.position)
+                            && groundY0 < OceanBuilder.WaterY)
+                        {
+                            climbAltitude = transform.position.y - OceanBuilder.WaterY;
+                        }
                     }
-                    if (altitude >= altMax - 0.05f && pitchInput > 0f)
+                    if (climbAltitude >= altMax - 0.05f && pitchInput > 0f)
                     {
                         pitchInput = 0f;
                     }
@@ -3270,11 +3339,13 @@ namespace Groundfire
             // own (2026-11-30: InputProvider.SpeedSliderFraction —
             // one fraction per mode, fly 0.6 / dive 0.4 by default, the
             // old cruise values, each remembered across mode changes).
-            // Holding BRAKE dials the speed down to a slow 10%
-            // hover-creep; release returns to the slider speed. BOOST
-            // still multiplies topSpeed (above). Diving is the same,
-            // at its own slider fraction. Input blocked (dialogue /
-            // garage / destroyed) hovers in place instead of cruising.
+            // Holding BRAKE stops the vehicle outright in flight
+            // (2026-12-04, build #98 — it used to dial down to a
+            // slow 10% hover-creep and never stop); release returns
+            // to the slider speed. BOOST still multiplies topSpeed
+            // (above). Diving keeps its 10% creep, at its own slider
+            // fraction. Input blocked (dialogue / garage / destroyed)
+            // hovers in place instead of cruising.
             // On the ground everything below is unchanged: stick
             // vertical = throttle/brake-reverse, capped by the slider.
             float targetSpeed;
@@ -3302,7 +3373,20 @@ namespace Groundfire
                 }
                 else if (brake)
                 {
-                    targetSpeed = topSpeed * (diving ? DiveBrakeMinFraction : FlyBrakeMinFraction);
+                    // 2026-12-04 (build #98, Jesse): BRAKE must
+                    // actually stop the vehicle in flight, like it
+                    // does on the ground (targetSpeed 0 while held;
+                    // release returns to the slider cruise). The
+                    // autopilot's own final-approach brake keeps the
+                    // old 10% creep — autopilotActive is true only
+                    // when no fresh player input disengaged it, so a
+                    // player BRAKE press (which disengages first, see
+                    // FreshAutopilotInput) always lands here with the
+                    // autopilot off. Diving keeps its 10% creep: the
+                    // dive band is a hover, not a stop.
+                    targetSpeed = diving
+                        ? topSpeed * DiveBrakeMinFraction
+                        : (autopilotActive ? topSpeed * FlyBrakeMinFraction : 0f);
                     rate = BrakeDecel;
                 }
                 else
@@ -3690,7 +3774,12 @@ namespace Groundfire
                     exhaustDrive = stopLatched
                         ? 0f
                         : brake
-                            ? (IsDiving ? DiveBrakeMinFraction : FlyBrakeMinFraction)
+                            // 2026-12-04 (build #98): a player BRAKE in
+                            // flight stops the vehicle, so no cruise
+                            // flame (0); the autopilot's own final-
+                            // approach brake still creeps at 0.1, and
+                            // diving keeps its 0.1 creep.
+                            ? (IsDiving ? DiveBrakeMinFraction : (autopilotActive ? FlyBrakeMinFraction : 0f))
                             : (IsPlayerVehicle ? InputProvider.SpeedSliderFraction
                                 : (IsDiving ? DiveCruiseFraction : FlyCruiseFraction));
                 }
@@ -4057,7 +4146,7 @@ namespace Groundfire
                 // back to ground driving.
                 if (IsPlayerVehicle)
                 {
-                    AudioManager.PlaySplash();
+                    AudioManager.PlaySplashOut();
                 }
                 FollowGround(forward, dt);
                 return;
@@ -4103,7 +4192,7 @@ namespace Groundfire
                 // the water into flight. Player only, once per
                 // surfacing (this branch fires on the single frame
                 // the mode flips).
-                AudioManager.PlaySplash();
+                AudioManager.PlaySplashOut();
                 FollowAir(forward, dt);
                 return;
             }

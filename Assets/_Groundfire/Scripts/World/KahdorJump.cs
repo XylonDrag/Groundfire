@@ -218,6 +218,10 @@ public class KahdorJump : MonoBehaviour
         centre.y = vc.transform.position.y;
         BuildPortal(centre, forward);
         JumpInProgress = true;
+        // 2026-12-04 (build #98, Jesse): Khador-jump wormhole
+        // sweep — plays once per committed jump (after the
+        // reachability refusals above).
+        AudioManager.PlayPortal();
         StartCoroutine(FlyThroughPortal());
     }
 
