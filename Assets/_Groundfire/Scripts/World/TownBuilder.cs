@@ -636,6 +636,19 @@ namespace Groundfire
         }
 
         // Combines many transformed copies of one source mesh into one mesh.
+        // 2026-12-04 (build 109 — Vossk Roads ArgumentException):
+        // Mesh.CombineMeshes throws ArgumentException ("The number of
+        // vertices in the combined mesh (N) exceeds the maximum
+        // supported vertex count (65535) of the UInt16 index format")
+        // when the combined mesh tops 65,535 vertices. The road
+        // planter bushes combine 275 Unity spheres x 515 verts =
+        // 141,625, so the Vossk Roads step died there — and the same
+        // throw was silently swallowed by Unity in RoadBuilder.Awake
+        // for Terran (Awake exceptions are logged, not fatal), which
+        // is why Terran "works" but has no planters. Unity's own
+        // message prescribes the fix: use the UInt32 index format.
+        // Set it whenever the true total tops the UInt16 limit, so
+        // every caller (roads, props, towns, ocean, mine) is covered.
         public static Mesh Combine(List<Matrix4x4> matrices, Mesh source)
         {
             CombineInstance[] instances = new CombineInstance[matrices.Count];
@@ -645,6 +658,10 @@ namespace Groundfire
                 instances[i].transform = matrices[i];
             }
             Mesh mesh = new Mesh();
+            if (source != null && (long)matrices.Count * source.vertexCount > 65535)
+            {
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            }
             mesh.CombineMeshes(instances, true, true);
             mesh.RecalculateBounds();
             return mesh;

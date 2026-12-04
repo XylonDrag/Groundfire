@@ -1152,6 +1152,13 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-04 (build 109): draw the toast above every
+            // other HUD element — the MISSIONS tracker panel and the
+            // HIDE/SHOW pills are later siblings and used to cover
+            // it. The toast never blocks touches (raycastTarget is
+            // false — see CreateText), so this only changes paint
+            // order, never input.
+            toastText.rectTransform.SetAsLastSibling();
             toastText.text = message ?? string.Empty;
             toastText.gameObject.SetActive(true);
             toastTimer = Mathf.Max(0.5f, seconds);
@@ -1884,7 +1891,21 @@ namespace Groundfire
             toastRect.anchorMin = new Vector2(0.5f, 1f);
             toastRect.anchorMax = new Vector2(0.5f, 1f);
             toastRect.anchoredPosition = new Vector2(0f, -104f);
-            toastRect.sizeDelta = new Vector2(800f, 30f);
+            // 2026-12-04 (build 109): the build-failure toast is a
+            // long message (~180 chars) — the old 800x30 rect wrapped
+            // it and clipped every line after the first, so the
+            // exception detail was never readable, and the MISSIONS
+            // tracker panel + HIDE/SHOW pills (later siblings) drew
+            // over the rest. 1200 wide x 64 tall holds two wrapped
+            // lines; vertical overflow lets a third line draw rather
+            // than clip. A dark outline keeps the near-white text
+            // readable over the bright sky as well as over dark panels.
+            // Position (-104) is unchanged, so no layout-script impact.
+            toastRect.sizeDelta = new Vector2(1200f, 64f);
+            toastText.verticalOverflow = VerticalWrapMode.Overflow;
+            Outline toastOutline = toastText.gameObject.AddComponent<Outline>();
+            toastOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            toastOutline.effectDistance = new Vector2(2f, -2f);
             toastText.gameObject.SetActive(false);
 
             // 2026-11-29: missile lock status, under the toast line
