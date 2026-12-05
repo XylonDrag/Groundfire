@@ -11,8 +11,11 @@
 // Airborne types (loops, ramps, decks, train line, markers, DementKing)
 // keep their recorded y. Yaw 0 =
 // mesh-local +Z south, 180 = north. Roll is new in #103 (the euler triple
-// is fed back as Quaternion.Euler(Pitch, Yaw, Roll)). Solid = CD2 gave it
-// a MeshCollider (BoxCollider = a solid box primitive: WoodChest, fences).
+// is fed back as Quaternion.Euler(Pitch, Yaw, Roll)). Solid = stops the
+// vehicle (build #120: a BoxCollider sized from the mesh bounds; the
+// BoxCollider flag records CD2's own solid-box primitive types —
+// WoodChest, fences — and is kept for reference, the code no longer
+// branches on it).
 // Surface = drivable analytic surface; ramps/loops/decks never carry a
 // collider (it would fight the analytic drive surfaces). DeckY (NaN =
 // spec Max.y) is the deck's local height — big_corner_top decks on its

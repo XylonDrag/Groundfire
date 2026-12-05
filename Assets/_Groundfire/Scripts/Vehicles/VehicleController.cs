@@ -4647,6 +4647,57 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // Build #120: inside recovery — the vehicle centre is
+                // already INSIDE this box collider (tunnelled through
+                // the 2.4 m band in one frame at boost speed on a
+                // lagging phone, or spawned inside a prop). The
+                // ClosestPoint path below would push the WRONG way
+                // here (the nearest face is behind the centre, so it
+                // shoves the car deeper in) or skip outright (nearest
+                // face further than the radius). Push out along the
+                // minimum-penetration local axis instead — exact for
+                // a box (local-space containment, rotation- and
+                // scale-aware), so no false push past a rotated
+                // box's corner. BoxCollider only: MeshColliders
+                // (town buildings, hangar shell) keep the existing
+                // ClosestPoint path untouched.
+                BoxCollider boxCol = col as BoxCollider;
+                if (boxCol != null)
+                {
+                    Vector3 local = boxCol.transform.InverseTransformPoint(center);
+                    Vector3 bc = boxCol.center;
+                    Vector3 half = boxCol.size * 0.5f;
+                    Vector3 toMin = local - (bc - half);
+                    Vector3 toMax = (bc + half) - local;
+                    if (toMin.x >= 0f && toMin.y >= 0f && toMin.z >= 0f
+                        && toMax.x >= 0f && toMax.y >= 0f && toMax.z >= 0f)
+                    {
+                        float penX = Mathf.Min(toMin.x, toMax.x);
+                        float penY = Mathf.Min(toMin.y, toMax.y);
+                        float penZ = Mathf.Min(toMin.z, toMax.z);
+                        Vector3 pushLocal;
+                        if (penX <= penY && penX <= penZ)
+                        {
+                            pushLocal = new Vector3(
+                                toMin.x < toMax.x ? -(penX + 0.05f) : (penX + 0.05f), 0f, 0f);
+                        }
+                        else if (penY <= penZ)
+                        {
+                            pushLocal = new Vector3(0f,
+                                toMin.y < toMax.y ? -(penY + 0.05f) : (penY + 0.05f), 0f);
+                        }
+                        else
+                        {
+                            pushLocal = new Vector3(0f, 0f,
+                                toMin.z < toMax.z ? -(penZ + 0.05f) : (penZ + 0.05f));
+                        }
+                        transform.position += boxCol.transform.TransformVector(pushLocal);
+                        center = transform.position + Vector3.up * 1f;
+                        hit = true;
+                        HandleShipCollision(col);
+                        continue;
+                    }
+                }
                 Vector3 closest = col.ClosestPoint(center);
                 Vector3 push = center - closest;
                 float dist = push.magnitude;

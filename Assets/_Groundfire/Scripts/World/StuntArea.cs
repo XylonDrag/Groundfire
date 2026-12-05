@@ -24,11 +24,12 @@
 // real RaceTrack1/2 and the 7 real named gaps. The #27 composite (its
 // invented zones, rings, piles, f16 wrecks, Volcano) is GONE — none of
 // it is in Level One. New rect x 60000..61500, z 0..1500 (1500x1500).
-// Colliders: CD2's own MeshCollider set (322 instances) is now solid —
-// except ramps/loops/decks/slopes, which drive on analytic surfaces and
-// carry no collider (it would fight the surface). WoodChests and fences
-// carry CD2's solid BoxCollider. Cacti, banners, coronas, campfires and
-// firepoints are non-solid, per CD2's own collider set. Train: static.
+// Colliders (build #120): every Solid prop (347) carries a BoxCollider
+// sized from its mesh bounds — the #103/#115 non-convex MeshCollider
+// never proved solid on device (Jesse drives through on #119). Ramps/
+// loops/decks/slopes drive on analytic surfaces and carry no collider
+// (a box would fight the surface). Cacti, banners, coronas, campfires
+// and firepoints are non-solid, per CD2's own collider set. Train: static.
 //
 // Layout (plan SU, x = east, z = south, y = up; world = origin + plan*Scale):
 //   Western town (x ~100..700, z ~100..1200, two clusters)  Cacti/rocks
@@ -855,33 +856,38 @@ namespace Groundfire
             mf.sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = PropMaterial(p.Type);
-            // Build #103: CD2's own collider set. Solid props get a
-            // non-convex MeshCollider (WoodChests and fences get CD2's
-            // solid BoxCollider, sized from the spec bounds in local
-            // space — the GO's scale applies it). Ramps, loops, decks
-            // and slopes carry NO collider: the analytic drive surfaces
-            // own them, and a collider there would shove the car off.
-            // Triggers stay triggers (they are not placed as props).
-            // The push-out lives in VehicleController.ResolveCollisions
-            // (same pattern as TownBuilder / HangarExterior).
+            // Build #120: every Solid prop gets a BoxCollider sized
+            // from the MESH's own bounds — never a MeshCollider, never
+            // the spec bounds. (#119: Jesse drives straight through
+            // the stunt meshes. The #115 data was right — 347 Solid —
+            // but the runtime path was not: a non-convex MeshCollider
+            // plus the single 2.4 m ClosestPoint push-out never proved
+            // solid on device, and a hollow CD2 shell with door/window
+            // openings gives the push-out nothing to push against.
+            // A box is Unity's most robust collider path: no cooking,
+            // exact ClosestPoint, correct under non-uniform scale.
+            // The spec bounds must NOT be used here: they are
+            // X-mirrored vs the OBJs (54/79 specs — the converter
+            // mirrors X), so a spec-centred box lands on the wrong
+            // side for asymmetric meshes (a house box would sit ~9 m
+            // off its mesh); mesh.bounds is measured from the mesh
+            // itself, so it is always right. Thin quads (the WallOfFame
+            // plaque) get a 0.1 m minimum thickness so the box has
+            // volume. Ramps, loops, decks and slopes carry NO collider:
+            // the analytic drive surfaces own them, and a box there
+            // would shove the car off the slope. Triggers stay
+            // triggers (they are not placed as props). The push-out
+            // lives in VehicleController.ResolveCollisions (same
+            // pattern as TownBuilder / HangarExterior).
             if (p.Solid)
             {
-                if (p.BoxCollider)
-                {
-                    StuntPropSpec spec = StuntPropSpecs.Get(p.Type);
-                    BoxCollider box = go.AddComponent<BoxCollider>();
-                    if (spec != null)
-                    {
-                        box.center = (spec.Min + spec.Max) * 0.5f;
-                        box.size = spec.Max - spec.Min;
-                    }
-                }
-                else
-                {
-                    MeshCollider mc = go.AddComponent<MeshCollider>();
-                    mc.sharedMesh = mesh;
-                    mc.convex = false;
-                }
+                BoxCollider box = go.AddComponent<BoxCollider>();
+                Vector3 bsize = mesh.bounds.size;
+                box.center = mesh.bounds.center;
+                box.size = new Vector3(
+                    Mathf.Max(bsize.x, 0.1f),
+                    Mathf.Max(bsize.y, 0.1f),
+                    Mathf.Max(bsize.z, 0.1f));
             }
         }
 
