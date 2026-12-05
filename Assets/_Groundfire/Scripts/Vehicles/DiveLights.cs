@@ -51,6 +51,34 @@ namespace Groundfire
     ///       ~0.009 — invisible even with additional lights on. A
     ///       60 m searchlight needs intensity in the hundreds.
     ///
+    /// 2026-12-05 (Jesse: "the headlights are just a bright blob
+    /// underwater" — build #132) — the blob is the BEAM CONES, not
+    /// the lamp glows (the 0.22 m glows are a few pixels on screen;
+    /// the Dec-1 pair change never touched the disc). Proven from
+    /// the files + his screenshot: the cones use additive blending
+    /// (SrcBlend One, DstBlend One), and with Src = One the source
+    /// RGB is added at FULL strength no matter what its alpha is —
+    /// so the gradient texture's alpha fade (1 at the lamp, 0 at
+    /// the tip) does NOTHING. The cones render at full warm-white
+    /// brightness along their whole 45 m length, and the outer
+    /// cone's tip ring (21 m radius, 45 m ahead) subtends ~21 deg
+    /// half-angle from the chase camera — a solid white disc a
+    /// third of the screen wide, white centre (inner cone, 12 m
+    /// tip) with a blue rim (outer cone edge). Fix: SrcBlend
+    /// SrcAlpha, so the contribution is tint x alpha and the
+    /// gradient finally attenuates — the beam is a soft shaft,
+    /// brightest at the lamp, nothing at the tip, and the disc is
+    /// gone. The lamp glow alpha drops 0.7 -> 0.4 for the same
+    /// reason (a little translucent, not a solid ball). The spots
+    /// go 500 -> 1500 cd each: at 30 m that is 1.67 lux instead of
+    /// 0.56, so surfaces ahead read clearly lit instead of
+    /// marginal against the ambient. Note the Dec-1 header above
+    /// is out of date on one point: GroundfireURPAsset.asset now
+    /// has m_AdditionalLightsRenderingMode = 2 (Per Pixel) and
+    /// GraphicsSettings points at it (guid c0528477...), so the
+    /// spots DO shade — no asset flip is needed for the lights to
+    /// illuminate; the blob was purely the beam blend.
+    ///
     /// 2026-12-01 (Jesse: "change all underwater headlights from
     /// one headlight to two headlights") — his screenshots show the
     /// single central lamp as one huge white ball washing out the
@@ -98,7 +126,10 @@ namespace Groundfire
     {
         // Spot (searchlight) tuning.
         private static readonly Color LightColour = new Color(1.0f, 0.96f, 0.88f);
-        private const float SpotIntensity = 500f;
+        // Build #132: 500 -> 1500 cd each — URP inverse-square
+        // (lux = I/d^2): at 30 m 1.67 lux instead of 0.56, so
+        // surfaces ahead read clearly lit.
+        private const float SpotIntensity = 1500f;
         private const float SpotRange = 60f;
         private const float SpotAngle = 50f;
         private const float SpotInnerAngle = 30f;
@@ -126,7 +157,9 @@ namespace Groundfire
         private const float BeamOuterAlpha = 0.10f;
         private const float BeamInnerAlpha = 0.16f;
         private const float GlowRadius = 0.22f;
-        private const float GlowAlpha = 0.7f;
+        // Build #132: 0.7 -> 0.4 — a soft translucent lamp glow,
+        // not a solid white ball.
+        private const float GlowAlpha = 0.4f;
 
         // Fallback collider (same numbers VehicleBuilder uses when a
         // vehicle def has no collider of its own).
@@ -457,6 +490,17 @@ namespace Groundfire
         /// property recipe as the tree's other runtime Unlit materials
         /// (JumpGateSystem.MakeTransparentUnlit), with _Blend 2 =
         /// Additive instead of 0 = Alpha.
+        ///
+        /// Build #132: _SrcBlend is SrcAlpha, NOT One. With (One,
+        /// One) the source RGB is added at full strength whatever
+        /// its alpha is, so the gradient texture's fade to nothing
+        /// at the tip did nothing and the 45 m cones rendered as a
+        /// solid white disc a third of the screen wide (Jesse's
+        /// 2026-12-05 screenshot). With (SrcAlpha, One) the
+        /// contribution is tint x alpha, so the beam is brightest
+        /// at the lamp and nothing at the tip — a soft translucent
+        /// shaft. The glow spheres share this material, so their
+        /// 0.4 alpha is real now too.
         /// </summary>
         private static Material MakeBeamMaterial(Shader shader, Color tint, float alpha, Texture2D gradient)
         {
@@ -468,7 +512,7 @@ namespace Groundfire
             }
             mat.SetFloat("_Surface", 1f);
             mat.SetFloat("_Blend", 2f);
-            mat.SetInt("_SrcBlend", (int)BlendMode.One);
+            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
             mat.SetFloat("_ZWrite", 0f);
