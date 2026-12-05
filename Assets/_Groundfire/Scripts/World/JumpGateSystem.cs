@@ -370,7 +370,9 @@ namespace Groundfire
         // the same way the Terran gate faces Terran Dusthaven.
         // 2026-12-05 (build #145 — Void homeworld): the Void
         // ground gate + light column, built lazily by
-        // VoidWorld.EnsureBuilt. Same yaw and
+        // VoidWorld.EnsureBuilt. 2026-12-05 (build #148 — Void homeworld):
+        // the step wiring lands here; the method itself is the
+        // hook it calls. Same yaw and
         // geometry as Terran/Vossk — the Void gate faces the
         // Void Dusthaven spawn the same way. GroundGatePositionFor
         // / ReturnGatePositionFor already route through

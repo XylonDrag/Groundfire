@@ -64,6 +64,20 @@ namespace Groundfire
     /// on the ground: the whole zone is 8 km out, past the ground
     /// camera's far plane (1000 m) and fog range, so it is never
     /// drawn or visited while driving.
+    ///
+    /// VOID SPACE (2026-12-05, build #148 — Void homeworld):
+    /// the same zone mirrored at +40,000 m X (centre 48000, box
+    /// 47000–49000, Y band 60–500), built lazily by
+    /// SpaceEnvironment.EnsureVoid: star shell, planet (lava
+    /// seas / dark magenta land, build #148), the Void space
+    /// station (Vossk station mesh re-skinned pink — no GoF2
+    /// Void station mesh exists in-tree), the return gate
+    /// (48250, 250, -180), the Void inter-world ring (48800,
+    /// 250, -400, yaw 270°), and the dock zone + hangar
+    /// environment on the pad. The Vossk end of the pair (the
+    /// east ring at 28800, 250, +400, yaw 90°) builds with the
+    /// Vossk world (2026-12-05 (build #145 — Void homeworld)). Deliberately absent: no moon,
+    /// no space traffic, no asteroids, no space creatures.
     /// </summary>
     public class SpaceEnvironment : MonoBehaviour
     {
@@ -491,6 +505,62 @@ namespace Groundfire
             StationDockEnvironment.EnsureVossk();
         }
 
+        // 2026-12-05 (build #148 — Void homeworld): the whole
+        // Void space zone — star shell, planet, station, return
+        // gate, the Void inter-world ring (48800, facing west)
+        // and dock zone — built lazily by VoidWorld.EnsureBuilt
+        // (same shape as EnsureVossk, called from the same step
+        // position in the Void step list).
+        //
+        // What Void space CONTAINS: the Void space station
+        // (Vossk station mesh re-skinned pink — no GoF2 Void
+        // station mesh exists in-tree, see BuildStation), the
+        // return gate (48250, 250, -180), the Void ring of the
+        // Vossk<->Void pair (48800, 250, -400, yaw 270°), the
+        // pink planet below, and the dock zone / hangar
+        // environment on the pad. The Vossk end of pair B (the
+        // east ring at 28800, 250, +400, yaw 90°) already builds
+        // with the Vossk world (BuildVossk, 2026-12-05 (build #145 — Void homeworld)) — it is
+        // NOT rebuilt here.
+        //
+        // DELIBERATELY OMITTED (per spec / task): no moon (no
+        // BuildMoon, no moon station/lander/rovers), no space
+        // traffic (no SpaceTraffic), no asteroids (no
+        // SpaceAsteroids — and no AsteroidMining second
+        // instance; the Terran manager scans by distance), no
+        // space creatures (no SpaceCreatures). Corridor stars
+        // for the 29000..47000 gap land in build #151
+        // (BuildCorridorStars builds both gaps) — they are
+        // world-independent, built once at startup, not here.
+        private static bool s_voidBuilt;
+
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureVoid called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildVoid();
+            s_voidBuilt = true;
+        }
+
+        private void BuildVoid()
+        {
+            BuildStarShell(WorldId.Void);
+            BuildPlanet(WorldId.Void);
+            BuildStation(WorldId.Void);
+            BuildReturnGate(WorldId.Void);
+            BuildInterWorldGate(WorldId.Void, WorldId.Vossk);
+            BuildDockZone(WorldId.Void);
+            StationDockEnvironment.EnsureVoid();
+        }
+
         private void Awake()
         {
             instance = this;
@@ -529,7 +599,7 @@ namespace Groundfire
 
         private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject(world == WorldId.Vossk ? "StarShellVossk" : "StarShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : "StarShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
@@ -692,7 +762,7 @@ namespace Groundfire
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject(world == WorldId.Vossk ? "PlanetVossk" : "Planet");
+            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -706,7 +776,7 @@ namespace Groundfire
             // Atmosphere: slightly larger sphere, faint cyan haze,
             // double-sided, no depth write (the planet shows
             // through; the shell just tints the limb).
-            GameObject atmo = new GameObject(world == WorldId.Vossk ? "PlanetAtmosphereVossk" : "PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -720,10 +790,22 @@ namespace Groundfire
             int h = 256;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             tex.wrapMode = TextureWrapMode.Repeat;
-            Color ocean = world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
-            Color land = world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
-            Color desert = world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
-            Color ice = world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
+            // 2026-12-05 (build #148 — Void homeworld): the Void
+            // planet from orbit — lava seas (the ocean is lava,
+            // build #146) under a dark magenta cybernetic city:
+            // orange-red ocean, dark magenta land, pink desert,
+            // pale ice. The atmosphere tint above already goes
+            // through ThemeColor, which is pink-aware for Void
+            // (build #147), so the haze reads pink with no
+            // branch here.
+            Color ocean = world == WorldId.Void ? new Color(0.55f, 0.10f, 0.05f)
+                : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Void ? new Color(0.30f, 0.07f, 0.25f)
+                : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Void ? new Color(0.50f, 0.14f, 0.38f)
+                : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Void ? new Color(0.88f, 0.85f, 0.92f)
+                : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -1059,11 +1141,28 @@ namespace Groundfire
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
-            GameObject root = new GameObject(world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
+            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
             root.transform.position = s;
 
+            // 2026-12-05 (build #148 — Void homeworld): no GoF2
+            // Void station mesh exists in-tree — the only station
+            // meshes staged under Resources/Stations/ are Binon
+            // and Vossk (same finding as build #147, which
+            // re-skinned Terran buildings instead) — and no
+            // downloads are allowed, so the Void station reuses
+            // the Vossk station mesh (all three parts: base +
+            // emissive + lights_add) with the pink Void material
+            // set from StationMaterials. The #124 pattern is
+            // otherwise unchanged: 140 m scale, mesh top sunk to
+            // local y 8 (2 m inside the dock pad), root position
+            // from StationPositionFor (48000, 250, 0), and the
+            // code-built station stays the fallback if ANY part
+            // fails to load. Named "Void Station" on the radar
+            // (RadarScope) and "Space Station — Void" in the
+            // DEST/KAHDOR pickers (TargetLockSystem, 2026-12-05 (build #145 — Void homeworld)).
+            bool isVoid = world == WorldId.Void;
             bool isVossk = world == WorldId.Vossk;
-            string station = isVossk ? "VosskStation" : "BinonStation";
+            string station = isVoid || isVossk ? "VosskStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
@@ -1075,9 +1174,9 @@ namespace Groundfire
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
                 meshRoot.transform.localScale = Vector3.one * StationMaterials.StationScale;
-                Material baseMat = isVossk ? StationMaterials.VosskStationBase : StationMaterials.BinonStationBase;
-                Material emissiveMat = isVossk ? StationMaterials.VosskStationEmissive : StationMaterials.BinonStationEmissive;
-                Material lightsMat = isVossk ? StationMaterials.VosskStationLights : StationMaterials.BinonStationLights;
+                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : StationMaterials.BinonStationBase;
+                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : StationMaterials.BinonStationLights;
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
@@ -1093,10 +1192,14 @@ namespace Groundfire
             // Y = 262 (disc centred at local y 9, 6 m tall, root
             // y 250). Unchanged from before build 124.
             Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
-            Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
+            // 2026-12-05 (build #148 — Void homeworld): pink dock
+            // lights on the Void station (VoidPinkAccent #C02080,
+            // build #147, HDR x2) — the Terran/Vossk green stays.
+            Material dockMat = WorldMaterials.GetEmissive(isVoid ? WorldTheme.VoidPinkAccent * 2f : new Color(0.32f, 1.44f, 0.8f), false);
             AddPart(root.transform, PrimitiveType.Cylinder, new Vector3(0f, 9f, 0f),
                 new Vector3(30f, 6f, 30f), hullDark, "DockPad");
-            // Green dock lights ring the pad edge.
+            // Pink dock lights on the Void station, green
+            // elsewhere (build #148 — Void homeworld).
             for (int i = 0; i < 8; i++)
             {
                 float a = i * 45f * Mathf.Deg2Rad;
@@ -1189,7 +1292,7 @@ namespace Groundfire
         {
             Material discMat;
             JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
-                world == WorldId.Vossk ? "JumpGateSpaceVossk" : "JumpGateSpace", true, out discMat, world);
+                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : "JumpGateSpace", true, out discMat, world);
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
@@ -1267,10 +1370,15 @@ namespace Groundfire
             // GameObject, centred on the pad. Vossk: the Vossk
             // twin, so the station shows as "Dusthaven — Vossk"
             // in the lists and docks as the Vossk town.
-            GameObject zone = new GameObject(world == WorldId.Vossk ? "StationDockZoneVossk" : "StationDockZone");
+            // 2026-12-05 (build #148 — Void homeworld): the Void
+            // twin — Town = VoidDusthaven, so the station shows
+            // as "Space Station — Void" in the DEST/KAHDOR
+            // pickers (TargetLockSystem, 2026-12-05 (build #145 — Void homeworld)) and "Void
+            // Station" on the radar (RadarScope).
+            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : "StationDockZone");
             zone.transform.position = new Vector3(JumpGateSystem.StationPositionFor(world).x, 262f, JumpGateSystem.StationPositionFor(world).z);
             GarageZone gz = zone.AddComponent<GarageZone>();
-            gz.Town = world == WorldId.Vossk ? TownId.VosskDusthaven : TownId.Dusthaven;
+            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : TownId.Dusthaven;
         }
     }
 
@@ -2397,6 +2505,11 @@ namespace Groundfire
         // instance touches the environment only for its own pad.
         private static WorldId s_createWorld = WorldId.Terran;
         private static bool s_vosskBuilt;
+        // 2026-12-05 (build #148 — Void homeworld): the Void
+        // dock environment — one per world, each watching its
+        // own pad, so the hangar reads Space at the Void station
+        // pad (48000, 262, 0) and Ground everywhere else.
+        private static bool s_voidBuilt;
 
         /// <summary>Which world's station pad this watches.</summary>
         public WorldId World { get; private set; }
@@ -2412,6 +2525,19 @@ namespace Groundfire
             GameObject go = new GameObject("StationDockEnvironmentVossk");
             go.AddComponent<StationDockEnvironment>();
             s_vosskBuilt = true;
+        }
+
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Void;
+            GameObject go = new GameObject("StationDockEnvironmentVoid");
+            go.AddComponent<StationDockEnvironment>();
+            s_voidBuilt = true;
         }
 
         private void Awake()

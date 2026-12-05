@@ -58,12 +58,28 @@ namespace Groundfire
         private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
 
-        public static Material VosskStationBase { get { return Base("VosskStation"); } }
-        public static Material VosskStationEmissive { get { return Emissive("VosskStation"); } }
-        public static Material VosskStationLights { get { return Lights("VosskStation"); } }
-        public static Material BinonStationBase { get { return Base("BinonStation"); } }
-        public static Material BinonStationEmissive { get { return Emissive("BinonStation"); } }
-        public static Material BinonStationLights { get { return Lights("BinonStation"); } }
+        public static Material VosskStationBase { get { return Base("VosskStation", Color.white); } }
+        public static Material VosskStationEmissive { get { return Emissive("VosskStation", Color.white); } }
+        public static Material VosskStationLights { get { return Lights("VosskStation", Color.white); } }
+        public static Material BinonStationBase { get { return Base("BinonStation", Color.white); } }
+        public static Material BinonStationEmissive { get { return Emissive("BinonStation", Color.white); } }
+        public static Material BinonStationLights { get { return Lights("BinonStation", Color.white); } }
+
+        // 2026-12-05 (build #148 — Void homeworld): no GoF2 Void
+        // station mesh exists in-tree (Resources/Stations/ holds
+        // only Binon + Vossk — same finding as build #147) and no
+        // downloads are allowed, so the Void space station reuses
+        // the Vossk station mesh + texture, re-skinned pink
+        // through the material tints below (the #147 palette:
+        // VoidPinkAccent #C02080). Same mesh, same UVs, same
+        // texture — only the material colours change, so no new
+        // credit is owed (already covered by the GoF2 SOURCE
+        // GAMES credit). The base tint multiplies the green Vossk
+        // texture toward magenta; the emissive / lights tints
+        // make the windows and light strips glow pink.
+        public static Material VoidStationBase { get { return Base("VosskStation", new Color(1.0f, 0.45f, 0.75f)); } }
+        public static Material VoidStationEmissive { get { return Emissive("VosskStation", new Color(1.2f, 0.3f, 0.8f)); } }
+        public static Material VoidStationLights { get { return Lights("VosskStation", new Color(1.0f, 0.35f, 0.75f)); } }
 
         private static Texture2D LoadStationTexture(string station)
         {
@@ -95,9 +111,13 @@ namespace Groundfire
             return shader;
         }
 
-        private static Material Base(string station)
+        // 2026-12-05 (build #148 — Void homeworld): the base
+        // tint multiplies the diffuse (white = the original
+        // station; the Void pink tint re-skins the Vossk
+        // texture). The tint is part of the cache key.
+        private static Material Base(string station, Color tint)
         {
-            string key = "base," + station;
+            string key = "base," + station + "," + tint;
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -110,7 +130,7 @@ namespace Groundfire
             }
             Texture2D diffuse = LoadStationTexture(station);
             mat = new Material(shader);
-            mat.SetColor("_BaseColor", Color.white);
+            mat.SetColor("_BaseColor", tint);
             if (diffuse != null)
             {
                 mat.SetTexture("_BaseMap", diffuse);
@@ -121,9 +141,9 @@ namespace Groundfire
             return mat;
         }
 
-        private static Material Emissive(string station)
+        private static Material Emissive(string station, Color emission)
         {
-            string key = "emissive," + station;
+            string key = "emissive," + station + "," + emission;
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -145,15 +165,15 @@ namespace Groundfire
             mat.SetFloat("_Metallic", 0.3f);
             mat.SetFloat("_Smoothness", 0.6f);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", Color.white);
+            mat.SetColor("_EmissionColor", emission);
             cache.Add(key, mat);
-            WorldMaterials.RegisterGlow(mat, Color.white);
+            WorldMaterials.RegisterGlow(mat, emission);
             return mat;
         }
 
-        private static Material Lights(string station)
+        private static Material Lights(string station, Color tint)
         {
-            string key = "lights," + station;
+            string key = "lights," + station + "," + tint;
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -170,7 +190,7 @@ namespace Groundfire
             }
             Texture2D diffuse = LoadStationTexture(station);
             mat = new Material(shader);
-            mat.SetColor("_BaseColor", Color.white);
+            mat.SetColor("_BaseColor", tint);
             if (diffuse != null)
             {
                 mat.SetTexture("_BaseMap", diffuse);

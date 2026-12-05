@@ -17,10 +17,16 @@
 // applied by WorldTheme.ApplyWorldTheme on world change (no
 // build step — the theme is a render state, not a builder),
 // and the SkyStation is built inside TownBuilder.EnsureVoid.
-// The space / ground gate / NPCs are NOT wired in yet (they
-// land in #148-#149); the creatures are NOT built and never
-// will be (no ambient population by spec); the music is
-// runtime (build #150), not a build step.
+// The space + ground gate ARE wired in now too (2026-12-05,
+// build #148 — Void homeworld): SpaceEnvironment.EnsureVoid
+// (station + return gate + Void ring + planet, no moon /
+// traffic / asteroids / creatures) and JumpGateSystem.
+// EnsureVoid (the ground gate + light column — the method
+// itself landed in #145, the step wiring lands here).
+// The NPCs are NOT wired in yet (they land in #149); the
+// creatures are NOT built and never will be (no ambient
+// population by spec); the music is runtime (build #150),
+// not a build step.
 // The world is still PARTIAL: travel to Void must be refused
 // until the builders land — do not present the flag as a built
 // world. Safe only because the landing agent lands builds
@@ -53,11 +59,12 @@
 //                 TownBuilder.EnsureVoid)
 //   Space       — space station + return gate + the Void
 //                 inter-world ring (48800, facing west) + planet
-//                 (build #148, SpaceEnvironment.EnsureVoid; no
-//                 moon, no traffic, no asteroids, no space
-//                 creatures)
+//                 (2026-12-05, build #148 — BUILT,
+//                 SpaceEnvironment.EnsureVoid; no moon, no
+//                 traffic, no asteroids, no space creatures)
 //   JumpGate    — the Void ground gate + light column
-//                 (build #148, JumpGateSystem.EnsureVoid)
+//                 (2026-12-05, build #148 — BUILT,
+//                 JumpGateSystem.EnsureVoid)
 //   NPCs        — Void ships only (GoF1 + GoF2, incl. both Void
 //                 Carrier versions), ALL hostile everywhere in
 //                 the Void homeworld (build #149,
@@ -116,9 +123,15 @@ namespace Groundfire
         // The theme is NOT a step — WorldTheme.ApplyWorldTheme
         // applies it on world change — and the SkyStation is built
         // inside TownBuilder.EnsureVoid.
+        // 2026-12-05 (build #148 — Void homeworld): space and
+        // the ground gate join the list, in the VosskWorld order
+        // (SpaceEnvironment, then JumpGateSystem). The ground
+        // gate method itself landed in #145 — the step wiring
+        // lands here.
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Lava", "Towns", "Roads", "Props",
+            "Space", "JumpGate",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -128,6 +141,8 @@ namespace Groundfire
             TownBuilder.EnsureVoid,
             RoadBuilder.EnsureVoid,
             PropPlacer.EnsureVoid,
+            SpaceEnvironment.EnsureVoid,
+            JumpGateSystem.EnsureVoid,
         };
 
         public static void EnsureBuilt()
@@ -146,7 +161,7 @@ namespace Groundfire
                 }
             }
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props built (space/ground gate/NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate built (NPCs still pending — see the header).");
         }
 
         /// <summary>
@@ -178,7 +193,7 @@ namespace Groundfire
             }
             SafeSetProgress(1f, "Building the Void homeworld…");
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props built (space/ground gate/NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate built (NPCs still pending — see the header).");
         }
 
         // One builder, with its name and timing in the log — so a

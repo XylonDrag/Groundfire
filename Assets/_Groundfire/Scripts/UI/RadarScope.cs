@@ -517,6 +517,21 @@ namespace Groundfire
             });
         }
 
+        // 2026-12-05 (build #148 — Void homeworld): the space
+        // station's short radar name per world — "Binon Station"
+        // (Terran), "Vossk Station", "Void Station". The Void
+        // station reuses the Vossk mesh re-skinned pink; the
+        // DEST/KAHDOR long name is "Space Station — Void"
+        // (TargetLockSystem, build #145).
+        private static string StationNameFor(WorldId world)
+        {
+            if (world == WorldId.Void)
+            {
+                return "Void Station";
+            }
+            return world == WorldId.Vossk ? "Vossk Station" : "Binon Station";
+        }
+
         private void CollectLand(WorldId world)
         {
             GameManager gameManager = GameManager.Instance;
@@ -538,10 +553,21 @@ namespace Groundfire
                 JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
             AddContact("Return Gate",
                 JumpGateSystem.ReturnGatePositionFor(world), GateColor, playerPos);
-            AddContact(world == WorldId.Vossk ? "Vossk Station" : "Binon Station",
+            // 2026-12-05 (build #148 — Void homeworld): the Void
+            // station is "Void Station" (Vossk mesh re-skinned
+            // pink — no GoF2 Void station mesh exists in-tree);
+            // the old two-way ternary labelled it "Binon
+            // Station" for any non-Vossk world (build #145 flag).
+            // No moon in Void, so no Moon Station contact there
+            // either — PadPositionFor(Void) is arithmetic only,
+            // no station object exists at it.
+            AddContact(StationNameFor(world),
                 JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
-            AddContact("Moon Station",
-                MoonStation.PadPositionFor(world), TownColor, playerPos);
+            if (world != WorldId.Void)
+            {
+                AddContact("Moon Station",
+                    MoonStation.PadPositionFor(world), TownColor, playerPos);
+            }
 
             NpcSpawner spawner = NpcSpawner.InstanceFor(world);
             if (spawner != null)
@@ -581,10 +607,16 @@ namespace Groundfire
             GameManager gameManager = GameManager.Instance;
             Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
 
-            AddContact(world == WorldId.Vossk ? "Vossk Station" : "Binon Station",
+            // 2026-12-05 (build #148 — Void homeworld): "Void
+            // Station" — see the CollectLand note above. No moon
+            // in Void, so no Moon Station contact here either.
+            AddContact(StationNameFor(world),
                 JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
-            AddContact("Moon Station",
-                MoonStation.PadPositionFor(world), TownColor, playerPos);
+            if (world != WorldId.Void)
+            {
+                AddContact("Moon Station",
+                    MoonStation.PadPositionFor(world), TownColor, playerPos);
+            }
             AddContact("World Gate",
                 JumpGateSystem.InterWorldGatePositionFor(world), GateColor, playerPos);
             AddContact("Jump Gate",
