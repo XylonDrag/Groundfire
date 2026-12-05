@@ -2741,8 +2741,10 @@ namespace Groundfire
         /// <summary>
         /// Builds the Material[] for one Deep submarine: exactly one material
         /// (the recovered deep.png atlas, white base so the atlas shows true;
-        /// metallic 0 / smoothness 0.9 — build #108, the Deep originals are
-        /// white Phong, shininess 128: no metallic, maximum gloss).
+        /// metallic 0 / smoothness 0.0 — build #128: the Deep originals have
+        /// no specular; the game strips the file material at load
+        /// (deep_ref/work/cls/ag.txt: setMaterial(null)), so the subs render
+        /// diffuse-only. #108's shininess-128 gloss was wrong).
         /// Mirrors BuildGof2ShipMaterials.
         /// </summary>
         private static Material[] BuildSubmarineMaterials(VehicleId id, SubmarineSpec spec)
