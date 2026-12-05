@@ -205,6 +205,19 @@ namespace Groundfire
         private float freeLookYaw;
         private float freeLookPitch = 25f;
         private float freeLookDistance = FarDistance;
+        // 2026-12-05 (build #138 — Jesse: 360 buttons): the camera
+        // pan state. A pan is camera-only: the vehicle keeps its
+        // course and the player keeps control; the pan rotates the
+        // chase offset a full 360° and returns to the chase camera.
+        // Horizontal (360 H) rotates about world up
+        // (counter-clockwise viewed from above — the camera passes
+        // the vehicle's left side first); vertical (360 V) rotates
+        // about the vehicle's horizontal right axis (over the top
+        // first, then underneath). Both run Pan360Duration (3.0 s).
+        public const float Pan360Duration = 3.0f;
+        private bool pan360Active;
+        private bool pan360Vertical;
+        private float pan360Angle;
         // 2026-12-03 (build #82 — Jesse: the camera should
         // maneuver with the ship during each roll): the blend
         // (0 = level chase, 1 = rolled with the ship) eases
@@ -268,6 +281,11 @@ namespace Groundfire
             }
             if (target == null || cam == null)
             {
+                // 2026-12-05 (build #138): no vehicle, no pan — a
+                // pan left running with no target would never
+                // finish (its angle only advances while a target
+                // exists to orbit), so cancel it at once.
+                pan360Active = false;
                 return;
             }
 
@@ -298,7 +316,73 @@ namespace Groundfire
 
             Vector3 desiredPos;
             Vector3 desiredLook;
-            if (IsCockpit)
+            // 2026-12-05 (build #138 — Jesse: 360 buttons): the
+            // pan owns the camera while it runs — it overrides
+            // every mode, including cockpit (the orbit leaves the
+            // seat for the external chase framing and returns to
+            // the seat when the pan ends). The angle advances a
+            // constant 360° / Pan360Duration; at 360° the pan
+            // ends and this frame falls through to the normal
+            // branch, so the camera is back on the chase framing
+            // exactly where the pan started. The offset is the
+            // CURRENT chase framing (mode distance/height plus
+            // the +/− zoom offset), rotated by the pan angle
+            // around the vehicle — so the pan follows the vehicle
+            // as it turns and never jumps. Horizontal rotates
+            // about world up (counter-clockwise from above);
+            // vertical rotates about the vehicle's horizontal
+            // right axis (over the top first, then underneath).
+            // The ground clamp lifts the loop off the terrain
+            // while driving (the underneath pass becomes a low
+            // skim, never under the ground); the mine ceiling
+            // clamp applies too (the shared clamp below is
+            // skipped in cockpit mode, so it is repeated here —
+            // the pan is an external orbit even from the seat).
+            if (pan360Active)
+            {
+                pan360Angle += 360f * dt / Pan360Duration;
+                if (pan360Angle >= 360f)
+                {
+                    pan360Active = false;
+                }
+            }
+            if (pan360Active)
+            {
+                Vector3 flatForward = target.forward;
+                flatForward.y = 0f;
+                if (flatForward.sqrMagnitude < 0.001f)
+                {
+                    flatForward = Vector3.forward;
+                }
+                flatForward.Normalize();
+                float panDistance = CurrentDistance;
+                float panHeight = CurrentHeight;
+                if (IsVeryFar)
+                {
+                    panDistance = VeryFarDistance;
+                    panHeight = VeryFarHeight;
+                }
+                else if (IsHighRear)
+                {
+                    panDistance = HighRearDistance;
+                    panHeight = HighRearHeight;
+                }
+                ApplyZoom(ref panDistance, ref panHeight);
+                Vector3 chaseOffset = -flatForward * panDistance + Vector3.up * panHeight;
+                Vector3 panAxis = pan360Vertical
+                    ? Vector3.Cross(Vector3.up, flatForward)
+                    : Vector3.up;
+                Vector3 panOffset = Quaternion.AngleAxis(pan360Angle, panAxis) * chaseOffset;
+                desiredPos = target.position + panOffset;
+                float panGroundY = CameraGroundHeight(desiredPos.x, desiredPos.z);
+                desiredPos.y = Mathf.Max(desiredPos.y, panGroundY + 1.2f);
+                if (MineGateway.IsUnderground)
+                {
+                    desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
+                }
+                desiredLook = target.position + Vector3.up * 1.5f;
+            }
+            else if (IsCockpit)
             {
                 // Cockpit view owns the camera: it sits at the driver's
                 // seat and looks forward through the windshield. LOOK
@@ -592,6 +676,63 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// True while a 360 pan is running.
+        /// </summary>
+        public bool IsPan360Active { get { return pan360Active; } }
+
+        /// <summary>
+        /// True while the running pan is the vertical one (360 V);
+        /// false while it is the horizontal one (360 H).
+        /// </summary>
+        public bool IsPan360Vertical { get { return pan360Vertical; } }
+
+        /// <summary>
+        /// 2026-12-05 (build #138 — Jesse: 360 buttons): tap the
+        /// 360 H / 360 V button. Tapping a pan that is not running
+        /// starts it; tapping the SAME pan again cancels it at once
+        /// (back to the chase camera); tapping the OTHER pan
+        /// switches to it from the camera's current position.
+        /// Starting a pan turns free-look off first (same as CAM),
+        /// so LOOK and a pan never fight over the camera.
+        /// </summary>
+        public void TogglePan360(bool vertical)
+        {
+            if (pan360Active && pan360Vertical == vertical)
+            {
+                CancelPan360();
+                return;
+            }
+            StartPan360(vertical);
+        }
+
+        /// <summary>
+        /// Start a 360 pan (horizontal unless vertical). The pan
+        /// is seeded from the camera's current chase framing each
+        /// frame (see LateUpdate), so starting it never jumps the
+        /// view — and in cockpit mode it leaves the seat for the
+        /// external orbit and returns to the seat at the end.
+        /// </summary>
+        public void StartPan360(bool vertical)
+        {
+            if (FreeLookEnabled)
+            {
+                SetFreeLook(false);
+            }
+            pan360Vertical = vertical;
+            pan360Angle = 0f;
+            pan360Active = true;
+        }
+
+        /// <summary>
+        /// Cancel the running pan at once — the next LateUpdate
+        /// falls through to the normal camera branch.
+        /// </summary>
+        public void CancelPan360()
+        {
+            pan360Active = false;
+        }
+
+        /// <summary>
         /// Free-look orbit: drag delta in screen pixels. Chase mode:
         /// drag right moves the camera towards the vehicle's right side
         /// (the scene appears to rotate left); drag up raises the
@@ -829,7 +970,11 @@ namespace Groundfire
                 // Force re-apply of the current want-state below.
                 ownShipHidden = false;
             }
-            bool wantHidden = IsCockpit && !IsGarageOpen() && !PhotoMode.IsPhotoModeActive;
+            // 2026-12-05 (build #138): never hide the hull while
+            // a pan runs — the pan is an external orbit even from
+            // the cockpit seat, and an invisible vehicle would
+            // make the orbit show empty sky.
+            bool wantHidden = IsCockpit && !pan360Active && !IsGarageOpen() && !PhotoMode.IsPhotoModeActive;
             if (wantHidden == ownShipHidden && hiddenByCockpit != null)
             {
                 return;

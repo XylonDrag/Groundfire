@@ -385,6 +385,14 @@ namespace Groundfire
         // free-look is on (polled from the camera, same pattern as FLY).
         private Button lookButton;
         private bool lookButtonActive;
+        // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H
+        // (under LOOK) and 360 V (under USE) — recolored while
+        // their pan runs (polled from the camera, same pattern
+        // as LOOK; see the Update poll and UpdatePan360Buttons).
+        private Button pan360HButton;
+        private Button pan360VButton;
+        private bool pan360HActive;
+        private bool pan360VActive;
         // 2026-11-30: LOCK / AUTO buttons, recolored while their
         // lock holds (polled from TargetLockSystem, same pattern
         // as FLY / LOOK).
@@ -1600,6 +1608,19 @@ namespace Groundfire
                 {
                     UpdateLookButton(freeLook);
                 }
+            }
+            // 2026-12-05 (build #138 — Jesse: 360 buttons): recolor
+            // 360 H / 360 V from the camera state (same pattern as
+            // LOOK above) — so a pan that ends on its own, or is
+            // cancelled by target loss, un-highlights the button
+            // without a tap.
+            if (pan360HButton != null || pan360VButton != null)
+            {
+                if (cachedCamera == null)
+                {
+                    cachedCamera = FindFirstObjectByType<ChaseCamera>();
+                }
+                UpdatePan360Buttons();
             }
             if (lockButton != null)
             {
@@ -3763,6 +3784,73 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H /
+        // 360 V taps — start / cancel / switch the camera pan
+        // (ChaseCamera.TogglePan360). Camera-only: the vehicle
+        // keeps its course and the player keeps control. The
+        // recolor follows the camera state via the Update poll
+        // (same pattern as LOOK), so a pan that ends on its own
+        // un-highlights the button without a tap.
+        private void OnPan360HTapped()
+        {
+            AudioManager.PlayClick();
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            if (cachedCamera != null)
+            {
+                cachedCamera.TogglePan360(false);
+                UpdatePan360Buttons();
+            }
+        }
+
+        private void OnPan360VTapped()
+        {
+            AudioManager.PlayClick();
+            if (cachedCamera == null)
+            {
+                cachedCamera = FindFirstObjectByType<ChaseCamera>();
+            }
+            if (cachedCamera != null)
+            {
+                cachedCamera.TogglePan360(true);
+                UpdatePan360Buttons();
+            }
+        }
+
+        private void UpdatePan360Buttons()
+        {
+            bool hActive = cachedCamera != null && cachedCamera.IsPan360Active && !cachedCamera.IsPan360Vertical;
+            bool vActive = cachedCamera != null && cachedCamera.IsPan360Active && cachedCamera.IsPan360Vertical;
+            if (hActive != pan360HActive)
+            {
+                UpdatePan360Button(pan360HButton, hActive, ref pan360HActive);
+            }
+            if (vActive != pan360VActive)
+            {
+                UpdatePan360Button(pan360VButton, vActive, ref pan360VActive);
+            }
+        }
+
+        private void UpdatePan360Button(Button button, bool active, ref bool flag)
+        {
+            flag = active;
+            if (button == null)
+            {
+                return;
+            }
+            Color color = active ? LookActiveColor : LookIdleColor;
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = button.colors;
+            colors.normalColor = color;
+            button.colors = colors;
+        }
+
         private void OnMissionsTapped()
         {
             AudioManager.PlayClick();
@@ -4885,6 +4973,46 @@ namespace Groundfire
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
 
+            // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H
+            // + 360 V — tap to pan the camera a full 360° around
+            // the vehicle and back to the chase camera (camera-only;
+            // the vehicle keeps its course). 360 H orbits
+            // horizontally (counter-clockwise from above, left side
+            // first); 360 V loops vertically (over the top first,
+            // then underneath). Both are 3.0 s; tapping the same
+            // button again cancels the pan at once. Placement:
+            // the bottom row under LOOK / USE. Directly above
+            // LOOK is the sonar panel (256..460, 210..380) and the
+            // radar scope circle (centre (210,288), r 65) — a
+            // button there would cover the scope and fail layout
+            // check 6 — so 360 H sits UNDER LOOK instead (same
+            // column, 24 px gap to LOOK above it); 360 V sits
+            // under USE exactly as briefed. The +/− zoom pair
+            // moved to (749,340)/(749,430) above the drive panel
+            // to make room (see below). Same 84x80 BRAKE floor,
+            // same tap pattern + click SFX, same RimLightBlue
+            // as LOOK (camera family); both follow LOOK's
+            // visibility (hideableButtons, below).
+            Button pan360HButton = CreateTapButton("Pan360HButton", "360 H", 64f);
+            RectTransform pan360HRect = pan360HButton.GetComponent<RectTransform>();
+            pan360HRect.anchorMin = new Vector2(0f, 0f);
+            pan360HRect.anchorMax = new Vector2(0f, 0f);
+            pan360HRect.anchoredPosition = new Vector2(safeLeft + 264f, safeBottom + 46f);
+            pan360HButton.onClick.AddListener(OnPan360HTapped);
+            this.pan360HButton = pan360HButton;
+            FitButtonToLabel(pan360HButton.gameObject, 120f, ButtonLabelPad);
+            SetRimColor(pan360HButton.gameObject, RimLightBlue);
+
+            Button pan360VButton = CreateTapButton("Pan360VButton", "360 V", 64f);
+            RectTransform pan360VRect = pan360VButton.GetComponent<RectTransform>();
+            pan360VRect.anchorMin = new Vector2(0f, 0f);
+            pan360VRect.anchorMax = new Vector2(0f, 0f);
+            pan360VRect.anchoredPosition = new Vector2(safeLeft + 358f, safeBottom + 46f);
+            pan360VButton.onClick.AddListener(OnPan360VTapped);
+            this.pan360VButton = pan360VButton;
+            FitButtonToLabel(pan360VButton.gameObject, 120f, ButtonLabelPad);
+            SetRimColor(pan360VButton.gameObject, RimLightBlue);
+
             // 2026-12-02 (Jesse): CAM + TASK live in their own
             // column left of the speed slider — NOT in the
             // right-edge column, where they sat over the MISSIONS
@@ -4911,21 +5039,22 @@ namespace Groundfire
             // AdjustZoom). "−" left, "+" right: "+" = farther out
             // (more of the world in view), "−" = closer in. Same
             // 64 px tap button (84x80 after the BRAKE floor), same
-            // tap pattern + click SFX. Position: centres (666, 472)
-            // and (760, 472), left of CAM above DRIVE — 10 px clear
-            // of CAM to the right, 10 px clear of the KAHDOR row
-            // above, 52 px clear of DRIVE below, 14 px clear of the
-            // target panel (top 418) below. Accepted transient
-            // overlaps (not buttons — the layout script does not
-            // model them): the crush-depth line (diving only) and
-            // the bounds warning (world edge only) both cross this
-            // patch; they are text lines, never buttons, and the
-            // zoom buttons draw above the HUD canvas.
+            // tap pattern + click SFX. Position (moved 2026-12-05,
+            // build #138): a vertical pair above the drive panel,
+            // ZOOM − centre (749,340), ZOOM + centre (749,430),
+            // "+" on top ("up = farther out"), 10 px gap between
+            // them. They moved here from the bottom row under LOOK
+            // / USE, which the 360 H / 360 V buttons now occupy.
+            // Both spots are script-clean: 10 px clear of the
+            // radial grids to the left (ends x 697), 26 px clear
+            // of the self-destruct dialog (top y 274) below, 37 px
+            // clear of the tracker panel (left x 828) to the
+            // right, and clear of the speed slider (left x 910).
             zoomMinusButton = CreateTapButton("ZoomMinusButton", "-", 64f);
             RectTransform zoomMinusRect = zoomMinusButton.GetComponent<RectTransform>();
             zoomMinusRect.anchorMin = new Vector2(0f, 0f);
             zoomMinusRect.anchorMax = new Vector2(0f, 0f);
-            zoomMinusRect.anchoredPosition = new Vector2(safeLeft + 264f, safeBottom + 46f);
+            zoomMinusRect.anchoredPosition = new Vector2(safeLeft + 749f, safeBottom + 340f);
             zoomMinusButton.onClick.AddListener(OnZoomMinusTapped);
             FitButtonToLabel(zoomMinusButton.gameObject, 120f, ButtonLabelPad);
 
@@ -4933,7 +5062,7 @@ namespace Groundfire
             RectTransform zoomPlusRect = zoomPlusButton.GetComponent<RectTransform>();
             zoomPlusRect.anchorMin = new Vector2(0f, 0f);
             zoomPlusRect.anchorMax = new Vector2(0f, 0f);
-            zoomPlusRect.anchoredPosition = new Vector2(safeLeft + 358f, safeBottom + 46f);
+            zoomPlusRect.anchoredPosition = new Vector2(safeLeft + 749f, safeBottom + 430f);
             zoomPlusButton.onClick.AddListener(OnZoomPlusTapped);
             FitButtonToLabel(zoomPlusButton.gameObject, 120f, ButtonLabelPad);
 
@@ -5317,6 +5446,11 @@ namespace Groundfire
             hideableButtons.Add(missileButton.gameObject);
             hideableButtons.Add(lookButton.gameObject);
             hideableButtons.Add(interactButton.gameObject);
+            // 2026-12-05 (build #138 — Jesse: 360 buttons): 360 H
+            // + 360 V hide with LOOK (gameplay HUD only — garage /
+            // menu / photo mode / HIDE BUTTONS), exactly like LOOK.
+            hideableButtons.Add(pan360HButton.gameObject);
+            hideableButtons.Add(pan360VButton.gameObject);
             hideableButtons.Add(camButton.gameObject);
             // 2026-12-02 (Jesse, build 42): +/− zoom buttons hide
             // with the rest (gameplay HUD only — the hangar preview
