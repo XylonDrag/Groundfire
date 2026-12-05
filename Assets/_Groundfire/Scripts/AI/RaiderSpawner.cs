@@ -216,6 +216,28 @@ namespace Groundfire
                 }
 
                 pendingRespawns.RemoveAt(i);
+                // 2026-12-05 (build #149 — Void homeworld): NO
+                // raiders in Void. The raider population is a
+                // single global singleton with Terran-only spawn
+                // points (Duster / Mammoth ground vehicles) — it
+                // has no per-world population to re-skin, and a
+                // Duster / Mammoth in Void would violate Jesse's
+                // "ONLY Void ships" rule for the world. While the
+                // player is in Void the respawn is DEFERRED, not
+                // dropped (re-queued +5 s, the same shape as the
+                // at-cap path), so the Terran population resumes
+                // on return. The Void world's hostile ground
+                // population is already covered by the 50 hostile
+                // Void ground NPCs (incl. 12 drive-only) — no gap
+                // in gameplay. Terran/Vossk behaviour is unchanged
+                // (the churn of Terran raiders spawning 20 km from
+                // a Vossk player is pre-existing, not touched here).
+                if (GameManager.CurrentWorld == WorldId.Void)
+                {
+                    pending.DueTime = Time.time + 5f;
+                    pendingRespawns.Add(pending);
+                    continue;
+                }
                 if (ActiveRaiders < MaxActiveRaiders)
                 {
                     SpawnOne(pending.ExcludePointIndex);
@@ -253,9 +275,18 @@ namespace Groundfire
         /// the player, avoiding excludePointIndex where possible.
         /// Returns null when the cap of 6 active raiders is reached or the
         /// vehicle could not be built.
+        /// 2026-12-05 (build #149 — Void homeworld): returns null
+        /// while the player is in Void — the safety net under the
+        /// Update drain's deferral (no raider ever spawns in Void;
+        /// see the drain comment for why). Vex is untouched: the
+        /// story ambush only ever runs in Terran.
         /// </summary>
         public GameObject SpawnOne(int excludePointIndex = -1)
         {
+            if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                return null;
+            }
             if (ActiveRaiders >= MaxActiveRaiders)
             {
                 return null;

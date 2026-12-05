@@ -23,13 +23,19 @@
 // traffic / asteroids / creatures) and JumpGateSystem.
 // EnsureVoid (the ground gate + light column — the method
 // itself landed in #145, the step wiring lands here).
-// The NPCs are NOT wired in yet (they land in #149); the
-// creatures are NOT built and never will be (no ambient
-// population by spec); the music is runtime (build #150),
-// not a build step.
-// The world is still PARTIAL: travel to Void must be refused
-// until the builders land — do not present the flag as a built
-// world. Safe only because the landing agent lands builds
+// The NPCs ARE wired in now (2026-12-05, build #149 — Void
+// homeworld): NpcSpawner.EnsureVoid (Void ships only, all hostile,
+// land + air + space, no water, no police). The music is runtime,
+// not a build step (build #150: The Hive's Will Planet / Space,
+// selected by AudioManager). The creatures are NOT built and
+// never will be: the Void homeworld has NO ambient population
+// by spec (a lava-ringed cybernetic city has no wildlife) — no
+// creature-spawner EnsureVoid method exists for Void, and every
+// creature reader returns empty for Void. The flag now means
+// ground + space + NPCs built: terrain + lava + towns + roads
+// + props + space + ground gate + NPCs, with music runtime and
+// creatures deliberately absent. Safe only because the landing
+// agent lands builds
 // #144-#151 together, so no player ever travels to a Void world
 // built from a partial state: by the time any player can reach the
 // Void homeworld, the builders below have landed and the flag means
@@ -67,8 +73,8 @@
 //                 JumpGateSystem.EnsureVoid)
 //   NPCs        — Void ships only (GoF1 + GoF2, incl. both Void
 //                 Carrier versions), ALL hostile everywhere in
-//                 the Void homeworld (build #149,
-//                 NpcSpawner.EnsureVoid; no water NPCs,
+//                 the Void homeworld (2026-12-05, build #149 —
+//                 BUILT, NpcSpawner.EnsureVoid; no water NPCs,
 //                 no police, 12 hostile ships in Void space)
 //   Creatures   — NONE, by spec: no ambient population in the
 //                 Void homeworld (build #151: no CreatureSpawner /
@@ -128,10 +134,14 @@ namespace Groundfire
         // (SpaceEnvironment, then JumpGateSystem). The ground
         // gate method itself landed in #145 — the step wiring
         // lands here.
+        // 2026-12-05 (build #149 — Void homeworld): NPCs join
+        // the list (NpcSpawner.EnsureVoid, after the ground
+        // gate — the VosskWorld step shape: try/catch,
+        // LastBuildError, flag only after success).
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Lava", "Towns", "Roads", "Props",
-            "Space", "JumpGate",
+            "Space", "JumpGate", "NPCs",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -143,6 +153,7 @@ namespace Groundfire
             PropPlacer.EnsureVoid,
             SpaceEnvironment.EnsureVoid,
             JumpGateSystem.EnsureVoid,
+            NpcSpawner.EnsureVoid,
         };
 
         public static void EnsureBuilt()
@@ -161,7 +172,7 @@ namespace Groundfire
                 }
             }
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate built (NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (creatures/music still pending — see the header).");
         }
 
         /// <summary>
@@ -193,7 +204,7 @@ namespace Groundfire
             }
             SafeSetProgress(1f, "Building the Void homeworld…");
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate built (NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (creatures/music still pending — see the header).");
         }
 
         // One builder, with its name and timing in the log — so a

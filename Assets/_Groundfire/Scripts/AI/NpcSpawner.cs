@@ -3,6 +3,21 @@
 // drive-only and 100 extra neutral air) and the police response squad
 // (up to 3 DeLorean police cars).
 //
+// VOID (2026-12-05, build #149 — Void homeworld): the Void instance
+// is the same spawner with a different population — ONLY Void ships
+// (Gof2VoidX + Jesse's VoidCarrierV2, VoidNecro, VoidCommandShip),
+// ALL hostile from spawn, on land, in the air AND in space (12
+// extra space NPCs around the Void station — there is no hostile
+// space-NPC mechanism in Terran/Vossk to reuse: air NPCs clamp to
+// the land rect and SpaceTraffic is ambient, so the space
+// population is a new NpcAI mode, IsSpaceNpc). NO water NPCs (the
+// seas are lava), NO police (no Midorian marshals in Void), NO
+// raider roll (a Void NPC is already hostile — the roll would add
+// raider bounties, not hostility). Ground NPCs never drive into
+// the lava (NpcAI.MoveInDirection guards the step). The Void
+// population simulates only while CurrentWorld == Void (the #121
+// presence-gate pattern, same as Vossk) and clears on leaving.
+//
 // ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
 // the garages. The roster is NOT hardcoded: at spawn time the spawner
 // enumerates the VehicleId enum and keeps every id that has a real
@@ -75,6 +90,24 @@ namespace Groundfire
             }
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("NpcSpawnerVossk");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): creates
+        /// the Void instance (same pattern as EnsureVossk).
+        /// Called by the VoidWorld NPCs step; idempotent.
+        /// The population itself is presence-gated in Update
+        /// and only seeds once the player is in the Void world.
+        /// </summary>
+        public static void EnsureVoid()
+        {
+            if (InstanceFor(WorldId.Void) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Void;
+            GameObject go = new GameObject("NpcSpawnerVoid");
             go.AddComponent<NpcSpawner>();
         }
 
@@ -208,6 +241,18 @@ namespace Groundfire
         // 200 = 38 ground + 150 air + 12 drive, unchanged) and NOT
         // counted against the max-2 raider cap (see SpawnWaterNpc).
         public const int WaterNpcCount = 4;
+        // 2026-12-05 (build #149 — Void homeworld): 12 hostile
+        // Void ships in Void space — a SEPARATE population with
+        // its own cap, NOT inside the 200 air+land NPCs (the 200
+        // = 38 ground + 150 air + 12 drive, unchanged) and NOT
+        // counted against the max-2 raider cap (see
+        // SpawnSpaceNpc). The count is a build decision — Jesse
+        // specified hostile Void ships in space, not a number:
+        // 12 keeps a visible hostile presence around the station
+        // without rivalling the 40 ambient traffic ships of
+        // Terran/Vossk space, and 12 NpcAI chasers is a small
+        // frame cost next to the 200 on the ground. Void-only.
+        public const int SpaceNpcCount = 12;
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
         public const float NeutralDespawnDistance = 300f;
@@ -251,6 +296,14 @@ namespace Groundfire
         // counts toward the max-2 raider cap (ActiveRaiders reads
         // activeNpcs only). Pruned and swept with the other lists.
         private readonly List<NpcAI> activeWaterNpcs = new List<NpcAI>();
+        // 2026-12-05 (build #149 — Void homeworld): the space
+        // population — hostile Void ships in the Void space box.
+        // Its own list so it never consumes an air+land slot
+        // (MaxActiveNpcs) and never counts toward the max-2
+        // raider cap (ActiveRaiders reads activeNpcs only).
+        // Pruned and swept with the other lists. Void-only: the
+        // list stays empty in Terran/Vossk.
+        private readonly List<NpcAI> activeSpaceNpcs = new List<NpcAI>();
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         // 2026-12-04 (build #91): the extra neutral air NPCs
         // (100 per world) — live instances, tracked by reference so
@@ -280,6 +333,9 @@ namespace Groundfire
         private int initialExtraSpawned;
         private int initialDriveSpawned;
         private int initialWaterSpawned;
+        // 2026-12-05 (build #149 — Void homeworld): the space
+        // manifest count (12 in Void, 0 elsewhere).
+        private int initialSpaceSpawned;
         private int initialFailed;
         private bool initialSpawnDone;
         // 2026-12-04 (build #103, Jesse — same NPC count in the
@@ -341,6 +397,21 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): live space
+        /// NPCs in this world (hostile Void ships, 12 in Void).
+        /// Separate from ActiveNpcs — the 200 air+land cap never
+        /// counts them. Zero in Terran/Vossk.
+        /// </summary>
+        public int ActiveSpaceNpcs
+        {
+            get
+            {
+                PruneActive();
+                return activeSpaceNpcs.Count;
+            }
+        }
+
+        /// <summary>
         /// 2026-11-29 (lock-on missiles): snapshot of the live NPCs —
         /// neutral + hostile + police — for targeting. Pruned of nulls
         /// and dead entries; a fresh list each call, so callers may
@@ -356,7 +427,7 @@ namespace Groundfire
         public List<NpcAI> GetLiveNpcs()
         {
             PruneActive();
-            List<NpcAI> live = new List<NpcAI>(activeNpcs.Count + activePolice.Count + activeWaterNpcs.Count);
+            List<NpcAI> live = new List<NpcAI>(activeNpcs.Count + activePolice.Count + activeWaterNpcs.Count + activeSpaceNpcs.Count);
             for (int i = 0; i < activeNpcs.Count; i++)
             {
                 NpcAI npc = activeNpcs[i];
@@ -382,6 +453,21 @@ namespace Groundfire
             for (int i = 0; i < activeWaterNpcs.Count; i++)
             {
                 NpcAI npc = activeWaterNpcs[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead)
+                {
+                    live.Add(npc);
+                }
+            }
+            // 2026-12-05 (build #149 — Void homeworld): space
+            // NPCs are live NPCs too — target lock, turrets and
+            // missiles read this list, so a Void ship in space
+            // can be locked and shot exactly like a ground NPC.
+            // They are NOT counted in ActiveNpcs /
+            // MaxActiveNpcs (200): the space population (12) is
+            // separate and never consumes a ground/air slot.
+            for (int i = 0; i < activeSpaceNpcs.Count; i++)
+            {
+                NpcAI npc = activeSpaceNpcs[i];
                 if (npc != null && npc.CurrentState != NpcState.Dead)
                 {
                     live.Add(npc);
@@ -433,6 +519,12 @@ namespace Groundfire
                 for (int i = 0; i < activeWaterNpcs.Count; i++)
                 {
                     HideNpcRenderers(activeWaterNpcs[i]);
+                }
+                // 2026-12-05 (build #149 — Void homeworld): space
+                // NPCs hide too.
+                for (int i = 0; i < activeSpaceNpcs.Count; i++)
+                {
+                    HideNpcRenderers(activeSpaceNpcs[i]);
                 }
                 return;
             }
@@ -504,6 +596,15 @@ namespace Groundfire
             // OnNpcDestroyed / OnNpcDespawned). Never combined with
             // IsRaider, IsDriveNpc or IsWater.
             public bool IsExtraNeutralAir;
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // respawn — the slot comes back as a space NPC (a
+            // hostile Void ship in the Void space box,
+            // SpawnSpaceNpc), never as a ground or air NPC.
+            // Never combined with IsRaider, IsDriveNpc, IsWater
+            // or IsExtraNeutralAir: space slots are always
+            // hostile Void ships, so no raider roll runs for
+            // them (see OnNpcDestroyed / OnNpcDespawned).
+            public bool IsSpace;
             // 2026-12-04 (build #103, Jesse — same NPC count in
             // the stunt area): a stunt respawn — the slot comes
             // back as a stunt-area NPC (SpawnOne / SpawnDriveNpc /
@@ -529,6 +630,11 @@ namespace Groundfire
             public bool DriveOnRoad;
             public bool IsWater;
             public bool IsExtraNeutralAir;
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // manifest entry — spawned in the Void space box
+            // (SpawnSpaceNpc), a hostile Void ship, never on
+            // land. Void-only.
+            public bool IsSpace;
             // 2026-12-04 (build #103): a stunt-manifest entry —
             // spawned in the stunt area (MarkStuntNpc), driving
             // the race courses / flying the air maneuvers, never
@@ -675,6 +781,59 @@ namespace Groundfire
             return VehicleId.Hera;
         }
 
+        // 2026-12-05 (build #149 — Void homeworld, Jesse: "ONLY
+        // Void ships from Galaxy on Fire 1 and 2, including Jesse's
+        // Void Carrier — BOTH versions he has"): the authoritative
+        // Void ship set, researched from the tree — NOT guessed:
+        //   GoF2 "void" faction: EXACTLY ONE ship — Gof2VoidX (30,
+        //     Gof2ShipSpecs.cs:264, Faction "void"). Every other
+        //     GoF2 faction is terran / nivelian / midorian /
+        //     pirates / vossk / etc.
+        //   Jesse's Void ships: VoidCarrierV2 (98), VoidNecro
+        //     (259), VoidCommandShip (260) — all with real
+        //     VehicleData entries and builder branches.
+        //   GoF1 Void ships: NONE — no GoF1 ship (81–97: Icarus,
+        //     Centaur, Hiro, Hawk, H'Soc, Phantom, Ward, Groza,
+        //     Hera, Razor 6, Fury, Wraith, Draaken, Rhino, Gryphon,
+        //     Nasrrk, Skanarr) carries Void faction in the tree:
+        //     VehicleOrigin.FactionFor only reads GoF2 (22–80),
+        //     and the gof1ships work carries no faction data at
+        //     all. Jesse's "Void ships from Galaxy on Fire 1"
+        //     has NO matching roster entry — flag it, do not
+        //     invent one (see BUILD149_NOTES.md).
+        //   "BOTH Void Carrier versions": only VoidCarrierV2
+        //     exists as a spawnable roster entry. "Void Carrier
+        //     (v1)" is BLOCKED (no mesh, no texture) and "Void
+        //     Carrier V3" is BLOCKED (no mesh — textures only)
+        //     per driveships2_work/README.md. The second capital
+        //     ship here is therefore VoidCommandShip (260,
+        //     Jesse's own Void capital ship) alongside
+        //     VoidCarrierV2 (98) — the best-evidenced reading,
+        //     NOT a certainty (see BUILD149_NOTES.md).
+        // The picker applies the same VehicleData-entry rule as
+        // PickVosskShipId, so a ship whose entry has not landed
+        // yet can never be picked. Fallback is Gof2VoidX — the
+        // one GoF2 Void-faction ship.
+        private static readonly VehicleId[] VoidShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2VoidX, VehicleId.VoidCarrierV2,
+            VehicleId.VoidNecro, VehicleId.VoidCommandShip,
+        };
+
+        public static VehicleId PickVoidShipId()
+        {
+            for (int attempt = 0; attempt < VoidShipIds.Length; attempt++)
+            {
+                VehicleId id = VoidShipIds[UnityEngine.Random.Range(0, VoidShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Gof2VoidX;
+        }
+
         /// <summary>
         /// 2026-12-04 (build #91): spawns one EXTRA neutral air NPC
         /// — one of the 100-per-world sky slots that are neutral
@@ -683,6 +842,12 @@ namespace Groundfire
         /// index entry, so its death / despawn comes back neutral
         /// (no raider roll). Returns null at the cap of 200 or when
         /// the vehicle could not be built.
+        /// 2026-12-05 (build #149 — Void homeworld): in Void the
+        /// slot is the same shape but NOT neutral — SpawnOne
+        /// makes every Void NPC a hostile Void ship, so a Void
+        /// "extra air" NPC is a hostile Void ship that respawns
+        /// as one (the extraNeutralAir index is a slot-type
+        /// marker, not a neutrality guarantee, in Void).
         /// </summary>
         public GameObject SpawnExtraAirNpc(bool isStunt = false)
         {
@@ -825,6 +990,43 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-05 (build #149 — Void homeworld): presence
+            // gate, Void mirror of the Vossk gate above (the #121
+            // pattern). The Void population only exists while the
+            // player is in the Void world — without this it would
+            // churn (spawn at Void points, far-despawn, respawn)
+            // from the moment EnsureVoid runs, even before the
+            // player ever visits. The first presence spawns the
+            // opening population (GameManager.Start only spawns
+            // the Terran one). Leaving clears the population
+            // quietly (ClearPopulation, same count guard so an
+            // already-empty world never resets the spawn flag)
+            // and returns; coming back re-seeds via
+            // !initialSpawnDone, exactly like the Vossk return.
+            // No retaliation flag to reset: Void NPCs are hostile
+            // from spawn, not neutral-until-destroyed, so there
+            // is no flag to clear. Space and the mine keep the
+            // population: CurrentWorld stays Void there, so the
+            // gate does not fire — the land/air NPCs keep
+            // simulating (clamped to the land rect, as in
+            // Terran/Vossk) and the space NPCs keep orbiting
+            // while the player is in Void space.
+            if (World == WorldId.Void)
+            {
+                if (GameManager.CurrentWorld != WorldId.Void)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // presence gate, Terran mirror of the Vossk gate above.
             // The Terran population (204 NPCs: 50 ground + 50
@@ -928,9 +1130,22 @@ namespace Groundfire
                 // against their own cap (4), not the 200 air+land
                 // cap — a full air+land population must never
                 // starve a water respawn, and vice versa.
-                bool atCap = pending.IsWater
-                    ? ActiveWaterNpcs >= WaterNpcCount
-                    : ActiveNpcs >= MaxActiveNpcs;
+                // 2026-12-05 (build #149 — Void homeworld):
+                // space slots top up against their own cap (12)
+                // the same way.
+                bool atCap;
+                if (pending.IsWater)
+                {
+                    atCap = ActiveWaterNpcs >= WaterNpcCount;
+                }
+                else if (pending.IsSpace)
+                {
+                    atCap = ActiveSpaceNpcs >= SpaceNpcCount;
+                }
+                else
+                {
+                    atCap = ActiveNpcs >= MaxActiveNpcs;
+                }
                 if (!atCap)
                 {
                     GameObject spawned = null;
@@ -961,6 +1176,10 @@ namespace Groundfire
                         else if (pending.IsWater)
                         {
                             spawned = SpawnWaterNpc();
+                        }
+                        else if (pending.IsSpace)
+                        {
+                            spawned = SpawnSpaceNpc();
                         }
                         else if (pending.IsExtraNeutralAir)
                         {
@@ -1014,6 +1233,17 @@ namespace Groundfire
         /// as the respawn queue); a spawn refused by the cap is
         /// dropped, not retried.
         ///
+        /// 2026-12-05 (build #149 — Void homeworld): the Void
+        /// manifest is the SAME 200 air+land counts (38 ground +
+        /// 50 regular air + 100 extra air + 12 drive-only), with
+        /// NO water entries (lava, not water) and 12 extra SPACE
+        /// entries (hostile Void ships around the Void station)
+        /// on top — 212 entries in the queue, 10 per frame
+        /// (~22 frames to fill). Every Void entry is a Void ship
+        /// (PickVoidShipId) and hostile from spawn (the "extra
+        /// neutral air" slots keep their slot type — they just
+        /// are not neutral in Void).
+        ///
         /// 2026-12-04 (build #103, Jesse — same NPC count in the
         /// stunt area): when stuntPopulationActive (the player is
         /// in the stunt area) the manifest is the SAME 200 counts
@@ -1051,6 +1281,7 @@ namespace Groundfire
                 initialExtraSpawned = 0;
                 initialDriveSpawned = 0;
                 initialWaterSpawned = 0;
+                initialSpaceSpawned = 0;
                 initialFailed = 0;
                 bool stunt = stuntPopulationActive;
                 for (int i = 0; i < GroundNpcCount; i++)
@@ -1075,11 +1306,28 @@ namespace Groundfire
                 }
                 // No water entries in the stunt manifest (no water
                 // in the stunt area — see the header above).
-                if (!stunt)
+                // 2026-12-05 (build #149 — Void homeworld): no
+                // water entries in the Void manifest either — the
+                // seas are lava (LavaDamage), there are no
+                // submarines in Void, and a water NPC would need
+                // a dive the Void world forbids.
+                if (!stunt && World != WorldId.Void)
                 {
                     for (int i = 0; i < WaterNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsWater = true });
+                    }
+                }
+                // 2026-12-05 (build #149 — Void homeworld): the
+                // space manifest — 12 hostile Void ships around
+                // the Void station. Void-only: Terran/Vossk have
+                // no space NPCs (their space traffic is the
+                // ambient SpaceTraffic population).
+                if (World == WorldId.Void)
+                {
+                    for (int i = 0; i < SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
                 initialSpawnStarted = true;
@@ -1119,6 +1367,10 @@ namespace Groundfire
                     {
                         spawned = SpawnWaterNpc();
                     }
+                    else if (entry.IsSpace)
+                    {
+                        spawned = SpawnSpaceNpc();
+                    }
                     else if (entry.IsDriveNpc)
                     {
                         spawned = SpawnDriveNpc(entry.DriveOnRoad, entry.IsStunt);
@@ -1141,6 +1393,10 @@ namespace Groundfire
                     if (entry.IsWater)
                     {
                         initialWaterSpawned++;
+                    }
+                    else if (entry.IsSpace)
+                    {
+                        initialSpaceSpawned++;
                     }
                     else if (entry.IsDriveNpc)
                     {
@@ -1165,9 +1421,22 @@ namespace Groundfire
                 // way as the queue drains). Any other null is a
                 // build failure — re-queue for another try, up to 3
                 // attempts, then count it failed.
-                bool atCap = entry.IsWater
-                    ? ActiveWaterNpcs >= WaterNpcCount
-                    : ActiveNpcs >= MaxActiveNpcs;
+                // 2026-12-05 (build #149 — Void homeworld): a
+                // space entry tops up against its own cap (12),
+                // not the 200 air+land cap.
+                bool atCap;
+                if (entry.IsWater)
+                {
+                    atCap = ActiveWaterNpcs >= WaterNpcCount;
+                }
+                else if (entry.IsSpace)
+                {
+                    atCap = ActiveSpaceNpcs >= SpaceNpcCount;
+                }
+                else
+                {
+                    atCap = ActiveNpcs >= MaxActiveNpcs;
+                }
                 if (!atCap && entry.Attempts < 3)
                 {
                     entry.Attempts++;
@@ -1188,7 +1457,8 @@ namespace Groundfire
                         + initialAirSpawned + " air, "
                         + initialExtraSpawned + " extra air, "
                         + initialDriveSpawned + " drive, "
-                        + initialWaterSpawned + " water ("
+                        + initialWaterSpawned + " water, "
+                        + initialSpaceSpawned + " space ("
                         + initialFailed + " failed).");
                 }
             }
@@ -1215,9 +1485,19 @@ namespace Groundfire
             // ships (GoF2 Vossk faction + Hera / Vossk Carrier) —
             // never a Terran ship or car in the Vossk sky. Ground
             // NPCs keep the mixed roster (drive-only must be cars).
-            VehicleId id = (World == WorldId.Vossk && isFlyer)
-                ? PickVosskShipId()
-                : PickRandomVehicleId();
+            // 2026-12-05 (build #149 — Void homeworld, Jesse:
+            // "ONLY Void ships"): a Void NPC is ALWAYS one of
+            // the four Void ships — flyer AND ground alike. The
+            // Vossk rule only restricts the sky; the Void rule
+            // restricts everything, so a Void ship drives the
+            // roads too (the mixed roster already drives ships
+            // on roads in Terran — a Void ship on a road is the
+            // same behaviour, not a new one).
+            VehicleId id = World == WorldId.Void
+                ? PickVoidShipId()
+                : (World == WorldId.Vossk && isFlyer)
+                    ? PickVosskShipId()
+                    : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -1267,15 +1547,28 @@ namespace Groundfire
             // Terran, Nivelian, Midorian or other-faction NPCs there.
             // While the retaliation is active, fresh Vossk spawns
             // start hostile with the rest of the population.
-            npcAI.SetFaction(World == WorldId.Vossk
-                ? FactionId.VosskEmpire
-                : FactionData.PickRandomMajorFaction());
+            // 2026-12-05 (build #149 — Void homeworld): the Void
+            // homeworld has ONLY Void NPCs (Jesse) — every Void
+            // NPC flies the Voids faction (purple marker/tracer)
+            // and is hostile from spawn (StartHostileOnSight) —
+            // the Vossk "neutral until destroyed" rule does NOT
+            // apply in Void, so there is no neutral state to
+            // retaliate from and no retaliation flag to check.
+            npcAI.SetFaction(World == WorldId.Void
+                ? FactionId.Voids
+                : World == WorldId.Vossk
+                    ? FactionId.VosskEmpire
+                    : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
                 npcAI.MarkStuntNpc();
             }
-            if (World == WorldId.Vossk && vosskRetaliationActive)
+            if (World == WorldId.Void)
+            {
+                npcAI.StartHostileOnSight();
+            }
+            else if (World == WorldId.Vossk && vosskRetaliationActive)
             {
                 npcAI.StartRetaliation();
             }
@@ -1413,7 +1706,17 @@ namespace Groundfire
                 return null;
             }
 
-            VehicleId id = PickGroundVehicleId();
+            // 2026-12-05 (build #149 — Void homeworld, Jesse:
+            // "ONLY Void ships"): a Void drive NPC is a Void
+            // ship driving the road network / open terrain —
+            // never a car. A ship driving a road is the same
+            // behaviour the mixed roster already has in Terran
+            // (the 38 generic ground NPCs drive ships on the
+            // road network); the drive-only split (road vs
+            // cross-country) is unchanged, only the hull is.
+            VehicleId id = World == WorldId.Void
+                ? PickVoidShipId()
+                : PickGroundVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -1448,15 +1751,25 @@ namespace Groundfire
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth,
                 driveMode: onRoad ? NpcAI.NpcDriveMode.RoadNetwork : NpcAI.NpcDriveMode.CrossCountry);
-            npcAI.SetFaction(World == WorldId.Vossk
-                ? FactionId.VosskEmpire
-                : FactionData.PickRandomMajorFaction());
+            // 2026-12-05 (build #149 — Void homeworld): Void
+            // drive NPCs fly the Voids faction and are hostile
+            // from spawn, like every Void NPC — the Vossk
+            // "neutral until destroyed" rule does not apply.
+            npcAI.SetFaction(World == WorldId.Void
+                ? FactionId.Voids
+                : World == WorldId.Vossk
+                    ? FactionId.VosskEmpire
+                    : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
                 npcAI.MarkStuntNpc();
             }
-            if (World == WorldId.Vossk && vosskRetaliationActive)
+            if (World == WorldId.Void)
+            {
+                npcAI.StartHostileOnSight();
+            }
+            else if (World == WorldId.Vossk && vosskRetaliationActive)
             {
                 npcAI.StartRetaliation();
             }
@@ -1652,6 +1965,128 @@ namespace Groundfire
             return npcObject;
         }
 
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld, Jesse:
+        /// hostile Void ships flying in space too): spawns one
+        /// space NPC — a hostile Void ship in the Void space box
+        /// around the station (48000, 250, 0). Void-only; there
+        /// is no space-NPC mechanism in Terran/Vossk to mirror:
+        /// land/air NPCs clamp to the land rect (NpcAI.
+        /// ClampWorldX/Z) and can never reach the station 8 km
+        /// out, and SpaceTraffic is ambient code-built hulls
+        /// with no AI, no health and no weapons. So this is a
+        /// real NpcAI flyer with the space mode (MarkSpaceNpc):
+        /// it orbits a space centre at a fixed altitude, chases
+        /// and attack-passes the player ONLY while the player
+        /// is in space (NpcAI's space gates), and measures
+        /// range / far-despawn in 3D. Same health / damage as a
+        /// hostile NPC (8 hits to kill — the kill window is
+        /// BecomeHostile's, via StartHostileOnSight at spawn),
+        /// same 20 m fire range, same 20 s respawn as a fresh
+        /// hostile Void ship. Its own cap (12) — it never
+        /// consumes an air+land slot and never counts toward
+        /// the max-2 raider cap. No HUD warning on spawn: the
+        /// ships orbit 8 km from the ground towns, so a
+        /// "raider inbound" toast would be noise until the
+        /// player gates up — the threat starts in space.
+        /// Returns null at the space cap or when the vehicle
+        /// could not be built.
+        /// </summary>
+        public GameObject SpawnSpaceNpc()
+        {
+            if (ActiveSpaceNpcs >= SpaceNpcCount)
+            {
+                return null;
+            }
+
+            VehicleId id = PickVoidShipId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for space NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "NPC_Space_" + id.ToString();
+            Vector3 spawnPosition = PickSpacePoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            npcAI.SetFaction(FactionId.Voids);
+            npcAI.OwningSpawner = this;
+            npcAI.MarkSpaceNpc();
+            npcAI.StartHostileOnSight();
+            activeSpaceNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): a spawn
+        /// point in the Void space box — inside the roam box
+        /// (station X ±800 m, z ±800 m, y 200–300 m), at least
+        /// 150 m (3D) from the player, so a space NPC never
+        /// spawns on top of a player gating in. 8 retries,
+        /// then a push-away fallback (same pattern as
+        /// PickLandPoint) clamped to the box so the fallback
+        /// can never land outside it. The box is the NpcAI
+        /// space roam box (same extents as its clamps), so a
+        /// spawn can never start outside the orbit's bounds.
+        /// </summary>
+        private Vector3 PickSpacePoint()
+        {
+            Vector3 playerPosition = PlayerPosition();
+            float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Vector3 point = new Vector3(
+                    centreX + UnityEngine.Random.Range(-800f, 800f),
+                    UnityEngine.Random.Range(200f, 300f),
+                    UnityEngine.Random.Range(-800f, 800f));
+                if (Vector3.Distance(point, playerPosition) >= MinSpawnDistanceFromPlayer)
+                {
+                    return point;
+                }
+            }
+            Vector3 fallback = new Vector3(
+                centreX + UnityEngine.Random.Range(-800f, 800f),
+                UnityEngine.Random.Range(200f, 300f),
+                UnityEngine.Random.Range(-800f, 800f));
+            Vector3 flat = fallback - new Vector3(playerPosition.x, 0f, playerPosition.z);
+            if (flat.sqrMagnitude < 0.01f)
+            {
+                flat = new Vector3(1f, 0f, 0f);
+            }
+            fallback = new Vector3(playerPosition.x, 0f, playerPosition.z)
+                + flat.normalized * (MinSpawnDistanceFromPlayer + 50f);
+            fallback.x = Mathf.Clamp(fallback.x, centreX - 800f, centreX + 800f);
+            fallback.z = Mathf.Clamp(fallback.z, -800f, 800f);
+            fallback.y = Mathf.Clamp(fallback.y, 200f, 300f);
+            return fallback;
+        }
+
         // 2026-12-03 (build #79): the water roster — the 11 Deep
         // submarines (SubIno..SubAquarius). SeaQuest (221) is
         // excluded on purpose: it is the player's hero ship, not a
@@ -1806,6 +2241,19 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-05 (build #149 — Void homeworld): NO
+            // police response in Void either — Midorian marshals
+            // are not Void NPCs (they would violate "only Void
+            // ships"), and a Void NPC is never neutral in the
+            // first place (hostile from spawn), so this is a
+            // safety net, not a live path: NpcAI.Die only calls
+            // here while still neutral, and a Void NPC's
+            // wasHostile is set at spawn.
+            if (World == WorldId.Void)
+            {
+                return;
+            }
+
             if (PlayerIsDrivingPoliceCar())
             {
                 return;
@@ -1923,9 +2371,20 @@ namespace Groundfire
                     UnityEngine.Object.Destroy(npc.gameObject);
                 }
             }
+            // 2026-12-05 (build #149 — Void homeworld): the space
+            // population leaves with the rest of the world.
+            for (int i = activeSpaceNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeSpaceNpcs[i];
+                if (npc != null)
+                {
+                    UnityEngine.Object.Destroy(npc.gameObject);
+                }
+            }
             activeNpcs.Clear();
             activePolice.Clear();
             activeWaterNpcs.Clear();
+            activeSpaceNpcs.Clear();
             extraNeutralAir.Clear();
             pendingRespawns.Clear();
             policePending = false;
@@ -1960,6 +2419,7 @@ namespace Groundfire
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
+            activeSpaceNpcs.Remove(npc);
             // 2026-12-04 (build #91): an extra neutral air NPC
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
@@ -2026,7 +2486,15 @@ namespace Groundfire
                 // IsStunt flag rides along in both respawn paths
                 // below, so the population stays 200 in the area
                 // the player is actually in.
-                if (npc.IsWater)
+                // 2026-12-05 (build #149 — Void homeworld): a
+                // space NPC's slot comes back as a space NPC —
+                // no raider roll (space slots are always hostile
+                // Void ships).
+                if (npc.IsSpaceNpc)
+                {
+                    ScheduleRespawn(RespawnDelay, false, isSpace: true);
+                }
+                else if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
                 }
@@ -2058,6 +2526,7 @@ namespace Groundfire
             activeNpcs.Remove(npc);
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
+            activeSpaceNpcs.Remove(npc);
             // 2026-12-04 (build #91): an extra neutral air NPC
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
@@ -2076,7 +2545,14 @@ namespace Groundfire
                 // roll, ever.
                 // 2026-12-04 (build #103): a stunt slot comes back
                 // as a stunt NPC (see OnNpcDestroyed above).
-                if (npc.IsWater)
+                // 2026-12-05 (build #149 — Void homeworld): a
+                // space NPC's slot comes back as a space NPC —
+                // no raider roll (see OnNpcDestroyed above).
+                if (npc.IsSpaceNpc)
+                {
+                    ScheduleRespawn(RespawnDelay, false, isSpace: true);
+                }
+                else if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
                 }
@@ -2473,11 +2949,34 @@ namespace Groundfire
                     npc.Despawn();
                 }
             }
+
+            // 2026-12-05 (build #149 — Void homeworld): the space
+            // population sweeps by the hostile rule only — space
+            // NPCs are always hostile, so there is no neutral
+            // branch (no roam-bounds despawn: IsOutsideRoamBounds
+            // never reports outside for a space NPC). Their
+            // FarTimer is 3D (NpcAI.UpdateFarTimer), so a space
+            // NPC 300 m above a player on the ground counts as
+            // far and despawns after the 30 s grace — the slot
+            // refills with a fresh hostile Void ship 20 s later.
+            for (int i = activeSpaceNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeSpaceNpcs[i];
+                if (npc == null)
+                {
+                    continue;
+                }
+
+                if (npc.IsHostile && npc.FarTimer >= HostileFarDespawnTime)
+                {
+                    npc.Despawn();
+                }
+            }
         }
 
         private void ScheduleRespawn(float delay, bool isFlyer,
             bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false,
-            bool isExtraNeutralAir = false, bool isStunt = false)
+            bool isExtraNeutralAir = false, bool isStunt = false, bool isSpace = false)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
@@ -2487,6 +2986,11 @@ namespace Groundfire
             pending.IsWater = isWater;
             pending.IsExtraNeutralAir = isExtraNeutralAir;
             pending.IsStunt = isStunt;
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // respawn rides the same queue — the slot comes back
+            // as a space NPC (SpawnSpaceNpc), never as a ground
+            // or air NPC.
+            pending.IsSpace = isSpace;
             pendingRespawns.Add(pending);
         }
 
@@ -2510,7 +3014,15 @@ namespace Groundfire
             // handles that). Terran keeps the 15% roll, max 2.
             // 2026-12-03 (build #74): the drive flags ride along —
             // a Vossk drive slot still comes back as a drive NPC.
-            if (World == WorldId.Vossk)
+            // 2026-12-05 (build #149 — Void homeworld): NO raider
+            // roll in Void either — for the mirror reason and one
+            // more: a Void NPC is ALREADY hostile from spawn, so
+            // the roll would add nothing but raider bounties and
+            // standing deltas to a population Jesse asked to be
+            // plain hostile Void ships. Every Void respawn is a
+            // fresh hostile Void NPC — SpawnOne / SpawnDriveNpc
+            // handle that.
+            if (World == WorldId.Vossk || World == WorldId.Void)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;
@@ -2590,6 +3102,21 @@ namespace Groundfire
                 }
                 away.Normalize();
                 spawn = spawn + away * (MinSpawnDistanceFromPlayer - dist + 20f);
+            }
+
+            // 2026-12-05 (build #149 — Void homeworld): the
+            // push-away above can shove a road spawn off the
+            // shore into the lava when the player is standing
+            // on the lava near the shore — a ground NPC must
+            // never SPAWN in the lava either (the MoveInDirection
+            // guard only covers movement after spawn). Fall back
+            // to the un-pushed road point (on a road = on land);
+            // the 150 m rule is soft, spawning in lava is not.
+            // The test is the same LavaDamage definition the
+            // movement guard uses. False in every other world.
+            if (LavaDamage.IsInLava(new Vector3(spawn.x, OceanBuilder.WaterY, spawn.z)))
+            {
+                spawn = new Vector3(point.x, 0f, point.y);
             }
 
             spawn.y = TerrainGenerator.SampleHeight(spawn.x, spawn.z);
@@ -2957,6 +3484,10 @@ namespace Groundfire
             activeNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             activePolice.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             activeWaterNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+            // 2026-12-05 (build #149 — Void homeworld): the space
+            // list holds the same instances — prune dead references
+            // with the lists above.
+            activeSpaceNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             // 2026-12-04 (build #91): the extra-neutral index holds
             // the same instances — prune dead references with the
             // lists above so a destroyed NPC can never be mistaken

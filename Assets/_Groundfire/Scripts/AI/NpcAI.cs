@@ -348,6 +348,23 @@ namespace Groundfire
         private const float RoamRectHalfX = 2900f;
         private const float RoamRectMinZ = -650f;
         private const float RoamRectMaxZ = 2950f;
+        // 2026-12-05 (build #149 — Void homeworld): the Void
+        // space roam box for space NPCs — centred on the Void
+        // space station (JumpGateSystem.StationPositionFor(Void)
+        // = 48000, 250, 0), ±800 m in X/Z, y 200–300 m. No
+        // authoritative space-box Z limit exists in the tree
+        // (the #148 box is X-only, 47000–49000), so the extents
+        // are a build decision: the station, return gate
+        // (48250, -180) and Void ring (48800, -400) all sit
+        // within |z| <= 400, and SpaceTraffic flies a 2000 m
+        // box around the station — ±800 m keeps the NPCs in the
+        // station's neighbourhood without reaching the ring
+        // triggers. Y brackets the station altitude (250 m):
+        // the traffic band is 180–330 m.
+        private const float SpaceRoamHalfX = 800f;
+        private const float SpaceRoamHalfZ = 800f;
+        private const float SpaceRoamMinY = 200f;
+        private const float SpaceRoamMaxY = 300f;
         // Defend cap (2026-12-04, build #112, Jesse — only two
         // neutral NPCs should attack any one hostile NPC at a
         // time): the most neutral defenders allowed on a single
@@ -394,6 +411,18 @@ namespace Groundfire
         // instance method in this class.
         private float ClampWorldX(float x)
         {
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC clamps to the Void space box, not the land
+            // rect — the land clamp (±980 m around the world
+            // offset, 39020..40980 for Void) would drag a space
+            // NPC 7 km back to the desert on its first chase
+            // frame. The centre is the Void station X, so the
+            // box follows StationPositionFor if it ever moves.
+            if (IsSpaceNpc)
+            {
+                float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+                return Mathf.Clamp(x, centreX - SpaceRoamHalfX, centreX + SpaceRoamHalfX);
+            }
             if (IsStuntNpc)
             {
                 return ClampStuntX(x);
@@ -404,6 +433,14 @@ namespace Groundfire
 
         private float ClampWorldZ(float z)
         {
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC clamps to the Void space box in Z too (see
+            // ClampWorldX) — the land clamp (±980 m) would pin a
+            // space NPC to the desert strip.
+            if (IsSpaceNpc)
+            {
+                return Mathf.Clamp(z, -SpaceRoamHalfZ, SpaceRoamHalfZ);
+            }
             if (IsStuntNpc)
             {
                 return ClampStuntZ(z);
@@ -756,6 +793,61 @@ namespace Groundfire
             stuntManeuverActive = false;
             stuntManeuverTimer = UnityEngine.Random.Range(
                 StuntManeuverMinDelay, StuntManeuverMaxDelay);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): true for a
+        /// Void space NPC — a hostile Void ship that lives in the
+        /// Void space box around the station (48000, 250, 0) and
+        /// hunts the player there. It orbits a space centre at a
+        /// fixed altitude (UpdateSpaceOrbit) instead of a
+        /// terrain-relative orbit, its X/Z clamps are the space
+        /// box instead of the land rect, and it only chases /
+        /// attacks while the player is in space (the water-NPC
+        /// rule, mirrored: a sub only hunts a diving player).
+        /// Set once by NpcSpawner right after Setup, via
+        /// MarkSpaceNpc — which re-runs SetupOrbit so the orbit
+        /// is built for space, not for the terrain below.
+        /// Void-only: no other world spawns a space NPC.
+        /// </summary>
+        public bool IsSpaceNpc { get; private set; }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): flag this
+        /// NPC as a Void space NPC. Call right after Setup,
+        /// before the first Update runs — it re-runs SetupOrbit
+        /// so the orbit centre / altitude are the space ones
+        /// (Setup itself ran the land orbit, because the flag
+        /// was not set yet — same post-Setup fix-up shape as
+        /// MarkStuntNpc).
+        /// </summary>
+        public void MarkSpaceNpc()
+        {
+            IsSpaceNpc = true;
+            SetupOrbit();
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): makes this
+        /// NPC hostile from spawn — the Void rule (Jesse: ALL
+        /// Void NPCs hostile everywhere, on sight). Same
+        /// hostility as StartHostile (chase, red marker, no
+        /// 3-hit rule) but WITHOUT IsRaider: Void NPCs are the
+        /// world's hostile population, not raiders — setting
+        /// IsRaider on all 200+ would corrupt the raider counts
+        /// and pay a bounty + standing deltas for every Void
+        /// kill (the same reason StartRetaliation does not set
+        /// it for Vossk). Also WITHOUT BecomeHostile's heal /
+        /// toast: at spawn the hull is already full (the heal
+        /// is a no-op) and 200 spawn toasts would spam the HUD.
+        /// </summary>
+        public void StartHostileOnSight()
+        {
+            wasHostile = true;
+            CurrentState = NpcState.Chase;
+            burstTimer = 0f;
+            shotTimer = 0f;
+            SetMarkerHostile();
         }
 
         // --- stunt-area state (build #103) ---
@@ -1521,8 +1613,14 @@ namespace Groundfire
             // 200 m above the sub "in range" while it is far out
             // of reach underwater. Land/air NPCs keep the flat
             // distance (their y is terrain-bound or ignored).
+            // 2026-12-05 (build #149 — Void homeworld): space
+            // NPCs measure in 3D too — a flat distance would
+            // call a player 200 m below in the corridor "in
+            // range" while it is a different altitude band
+            // entirely (and would fire the 20 m chase/attack
+            // gates across that gap).
             float playerDistance = playerTransform != null
-                ? (IsWater
+                ? (IsWater || IsSpaceNpc
                     ? Vector3.Distance(transform.position, playerTransform.position)
                     : FlatDistance(transform.position, playerTransform.position))
                 : float.MaxValue;
@@ -1664,8 +1762,13 @@ namespace Groundfire
             // far timer in 3D — a flat distance would despawn a
             // sub directly below a player on the surface, or keep
             // one alive that is 300 m away in depth.
+            // 2026-12-05 (build #149 — Void homeworld): space
+            // NPCs measure in 3D too — a flat distance would
+            // keep a space NPC alive forever while the player
+            // flies 200 m below it in the corridor, or despawn
+            // one directly above a player on the ground.
             float distance = playerTransform != null
-                ? (IsWater
+                ? (IsWater || IsSpaceNpc
                     ? Vector3.Distance(transform.position, playerTransform.position)
                     : FlatDistance(transform.position, playerTransform.position))
                 : 0f;
@@ -1699,7 +1802,15 @@ namespace Groundfire
         /// </summary>
         public bool IsOutsideRoamBounds()
         {
-            if (IsMoonNpc || IsWater)
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC never reports outside — it lives in the Void
+            // space box (x 47200..48800), far outside the land
+            // rect the bounds below test, so without this every
+            // space NPC would read as escaped. Space NPCs are
+            // always hostile, so the sweep never uses this for
+            // them anyway (hostiles use the FarTimer grace);
+            // this is the same guard the moon / water NPCs get.
+            if (IsMoonNpc || IsWater || IsSpaceNpc)
             {
                 return false;
             }
@@ -2339,6 +2450,27 @@ namespace Groundfire
 
         private void SetupOrbit()
         {
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC orbits a fixed point in the Void space box at
+            // its spawn altitude — there is no terrain under
+            // space, so SampleHeight would answer the seabed
+            // 30 km below and the orbit would sit on the wrong
+            // floor. The centre keeps the spawn position (the
+            // spawner already put it in the box); the radius /
+            // angle / direction are the same roll as a land
+            // orbit, and groundAltitude is unused in space
+            // (UpdateSpaceOrbit reads orbitCentre.y directly).
+            if (IsSpaceNpc)
+            {
+                orbitCentre = transform.position;
+                orbitRadius = UnityEngine.Random.Range(60f, 100f);
+                orbitAltitude = 0f;
+                orbitAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                orbitDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
+                groundAltitude = 0f;
+                hasOrbitRoamTarget = false;
+                return;
+            }
             orbitCentre = transform.position;
             orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
             orbitRadius = UnityEngine.Random.Range(60f, 100f);
@@ -2385,6 +2517,18 @@ namespace Groundfire
 
         private void UpdateOrbit(float dt)
         {
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC never runs the land orbit below — its centre
+            // migrates in the space box at a fixed altitude
+            // (UpdateSpaceOrbit), never SampleHeight + a terrain
+            // band. It never runs a stunt maneuver either (a
+            // space NPC is never a stunt NPC).
+            if (IsSpaceNpc)
+            {
+                UpdateSpaceOrbit(dt);
+                return;
+            }
+
             // 2026-12-04 (build #103, Jesse — NPCs do the stunts):
             // a stunt flyer periodically breaks out of its orbit
             // and runs an air maneuver (UpdateStuntAirManeuver
@@ -2493,6 +2637,100 @@ namespace Groundfire
             headingDeg = yaw;
             float bank = 15f * orbitDirection;
             transform.rotation = Quaternion.Euler(0f, yaw, bank);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): the space
+        /// orbit — the land UpdateOrbit with the terrain taken
+        /// out. The centre drifts away from neighbours
+        /// (SeparationOffset, XZ only — same as land) and
+        /// migrates toward a random space-box target,
+        /// retargeting ONLY on arrival (the same no-timer rule
+        /// as PickOrbitRoamTarget: a timer would re-cluster
+        /// the population at the box centre). The circle sits
+        /// at the centre's fixed altitude — no SampleHeight,
+        /// no terrain band — and the centre + position clamp
+        /// to the space box (ClampWorldX/Z are space-aware),
+        /// so a drifted orbit can never leave the box. The
+        /// facing / bank are the land orbit's, unchanged.
+        /// </summary>
+        private void UpdateSpaceOrbit(float dt)
+        {
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            float angularSpeed = speed / orbitRadius;
+            orbitAngle += orbitDirection * angularSpeed * dt;
+
+            Vector3 push = SeparationOffset(transform.position, this);
+            if (push.sqrMagnitude < 0.0001f
+                && NearestNeighbourDistanceSq(transform.position, this)
+                    < WanderOverlapFallbackDistance * WanderOverlapFallbackDistance)
+            {
+                Vector3 fallbackTangent = new Vector3(
+                    -Mathf.Sin(orbitAngle), 0f, Mathf.Cos(orbitAngle)) * orbitDirection;
+                push = fallbackTangent * ((GetInstanceID() & 1) == 0 ? 1f : -1f);
+            }
+            if (push.sqrMagnitude > 0.0001f)
+            {
+                orbitCentre += push * WanderOrbitCentreDriftSpeed * dt;
+                orbitCentre.x = ClampWorldX(orbitCentre.x);
+                orbitCentre.z = ClampWorldZ(orbitCentre.z);
+                orbitCentre.y = Mathf.Clamp(orbitCentre.y, SpaceRoamMinY, SpaceRoamMaxY);
+            }
+
+            if (!hasOrbitRoamTarget
+                || FlatDistance(orbitCentre, orbitRoamTarget) <= OrbitRoamArriveDistance)
+            {
+                PickSpaceRoamTarget();
+            }
+            Vector3 toRoam = orbitRoamTarget - orbitCentre;
+            toRoam.y = 0f;
+            if (toRoam.sqrMagnitude > 0.001f)
+            {
+                orbitCentre += toRoam.normalized * OrbitRoamSpeed * dt;
+                orbitCentre.x = ClampWorldX(orbitCentre.x);
+                orbitCentre.z = ClampWorldZ(orbitCentre.z);
+            }
+            // The roam target carries its own altitude; walk the
+            // centre's altitude toward it so the orbit slowly
+            // changes height instead of sitting on one shelf.
+            orbitCentre.y = Mathf.MoveTowards(orbitCentre.y, orbitRoamTarget.y,
+                OrbitRoamSpeed * 0.25f * dt);
+            orbitCentre.y = Mathf.Clamp(orbitCentre.y, SpaceRoamMinY, SpaceRoamMaxY);
+
+            Vector3 centre = orbitCentre;
+            Vector3 pos = centre + new Vector3(
+                Mathf.Cos(orbitAngle) * orbitRadius, 0f,
+                Mathf.Sin(orbitAngle) * orbitRadius);
+            pos.y = centre.y;
+            pos.x = ClampWorldX(pos.x);
+            pos.z = ClampWorldZ(pos.z);
+            transform.position = pos;
+
+            Vector3 spaceTangent = new Vector3(
+                -Mathf.Sin(orbitAngle), 0f, Mathf.Cos(orbitAngle)) * orbitDirection;
+            float spaceYaw = YawOf(spaceTangent);
+            headingDeg = spaceYaw;
+            float spaceBank = 15f * orbitDirection;
+            transform.rotation = Quaternion.Euler(0f, spaceYaw, spaceBank);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): pick a
+        /// random roam target inside the Void space box for a
+        /// space orbit centre to migrate toward. Retargeting is
+        /// arrival-only (see UpdateSpaceOrbit) — no timer, so
+        /// the centre walks the full leg. The altitude is a
+        /// fresh roll in the 200–300 m band each time, so the
+        /// orbit slowly changes height across legs.
+        /// </summary>
+        private void PickSpaceRoamTarget()
+        {
+            float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+            orbitRoamTarget = new Vector3(
+                centreX + UnityEngine.Random.Range(-SpaceRoamHalfX, SpaceRoamHalfX),
+                UnityEngine.Random.Range(SpaceRoamMinY, SpaceRoamMaxY),
+                UnityEngine.Random.Range(-SpaceRoamHalfZ, SpaceRoamHalfZ));
+            hasOrbitRoamTarget = true;
         }
 
         // The 16 fly-only maneuver kinds (VehicleController's AIR
@@ -2996,6 +3234,24 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC only hunts a player who is IN SPACE — the
+            // water rule, mirrored. A player on the ground is
+            // 8 km away in X and 200 m below the box; the space
+            // clamps would pin the NPC at the box edge while it
+            // chased a target it can never reach, so it drops
+            // back to the space orbit instead. (IsInSpace is
+            // the flag JumpGateSystem sets on gate teleport and
+            // clears when the player grounds in a ground rect;
+            // a space NPC only ever exists while CurrentWorld
+            // is Void, so "in space" here always means Void
+            // space.)
+            if (IsSpaceNpc && !JumpGateSystem.IsInSpace)
+            {
+                CurrentState = NpcState.Wander;
+                return;
+            }
+
             if (playerDistance <= AttackRange && HasLineOfSight())
             {
                 CurrentState = NpcState.Attack;
@@ -3079,6 +3335,21 @@ namespace Groundfire
             if (playerController != null && playerController.IsCloaked)
             {
                 CurrentState = NpcState.Wander;
+                return;
+            }
+
+            // 2026-12-05 (build #149 — Void homeworld): a space
+            // NPC only attacks a player who is IN SPACE — the
+            // Chase gate above, repeated here so a pass that is
+            // already running ends the frame the player leaves
+            // space instead of firing across the ground/space
+            // gap. passActive is cleared with the state change
+            // so the half-run pass cannot resume from a stale
+            // line when the player comes back.
+            if (IsSpaceNpc && !JumpGateSystem.IsInSpace)
+            {
+                CurrentState = NpcState.Wander;
+                passActive = false;
                 return;
             }
 
@@ -4056,6 +4327,29 @@ namespace Groundfire
             Destroy(gameObject);
         }
 
+        /// <summary>
+        /// 2026-12-05 (build #149 — Void homeworld): would this
+        /// XZ point be IN the Void lava — tested at the lava
+        /// surface (OceanBuilder.WaterY), so the test is the 2D
+        /// one: over the lava sea, inside the built lava rect
+        /// (x 35000..45000, z -2700..5000), seabed below the
+        /// surface. Reuses LavaDamage.IsInLava's exact
+        /// definition (build #146) instead of a second copy of
+        /// the rect. False in every other world (IsInLava's own
+        /// CurrentWorld gate) and for a point on dry beach sand
+        /// (the seabed check fails there) — so a ground NPC can
+        /// drive the beach ramp, it just can never step into
+        /// the lava itself. A ground NPC's own y is never
+        /// passed in: the NPC rides the terrain, so its y
+        /// would fail the surface-contact test even while its
+        /// next step is over lava — the surface height is the
+        /// honest test.
+        /// </summary>
+        private static bool WouldEnterLava(Vector3 pos)
+        {
+            return LavaDamage.IsInLava(new Vector3(pos.x, OceanBuilder.WaterY, pos.z));
+        }
+
         private void MoveInDirection(Vector3 flatDirection, float targetSpeed, float dt, bool faceMovement)
         {
             if (flatDirection.sqrMagnitude < 0.001f)
@@ -4068,6 +4362,47 @@ namespace Groundfire
                 currentSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, 20f * dt);
                 Vector3 position = transform.position;
                 position += direction * currentSpeed * dt;
+                // 2026-12-05 (build #149 — Void homeworld): NO
+                // NPCs in the lava (Jesse). A ground NPC's
+                // ground follow samples the terrain height, and
+                // over the lava sea that is the seabed — 30 km
+                // down — so an unguarded chase onto the lava
+                // would plunge the NPC through the surface and
+                // drive it along the seabed. This is the single
+                // choke point for every ground move (wander /
+                // road / cross-country / chase / defend all run
+                // through here; flyers use MoveAirToPoint,
+                // subs MoveWaterToPoint, moon rovers their own
+                // loop), so one guard covers all of them: a step
+                // that would enter the lava slides along the
+                // shore instead (X-only, then Z-only), and stops
+                // dead only when both slide directions are lava
+                // too. The NPC keeps chasing from the shore and
+                // resumes the moment the player comes back onto
+                // land — it is never destroyed, despawned, or
+                // teleported by this guard. Air NPCs are
+                // untouched (they fly over lava, which the spec
+                // allows).
+                if (!IsFlyer && !IsWater && !IsMoonNpc && WouldEnterLava(position))
+                {
+                    Vector3 oldPosition = transform.position;
+                    Vector3 xOnly = oldPosition
+                        + new Vector3(direction.x, 0f, 0f) * currentSpeed * dt;
+                    Vector3 zOnly = oldPosition
+                        + new Vector3(0f, 0f, direction.z) * currentSpeed * dt;
+                    if (!WouldEnterLava(xOnly))
+                    {
+                        position = xOnly;
+                    }
+                    else if (!WouldEnterLava(zOnly))
+                    {
+                        position = zOnly;
+                    }
+                    else
+                    {
+                        position = oldPosition;
+                    }
+                }
                 // 2026-11-30 (moon NPCs): no ground-world clamp —
                 // the moon sits at (8750, 650), far outside
                 // ±WorldHalfSize (980 m); clamping would teleport a
