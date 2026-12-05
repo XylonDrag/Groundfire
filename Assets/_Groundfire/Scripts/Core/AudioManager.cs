@@ -647,17 +647,14 @@ namespace Groundfire
             }
             AudioManager manager = Instance;
             manager.EnsureWeaponSfx();
-            // 2026-12-04 (build #98, Jesse): the downloaded TOW
-            // launch replaces the per-missile game clip; the game
-            // clips stay as the fallback if the file is missing.
+            // 2026-12-05 (Jesse, build #127): the launch sound
+            // matches the fitted secondary as in GoF2 — AMR / EMP /
+            // GoF1 / generic per MissileLaunchClip below. The
+            // downloaded TOW launch (build #98) used to replace all
+            // of them with one generic sound; that override is
+            // removed — the staged file stays on disk, unused.
             // VehicleMissileSystem is player-only (VehicleBuilder),
             // so this is the player's MISSILE button by construction.
-            manager.EnsureDownloadedSfx();
-            if (manager.missileDownloadedClip != null)
-            {
-                manager.sfxSource.PlayOneShot(manager.missileDownloadedClip, 0.5f);
-                return;
-            }
             AudioClip clip = manager.MissileLaunchClip(def);
             if (clip == null)
             {
@@ -822,22 +819,14 @@ namespace Groundfire
             {
                 return gof2BlasterClip;
             }
-            // 2026-12-04 (build #98, Jesse): the player's primary
-            // fire is the downloaded sound for the weapon's own
-            // class — WeaponDef.IsLaser (the catalogue's laser flag,
-            // from the source games' weapon classes) picks the laser
-            // blast, every other fitted primary the bullet burst.
-            // The per-class GoF2 / SC / Deep mapping below stays as
-            // the fallback when a downloaded file is missing; the
-            // staged game clips are NOT deleted.
-            if (def.IsLaser && laserDownloadedClip != null)
-            {
-                return laserDownloadedClip;
-            }
-            if (!def.IsLaser && bulletDownloadedClip != null)
-            {
-                return bulletDownloadedClip;
-            }
+            // 2026-12-05 (Jesse, build #127): the sound matches
+            // EACH weapon as in its original game — the per-class
+            // GoF2 / SC / Deep mapping below is the path now. The
+            // downloaded LaserFire / BulletFire generics (build
+            // #98) used to override it — one laser sound for every
+            // laser, one bullet sound for everything else — which
+            // is NOT how the original games sound, so the override
+            // is removed; the staged files stay on disk, unused.
             string id = def.Id ?? "";
             string name = def.Name ?? "";
             string notes = def.Notes ?? "";
@@ -859,6 +848,17 @@ namespace Groundfire
                 }
                 return scLaserClip;
             }
+            // 2026-12-05 (Jesse, build #127): the M6 beam lasers
+            // are LASERS (wiki: "M6 series of continuous beam
+            // lasers"; items_42 fid 2 = 0, the laser group) — they
+            // take the GoF2 laser clip, not the cannon clip the
+            // keyword branch below used to catch them with. No
+            // beam-specific clip is staged in the bank set on disk;
+            // the laser clip is the closest original-game sound.
+            if (def.IsBeam)
+            {
+                return gof2LaserClip;
+            }
             // GoF2: cannon keywords first — "Nirai .50AS" is a cannon
             // but contains "Nirai", and "Berger FlaK" is a cannon but
             // contains "Berger", so both must be caught before the
@@ -878,7 +878,6 @@ namespace Groundfire
                 || name.IndexOf("Thermic", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("ReHeat", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("MaxHeat", StringComparison.OrdinalIgnoreCase) >= 0
-                || name.IndexOf("M6 ", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("FlaK", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf("Icarus", StringComparison.OrdinalIgnoreCase) >= 0
                 || name.IndexOf(".50AS", StringComparison.OrdinalIgnoreCase) >= 0)

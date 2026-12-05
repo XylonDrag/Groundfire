@@ -1,23 +1,34 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Groundfire
 {
     /// <summary>
-    /// Homing lock-on missile (2026-11-29, Jesse: secondary weapon
-    /// against NPCs). Spawned by VehicleMissileSystem at the locked
-    /// target. Flies in 3D (ground and air targets, player driving or
-    /// flying), steers toward the locked NPC with a limited turn rate,
-    /// and detonates on a proximity fuse. Damage is applied through
+    /// Secondary-weapon projectile (2026-11-29, Jesse: secondary weapon
+    /// against NPCs). Spawned by VehicleMissileSystem. Flies in 3D
+    /// (ground and air targets, player driving or flying), steers toward
+    /// the locked NPC with a limited turn rate, and detonates on a
+    /// proximity fuse. Damage is applied through
     /// VehicleHealth.ApplyDamage, so the NPC rules see it exactly like
     /// a gun hit: a missile on a NEUTRAL NPC counts as 1 of the 3
     /// provoking hits (floored at 1 HP for hits 1–2, hostile on the
     /// 3rd), and on a HOSTILE NPC it deals full damage. The missile
-    /// has NO collider and never raycasts — it only ever damages its
-    /// locked target, so it cannot hit the player, other NPCs, or
-    /// anything behind the target.
+    /// has NO collider and never raycasts — a plain homing missile
+    /// only ever damages its locked target, so it cannot hit the
+    /// player, other NPCs, or anything behind the target.
     /// Visuals are built in code (cylinder body + nose + rear flame +
     /// TrailRenderer smoke), URP Unlit/flat materials via
     /// RaiderAI.FindEffectShader — no new assets.
+    /// (2026-12-05, build #127): behaviour modes, exactly as GoF2
+    /// does them — Homing (guided missiles), DumbFire (rockets,
+    /// EMP grenades, AMR nukes, Ion Lambdas, Fireworks, Berger SGs:
+    /// straight flight, no lock, detonates on proximity to ANY npc),
+    /// Mine (dropped behind the ship, persists, detonates on
+    /// proximity) — plus area damage: a weapon with a GoF2 blast
+    /// radius (WeaponDef.BlastRadius, items_42 fid 14 / 2) damages
+    /// every live NPC in the radius, not just the locked target.
+    /// The player's own ship is never damaged by their own blast
+    /// (GoF2: mines "do not cause any damage to your ship").
     /// </summary>
     public class Missile : MonoBehaviour
     {
@@ -40,6 +51,21 @@ namespace Groundfire
         public const float DefaultProximityFuse = 2f;
         public const float DefaultLifetime = 6f;
         private const float ExplosionDuration = 0.4f;
+
+        // 2026-12-05 (Jesse, build #127): mine behaviour — a mine
+        // sits where it was dropped, arms after MineArmDelay, then
+        // detonates when any NPC comes within MineTriggerRadius (a
+        // Groundfire-scale choice: NPCs close to 20 m to fire, so
+        // the mine must trigger just outside their firing range;
+        // the BLAST radius itself is the GoF2 magnitude, see
+        // WeaponDef.BlastRadius).
+        public const float MineArmDelay = 1f;
+        public const float MineTriggerRadius = 30f;
+
+        private SecondaryBehaviour behaviour = SecondaryBehaviour.Homing;
+        private float blastRadius;
+        private float armTimer;
+        private float explosionMaxScale = 4f;
 
         private NpcAI target;
         private VehicleHealth targetHealth;
@@ -64,9 +90,14 @@ namespace Groundfire
         /// when omitted). Call right after creating the GameObject;
         /// the missile takes its launch direction from its own
         /// transform (set by the caller before Launch).
-        /// </summary>
+        /// behaviour: Homing steers onto the target; DumbFire flies
+        /// straight (a null target) and detonates on proximity to
+        /// ANY npc. blastRadius: GoF2 blast radius in metres (0 =
+        /// single-target — only the locked target takes damage).</summary>
         public void Launch(NpcAI lockedTarget, float damageAmount,
-            float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime)
+            float speedValue = DefaultSpeed, float lifetimeValue = DefaultLifetime,
+            SecondaryBehaviour behaviourValue = SecondaryBehaviour.Homing,
+            float blastRadiusValue = 0f)
         {
             target = lockedTarget;
             targetHealth = lockedTarget != null
@@ -75,8 +106,33 @@ namespace Groundfire
             damage = Mathf.Max(0f, damageAmount);
             speed = speedValue > 0f ? speedValue : DefaultSpeed;
             lifetime = lifetimeValue > 0f ? lifetimeValue : DefaultLifetime;
+            behaviour = behaviourValue;
+            blastRadius = Mathf.Max(0f, blastRadiusValue);
             direction = transform.forward;
             BuildVisuals();
+        }
+
+        /// <summary>
+        /// Arms a mine (build #127): deployed behind the ship, it
+        /// sits where dropped — no flight, no steering, no trail —
+        /// arms after MineArmDelay and detonates when any NPC comes
+        /// within MineTriggerRadius, damaging everything in the
+        /// GoF2 blast radius. Lifetime is the GoF2 mine lifetime
+        /// (40/50/60 s from items_42 fid 12); when it runs out the
+        /// mine fizzles with no damage.</summary>
+        public void LaunchAsMine(float damageAmount, float lifetimeValue,
+            float blastRadiusValue)
+        {
+            target = null;
+            targetHealth = null;
+            damage = Mathf.Max(0f, damageAmount);
+            speed = 0f;
+            lifetime = lifetimeValue > 0f ? lifetimeValue : 40f;
+            behaviour = SecondaryBehaviour.Mine;
+            blastRadius = Mathf.Max(0f, blastRadiusValue);
+            armTimer = MineArmDelay;
+            direction = transform.forward;
+            BuildMineVisuals();
         }
 
         private void BuildVisuals()
@@ -132,6 +188,55 @@ namespace Groundfire
 
             // Explosion flash: hidden until detonation, then grows
             // and is destroyed with the missile.
+            BuildExplosionSphere();
+        }
+
+        /// <summary>
+        /// Mine visuals (build #127): a dark spiked sphere with a
+        /// blinking red light — no body, no flame, no smoke trail:
+        /// a mine sits where it was dropped, it does not fly.
+        /// The explosion flash is the same sphere as a missile's
+        /// (built below), grown to the blast scale on detonation.</summary>
+        private void BuildMineVisuals()
+        {
+            visuals = new GameObject("Visuals");
+            visuals.transform.SetParent(transform, false);
+            visuals.transform.localPosition = Vector3.zero;
+            visuals.transform.localRotation = Quaternion.identity;
+
+            Shader shader = RaiderAI.FindEffectShader();
+
+            // Body: dark sphere, 0.5 m across.
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            body.name = "Body";
+            body.transform.SetParent(visuals.transform, false);
+            body.transform.localPosition = Vector3.zero;
+            body.transform.localScale = new Vector3(0.5f, 0.5f, 0.5f);
+            DestroyCollider(body);
+            SetPartMaterial(body, shader, new Color(0.15f, 0.15f, 0.17f));
+
+            // Warning light: small red sphere on top.
+            GameObject light = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            light.name = "Light";
+            light.transform.SetParent(visuals.transform, false);
+            light.transform.localPosition = new Vector3(0f, 0.3f, 0f);
+            light.transform.localScale = new Vector3(0.14f, 0.14f, 0.14f);
+            DestroyCollider(light);
+            SetPartMaterial(light, shader, new Color(1f, 0.1f, 0.1f));
+
+            // Explosion flash: hidden until detonation, then grows
+            // and is destroyed with the mine.
+            BuildExplosionSphere();
+        }
+
+        /// <summary>
+        /// The shared explosion flash (build #127): a sphere that
+        /// sits hidden until detonation, then grows to the blast
+        /// scale and is destroyed with the projectile. Used by
+        /// missiles, mines and the Shock Blast.</summary>
+        private void BuildExplosionSphere()
+        {
+            Shader shader = RaiderAI.FindEffectShader();
             explosionSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             explosionSphere.name = "Explosion";
             explosionSphere.transform.SetParent(transform, false);
@@ -145,6 +250,32 @@ namespace Groundfire
                 explosionSphere.GetComponent<Renderer>().material = explosionMaterial;
             }
             explosionSphere.SetActive(false);
+        }
+
+        /// <summary>
+        /// Shock Blast (build #127): no projectile — the shockwave
+        /// detonates in place, centred on the ship. This object IS
+        /// the flash: it is created already detonating, damages
+        /// everything in the GoF2 blast radius at once, grows the
+        /// flash to the blast scale, and destroys itself after the
+        /// 0.4 s flash. The knockback GoF2 applies (ships flung
+        /// 3–4 km) is NOT done — Groundfire has no knockback
+        /// system; the damage is the part that lands.</summary>
+        public void LaunchShockBlast(float damageAmount, float blastRadiusValue)
+        {
+            damage = Mathf.Max(0f, damageAmount);
+            blastRadius = Mathf.Max(0f, blastRadiusValue);
+            behaviour = SecondaryBehaviour.ShockBlast;
+            explosionMaxScale = blastRadius > 0f ? Mathf.Min(blastRadius, 60f) : 4f;
+            exploded = true;
+            explosionTimer = ExplosionDuration;
+            BuildExplosionSphere();
+            if (explosionSphere != null)
+            {
+                explosionSphere.SetActive(true);
+            }
+            DamageAllInRadius(blastRadius);
+            AudioManager.PlayExplosion();
         }
 
         private static void DestroyCollider(GameObject go)
@@ -220,8 +351,11 @@ namespace Groundfire
                 float frac = 1f - Mathf.Clamp01(explosionTimer / ExplosionDuration);
                 if (explosionSphere != null)
                 {
+                    // Blast weapons grow to their blast scale
+                    // (capped at 60 m on screen); a plain missile
+                    // keeps the old 0.5 → 4 m flash.
                     explosionSphere.transform.localScale =
-                        Vector3.one * (0.5f + frac * 3.5f);
+                        Vector3.one * explosionMaxScale * (0.125f + frac * 0.875f);
                 }
                 if (explosionTimer <= 0f)
                 {
@@ -235,6 +369,25 @@ namespace Groundfire
             {
                 // Ran out of fuel with no hit: fizzle, no damage.
                 Destroy(gameObject);
+                return;
+            }
+
+            // 2026-12-05 (Jesse, build #127): a mine sits where it
+            // was dropped — no flight, no steering. It arms after
+            // MineArmDelay, then detonates when any NPC comes
+            // within MineTriggerRadius.
+            if (behaviour == SecondaryBehaviour.Mine)
+            {
+                if (armTimer > 0f)
+                {
+                    armTimer -= dt;
+                    return;
+                }
+                if (AnyNpcWithin(MineTriggerRadius))
+                {
+                    Detonate();
+                    return;
+                }
                 return;
             }
 
@@ -264,13 +417,133 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-05 (Jesse, build #127): a dumb-fire rocket
+            // has no locked target to fuse on — it detonates when
+            // ANY npc comes within fuse distance of its path
+            // (same one-frame-of-travel rule as the homing fuse).
+            if (behaviour == SecondaryBehaviour.DumbFire
+                && AnyNpcWithin(fuse + speed * dt))
+            {
+                Detonate();
+                return;
+            }
+
             transform.position += direction * speed * dt;
+        }
+
+        /// <summary>True when any live NPC (NpcSpawner's NPCs or a
+        /// ground raider) sits within radius metres of this
+        /// projectile — the mine trigger and the dumb-fire fuse.
+        /// Same two populations as the turret scan.</summary>
+        private bool AnyNpcWithin(float radius)
+        {
+            Vector3 centre = transform.position;
+            float radiusSq = radius * radius;
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                if (health != null && health.Destroyed)
+                {
+                    continue;
+                }
+                if ((npc.transform.position - centre).sqrMagnitude <= radiusSq)
+                {
+                    return true;
+                }
+            }
+            RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
+            if (raiderSpawner != null)
+            {
+                List<RaiderAI> raiders = raiderSpawner.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    RaiderAI raider = raiders[i];
+                    if (raider == null || raider.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = raider.GetComponent<VehicleHealth>();
+                    if (health != null && health.Destroyed)
+                    {
+                        continue;
+                    }
+                    if ((raider.transform.position - centre).sqrMagnitude <= radiusSq)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Area damage (build #127): every live NPC in the
+        /// blast radius takes the weapon's damage through
+        /// ApplyDamage — the same hit-counter / hostile-turn /
+        /// police rules as a gun hit. The player's own ship is
+        /// never in either list, so their own blast cannot hurt
+        /// them (GoF2: mines "do not cause any damage to your
+        /// ship").</summary>
+        private void DamageAllInRadius(float radius)
+        {
+            Vector3 centre = transform.position;
+            float radiusSq = radius * radius;
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                if (health == null || health.Destroyed)
+                {
+                    continue;
+                }
+                if ((npc.transform.position - centre).sqrMagnitude > radiusSq)
+                {
+                    continue;
+                }
+                health.ApplyDamage(damage);
+            }
+            RaiderSpawner raiderSpawner = RaiderSpawner.Instance;
+            if (raiderSpawner != null)
+            {
+                List<RaiderAI> raiders = raiderSpawner.GetLiveRaiders();
+                for (int i = 0; i < raiders.Count; i++)
+                {
+                    RaiderAI raider = raiders[i];
+                    if (raider == null || raider.CurrentState == RaiderState.Dead)
+                    {
+                        continue;
+                    }
+                    VehicleHealth health = raider.GetComponent<VehicleHealth>();
+                    if (health == null || health.Destroyed)
+                    {
+                        continue;
+                    }
+                    if ((raider.transform.position - centre).sqrMagnitude > radiusSq)
+                    {
+                        continue;
+                    }
+                    health.ApplyDamage(damage);
+                }
+            }
         }
 
         private void Detonate()
         {
             exploded = true;
             explosionTimer = ExplosionDuration;
+            // Blast weapons flash to their blast scale (capped at
+            // 60 m on screen); a plain missile keeps the 4 m flash.
+            explosionMaxScale = blastRadius > 0f ? Mathf.Min(blastRadius, 60f) : 4f;
             if (visuals != null)
             {
                 visuals.SetActive(false);
@@ -287,8 +560,13 @@ namespace Groundfire
             // Damage goes through ApplyDamage, so the NPC hit counter,
             // the 3-hit hostile turn, the 1 HP floor on provoking hits
             // and the police trigger all see this exactly like a gun
-            // hit — only the locked target is ever damaged.
-            if (HasLiveTarget)
+            // hit. A blast weapon damages every live NPC in its
+            // radius; a plain missile damages only the locked target.
+            if (blastRadius > 0f)
+            {
+                DamageAllInRadius(blastRadius);
+            }
+            else if (HasLiveTarget)
             {
                 targetHealth.ApplyDamage(damage);
             }

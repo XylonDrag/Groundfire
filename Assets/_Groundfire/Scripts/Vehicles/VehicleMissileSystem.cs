@@ -21,15 +21,25 @@ namespace Groundfire
     /// state ("LOCKING…" / "LOCKED — …") and a world-space marker
     /// rides above the target (yellow while acquiring, red locked).
     /// The lock breaks if the target despawns, dies, or leaves the
-    /// range/cone. With no lock the MISSILE button does nothing
-    /// (HUD "NO LOCK" toast — never fires blind).
+    /// range/cone. With no lock the MISSILE button does nothing for
+    /// a homing missile (HUD "NO LOCK" toast — never fires blind);
+    /// a mine, shockwave, sentry gun or dumb-fire rocket fires with
+    /// no lock at all (build #127).
     ///
-    /// Fire: one homing missile per MISSILE tap, cooldown
-    /// MissileCooldown between shots, NO ammo pool (cooldown only).
-    /// Missile damage is the fitted secondary's GoF2 damage (Edo
-    /// 70 stock), routed through VehicleHealth.ApplyDamage — so the
-    /// NPC rules apply unchanged: a missile on a neutral NPC counts
-    /// as 1 of the 3 provoking hits (floored at 1 HP for hits 1–2),
+    /// Fire: one MISSILE tap fires the FITTED secondary's own
+    /// behaviour (build #127) — one homing missile per tap
+    /// (a whole cluster volley for Shesha / Garuda-IV / Patala),
+    /// one dumb-fire rocket, one mine, one shockwave, one
+    /// sentry gun — then the 2 s cooldown. NO ammo pool
+    /// (cooldown only). Only Homing needs a lock: with no lock
+    /// the MISSILE button shows "NO LOCK" for a homing missile
+    /// and never fires blind, but a mine / shockwave / sentry /
+    /// dumb-fire rocket fires with no target at all, exactly as
+    /// GoF2 does. Missile damage is the fitted secondary's GoF2
+    /// damage (Edo 70 stock), routed through
+    /// VehicleHealth.ApplyDamage — so the NPC rules apply
+    /// unchanged: a missile on a neutral NPC counts as 1 of
+    /// the 3 provoking hits (floored at 1 HP for hits 1–2),
     /// and destroying a neutral NPC still calls the police. The
     /// lock is kept after firing, so the next missile (after the
     /// cooldown) goes to the same target.
@@ -475,7 +485,18 @@ namespace Groundfire
 
         private void TryFireMissile()
         {
-            if (lockedTarget == null)
+            // 2026-12-05 (Jesse, build #127): behaviour routing —
+            // only guided (homing) missiles need a lock. Mines drop
+            // behind the ship, Shock Blast detonates in place, a
+            // sentry gun deploys, dumb-fire rockets fly straight —
+            // none of them needs a target, so the MISSILE button
+            // fires them with no lock at all, exactly as GoF2 does.
+            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            SecondaryBehaviour behaviour = fittedSecondary != null
+                ? fittedSecondary.Behaviour : SecondaryBehaviour.Homing;
+            bool needsLock = behaviour == SecondaryBehaviour.Homing;
+            if (needsLock && lockedTarget == null)
             {
                 if (HUD.IsCreated)
                 {
@@ -492,12 +513,15 @@ namespace Groundfire
             // only — no cone check, since the lock itself never
             // required the target to be in front of the camera.
             // A cone-acquired lock keeps the cone check.
-            bool stillValid = lockedFromUnified
-                ? IsTargetAliveAndInRange(lockedTarget)
-                : IsTargetStillValid(Camera.main, lockedTarget);
-            if (!stillValid)
+            if (needsLock)
             {
-                return;
+                bool stillValid = lockedFromUnified
+                    ? IsTargetAliveAndInRange(lockedTarget)
+                    : IsTargetStillValid(Camera.main, lockedTarget);
+                if (!stillValid)
+                {
+                    return;
+                }
             }
 
             float gunDamage = 8f;
@@ -522,8 +546,6 @@ namespace Groundfire
             // stays only as the fallback if the Edo ever leaves
             // the catalogue.
             float damage;
-            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
-                WeaponLoadoutStore.KeyForCurrentVehicle());
             if (fittedSecondary != null)
             {
                 damage = fittedSecondary.Damage;
@@ -536,9 +558,149 @@ namespace Groundfire
                     : DamageMultiplier * gunDamage;
             }
 
-            // Launch from the secondary mounts, alternating rails;
-            // fall back to the gun muzzle, then the old forward
-            // offset (a vehicle with no secondary mounts at all).
+            switch (behaviour)
+            {
+                case SecondaryBehaviour.ShockBlast:
+                    FireShockBlast(fittedSecondary, damage);
+                    break;
+                case SecondaryBehaviour.Mine:
+                    DeployMine(fittedSecondary, damage);
+                    AudioManager.PlayMissileLaunch(fittedSecondary);
+                    break;
+                case SecondaryBehaviour.Sentry:
+                    DeploySentry(fittedSecondary);
+                    AudioManager.PlayMissileLaunch(fittedSecondary);
+                    break;
+                case SecondaryBehaviour.DumbFire:
+                    FireDumbFire(fittedSecondary, damage);
+                    AudioManager.PlayMissileLaunch(fittedSecondary);
+                    break;
+                default:
+                    FireHomingVolley(fittedSecondary, damage);
+                    AudioManager.PlayMissileLaunch(fittedSecondary);
+                    break;
+            }
+
+            cooldownTimer = MissileCooldown;
+            // The lock is kept: the next missile (after the cooldown)
+            // goes to the same target without re-acquiring.
+        }
+
+        /// <summary>Shock Blast (build #127): no projectile, no
+        /// lock — the shockwave detonates in place, centred on the
+        /// player's ship. The Missile object created here IS the
+        /// flash; it damages everything in the GoF2 blast radius
+        /// at once (see Missile.LaunchShockBlast).</summary>
+        private void FireShockBlast(WeaponDef fittedSecondary, float damage)
+        {
+            GameObject blastObj = new GameObject("ShockBlast");
+            blastObj.transform.position = transform.position;
+            blastObj.transform.rotation = Quaternion.identity;
+            Missile blast = blastObj.AddComponent<Missile>();
+            float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            blast.LaunchShockBlast(damage, blastRadius);
+        }
+
+        /// <summary>Mine (build #127): dropped behind the ship, no
+        /// lock — it sits where it falls, arms, and detonates when
+        /// an NPC comes within range (see Missile.LaunchAsMine).</summary>
+        private void DeployMine(WeaponDef fittedSecondary, float damage)
+        {
+            GameObject mineObj = new GameObject("Mine");
+            mineObj.transform.position = transform.position
+                - transform.forward * 4f + Vector3.up * 0.5f;
+            mineObj.transform.rotation = Quaternion.identity;
+            Missile mine = mineObj.AddComponent<Missile>();
+            float lifetime = fittedSecondary != null && fittedSecondary.ShotLifetimeSec > 0f
+                ? fittedSecondary.ShotLifetimeSec : 40f;
+            float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            mine.LaunchAsMine(damage, lifetime, blastRadius);
+        }
+
+        /// <summary>Sentry gun (build #127): deploys a stationary
+        /// gun behind the ship, no lock — it auto-fires at nearby
+        /// hostiles for a minute (see SentryGun).</summary>
+        private void DeploySentry(WeaponDef fittedSecondary)
+        {
+            GameObject sentryObj = new GameObject("SentryGun");
+            sentryObj.transform.position = transform.position
+                - transform.forward * 3f + Vector3.up * 1f;
+            sentryObj.transform.rotation = Quaternion.identity;
+            SentryGun sentry = sentryObj.AddComponent<SentryGun>();
+            sentry.Deploy(fittedSecondary);
+        }
+
+        /// <summary>Dumb-fire rocket (build #127): one projectile,
+        /// straight ahead along vehicle forward, no lock, no
+        /// steering — it detonates on proximity to ANY npc in its
+        /// path (see Missile, DumbFire).</summary>
+        private void FireDumbFire(WeaponDef fittedSecondary, float damage)
+        {
+            Vector3 launchPos = LaunchPosition();
+            GameObject missileObj = new GameObject("Missile");
+            missileObj.transform.position = launchPos;
+            missileObj.transform.rotation =
+                Quaternion.LookRotation(transform.forward, Vector3.up);
+            Missile missile = missileObj.AddComponent<Missile>();
+            float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            missile.Launch(null, damage,
+                CurrentMissileSpeed, CurrentMissileLifetime,
+                SecondaryBehaviour.DumbFire, blastRadius);
+        }
+
+        /// <summary>Homing volley (build #127): one missile per
+        /// projectile the weapon fires — 1 for most missiles, 2
+        /// for the GoF1 twin missiles, 3/4/5 for the GoF2 cluster
+        /// missiles (Shesha / Garuda-IV / Patala). Every
+        /// sub-missile homes the same locked target; they leave
+        /// from alternating rails, spread 1.5 m apart, so the
+        /// volley reads as a cluster rather than one missile.</summary>
+        private void FireHomingVolley(WeaponDef fittedSecondary, float damage)
+        {
+            int projectiles = fittedSecondary != null && fittedSecondary.ProjectilesPerShot > 1
+                ? fittedSecondary.ProjectilesPerShot : 1;
+            float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            // 2026-11-30 (Jesse): secondaries ALWAYS shoot in
+            // front of the vehicle, never behind it. The missile
+            // launches along vehicle forward, but a unified lock
+            // has no cone — the locked target can sit behind the
+            // player — and the homing would arc the missile around
+            // onto it. When the target is behind the vehicle's
+            // forward hemisphere, launch dumb-fire instead: a null
+            // target makes the missile fly straight ahead along its
+            // launch direction (vehicle forward) until it fizzles,
+            // never turning back. The lock itself is untouched.
+            Vector3 toTarget = lockedTarget.transform.position - transform.position;
+            bool targetAhead = Vector3.Dot(toTarget, transform.forward) > 0f;
+            for (int i = 0; i < projectiles; i++)
+            {
+                Vector3 launchPos = LaunchPosition();
+                if (projectiles > 1)
+                {
+                    float spread = (i - (projectiles - 1) / 2f) * 1.5f;
+                    launchPos += transform.right * spread;
+                }
+                GameObject missileObj = new GameObject("Missile");
+                missileObj.transform.position = launchPos;
+                missileObj.transform.rotation =
+                    Quaternion.LookRotation(transform.forward, Vector3.up);
+                Missile missile = missileObj.AddComponent<Missile>();
+                // 2026-11-30: the missile flies at the fitted
+                // secondary's GoF2 speed and lifetime (Edo stock when
+                // none is fitted) — the speed and life are what let it
+                // cross its GoF2 lock range.
+                missile.Launch(targetAhead ? lockedTarget : null, damage,
+                    CurrentMissileSpeed, CurrentMissileLifetime,
+                    SecondaryBehaviour.Homing, blastRadius);
+            }
+        }
+
+        /// <summary>Launch position: the secondary mounts,
+        /// alternating rails; fall back to the gun muzzle, then the
+        /// old forward offset (a vehicle with no secondary mounts
+        /// at all).</summary>
+        private Vector3 LaunchPosition()
+        {
             Vector3 launchPos = transform.position + transform.forward * 3f
                 + Vector3.up * 1.3f;
             if (LaunchPoints != null && LaunchPoints.Length > 0)
@@ -558,37 +720,7 @@ namespace Groundfire
             {
                 launchPos = weapon.Muzzle.position;
             }
-            // 2026-11-30 (Jesse): secondaries ALWAYS shoot in
-            // front of the vehicle, never behind it. The missile
-            // launches along vehicle forward, but a unified lock
-            // has no cone — the locked target can sit behind the
-            // player — and the homing would arc the missile around
-            // onto it. When the target is behind the vehicle's
-            // forward hemisphere, launch dumb-fire instead: a null
-            // target makes the missile fly straight ahead along its
-            // launch direction (vehicle forward) until it fizzles,
-            // never turning back. The lock itself is untouched.
-            Vector3 toTarget = lockedTarget.transform.position - transform.position;
-            bool targetAhead = Vector3.Dot(toTarget, transform.forward) > 0f;
-            GameObject missileObj = new GameObject("Missile");
-            missileObj.transform.position = launchPos;
-            missileObj.transform.rotation =
-                Quaternion.LookRotation(transform.forward, Vector3.up);
-            Missile missile = missileObj.AddComponent<Missile>();
-            // 2026-11-30: the missile flies at the fitted
-            // secondary's GoF2 speed and lifetime (Edo stock when
-            // none is fitted) — the speed and life are what let it
-            // cross its GoF2 lock range.
-            missile.Launch(targetAhead ? lockedTarget : null, damage,
-                CurrentMissileSpeed, CurrentMissileLifetime);
-            // 2026-11-30 (Jesse): the real launch clip for the
-            // fitted secondary (AudioManager.PlayMissileLaunch) —
-            // the stock Edo plays the generic GoF2 missile launch.
-            AudioManager.PlayMissileLaunch(fittedSecondary);
-
-            cooldownTimer = MissileCooldown;
-            // The lock is kept: the next missile (after the cooldown)
-            // goes to the same target without re-acquiring.
+            return launchPos;
         }
     }
 }

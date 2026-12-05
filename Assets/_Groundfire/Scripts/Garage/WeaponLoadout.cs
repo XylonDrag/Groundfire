@@ -325,6 +325,199 @@ namespace Groundfire
             Version++;
         }
 
+        /// <summary>Auto-equip on vehicle switch (2026-12-05, Jesse,
+        /// build #127: "make sure that every single vehicle is able
+        /// to be equipped with primary secondary weapons turrets all
+        /// equipment everything"). The #25 equipment auto-equip
+        /// (EquipmentLoadoutStore) moved equipment to the new
+        /// vehicle on switch, but weapons never followed — so every
+        /// vehicle the player switched to showed the stock gun,
+        /// stock missiles and empty turret slots, and the hangar
+        /// looked weaponless ("Primary weapons, secondary weapons,
+        /// and turrets all seem to be missing from the hangars").
+        /// This is the weapons half of that rule: (1) the last
+        /// vehicle's fitted weapons first, in slot order, into the
+        /// new vehicle's free slots (never displacing what the new
+        /// vehicle already has fitted — a copy, like equipment: the
+        /// old vehicle keeps its loadout); (2) the best owned
+        /// weapons of each role into the slots left (by damage,
+        /// then fire rate, then price — a total order, so the pick
+        /// is deterministic). Same-vehicle re-applies skip it (the
+        /// caller reads the old key before the switch; see
+        /// GameManager.SetCurrentVehicle). Runs BEFORE the respawn,
+        /// so the new vehicle is built with the fitted stats.
+        /// Mod vehicles use their own key ("mod:&lt;id&gt;") and the
+        /// same uniform slots — there is no per-vehicle gate
+        /// anywhere in this file, so every vehicle in the roster
+        /// can equip everything.</summary>
+        public static void AutoEquipOnSwitch(string oldKey, string newKey)
+        {
+            if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey)
+                || oldKey == newKey)
+            {
+                return;
+            }
+            // (1) The last vehicle's loadout first, in slot order.
+            // FitPrimary / FitSecondary only ever append into a
+            // free slot (false when already fitted or full), so the
+            // new vehicle's own fitted weapons are never displaced.
+            List<string> lastPrimaries = FittedPrimaries(oldKey);
+            for (int i = 0; i < lastPrimaries.Count; i++)
+            {
+                if (IsOwned(lastPrimaries[i]))
+                {
+                    FitPrimary(newKey, lastPrimaries[i]);
+                }
+            }
+            List<string> lastSecondaries = FittedSecondaries(oldKey);
+            for (int i = 0; i < lastSecondaries.Count; i++)
+            {
+                if (IsOwned(lastSecondaries[i]))
+                {
+                    FitSecondary(newKey, lastSecondaries[i]);
+                }
+            }
+            // FitTurret REPLACES, so turrets go through the
+            // non-replacing helper below.
+            WeaponDef oldTurret1 = FittedTurret(oldKey, 1);
+            if (oldTurret1 != null && IsOwned(oldTurret1.Id))
+            {
+                TryFitTurretWithoutReplacing(newKey, oldTurret1.Id);
+            }
+            WeaponDef oldTurret2 = FittedTurret(oldKey, 2);
+            if (oldTurret2 != null && IsOwned(oldTurret2.Id))
+            {
+                TryFitTurretWithoutReplacing(newKey, oldTurret2.Id);
+            }
+            // (2) Fill the slots left with the highest-tier owned
+            // weapons of each role.
+            FillRoleFromOwned(newKey, WeaponRole.Primary);
+            FillRoleFromOwned(newKey, WeaponRole.Secondary);
+            FillRoleFromOwned(newKey, WeaponRole.Turret);
+        }
+
+        /// <summary>Fits an owned turret without replacing anything:
+        /// skips it when it is already fitted or both slots are
+        /// full. Used by the switch auto-equip, where the new
+        /// vehicle's fitted turrets are never displaced.</summary>
+        private static bool TryFitTurretWithoutReplacing(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return false;
+            }
+            WeaponDef fitted1 = FittedTurret(key, 1);
+            WeaponDef fitted2 = FittedTurret(key, 2);
+            if ((fitted1 != null && fitted1.Id == weaponId)
+                || (fitted2 != null && fitted2.Id == weaponId))
+            {
+                return false;
+            }
+            if (fitted1 == null)
+            {
+                FitTurret(key, 1, weaponId);
+                return true;
+            }
+            if (fitted2 == null)
+            {
+                FitTurret(key, 2, weaponId);
+                return true;
+            }
+            return false;
+        }
+
+        private static void FillRoleFromOwned(string key, WeaponRole role)
+        {
+            int capacity = role == WeaponRole.Primary ? MaxPrimarySlots
+                : role == WeaponRole.Secondary ? MaxSecondarySlots
+                : MaxTurretSlots;
+            List<WeaponDef> candidates = new List<WeaponDef>();
+            for (int i = 0; i < owned.Count; i++)
+            {
+                WeaponDef def = WeaponCatalogue.Find(owned[i]);
+                if (def == null || def.Role != role)
+                {
+                    continue;
+                }
+                candidates.Add(def);
+            }
+            candidates.Sort(CompareTier);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (FittedCount(key, role) >= capacity)
+                {
+                    return;
+                }
+                if (role == WeaponRole.Primary)
+                {
+                    if (!FittedPrimaries(key).Contains(candidates[i].Id))
+                    {
+                        FitPrimary(key, candidates[i].Id);
+                    }
+                }
+                else if (role == WeaponRole.Secondary)
+                {
+                    if (!FittedSecondaries(key).Contains(candidates[i].Id))
+                    {
+                        FitSecondary(key, candidates[i].Id);
+                    }
+                }
+                else
+                {
+                    TryFitTurretWithoutReplacing(key, candidates[i].Id);
+                }
+            }
+        }
+
+        private static int FittedCount(string key, WeaponRole role)
+        {
+            if (role == WeaponRole.Primary)
+            {
+                return FittedPrimaryCount(key);
+            }
+            if (role == WeaponRole.Secondary)
+            {
+                return FittedSecondaryCount(key);
+            }
+            int count = 0;
+            if (FittedTurret(key, 1) != null)
+            {
+                count++;
+            }
+            if (FittedTurret(key, 2) != null)
+            {
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>"Highest tier" within one role, best first:
+        /// damage, then fire rate, then price, then id — a total
+        /// order, so the pick is deterministic.</summary>
+        private static int CompareTier(WeaponDef a, WeaponDef b)
+        {
+            if (a == null || b == null)
+            {
+                return a == null ? (b == null ? 0 : 1) : -1;
+            }
+            int byDamage = b.Damage.CompareTo(a.Damage);
+            if (byDamage != 0)
+            {
+                return byDamage;
+            }
+            int byRate = b.FireRate.CompareTo(a.FireRate);
+            if (byRate != 0)
+            {
+                return byRate;
+            }
+            int byPrice = b.Price.CompareTo(a.Price);
+            if (byPrice != 0)
+            {
+                return byPrice;
+            }
+            return string.CompareOrdinal(a.Id, b.Id);
+        }
+
         /// <summary>New Game: only the Batmobile default survives
         /// (its free Hammerhead D1, re-created on first access).</summary>
         public static void ResetForNewGame()

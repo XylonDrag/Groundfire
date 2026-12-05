@@ -5,17 +5,28 @@ namespace Groundfire
 {
     /// <summary>
     /// Mounted hitscan gun (DESIGN.md §2). Aims at the camera-centre
-    /// crosshair point, range = the fitted primary's GoF2 range
-    /// (1100–5000 m, see WeaponCatalogue) for NPCs; the PLAYER's
-    /// range is capped at 500 m (PlayerPrimaryRangeCap, 2026-11-30
-    /// Jesse), except LASER primaries at 1500 m
-    /// (PlayerLaserRangeCap; WeaponDef.IsLaser). No damage falloff
+    /// crosshair point, range = the fitted primary's OWN range from
+    /// its source game (2026-12-05, Jesse, build #127: "depending
+    /// on what weapons are equipped, have the range of fire that
+    /// the user can do for each weapon based on their original
+    /// ranges in the games that they came from") — GoF2 primaries
+    /// 1100–5000 m, GoF1 / Deep their own ranges, see
+    /// WeaponCatalogue; with no primary fitted the stock gun, the
+    /// GoF2 starter Nirai Impulse EX 1 (2700 m). The old 500 m /
+    /// 1500 m laser player caps (2026-11-30) are gone — the player
+    /// fires at the weapon's original range. No damage falloff
     /// within range, tracer LineRenderer fading in 0.08 s,
     /// muzzle-flash quad.
     /// Twin guns (2026-11-29, Batmobile only): when VehicleBuilder
     /// sets Muzzle2, each shot ALSO draws a tracer + flash from the
     /// second muzzle — one raycast, one damage application; the second
     /// gun is visual only. Every other vehicle leaves Muzzle2 null.
+    /// BEAM weapons (2026-12-05, Jesse, build #127): the M6 series
+    /// are continuous beam lasers in GoF2 (wiki Category:Primary
+    /// Weapons — "the M6 series of continuous beam lasers"), so a
+    /// beam shot's tracer stays up for the weapon's loading time
+    /// (WeaponDef.IsBeam, CurrentIsBeam) instead of the 0.08 s bolt
+    /// flicker. Every other primary fires pulsed bolts.
     /// Fire input comes ONLY from InputProvider.Fire — on Android that is
     /// the touch FIRE button (primary path); mouse/F is editor-only and
     /// lives inside InputProvider, never here. RaiderAI fires through
@@ -27,8 +38,8 @@ namespace Groundfire
     /// (2026-11-30) AIM ASSIST: with a player-held NPC lock
     /// (TargetLockSystem, LOCK / T), a player shot bends toward the
     /// locked target when it is within 15° of the crosshair AND
-    /// inside the gun's range (CurrentRange — 500 m player cap,
-    /// 1500 m for laser primaries) —
+    /// inside the gun's range (CurrentRange — the fitted primary's
+    /// own range since build #127) —
     /// with GoF2 ranges the lock now genuinely helps the gun
     /// (2026-11-30, Jesse: all ranges to GoF2 defaults). Turrets
     /// ignore the lock (nearest hostile only); missiles fire at it
@@ -38,21 +49,22 @@ namespace Groundfire
     {
         // 2026-11-30 (Jesse): ALL ranges to Galaxy on Fire 2
         // defaults — the 3 m gun range is gone. The gun's range is
-        // the FITTED primary's GoF2 range (wiki values, 1100–5000 m;
-        // see WeaponCatalogue); with no primary fitted it is the
-        // GoF2 starter gun, Nirai Impulse EX 1 (2700 m). Falloff
-        // starts at the range, so damage is full within range.
-        // 2026-11-30 (Jesse): the PLAYER's primary is capped at
-        // 500 m — min(fitted GoF2 range, cap) — so a player shot
-        // can never damage anything past 500 m. Exception, same
-        // day (Jesse): LASER primaries cap at 1500 m instead
-        // (PlayerLaserRangeCap; WeaponDef.IsLaser, from the source
-        // games' own laser classes). NPC primaries are capped
-        // separately in their AI (NpcAI/RaiderAI WeaponRange
-        // 500 m); turrets and missiles are NOT capped.
+        // the FITTED primary's range from its own source game
+        // (GoF2 wiki values, 1100–5000 m; GoF1 / Deep their own
+        // ranges — see WeaponCatalogue); with no primary fitted
+        // it is the GoF2 starter gun, Nirai Impulse EX 1 (2700 m).
+        // Falloff starts at the range, so damage is full within
+        // range.
+        // 2026-12-05 (Jesse, build #127): the PLAYER's primary
+        // fires at the fitted weapon's ORIGINAL range — the 500 m
+        // player cap and the 1500 m laser cap from 2026-11-30 are
+        // REMOVED (PlayerPrimaryRangeCap / PlayerLaserRangeCap
+        // deleted). NPCs return DefaultRange uncapped here; their
+        // fire is gated at 20 m in their AI instead (NpcAI /
+        // RaiderAI WeaponRange 20 m, Jesse's decision — NOT part
+        // of this change, untouched). Turrets and missiles were
+        // never capped and already use their own weapon's range.
         public const float DefaultRange = 2700f;
-        public const float PlayerPrimaryRangeCap = 500f;
-        public const float PlayerLaserRangeCap = 1500f;
         // 2026-11-30: aim-assist cone — a locked target within this
         // angle of the crosshair bends the shot onto it (range is
         // NOT extended; see the class doc).
@@ -144,16 +156,62 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Live gun range — fitted primary's GoF2 range
-        /// when one is fitted (player only), else the GoF2 starter
-        /// gun's range (2700 m, Nirai Impulse EX 1) — but the
-        /// PLAYER's range is capped: 500 m for most primaries
-        /// (PlayerPrimaryRangeCap), 1500 m for LASER primaries
-        /// (PlayerLaserRangeCap; WeaponDef.IsLaser), so no player
-        /// shot can land past its cap. NPCs return DefaultRange
-        /// uncapped here; their fire is gated at 500 m in their AI
-        /// instead. The raycast, the aim assist and the falloff all
-        /// read this. See CurrentDamage.</summary>
+        /// <summary>Projectiles per shot — the fitted primary's GoF1
+        /// twin-shot count (Mercury / Onyx / Omega / Xenon / Vulcan
+        /// fire 2 projectiles/shot in GoF1, see WeaponDef.
+        /// ProjectilesPerShot) when one is fitted, else 1. NPCs
+        /// always fire 1 (their VehicleData carries no such field).
+        /// A twin volley costs one trigger pull at the weapon's
+        /// fire rate and applies damage per projectile.</summary>
+        public int CurrentProjectilesPerShot
+        {
+            get
+            {
+                if (IsPlayerControlled)
+                {
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                        WeaponLoadoutStore.KeyForCurrentVehicle());
+                    if (fitted != null && fitted.ProjectilesPerShot > 1)
+                    {
+                        return fitted.ProjectilesPerShot;
+                    }
+                }
+                return 1;
+            }
+        }
+
+        /// <summary>True when the fitted primary is a continuous
+        /// BEAM weapon (M6 series, WeaponDef.IsBeam) — the shot's
+        /// tracer stays up for the weapon's loading time instead
+        /// of fading in 0.08 s. Player only; NPCs always fire
+        /// pulsed bolts (their VehicleData carries no beam flag).</summary>
+        public bool CurrentIsBeam
+        {
+            get
+            {
+                if (IsPlayerControlled)
+                {
+                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                        WeaponLoadoutStore.KeyForCurrentVehicle());
+                    if (fitted != null && fitted.IsBeam)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        /// <summary>Live gun range — the fitted primary's range
+        /// from its own source game when one is fitted (player
+        /// only), else the GoF2 starter gun's range (2700 m, Nirai
+        /// Impulse EX 1). Since build #127 (Jesse 2026-12-05) the
+        /// player fires at the weapon's ORIGINAL range — no cap:
+        /// a Raccoon reaches 3900 m, an Icarus Heavy AS 5000 m,
+        /// a GoF1 Mercury 2917 m. NPCs return DefaultRange
+        /// uncapped here; their fire is gated at 20 m in their AI
+        /// instead (untouched). The raycast, the aim assist and
+        /// the falloff all read this. See CurrentDamage.</summary>
         public float CurrentRange
         {
             get
@@ -164,20 +222,9 @@ namespace Groundfire
                         WeaponLoadoutStore.KeyForCurrentVehicle());
                     if (fitted != null)
                     {
-                        float cap = fitted.IsLaser
-                            ? PlayerLaserRangeCap : PlayerPrimaryRangeCap;
-                        return Mathf.Min(fitted.Range, cap);
+                        return fitted.Range;
                     }
-                    // No primary fitted: the stock gun is the Nirai
-                    // Impulse EX 1 (gof2_000) — itself a GoF2 laser
-                    // (items_42 fid 2 = 0) — so it takes the laser
-                    // cap. Read from the catalogue so the class
-                    // stays single-sourced; fall back to the 500 m
-                    // cap if the entry is ever missing.
-                    WeaponDef stock = WeaponCatalogue.Find("gof2_000");
-                    float stockCap = stock != null && stock.IsLaser
-                        ? PlayerLaserRangeCap : PlayerPrimaryRangeCap;
-                    return Mathf.Min(DefaultRange, stockCap);
+                    return DefaultRange;
                 }
                 return DefaultRange;
             }
@@ -210,6 +257,14 @@ namespace Groundfire
         private float cooldownTimer;
         private float tracerTimer;
         private float flashTimer;
+        // 2026-12-05 (Jesse, build #127): how long the current
+        // shot's tracer stays up — TracerLifetime (0.08 s) for
+        // pulsed bolts, the weapon's loading time (1 / fire rate)
+        // for a continuous BEAM (M6 series, WeaponDef.IsBeam), so
+        // the beam reads as sustained, not a flicker. Set per shot
+        // in Shoot; the Update fade divides by TracerLifetime, so
+        // a beam holds full alpha until its last 0.08 s.
+        private float tracerHoldTime = TracerLifetime;
         private readonly RaycastHit[] hitBuffer = new RaycastHit[8];
 
         private void Awake()
@@ -393,8 +448,8 @@ namespace Groundfire
         /// 2026-11-30 aim assist: with a player-held NPC lock
         /// (TargetLockSystem), the ray bends onto the locked target
         /// when it is within 15° of the crosshair AND inside the
-        /// gun's range (CurrentRange — 500 m player cap, 1500 m
-        /// for laser primaries).
+        /// gun's range (CurrentRange — the fitted primary's own
+        /// range since build #127).
         /// 2026-11-30 (Jesse): primaries ALWAYS shoot in front of
         /// the vehicle, never behind it. The camera can point
         /// backward — free-look orbits it around the vehicle and
@@ -485,6 +540,13 @@ namespace Groundfire
             float fireRate = CurrentFireRate;
             cooldownTimer = 1f / fireRate;
 
+            // 2026-12-05 (Jesse, build #127): a continuous BEAM
+            // (M6 series, WeaponDef.IsBeam) stays up for the
+            // weapon's loading time — one tracer hold per shot, not
+            // the 0.08 s bolt flicker. Pulsed bolts keep 0.08 s.
+            tracerHoldTime = CurrentIsBeam && fireRate > 0f
+                ? 1f / fireRate : TracerLifetime;
+
             // v6: weapon fire SFX — player shots full volume (and hold
             // the battle music up), raider shots quiet and distant.
             // 2026-11-30 (Jesse): the real clip for the fitted
@@ -501,57 +563,89 @@ namespace Groundfire
             }
 
             Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;
-            Vector3 endPoint = rayOrigin + rayDir * CurrentRange;
-            int count = Physics.RaycastNonAlloc(rayOrigin, rayDir, hitBuffer, CurrentRange);
-            float nearest = float.MaxValue;
-            RaycastHit nearestHit = default(RaycastHit);
-            bool found = false;
-            for (int i = 0; i < count; i++)
+            // 2026-12-05 (Jesse, build #127): twin-shot primaries
+            // (GoF1 Mercury / Onyx / Omega / Xenon / Vulcan) fire
+            // two parallel raycasts per trigger pull — one per
+            // projectile, each applying the weapon's damage. The
+            // second shot runs beside the first (0.6 m lateral, or
+            // the Batmobile's second muzzle when one is set) and
+            // draws through the second tracer/flash set, so the
+            // Muzzle2 visual block below is skipped for twin shots.
+            // One trigger pull, one cooldown, one fire sound.
+            int projectiles = CurrentProjectilesPerShot;
+            Vector3 lateral = transform.right * 0.6f;
+            Vector3 firstEndPoint = rayOrigin + rayDir * CurrentRange;
+            for (int shot = 0; shot < projectiles; shot++)
             {
-                RaycastHit hit = hitBuffer[i];
-                if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                Vector3 shotOrigin = shot == 0 ? rayOrigin : rayOrigin + lateral;
+                Vector3 shotMuzzle = muzzlePos;
+                if (shot > 0)
                 {
-                    continue;
+                    shotMuzzle = Muzzle2 != null ? Muzzle2.position : muzzlePos + lateral;
                 }
-                if (hit.distance < nearest)
+                Vector3 endPoint = shotOrigin + rayDir * CurrentRange;
+                int count = Physics.RaycastNonAlloc(shotOrigin, rayDir, hitBuffer, CurrentRange);
+                float nearest = float.MaxValue;
+                RaycastHit nearestHit = default(RaycastHit);
+                bool found = false;
+                for (int i = 0; i < count; i++)
                 {
-                    nearest = hit.distance;
-                    nearestHit = hit;
-                    found = true;
+                    RaycastHit hit = hitBuffer[i];
+                    if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                    {
+                        continue;
+                    }
+                    if (hit.distance < nearest)
+                    {
+                        nearest = hit.distance;
+                        nearestHit = hit;
+                        found = true;
+                    }
+                }
+
+                if (found)
+                {
+                    endPoint = nearestHit.point;
+                    float applied = nearest > CurrentRange ? damage * FalloffFactor : damage;
+                    VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
+                    if (victim != null && victim != ownHealth)
+                    {
+                        victim.ApplyDamage(applied);
+                    }
+                    // 2026-12-02 (Jesse): asteroids are shootable — a
+                    // rock in the way takes the shot instead of whatever
+                    // is behind it (GoF2: any weapon breaks asteroids;
+                    // NPC shots use this same path, so they break rocks
+                    // too). Missiles cannot target rocks: they only chase
+                    // a locked NPC, and turrets only engage hostiles.
+                    Asteroid asteroid = nearestHit.collider.GetComponentInParent<Asteroid>();
+                    if (asteroid != null)
+                    {
+                        asteroid.ApplyDamage(applied, IsPlayerControlled);
+                    }
+                }
+
+                if (shot == 0)
+                {
+                    firstEndPoint = endPoint;
+                    ShowTracer(muzzlePos, endPoint);
+                    ShowMuzzleFlash(muzzlePos);
+                }
+                else
+                {
+                    ShowTracer(tracer2, tracerMaterial2, shotMuzzle, endPoint);
+                    ShowMuzzleFlash(flashQuad2, shotMuzzle);
                 }
             }
-
-            if (found)
-            {
-                endPoint = nearestHit.point;
-                float applied = nearest > CurrentRange ? damage * FalloffFactor : damage;
-                VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
-                if (victim != null && victim != ownHealth)
-                {
-                    victim.ApplyDamage(applied);
-                }
-                // 2026-12-02 (Jesse): asteroids are shootable — a
-                // rock in the way takes the shot instead of whatever
-                // is behind it (GoF2: any weapon breaks asteroids;
-                // NPC shots use this same path, so they break rocks
-                // too). Missiles cannot target rocks: they only chase
-                // a locked NPC, and turrets only engage hostiles.
-                Asteroid asteroid = nearestHit.collider.GetComponentInParent<Asteroid>();
-                if (asteroid != null)
-                {
-                    asteroid.ApplyDamage(applied, IsPlayerControlled);
-                }
-            }
-
-            ShowTracer(muzzlePos, endPoint);
-            ShowMuzzleFlash(muzzlePos);
             // Twin guns (Batmobile only): the same shot also draws a
             // tracer + flash from the second muzzle. Same endpoint, same
             // damage — the raycast above already applied the one hit.
-            if (Muzzle2 != null)
+            // Skipped for twin-shot primaries: the second projectile
+            // already drew through the second tracer/flash set.
+            if (Muzzle2 != null && projectiles <= 1)
             {
                 Vector3 muzzle2Pos = Muzzle2.position;
-                ShowTracer(tracer2, tracerMaterial2, muzzle2Pos, endPoint);
+                ShowTracer(tracer2, tracerMaterial2, muzzle2Pos, firstEndPoint);
                 ShowMuzzleFlash(flashQuad2, muzzle2Pos);
             }
         }
@@ -582,7 +676,7 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", c);
             }
             tr.enabled = true;
-            tracerTimer = TracerLifetime;
+            tracerTimer = tracerHoldTime;
         }
 
         private void ShowMuzzleFlash(Vector3 muzzlePos)

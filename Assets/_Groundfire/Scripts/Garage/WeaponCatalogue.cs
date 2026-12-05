@@ -7,6 +7,39 @@ namespace Groundfire
     public enum WeaponRole { Primary, Secondary, Turret }
 
     /// <summary>
+    /// How a SECONDARY weapon behaves when fired (build #127, Jesse:
+    /// "every single weapon equipment is completely functional
+    /// exactly how it is from each original game it came from").
+    /// Source: GoF2 items_42 fid 15 (secondary steerable: 0 = not
+    /// steerable, 1 = steerable, absent = guided missile) + the
+    /// weapon's GoF2 wiki Type (Rocket / Missile / Cluster Missile /
+    /// Nuke / EMP Bomb / Mine / Sentry Gun / Ionizing missile /
+    /// Shock Blast) + the GoF1/Deep descriptions. Homing is the
+    /// default — only the weapons GoF2 itself does differently
+    /// carry another value. Primaries and turrets always use
+    /// Homing (the field is ignored for them).</summary>
+    public enum SecondaryBehaviour
+    {
+        /// <summary>Guided missile: locks on, steers onto the target
+        /// (GoF2 missiles, GoF1 missiles, Deep torpedoes).</summary>
+        Homing,
+        /// <summary>Unguided: flies straight ahead, no steering, no
+        /// lock needed (GoF2 rockets, EMP grenades, AMR nukes,
+        /// Ion Lambda ionization missiles, Fireworks, Berger SGs).</summary>
+        DumbFire,
+        /// <summary>Dropped behind the ship, persists, detonates on
+        /// proximity (GoF2 mines: AMR Saber, Neétha EMP, Ksann'k).</summary>
+        Mine,
+        /// <summary>Detonates in place as a shockwave centred on the
+        /// player's ship — no projectile, no lock (GoF2 Shock Blast).</summary>
+        ShockBlast,
+        /// <summary>Deploys a stationary gun that auto-fires at nearby
+        /// hostiles for a while — no projectile, no lock (GoF2 T'Suum
+        /// sentry gun).</summary>
+        Sentry
+    }
+
+    /// <summary>
     /// One garage weapon. Id is "gof2_&lt;items_42 index&gt;" — stable
     /// across saves (the index is the item's position in items_42).
     /// "gof1_&lt;items.txt index&gt;" entries use the same fields with
@@ -55,17 +88,51 @@ namespace Groundfire
         /// railgun, 3 thermo, 25 flak — name-consistent on all 40
         /// GoF2 primaries) and GoF1 items.txt Type 0 (Mercury /
         /// Onyx / Omega / Ngook; documented in the GoF1 section
-        /// below). Deep has no lasers. Used only by
-        /// VehicleWeapon.CurrentRange: a laser primary caps at the
-        /// 1500 m laser cap instead of the 500 m player cap
-        /// (2026-11-30, Jesse).</summary>
+        /// below). Deep has no lasers. Used by AudioManager for
+        /// the laser fire sound (not by range any more — the 1500 m
+        /// laser player cap was removed in build #127, Jesse
+        /// 2026-12-05: the player fires at the weapon's original
+        /// range).</summary>
         public bool IsLaser;
+
+        /// <summary>How this secondary behaves when fired (see
+        /// SecondaryBehaviour). Primaries/turrets ignore it.</summary>
+        public SecondaryBehaviour Behaviour;
+        /// <summary>Blast radius in metres for area-effect secondaries
+        /// (mines, nukes, EMP bombs, Shock Blast, Liberator, Ion
+        /// Lambdas, Fireworks) — GoF2 items_42 fid 14 (secondary
+        /// magnitude) / 2, verified against the GoF2 wiki (Ksann'k
+        /// 5000 → 2500 m; Fireworks 20000 → 10000 m; AMR Saber
+        /// 1000 → 500 m, "1/5th of Ksann'k"). 0 = single-target:
+        /// only the locked target takes damage.</summary>
+        public float BlastRadius;
+        /// <summary>Projectiles per shot: 2 for the GoF1 twin weapons
+        /// (Mercury / Onyx / Omega / Xenon / Vulcan primaries; Orca /
+        /// Styx / Thor / Ghe'msk missiles — GoF1 wiki pps = 2) and
+        /// for the GoF2 cluster missiles (Shesha 3, Garuda-IV 4,
+        /// Patala 5 — wiki-verified except Shesha, see the GoF2
+        /// section). 1 everywhere else.</summary>
+        public int ProjectilesPerShot;
+        /// <summary>True when the primary is a CONTINUOUS BEAM
+        /// weapon, not a pulsed bolt — in GoF2 only the M6 series
+        /// (Wolf / Cougar / Wolverine / Raccoon): the wiki
+        /// Category:Primary_Weapons page says "the M6 series of
+        /// continuous beam lasers deal high, concentrated damage
+        /// at the cost of slow loading speeds like a sniper", and
+        /// its Speed column reads "(Beam)" for all four. A beam
+        /// shot's tracer stays up for the weapon's loading time
+        /// instead of fading in 0.08 s (VehicleWeapon). False for
+        /// every other weapon.</summary>
+        public bool IsBeam;
 
         public WeaponDef(string id, int gof2Index, string name, WeaponRole role,
             float damage, float fireRate, int price, int gof2MinPrice, int gof2Load,
             float range, string notes = null,
             float projectileSpeedMs = 0f, float shotLifetimeSec = 0f,
-            bool notBuyable = false, bool isLaser = false)
+            bool notBuyable = false, bool isLaser = false,
+            SecondaryBehaviour behaviour = SecondaryBehaviour.Homing,
+            float blastRadius = 0f, int projectilesPerShot = 1,
+            bool isBeam = false)
         {
             Id = id;
             Gof2Index = gof2Index;
@@ -82,6 +149,10 @@ namespace Groundfire
             Notes = notes;
             NotBuyable = notBuyable;
             IsLaser = isLaser;
+            Behaviour = behaviour;
+            BlastRadius = blastRadius;
+            ProjectilesPerShot = projectilesPerShot > 0 ? projectilesPerShot : 1;
+            IsBeam = isBeam;
         }
     }
 
@@ -130,15 +201,45 @@ namespace Groundfire
     ///     that has both fields. Primaries 1100–5000 m; the gun
     ///     uses the FITTED primary's range (VehicleWeapon.
     ///     CurrentRange), missiles lock at the FITTED secondary's
-    ///     range, and turrets engage at the GoF2 lock-on range
-    ///     (3000 m, see VehicleTurretSystem) — the fitted turret's
-    ///     own range is listed for audit. Mines (AMR Saber,
+    ///     range, and turrets engage at the FITTED turret's GoF2
+    ///     range (3000 m, the GoF2 lock-on range, only when nothing
+    ///     is fitted or the fitted turret is a PE collector — see
+    ///     VehicleTurretSystem.TurretRangeFor). Mines (AMR Saber,
     ///     Ksann'k, Neetha EMP) and Shock Blast have no GoF2 range
     ///     (mines are dropped, not fired; Shock Blast detonates in
-    ///     place, wiki range 0 m) — they use the Edo fallback
-    ///     (3300 m), flagged in Notes. The three PE turrets are
-    ///     plasma collectors, not guns — their range is the GoF2
-    ///     collection range (4000/5000/6000 m), also flagged.
+    ///     place, wiki range 0 m) — they keep the Edo fallback
+    ///     (3300 m) in the Range field, flagged in Notes; the
+    ///     field is unused for them now (build #127: mines and
+    ///     Shock Blast need no lock).
+    ///   - Secondary BEHAVIOUR (build #127): fid 15 (secondary
+    ///     steerable: 0 = not steerable, 1 = steerable, absent =
+    ///     guided missile) + the GoF2 wiki Type per weapon:
+    ///     Homing (guided missiles, GoF1 missiles, Deep
+    ///     torpedoes); DumbFire (rockets G'liissk / Jet / Amour,
+    ///     Berger SGs, EMP grenades, AMR nukes, Ion Lambda
+    ///     ionization missiles, Fireworks — fly straight, no lock,
+    ///     no steering); Mine (AMR Saber / Neétha EMP / Ksann'k —
+    ///     dropped behind the ship, persist for the GoF2 lifetime
+    ///     40/50/60 s from fid 12, detonate on proximity);
+    ///     ShockBlast (Shock Blast — in-place shockwave centred on
+    ///     the ship, no projectile, no lock); Sentry (T'Suum —
+    ///     deploys a stationary gun that auto-fires at hostiles).
+    ///     Cluster missiles fire a volley: Shesha 3, Garuda-IV 4
+    ///     (wiki: "only splits into 4 upon firing"), Patala 5
+    ///     (wiki: 90 x 5 = 450 total) — Shesha's 3 is inferred
+    ///     from the Shesha → Garuda-IV → Patala chain, flagged.
+    ///   - Blast radius: fid 14 (secondary magnitude) / 2, in
+    ///     metres — verified against the wiki: Ksann'k 5000 →
+    ///     2500 m, Fireworks 20000 → 10000 m, AMR Saber 1000 →
+    ///     500 m ("1/5th of Ksann'k"). Applies to mines, nukes,
+    ///     EMP bombs, Shock Blast (80000 → 40000 m — in
+    ///     Groundfire's compressed world any radius past ~500 m
+    ///     covers the whole local fight, so the GoF2 value is
+    ///     used as-is), Liberator and the Ion Lambdas. 0 =
+    ///     single-target: only the locked target takes damage.
+    ///     The PE turrets are plasma collectors, not guns — their
+    ///     range is the GoF2 collection range (4000/5000/6000 m),
+    ///     also flagged.
     ///   - Projectile speed / shot lifetime: fid 13 x 250 km/h
     ///     (converted to m/s) and fid 12 (ms to s) — the missile's
     ///     flight (VehicleMissileSystem). 0 where the weapon fires
@@ -188,14 +289,37 @@ namespace Groundfire
     ///   confirmed (Laser / Plasma / Photon / Thermo / Missile); the
     ///   wiki's 18-name GOF1 Weapons list = these 18 records.
     ///   MAPPING (GoF1 → Groundfire, same rules as GoF2 above):
-    ///   - Type: 0 Laser / 1 Thermo / 2 Photon / 3 Missile /
-    ///     4 Plasma → Primary, except 3 Missile → Secondary.
+    ///   - Type: 0 Laser / 1 Plasma / 2 Photon / 3 Missile /
+    ///     4 Thermo → Primary, except 3 Missile → Secondary.
     ///     (GoF1's own UI: missiles fire from a separate button;
     ///     GoF1 has no turrets.) Type 5 Shield (Proton / Titan /
     ///     Atlas) and type 6 Cargo (7 commodities) are NOT weapons
     ///     and are NOT in this file — they belong to the equipment /
     ///     commodity imports; their records are items.txt 6–8 and
     ///     15–21 (names + prices in gb.lang entries 137–141, 155–167).
+    ///     CORRECTION (build #127): the type map used to read
+    ///     1 Thermo / 4 Plasma — backwards. The audit proved it
+    ///     from gb.lang's own name order (entries 122–176, in
+    ///     items.txt order: Helios/Nemesis/Hydra sit at positions
+    ///     12–14, Vulcan/Meteor/Anubis at 22–24) and from the
+    ///     wiki's Helios trivia ("fastest rate of fire of all the
+    ///     Thermo weapons" — only true for the 200 ms row, which
+    ///     is items.txt 12): rows 12–14 are the Thermo trio
+    ///     (Helios / Nemesis / Hydra) and rows 22–24 are the
+    ///     Plasma trio (Vulcan / Meteor / Anubis). The six names
+    ///     were swapped in this file and are now attached to the
+    ///     right rows; the stats never moved (they belong to the
+    ///     row). The GoF1 port mod (gof1_weapons_v15.zip, already
+    ///     delivered) already had the right assignment — this fix
+    ///     aligns Groundfire with it. Type 1 = Plasma also fits
+    ///     Noum'ssk (row 25: "similar to Terran plasma
+    ///     technology").
+    ///   - Projectiles per shot: the GoF1 wiki lists pps = 2 for
+    ///     Mercury / Onyx / Omega (lasers), Xenon (photon),
+    ///     Vulcan (plasma) and the four missiles Orca / Styx /
+    ///     Thor / Ghe'msk — those nine fire twin shots/volleys
+    ///     (ProjectilesPerShot = 2, see VehicleWeapon /
+    ///     VehicleMissileSystem). Every other GoF1 weapon fires 1.
     ///   - Damage: items.txt field 8 (wiki-confirmed on Mercury
     ///     and Omega). Fire rate: 1000 / field 9 (loading ms,
     ///     wiki-confirmed on Mercury and Omega); primaries clamped
@@ -306,9 +430,9 @@ namespace Groundfire
             new WeaponDef("gof2_006", 6, "Berger Focus II A1", WeaponRole.Primary, 17, 1.50f, 560, 28100, 850, 3600f, null, 1666.7f, 2.2f, isLaser: true),
             new WeaponDef("gof2_007", 7, "Berger Retribution", WeaponRole.Primary, 18, 1.50f, 700, 35100, 750, 3500f, null, 1597.2f, 2.2f, isLaser: true),
             new WeaponDef("gof2_008", 8, "Berger Converge IV", WeaponRole.Primary, 28, 1.50f, 1620, 81100, 850, 3000f, null, 1527.8f, 2f, isLaser: true),
-            new WeaponDef("gof2_009", 9, "M6 A1 \"Wolf\"", WeaponRole.Primary, 27, 1.50f, 710, 35420, 1200, 3300f, null, 1388.9f, 2.4f, isLaser: true),
-            new WeaponDef("gof2_010", 10, "M6 A2 \"Cougar\"", WeaponRole.Primary, 34, 1.50f, 820, 41230, 1400, 3600f, null, 1388.9f, 2.6f, isLaser: true),
-            new WeaponDef("gof2_011", 11, "M6 A3 \"Wolverine\"", WeaponRole.Primary, 51, 1.50f, 2030, 101629, 1500, 3600f, null, 1388.9f, 2.6f, isLaser: true),
+            new WeaponDef("gof2_009", 9, "M6 A1 \"Wolf\"", WeaponRole.Primary, 27, 1.50f, 710, 35420, 1200, 3300f, null, 1388.9f, 2.4f, isLaser: true, isBeam: true),
+            new WeaponDef("gof2_010", 10, "M6 A2 \"Cougar\"", WeaponRole.Primary, 34, 1.50f, 820, 41230, 1400, 3600f, null, 1388.9f, 2.6f, isLaser: true, isBeam: true),
+            new WeaponDef("gof2_011", 11, "M6 A3 \"Wolverine\"", WeaponRole.Primary, 51, 1.50f, 2030, 101629, 1500, 3600f, null, 1388.9f, 2.6f, isLaser: true, isBeam: true),
             new WeaponDef("gof2_012", 12, "N'saan", WeaponRole.Primary, 8, 1.67f, 210, 10580, 600, 1400f, null, 972.2f, 1.5f),
             new WeaponDef("gof2_013", 13, "K'booskk", WeaponRole.Primary, 8, 1.89f, 290, 14500, 530, 1400f, null, 972.2f, 1.5f),
             new WeaponDef("gof2_014", 14, "Sh'gaal", WeaponRole.Primary, 9, 2.33f, 460, 22900, 430, 1100f, null, 1180.6f, 1f),
@@ -328,9 +452,9 @@ namespace Groundfire
             new WeaponDef("gof2_028", 28, "Thermic o5", WeaponRole.Primary, 3, 3.33f, 160, 8000, 300, 1600f, null, 833.3f, 2f),
             new WeaponDef("gof2_029", 29, "ReHeat o10", WeaponRole.Primary, 4, 5.88f, 680, 34000, 170, 1900f, null, 972.2f, 2f),
             new WeaponDef("gof2_030", 30, "MaxHeat o20", WeaponRole.Primary, 5, 6.67f, 1620, 81000, 150, 2200f, null, 1111.1f, 2f),
-            new WeaponDef("gof2_031", 31, "G'liissk", WeaponRole.Secondary, 60, 1.50f, 100, 20, 1200, 1000f, null, 833.3f, 1.2f),
-            new WeaponDef("gof2_032", 32, "Jet Rocket", WeaponRole.Secondary, 70, 1.50f, 100, 30, 900, 1100f, null, 972.2f, 1.2f),
-            new WeaponDef("gof2_033", 33, "Amour Rocket", WeaponRole.Secondary, 72, 1.50f, 100, 97, 2000, 1100f, null, 1111.1f, 1f),
+            new WeaponDef("gof2_031", 31, "G'liissk", WeaponRole.Secondary, 60, 1.50f, 100, 20, 1200, 1000f, null, 833.3f, 1.2f, behaviour: SecondaryBehaviour.DumbFire),
+            new WeaponDef("gof2_032", 32, "Jet Rocket", WeaponRole.Secondary, 70, 1.50f, 100, 30, 900, 1100f, null, 972.2f, 1.2f, behaviour: SecondaryBehaviour.DumbFire),
+            new WeaponDef("gof2_033", 33, "Amour Rocket", WeaponRole.Secondary, 72, 1.50f, 100, 97, 2000, 1100f, null, 1111.1f, 1f, behaviour: SecondaryBehaviour.DumbFire),
             new WeaponDef("gof2_034", 34, "EMP Rocket Mk I", WeaponRole.Secondary, 10, 1.50f, 100, 50, 1000, 1300f, null, 1250f, 1f),
             new WeaponDef("gof2_035", 35, "EMP Rocket Mk II", WeaponRole.Secondary, 30, 1.50f, 100, 65, 1000, 1300f, null, 1388.9f, 1f),
             new WeaponDef("gof2_036", 36, "Edo", WeaponRole.Secondary, 70, 1.50f, 100, 90, 2000, 3300f, null, 555.6f, 6f),
@@ -338,64 +462,64 @@ namespace Groundfire
             new WeaponDef("gof2_038", 38, "S'koonn", WeaponRole.Secondary, 140, 1.50f, 100, 170, 3000, 5500f, null, 694.4f, 8f),
             new WeaponDef("gof2_039", 39, "Mamba EMP", WeaponRole.Secondary, 100, 1.50f, 100, 90, 3000, 10400f, "EMP damage mapped to hull damage (Groundfire has no EMP mechanic)", 1041.7f, 10f),
             new WeaponDef("gof2_040", 40, "Dephase EMP", WeaponRole.Secondary, 120, 1.50f, 100, 250, 3000, 11800f, null, 1180.6f, 10f),
-            new WeaponDef("gof2_041", 41, "EMP GL I", WeaponRole.Secondary, 2, 1.50f, 100, 65, 6000, 2900f, null, 486.1f, 6f),
-            new WeaponDef("gof2_042", 42, "EMP GL II", WeaponRole.Secondary, 2, 1.50f, 100, 180, 6500, 3600f, null, 555.6f, 6.5f),
-            new WeaponDef("gof2_043", 43, "EMP GL DX", WeaponRole.Secondary, 4, 1.50f, 100, 330, 5200, 3600f, null, 694.4f, 5.2f),
-            new WeaponDef("gof2_044", 44, "AMR Tormentor", WeaponRole.Secondary, 150, 1.50f, 100, 800, 6000, 2500f, null, 416.7f, 6f),
-            new WeaponDef("gof2_045", 45, "AMR Oppressor", WeaponRole.Secondary, 400, 1.50f, 100, 1200, 6500, 3100f, null, 486.1f, 6.5f),
-            new WeaponDef("gof2_046", 46, "AMR Extinctor", WeaponRole.Secondary, 700, 1.50f, 100, 4719, 7000, 4300f, null, 625f, 7f),
+            new WeaponDef("gof2_041", 41, "EMP GL I", WeaponRole.Secondary, 2, 1.50f, 100, 65, 6000, 2900f, null, 486.1f, 6f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 11000f),
+            new WeaponDef("gof2_042", 42, "EMP GL II", WeaponRole.Secondary, 2, 1.50f, 100, 180, 6500, 3600f, null, 555.6f, 6.5f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 15000f),
+            new WeaponDef("gof2_043", 43, "EMP GL DX", WeaponRole.Secondary, 4, 1.50f, 100, 330, 5200, 3600f, null, 694.4f, 5.2f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 18500f),
+            new WeaponDef("gof2_044", 44, "AMR Tormentor", WeaponRole.Secondary, 150, 1.50f, 100, 800, 6000, 2500f, null, 416.7f, 6f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 10000f),
+            new WeaponDef("gof2_045", 45, "AMR Oppressor", WeaponRole.Secondary, 400, 1.50f, 100, 1200, 6500, 3100f, null, 486.1f, 6.5f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 15000f),
+            new WeaponDef("gof2_046", 46, "AMR Extinctor", WeaponRole.Secondary, 700, 1.50f, 100, 4719, 7000, 4300f, null, 625f, 7f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 20000f),
             new WeaponDef("gof2_047", 47, "Hammerhead D1", WeaponRole.Turret, 6, 3.33f, 400, 20000, 300, 3800f, null, 1944.4f, 2f),
             new WeaponDef("gof2_048", 48, "Hammerhead D2A2", WeaponRole.Turret, 10, 3.57f, 1360, 68000, 280, 5500f, null, 2222.2f, 2.5f),
             new WeaponDef("gof2_049", 49, "L'ksaar", WeaponRole.Turret, 12, 4.00f, 2800, 140000, 250, 6600f, null, 2222.2f, 3f),
-            new WeaponDef("gof2_060", 60, "AMR Saber", WeaponRole.Secondary, 350, 1.50f, 100, 190, 1000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)"),
-            new WeaponDef("gof2_061", 61, "Neétha EMP", WeaponRole.Secondary, 500, 1.50f, 100, 340, 3000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)"),
-            new WeaponDef("gof2_062", 62, "Ksann'k", WeaponRole.Secondary, 700, 1.50f, 100, 1400, 4000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)"),
+            new WeaponDef("gof2_060", 60, "AMR Saber", WeaponRole.Secondary, 350, 1.50f, 100, 190, 1000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)", 0f, 40f, behaviour: SecondaryBehaviour.Mine, blastRadius: 500f),
+            new WeaponDef("gof2_061", 61, "Neétha EMP", WeaponRole.Secondary, 500, 1.50f, 100, 340, 3000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)", 0f, 50f, behaviour: SecondaryBehaviour.Mine, blastRadius: 1100f),
+            new WeaponDef("gof2_062", 62, "Ksann'k", WeaponRole.Secondary, 700, 1.50f, 100, 1400, 4000, 3300f, "GoF2 mine — no weapon range; Groundfire uses the Edo fallback (3300 m)", 0f, 60f, behaviour: SecondaryBehaviour.Mine, blastRadius: 2500f),
             new WeaponDef("gof2_176", 176, "Nirai .50AS", WeaponRole.Primary, 13, 1.50f, 740, 37000, 700, 3000f, null, 1527.8f, 2f),
             new WeaponDef("gof2_177", 177, "Berger FlaK 9-9", WeaponRole.Primary, 19, 1.50f, 2260, 113100, 750, 3600f, null, 1736.1f, 2.1f),
             new WeaponDef("gof2_178", 178, "Icarus Heavy AS", WeaponRole.Primary, 30, 1.50f, 8160, 407928, 900, 5000f, null, 1944.4f, 2.6f),
-            new WeaponDef("gof2_179", 179, "Liberator", WeaponRole.Secondary, 850, 1.50f, 1600, 80232, 10000, 13800f, null, 694.4f, 20f),
+            new WeaponDef("gof2_179", 179, "Liberator", WeaponRole.Secondary, 850, 1.50f, 1600, 80232, 10000, 13800f, null, 694.4f, 20f, blastRadius: 12500f),
             new WeaponDef("gof2_180", 180, "Berger AGT 20mm", WeaponRole.Turret, 4, 8.00f, 3870, 193500, 100, 4400f, null, 2222.2f, 2f),
             new WeaponDef("gof2_181", 181, "Skuld AT XR", WeaponRole.Turret, 9, 5.26f, 6760, 338100, 190, 5500f, null, 2222.2f, 2.5f),
             new WeaponDef("gof2_182", 182, "HH-AT \"Archimedes\"", WeaponRole.Turret, 8, 6.67f, 10000, 500144, 150, 6600f, null, 2222.2f, 3f),
             new WeaponDef("gof2_183", 183, "Disruptor Laser", WeaponRole.Primary, 18, 3.33f, 3480, 173833, 300, 3800f, null, 1944.4f, 2f, isLaser: true),
             new WeaponDef("gof2_193", 193, "SunFire o50", WeaponRole.Primary, 5, 8.00f, 3050, 152500, 120, 2500f, null, 1180.6f, 2.2f),
-            new WeaponDef("gof2_197", 197, "Ion Lambda Mk1", WeaponRole.Secondary, 5, 1.50f, 100, 4250, 6000, 2500f, null, 416.7f, 6f),
+            new WeaponDef("gof2_197", 197, "Ion Lambda Mk1", WeaponRole.Secondary, 5, 1.50f, 100, 4250, 6000, 2500f, null, 416.7f, 6f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 5000f),
             new WeaponDef("gof2_198", 198, "PE Proton", WeaponRole.Turret, 6, 2.00f, 100, 4100, 0, 4000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
             new WeaponDef("gof2_199", 199, "PE Ambipolar-5", WeaponRole.Turret, 10, 2.00f, 11880, 593750, 0, 5000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
             new WeaponDef("gof2_200", 200, "PE Fusion H2", WeaponRole.Turret, 14, 2.00f, 20000, 1131000, 0, 6000f, "GoF2 record carries no damage/loading fields; Groundfire placeholder — PE is a plasma collector, not a gun; range is its GoF2 collection range"),
-            new WeaponDef("gof2_211", 211, "Berger SG-100", WeaponRole.Secondary, 9, 2.33f, 100, 640, 430, 1500f, null, 1527.8f, 1f),
-            new WeaponDef("gof2_212", 212, "Berger SG-400", WeaponRole.Secondary, 11, 3.33f, 100, 1200, 300, 1700f, null, 1736.1f, 1f),
-            new WeaponDef("gof2_213", 213, "T'Suum", WeaponRole.Secondary, 14, 4.00f, 100, 5100, 250, 1900f, null, 1944.4f, 1f),
-            new WeaponDef("gof2_214", 214, "Shesha", WeaponRole.Secondary, 60, 1.50f, 100, 310, 3000, 4400f, null, 555.6f, 8f),
-            new WeaponDef("gof2_215", 215, "Garuda-IV", WeaponRole.Secondary, 75, 1.50f, 100, 670, 3000, 6300f, null, 625f, 10f),
-            new WeaponDef("gof2_216", 216, "Patala", WeaponRole.Secondary, 90, 1.50f, 100, 1300, 3000, 6900f, null, 694.4f, 10f),
-            new WeaponDef("gof2_221", 221, "Ion Lambda Mk2", WeaponRole.Secondary, 5, 1.50f, 160, 8128, 6000, 2500f, null, 416.7f, 6f),
+            new WeaponDef("gof2_211", 211, "Berger SG-100", WeaponRole.Secondary, 9, 2.33f, 100, 640, 430, 1500f, null, 1527.8f, 1f, behaviour: SecondaryBehaviour.DumbFire),
+            new WeaponDef("gof2_212", 212, "Berger SG-400", WeaponRole.Secondary, 11, 3.33f, 100, 1200, 300, 1700f, null, 1736.1f, 1f, behaviour: SecondaryBehaviour.DumbFire),
+            new WeaponDef("gof2_213", 213, "T'Suum", WeaponRole.Secondary, 14, 4.00f, 100, 5100, 250, 1900f, null, 1944.4f, 1f, behaviour: SecondaryBehaviour.Sentry),
+            new WeaponDef("gof2_214", 214, "Shesha", WeaponRole.Secondary, 60, 1.50f, 100, 310, 3000, 4400f, "GoF2 cluster missile — splits into 3 (inferred from the Shesha → Garuda-IV → Patala chain 3/4/5; wiki verifies 4 and 5)", 555.6f, 8f, projectilesPerShot: 3),
+            new WeaponDef("gof2_215", 215, "Garuda-IV", WeaponRole.Secondary, 75, 1.50f, 100, 670, 3000, 6300f, "GoF2 cluster missile — splits into 4 (wiki: only splits into 4 upon firing)", 625f, 10f, projectilesPerShot: 4),
+            new WeaponDef("gof2_216", 216, "Patala", WeaponRole.Secondary, 90, 1.50f, 100, 1300, 3000, 6900f, "GoF2 cluster missile — splits into 5 (wiki: 90 x 5 = 450 total damage)", 694.4f, 10f, projectilesPerShot: 5),
+            new WeaponDef("gof2_221", 221, "Ion Lambda Mk2", WeaponRole.Secondary, 5, 1.50f, 160, 8128, 6000, 2500f, null, 416.7f, 6f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 7500f),
             new WeaponDef("gof2_224", 224, "Matador TS", WeaponRole.Turret, 18, 5.00f, 9410, 470500, 200, 6600f, null, 2222.2f, 3f),
-            new WeaponDef("gof2_226", 226, "Shock Blast", WeaponRole.Secondary, 140, 1.50f, 150, 7404, 7000, 3300f, "GoF2 Shock Blast range is 0 m (detonates in place); Groundfire uses the Edo fallback (3300 m)"),
-            new WeaponDef("gof2_228", 228, "M6 A4 \"Raccoon\"", WeaponRole.Primary, 120, 1.50f, 10500, 525000, 1300, 3900f, null, 1527.8f, 2.6f, isLaser: true),
+            new WeaponDef("gof2_226", 226, "Shock Blast", WeaponRole.Secondary, 140, 1.50f, 150, 7404, 7000, 3300f, "GoF2 Shock Blast range is 0 m — detonates in place as a shockwave centred on the ship (build #127); no lock, no projectile; the 3300 m in the Range field is the Edo fallback, never used as a firing range", behaviour: SecondaryBehaviour.ShockBlast, blastRadius: 40000f),
+            new WeaponDef("gof2_228", 228, "M6 A4 \"Raccoon\"", WeaponRole.Primary, 120, 1.50f, 10500, 525000, 1300, 3900f, null, 1527.8f, 2.6f, isLaser: true, isBeam: true),
             new WeaponDef("gof2_229", 229, "Dark Matter Laser", WeaponRole.Primary, 60, 1.50f, 10000, 500000, 680, 3300f, null, 1666.7f, 2f, isLaser: true),
             new WeaponDef("gof2_230", 230, "Mass Driver MD 12", WeaponRole.Primary, 7, 8.00f, 8100, 405000, 100, 3100f, null, 2083.3f, 1.5f),
             new WeaponDef("gof2_231", 231, "Mimung Blaster", WeaponRole.Primary, 16, 4.35f, 7000, 350000, 230, 1300f, null, 1388.9f, 1f),
-            new WeaponDef("gof2_232", 232, "Fireworks", WeaponRole.Secondary, 1, 1.50f, 20000, 1550000, 8000, 6600f, null, 833.3f, 8f),
+            new WeaponDef("gof2_232", 232, "Fireworks", WeaponRole.Secondary, 1, 1.50f, 20000, 1550000, 8000, 6600f, null, 833.3f, 8f, behaviour: SecondaryBehaviour.DumbFire, blastRadius: 10000f),
             // --- Galaxy on Fire 1 (18 weapons, items.txt order) ---
-            new WeaponDef("gof1_000", 0, "Mercury", WeaponRole.Primary, 4, 1.79f, 100, 3700, 560, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1; the first weapon in GoF1 (fitted on the Icarus)", 1944.4f, 1.5f, isLaser: true),
-            new WeaponDef("gof1_001", 1, "Onyx", WeaponRole.Primary, 8, 2.08f, 250, 12600, 480, 2708f, "GoF1 Laser", 1805.6f, 1.5f, isLaser: true),
-            new WeaponDef("gof1_002", 2, "Omega", WeaponRole.Primary, 22, 2.00f, 510, 25600, 500, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1944.4f, 1.5f, isLaser: true),
-            new WeaponDef("gof1_003", 3, "Orca", WeaponRole.Secondary, 46, 1.50f, 340, 17000, 10000, 6944f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 694.4f, 10f),
-            new WeaponDef("gof1_004", 4, "Styx", WeaponRole.Secondary, 80, 1.50f, 570, 28500, 10000, 7639f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 763.9f, 10f),
-            new WeaponDef("gof1_005", 5, "Thor", WeaponRole.Secondary, 124, 1.50f, 1100, 54800, 10000, 8333f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
-            new WeaponDef("gof1_009", 9, "Xenon", WeaponRole.Primary, 28, 1.50f, 550, 27500, 900, 5000f, "GoF1 Photon — slow-charging by design (GoF1 loading 900 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1666.7f, 3f),
+            new WeaponDef("gof1_000", 0, "Mercury", WeaponRole.Primary, 4, 1.79f, 100, 3700, 560, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1; the first weapon in GoF1 (fitted on the Icarus)", 1944.4f, 1.5f, isLaser: true, projectilesPerShot: 2),
+            new WeaponDef("gof1_001", 1, "Onyx", WeaponRole.Primary, 8, 2.08f, 250, 12600, 480, 2708f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1805.6f, 1.5f, isLaser: true, projectilesPerShot: 2),
+            new WeaponDef("gof1_002", 2, "Omega", WeaponRole.Primary, 22, 2.00f, 510, 25600, 500, 2917f, "GoF1 Laser — 2 projectiles/shot in GoF1", 1944.4f, 1.5f, isLaser: true, projectilesPerShot: 2),
+            new WeaponDef("gof1_003", 3, "Orca", WeaponRole.Secondary, 46, 1.50f, 340, 17000, 10000, 6944f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 694.4f, 10f, projectilesPerShot: 2),
+            new WeaponDef("gof1_004", 4, "Styx", WeaponRole.Secondary, 80, 1.50f, 570, 28500, 10000, 7639f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 763.9f, 10f, projectilesPerShot: 2),
+            new WeaponDef("gof1_005", 5, "Thor", WeaponRole.Secondary, 124, 1.50f, 1100, 54800, 10000, 8333f, "GoF1 Missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f, projectilesPerShot: 2),
+            new WeaponDef("gof1_009", 9, "Xenon", WeaponRole.Primary, 28, 1.50f, 550, 27500, 900, 5000f, "GoF1 Photon — 2 projectiles/shot in GoF1; slow-charging by design (GoF1 loading 900 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1666.7f, 3f, projectilesPerShot: 2),
             new WeaponDef("gof1_010", 10, "Argon", WeaponRole.Primary, 48, 1.50f, 720, 36200, 1300, 5417f, "GoF1 Photon — slow-charging by design (GoF1 loading 1300 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1805.6f, 3f),
             new WeaponDef("gof1_011", 11, "Iridium", WeaponRole.Primary, 64, 1.50f, 840, 42000, 1900, 5000f, "GoF1 Photon — slow-charging by design (GoF1 loading 1900 ms); clamped to the Groundfire 1.5/s floor like the GoF2 slow guns", 1666.7f, 3f),
-            new WeaponDef("gof1_012", 12, "Vulcan", WeaponRole.Primary, 8, 5.00f, 430, 21300, 200, 2083f, "GoF1 Plasma", 2083.3f, 1f),
-            new WeaponDef("gof1_013", 13, "Meteor", WeaponRole.Primary, 15, 3.85f, 560, 28000, 260, 2083f, "GoF1 Plasma", 2083.3f, 1f),
-            new WeaponDef("gof1_014", 14, "Anubis", WeaponRole.Primary, 20, 4.76f, 950, 47500, 210, 2083f, "GoF1 Plasma", 2083.3f, 1f),
-            new WeaponDef("gof1_022", 22, "Helios", WeaponRole.Primary, 4, 3.33f, 230, 11700, 300, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
-            new WeaponDef("gof1_023", 23, "Nemesis", WeaponRole.Primary, 8, 3.70f, 340, 16900, 270, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
-            new WeaponDef("gof1_024", 24, "Hydra", WeaponRole.Primary, 14, 5.00f, 540, 27000, 200, 5111f, "GoF1 Thermo", 2222.2f, 2.3f),
+            new WeaponDef("gof1_012", 12, "Helios", WeaponRole.Primary, 8, 5.00f, 430, 21300, 200, 2083f, "GoF1 Thermo", 2083.3f, 1f),
+            new WeaponDef("gof1_013", 13, "Nemesis", WeaponRole.Primary, 15, 3.85f, 560, 28000, 260, 2083f, "GoF1 Thermo", 2083.3f, 1f),
+            new WeaponDef("gof1_014", 14, "Hydra", WeaponRole.Primary, 20, 4.76f, 950, 47500, 210, 2083f, "GoF1 Thermo", 2083.3f, 1f),
+            new WeaponDef("gof1_022", 22, "Vulcan", WeaponRole.Primary, 4, 3.33f, 230, 11700, 300, 5111f, "GoF1 Plasma — 2 projectiles/shot in GoF1", 2222.2f, 2.3f, projectilesPerShot: 2),
+            new WeaponDef("gof1_023", 23, "Meteor", WeaponRole.Primary, 8, 3.70f, 340, 16900, 270, 5111f, "GoF1 Plasma", 2222.2f, 2.3f),
+            new WeaponDef("gof1_024", 24, "Anubis", WeaponRole.Primary, 14, 5.00f, 540, 27000, 200, 5111f, "GoF1 Plasma", 2222.2f, 2.3f),
             new WeaponDef("gof1_025", 25, "Noum'ssk", WeaponRole.Primary, 22, 4.76f, 880, 44000, 210, 4167f, "GoF1 Vossk weapon (plasma-class; GoF1 type 1 Thermo)", 2083.3f, 2f),
             new WeaponDef("gof1_026", 26, "Ngook", WeaponRole.Primary, 28, 3.13f, 1150, 57600, 320, 4667f, "GoF1 Vossk weapon (laser-class)", 1944.4f, 2.4f, isLaser: true),
-            new WeaponDef("gof1_027", 27, "Ghe'msk", WeaponRole.Secondary, 198, 1.50f, 1540, 76800, 10000, 8333f, "GoF1 Vossk missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f),
+            new WeaponDef("gof1_027", 27, "Ghe'msk", WeaponRole.Secondary, 198, 1.50f, 1540, 76800, 10000, 8333f, "GoF1 Vossk missile — raw GoF1 reload 10000 ms; 1.5/s is nominal like all GoF2 secondaries, the missile cooldown governs", 833.3f, 10f, projectilesPerShot: 2),
             // --- Deep Odyssey (16 weapons, equipment.txt order) ---
             new WeaponDef("deep_000", 0, "Railgun MK I", WeaponRole.Primary, 3, 1.79f, 5686, 5625, 560, 630f, "Deep Railgun — Deep speed 12 (relative, not m/s); no projectile speed/lifetime in Deep data"),
             new WeaponDef("deep_001", 1, "Railgun MK II", WeaponRole.Primary, 6, 2.08f, 12782, 11375, 480, 660f, "Deep Railgun — Deep speed 13"),

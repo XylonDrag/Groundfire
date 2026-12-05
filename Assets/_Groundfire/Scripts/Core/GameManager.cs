@@ -358,6 +358,10 @@ namespace Groundfire
             ModManager.ClearSelection();
             CurrentVehicle = vehicleId;
             EquipmentLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
+            // 2026-12-05 (Jesse, build #127): weapons follow the
+            // player the same way equipment does — see
+            // WeaponLoadoutStore.AutoEquipOnSwitch.
+            WeaponLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
             Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
             float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
             SpawnPlayerVehicle(pos, false, yaw);
@@ -392,6 +396,10 @@ namespace Groundfire
             string newKey = EquipmentLoadoutStore.KeyForMod(modId);
             ModManager.SelectMod(modId);
             EquipmentLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
+            // 2026-12-05 (Jesse, build #127): weapons follow the
+            // player the same way equipment does — see
+            // WeaponLoadoutStore.AutoEquipOnSwitch.
+            WeaponLoadoutStore.AutoEquipOnSwitch(oldKey, newKey);
             Vector3 pos = PlayerVehicle != null ? PlayerVehicle.transform.position : WorldData.PlayerSpawn;
             float yaw = PlayerVehicle != null ? PlayerVehicle.transform.eulerAngles.y : 0f;
             SpawnPlayerVehicle(pos, false, yaw);

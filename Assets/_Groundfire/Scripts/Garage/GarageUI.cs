@@ -2665,12 +2665,50 @@ namespace Groundfire
                 }
             }
 
-            AddWeaponRoleSection(WeaponRole.Primary,
+            // 2026-12-05 (Jesse, build #127): the three catalogue
+            // sections are built independently — one bad row used to
+            // be able to blank the whole tab, and a blank tab with
+            // no message left nothing to diagnose. Each section is
+            // now guarded (a failure logs the role and the other two
+            // still build), and the build logs its counts so a
+            // phone logcat settles any "weapons missing" report.
+            int catalogueRows = 0;
+            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Primary,
                 "— PRIMARY GUNS (fire from the primary hardpoints) —", key, gameManager);
-            AddWeaponRoleSection(WeaponRole.Secondary,
-                "— SECONDARY MISSILES (launch from the secondary mounts; damage is the weapon's own, not 4x) —", key, gameManager);
-            AddWeaponRoleSection(WeaponRole.Turret,
+            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Secondary,
+                "— SECONDARIES (missiles lock on; rockets fly straight; mines drop behind the ship; Shock Blast needs no lock) —", key, gameManager);
+            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Turret,
                 "— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —", key, gameManager);
+            Debug.Log("[GarageUI] Weapons tab built: " + catalogueRows
+                + " catalogue rows (origin filter " + weaponsFilter
+                + ", role " + (selectedWeaponRole.HasValue ? selectedWeaponRole.Value.ToString() : "All")
+                + ", catalogue " + WeaponCatalogue.All.Length + " weapons)");
+            if (catalogueRows == 0)
+            {
+                AddInfoRow("No weapons match the current filter (origin "
+                    + weaponsFilter + ", role "
+                    + (selectedWeaponRole.HasValue ? selectedWeaponRole.Value.ToString() : "All")
+                    + "). Reset the filters to see all " + WeaponCatalogue.All.Length + " weapons.");
+            }
+        }
+
+        /// <summary>One catalogue role section, guarded (build #127):
+        /// a single bad row must never blank the other two sections.
+        /// Returns the rows the section added (header + weapon rows).</summary>
+        private int AddWeaponRoleSectionSafe(WeaponRole role, string header, string key, GameManager gameManager)
+        {
+            int before = contentRoot != null ? contentRoot.childCount : 0;
+            try
+            {
+                AddWeaponRoleSection(role, header, key, gameManager);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[GarageUI] Weapons tab: " + role
+                    + " section failed: " + ex.GetType().Name + ": " + ex.Message);
+            }
+            int after = contentRoot != null ? contentRoot.childCount : 0;
+            return Mathf.Max(0, after - before);
         }
 
         /// <summary>One catalogue role section (primary / secondary /
