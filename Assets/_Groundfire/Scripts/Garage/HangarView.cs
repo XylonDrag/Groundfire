@@ -174,6 +174,9 @@ namespace Groundfire
         private System.Collections.Generic.List<MeshRenderer> hangarPartRenderers;
         private System.Collections.Generic.List<Material> hangarPartMaterialsTerran;
         private System.Collections.Generic.List<Material> hangarPartMaterialsVossk;
+        // 2026-12-05 (build #151 — Void homeworld): the pink set,
+        // built alongside the Terran/Vossk sets in EnsureBuilt.
+        private System.Collections.Generic.List<Material> hangarPartMaterialsVoid;
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
@@ -1294,10 +1297,13 @@ namespace Groundfire
             {
                 // 2026-12-02 (galaxy map, build 21): the teal
                 // SPIN button reads green in a Vossk hangar.
+                // 2026-12-05 (build #151 — Void homeworld): pink
+                // in a Void hangar (VoidPinkAccent, build #147).
                 bool vossk = GameManager.CurrentWorld == WorldId.Vossk;
+                bool voidWorld = GameManager.CurrentWorld == WorldId.Void;
                 spinButtonImage.color = spinAutoActive
-                    ? (vossk ? new Color(0.05f, 0.55f, 0.25f, 1f) : new Color(0.05f, 0.45f, 0.55f, 1f))
-                    : (vossk ? new Color(0.08f, 0.38f, 0.20f, 1f) : new Color(0.08f, 0.30f, 0.38f, 1f));
+                    ? (voidWorld ? new Color(0.75f, 0.13f, 0.50f, 1f) : vossk ? new Color(0.05f, 0.55f, 0.25f, 1f) : new Color(0.05f, 0.45f, 0.55f, 1f))
+                    : (voidWorld ? new Color(0.57f, 0.15f, 0.39f, 1f) : vossk ? new Color(0.08f, 0.38f, 0.20f, 1f) : new Color(0.08f, 0.30f, 0.38f, 1f));
             }
         }
 
@@ -1924,16 +1930,23 @@ namespace Groundfire
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
                 Material terranMat = BuildHangarMaterial(part.Material, part.Name);
                 Material vosskMat = BuildHangarMaterial(part.Material, part.Name, WorldId.Vossk);
+                // 2026-12-05 (build #151 — Void homeworld): the
+                // pink set — BuildHangarMaterial tints through
+                // the pink-aware ThemeColor for Void (build #147).
+                Material voidMat = BuildHangarMaterial(part.Material, part.Name, WorldId.Void);
                 if (hangarPartRenderers == null)
                 {
                     hangarPartRenderers = new System.Collections.Generic.List<MeshRenderer>();
                     hangarPartMaterialsTerran = new System.Collections.Generic.List<Material>();
                     hangarPartMaterialsVossk = new System.Collections.Generic.List<Material>();
+                    hangarPartMaterialsVoid = new System.Collections.Generic.List<Material>();
                 }
                 hangarPartRenderers.Add(renderer);
                 hangarPartMaterialsTerran.Add(terranMat);
                 hangarPartMaterialsVossk.Add(vosskMat);
-                renderer.sharedMaterial = GameManager.CurrentWorld == WorldId.Vossk ? vosskMat : terranMat;
+                hangarPartMaterialsVoid.Add(voidMat);
+                renderer.sharedMaterial = GameManager.CurrentWorld == WorldId.Void ? voidMat
+                    : GameManager.CurrentWorld == WorldId.Vossk ? vosskMat : terranMat;
                 // The sun lights the interior through the walls (no
                 // shadow casting), so the hangar never goes dark; the
                 // floor receives the vehicle's shadow to ground it.
@@ -2031,8 +2044,11 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-05 (build #151 — Void homeworld): the Void
+            // hangar wears the pink set, like Vossk wears green.
             System.Collections.Generic.List<Material> mats =
-                world == WorldId.Vossk ? hangarPartMaterialsVossk : hangarPartMaterialsTerran;
+                world == WorldId.Void ? hangarPartMaterialsVoid
+                : world == WorldId.Vossk ? hangarPartMaterialsVossk : hangarPartMaterialsTerran;
             if (mats == null)
             {
                 return;
@@ -2088,11 +2104,20 @@ namespace Groundfire
             }
             // 2026-12-02 (galaxy map, build 21): the showroom rig
             // reads green inside a Vossk hangar.
+            // 2026-12-05 (build #151 — Void homeworld): pink
+            // inside a Void hangar, through the same pink-aware
+            // ThemeColor (build #147).
             if (GameManager.CurrentWorld == WorldId.Vossk)
             {
                 keyTint = WorldTheme.ThemeColor(keyTint, WorldId.Vossk);
                 fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Vossk);
                 rimTint = WorldTheme.ThemeColor(rimTint, WorldId.Vossk);
+            }
+            else if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                keyTint = WorldTheme.ThemeColor(keyTint, WorldId.Void);
+                fillTint = WorldTheme.ThemeColor(fillTint, WorldId.Void);
+                rimTint = WorldTheme.ThemeColor(rimTint, WorldId.Void);
             }
             if (keySpotLight != null)
             {

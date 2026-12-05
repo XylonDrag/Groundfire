@@ -40,9 +40,14 @@ namespace Groundfire
         // Timberfall 14 .. Stonepeak 18) + 3 mine stations
         // (2026-11-30: MineCentral 19 .. MineEastDrift 21) +
         // 22 Vossk mirror towns (2026-12-02 build 17: Vossk
-        // Dusthaven 22 .. VosskMineEastDrift 43).
-        // TownId count is 44.
-        private const int TownCount = 44;
+        // Dusthaven 22 .. VosskMineEastDrift 43) + 22 Void mirror
+        // towns (2026-12-05 build #151 — Void homeworld: Void
+        // Dusthaven 44 .. VoidMineEastDrift 65). Before this fix
+        // the arrays stopped at 44, so a Void town's price drift
+        // never re-rolled (RerollPrices / DriftFor guard on
+        // TownCount) and every Void price sat at drift 1.0.
+        // TownId count is 66.
+        private const int TownCount = 66;
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 

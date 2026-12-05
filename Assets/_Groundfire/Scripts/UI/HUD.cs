@@ -1545,6 +1545,18 @@ namespace Groundfire
             {
                 baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
             }
+            // 2026-12-05 (build #151 — Void homeworld): every Void
+            // station marker reads pink, whatever its kind —
+            // mirroring the Vossk-green rule above (and the
+            // WorldMapUI StationColor pink branch, build #147).
+            // Without the strip the " — Void" names fell through
+            // to the town-amber / water-cyan fallbacks.
+            const string voidSuffix = " — Void";
+            bool isVoid = baseName != null && baseName.EndsWith(voidSuffix, System.StringComparison.Ordinal);
+            if (isVoid)
+            {
+                baseName = baseName.Substring(0, baseName.Length - voidSuffix.Length);
+            }
             // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
             // every Vossk station marker reads green, whatever its
             // kind — the HUD chrome stays gold, only the markers
@@ -1552,6 +1564,10 @@ namespace Groundfire
             if (isVossk)
             {
                 return new Color(0.30f, 0.95f, 0.45f, 1f);
+            }
+            if (isVoid)
+            {
+                return new Color(0.75f, 0.13f, 0.50f, 1f);
             }
             if (baseName == "Moon Station")
             {

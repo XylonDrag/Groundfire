@@ -6978,7 +6978,12 @@ namespace Groundfire
             discObj.transform.SetParent(pointObj.transform, false);
             Image discImage = discObj.AddComponent<Image>();
             discImage.sprite = GoF2RoundButtonStyle.Centre;
-            discImage.color = world.Id == WorldId.Vossk
+            // 2026-12-05 (build #151 — Void homeworld): the Void
+            // disc reads pink (the Void accent, build #147) — it
+            // used to fall through to Terran steel blue.
+            discImage.color = world.Id == WorldId.Void
+                ? new Color(0.75f, 0.13f, 0.50f, 1f)
+                : world.Id == WorldId.Vossk
                 ? new Color(0.15f, 0.70f, 0.30f, 1f)
                 : new Color(0.25f, 0.55f, 0.85f, 1f);
             discImage.raycastTarget = false;

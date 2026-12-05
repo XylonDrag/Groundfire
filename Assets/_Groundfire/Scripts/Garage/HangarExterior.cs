@@ -115,6 +115,12 @@ namespace Groundfire
         // a second material set with the green-tinted shelter
         // paints, so the Vossk exteriors match the interior.
         private static Material[] cacheMaterialsVossk;
+        // 2026-12-05 (build #151 — Void homeworld): a third
+        // material set with the pink-tinted shelter paints
+        // (BuildHangarMaterial routes through the pink-aware
+        // ThemeColor for Void, build #147), so the Void
+        // exteriors match the interior.
+        private static Material[] cacheMaterialsVoid;
         private static float cacheFloorTop;
 
         /// <summary>
@@ -176,8 +182,12 @@ namespace Groundfire
                 MeshFilter filter = go.AddComponent<MeshFilter>();
                 filter.sharedMesh = part.Mesh;
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                // Vossk exteriors wear the green-tinted set.
-                renderer.sharedMaterial = world == WorldId.Vossk
+                // Vossk exteriors wear the green-tinted set,
+                // Void exteriors the pink-tinted set (2026-12-05,
+                // build #151 — Void homeworld).
+                renderer.sharedMaterial = world == WorldId.Void
+                    ? cacheMaterialsVoid[i]
+                    : world == WorldId.Vossk
                     ? cacheMaterialsVossk[i]
                     : cacheMaterials[i];
                 // Structural shell blocks the player like the old
@@ -260,6 +270,7 @@ namespace Groundfire
             cacheFloorTop = HangarView.MeasureHangarFloorTop(parts);
             cacheMaterials = new Material[parts.Count];
             cacheMaterialsVossk = new Material[parts.Count];
+            cacheMaterialsVoid = new Material[parts.Count];
             for (int i = 0; i < parts.Count; i++)
             {
                 GlbPart part = parts[i];
@@ -269,6 +280,12 @@ namespace Groundfire
                 cacheMaterialsVossk[i] = HangarView.BuildHangarMaterial(
                     part != null ? part.Material : null,
                     part != null ? part.Name : null, WorldId.Vossk);
+                // 2026-12-05 (build #151 — Void homeworld): the
+                // pink set — BuildHangarMaterial tints through
+                // the pink-aware ThemeColor for Void (build #147).
+                cacheMaterialsVoid[i] = HangarView.BuildHangarMaterial(
+                    part != null ? part.Material : null,
+                    part != null ? part.Name : null, WorldId.Void);
             }
             cacheLoaded = true;
             Debug.Log("[HangarExterior] Loaded " + parts.Count + " parts, floor top "

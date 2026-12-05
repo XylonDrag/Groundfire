@@ -290,6 +290,19 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-05 (build #151 — Void homeworld): there is
+        // deliberately NO EnsureVoid. The Void homeworld has NO
+        // ambient population by spec (a lava-ringed cybernetic
+        // city has no wildlife) — land, sea, sky and mine kinds
+        // alike. No caller can create a Void instance either:
+        // s_createWorld is only ever staged by Ensure() (Terran)
+        // and EnsureVossk above, and VoidWorld has no creature
+        // step. Every reader (CollectWaterContacts,
+        // CollectLiveCreatures, SubmersibleTransformsFor, the
+        // sonar / radar / fishing / bubbles callers) returns
+        // empty for a world with no instance, so Void reads as
+        // an empty world, never a Terran population at +40,000 m.
+
         /// <summary>Hides / restores every world's creatures (GarageUI).</summary>
         public static void SetGarageHiddenAll(bool hidden)
         {

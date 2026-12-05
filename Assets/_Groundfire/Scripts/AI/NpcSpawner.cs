@@ -338,6 +338,12 @@ namespace Groundfire
         private int initialSpaceSpawned;
         private int initialFailed;
         private bool initialSpawnDone;
+        // 2026-12-05 (build #151 — Void homeworld): the one-shot
+        // Void arrival toast (see the Void presence gate in
+        // Update) — set the first time the Void population
+        // seeds, never reset, so returning to Void never
+        // re-toasts.
+        private bool voidArrivalToastShown;
         // 2026-12-04 (build #103, Jesse — same NPC count in the
         // stunt area): whether the population this spawner
         // currently owns is the stunt manifest (true) or the land
@@ -1024,6 +1030,20 @@ namespace Groundfire
                 if (!initialSpawnDone)
                 {
                     SpawnInitial();
+                    // 2026-12-05 (build #151 — Void homeworld):
+                    // the one-shot arrival heads-up (build #149
+                    // flag): the 200 hostile Void ships start
+                    // chasing the moment the population seeds, with
+                    // no heads-up until now. Fired here — the one
+                    // place every arrival channel (gate / Kahdor /
+                    // galaxy map) passes through — and only once per
+                    // session (the flag is never reset; returning to
+                    // Void re-seeds but never re-toasts).
+                    if (!voidArrivalToastShown && HUD.IsCreated)
+                    {
+                        voidArrivalToastShown = true;
+                        HUD.Instance.ShowMessage("Welcome to the Void — everything here is hostile", 4f);
+                    }
                 }
             }
 

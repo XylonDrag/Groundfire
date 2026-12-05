@@ -552,15 +552,21 @@ namespace Groundfire
         {
             int c = (int)commodity;
             int t = (int)town;
-            if (c < 0 || c >= basePrices.Length || t < 0 || t > 43)
+            // 2026-12-05 (build #151 — Void homeworld): the bound
+            // was 43 — every Void town (44..65) warned and fell
+            // back to 1.0f, so Void prices never had a town
+            // multiplier at all. Void towns share column 5 like
+            // the Vossk mirrors (see below).
+            if (c < 0 || c >= basePrices.Length || t < 0 || t > 65)
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);
                 return 1.0f;
             }
             // The eight ocean stations (TownIds 6-13), the five
             // new-region towns (TownIds 14-18), the three mine
-            // stations (TownIds 19-21) and all 22 Vossk mirror
-            // towns (TownIds 22-43, build 17) share the
+            // stations (TownIds 19-21), all 22 Vossk mirror
+            // towns (TownIds 22-43, build 17) and all 22 Void
+            // mirror towns (TownIds 44-65, build #151) share the
             // WaterStation price column (index 5) — the multiplier
             // tables have 6 columns, one per original town/station.
             int col = t > 5 ? 5 : t;

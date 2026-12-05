@@ -1,5 +1,6 @@
 // Groundfire — Void homeworld coordinator — 2026-12-05 (build #145 — Void homeworld).
 //
+//
 // The Void homeworld is the whole Terran world copied +40,000 m on
 // X (WorldData.VoidOffsetX): terrain, lava, towns, roads, props,
 // space and all populations — pink-themed around the Galaxy on
@@ -26,16 +27,17 @@
 // The NPCs ARE wired in now (2026-12-05, build #149 — Void
 // homeworld): NpcSpawner.EnsureVoid (Void ships only, all hostile,
 // land + air + space, no water, no police). The music is runtime,
-// not a build step (build #150: The Hive's Will Planet / Space,
-// selected by AudioManager). The creatures are NOT built and
-// never will be: the Void homeworld has NO ambient population
-// by spec (a lava-ringed cybernetic city has no wildlife) — no
-// creature-spawner EnsureVoid method exists for Void, and every
-// creature reader returns empty for Void. The flag now means
-// ground + space + NPCs built: terrain + lava + towns + roads
-// + props + space + ground gate + NPCs, with music runtime and
-// creatures deliberately absent. Safe only because the landing
-// agent lands builds
+// not a build step (2026-12-05, build #150 — Void homeworld: The
+// Hive's Will Planet / Space, selected by AudioManager). The
+// creatures are NOT built and never will be: the Void homeworld
+// has NO ambient population by spec (a lava-ringed cybernetic city
+// has no wildlife) — no creature-spawner EnsureVoid method exists
+// for Void, and every creature reader (sonar,
+// radar, fishing, bubbles) returns empty for Void (2026-12-05,
+// build #151 — Void homeworld). The flag now means a complete
+// world: terrain + lava + towns + roads + props + space + ground
+// gate + NPCs, with music runtime and creatures deliberately
+// absent. Safe only because the landing agent lands builds
 // #144-#151 together, so no player ever travels to a Void world
 // built from a partial state: by the time any player can reach the
 // Void homeworld, the builders below have landed and the flag means
@@ -43,12 +45,11 @@
 // travel to Void must be refused until the builders land — do
 // not present the flag as a built world.
 //
-// Build order (builders land in #146-#149 — the terrain + lava
-// steps below are real calls now; the rest are comments until
-// their builds land. Creatures and music are NOT steps and never
+// Build order (builders land in #146-#149 — the steps below are
+// real calls now. Creatures and music are NOT steps and never
 // will be: creatures are deliberately absent (no ambient
-// population in the Void homeworld) and music is runtime
-// (build #150) — see the list below):
+// population in the Void homeworld, build #151) and music is
+// runtime (build #150) — see the list below):
 //   Terrain     — second terrain (+40,000 m X) + cybernetic-city
 //                 ground (2026-12-05, build #146 — BUILT, TerrainGenerator.EnsureVoid)
 //   Lava        — lava seas replacing the ocean + the ~30 s
@@ -77,11 +78,12 @@
 //                 BUILT, NpcSpawner.EnsureVoid; no water NPCs,
 //                 no police, 12 hostile ships in Void space)
 //   Creatures   — NONE, by spec: no ambient population in the
-//                 Void homeworld (build #151: no CreatureSpawner /
-//                 SpaceCreatures instance is ever created for
-//                 Void — NOT a step)
-//   Music       — The Hive's Will Planet / Space (build #150:
-//                 runtime, selected by AudioManager — NOT a step)
+//                 Void homeworld (2026-12-05, build #151 — Void
+//                 homeworld: no CreatureSpawner / SpaceCreatures
+//                 instance is ever created for Void — NOT a step)
+//   Music       — The Hive's Will Planet / Space (2026-12-05,
+//                 build #150 — Void homeworld: runtime, selected
+//                 by AudioManager — NOT a step)
 // NOT built here, ever: no mine in the Void world (no
 // MineGateway entrance), no moon (no MoonStation copy), no stunt
 // area (Terran/Vossk only), no water/deep stations (no diving).
@@ -101,8 +103,9 @@ namespace Groundfire
     /// by WorldTheme.ApplyWorldTheme on world change), build
     /// #148 the space + ground-gate builders, and build #149 the
     /// NPC builder; creatures are deliberately ABSENT (no step —
-    /// the Void homeworld has no ambient population) and music
-    /// is runtime (build #150, not a step) — see the header.
+    /// the Void homeworld has no ambient population, build #151)
+    /// and music is runtime (build #150, not a step), so the flag
+    /// means a complete world — see the header.
     /// </summary>
     public static class VoidWorld
     {
@@ -138,6 +141,12 @@ namespace Groundfire
         // the list (NpcSpawner.EnsureVoid, after the ground
         // gate — the VosskWorld step shape: try/catch,
         // LastBuildError, flag only after success).
+        // 2026-12-05 (build #151 — Void homeworld): the list is
+        // COMPLETE at 8 steps. Creatures are NOT a step — the
+        // Void homeworld has no ambient population by spec, so no
+        // creature spawner is ever created for Void. Music is NOT
+        // a step either — it is runtime (build #150). The flag
+        // now means a complete world.
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Lava", "Towns", "Roads", "Props",
@@ -172,7 +181,7 @@ namespace Groundfire
                 }
             }
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (creatures/music still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (no creatures by spec, music is runtime).");
         }
 
         /// <summary>
@@ -204,7 +213,7 @@ namespace Groundfire
             }
             SafeSetProgress(1f, "Building the Void homeworld…");
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (creatures/music still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props + space + ground gate + NPCs built (no creatures by spec, music is runtime).");
         }
 
         // One builder, with its name and timing in the log — so a

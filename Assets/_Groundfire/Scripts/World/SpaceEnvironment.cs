@@ -683,6 +683,12 @@ namespace Groundfire
         /// coordinates whatever the parent's offset is. Invisible
         /// from the ground: the nearest corridor star is 9,000 m
         /// out, beyond the 1000 m ground far plane.
+        /// 2026-12-05 (build #151 — Void homeworld): the second
+        /// gap too (x 29000..47000, the Vossk↔Void corridor) —
+        /// the same two tiers at the same density, one mesh per
+        /// tier per gap. The flight lane is the same line (y 250,
+        /// z 280) in both gaps (StartGalaxyTrip), so the 350 m
+        /// exclusion and the lane-facing quads are unchanged.
         /// </summary>
         private void BuildCorridorStars()
         {
@@ -691,12 +697,16 @@ namespace Groundfire
             parent.transform.position = Vector3.zero;
             System.Random rng = new System.Random(777);
             BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
-                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBright");
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBright", 9000f, 27000f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
-                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDim");
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDim", 9000f, 27000f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightVoid", 29000f, 47000f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimVoid", 29000f, 47000f);
         }
 
-        private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name)
+        private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
         {
             Vector3[] verts = new Vector3[count * 4];
             Vector3[] norms = new Vector3[count * 4];
@@ -711,7 +721,7 @@ namespace Groundfire
                 do
                 {
                     centre = new Vector3(
-                        9000f + (float)rng.NextDouble() * 18000f,
+                        minX + (float)rng.NextDouble() * (maxX - minX),
                         -100f + (float)rng.NextDouble() * 800f,
                         -1500f + (float)rng.NextDouble() * 3000f);
                 } while (Mathf.Sqrt(
@@ -2022,6 +2032,16 @@ namespace Groundfire
             GameObject go = new GameObject("SpaceCreaturesVossk");
             go.AddComponent<SpaceCreatures>();
         }
+
+        // 2026-12-05 (build #151 — Void homeworld): there is
+        // deliberately NO EnsureVoid, and SpaceEnvironment
+        // .BuildVoid never calls this. Void space has NO ambient
+        // drifters by spec (the only Void space population is the
+        // 12 hostile NPC ships, build #149) — no space whales,
+        // no void jellyfish, even though a jellyfish spec exists
+        // in CreatureSpawner. CollectDrifters returns empty for
+        // a world with no instance, so the Void radar shows no
+        // drifter contacts.
 
         /// <summary>Hides / restores every world's space creatures (GarageUI).</summary>
         public static void SetGarageHiddenAll(bool hidden)

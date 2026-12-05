@@ -590,7 +590,9 @@ namespace Groundfire
             // 2026-12-04 (build #92): the tap-to-travel hint
             // rides in the subtitle — the legend is already
             // full at 12 pt.
-            subtitleText.text = shownWorld == WorldId.Vossk
+            subtitleText.text = shownWorld == WorldId.Void
+                ? "VOID HOMEWORLD — tap a dot to travel"
+                : shownWorld == WorldId.Vossk
                 ? "VOSSK HOMEWORLD — tap a dot to travel"
                 : "TERRAN HOMEWORLD — tap a dot to travel";
         }
@@ -624,7 +626,10 @@ namespace Groundfire
             // underground but they ARE in the world (same x/z as
             // the sky pad for Mine Central — the label de-overlap
             // below staggers them apart).
-            for (int t = 0; t < 44; t++)
+            // 2026-12-05 (build #151 — Void homeworld): the loop
+            // stopped at 44 — the 22 Void towns (44..65) never
+            // got dots, so the Void map showed no towns at all.
+            for (int t = 0; t < 66; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -664,7 +669,15 @@ namespace Groundfire
             // range centre is on land at (1800, -300) /
             // (21800, -300), same position the DEST entry routes
             // to, so the map can never disagree with the world).
-            AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor, TapKind.Place);
+            // 2026-12-05 (build #151 — Void homeworld): NO dot in
+            // Void — there is no Void range (no TargetRange
+            // EnsureVoid; the DEST row is withheld for the same
+            // reason, build #145), and the dot would mark an empty
+            // field at (41800, -300).
+            if (shownWorld != WorldId.Void)
+            {
+                AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor, TapKind.Place);
+            }
 
             // Jump gate: off-map east in both worlds (Terran
             // 8800, Vossk 28800). Labelled edge marker, never a

@@ -315,7 +315,13 @@ namespace Groundfire
                 // (22..27, the Vossk mirror of 0..5) — a Terran
                 // dest on a Vossk board would send the player 20 km
                 // back across the map for a 150 cr delivery.
-                int baseTown = WorldData.WorldOf(town) == WorldId.Vossk
+                // 2026-12-05 (build #151 — Void homeworld): the
+                // same rule for Void (44..49) — before this fix a
+                // Void board delivered to a Terran town (base 0).
+                WorldId boardWorld = WorldData.WorldOf(town);
+                int baseTown = boardWorld == WorldId.Void
+                    ? WorldData.VoidTownOffset
+                    : boardWorld == WorldId.Vossk
                     ? WorldData.VosskTownOffset : 0;
                 dest = (TownId)(baseTown + rng.Next(0, 6));
             }
@@ -349,10 +355,13 @@ namespace Groundfire
             // killing raiders anywhere (i.e. in Terran, after build
             // 3 travel). Fixing that means a real hunt-area check
             // or Vossk raiders; neither is invented here.
-            if (WorldData.WorldOf(town) == WorldId.Vossk)
-            {
-                huntArea.x += WorldData.WorldOffsetX;
-            }
+            // 2026-12-05 (build #151 — Void homeworld): the offset
+            // is the board world's own (WorldOffsetFor: 0 / 20000 /
+            // 40000) — before this fix a Void bounty marked the
+            // Terran road. Same wart as Vossk: no raiders exist in
+            // Void either, so a Void bounty still completes on any
+            // raider kill anywhere (Terran).
+            huntArea.x += WorldData.WorldOffsetFor(WorldData.WorldOf(town));
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_bounty";
             MissionTemplate template = new MissionTemplate(id, MissionType.Bounty, town, town,
                 CommodityId.Scrap, count, reward, huntArea, false, 0);
@@ -372,10 +381,11 @@ namespace Groundfire
             // scan point is the BOARD town's world's land — a Vossk
             // scan marks Vossk ground (+20,000 m X), not the Terran
             // point 20 km away.
-            if (WorldData.WorldOf(town) == WorldId.Vossk)
-            {
-                point.x += WorldData.WorldOffsetX;
-            }
+            // 2026-12-05 (build #151 — Void homeworld): the offset
+            // is the board world's own (WorldOffsetFor: 0 / 20000 /
+            // 40000) — before this fix a Void scan marked the
+            // Terran point.
+            point.x += WorldData.WorldOffsetFor(WorldData.WorldOf(town));
             int reward = ApplyReputationMultiplier(250);
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_scan";
             return new MissionTemplate(id, MissionType.Scan, town, town,

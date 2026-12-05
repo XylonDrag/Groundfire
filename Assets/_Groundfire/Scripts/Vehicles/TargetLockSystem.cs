@@ -2976,6 +2976,47 @@ namespace Groundfire
             return true;
         }
 
+        /// <summary>
+        /// 2026-12-05 (build #151 — Void homeworld): does the
+        /// straight ground line from <paramref name="start"/> to
+        /// <paramref name="dest"/> cross the Void lava? The ground
+        /// route drives the straight line between two land points
+        /// (the land rect is convex for water, so no water crossing
+        /// is possible in Terran/Vossk) — but the Void lava sea
+        /// bites into the land rect, so a town-to-town line can
+        /// cross lava and the autopilot would drive the player
+        /// into it and burn for ~30 s (the #146 flag). Sampled
+        /// every 100 m at the lava surface through
+        /// LavaDamage.IsInLava (the #146 definition — outside the
+        /// land rect, inside the lava rect, seabed below the
+        /// surface); the world gate inside IsInLava makes this
+        /// false everywhere but Void, so Terran/Vossk routes are
+        /// byte-identical. One call per engagement, at most ~140
+        /// samples on the longest land diagonal.
+        /// </summary>
+        private static bool GroundRouteCrossesLava(Vector3 start, Vector3 dest)
+        {
+            float dx = dest.x - start.x;
+            float dz = dest.z - start.z;
+            float length = Mathf.Sqrt(dx * dx + dz * dz);
+            int steps = Mathf.CeilToInt(length / 100f);
+            if (steps < 1)
+            {
+                steps = 1;
+            }
+            for (int i = 1; i < steps; i++)
+            {
+                float t = (float)i / steps;
+                Vector3 sample = new Vector3(
+                    start.x + dx * t, OceanBuilder.WaterY, start.z + dz * t);
+                if (LavaDamage.IsInLava(sample))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static Vector3[] BuildWaypoints(StationDestination station, bool startInSpace, bool startDiving, bool startGrounded, Vector3 startPos)
         {
             List<Vector3> points = new List<Vector3>();
@@ -3006,7 +3047,13 @@ namespace Groundfire
             switch (station.Kind)
             {
                 case StationKind.Ground:
-                    if (driveRoute && !OceanBuilder.IsOutsideLandRect(station.Position))
+                    // 2026-12-05 (build #151 — Void homeworld): a
+                    // Void ground line can cross the lava sea (see
+                    // GroundRouteCrossesLava) — then the route flies
+                    // like the oil rig's instead of driving the
+                    // player into the lava.
+                    if (driveRoute && !OceanBuilder.IsOutsideLandRect(station.Position)
+                        && !GroundRouteCrossesLava(startPos, station.Position))
                     {
                         // Just the pad — the controller drives it
                         // on the ground (added as the final
@@ -3031,15 +3078,21 @@ namespace Groundfire
                     }
                     break;
                 case StationKind.Sky:
-                    if (driveRoute)
+                    // 2026-12-05 (build #151 — Void homeworld):
+                    // the drive leg to the ground point below the
+                    // disc can cross the lava too (same rule as the
+                    // Ground case above) — then the route flies to
+                    // the pad instead.
+                    float skyGroundY = TerrainGenerator.SampleHeight(
+                        station.Position.x, station.Position.z);
+                    Vector3 skyGroundPoint = new Vector3(station.Position.x, skyGroundY, station.Position.z);
+                    if (driveRoute && !GroundRouteCrossesLava(startPos, skyGroundPoint))
                     {
                         // The ground point below the disc — drive
                         // there, then the pad itself (final
                         // waypoint) makes the controller take off
                         // for the climb.
-                        float groundY = TerrainGenerator.SampleHeight(
-                            station.Position.x, station.Position.z);
-                        points.Add(new Vector3(station.Position.x, groundY, station.Position.z));
+                        points.Add(skyGroundPoint);
                     }
                     else
                     {
