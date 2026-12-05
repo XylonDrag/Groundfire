@@ -164,6 +164,16 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Ground Fire — default gameplay music", "Jesse", "Made with Suno", "",
                 "\"Ground Fire\" by Jesse, played during gameplay for every vehicle without its own track"),
+            // 2026-12-05 (Jesse, build #119): his track — "Methodic
+            // Hum", made with Suno, supplied by Jesse for the Vossk
+            // homeworld. The file's own ID3 tags name the title
+            // (Methodic Hum) and artist (xylondraganthus); Jesse
+            // asked to be credited as the author, same as the
+            // "Ground Fire" tracks. No composer is claimed — the
+            // tags name none.
+            new CreditEntry("MUSIC",
+                "Methodic Hum — Vossk homeworld music", "Jesse", "Made with Suno", "",
+                "\"Methodic Hum\" by Jesse, played in the Vossk homeworld"),
             // 2026-12-01 (Jesse): the seaQuest DSV opening theme
             // (the pilot "To Be or Not to Be" opening credits),
             // played for the SeaQuest submarine. The file's own ID3

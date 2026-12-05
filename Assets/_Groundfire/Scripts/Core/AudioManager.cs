@@ -73,6 +73,15 @@
 // track keeps playing and the mod track swaps in through the
 // normal crossfade once loaded.
 //
+// Vossk homeworld music (2026-12-05, Jesse, build #119): Jesse's
+// "Methodic Hum" (Resources/Audio/VosskHomeworldMusic.mp3, made
+// with Suno) plays whenever the player is in the Vossk homeworld,
+// looped. It IS the world's music there: it takes precedence over
+// every vehicle track (including per-mod music) while in Vossk,
+// and the vehicle rules only apply in Terran. Vossk-only by
+// Jesse's word — the standing world rule (everything in every
+// world) does not apply here.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -278,6 +287,11 @@ namespace Groundfire
         // loop stays as the fallback if the file is missing).
         private AudioClip menuClip;
         private AudioClip defaultClip;
+        // 2026-12-05 (Jesse, build #119): "Methodic Hum"
+        // (Resources/Audio/VosskHomeworldMusic.mp3, made with Suno,
+        // supplied by Jesse) — the Vossk homeworld's music, looped,
+        // whenever the player is in the Vossk homeworld.
+        private AudioClip vosskHomeworldClip;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -1895,6 +1909,23 @@ namespace Groundfire
             {
                 return darkKnightMedleyClip != null ? darkKnightMedleyClip : battleClip;
             }
+            // 2026-12-05 (Jesse, build #119; precedence flipped
+            // 2026-12-05 per Jesse — "Yes vehicle music wins"):
+            // the Vossk homeworld has its own music — "Methodic
+            // Hum" (made with Suno, supplied by Jesse). It plays
+            // only when no vehicle track applies — i.e. it replaces
+            // the default track while the player is in Vossk.
+            // Every vehicle rule above (built-in tracks and
+            // per-mod music) wins over it. If the file is missing,
+            // fall through to the default track.
+            // GameManager.CurrentWorld is the canonical world state
+            // (set by the jump gate on arrival, respawn and save
+            // load) — the same check NpcSpawner / WorldMapUI /
+            // JumpGateSystem use.
+            if (GameManager.CurrentWorld == WorldId.Vossk && vosskHomeworldClip != null)
+            {
+                return vosskHomeworldClip;
+            }
             return DefaultMusicClip();
         }
 
@@ -2007,6 +2038,19 @@ namespace Groundfire
                 if (defaultClip == null)
                 {
                     Debug.LogWarning("[AudioManager] GroundFireDefault not found — gameplay falls back to the synthesized cyberpunk loop.");
+                }
+            }
+            if (vosskHomeworldClip == null)
+            {
+                // 2026-12-05 (Jesse, build #119): his track —
+                // "Methodic Hum" (Resources/Audio/VosskHomeworldMusic.mp3,
+                // made with Suno, supplied by Jesse) is the Vossk
+                // homeworld's music, looped, whenever the player is
+                // in the Vossk homeworld.
+                vosskHomeworldClip = Resources.Load<AudioClip>("Audio/VosskHomeworldMusic");
+                if (vosskHomeworldClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] VosskHomeworldMusic not found — the Vossk homeworld falls back to the normal track rules.");
                 }
             }
             // 2026-11-29 per-vehicle music: the default futuristic
