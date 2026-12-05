@@ -174,6 +174,67 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-05 (build #130, Jesse — radar on land and in
+        // space): a read-only snapshot of one world's live
+        // creatures for the radar scope. Read-only by construction
+        // — it copies name + position + flags into the caller's
+        // list, never touches the spawn lists, never spawns,
+        // despawns, hides or moves anything. InWater marks the
+        // underwater kinds (the land radar skips them — the sonar
+        // covers the water); IsMine marks the tunnel creatures
+        // (they live in the separate mineCreatures list).
+        public struct CreatureSnapshot
+        {
+            public string Name;
+            public Vector3 Position;
+            public bool InWater;
+            public bool IsMine;
+        }
+
+        public static void CollectLiveCreatures(WorldId world,
+            System.Collections.Generic.List<CreatureSnapshot> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+            CreatureSpawner spawner = InstanceFor(world);
+            if (spawner == null)
+            {
+                return;
+            }
+            for (int i = 0; i < spawner.creatures.Count; i++)
+            {
+                Creature c = spawner.creatures[i];
+                Vector3 pos = c.transform != null ? c.transform.position : c.centre;
+                results.Add(new CreatureSnapshot
+                {
+                    Name = PrettyKindName(c.kind),
+                    Position = pos,
+                    InWater = IsWaterKind(c.kind),
+                    IsMine = false,
+                });
+            }
+            for (int i = 0; i < spawner.mineCreatures.Count; i++)
+            {
+                Creature c = spawner.mineCreatures[i];
+                Vector3 pos = c.transform != null ? c.transform.position : c.centre;
+                results.Add(new CreatureSnapshot
+                {
+                    Name = PrettyKindName(c.kind),
+                    Position = pos,
+                    InWater = false,
+                    IsMine = true,
+                });
+            }
+        }
+
+        private static bool IsWaterKind(Kind kind)
+        {
+            return kind == Kind.Fish || kind == Kind.Shark
+                || kind == Kind.Whale || kind == Kind.Submersible;
+        }
+
         private static string PrettyKindName(Kind kind)
         {
             switch (kind)

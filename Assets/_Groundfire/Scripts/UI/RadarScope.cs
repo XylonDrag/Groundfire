@@ -1,0 +1,660 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// Radar scope (2026-12-05, build #130, Jesse — "When on land,
+    /// or in space, add a radar that does the same thing as the
+    /// sonar"). The sonar (#129, running in parallel) is a live
+    /// scope while diving; the radar is the same thing on land and
+    /// in space: the player at the centre, live blips at their true
+    /// relative bearing and distance, each labelled with what it is.
+    ///
+    /// Behaviour:
+    /// - Shows on land (driving), in atmospheric flight, and in
+    ///   space. Hides while diving (the sonar covers the water) and
+    ///   with no player vehicle. The HUD is shared, so both worlds
+    ///   get it with no world gating anywhere.
+    /// - Heading-up: the player's forward is up on the scope; the
+    ///   blip offset is the target's position rotated into the
+    ///   player's frame, so bearing is relative, not absolute.
+    ///   Altitude is ignored (2D radar) — an air NPC at 180 m
+    ///   plots by its ground position, like a real radar.
+    /// - Ranges: 2,500 m on land (covers every town's nearest
+    ///   neighbour — the widest nearest-town gap is Stonepeak to
+    ///   Canopy, 2,088 m) and 10,000 m in space (covers the
+    ///   station, the traffic box, the asteroid belt and the
+    ///   drifters from anywhere in the space area, and the station
+    ///   is findable from afar).
+    /// - Land targets: towns, mine stations, jump gates, the space
+    ///   station and the moon station (range-filtered), NPCs
+    ///   (ground + air + police + water + moon, current world),
+    ///   land/sky animals and mine creatures. Water kinds are
+    ///   skipped on land (the sonar covers them).
+    /// - Space targets: the space station, traffic ships,
+    ///   asteroids, space creatures, the world gate, the ground
+    ///   gate and the moon station (all range-filtered), plus
+    ///   towns (range-filtered — they are real objects in range).
+    ///   NpcSpawner NPCs are NOT plotted in space: they are
+    ///   atmosphere-bound (they never leave the 15–180 m band),
+    ///   so in space they would be 8 km of ground noise — the
+    ///   traffic ships are the NPC ships up here.
+    /// - Labels: the nearest 12 blips carry their name on the
+    ///   scope (de-overlapped vertically, like the station
+    ///   markers); the nearest 6 also get a list row with name +
+    ///   exact distance. Every in-range target gets a dot; the
+    ///   header shows the in-range contact count. Dots are
+    ///   colour-coded by category (town/station gold, gate cyan,
+    ///   NPC white — hostile red, police blue — animal green,
+    ///   traffic pale blue-grey, asteroid grey, space creature
+    ///   purple).
+    /// - Refreshes every 0.2 s (the RefreshReadouts cadence), from
+    ///   live game state only — no canned targets. Reuses pooled
+    ///   blips/labels and caller-filled snapshot lists, so a
+    ///   refresh allocates nothing but the NPC list GetLiveNpcs
+    ///   already builds (the target lock builds it too).
+    ///
+    /// Unification point for the landing agent: build129/ has no
+    /// notes yet (the sonar agent is still running), so this scope
+    /// is standalone. The sonar and the radar share the same
+    /// heading-up polar plot — a future pass can extract one shared
+    /// ScopePlot component; landing order is #129 first, then #130.
+    /// </summary>
+    public class RadarScope : MonoBehaviour
+    {
+        private static RadarScope instance;
+
+        public static void EnsureExists()
+        {
+            if (instance != null)
+            {
+                return;
+            }
+            GameObject go = new GameObject("RadarScope");
+            instance = go.AddComponent<RadarScope>();
+        }
+
+        // Panel rect at 1280x720 (bottom-left origin): x 256-460,
+        // y 210-380 — the same free rect the sonar uses (its panel
+        // is identical; the two are never visible together). It
+        // clears every button by >= 10 px in ALL SIX control
+        // schemes: GoF2 BRAKE / Space Commander TARGET right edge
+        // 246 (panel starts 256), DIVE / ASCEND bottoms 390
+        // (panel top 380), LOOK / USE / DOCK tops 200 (panel
+        // bottom 210), TargetPanel left edge 470 (panel right
+        // 460), garage prompt top 193 (17 px below the panel
+        // bottom), joystick right edge 118. The first version sat
+        // at x 130-460 and OVERLAPPED the GoF2 BRAKE / SC TARGET
+        // button at (204,340) while driving/flying — the panel was
+        // moved right at landing (2026-12-05) to the sonar's free
+        // rect; the scope kept its 65 px radius and the list
+        // column now shows the exact distance only (names live on
+        // the scope labels). See hud_layout_check.py PANELS
+        // ("Radar panel") and check 7, which enforces this.
+        // The radial option grids (stunt mains) are modal — their
+        // full-screen dim covers the HUD while open, so the panel
+        // being under them is the same as every other HUD element.
+        private const float PanelX = 256f;
+        private const float PanelY = 210f;
+        private const float PanelW = 204f;
+        private const float PanelH = 170f;
+
+        private const float LandRange = 2500f;
+        private const float SpaceRange = 10000f;
+        private const float RefreshInterval = 0.2f;
+
+        // Scope square local (8, 12)-(138, 142); centre (73, 77);
+        // radius 65 px = the range. List column local x 142-196
+        // (exact distance only, 12pt — names live on the scope
+        // labels; a "Name — dist" row cannot fit the 54 px column).
+        private const float ScopeCentreX = 73f;
+        private const float ScopeCentreY = 77f;
+        private const float ScopeRadius = 65f;
+        private const float ListX = 142f;
+        private const float ListW = 54f;
+
+        private const int MaxBlips = 48;
+        private const int MaxLabels = 12;
+        private const int MaxListRows = 6;
+        private const float LabelMinGap = 11f;
+        private const int LabelMaxChars = 8;
+        private const float LabelW = 56f;
+        private const float LabelH = 16f;
+
+        private static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.09f, 0.62f);
+        private static readonly Color TextColor = new Color(0.93f, 0.93f, 0.90f, 1f);
+        private static readonly Color AccentColor = new Color(1f, 0.72f, 0.15f, 1f);
+        private static readonly Color TownColor = new Color(1f, 0.72f, 0.15f, 1f);
+        private static readonly Color GateColor = new Color(0.15f, 0.85f, 1f, 1f);
+        private static readonly Color NpcColor = new Color(0.93f, 0.93f, 0.90f, 1f);
+        private static readonly Color HostileColor = new Color(1f, 0.25f, 0.15f, 1f);
+        private static readonly Color PoliceColor = new Color(0.25f, 0.65f, 1f, 1f);
+        private static readonly Color AnimalColor = new Color(0.25f, 0.85f, 0.30f, 1f);
+        private static readonly Color TrafficColor = new Color(0.75f, 0.78f, 0.82f, 1f);
+        private static readonly Color AsteroidColor = new Color(0.60f, 0.60f, 0.62f, 1f);
+        private static readonly Color SpaceCreatureColor = new Color(0.70f, 0.45f, 1f, 1f);
+        private static readonly Color ScopeLineColor = new Color(1f, 1f, 1f, 0.25f);
+        private static readonly Color ScopeFrameColor = new Color(1f, 1f, 1f, 0.35f);
+
+        private static readonly TownId[] TerranMineTowns = new TownId[]
+        {
+            TownId.MineCentral, TownId.MineWestDrift, TownId.MineEastDrift,
+        };
+        private static readonly TownId[] VosskMineTowns = new TownId[]
+        {
+            TownId.VosskMineCentral, TownId.VosskMineWestDrift, TownId.VosskMineEastDrift,
+        };
+
+        private struct Contact
+        {
+            public string Name;
+            public Vector3 Position;
+            public Color Color;
+            public float DistXZ;
+        }
+
+        private GameObject panel;
+        private Text titleText;
+        private Text[] listTexts = new Text[MaxListRows];
+        private Image[] dotImages = new Image[MaxBlips];
+        private RectTransform[] dotRects = new RectTransform[MaxBlips];
+        private Text[] labelTexts = new Text[MaxBlips];
+        private RectTransform[] labelRects = new RectTransform[MaxBlips];
+        private float refreshTimer;
+
+        private readonly List<Contact> contacts = new List<Contact>();
+        private readonly List<CreatureSpawner.CreatureSnapshot> creatureSnapshots =
+            new List<CreatureSpawner.CreatureSnapshot>();
+        private readonly List<SpaceTraffic.TrafficShipSnapshot> trafficSnapshots =
+            new List<SpaceTraffic.TrafficShipSnapshot>();
+        private readonly List<SpaceAsteroids.AsteroidSnapshot> asteroidSnapshots =
+            new List<SpaceAsteroids.AsteroidSnapshot>();
+        private readonly List<SpaceCreatures.DrifterSnapshot> drifterSnapshots =
+            new List<SpaceCreatures.DrifterSnapshot>();
+        private readonly float[] labelYs = new float[MaxLabels];
+        private readonly int[] labelOrder = new int[MaxLabels];
+        private readonly float[] scopeXs = new float[MaxBlips];
+        private readonly float[] scopeYs = new float[MaxBlips];
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            TryBuildPanel();
+        }
+
+        private void Update()
+        {
+            if (panel == null)
+            {
+                if (!TryBuildPanel())
+                {
+                    return;
+                }
+            }
+            refreshTimer += Time.unscaledDeltaTime;
+            if (refreshTimer >= RefreshInterval)
+            {
+                refreshTimer = 0f;
+                Refresh();
+            }
+        }
+
+        private bool TryBuildPanel()
+        {
+            if (!HUD.IsCreated)
+            {
+                return false;
+            }
+            Canvas canvas = HUD.Instance.HudCanvas;
+            if (canvas == null)
+            {
+                return false;
+            }
+            BuildPanel(canvas.transform);
+            return true;
+        }
+
+        private void BuildPanel(Transform canvasTransform)
+        {
+            panel = new GameObject("RadarPanel");
+            panel.transform.SetParent(canvasTransform, false);
+            Image panelImage = panel.AddComponent<Image>();
+            panelImage.color = PanelColor;
+            panelImage.raycastTarget = false;
+            RectTransform panelRect = panel.GetComponent<RectTransform>();
+            panelRect.anchorMin = Vector2.zero;
+            panelRect.anchorMax = Vector2.zero;
+            panelRect.pivot = Vector2.zero;
+            panelRect.anchoredPosition = new Vector2(PanelX, PanelY);
+            panelRect.sizeDelta = new Vector2(PanelW, PanelH);
+
+            titleText = CreateText(panel.transform, "RadarTitle", "RADAR", 16,
+                AccentColor, TextAnchor.MiddleLeft);
+            RectTransform titleRect = titleText.rectTransform;
+            titleRect.anchorMin = Vector2.zero;
+            titleRect.anchorMax = Vector2.zero;
+            titleRect.anchoredPosition = new Vector2(8f, 150f);
+            titleRect.sizeDelta = new Vector2(188f, 18f);
+
+            // Scope square frame + cross lines (2 px, faint white).
+            AddLine(panel.transform, "ScopeFrameTop", 8f, 140f, 130f, 2f, ScopeFrameColor);
+            AddLine(panel.transform, "ScopeFrameBottom", 8f, 12f, 130f, 2f, ScopeFrameColor);
+            AddLine(panel.transform, "ScopeFrameLeft", 8f, 12f, 2f, 130f, ScopeFrameColor);
+            AddLine(panel.transform, "ScopeFrameRight", 136f, 12f, 2f, 130f, ScopeFrameColor);
+            AddLine(panel.transform, "ScopeCrossH", 8f, 76f, 130f, 2f, ScopeLineColor);
+            AddLine(panel.transform, "ScopeCrossV", 72f, 12f, 2f, 130f, ScopeLineColor);
+
+            // Player marker: a white diamond at the scope centre.
+            GameObject diamond = new GameObject("PlayerMarker");
+            diamond.transform.SetParent(panel.transform, false);
+            Image diamondImage = diamond.AddComponent<Image>();
+            diamondImage.color = Color.white;
+            diamondImage.raycastTarget = false;
+            RectTransform diamondRect = diamond.GetComponent<RectTransform>();
+            diamondRect.anchorMin = Vector2.zero;
+            diamondRect.anchorMax = Vector2.zero;
+            diamondRect.anchoredPosition = new Vector2(ScopeCentreX - 5f, ScopeCentreY - 5f);
+            diamondRect.sizeDelta = new Vector2(10f, 10f);
+            diamondRect.rotation = Quaternion.Euler(0f, 0f, 45f);
+
+            // Pooled blips + labels (built once, repositioned per
+            // refresh — no per-frame allocations).
+            for (int i = 0; i < MaxBlips; i++)
+            {
+                GameObject dot = new GameObject("RadarDot" + i);
+                dot.transform.SetParent(panel.transform, false);
+                Image dotImage = dot.AddComponent<Image>();
+                dotImage.raycastTarget = false;
+                dotImages[i] = dotImage;
+                dotRects[i] = dot.GetComponent<RectTransform>();
+                dotRects[i].anchorMin = Vector2.zero;
+                dotRects[i].anchorMax = Vector2.zero;
+                dotRects[i].sizeDelta = new Vector2(10f, 10f);
+                dot.SetActive(false);
+
+                Text label = CreateText(panel.transform, "RadarLabel" + i,
+                    string.Empty, 12, TextColor, TextAnchor.MiddleLeft);
+                labelTexts[i] = label;
+                labelRects[i] = label.rectTransform;
+                labelRects[i].anchorMin = Vector2.zero;
+                labelRects[i].anchorMax = Vector2.zero;
+                labelRects[i].sizeDelta = new Vector2(LabelW, LabelH);
+                label.gameObject.SetActive(false);
+            }
+
+            // Nearest-target list rows (exact distance only —
+            // names live on the scope labels; the 54 px column
+            // cannot fit "Name — dist").
+            for (int i = 0; i < MaxListRows; i++)
+            {
+                Text row = CreateText(panel.transform, "RadarRow" + i,
+                    string.Empty, 12, TextColor, TextAnchor.MiddleLeft);
+                RectTransform rowRect = row.rectTransform;
+                rowRect.anchorMin = Vector2.zero;
+                rowRect.anchorMax = Vector2.zero;
+                rowRect.anchoredPosition = new Vector2(ListX, 14f + i * 22f);
+                rowRect.sizeDelta = new Vector2(ListW, 20f);
+                listTexts[i] = row;
+            }
+
+            panel.SetActive(false);
+        }
+
+        private static void AddLine(Transform parent, string name,
+            float x, float y, float w, float h, Color color)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.zero;
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(w, h);
+        }
+
+        private static Text CreateText(Transform parent, string name, string content,
+            int fontSize, Color color, TextAnchor anchor)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Text text = go.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = anchor;
+            text.text = content;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private void Refresh()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                HidePanel();
+                return;
+            }
+            VehicleController vehicle = gameManager.PlayerVehicle;
+            if (vehicle == null)
+            {
+                HidePanel();
+                return;
+            }
+            // Diving hides the radar — the sonar (#129) covers the
+            // water. Everything else (driving, flying, space) shows
+            // it; atmospheric flight is the land regime.
+            if (vehicle.IsDiving)
+            {
+                HidePanel();
+                return;
+            }
+
+            bool inSpace = JumpGateSystem.IsInSpace;
+            float range = inSpace ? SpaceRange : LandRange;
+            WorldId world = GameManager.CurrentWorld;
+            Vector3 playerPos = vehicle.transform.position;
+            float playerYaw = vehicle.transform.eulerAngles.y;
+
+            contacts.Clear();
+            if (inSpace)
+            {
+                CollectSpace(world);
+            }
+            else
+            {
+                CollectLand(world);
+            }
+
+            // Nearest first; the range filter then just walks off
+            // the end of the sorted list.
+            contacts.Sort(CompareContact);
+            int inRange = 0;
+            while (inRange < contacts.Count && contacts[inRange].DistXZ <= range)
+            {
+                inRange++;
+            }
+            int shown = Mathf.Min(inRange, MaxBlips);
+            int labelled = Mathf.Min(shown, MaxLabels);
+
+            // Heading-up: rotate the world offset into the player's
+            // frame (forward = up on the scope).
+            Quaternion invRot = Quaternion.Inverse(Quaternion.Euler(0f, playerYaw, 0f));
+            for (int i = 0; i < shown; i++)
+            {
+                Vector3 rel = contacts[i].Position - playerPos;
+                Vector3 local = invRot * rel;
+                float sx = local.x / range * ScopeRadius;
+                float sy = local.z / range * ScopeRadius;
+                float mag = Mathf.Sqrt(sx * sx + sy * sy);
+                if (mag > ScopeRadius)
+                {
+                    sx *= ScopeRadius / mag;
+                    sy *= ScopeRadius / mag;
+                }
+                scopeXs[i] = sx;
+                scopeYs[i] = sy;
+
+                dotRects[i].anchoredPosition = new Vector2(
+                    ScopeCentreX + sx - 5f, ScopeCentreY + sy - 5f);
+                dotImages[i].color = contacts[i].Color;
+                dotImages[i].gameObject.SetActive(true);
+            }
+            for (int i = shown; i < MaxBlips; i++)
+            {
+                dotImages[i].gameObject.SetActive(false);
+                labelTexts[i].gameObject.SetActive(false);
+            }
+
+            // Scope labels for the nearest few, de-overlapped
+            // vertically (same shape as the station markers).
+            for (int i = 0; i < labelled; i++)
+            {
+                labelOrder[i] = i;
+                labelYs[i] = ScopeCentreY + scopeYs[i];
+            }
+            for (int a = 0; a < labelled; a++)
+            {
+                for (int b = a + 1; b < labelled; b++)
+                {
+                    if (labelYs[labelOrder[b]] < labelYs[labelOrder[a]])
+                    {
+                        int t = labelOrder[a];
+                        labelOrder[a] = labelOrder[b];
+                        labelOrder[b] = t;
+                    }
+                }
+            }
+            float prevY = -1000f;
+            for (int k = 0; k < labelled; k++)
+            {
+                int i = labelOrder[k];
+                float y = labelYs[i];
+                if (y < prevY + LabelMinGap)
+                {
+                    y = prevY + LabelMinGap;
+                }
+                y = Mathf.Clamp(y, 20f, 134f);
+                labelYs[i] = y;
+                prevY = y;
+            }
+            for (int i = 0; i < labelled; i++)
+            {
+                Text label = labelTexts[i];
+                label.text = TruncateName(contacts[i].Name);
+                label.color = contacts[i].Color;
+                if (scopeXs[i] > 0f)
+                {
+                    // Dot on the right half — label to its left so
+                    // it never runs into the list column.
+                    label.alignment = TextAnchor.MiddleRight;
+                    labelRects[i].anchoredPosition = new Vector2(
+                        ScopeCentreX + scopeXs[i] - 8f - LabelW, labelYs[i] - LabelH * 0.5f);
+                }
+                else
+                {
+                    label.alignment = TextAnchor.MiddleLeft;
+                    labelRects[i].anchoredPosition = new Vector2(
+                        ScopeCentreX + scopeXs[i] + 8f, labelYs[i] - LabelH * 0.5f);
+                }
+                label.gameObject.SetActive(true);
+            }
+            for (int i = labelled; i < MaxBlips; i++)
+            {
+                labelTexts[i].gameObject.SetActive(false);
+            }
+
+            // Nearest-target list (exact distance; names are on
+            // the scope labels).
+            int rows = Mathf.Min(shown, MaxListRows);
+            for (int i = 0; i < rows; i++)
+            {
+                listTexts[i].text = FormatDistance(contacts[i].DistXZ);
+                listTexts[i].color = contacts[i].Color;
+            }
+            for (int i = rows; i < MaxListRows; i++)
+            {
+                listTexts[i].text = string.Empty;
+            }
+
+            titleText.text = inSpace ? "RADAR · SPACE · 10 km" : "RADAR · LAND · 2.5 km";
+            panel.SetActive(true);
+        }
+
+        private void HidePanel()
+        {
+            if (panel != null)
+            {
+                panel.SetActive(false);
+            }
+        }
+
+        private static int CompareContact(Contact a, Contact b)
+        {
+            return a.DistXZ.CompareTo(b.DistXZ);
+        }
+
+        private void AddContact(string name, Vector3 pos, Color color, Vector3 playerPos)
+        {
+            Vector3 rel = pos - playerPos;
+            float dist = Mathf.Sqrt(rel.x * rel.x + rel.z * rel.z);
+            contacts.Add(new Contact
+            {
+                Name = name,
+                Position = pos,
+                Color = color,
+                DistXZ = dist,
+            });
+        }
+
+        private void CollectLand(WorldId world)
+        {
+            GameManager gameManager = GameManager.Instance;
+            Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
+
+            TownId[] towns = WorldData.GroundTownsFor(world);
+            for (int i = 0; i < towns.Length; i++)
+            {
+                AddContact(MissionText.TownName(towns[i]),
+                    WorldData.TownPos(towns[i]), TownColor, playerPos);
+            }
+            TownId[] mineTowns = world == WorldId.Vossk ? VosskMineTowns : TerranMineTowns;
+            for (int i = 0; i < mineTowns.Length; i++)
+            {
+                AddContact(MissionText.TownName(mineTowns[i]),
+                    WorldData.TownPos(mineTowns[i]), TownColor, playerPos);
+            }
+            AddContact("Jump Gate",
+                JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
+            AddContact("Return Gate",
+                JumpGateSystem.ReturnGatePositionFor(world), GateColor, playerPos);
+            AddContact(world == WorldId.Vossk ? "Vossk Station" : "Binon Station",
+                JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
+            AddContact("Moon Station",
+                MoonStation.PadPositionFor(world), TownColor, playerPos);
+
+            NpcSpawner spawner = NpcSpawner.InstanceFor(world);
+            if (spawner != null)
+            {
+                List<NpcAI> live = spawner.GetLiveNpcs();
+                for (int i = 0; i < live.Count; i++)
+                {
+                    NpcAI npc = live[i];
+                    if (npc == null || npc.transform == null)
+                    {
+                        continue;
+                    }
+                    VehicleData data = VehicleData.Get(npc.Vehicle);
+                    string name = data != null && !string.IsNullOrEmpty(data.DisplayName)
+                        ? data.DisplayName : npc.Vehicle.ToString();
+                    Color color = npc.IsPolice ? PoliceColor
+                        : (npc.IsHostile ? HostileColor : NpcColor);
+                    AddContact(name, npc.transform.position, color, playerPos);
+                }
+            }
+
+            creatureSnapshots.Clear();
+            CreatureSpawner.CollectLiveCreatures(world, creatureSnapshots);
+            for (int i = 0; i < creatureSnapshots.Count; i++)
+            {
+                CreatureSpawner.CreatureSnapshot s = creatureSnapshots[i];
+                if (s.InWater)
+                {
+                    continue;
+                }
+                AddContact(s.Name, s.Position, AnimalColor, playerPos);
+            }
+        }
+
+        private void CollectSpace(WorldId world)
+        {
+            GameManager gameManager = GameManager.Instance;
+            Vector3 playerPos = gameManager.PlayerVehicle.transform.position;
+
+            AddContact(world == WorldId.Vossk ? "Vossk Station" : "Binon Station",
+                JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
+            AddContact("Moon Station",
+                MoonStation.PadPositionFor(world), TownColor, playerPos);
+            AddContact("World Gate",
+                JumpGateSystem.InterWorldGatePositionFor(world), GateColor, playerPos);
+            AddContact("Jump Gate",
+                JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
+
+            TownId[] towns = WorldData.GroundTownsFor(world);
+            for (int i = 0; i < towns.Length; i++)
+            {
+                AddContact(MissionText.TownName(towns[i]),
+                    WorldData.TownPos(towns[i]), TownColor, playerPos);
+            }
+
+            trafficSnapshots.Clear();
+            SpaceTraffic.CollectShips(world, trafficSnapshots);
+            for (int i = 0; i < trafficSnapshots.Count; i++)
+            {
+                AddContact("Traffic Ship", trafficSnapshots[i].Position,
+                    TrafficColor, playerPos);
+            }
+
+            asteroidSnapshots.Clear();
+            SpaceAsteroids.CollectAsteroids(world, asteroidSnapshots);
+            for (int i = 0; i < asteroidSnapshots.Count; i++)
+            {
+                AddContact("Asteroid " + asteroidSnapshots[i].Class,
+                    asteroidSnapshots[i].Position, AsteroidColor, playerPos);
+            }
+
+            drifterSnapshots.Clear();
+            SpaceCreatures.CollectDrifters(world, drifterSnapshots);
+            for (int i = 0; i < drifterSnapshots.Count; i++)
+            {
+                AddContact(PrettyDrifterName(drifterSnapshots[i].Name),
+                    drifterSnapshots[i].Position, SpaceCreatureColor, playerPos);
+            }
+        }
+
+        private static string PrettyDrifterName(string modelName)
+        {
+            if (modelName == "SpaceWhale")
+            {
+                return "Space Whale";
+            }
+            if (modelName == "VoidJellyfish")
+            {
+                return "Void Jellyfish";
+            }
+            return modelName;
+        }
+
+        private static string TruncateName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return string.Empty;
+            }
+            if (name.Length <= LabelMaxChars)
+            {
+                return name;
+            }
+            return name.Substring(0, LabelMaxChars - 1) + "…";
+        }
+
+        private static string FormatDistance(float metres)
+        {
+            if (metres < 1000f)
+            {
+                return Mathf.RoundToInt(metres) + " m";
+            }
+            return (metres / 1000f).ToString("0.0") + " km";
+        }
+    }
+}

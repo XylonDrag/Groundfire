@@ -1335,6 +1335,44 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-05 (build #130, Jesse — radar on land and in
+        // space): a read-only snapshot of one world's live traffic
+        // ships for the radar scope. Read-only by construction —
+        // it copies positions into the caller's list, never touches
+        // the ships array, never respawns or moves anything. The
+        // ships carry no per-ship display name (they are built as
+        // "SpaceTrafficShip{i}"), so the snapshot carries position
+        // only and the radar labels them "Traffic Ship".
+        public struct TrafficShipSnapshot
+        {
+            public Vector3 Position;
+        }
+
+        public static void CollectShips(WorldId world,
+            System.Collections.Generic.List<TrafficShipSnapshot> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+            SpaceTraffic traffic = InstanceFor(world);
+            if (traffic == null)
+            {
+                return;
+            }
+            for (int i = 0; i < traffic.ships.Length; i++)
+            {
+                GameObject ship = traffic.ships[i];
+                if (ship != null)
+                {
+                    results.Add(new TrafficShipSnapshot
+                    {
+                        Position = ship.transform.position,
+                    });
+                }
+            }
+        }
+
         // 2026-12-01 (Jesse): no outside vehicles visible inside the
         // hangar — while the garage is open every traffic ship has
         // its renderers switched off, and they are switched back on
@@ -1625,6 +1663,20 @@ namespace Groundfire
         private static WorldId s_createWorld = WorldId.Terran;
         private static bool s_vosskBuilt;
 
+        // 2026-12-05 (build #130, Jesse — radar on land and in
+        // space): the belt had no singleton ("nothing looks the
+        // belt up"), but the radar does — one instance per world,
+        // same pattern as SpaceTraffic / SpaceCreatures. Read-only
+        // lookup only; nothing else reads it.
+        private static readonly System.Collections.Generic.Dictionary<WorldId, SpaceAsteroids> s_instances =
+            new System.Collections.Generic.Dictionary<WorldId, SpaceAsteroids>();
+
+        public static SpaceAsteroids InstanceFor(WorldId world)
+        {
+            SpaceAsteroids found;
+            return s_instances.TryGetValue(world, out found) ? found : null;
+        }
+
         /// <summary>Which world's station this belt orbits.</summary>
         public WorldId World { get; private set; }
 
@@ -1641,10 +1693,54 @@ namespace Groundfire
             s_vosskBuilt = true;
         }
 
+        // 2026-12-05 (build #130): a read-only snapshot of one
+        // world's live asteroids for the radar scope. Read-only by
+        // construction — it copies class + position into the
+        // caller's list, never touches the asteroids array, never
+        // respawns or moves anything.
+        public struct AsteroidSnapshot
+        {
+            public AsteroidClass Class;
+            public Vector3 Position;
+        }
+
+        public static void CollectAsteroids(WorldId world,
+            System.Collections.Generic.List<AsteroidSnapshot> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+            SpaceAsteroids belt = InstanceFor(world);
+            if (belt == null)
+            {
+                return;
+            }
+            for (int i = 0; i < belt.asteroids.Length; i++)
+            {
+                GameObject go = belt.asteroids[i];
+                if (go == null)
+                {
+                    continue;
+                }
+                Asteroid rock = go.GetComponent<Asteroid>();
+                results.Add(new AsteroidSnapshot
+                {
+                    Class = rock != null ? rock.Class : AsteroidClass.C,
+                    Position = go.transform.position,
+                });
+            }
+        }
+
         private void Awake()
         {
             World = s_createWorld;
             s_createWorld = WorldId.Terran;
+            if (s_instances.ContainsKey(World))
+            {
+                Debug.LogWarning("[SpaceAsteroids] A second instance for world " + World + " registered — replacing the old one.");
+            }
+            s_instances[World] = this;
         }
 
         private void Start()
@@ -1754,6 +1850,7 @@ namespace Groundfire
         private struct Drifter
         {
             public Transform transform;
+            public string name;        // 2026-12-05 (build #130): the model name ("SpaceWhale" / "VoidJellyfish") — the radar labels drifters by it.
             public Vector3 centre;
             public float radius;
             public float angularSpeed;
@@ -1809,6 +1906,45 @@ namespace Groundfire
                 {
                     c.SetGarageHidden(hidden);
                 }
+            }
+        }
+
+        // 2026-12-05 (build #130, Jesse — radar on land and in
+        // space): a read-only snapshot of one world's live space
+        // creatures for the radar scope. Read-only by construction
+        // — it copies name + position into the caller's list, never
+        // touches the drifters list, never respawns or moves
+        // anything.
+        public struct DrifterSnapshot
+        {
+            public string Name;
+            public Vector3 Position;
+        }
+
+        public static void CollectDrifters(WorldId world,
+            System.Collections.Generic.List<DrifterSnapshot> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+            SpaceCreatures creatures = InstanceFor(world);
+            if (creatures == null)
+            {
+                return;
+            }
+            for (int i = 0; i < creatures.drifters.Count; i++)
+            {
+                Drifter d = creatures.drifters[i];
+                if (d.transform == null)
+                {
+                    continue;
+                }
+                results.Add(new DrifterSnapshot
+                {
+                    Name = d.name,
+                    Position = d.transform.position,
+                });
             }
         }
 
@@ -1938,6 +2074,7 @@ namespace Groundfire
             // No collider, no health, no AI — ambient by construction.
             Drifter d = new Drifter();
             d.transform = go.transform;
+            d.name = modelName;
             d.centre = centre;
             d.radius = radius;
             d.angularSpeed = angularSpeed;

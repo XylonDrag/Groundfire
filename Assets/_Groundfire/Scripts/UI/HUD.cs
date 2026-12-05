@@ -170,6 +170,13 @@ namespace Groundfire
         private const float StationMarkerEdgeMargin = 64f;
         private const float StationMarkerHideDistance = 100f;
         private Canvas hudCanvas;
+
+        // 2026-12-05 (build #130, Jesse — radar on land and in
+        // space): the radar scope lives in its own component
+        // (RadarScope) but parents its panel to this canvas, so it
+        // hides with the garage / menu / photo mode exactly like
+        // the rest of the HUD. HUD owns nothing else about it.
+        public Canvas HudCanvas { get { return hudCanvas; } }
         private Camera markerCamera;
         private GameObject[] markerObjs = new GameObject[MaxStationMarkers];
         private Text[] markerTexts = new Text[MaxStationMarkers];
@@ -2304,6 +2311,13 @@ namespace Groundfire
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.matchWidthOrHeight = 0.5f;
             canvasObj.AddComponent<GraphicRaycaster>();
+
+            // 2026-12-05 (build #130): the radar scope builds its
+            // panel on this canvas NOW — early sibling, so the
+            // station markers, toasts and other HUD text draw above
+            // it. RadarScope updates itself; HUD owns nothing else
+            // about it.
+            RadarScope.EnsureExists();
 
             // Damage-flash vignette (fullscreen, never intercepts touches).
             GameObject flashObj = new GameObject("DamageFlash");
