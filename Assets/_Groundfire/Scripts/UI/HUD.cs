@@ -55,6 +55,25 @@ namespace Groundfire
         private bool trackerExpanded = true;
 
         private Text speedText;
+        // 2026-12-05 (build #126, Jesse): speedometer — the true
+        // speed is MEASURED from the vehicle's actual displacement
+        // per frame, not read from VehicleController.Speed. Speed is
+        // a commanded along-path scalar: it misses the hill-jump
+        // vertical velocity, the dodge lateral burst (18 m/s) and
+        // the maneuver lateral slide, all of which are real
+        // displacement the player feels. Displacement magnitude is
+        // the 3D speed (climb / dive / jump vertical included) in
+        // every mode — drive, fly, dive, space — and both worlds,
+        // because the HUD is shared and the measurement is
+        // mode-blind. Teleports (jump gate, respawn, moon wrap)
+        // move thousands of metres in one frame; anything over
+        // TeleportSpeedGuard m/s is a teleport, not speed, so the
+        // last good value is held for that one frame.
+        private const float TeleportSpeedGuard = 500f;
+        private Vector3 lastSpeedPos;
+        private float lastSpeedTime;
+        private float lastTrueSpeed;
+        private bool speedMeasureReady;
         private Text creditsText;
         private Text cargoText;
         private Text repText;
@@ -1483,6 +1502,47 @@ namespace Groundfire
 
         // ---------- per-frame readouts ----------
 
+        /// <summary>Build #126 (Jesse): the speedometer's true
+        /// speed — the vehicle's actual displacement magnitude over
+        /// the time since the last readout, in m/s. 3D: climb,
+        /// dive, hill-jump vertical and dodge / maneuver lateral
+        /// displacement are all real movement, so they count. A
+        /// teleport (jump gate, respawn, moon wrap) displaces
+        /// thousands of metres in one frame; a reading over
+        /// TeleportSpeedGuard is held at the last good value for
+        /// that one frame instead of flashing a huge number. The
+        /// first call only arms the measurement and returns 0.
+        /// RefreshReadouts runs every 0.2 s, so the number updates
+        /// 5 times a second — the average speed over the last
+        /// 0.2 s, which is what a speedometer shows.</summary>
+        private float MeasureTrueSpeed(VehicleController vehicle)
+        {
+            float now = Time.time;
+            Vector3 pos = vehicle.transform.position;
+            if (!speedMeasureReady)
+            {
+                lastSpeedPos = pos;
+                lastSpeedTime = now;
+                lastTrueSpeed = 0f;
+                speedMeasureReady = true;
+                return 0f;
+            }
+            float dt = now - lastSpeedTime;
+            if (dt <= 0.0001f)
+            {
+                return lastTrueSpeed;
+            }
+            float measured = (pos - lastSpeedPos).magnitude / dt;
+            lastSpeedPos = pos;
+            lastSpeedTime = now;
+            if (measured > TeleportSpeedGuard)
+            {
+                return lastTrueSpeed;
+            }
+            lastTrueSpeed = measured;
+            return measured;
+        }
+
         private void RefreshReadouts()
         {
             GameManager gameManager = GameManager.Instance;
@@ -1514,12 +1574,26 @@ namespace Groundfire
             VehicleController vehicle = gameManager.PlayerVehicle;
             if (vehicle == null)
             {
+                // 2026-12-05 (build #126): no vehicle — show 0
+                // instead of leaving the last speed frozen on
+                // screen (the old code returned here without
+                // touching the text).
+                if (speedText != null)
+                {
+                    speedText.text = "0 m/s";
+                }
                 return;
             }
             if (speedText != null)
             {
-                int kmh = Mathf.RoundToInt(vehicle.Speed * 3.6f);
-                speedText.text = kmh + " km/h";
+                // 2026-12-05 (build #126): true speed in m/s, the
+                // game's own unit — measured displacement, so it
+                // is right in every mode (drive / fly / dive /
+                // space) and both worlds; the old Speed * 3.6
+                // km/h was the commanded along-path scalar and
+                // under-read jumps, dodges and maneuver slides.
+                int ms = Mathf.RoundToInt(MeasureTrueSpeed(vehicle));
+                speedText.text = ms + " m/s";
             }
             if (vehicle.Health > maxHpObserved)
             {
@@ -2121,7 +2195,7 @@ namespace Groundfire
             driveRect.anchoredPosition = new Vector2(0f, 12f);
             driveRect.sizeDelta = new Vector2(340f, 106f);
             drivePanelRect = driveRect;
-            speedText = CreateText(drivePanel.transform, "Speed", "0 km/h", 28,
+            speedText = CreateText(drivePanel.transform, "Speed", "0 m/s", 28,
                 TextColor, TextAnchor.MiddleCenter);
             AnchorTextFull(speedText, 8f, -4f, -8f, -34f);
             shieldLabelText = CreateText(drivePanel.transform, "ShieldLabel", "SHIELD", 18,
