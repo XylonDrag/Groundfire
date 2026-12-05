@@ -159,7 +159,9 @@ namespace Groundfire
             {
                 Creature c = spawner.creatures[i];
                 if (c.kind != Kind.Fish && c.kind != Kind.Shark
-                    && c.kind != Kind.Whale && c.kind != Kind.Submersible)
+                    && c.kind != Kind.Whale && c.kind != Kind.Submersible
+                    && c.kind != Kind.VosskFish && c.kind != Kind.VosskAngler
+                    && c.kind != Kind.VosskWhale)
                 {
                     continue;
                 }
@@ -232,7 +234,9 @@ namespace Groundfire
         private static bool IsWaterKind(Kind kind)
         {
             return kind == Kind.Fish || kind == Kind.Shark
-                || kind == Kind.Whale || kind == Kind.Submersible;
+                || kind == Kind.Whale || kind == Kind.Submersible
+                || kind == Kind.VosskFish || kind == Kind.VosskAngler
+                || kind == Kind.VosskWhale;
         }
 
         private static string PrettyKindName(Kind kind)
@@ -253,6 +257,12 @@ namespace Groundfire
                 case Kind.FlyingGull: return "Flying Gull";
                 case Kind.GiantRat: return "Giant Rat";
                 case Kind.GiantMole: return "Giant Mole";
+                case Kind.VosskGrazer: return "Alien Grazer";
+                case Kind.VosskPredator: return "Alien Raptor";
+                case Kind.VosskScuttler: return "Alien Frog";
+                case Kind.VosskFish: return "Alien Fish";
+                case Kind.VosskAngler: return "Alien Angler";
+                case Kind.VosskWhale: return "Alien Whale";
                 default: return kind.ToString();
             }
         }
@@ -308,7 +318,14 @@ namespace Groundfire
         }
 
         private enum Kind { Fish, Shark, Whale, Bird, Pterodactyl, SkyFlyer, Submersible,
-            Deer, Wolf, Fox, FlyingEagle, FlyingGull, GiantRat, GiantMole }
+            Deer, Wolf, Fox, FlyingEagle, FlyingGull, GiantRat, GiantMole,
+            // 2026-12-05 (build #139 — Jesse: green alien animals in
+            // the Vossk homeworld only): the Vossk kinds replace the
+            // Terran kinds role for role — grazer/predator/scuttler
+            // on land, fish/angler/whale in the sea. Terran spawns
+            // exactly what it spawned before.
+            VosskGrazer, VosskPredator, VosskScuttler,
+            VosskFish, VosskAngler, VosskWhale }
 
         // 2026-12-04 (build #118 — Jesse: bigger, more land
         // animals; the 16 land animals were ~5 px from a driving
@@ -394,6 +411,81 @@ namespace Groundfire
                         new Color(0.3467f, 0.3467f, 0.3467f), // Grey
                     };
                     s.DoubleSided = new bool[] { true, true, true, true, true };
+                    break;
+                // 2026-12-05 (build #139 — Jesse: green alien
+                // animals in the Vossk homeworld only). The six
+                // models are Poly Pizza downloads, converted with
+                // the garagevehicles converter (see the MANIFEST.md
+                // per model under build139/converted/). All six are
+                // flat colours in the source — no texture — so the
+                // colours below ARE the in-game colour, in OBJ
+                // group order (== material index order). Vossk
+                // greens: mid #26A643, bright #20F060, dark
+                // #2E6F27. All six are nose +Z (verified from the
+                // GLB geometry + the converted previews), so
+                // YawOffset stays 0. Heights are the converted
+                // bbox heights from the manifests.
+                case "VosskGrazer": // Parasaurolophus by Quaternius, CC0 1.0
+                    s.Name = "VosskGrazer"; s.Folder = "Creatures/VosskGrazer"; s.Height = 0.958f;
+                    s.Colors = new Color[] {
+                        new Color(0.1804f, 0.4353f, 0.1529f), // LightYellow (dorsal) -> dark green
+                        new Color(0.1490f, 0.6510f, 0.2627f), // Green (body) -> mid green
+                        new Color(0.1255f, 0.9412f, 0.3765f), // LightGreen (belly) -> bright green
+                        new Color(0.1255f, 0.9412f, 0.3765f), // Red (crest) -> bright green
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true };
+                    break;
+                case "VosskPredator": // Velociraptor by Quaternius, CC0 1.0
+                    s.Name = "VosskPredator"; s.Folder = "Creatures/VosskPredator"; s.Height = 0.664f;
+                    s.Colors = new Color[] {
+                        new Color(0.1255f, 0.9412f, 0.3765f), // LightBrown (dorsal) -> bright green
+                        new Color(0.1490f, 0.6510f, 0.2627f), // Brown (body) -> mid green
+                        new Color(0.1804f, 0.4353f, 0.1529f), // Black (belly/claws) -> dark green
+                    };
+                    s.DoubleSided = new bool[] { true, true, true };
+                    break;
+                case "VosskScuttler": // Frog by jeremy, CC-BY 3.0
+                    s.Name = "VosskScuttler"; s.Folder = "Creatures/VosskScuttler"; s.Height = 1.078f;
+                    // Already green in the source (body #4CAF50); the
+                    // body is set to the exact Vossk mid green, the
+                    // eye rings and mouth line keep their own colours.
+                    s.Colors = new Color[] {
+                        new Color(0.1490f, 0.6510f, 0.2627f), // 4CAF50 (body) -> mid green
+                        new Color(0.1000f, 0.1000f, 0.1000f), // 1A1A1A (eyes) kept black
+                        new Color(1.0000f, 0.6012f, 0.0000f), // FF9800 (eye rings) kept orange
+                        new Color(0.9593f, 0.2478f, 0.1897f), // F44336 (mouth) kept red
+                    };
+                    s.DoubleSided = new bool[] { false, false, false, false };
+                    break;
+                case "VosskFish": // Fish (tuna) by Quaternius, CC0 1.0
+                    s.Name = "VosskFish"; s.Folder = "Creatures/VosskFish"; s.Height = 0.501f;
+                    s.Colors = new Color[] {
+                        new Color(0.1255f, 0.9412f, 0.3765f), // Bottom (belly) -> bright green
+                        new Color(0.1490f, 0.6510f, 0.2627f), // Top (back) -> mid green
+                        new Color(0.1804f, 0.4353f, 0.1529f), // Fins -> dark green
+                    };
+                    s.DoubleSided = new bool[] { true, true, true };
+                    break;
+                case "VosskAngler": // Anglerfish by Quaternius, CC0 1.0
+                    s.Name = "VosskAngler"; s.Folder = "Creatures/VosskAngler"; s.Height = 2.437f;
+                    s.Colors = new Color[] {
+                        new Color(1.0000f, 1.0000f, 1.0000f), // Teeth -> white
+                        new Color(0.1804f, 0.4353f, 0.1529f), // Fins -> dark green
+                        new Color(0.1490f, 0.6510f, 0.2627f), // Main (body) -> mid green
+                        new Color(0.5834f, 0.8750f, 0.9063f), // Light (lure bulb) kept cyan
+                        new Color(0.0859f, 0.0859f, 0.0859f), // Eyes kept near-black
+                        new Color(0.1255f, 0.9412f, 0.3765f), // Anglerfish_Light (face) -> bright green
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true, true, true };
+                    break;
+                case "VosskWhale": // Whale by jeremy, CC-BY 3.0
+                    s.Name = "VosskWhale"; s.Folder = "Creatures/VosskWhale"; s.Height = 2.645f;
+                    s.Colors = new Color[] {
+                        new Color(0.1490f, 0.6510f, 0.2627f), // 039BE5 (body) -> mid green
+                        new Color(0.1255f, 0.9412f, 0.3765f), // FFFFFF (belly) -> bright green
+                        new Color(0.1000f, 0.1000f, 0.1000f), // 1A1A1A (eye) kept black
+                    };
+                    s.DoubleSided = new bool[] { false, false, false };
                     break;
                 case "FlyingEagle": // Google Data Arts Team, CC-BY 3.0
                     s.Name = "FlyingEagle"; s.Folder = "Creatures/FlyingEagle"; s.Height = 1.37f;
@@ -763,12 +855,18 @@ namespace Groundfire
                     case Kind.Deer:
                     case Kind.Wolf:
                     case Kind.Fox:
+                    case Kind.VosskGrazer:
+                    case Kind.VosskPredator:
+                    case Kind.VosskScuttler:
                         land++;
                         break;
                     case Kind.Fish:
                     case Kind.Shark:
                     case Kind.Whale:
                     case Kind.Submersible:
+                    case Kind.VosskFish:
+                    case Kind.VosskAngler:
+                    case Kind.VosskWhale:
                         water++;
                         break;
                     default:
@@ -873,6 +971,16 @@ namespace Groundfire
             LoadModelKind(Kind.FlyingGull, "FlyingGull");
             LoadModelKind(Kind.GiantRat, "GiantRat");
             LoadModelKind(Kind.GiantMole, "GiantMole");
+            // 2026-12-05 (build #139 — Jesse: green alien animals
+            // in the Vossk homeworld only): the Vossk kinds load in
+            // both worlds like every other real-model kind — only
+            // SpawnAll picks which kind spawns where.
+            LoadModelKind(Kind.VosskGrazer, "VosskGrazer");
+            LoadModelKind(Kind.VosskPredator, "VosskPredator");
+            LoadModelKind(Kind.VosskScuttler, "VosskScuttler");
+            LoadModelKind(Kind.VosskFish, "VosskFish");
+            LoadModelKind(Kind.VosskAngler, "VosskAngler");
+            LoadModelKind(Kind.VosskWhale, "VosskWhale");
         }
 
         private void LoadModelKind(Kind kind, string modelName)
@@ -898,6 +1006,24 @@ namespace Groundfire
         private void SpawnAll()
         {
             System.Random rng = new System.Random(1337);
+            // 2026-12-05 (build #139 — Jesse: green alien animals
+            // in the Vossk homeworld only): the Vossk kinds replace
+            // the Terran kinds role for role — same counts, same
+            // homes, same roamers, same dive bands. Terran spawns
+            // exactly what it spawned before. The land heights come
+            // from the specs so the Spawn height and the spec Height
+            // can never drift (Update grounds land animals at
+            // ground + height/2 x scale).
+            bool vossk = World == WorldId.Vossk;
+            Kind fishKind = vossk ? Kind.VosskFish : Kind.Fish;
+            Kind sharkKind = vossk ? Kind.VosskAngler : Kind.Shark;
+            Kind whaleKind = vossk ? Kind.VosskWhale : Kind.Whale;
+            Kind grazerKind = vossk ? Kind.VosskGrazer : Kind.Deer;
+            Kind predatorKind = vossk ? Kind.VosskPredator : Kind.Wolf;
+            Kind scuttlerKind = vossk ? Kind.VosskScuttler : Kind.Fox;
+            float grazerHeight = GetCreatureModelSpec(vossk ? "VosskGrazer" : "Deer").Height;
+            float predatorHeight = GetCreatureModelSpec(vossk ? "VosskPredator" : "Wolf").Height;
+            float scuttlerHeight = GetCreatureModelSpec(vossk ? "VosskScuttler" : "Fox").Height;
             // Fish schools: by the bridge, over the trench, open ocean.
             Vector3[] schools = new Vector3[]
             {
@@ -915,7 +1041,7 @@ namespace Groundfire
                     // and ascend in the water): shallow band -3..-70 m.
                     // 2026-12-05 (build #123): school 1 is the roamer
                     // school — it follows the player over water.
-                    Spawn(Kind.Fish, school,
+                    Spawn(fishKind, school,
                         12f + (float)rng.NextDouble() * 12f,
                         0.10f + (float)rng.NextDouble() * 0.08f,
                         school.y - 4f + (float)rng.NextDouble() * 8f,
@@ -941,7 +1067,7 @@ namespace Groundfire
                     // 2026-12-03 (build #75): patrol band -5..-45 m.
                     // 2026-12-05 (build #123): patrol 1 is the roamer
                     // patrol — it follows the player over water.
-                    Spawn(Kind.Shark, home,
+                    Spawn(sharkKind, home,
                         30f + (float)rng.NextDouble() * 20f,
                         0.06f + (float)rng.NextDouble() * 0.03f,
                         home.y - 3f + (float)rng.NextDouble() * 6f,
@@ -965,7 +1091,7 @@ namespace Groundfire
                 {
                     // 2026-12-03 (build #75): deep band -50..-170 m,
                     // slow — a whale does not dart up and down.
-                    Spawn(Kind.Whale, home,
+                    Spawn(whaleKind, home,
                         60f, 0.025f + (float)rng.NextDouble() * 0.005f,
                         home.y, 4f + (float)rng.NextDouble() * 1f,
                         0.12f + (float)rng.NextDouble() * 0.03f, rng,
@@ -1066,11 +1192,11 @@ namespace Groundfire
             for (int i = 0; i < deerHomes.Length; i++)
             {
                 Vector3 home = deerHomes[i];
-                Spawn(Kind.Deer, home,
+                Spawn(grazerKind, home,
                     40f + (float)rng.NextDouble() * 40f,
                     0.05f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 1.94f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 1.94f, scale: LandAnimalScale, roamer: i % 3 == 0);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + grazerHeight * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, grazerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             Vector3[] wolfHomes = new Vector3[]
             {
@@ -1090,11 +1216,11 @@ namespace Groundfire
             for (int i = 0; i < wolfHomes.Length; i++)
             {
                 Vector3 home = wolfHomes[i];
-                Spawn(Kind.Wolf, home,
+                Spawn(predatorKind, home,
                     50f + (float)rng.NextDouble() * 40f,
                     0.06f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.77f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 0.77f, scale: LandAnimalScale, roamer: i % 3 == 0);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + predatorHeight * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, predatorHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             Vector3[] foxHomes = new Vector3[]
             {
@@ -1120,11 +1246,11 @@ namespace Groundfire
             for (int i = 0; i < foxHomes.Length; i++)
             {
                 Vector3 home = foxHomes[i];
-                Spawn(Kind.Fox, home,
+                Spawn(scuttlerKind, home,
                     30f + (float)rng.NextDouble() * 30f,
                     0.07f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.46f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 0.46f, scale: LandAnimalScale, roamer: i % 3 == 0);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + scuttlerHeight * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, scuttlerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
             // Google Data Arts Team, gull by Poly by Google, both
@@ -1442,7 +1568,8 @@ namespace Groundfire
                 Vector3 cur = c.transform.position;
                 float dxz = Vector2.Distance(
                     new Vector2(cur.x, cur.z), new Vector2(playerPos.x, playerPos.z));
-                bool isSea = c.kind == Kind.Fish || c.kind == Kind.Shark;
+                bool isSea = c.kind == Kind.Fish || c.kind == Kind.Shark
+                    || c.kind == Kind.VosskFish || c.kind == Kind.VosskAngler;
                 float far = isSea ? SeaRoamFarDistance : LandRoamFarDistance;
                 if (dxz < far)
                 {
