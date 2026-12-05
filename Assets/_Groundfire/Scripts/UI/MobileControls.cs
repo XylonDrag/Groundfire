@@ -1265,14 +1265,19 @@ namespace Groundfire
         private bool diveButtonsVisible;
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
         // radials): the old single ROLL button is gone — replaced by
-        // four radial mains. AIR STUNT A / AIR STUNT B open fly-only
-        // radials of 8 air maneuvers each; DRIVE STUNT A / B open
-        // drive-only radials of 5 ground maneuvers each. The mains
-        // keep the old ROLL poll pattern (fly-only / drive-only +
+        // radial mains. AIR STUNT A / AIR STUNT B opened fly-only
+        // radials of 8 air maneuvers each; DRIVE STUNT A / B opened
+        // drive-only radials of 5 ground maneuvers each.
+        // 2026-12-05 (build #135 — Jesse: one shared stunt-button
+        // pair for all four modes): the AIR STUNT mains are gone —
+        // ONE pair (STUNT A / B, at the old DRIVE STUNT positions)
+        // serves every mode, its labels switching with the mode
+        // (DRIVE / AIR / WATER / SPACE STUNT A/B — GetStuntMode).
+        // The mains keep the old ROLL poll pattern (mode-gated +
         // !ButtonsHidden, bright + disabled while a maneuver runs);
         // the radials are built once in BuildUI and hidden until
-        // opened. openRadial is 0 (none) or 1..6 (Air A, Air B,
-        // Ground A, Ground B, Water A, Water B).
+        // opened. openRadial is 0 (none) or 1..8 (Air A, Air B,
+        // Ground A, Ground B, Space A, Space B, Water A, Water B).
         // 2026-12-05 (build #133 — Jesse: water stunts): the
         // WATER STUNT A / B radials have NO buttons of their own
         // in this build — build #135 owns the one shared stunt
@@ -1286,14 +1291,6 @@ namespace Groundfire
         // transparent buttons tiling the screen around the main
         // joystick, so the stick still steers while a radial is
         // open — see BuildManeuverBlocker).
-        private Button airRollAButton;
-        private Button airRollBButton;
-        private Button groundRollAButton;
-        private Button groundRollBButton;
-        private bool airRollAVisible;
-        private bool airRollBVisible;
-        private bool groundRollAVisible;
-        private bool groundRollBVisible;
         // 2026-12-05 (build #134 — Jesse: space stunts): the
         // SPACE STUNT A / B radials have NO buttons of their own
         // in this build — build #135 owns the one shared stunt
@@ -1301,6 +1298,25 @@ namespace Groundfire
         // and opens these radials through the public
         // OpenSpaceStuntRadialA / OpenSpaceStuntRadialB methods
         // below. The option grids are built here like the others.
+        // 2026-12-05 (build #135): the ONE shared stunt pair —
+        // the old AIR STUNT mains are gone; the DRIVE STUNT mains
+        // became this pair (same GameObjects, same positions).
+        // stuntALabel / stuntBLabel are the cached label Texts so
+        // UpdateManeuverButtons can re-letter them per mode;
+        // currentStuntMode is the mode the labels last showed
+        // (StuntModeNone until the first poll); openRadialMode is
+        // the mode the open radial was opened in (StuntModeNone
+        // when none is open) — the radial closes when the mode
+        // leaves it, except the space radials, which ride the
+        // flying regime (see UpdateManeuverButtons).
+        private Button stuntAButton;
+        private Button stuntBButton;
+        private bool stuntAVisible;
+        private bool stuntBVisible;
+        private Text stuntALabel;
+        private Text stuntBLabel;
+        private int currentStuntMode = StuntModeNone;
+        private int openRadialMode = StuntModeNone;
         private bool maneuverButtonsRunning;
         private int openRadial;
         private SpecialManeuver pendingManeuver = SpecialManeuver.None;
@@ -1322,6 +1338,26 @@ namespace Groundfire
         private const int RadialSpaceB = 6;
         private const int RadialWaterA = 7;
         private const int RadialWaterB = 8;
+        // 2026-12-05 (build #135): the mode the shared stunt
+        // pair serves. Space wins over flying (IsFlying stays
+        // true in space); diving wins over both. The water mode
+        // also covers flying over the ocean and driving on the
+        // water surface (Jesse's widening, 2026-12-05): the
+        // plunge / nose dive / hydroplane are directly pickable
+        // from the pair in those states, not only via the
+        // dive-first route. Accepted trade-off: while flying
+        // over the ocean the pair reads WATER, not AIR; while
+        // driving on the surface it reads WATER, not DRIVE.
+        // Precedence: space > diving > water (ocean / surface)
+        // > flying > driving. StuntModeNone = no player vehicle
+        // or HIDE BUTTONS — the pair is hidden then, exactly as
+        // the old drive/air pairs were. Mode-based, not
+        // world-based: the same switch runs in Terran and Vossk.
+        private const int StuntModeNone = 0;
+        private const int StuntModeDrive = 1;
+        private const int StuntModeFly = 2;
+        private const int StuntModeDive = 3;
+        private const int StuntModeSpace = 4;
         // 2026-12-05 (build #134): the space option kinds, in
         // the same order as the grids in BuildManeuverRadials —
         // ApplySpaceRadialAvailability greys options by them
@@ -2814,24 +2850,137 @@ namespace Groundfire
         // The barrel roll itself is unchanged (pick BARREL in AIR
         // ROLL A, or fire the GoF3 right-stick / editor R key
         // through the untouched rollPressed edge).
-        private void OnAirRollATapped()
+        // 2026-12-05 (build #135 — Jesse: one shared stunt-button
+        // pair): the pair's taps dispatch by the CURRENT mode —
+        // each button opens that mode's radial (drive / air /
+        // water / space A or B). The water/space openers are the
+        // public methods build #133 / #134 expose (they toggle
+        // like every other main: tap opens, tap again closes, and
+        // ToggleRadial plays the click once).
+        private void OnStuntATapped()
         {
-            ToggleRadial(RadialAirA);
+            switch (GetStuntMode())
+            {
+                case StuntModeDrive: ToggleRadial(RadialGroundA); break;
+                case StuntModeFly: ToggleRadial(RadialAirA); break;
+                case StuntModeDive: OpenWaterStuntRadialA(); break;
+                case StuntModeSpace: OpenSpaceStuntRadialA(); break;
+            }
         }
 
-        private void OnAirRollBTapped()
+        private void OnStuntBTapped()
         {
-            ToggleRadial(RadialAirB);
+            switch (GetStuntMode())
+            {
+                case StuntModeDrive: ToggleRadial(RadialGroundB); break;
+                case StuntModeFly: ToggleRadial(RadialAirB); break;
+                case StuntModeDive: OpenWaterStuntRadialB(); break;
+                case StuntModeSpace: OpenSpaceStuntRadialB(); break;
+            }
         }
 
-        private void OnGroundRollATapped()
+        // 2026-12-05 (build #135): the mode the shared stunt
+        // pair currently serves, from the player vehicle alone
+        // (no world branch — Terran and Vossk switch alike).
+        // Space wins over flying (IsFlying stays true in space);
+        // diving wins over both; otherwise flying, else driving.
+        // 2026-12-05 (build #135 widening — Jesse): the water
+        // mode also covers flying over the ocean and driving on
+        // the water surface, so the plunge / nose dive /
+        // hydroplane are directly pickable from the pair instead
+        // of only via the dive-first route. Accepted trade-off:
+        // while flying over the ocean the pair reads WATER, not
+        // AIR; while driving on the surface it reads WATER, not
+        // DRIVE. Precedence: space > diving > water-over-ocean /
+        // water-surface > flying > driving.
+        private int GetStuntMode()
         {
-            ToggleRadial(RadialGroundA);
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            if (vehicle == null || ButtonsHidden)
+            {
+                return StuntModeNone;
+            }
+            if (JumpGateSystem.IsInSpace)
+            {
+                return StuntModeSpace;
+            }
+            if (vehicle.IsDiving)
+            {
+                return StuntModeDive;
+            }
+            if (vehicle.IsFlying)
+            {
+                // Flying over the ocean reads WATER: the same
+                // land-rect test the nose-dive gate uses (build
+                // #133), and not in the mine. No height limit —
+                // the plunge is pickable at any height over the
+                // water; the nose dive greys out until low
+                // (IsManeuverAvailable), like every other option.
+                if (!MineGateway.IsUnderground
+                    && OceanBuilder.IsOutsideLandRect(vehicle.transform.position))
+                {
+                    return StuntModeDive;
+                }
+                return StuntModeFly;
+            }
+            // Driving on the water surface reads WATER: build
+            // #133's surface helper (outside the land rect,
+            // seabed below the surface) — now public for this
+            // call. The hydroplane is then directly pickable.
+            if (vehicle.IsOnWaterSurface())
+            {
+                return StuntModeDive;
+            }
+            return StuntModeDrive;
         }
 
-        private void OnGroundRollBTapped()
+        // 2026-12-05 (build #135): re-letter the shared pair for
+        // the mode. Called only when the mode changes (Update-
+        // ManeuverButtons), never per frame. WATER STUNT A is the
+        // widest label (98.0 px at 12pt, Liberation Sans) — the
+        // re-fit grows the button to ~114 px on the first dive
+        // (FitButtonToLabel grows only, cap 116) and the centre
+        // never moves, so the pair stays clear of the slider.
+        private void SetStuntLabels(int mode)
         {
-            ToggleRadial(RadialGroundB);
+            string labelA;
+            string labelB;
+            switch (mode)
+            {
+                case StuntModeFly:
+                    labelA = "AIR STUNT A";
+                    labelB = "AIR STUNT B";
+                    break;
+                case StuntModeDive:
+                    labelA = "WATER STUNT A";
+                    labelB = "WATER STUNT B";
+                    break;
+                case StuntModeSpace:
+                    labelA = "SPACE STUNT A";
+                    labelB = "SPACE STUNT B";
+                    break;
+                default:
+                    labelA = "DRIVE STUNT A";
+                    labelB = "DRIVE STUNT B";
+                    break;
+            }
+            if (stuntALabel != null && stuntALabel.text != labelA)
+            {
+                stuntALabel.text = labelA;
+                if (stuntAButton != null)
+                {
+                    FitButtonToLabel(stuntAButton.gameObject, 116f, ButtonLabelPad);
+                }
+            }
+            if (stuntBLabel != null && stuntBLabel.text != labelB)
+            {
+                stuntBLabel.text = labelB;
+                if (stuntBButton != null)
+                {
+                    FitButtonToLabel(stuntBButton.gameObject, 116f, ButtonLabelPad);
+                }
+            }
         }
 
         // 2026-12-05 (build #134 — Jesse: space stunts): the
@@ -2885,6 +3034,11 @@ namespace Groundfire
         {
             CloseManeuverRadial();
             openRadial = radial;
+            // 2026-12-05 (build #135): remember the mode this
+            // radial was opened in — UpdateManeuverButtons closes
+            // it when the mode leaves it (space radials excepted:
+            // they ride the flying regime, see there).
+            openRadialMode = GetStuntMode();
             SetRadialVisible(radial, true);
             if (radial == RadialSpaceA || radial == RadialSpaceB)
             {
@@ -2916,6 +3070,7 @@ namespace Groundfire
             {
                 SetRadialVisible(openRadial, false);
                 openRadial = RadialNone;
+                openRadialMode = StuntModeNone;
             }
             if (maneuverBlockerObj != null)
             {
@@ -2958,14 +3113,6 @@ namespace Groundfire
             CloseManeuverRadial();
         }
 
-        // 2026-12-03 (build #82): the four radial mains' poll —
-        // same pattern as the old ROLL poll it replaces (fly-only
-        // air mains, drive-only ground mains, + !ButtonsHidden;
-        // bright + disabled while a maneuver runs, like ROLL's
-        // bright-while-rolling). The two pairs never show together
-        // (fly-only vs drive-only are disjoint), and a radial is
-        // forced closed when its gating fails (mode change,
-        // garage, HIDE BUTTONS) or while a maneuver runs.
         // 2026-12-05 (build #134): grey out the space options
         // that cannot run where the vehicle is right now — the
         // six orbit stunts while still in the atmosphere, the
@@ -3047,12 +3194,33 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-03 (build #82): the radial mains' poll — same
+        // pattern as the old ROLL poll it replaces (mode-gated +
+        // !ButtonsHidden; bright + disabled while a maneuver runs,
+        // like ROLL's bright-while-rolling). 2026-12-05 (build
+        // #135 — Jesse: one shared stunt-button pair): the pair
+        // shows in EVERY mode (hidden only with no vehicle or
+        // HIDE BUTTONS, exactly as the old drive/air pairs were)
+        // and its labels follow the mode — drive / fly / dive /
+        // space. A radial is forced closed when its gating fails
+        // (mode change, garage, HIDE BUTTONS) or while a maneuver
+        // runs. Space radials ride the flying regime (orbit and
+        // atmosphere are both flying — build #134): the radial
+        // stays open across the space/atmosphere boundary and the
+        // per-option availability greys by regime (the dive-to-
+        // orbit jump is only pickable from the atmosphere side).
+        // Water radials ride the water states (build #133): one
+        // radial serves three states — diving (the submerged
+        // three), flying low over the ocean (plunge, nose dive)
+        // and driving on the surface (hydroplane) — so it stays
+        // open across drive / fly / dive and closes only in space;
+        // the per-option availability greys by state. Every other
+        // radial closes the moment its mode leaves it
+        // (openRadialMode, set on open).
         private void UpdateManeuverButtons()
         {
             GameManager gameManager = GameManager.Instance;
             VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
-            bool flying = vehicle != null && vehicle.IsFlying && !ButtonsHidden;
-            bool driving = vehicle != null && !vehicle.IsFlying && !vehicle.IsDiving && !ButtonsHidden;
             bool maneuverRunning = vehicle != null
                 && (vehicle.IsBarrelRolling || vehicle.IsSpecialManeuverRunning);
             if (maneuverRunning != maneuverButtonsRunning)
@@ -3063,17 +3231,30 @@ namespace Groundfire
                     CloseManeuverRadial();
                 }
             }
-            SetManeuverMainButton(airRollAButton, flying, ref airRollAVisible, maneuverRunning);
-            SetManeuverMainButton(airRollBButton, flying, ref airRollBVisible, maneuverRunning);
-            SetManeuverMainButton(groundRollAButton, driving, ref groundRollAVisible, maneuverRunning);
-            SetManeuverMainButton(groundRollBButton, driving, ref groundRollBVisible, maneuverRunning);
+            int mode = GetStuntMode();
+            if (mode != StuntModeNone && mode != currentStuntMode)
+            {
+                currentStuntMode = mode;
+                SetStuntLabels(mode);
+            }
+            bool pairVisible = mode != StuntModeNone;
+            SetManeuverMainButton(stuntAButton, pairVisible, ref stuntAVisible, maneuverRunning);
+            SetManeuverMainButton(stuntBButton, pairVisible, ref stuntBVisible, maneuverRunning);
             if (openRadial != RadialNone)
             {
-                bool openGateOk = (openRadial == RadialAirA || openRadial == RadialAirB) ? flying
-                    : (openRadial == RadialSpaceA || openRadial == RadialSpaceB) ? flying
-                    : (openRadial == RadialWaterA || openRadial == RadialWaterB)
-                        ? (driving || flying || (vehicle != null && vehicle.IsDiving && !ButtonsHidden))
-                        : driving;
+                bool openGateOk;
+                if (openRadial == RadialSpaceA || openRadial == RadialSpaceB)
+                {
+                    openGateOk = mode == StuntModeFly || mode == StuntModeSpace;
+                }
+                else if (openRadial == RadialWaterA || openRadial == RadialWaterB)
+                {
+                    openGateOk = mode == StuntModeDrive || mode == StuntModeFly || mode == StuntModeDive;
+                }
+                else
+                {
+                    openGateOk = mode != StuntModeNone && openRadialMode == mode;
+                }
                 if (!openGateOk)
                 {
                     CloseManeuverRadial();
@@ -4567,97 +4748,72 @@ namespace Groundfire
             SetRimColor(missileButton.gameObject, RimRedOrange);
 
             // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
-            // radials): the old single ROLL button is gone — four
-            // radial mains in its place. 2026-12-04 (build #102 —
-            // Jesse: "put the air stunt B below the air stunt A
-            // and the drive stunt B below the drive stunt A"):
-            // the pairs are STACKED in one column at x 795 —
-            // AIR STUNT A / B (fly-only) at centres (795,327) /
-            // (795,237); DRIVE STUNT A / B (drive-only) at
-            // (795,147) / (795,57). Four 90 px rows (10 px gaps):
-            // B-below-A at the old rows would have collided with
-            // the row below, so the whole column re-spaced up.
-            // Stacking also clears the old speed-slider overlap
-            // on the B buttons' right edge (#97 known issue).
-            // All 84x80 except the drive mains at 107.3x80
-            // (their labels are longer). The old ROLL sat at
-            // (1112,395) with MISSILE / BOOST below, the tracker
-            // panel above, FLY / TARGET right and TASK / CAM /
-            // DRIVE left — no free arc in any direction, so the
-            // mains moved here (centre-left, clear of the
-            // joystick ring, the FLY column, and the GoF3 right
-            // stick). Each main is built at 18pt by CreateTapButton
-            // (which calls FitButtonToLabel internally), then reset
-            // to its designed size with a 12pt label and fitted
-            // again — the 18pt fit would leave the button too wide
-            // (115 px for AIR ROLL A). The cap keeps the final
-            // size exact (84 for the air mains, 116 for the ground
-            // mains — the ground fit needs 115.4). All four start
-            // hidden; the Update poll shows the fly pair while
-            // flying and the drive pair while driving.
-            airRollAButton = CreateTapButton("AirRollAButton", "AIR STUNT A", 84f);
-            RectTransform airRollARect = airRollAButton.GetComponent<RectTransform>();
-            airRollARect.anchorMin = new Vector2(1f, 0f);
-            airRollARect.anchorMax = new Vector2(1f, 0f);
-            airRollARect.sizeDelta = new Vector2(84f, 80f);
-            Text airRollALabel = airRollAButton.GetComponentInChildren<Text>();
-            if (airRollALabel != null)
+            // radials): the old single ROLL button is gone — radial
+            // mains in its place. 2026-12-04 (build #102 — Jesse:
+            // "put the air stunt B below the air stunt A and the
+            // drive stunt B below the drive stunt A"): the pairs
+            // were STACKED in one column at x 795 — AIR STUNT A / B
+            // (fly-only) at centres (795,327) / (795,237); DRIVE
+            // STUNT A / B (drive-only) at (795,147) / (795,57).
+            // 2026-12-05 (build #135 — Jesse: one shared stunt-
+            // button pair for all four modes): the AIR STUNT mains
+            // are GONE — this ONE pair, at the old DRIVE STUNT
+            // positions (centres (795,147) / (795,57)), serves
+            // every mode, its labels switching DRIVE / AIR / WATER
+            // / SPACE in UpdateManeuverButtons. The old AIR rows
+            // (795,327) / (795,237) are empty now — no water or
+            // space buttons were ever built there (builds #133 /
+            // #134 build radials only; #135 owns the pair). The
+            // pair keeps the drive mains' size (107.3x80, 12pt,
+            // fitted to a 116 cap): WATER STUNT A is the widest
+            // label (98.0 px), so the pair grows to ~114 px on
+            // the first dive and stays there (FitButtonToLabel
+            // grows only); the centre never moves and the 116 cap
+            // keeps it clear of the speed slider (left edge 910).
+            // The old ROLL sat at (1112,395) with MISSILE / BOOST
+            // below, the tracker panel above, FLY / TARGET right
+            // and TASK / CAM / DRIVE left — no free arc in any
+            // direction, so the mains moved here (centre-left,
+            // clear of the joystick ring, the FLY column, and the
+            // GoF3 right stick). Each main is built at 18pt by
+            // CreateTapButton (which calls FitButtonToLabel
+            // internally), then reset to its designed size with a
+            // 12pt label and fitted again — the 18pt fit would
+            // leave the button too wide (115 px for AIR ROLL A).
+            // The cap keeps the final size exact (116 for the
+            // shared pair — the drive fit needs 115.4). Both start
+            // hidden; the Update poll shows them in every mode.
+            stuntAButton = CreateTapButton("StuntAButton", "DRIVE STUNT A", 84f);
+            RectTransform stuntARect = stuntAButton.GetComponent<RectTransform>();
+            stuntARect.anchorMin = new Vector2(1f, 0f);
+            stuntARect.anchorMax = new Vector2(1f, 0f);
+            stuntARect.sizeDelta = new Vector2(107.3f, 80f);
+            stuntALabel = stuntAButton.GetComponentInChildren<Text>();
+            if (stuntALabel != null)
             {
-                airRollALabel.fontSize = 11;
+                stuntALabel.fontSize = 12;
             }
-            airRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 327f);
-            airRollAButton.onClick.AddListener(OnAirRollATapped);
-            FitButtonToLabel(airRollAButton.gameObject, 84f, ButtonLabelPad);
-            SetRimColor(airRollAButton.gameObject, RimOrange);
-            airRollAButton.gameObject.SetActive(false);
+            stuntARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 147f);
+            stuntAButton.onClick.AddListener(OnStuntATapped);
+            FitButtonToLabel(stuntAButton.gameObject, 116f, ButtonLabelPad);
+            SetRimColor(stuntAButton.gameObject, RimOrange);
+            stuntAButton.gameObject.SetActive(false);
 
-            airRollBButton = CreateTapButton("AirRollBButton", "AIR STUNT B", 84f);
-            RectTransform airRollBRect = airRollBButton.GetComponent<RectTransform>();
-            airRollBRect.anchorMin = new Vector2(1f, 0f);
-            airRollBRect.anchorMax = new Vector2(1f, 0f);
-            airRollBRect.sizeDelta = new Vector2(84f, 80f);
-            Text airRollBLabel = airRollBButton.GetComponentInChildren<Text>();
-            if (airRollBLabel != null)
+            stuntBButton = CreateTapButton("StuntBButton", "DRIVE STUNT B", 84f);
+            RectTransform stuntBRect = stuntBButton.GetComponent<RectTransform>();
+            stuntBRect.anchorMin = new Vector2(1f, 0f);
+            stuntBRect.anchorMax = new Vector2(1f, 0f);
+            stuntBRect.sizeDelta = new Vector2(107.3f, 80f);
+            stuntBLabel = stuntBButton.GetComponentInChildren<Text>();
+            if (stuntBLabel != null)
             {
-                airRollBLabel.fontSize = 11;
+                stuntBLabel.fontSize = 12;
             }
-            airRollBRect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 237f);
-            airRollBButton.onClick.AddListener(OnAirRollBTapped);
-            FitButtonToLabel(airRollBButton.gameObject, 84f, ButtonLabelPad);
-            SetRimColor(airRollBButton.gameObject, RimOrange);
-            airRollBButton.gameObject.SetActive(false);
-
-            groundRollAButton = CreateTapButton("GroundRollAButton", "DRIVE STUNT A", 84f);
-            RectTransform groundRollARect = groundRollAButton.GetComponent<RectTransform>();
-            groundRollARect.anchorMin = new Vector2(1f, 0f);
-            groundRollARect.anchorMax = new Vector2(1f, 0f);
-            groundRollARect.sizeDelta = new Vector2(107.3f, 80f);
-            Text groundRollALabel = groundRollAButton.GetComponentInChildren<Text>();
-            if (groundRollALabel != null)
-            {
-                groundRollALabel.fontSize = 12;
-            }
-            groundRollARect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 147f);
-            groundRollAButton.onClick.AddListener(OnGroundRollATapped);
-            FitButtonToLabel(groundRollAButton.gameObject, 116f, ButtonLabelPad);
-            SetRimColor(groundRollAButton.gameObject, RimOrange);
-            groundRollAButton.gameObject.SetActive(false);
-
-            groundRollBButton = CreateTapButton("GroundRollBButton", "DRIVE STUNT B", 84f);
-            RectTransform groundRollBRect = groundRollBButton.GetComponent<RectTransform>();
-            groundRollBRect.anchorMin = new Vector2(1f, 0f);
-            groundRollBRect.anchorMax = new Vector2(1f, 0f);
-            groundRollBRect.sizeDelta = new Vector2(107.3f, 80f);
-            Text groundRollBLabel = groundRollBButton.GetComponentInChildren<Text>();
-            if (groundRollBLabel != null)
-            {
-                groundRollBLabel.fontSize = 12;
-            }
-            groundRollBRect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 57f);
-            groundRollBButton.onClick.AddListener(OnGroundRollBTapped);
-            FitButtonToLabel(groundRollBButton.gameObject, 116f, ButtonLabelPad);
-            SetRimColor(groundRollBButton.gameObject, RimOrange);
-            groundRollBButton.gameObject.SetActive(false);
+            stuntBRect.anchoredPosition = new Vector2(-(safeRight + 485f), safeBottom + 57f);
+            stuntBButton.onClick.AddListener(OnStuntBTapped);
+            FitButtonToLabel(stuntBButton.gameObject, 116f, ButtonLabelPad);
+            SetRimColor(stuntBButton.gameObject, RimOrange);
+            stuntBButton.gameObject.SetActive(false);
 
             // 2026-11-29: boost charge bar — thin (80x10) bar directly
             // under the BOOST button (button bottom edge safeBottom+165,
