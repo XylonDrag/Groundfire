@@ -40,9 +40,10 @@
 //     subs, all inside the original 11-39 m band above the pad
 //     (radius 25-45 m, heights -987/-975/-963 m, cycled by modulo).
 //   Land animals (2026-11-30, Jesse: land creatures, real 3D
-//     models): Deer (6), Wolf (4), Fox (6) — wandering the open
-//     mainland on circular paths, following the terrain height
-//     (grounded). Models by Quaternius, CC0.
+//     models; 2026-12-04, build #118 — Jesse: bigger, more land
+//     animals): Deer (18), Wolf (12), Fox (18) at 2x scale —
+//     wandering beside the roads on circular paths, following
+//     the terrain height (grounded). Models by Quaternius, CC0.
 //   Sky birds (2026-11-30, Jesse: sky creatures, real 3D
 //     models): FlyingEagle (3) and FlyingGull (6) — soaring over
 //     the mainland + sky station like the pterodactyls. Eagle by
@@ -172,6 +173,18 @@ namespace Groundfire
 
         private enum Kind { Fish, Shark, Whale, Bird, Pterodactyl, SkyFlyer, Submersible,
             Deer, Wolf, Fox, FlyingEagle, FlyingGull, GiantRat, GiantMole }
+
+        // 2026-12-04 (build #118 — Jesse: bigger, more land
+        // animals; the 16 land animals were ~5 px from a driving
+        // position): all three land kinds at 2x scale — deer 4.0 m
+        // long, wolf 3.2 m, fox 2.0 m. Big-game size in real-world
+        // terms (a 2x deer is moose-sized), but the proportions are
+        // unchanged so they still read as deer/wolf/fox, and at game
+        // scale — where the player drives 7 m+ vehicles — 2x is what
+        // it takes to see them from the road. Counts tripled and
+        // homed beside the roads (see SpawnAll). Water, flying and
+        // mine creatures are untouched.
+        private const float LandAnimalScale = 2f;
 
         // ------------------------------------------------------------------
         // Real-model creatures (2026-11-30, Jesse: land/sky/space creatures
@@ -802,58 +815,97 @@ namespace Groundfire
                     diveHoldMin: 3f, diveHoldMax: 8f);
             }
             // Land animals (2026-11-30, Jesse: real 3D models — deer,
-            // wolf, fox by Quaternius, CC0). Wandering the open
-            // mainland on circular paths; grounded, so Update samples
-            // the terrain height under each animal every frame. Centres
-            // sit in open ground away from the three towns.
+            // wolf, fox by Quaternius, CC0; 2026-12-04, build #118 —
+            // Jesse: bigger, more land animals). Wandering beside the
+            // roads on circular paths; grounded, so Update samples
+            // the terrain height under each animal every frame. Every
+            // home sits 26-34 m off a road centreline (both verges,
+            // all ten road legs) and 170+ m from any town centre, so
+            // a driver passes them instead of them wandering empty
+            // open ground — and the orbit radius (40-80 m) carries
+            // them across the verge, sometimes over the road itself.
+            // At 2x scale a deer is 4.0 m long, a wolf 3.2 m, a fox
+            // 2.0 m. Counts: deer 18, wolf 12, fox 18.
             Vector3[] deerHomes = new Vector3[]
             {
-                new Vector3(-350f, 0f, 250f),
-                new Vector3(350f, 0f, -300f),
-                new Vector3(0f, 0f, 350f),
-                new Vector3(-500f, 0f, 100f),
-                new Vector3(500f, 0f, 200f),
-                new Vector3(-150f, 0f, -500f),
+                new Vector3(-302.5f, 0f, -545.1f),
+                new Vector3(122.3f, 0f, -567.9f),
+                new Vector3(417.3f, 0f, -483.1f),
+                new Vector3(506.3f, 0f, -265.6f),
+                new Vector3(277.2f, 0f, 37.5f),
+                new Vector3(149.8f, 0f, 396.3f),
+                new Vector3(-155.0f, 0f, 227.5f),
+                new Vector3(-446.8f, 0f, -226.6f),
+                new Vector3(-810.0f, 0f, -30.0f),
+                new Vector3(-1490.0f, 0f, 28.0f),
+                new Vector3(979.1f, 0f, -2.0f),
+                new Vector3(1575.9f, 0f, 42.5f),
+                new Vector3(-28.0f, 0f, 1300.0f),
+                new Vector3(-1970.0f, 0f, 700.0f),
+                new Vector3(-2032.0f, 0f, 1400.0f),
+                new Vector3(1970.0f, 0f, 683.7f),
+                new Vector3(2028.0f, 0f, 1937.1f),
+                new Vector3(-1000.0f, 0f, 2030.0f),
             };
             foreach (Vector3 home in deerHomes)
             {
                 Spawn(Kind.Deer, home,
                     40f + (float)rng.NextDouble() * 40f,
                     0.05f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.97f,
-                    0f, 0f, rng, 0f, true, 1.94f);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 1.94f * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, 1.94f, scale: LandAnimalScale);
             }
             Vector3[] wolfHomes = new Vector3[]
             {
-                new Vector3(-400f, 0f, -400f),
-                new Vector3(400f, 0f, 400f),
-                new Vector3(200f, 0f, 650f),
-                new Vector3(-650f, 0f, -100f),
+                new Vector3(-62.8f, 0f, -521.1f),
+                new Vector3(302.5f, 0f, -554.9f),
+                new Vector3(365.4f, 0f, -128.4f),
+                new Vector3(238.1f, 0f, 230.3f),
+                new Vector3(-273.2f, 0f, -13.4f),
+                new Vector3(-1235.0f, 0f, 30.0f),
+                new Vector3(1320.8f, 0f, 48.0f),
+                new Vector3(32.0f, 0f, 950.0f),
+                new Vector3(-2030.0f, 0f, 1100.0f),
+                new Vector3(2030.0f, 0f, 1253.4f),
+                new Vector3(-500.0f, 0f, 1972.0f),
+                new Vector3(1500.0f, 0f, 1970.0f),
             };
             foreach (Vector3 home in wolfHomes)
             {
                 Spawn(Kind.Wolf, home,
                     50f + (float)rng.NextDouble() * 40f,
                     0.06f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.39f,
-                    0f, 0f, rng, 0f, true, 0.77f);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.77f * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, 0.77f, scale: LandAnimalScale);
             }
             Vector3[] foxHomes = new Vector3[]
             {
-                new Vector3(-200f, 0f, 100f),
-                new Vector3(250f, 0f, 550f),
-                new Vector3(550f, 0f, -150f),
-                new Vector3(-550f, 0f, 550f),
-                new Vector3(100f, 0f, -600f),
-                new Vector3(700f, 0f, 300f),
+                new Vector3(-417.8f, 0f, -610.9f),
+                new Vector3(237.5f, 0f, -500.1f),
+                new Vector3(485.4f, 0f, -348.4f),
+                new Vector3(116.3f, 0f, 449.4f),
+                new Vector3(-113.3f, 0f, 431.6f),
+                new Vector3(-485.0f, 0f, -432.5f),
+                new Vector3(-555.0f, 0f, -30.0f),
+                new Vector3(-1745.0f, 0f, 26.0f),
+                new Vector3(640.9f, 0f, 70.0f),
+                new Vector3(1829.2f, 0f, -23.0f),
+                new Vector3(30.0f, 0f, 1650.0f),
+                new Vector3(-2028.0f, 0f, 300.0f),
+                new Vector3(-1970.0f, 0f, 1700.0f),
+                new Vector3(1970.0f, 0f, 341.8f),
+                new Vector3(2028.0f, 0f, 1595.2f),
+                new Vector3(-1500.0f, 0f, 1974.0f),
+                new Vector3(500.0f, 0f, 2030.0f),
+                new Vector3(1800.0f, 0f, 1972.0f),
             };
             foreach (Vector3 home in foxHomes)
             {
                 Spawn(Kind.Fox, home,
                     30f + (float)rng.NextDouble() * 30f,
                     0.07f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.23f,
-                    0f, 0f, rng, 0f, true, 0.46f);
+                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.46f * LandAnimalScale * 0.5f,
+                    0f, 0f, rng, 0f, true, 0.46f, scale: LandAnimalScale);
             }
             // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
             // Google Data Arts Team, gull by Poly by Google, both
@@ -889,7 +941,7 @@ namespace Groundfire
             float baseY, float bobAmp, float bobFreq, System.Random rng,
             float yawOffset = 0f, bool grounded = false, float height = 0f,
             float diveTopY = 0f, float diveBottomY = 0f, float diveSpeed = 0f,
-            float diveHoldMin = 2f, float diveHoldMax = 6f)
+            float diveHoldMin = 2f, float diveHoldMax = 6f, float scale = 1f)
         {
             if (!meshes.ContainsKey(kind))
             {
@@ -911,6 +963,11 @@ namespace Groundfire
             {
                 renderer.sharedMaterial = materials[kind];
             }
+            // 2026-12-04 (build #118): the land animals spawn at
+            // LandAnimalScale — every other kind passes the default
+            // 1f, so only deer/wolf/fox grow. Update grounds them
+            // with height * scale, so the ride height follows.
+            go.transform.localScale = Vector3.one * scale;
             // No collider, no health, no AI — ambient by construction.
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
             // orbit centre is this world's home — every home in
@@ -933,7 +990,7 @@ namespace Groundfire
             c.yawOffset = yawOffset;
             c.grounded = grounded;
             c.height = height;
-            c.scale = 1f;
+            c.scale = scale;
             // 2026-12-03 (build #75 — Jesse: NPCs that dive and
             // ascend in the water): a dive band (deep < shallow in
             // y) arms the depth cycle; no band (the defaults, and
