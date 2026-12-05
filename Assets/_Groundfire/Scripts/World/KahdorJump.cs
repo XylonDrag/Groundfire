@@ -15,7 +15,11 @@ namespace Groundfire
 /// is teleported to the destination the instant it reaches the
 /// ring. The portal despawns on arrival, on cancel and on abort,
 /// so it never persists and a second portal can never be left
-/// behind. Works from ground driving, flying and diving; the
+/// behind. 2026-12-05 (build #143, Jesse): the portal shows for
+/// five seconds before the vehicle travels — it swirls (spinning
+/// spiral + counter-rotating inner ring + pulse) while the
+/// vehicle is held in place, then the flight through it runs as
+/// before. Works from ground driving, flying and diving; the
 /// arrival sets the right mode per destination kind (grounded on
 /// land / the rig deck, flying at the sky pad / in space, diving
 /// stays diving at the water stations, grounded underground in
@@ -53,6 +57,15 @@ public class KahdorJump : MonoBehaviour
     private const float PortalThroughDistance = 5f;
     private const float PortalTimeout = 8f;
 
+    // 2026-12-05 (build #143, Jesse): the portal shows for five
+    // seconds before the vehicle travels. The hold is exactly
+    // PortalHoldDuration; the portal scales in from
+    // PortalHoldScaleStart over the first PortalHoldScaleTime
+    // while the vortex swirls.
+    private const float PortalHoldDuration = 5f;
+    private const float PortalHoldScaleStart = 0.6f;
+    private const float PortalHoldScaleTime = 1f;
+
     private GameObject portalRoot;
     private GameObject spiralDisc;
     private GameObject innerRing;
@@ -62,6 +75,7 @@ public class KahdorJump : MonoBehaviour
     private TargetLockSystem.AutopilotDestination target;
     private float savedSpeedSlider;
     private bool savedSpeedSliderValid;
+    private bool holdFinished;
 
     private static Texture2D spiralTexture;
     // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
@@ -234,9 +248,109 @@ public class KahdorJump : MonoBehaviour
         JumpInProgress = true;
         // 2026-12-04 (build #98, Jesse): Khador-jump wormhole
         // sweep — plays once per committed jump (after the
-        // reachability refusals above).
+        // reachability refusals above). It sounds when the portal
+        // opens, at the start of the 5 s hold (build #143).
         AudioManager.PlayPortal();
-        StartCoroutine(FlyThroughPortal());
+        // 2026-12-05 (build #143, Jesse): the portal shows for
+        // five seconds before the vehicle travels — name the
+        // destination for the wait, then hold + flight.
+        if (HUD.IsCreated)
+        {
+            HUD.Instance.ShowMessage("Opening Khador portal — " + target.Name, PortalHoldDuration);
+        }
+        StartCoroutine(JumpSequence());
+    }
+
+    /// <summary>
+    /// 2026-12-05 (build #143, Jesse): the jump is hold-then-
+    /// flight — the portal swirls for exactly 5 s first
+    /// (HoldPortalOpen), then the vehicle flies through it
+    /// (FlyThroughPortal). An abort or lost vehicle during the
+    /// hold ends the jump there; the flight never starts.
+    /// </summary>
+    private IEnumerator JumpSequence()
+    {
+        yield return StartCoroutine(HoldPortalOpen());
+        if (!holdFinished)
+        {
+            yield break;
+        }
+        yield return StartCoroutine(FlyThroughPortal());
+    }
+
+    /// <summary>
+    /// 2026-12-05 (build #143, Jesse): the portal shows for five
+    /// seconds before the vehicle travels. The vortex — spinning
+    /// spiral disc + counter-rotating inner ring + alpha pulse
+    /// (AnimatePortal, the same animation the flight runs) —
+    /// plays the whole hold, and the portal scales in from 60%
+    /// over the first second. The vehicle is held in place with
+    /// brake through external input (the stick is ignored while
+    /// external input drives, same as the flight): full stop on
+    /// the ground and in the air, 10% creep while diving (the
+    /// dive band is a hover, not a stop — see VehicleController).
+    /// Tapping KAHDOR during the hold aborts (AbortJump destroys
+    /// the portal — the hold ends as Cancelled, same toast as a
+    /// flight abort). Losing the vehicle ends as LostVehicle.
+    /// holdFinished is set only on a clean 5 s, so JumpSequence
+    /// never starts the flight after an abort.
+    /// </summary>
+    private IEnumerator HoldPortalOpen()
+    {
+        holdFinished = false;
+        float elapsed = 0f;
+        while (elapsed < PortalHoldDuration)
+        {
+            VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
+            if (vc == null)
+            {
+                EndJump(JumpEnd.LostVehicle);
+                yield break;
+            }
+            if (portalRoot == null)
+            {
+                EndJump(JumpEnd.Cancelled);
+                yield break;
+            }
+            vc.SetExternalInput(0f, 0f, true);
+            AnimatePortal(Time.deltaTime);
+            float s = Mathf.Min(1f, PortalHoldScaleStart
+                + (1f - PortalHoldScaleStart) * (elapsed / PortalHoldScaleTime));
+            portalRoot.transform.localScale = new Vector3(s, s, s);
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        if (portalRoot != null)
+        {
+            portalRoot.transform.localScale = Vector3.one;
+        }
+        holdFinished = true;
+    }
+
+    /// <summary>
+    /// 2026-12-05 (build #143): the portal's swirling vortex —
+    /// the spiral disc spins, the inner ring counter-rotates,
+    /// the disc alpha pulses. Shared by the hold and the flight
+    /// so the vortex animates identically in both phases (it
+    /// used to live inline in FlyThroughPortal).
+    /// </summary>
+    private void AnimatePortal(float dt)
+    {
+        if (spiralDisc != null)
+        {
+            spiralDisc.transform.Rotate(0f, 0f, PortalSpinSpeed * dt);
+        }
+        if (innerRing != null)
+        {
+            innerRing.transform.Rotate(0f, 0f, PortalInnerSpinSpeed * dt);
+        }
+        if (spiralDiscMat != null)
+        {
+            float pulse = 0.55f + 0.25f * Mathf.Sin(Time.time * 2.4f);
+            Color c = spiralDiscMat.GetColor("_BaseColor");
+            c.a = pulse;
+            spiralDiscMat.SetColor("_BaseColor", c);
+        }
     }
 
     /// <summary>
@@ -424,21 +538,9 @@ public class KahdorJump : MonoBehaviour
                 // Aborted (AbortJump destroyed the portal).
                 break;
             }
-            if (spiralDisc != null)
-            {
-                spiralDisc.transform.Rotate(0f, 0f, PortalSpinSpeed * Time.deltaTime);
-            }
-            if (innerRing != null)
-            {
-                innerRing.transform.Rotate(0f, 0f, PortalInnerSpinSpeed * Time.deltaTime);
-            }
-            if (spiralDiscMat != null)
-            {
-                float pulse = 0.55f + 0.25f * Mathf.Sin(Time.time * 2.4f);
-                Color c = spiralDiscMat.GetColor("_BaseColor");
-                c.a = pulse;
-                spiralDiscMat.SetColor("_BaseColor", c);
-            }
+            // 2026-12-05 (build #143): shared with the hold —
+            // the vortex animates identically in both phases.
+            AnimatePortal(Time.deltaTime);
             Vector3 toPortal = portalCentre - vc.transform.position;
             float dist = toPortal.magnitude;
             Vector3 flat = new Vector3(toPortal.x, 0f, toPortal.z);
