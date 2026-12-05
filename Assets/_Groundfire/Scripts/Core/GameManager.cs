@@ -793,6 +793,19 @@ namespace Groundfire
             {
                 VosskWorld.EnsureBuilt();
             }
+            // 2026-12-05 (build #145 — Void homeworld): a Void
+            // save loaded directly must build the Void world
+            // BEFORE anything that needs it runs — same rule as
+            // Vossk above (the builders land in #146-#149; until
+            // then VoidWorld is a shell — see VoidWorld.cs).
+            // WorldId serializes as an int (SaveData.currentWorld),
+            // so a Void save (2) loads with no format change and
+            // no switch anywhere excludes Void — this build step
+            // was the only load path that named worlds explicitly.
+            if (data.currentWorld == WorldId.Void && !VoidWorld.IsBuilt)
+            {
+                VoidWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

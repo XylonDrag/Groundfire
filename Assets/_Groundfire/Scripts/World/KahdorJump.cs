@@ -81,6 +81,10 @@ public class KahdorJump : MonoBehaviour
     // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
     // a second cached spiral for the Vossk world.
     private static Texture2D spiralTextureVossk;
+    // 2026-12-05 (build #145 — Void homeworld): a third cached
+    // spiral for the Void world — pink, generated at runtime by
+    // the same pipeline (no asset invented).
+    private static Texture2D spiralTextureVoid;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -128,6 +132,16 @@ public class KahdorJump : MonoBehaviour
             StartCoroutine(BuildVosskThenJump(dest));
             return;
         }
+        // 2026-12-05 (build #145 — Void homeworld): same safety
+        // net for Void — a stale row naming a Void destination
+        // builds the Void world first (the builders land in
+        // #146-#149; until then VoidWorld is a shell — see
+        // VoidWorld.cs — and this step marks it built).
+        if (dest.World == WorldId.Void && !VoidWorld.IsBuilt)
+        {
+            StartCoroutine(BuildVoidThenJump(dest));
+            return;
+        }
         BeginJumpNow(dest);
     }
 
@@ -148,6 +162,30 @@ public class KahdorJump : MonoBehaviour
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-05 (build #145 — Void homeworld): the Void mirror
+    // of BuildVosskThenJump. A Void build failure is logged +
+    // toasted like a Vossk one, but NOT written to the Vossk
+    // travel log (vossk_travel.log is the Vossk diagnostic; a
+    // VoidTravelLog is a follow-up if Jesse wants device
+    // diagnostics for Void travel).
+    private IEnumerator BuildVoidThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => VoidWorld.EnsureBuilt(), "Building the Void homeworld…"));
+        string buildError = VoidWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Void build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Void homeworld ("
                     + buildError + ")", 8f);
             }
             yield break;
@@ -389,6 +427,14 @@ public class KahdorJump : MonoBehaviour
         // the world it opens into — green spiral / ring /
         // beacons for a Vossk destination, cyan for Terran.
         // Same-world jumps read the same world either way.
+        // 2026-12-05 (build #145 — Void homeworld): pink for a
+        // Void destination — the pink spiral (GetSpiralTexture)
+        // plus the pink accent (PortalAccentColor) below. The
+        // accent is local to this portal on purpose:
+        // WorldTheme.ThemeColor rotates every non-Terran colour
+        // toward green, which is wrong for Void — the theme
+        // build (#147) makes ThemeColor pink-aware, and until
+        // then the portal must not inherit a green tint.
         WorldId world = target.World;
         portalCentre = centre;
         portalForward = forward;
@@ -418,9 +464,9 @@ public class KahdorJump : MonoBehaviour
         MeshFilter innerFilter = innerRing.AddComponent<MeshFilter>();
         innerFilter.mesh = JumpGateSystem.BuildTorusMesh(PortalInnerRadius, PortalInnerTube, 24, 8);
         MeshRenderer innerRenderer = innerRing.AddComponent<MeshRenderer>();
-        innerRenderer.sharedMaterial = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
+        innerRenderer.sharedMaterial = WorldMaterials.GetEmissive(PortalAccentColor(world), false);
 
-        Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
+        Material beaconMat = WorldMaterials.GetEmissive(PortalAccentColor(world), false);
         for (int i = 0; i < 4; i++)
         {
             float a = 45f + i * 90f;
@@ -437,6 +483,24 @@ public class KahdorJump : MonoBehaviour
     }
 
     /// <summary>
+    /// 2026-12-05 (build #145 — Void homeworld): the portal's
+    /// emissive accent for a destination world — cyan for
+    /// Terran, the theme green for Vossk (ThemeColor), pink
+    /// for Void. The pink is the galaxy-map row's provisional
+    /// pink (accent 1.00 / 0.45 / 0.70, lifted to HDR so the
+    /// emissive reads) until build #147 samples the Void ship
+    /// textures for the theme pinks.
+    /// </summary>
+    private static Color PortalAccentColor(WorldId world)
+    {
+        if (world == WorldId.Void)
+        {
+            return new Color(1.6f, 0.45f, 1.1f);
+        }
+        return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
+    }
+
+    /// <summary>
     /// The spiral texture, generated once and cached (same
     /// pattern as ColorWheelPicker's wheel): 256×256, three
     /// arms winding outward (sin(angle*3 − r*12)), cyan at the
@@ -449,7 +513,17 @@ public class KahdorJump : MonoBehaviour
         // The Vossk spiral is a second cached texture — cyan
         // centre fading to violet at the rim in Terran, green
         // centre fading to dark green at the rim in Vossk.
-        if (world == WorldId.Vossk)
+        // 2026-12-05 (build #145 — Void homeworld): the Void
+        // spiral is a third — bright pink centre fading to deep
+        // magenta at the rim (the map row's provisional pink).
+        if (world == WorldId.Void)
+        {
+            if (spiralTextureVoid != null)
+            {
+                return spiralTextureVoid;
+            }
+        }
+        else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
             {
@@ -482,7 +556,9 @@ public class KahdorJump : MonoBehaviour
                 float arm = Mathf.Clamp01(wave * 0.5f + 0.5f);
                 float core = Mathf.Clamp01(1f - r * 0.7f);
                 float brightness = 0.25f + 0.75f * arm * core;
-                Color col = world == WorldId.Vossk
+                Color col = world == WorldId.Void
+                    ? Color.Lerp(new Color(1.0f, 0.45f, 0.80f), new Color(0.6f, 0.10f, 0.50f), r)
+                    : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
                 byte a = (byte)(Mathf.Clamp01(brightness) * 255f);
@@ -495,7 +571,11 @@ public class KahdorJump : MonoBehaviour
         }
         tex.SetPixels32(pixels);
         tex.Apply();
-        if (world == WorldId.Vossk)
+        if (world == WorldId.Void)
+        {
+            spiralTextureVoid = tex;
+        }
+        else if (world == WorldId.Vossk)
         {
             spiralTextureVossk = tex;
         }
@@ -582,7 +662,10 @@ public class KahdorJump : MonoBehaviour
             // despawns, the slider restores and the flag drops,
             // so the next jump works.
             bool teleported = TeleportToDestination();
-            if (teleported)
+            // 2026-12-05 (build #145 — Void homeworld): the
+            // Vossk travel log is the Vossk diagnostic — no Void
+            // arrivals in it (see InterWorldJumpRoutine).
+            if (teleported && target.World != WorldId.Void)
             {
                 VosskTravelLog.RecordArrived("Kahdor", target.World);
             }
@@ -674,8 +757,14 @@ public class KahdorJump : MonoBehaviour
             {
                 vc.ToggleFly();
             }
-            Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionFor(target.World);
-            JumpGateSystem.TeleportPlayer(gatePos, JumpGateSystem.InterWorldGateArrivalYawFor(target.World), true);
+            // 2026-12-05 (build #145 — Void homeworld): the
+            // arrival is per-PAIR — a Vossk arrival from Void
+            // lands at the east ring (28760, 250, 400) yaw 90°,
+            // from Terran at the west ring (28840, 250, -400)
+            // yaw 270°. `origin` was captured before CurrentWorld
+            // flipped to the destination above.
+            Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionForPair(origin, target.World);
+            JumpGateSystem.TeleportPlayer(gatePos, JumpGateSystem.InterWorldGateArrivalYawForPair(origin, target.World), true);
             // 2026-12-04 (build 89): arriving 40 m short is not
             // enough on its own — flying forward through the ring
             // still fires its trigger, and this arrival never
@@ -852,7 +941,12 @@ public class KahdorJump : MonoBehaviour
                 + GalaxyTravel.DisplayName(target.World) + " failed: "
                 + LoadingScreen.FormatError(e));
             Debug.LogException(e);
-            VosskTravelLog.RecordTeleportFailure("Kahdor", target.World, e);
+            // 2026-12-05 (build #145 — Void homeworld): no Void
+            // failures in the Vossk travel log (see above).
+            if (target.World != WorldId.Void)
+            {
+                VosskTravelLog.RecordTeleportFailure("Kahdor", target.World, e);
+            }
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't jump to the "

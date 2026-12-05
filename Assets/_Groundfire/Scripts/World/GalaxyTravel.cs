@@ -153,6 +153,17 @@ namespace Groundfire
         /// set (see the file doc above).</summary>
         public static bool InTransit { get; set; }
 
+        // 2026-12-05 (build #145 — Void homeworld): the trip's
+        // pair, while InTransit. The transit clamp is per-pair
+        // (TransitClampMin/MaxXFor) — the trip start sets both,
+        // the trip end / cancel clears them with InTransit, so
+        // the clamp code never has to guess which corridor the
+        // trip is flying. Defaults are the original pair
+        // (Terran<->Vossk), so any stale read behaves exactly
+        // like the old constants.
+        public static WorldId TransitFrom { get; set; } = WorldId.Terran;
+        public static WorldId TransitTo { get; set; } = WorldId.Vossk;
+
         /// <summary>Is this position in the corridor — in space,
         /// between the two space boxes? True for a trip flyer AND
         /// for a player who took over mid-corridor: the space
@@ -161,8 +172,27 @@ namespace Groundfire
         /// origin box.</summary>
         public static bool IsInCorridor(Vector3 pos)
         {
+            // 2026-12-05 (build #145 — Void homeworld): TWO gaps
+            // now — Terran<->Vossk (9000..27000) and Vossk<->Void
+            // (29000..47000). The Vossk space box (27000..29000)
+            // sits BETWEEN the gaps, so a player in Vossk space
+            // is not "in the corridor" — the two ranges are
+            // checked separately, never as one 9000..47000 span.
             return JumpGateSystem.IsInSpace
-                && pos.x > CorridorMinX && pos.x < CorridorMaxX;
+                && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
+                    || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid));
+        }
+
+        /// <summary>Is this position in the corridor for one
+        /// pair — the deep-space gap between `from` and `to`?
+        /// The pair-aware form of IsInCorridor, for callers that
+        /// know the trip (the trip state machine, the clamp):
+        /// Terran<->Vossk 9000..27000, Vossk<->Void 29000..47000,
+        /// Terran<->Void the whole span 9000..47000.</summary>
+        public static bool IsInCorridorFor(Vector3 pos, WorldId from, WorldId to)
+        {
+            return JumpGateSystem.IsInSpace
+                && pos.x > CorridorMinXFor(from, to) && pos.x < CorridorMaxXFor(from, to);
         }
 
         /// <summary>The destination world's spawn pad: Terran

@@ -90,19 +90,31 @@ namespace Groundfire
     public static class SpaceVisibility
     {
         // Exact GameObject names hidden while in space (see the header for what each covers).
+        // 2026-12-05 (build #145 — Void homeworld): the Void
+        // land-side roots (TerrainVoid / TownBuilderVoid /
+        // RoadBuilderVoid / PropPlacerVoid — built by #146-#149;
+        // GameObject.Find returns null until they exist, so
+        // listing them now is a no-op until the builders land).
+        // The Void space station / gates live in space and are
+        // never hidden; the Void ocean is lava, built into the
+        // same OceanBuilder root pattern by #146.
         private static readonly string[] s_landRoots = new string[]
         {
             "Terrain",
             "TerrainVossk",
+            "TerrainVoid",
             "TerrainStunt",
             "OceanBuilder",
             "OceanStations",
             "TownBuilder",
             "TownBuilderVossk",
+            "TownBuilderVoid",
             "RoadBuilder",
             "RoadBuilderVossk",
+            "RoadBuilderVoid",
             "PropPlacer",
             "PropPlacerVossk",
+            "PropPlacerVoid",
             "StuntArea",
             "StuntVolcano",
             "StuntGateTerran",

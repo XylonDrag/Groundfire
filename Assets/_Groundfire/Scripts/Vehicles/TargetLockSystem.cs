@@ -512,6 +512,118 @@ namespace Groundfire
                         dest.Name = "East Drift — Vossk";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-05 (build #145 — Void homeworld):
+                    // the 22 Void mirror towns — same kinds as
+                    // their Terran twins, names with the " — Void"
+                    // suffix (the garage header spells them the
+                    // same way; MissionText.TownName matches).
+                    // Only the 8 ground towns + SkyStation are
+                    // ever BUILT (build #144) — the water/deep/
+                    // mine/oil-rig cases below are dormant until
+                    // a builder creates those zones, so they can
+                    // never leak into the pickers today (the list
+                    // reads live GarageZones, not the enum).
+                    // VoidDusthaven has NO moon-pad check: there
+                    // is no moon in the Void world, so no moon
+                    // station zone can ever carry this town. The
+                    // space dock (48000, 262, 0) is the only zone
+                    // past x 44000 (the real town sits at 39400).
+                    case TownId.VoidDusthaven:
+                        if (pos.x > 44000f)
+                        {
+                            dest.Name = "Space Station — Void";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Dusthaven — Void";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.VoidIronFlats:
+                        dest.Name = "Iron Flats — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidRustport:
+                        dest.Name = "Rustport — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidOilRig:
+                        dest.Name = "Oil Rig — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidSkyStation:
+                        dest.Name = "Sky Station — Void";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.VoidWaterStation:
+                        dest.Name = "Water Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidWaterStationNorth:
+                        dest.Name = "North Water Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidWaterStationEast:
+                        dest.Name = "East Water Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidWaterStationWest:
+                        dest.Name = "West Water Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidDeepStationNorth:
+                        dest.Name = "North Deep Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidDeepStationEast:
+                        dest.Name = "East Deep Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidDeepStationWest:
+                        dest.Name = "West Deep Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidDeepStationSouth:
+                        dest.Name = "South Deep Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidDeepStationAbyss:
+                        dest.Name = "Abyss Deep Station — Void";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VoidTimberfall:
+                        dest.Name = "Timberfall — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidGoldfield:
+                        dest.Name = "Goldfield — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidCanopy:
+                        dest.Name = "Canopy — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidFrostholm:
+                        dest.Name = "Frostholm — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidStonepeak:
+                        dest.Name = "Stonepeak — Void";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.VoidMineCentral:
+                        dest.Name = "Mine Central — Void";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.VoidMineWestDrift:
+                        dest.Name = "West Drift — Void";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.VoidMineEastDrift:
+                        dest.Name = "East Drift — Void";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -570,15 +682,25 @@ namespace Groundfire
             // own row and the HUD marks it like any other
             // destination. The name must stay unique (see the
             // CycleStationLock name match).
-            list.Add(new StationDestination
+            // 2026-12-05 (build #145 — Void homeworld): NO Void
+            // row yet — there is no Void range (no TargetRange
+            // EnsureVoid; the range builders land in #146-#149)
+            // and the row would route the player to an empty
+            // field at (41800, -300). Terran/Vossk keep their
+            // rows, named per world so the three-world Kahdor
+            // list never holds two "Target Range" rows.
+            if (world != WorldId.Void)
             {
-                Name = world == WorldId.Vossk ? "Target Range — Vossk" : "Target Range",
-                Kind = StationKind.Ground,
-                Position = TargetRange.RangeCentreFor(world),
-                ArriveRadius = 20f,
-                World = world,
-                IsTargetRange = true
-            });
+                list.Add(new StationDestination
+                {
+                    Name = world == WorldId.Vossk ? "Target Range — Vossk" : "Target Range",
+                    Kind = StationKind.Ground,
+                    Position = TargetRange.RangeCentreFor(world),
+                    ArriveRadius = 20f,
+                    World = world,
+                    IsTargetRange = true
+                });
+            }
             return list;
         }
 
@@ -602,10 +724,14 @@ namespace Groundfire
             // 2026-12-02 (galaxy map, build 18): a Vossk town that
             // ever reaches this fallback is named like the explicit
             // cases — "Iron Flats — Vossk", not "Vossk Iron Flats".
-            bool isVossk = WorldData.WorldOf(town) == WorldId.Vossk;
-            if (isVossk && raw.StartsWith("Vossk", System.StringComparison.Ordinal))
+            // 2026-12-05 (build #145 — Void homeworld): the same
+            // rule for Void — "Iron Flats — Void". Terran towns
+            // carry no prefix and no suffix.
+            WorldId townWorld = WorldData.WorldOf(town);
+            string prefix = townWorld == WorldId.Terran ? null : townWorld.ToString();
+            if (prefix != null && raw.StartsWith(prefix, System.StringComparison.Ordinal))
             {
-                raw = raw.Substring("Vossk".Length);
+                raw = raw.Substring(prefix.Length);
             }
             System.Text.StringBuilder sb = new System.Text.StringBuilder(raw.Length + 4);
             for (int i = 0; i < raw.Length; i++)
@@ -617,9 +743,9 @@ namespace Groundfire
                 }
                 sb.Append(c);
             }
-            if (isVossk)
+            if (prefix != null)
             {
-                sb.Append(" — Vossk");
+                sb.Append(" — " + prefix);
             }
             return sb.ToString();
         }
@@ -1384,10 +1510,27 @@ namespace Groundfire
         /// inter-world link, named for where it goes — "Vossk
         /// Gate" in Terran space, "Terran Gate" in Vossk space
         /// (one row, like the existing "Jumpgate" row, which is
-        /// named for the gate that leaves the current zone).</summary>
+        /// named for the gate that leaves the current zone).
+        /// 2026-12-05 (build #145 — Void homeworld): the
+        /// single-world form is the pair-A name (Terran ->
+        /// "Vossk Gate", Vossk -> "Terran Gate", Void -> "Vossk
+        /// Gate") — the world-map edge marker and the radar use
+        /// it, and Vossk's pair-A ring is the one the map marks.
+        /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
-            return world == WorldId.Vossk ? "Terran Gate" : "Vossk Gate";
+            return world == WorldId.Void ? "Vossk Gate"
+                : world == WorldId.Vossk ? "Terran Gate" : "Vossk Gate";
+        }
+
+        /// <summary>2026-12-05 (build #145 — Void homeworld):
+        /// the inter-world gate row's name for one pair, named
+        /// for the DESTINATION world — "Terran Gate",
+        /// "Vossk Gate" or "Void Gate".</summary>
+        public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
+        {
+            return to == WorldId.Void ? "Void Gate"
+                : to == WorldId.Vossk ? "Vossk Gate" : "Terran Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -1415,6 +1558,15 @@ namespace Groundfire
             // ring; Kahdor's own gate row (build 22) is the
             // OTHER world's ring, arrived at 40 m short.
             public bool IsInterWorldGate;
+            // 2026-12-05 (build #145 — Void homeworld): the far
+            // end of this inter-world row's link — which world
+            // the ring goes to. Vossk has two rings (Terran Gate
+            // / Void Gate), so the row must carry its pair; the
+            // autopilot flies to the ring for (World,
+            // InterWorldDestination). Meaningless for non-gate
+            // rows (default Terran); Kahdor's gate rows reuse
+            // World (their destination) instead.
+            public WorldId InterWorldDestination;
             // 2026-12-04 (build #90, Jesse): the Stunt Area
             // gate — the purple ring in the desert NE of
             // Dusthaven. NOT a station: EngageDestination
@@ -1672,15 +1824,40 @@ namespace Groundfire
                 // AUTO cycles stations only (CycleStationLock) —
                 // neither reads this row. Kahdor skips it in its
                 // picker (its cross-world gate row is build 6).
-                list.Add(new AutopilotDestination
+                // 2026-12-05 (build #145 — Void homeworld): one
+                // row PER PAIR the current world participates in
+                // — Terran gets one ("Vossk Gate"), Void gets one
+                // ("Vossk Gate"), Vossk gets two ("Terran Gate"
+                // then "Void Gate", Homeworlds order — the pair-A
+                // row first, so the world-map tap, which matches
+                // the FIRST IsInterWorldGate row, still lands on
+                // the ring the map marks). Each row carries its
+                // pair destination (InterWorldDestination) so
+                // EngageInterWorldGate flies to the right ring.
+                foreach (WorldId otherWorld in OtherWorlds())
                 {
-                    Name = InterWorldGateDestinationName(GameManager.CurrentWorld),
-                    Position = JumpGateSystem.InterWorldGatePositionFor(GameManager.CurrentWorld),
-                    IsJumpgate = false,
-                    IsInterWorldGate = true,
-                    Kind = StationKind.Space,
-                    World = GameManager.CurrentWorld
-                });
+                    WorldId other = otherWorld;
+                    // No direct Terran<->Void ring — gate travel
+                    // between them is two hops via Vossk (the
+                    // galaxy-map trip flies straight through).
+                    // A DEST row for a non-adjacent pair would
+                    // fly the player to a ring whose far end is
+                    // the wrong world.
+                    if (!JumpGateSystem.AreInterWorldPairAdjacent(GameManager.CurrentWorld, other))
+                    {
+                        continue;
+                    }
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = InterWorldGateDestinationNameForPair(GameManager.CurrentWorld, other),
+                        Position = JumpGateSystem.InterWorldGatePositionForPair(GameManager.CurrentWorld, other),
+                        IsJumpgate = false,
+                        IsInterWorldGate = true,
+                        InterWorldDestination = other,
+                        Kind = StationKind.Space,
+                        World = GameManager.CurrentWorld
+                    });
+                }
             }
             return list;
         }
@@ -1688,8 +1865,17 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
         /// the KAHDOR picker's list. Unlike DEST (current world
-        /// only), Kahdor sees BOTH homeworlds — the drive reaches
-        /// anywhere in the entire Vossk homeworld, and back.
+        /// only), Kahdor sees ALL THREE homeworlds — the drive
+        /// reaches anywhere in any of them, and back.
+        /// 2026-12-05 (build #145 — Void homeworld): the other
+        /// worlds are a loop over the two non-current worlds
+        /// (see OtherWorlds), each contributing its stations,
+        /// its return-gate row and its inter-world gate row once
+        /// built — the gate row is that world's ring on the pair
+        /// from the current world. The homeworld rows cover all
+        /// three worlds. Everything else below (the shared
+        /// current-world list, the zone rules, the mission
+        /// exclusion) is unchanged.
         /// 2026-12-04 (build #90, Jesse: the two pickers must
         /// share the same destinations, Kahdor additionally
         /// reaching Vossk): the current-world portion IS DEST's
@@ -1752,78 +1938,87 @@ namespace Groundfire
                 }
                 list.Add(dest[i]);
             }
-            // The other world, once it exists — its zones are
-            // discovered live, so an unbuilt world contributes
-            // nothing (its synthetic rows are gated on the same
-            // flag below). Cross-world rows are never
-            // zone-filtered.
-            WorldId otherWorld = GameManager.CurrentWorld == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk;
-            bool otherBuilt = otherWorld == WorldId.Terran || VosskWorld.IsBuilt;
-            List<StationDestination> otherStations = new List<StationDestination>();
-            if (otherBuilt)
-            {
-                otherStations.AddRange(BuildStationListForWorld(otherWorld));
-            }
-            Vector3 myPos = Vector3.zero;
-            GameManager gameManager = GameManager.Instance;
-            if (gameManager != null && gameManager.PlayerVehicle != null)
-            {
-                myPos = gameManager.PlayerVehicle.transform.position;
-            }
-            otherStations.Sort(delegate (StationDestination a, StationDestination b)
-            {
-                float da = Vector3.Distance(a.Position, myPos);
-                float db = Vector3.Distance(b.Position, myPos);
-                return da.CompareTo(db);
-            });
-            for (int i = 0; i < otherStations.Count; i++)
-            {
-                StationDestination station = otherStations[i];
-                string name = station.Name;
-                if (station.IsMineExit && station.World != GameManager.CurrentWorld)
-                {
-                    // Two "Mine Exit — Surface" rows would be
-                    // identical in the picker — the other world's
-                    // carries its world suffix (the arrival
-                    // matches by IsMineExit, not by name).
-                    name = MineExitDestinationName + " — " + station.World.ToString();
-                }
-                list.Add(new AutopilotDestination
-                {
-                    Name = name,
-                    Position = station.Position,
-                    IsJumpgate = false,
-                    IsInterWorldGate = false,
-                    Kind = station.Kind,
-                    World = station.World,
-                    IsMineExit = station.IsMineExit
-                });
-            }
-            // Return-gate rows, one per world: the current world's
-            // keeps DEST's space-only rule; the other world's is
-            // always offered — the cross-world teleport leaves
-            // the zone by definition.
+            // Return-gate row for the current world: DEST's
+            // space-only rule (see AddKahdorJumpgateRow). The
+            // other worlds' rows are added inside the loop below
+            // — always offered, once their world is built.
             bool inSpace = JumpGateSystem.IsInSpace;
             AddKahdorJumpgateRow(list, GameManager.CurrentWorld, inSpace);
-            if (otherBuilt)
+            // 2026-12-05 (build #145 — Void homeworld): THREE
+            // homeworlds now — the other worlds are a loop, not a
+            // single `otherWorld`. Each other world contributes
+            // its stations (if built), its return-gate row (if
+            // built) and its inter-world gate row (if built) —
+            // the gate row is that world's ring on the pair from
+            // the current world (Vossk's east ring for a Void
+            // jump, its west ring for a Terran jump). Order:
+            // Homeworlds order (Terran, Vossk, Void), so the
+            // current world's neighbours read in map order.
+            foreach (WorldId otherWorld in OtherWorlds())
             {
-                AddKahdorJumpgateRow(list, otherWorld, true);
-            }
-            // The inter-world gate itself, other world's end:
-            // arrive 40 m short of it, facing it (see
-            // KahdorJump.TeleportToDestination).
-            if (otherBuilt)
-            {
-                list.Add(new AutopilotDestination
+                bool otherBuilt = IsWorldBuilt(otherWorld);
+                List<StationDestination> otherStations = new List<StationDestination>();
+                if (otherBuilt)
                 {
-                    Name = InterWorldGateDestinationName(GameManager.CurrentWorld),
-                    Position = JumpGateSystem.InterWorldGatePositionFor(otherWorld),
-                    IsJumpgate = false,
-                    IsInterWorldGate = true,
-                    Kind = StationKind.Space,
-                    World = otherWorld,
-                    IsMineExit = false
+                    otherStations.AddRange(BuildStationListForWorld(otherWorld));
+                }
+                Vector3 myPos = Vector3.zero;
+                GameManager gameManager = GameManager.Instance;
+                if (gameManager != null && gameManager.PlayerVehicle != null)
+                {
+                    myPos = gameManager.PlayerVehicle.transform.position;
+                }
+                otherStations.Sort(delegate (StationDestination a, StationDestination b)
+                {
+                    float da = Vector3.Distance(a.Position, myPos);
+                    float db = Vector3.Distance(b.Position, myPos);
+                    return da.CompareTo(db);
                 });
+                for (int i = 0; i < otherStations.Count; i++)
+                {
+                    StationDestination station = otherStations[i];
+                    string name = station.Name;
+                    if (station.IsMineExit && station.World != GameManager.CurrentWorld)
+                    {
+                        // Two "Mine Exit — Surface" rows would be
+                        // identical in the picker — the other world's
+                        // carries its world suffix (the arrival
+                        // matches by IsMineExit, not by name).
+                        name = MineExitDestinationName + " — " + station.World.ToString();
+                    }
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = name,
+                        Position = station.Position,
+                        IsJumpgate = false,
+                        IsInterWorldGate = false,
+                        Kind = station.Kind,
+                        World = station.World,
+                        IsMineExit = station.IsMineExit
+                    });
+                }
+                // Return-gate row for this other world: always
+                // offered (the cross-world teleport leaves the
+                // zone by definition) — once the world is built.
+                if (otherBuilt)
+                {
+                    AddKahdorJumpgateRow(list, otherWorld, true);
+                    // The inter-world gate itself, other world's
+                    // end: arrive 40 m short of it, facing it
+                    // (see KahdorJump.TeleportToDestination) — the
+                    // ring on the pair from the current world.
+                    list.Add(new AutopilotDestination
+                    {
+                        Name = InterWorldGateDestinationNameForPair(GameManager.CurrentWorld, otherWorld),
+                        Position = JumpGateSystem.InterWorldGatePositionForPair(otherWorld, GameManager.CurrentWorld),
+                        IsJumpgate = false,
+                        IsInterWorldGate = true,
+                        InterWorldDestination = otherWorld,
+                        Kind = StationKind.Space,
+                        World = otherWorld,
+                        IsMineExit = false
+                    });
+                }
             }
             // 2026-12-04 (build #90, Jesse: Kahdor must reach
             // the Terran homeworld AND the Vossk homeworld, both
@@ -1843,7 +2038,55 @@ namespace Groundfire
             bool underground = MineGateway.IsUnderground;
             AddHomeworldRow(list, WorldId.Terran, underground);
             AddHomeworldRow(list, WorldId.Vossk, underground);
+            // 2026-12-05 (build #145 — Void homeworld): the Void
+            // homeworld row, always shown like the Vossk row —
+            // BeginJump builds Void on demand (BuildVoidThenJump),
+            // so the row works before the first trip.
+            AddHomeworldRow(list, WorldId.Void, underground);
             return list;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #145 — Void homeworld): the worlds
+        /// other than the current one, in galaxy-map
+        /// (Homeworlds) order. Kahdor iterates these for its
+        /// cross-world rows.
+        /// </summary>
+        private static List<WorldId> OtherWorlds()
+        {
+            List<WorldId> others = new List<WorldId>();
+            for (int i = 0; i < GalaxyTravel.Homeworlds.Length; i++)
+            {
+                WorldId world = GalaxyTravel.Homeworlds[i].Id;
+                if (world != GameManager.CurrentWorld)
+                {
+                    others.Add(world);
+                }
+            }
+            return others;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #145 — Void homeworld): has this
+        /// world been built? Terran always exists; Vossk/Void
+        /// report their coordinators (the Void shell reports
+        /// built with nothing built until #146-#149 land — see
+        /// VoidWorld.cs — so the flag alone never proves the
+        /// zones exist; the station rows still read live
+        /// GarageZones, which is what keeps unbuilt worlds
+        /// out of the pickers).
+        /// </summary>
+        private static bool IsWorldBuilt(WorldId world)
+        {
+            if (world == WorldId.Terran)
+            {
+                return true;
+            }
+            if (world == WorldId.Vossk)
+            {
+                return VosskWorld.IsBuilt;
+            }
+            return VoidWorld.IsBuilt;
         }
 
         private static void AddHomeworldRow(List<AutopilotDestination> list, WorldId world, bool underground)
@@ -1912,7 +2155,7 @@ namespace Groundfire
             }
             if (destination.IsInterWorldGate)
             {
-                EngageInterWorldGate();
+                EngageInterWorldGate(destination);
                 return;
             }
             // 2026-12-04 (build #90, Jesse): the Crash Drive
@@ -2469,8 +2712,12 @@ namespace Groundfire
         /// The row only exists while in space, so the only route
         /// here is the in-space one; the guards are defensive.
         /// The lock HUD reads "TARGET — Vossk Gate N m" while it flies.
+        /// 2026-12-05 (build #145 — Void homeworld): the row
+        /// carries its pair (InterWorldDestination), so this
+        /// flies to the right ring — the Vossk west ring for a
+        /// Terran Gate row, the east ring for a Void Gate row.
         /// </summary>
-        private void EngageInterWorldGate()
+        private void EngageInterWorldGate(AutopilotDestination destination)
         {
             if (controller == null)
             {
@@ -2501,8 +2748,8 @@ namespace Groundfire
                 return;
             }
             WorldId world = GameManager.CurrentWorld;
-            Vector3 gatePos = JumpGateSystem.InterWorldGatePositionFor(world);
-            string name = InterWorldGateDestinationName(world);
+            Vector3 gatePos = JumpGateSystem.InterWorldGatePositionForPair(world, destination.InterWorldDestination);
+            string name = InterWorldGateDestinationNameForPair(world, destination.InterWorldDestination);
             controller.EngageAutopilot(
                 new Vector3[] { gatePos }, 5f, -1, false);
             if (!controller.IsAutopilotActive)
@@ -3298,6 +3545,14 @@ namespace Groundfire
                 StartCoroutine(BuildVosskThenTravel(target));
                 return;
             }
+            // 2026-12-05 (build #145 — Void homeworld): same
+            // lazy build for Void (the builders land in #146-#149;
+            // until then VoidWorld is a shell — see VoidWorld.cs).
+            if (target == WorldId.Void && !VoidWorld.IsBuilt)
+            {
+                StartCoroutine(BuildVoidThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -3323,6 +3578,29 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Vossk homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-05 (build #145 — Void homeworld): the Void
+        // mirror of BuildVosskThenTravel. A Void build failure
+        // is logged + toasted like a Vossk one, but NOT written
+        // to the Vossk travel log (vossk_travel.log is the Vossk
+        // diagnostic; a VoidTravelLog is a follow-up if Jesse
+        // wants device diagnostics for Void travel).
+        private System.Collections.IEnumerator BuildVoidThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                VoidWorld.EnsureBuiltAsync(), "Building the Void homeworld…"));
+            string buildError = VoidWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Void homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;
@@ -3369,6 +3647,13 @@ namespace Groundfire
             galaxyTripTarget = target;
             galaxyTripPhase = GalaxyPhase.Leg1;
             GalaxyTravel.InTransit = true;
+            // 2026-12-05 (build #145 — Void homeworld): the
+            // trip's pair, for the pair-aware transit clamp — a
+            // Terran<->Void trip spans the whole gap (the
+            // corridor waypoints above already fly straight
+            // through Vossk space; the clamp must span it too).
+            GalaxyTravel.TransitFrom = origin;
+            GalaxyTravel.TransitTo = target;
             controller.EngageAutopilot(points.ToArray(), 15f, gateIndex, true);
             if (!controller.IsAutopilotActive)
             {
@@ -3435,7 +3720,13 @@ namespace Groundfire
                         Debug.LogError("[TargetLockSystem] Galaxy trip world switch failed: "
                             + LoadingScreen.FormatError(e));
                         Debug.LogException(e);
-                        VosskTravelLog.RecordTeleportFailure("GalaxyMap", galaxyTripTarget, e);
+                        // 2026-12-05 (build #145 — Void homeworld):
+                        // no Void failures in the Vossk travel log
+                        // (see BuildVoidThenTravel).
+                        if (galaxyTripTarget != WorldId.Void)
+                        {
+                            VosskTravelLog.RecordTeleportFailure("GalaxyMap", galaxyTripTarget, e);
+                        }
                         CancelGalaxyTrip();
                         if (HUD.IsCreated)
                         {
@@ -3482,7 +3773,14 @@ namespace Groundfire
             // pad, auto-dock on arrival. The Kind filter is
             // load-bearing: the space dock and moon station carry
             // the same Dusthaven placeholder town.
-            TownId dusthaven = galaxyTripTarget == WorldId.Vossk
+            // 2026-12-05 (build #145 — Void homeworld): the Void
+            // trip lands at the Void Dusthaven — there is no Void
+            // moon station, so the placeholder check never fires
+            // there (the Leg 2 route is the same return-gate
+            // route in all three worlds).
+            TownId dusthaven = galaxyTripTarget == WorldId.Void
+                ? TownId.VoidDusthaven
+                : galaxyTripTarget == WorldId.Vossk
                 ? TownId.VosskDusthaven
                 : TownId.Dusthaven;
             List<StationDestination> stations = BuildStationList();
@@ -3503,7 +3801,18 @@ namespace Groundfire
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             GalaxyTravel.InTransit = false;
-            VosskTravelLog.RecordArrived("GalaxyMap", arrived);
+            // 2026-12-05 (build #145 — Void homeworld): clear
+            // the trip's pair with the flag, so a stale pair can
+            // never widen a later trip's clamp.
+            GalaxyTravel.TransitFrom = WorldId.Terran;
+            GalaxyTravel.TransitTo = WorldId.Vossk;
+            // 2026-12-05 (build #145 — Void homeworld): no Void
+            // arrivals in the Vossk travel log (see
+            // BuildVoidThenTravel).
+            if (arrived != WorldId.Void)
+            {
+                VosskTravelLog.RecordArrived("GalaxyMap", arrived);
+            }
             GameManager.CurrentWorld = arrived;
             if (HUD.IsCreated)
             {
@@ -3517,6 +3826,13 @@ namespace Groundfire
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
             GalaxyTravel.InTransit = false;
+            // 2026-12-05 (build #145 — Void homeworld): clear
+            // the trip's pair with the flag (see
+            // CompleteGalaxyTrip) — a cancelled trip owns no
+            // corridor, and the positional IsInCorridor test is
+            // what protects a player who took over mid-corridor.
+            GalaxyTravel.TransitFrom = WorldId.Terran;
+            GalaxyTravel.TransitTo = WorldId.Vossk;
         }
 
         // ---------- HUD distance gauge + markers ----------

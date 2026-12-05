@@ -5247,6 +5247,58 @@ namespace Groundfire
                     return "West Drift — Vossk";
                 case TownId.VosskMineEastDrift:
                     return "East Drift — Vossk";
+                // 2026-12-05 (build #145 — Void homeworld): the
+                // Void mirror towns show their Terran twin's name
+                // + " — Void" so the three worlds are never
+                // confused in the garage header (the Vossk rule
+                // above, build 17). DisplayTownName still only
+                // special-cases Terran Dusthaven — a Void space
+                // dock header reads "Dusthaven — Void", the same
+                // pre-existing quirk as the Vossk dock.
+                case TownId.VoidDusthaven:
+                    return "Dusthaven — Void";
+                case TownId.VoidIronFlats:
+                    return "Iron Flats — Void";
+                case TownId.VoidRustport:
+                    return "Rustport — Void";
+                case TownId.VoidOilRig:
+                    return "Oil Rig — Void";
+                case TownId.VoidSkyStation:
+                    return "Sky Station — Void";
+                case TownId.VoidWaterStation:
+                    return "Water Station — Void";
+                case TownId.VoidWaterStationNorth:
+                    return "North Water Station — Void";
+                case TownId.VoidWaterStationEast:
+                    return "East Water Station — Void";
+                case TownId.VoidWaterStationWest:
+                    return "West Water Station — Void";
+                case TownId.VoidDeepStationNorth:
+                    return "North Deep Station — Void";
+                case TownId.VoidDeepStationEast:
+                    return "East Deep Station — Void";
+                case TownId.VoidDeepStationWest:
+                    return "West Deep Station — Void";
+                case TownId.VoidDeepStationSouth:
+                    return "South Deep Station — Void";
+                case TownId.VoidDeepStationAbyss:
+                    return "Abyss Deep Station — Void";
+                case TownId.VoidTimberfall:
+                    return "Timberfall — Void";
+                case TownId.VoidGoldfield:
+                    return "Goldfield — Void";
+                case TownId.VoidCanopy:
+                    return "Canopy — Void";
+                case TownId.VoidFrostholm:
+                    return "Frostholm — Void";
+                case TownId.VoidStonepeak:
+                    return "Stonepeak — Void";
+                case TownId.VoidMineCentral:
+                    return "Mine Central — Void";
+                case TownId.VoidMineWestDrift:
+                    return "West Drift — Void";
+                case TownId.VoidMineEastDrift:
+                    return "East Drift — Void";
                 default:
                     return "Dusthaven";
             }

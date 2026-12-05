@@ -476,7 +476,14 @@ namespace Groundfire
             BuildMoon(WorldId.Vossk);
             BuildStation(WorldId.Vossk);
             BuildReturnGate(WorldId.Vossk);
-            BuildInterWorldGate(WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Terran);
+            // 2026-12-05 (build #145 — Void homeworld): Vossk's
+            // SECOND inter-world ring — the east-facing ring for
+            // the Vossk<->Void link (28800, 250, +400). It builds
+            // with the Vossk world like the first ring, so a
+            // player who reaches Vossk before ever travelling
+            // finds both rings in place.
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Void);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -498,7 +505,7 @@ namespace Groundfire
             BuildMoon(WorldId.Terran);
             BuildStation(WorldId.Terran);
             BuildReturnGate(WorldId.Terran);
-            BuildInterWorldGate(WorldId.Terran);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Vossk);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -1198,15 +1205,25 @@ namespace Groundfire
         /// sphere trigger r14) with IsInterWorldGate set, so the
         /// trigger jumps to the other world instead of to the
         /// ground / station side. The Terran ring exists from
-        /// startup; the Vossk ring builds lazily with the Vossk
+        /// startup; the Vossk rings build lazily with the Vossk
         /// world (the jump itself builds Vossk first if the
         /// player reaches the Terran ring before ever travelling).
+        /// 2026-12-05 (build #145 — Void homeworld): per-PAIR
+        /// now — `world` is the world the ring stands in,
+        /// `otherWorld` the world it goes to. The position, yaw
+        /// and name all come from the pair helpers, and the
+        /// trigger carries the destination (see BuildGate) — so
+        /// Vossk's two rings (west to Terran, east to Void) are
+        /// distinct objects that cannot be confused. The Void
+        /// ring itself (48800, facing west) is built by
+        /// BuildVoid in #148 via
+        /// BuildInterWorldGate(WorldId.Void, WorldId.Vossk).
         /// </summary>
-        private void BuildInterWorldGate(WorldId world)
+        private void BuildInterWorldGate(WorldId world, WorldId otherWorld)
         {
             Material discMat;
-            JumpGateSystem.BuildGate(JumpGateSystem.InterWorldGatePositionFor(world), JumpGateSystem.InterWorldGateYawFor(world),
-                world == WorldId.Vossk ? "InterWorldGateVossk" : "InterWorldGate", false, out discMat, world, true);
+            JumpGateSystem.BuildGate(JumpGateSystem.InterWorldGatePositionForPair(world, otherWorld), JumpGateSystem.InterWorldGateYawForPair(world, otherWorld),
+                JumpGateSystem.InterWorldGateNameForPair(world, otherWorld), false, out discMat, world, true, otherWorld);
             if (discMat != null)
             {
                 interWorldGateDiscMats.Add(discMat);

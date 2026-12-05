@@ -4984,11 +4984,26 @@ namespace Groundfire
                 // box) the clamp spans BOTH space boxes: 7000 to
                 // 29000 m, so the 18,000 m of deep space between
                 // them is flyable.
+                // 2026-12-05 (build #145 — Void homeworld): the
+                // clamp is PAIR-aware now (TransitClampMin/MaxXFor):
+                // a Terran<->Vossk trip still clamps 7000..29000
+                // (the old constants, byte-identical), a
+                // Vossk<->Void trip 27000..49000, a Terran<->Void
+                // trip the whole span 7000..49000. A player who
+                // took over mid-corridor with no trip active gets
+                // the WIDEST span (7000..49000) — the pair is
+                // unknowable then, and the widest span can never
+                // snap them back to either box.
                 float spaceMinX, spaceMaxX;
-                if (GalaxyTravel.InTransit || GalaxyTravel.IsInCorridor(pos))
+                if (GalaxyTravel.InTransit)
+                {
+                    spaceMinX = GalaxyTravel.TransitClampMinXFor(GalaxyTravel.TransitFrom, GalaxyTravel.TransitTo);
+                    spaceMaxX = GalaxyTravel.TransitClampMaxXFor(GalaxyTravel.TransitFrom, GalaxyTravel.TransitTo);
+                }
+                else if (GalaxyTravel.IsInCorridor(pos))
                 {
                     spaceMinX = GalaxyTravel.TransitClampMinX;
-                    spaceMaxX = GalaxyTravel.TransitClampMaxX;
+                    spaceMaxX = GalaxyTravel.TransitClampMaxXVoid;
                 }
                 else
                 {

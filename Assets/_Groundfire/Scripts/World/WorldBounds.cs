@@ -74,7 +74,15 @@ namespace Groundfire
                 // 2026-12-02 (build 17): the wording is world-aware
                 // — the Vossk homeworld has no Dustlands. (No region
                 // name is invented for Vossk; Jesse can rename it.)
-                HUD.Instance.ShowMessage(world == WorldId.Vossk
+                // 2026-12-05 (build #145 — Void homeworld): the
+                // Void warning the same way. The rects above are
+                // already the current world's (OceanMin/MaxXFor
+                // route through WorldOffsetFor, +40,000 m X in
+                // Void — build #144), so no rect change was needed
+                // here, only the wording.
+                HUD.Instance.ShowMessage(world == WorldId.Void
+                    ? "Turn back — edge of the Void homeworld"
+                    : world == WorldId.Vossk
                     ? "Turn back — edge of the Vossk homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }

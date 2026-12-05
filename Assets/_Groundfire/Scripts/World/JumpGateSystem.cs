@@ -126,31 +126,173 @@ namespace Groundfire
         public static readonly Vector3 InterWorldGatePosition = new Vector3(8800f, SpaceCenterY, -400f);
         public const float InterWorldGateYaw = 90f;
 
+        // 2026-12-05 (build #145 — Void homeworld): the gate
+        // PAIRS. There are two links now, not one — and the
+        // middle world (Vossk) has TWO rings, one per link:
+        //   Terran<->Vossk — the original rings, NUMBERS
+        //     UNCHANGED: Terran (8800, 250, -400) yaw 90° (facing
+        //     east, into the corridor), Vossk (28800, 250, -400)
+        //     yaw 270° (facing west).
+        //   Vossk<->Void — Vossk's SECOND ring (28800, 250, +400)
+        //     yaw 90° (facing east, into the 29000..47000
+        //     corridor): same X as the first Vossk ring, mirrored
+        //     in Z so the two rings never share a trigger sphere
+        //     (800 m apart, r14 each). Void's ring (48800, 250,
+        //     -400) yaw 270° (facing west) mirrors the Vossk
+        //     pair-A ring.
+        // There is NO direct Terran<->Void ring: gate travel
+        // Terran<->Void is two hops, via Vossk (the galaxy-map
+        // trip is the one that flies straight through Vossk
+        // space). The helpers below are per-PAIR
+        // (from, to): the ring in `from` on the pair toward
+        // `to`, and the arrival in `to` on the pair from `from`.
+        // For a non-adjacent pair the departure ring is the
+        // first hop (the from-world's ring toward its pair
+        // neighbour) and the arrival is the to-world's only
+        // ring — Terran and Void each have exactly one ring,
+        // so both are well-defined. Same-world (from == to)
+        // is degenerate and never called; it returns the
+        // world's pair-A ring.
+        public static Vector3 InterWorldGatePositionForPair(WorldId from, WorldId to)
+        {
+            if (from == WorldId.Vossk && to == WorldId.Void)
+            {
+                return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetX,
+                    SpaceCenterY, 400f);
+            }
+            if (from == WorldId.Void)
+            {
+                return InterWorldGatePosition + new Vector3(WorldData.VoidOffsetX, 0f, 0f);
+            }
+            if (from == WorldId.Vossk)
+            {
+                return InterWorldGatePosition + new Vector3(WorldData.WorldOffsetX, 0f, 0f);
+            }
+            return InterWorldGatePosition;
+        }
+
+        public static float InterWorldGateYawForPair(WorldId from, WorldId to)
+        {
+            // East-facing when the destination lies east of the
+            // ring: every Terran departure (both destinations
+            // lie east) and Vossk->Void. West-facing otherwise
+            // (Vossk->Terran, every Void departure).
+            if (from == WorldId.Void)
+            {
+                return 270f;
+            }
+            if (from == WorldId.Vossk)
+            {
+                return to == WorldId.Void ? InterWorldGateYaw : 270f;
+            }
+            return InterWorldGateYaw;
+        }
+
+        public static Vector3 InterWorldGateArrivalPositionForPair(WorldId from, WorldId to)
+        {
+            // 40 m short of the `to` world's ring on the pair
+            // from `from`, on the ring's axis, facing it — the
+            // same rule as the old single-pair arrival.
+            float yaw = InterWorldGateYawForPair(to, from);
+            Vector3 forward = new Vector3(
+                Mathf.Sin(yaw * Mathf.Deg2Rad), 0f,
+                Mathf.Cos(yaw * Mathf.Deg2Rad));
+            return InterWorldGatePositionForPair(to, from) - forward * 40f;
+        }
+
+        public static float InterWorldGateArrivalYawForPair(WorldId from, WorldId to)
+        {
+            return InterWorldGateYawForPair(to, from);
+        }
+
+        /// <summary>
+        /// The ring's GameObject name for a pair: the original
+        /// names for the original pair, "…East" for Vossk's
+        /// second ring, "…Void" for the Void ring.
+        /// </summary>
+        public static string InterWorldGateNameForPair(WorldId from, WorldId to)
+        {
+            if (from == WorldId.Void)
+            {
+                return "InterWorldGateVoid";
+            }
+            if (from == WorldId.Vossk)
+            {
+                return to == WorldId.Void ? "InterWorldGateVosskEast" : "InterWorldGateVossk";
+            }
+            return "InterWorldGate";
+        }
+
+        /// <summary>
+        /// Do two worlds share a direct inter-world gate pair?
+        /// Terran<->Vossk and Vossk<->Void do; Terran<->Void does
+        /// not (gate travel between them is two hops via Vossk).
+        /// Same-world is never adjacent.
+        /// </summary>
+        public static bool AreInterWorldPairAdjacent(WorldId a, WorldId b)
+        {
+            if (a == b)
+            {
+                return false;
+            }
+            if ((a == WorldId.Terran && b == WorldId.Vossk)
+                || (a == WorldId.Vossk && b == WorldId.Terran))
+            {
+                return true;
+            }
+            return (a == WorldId.Vossk && b == WorldId.Void)
+                || (a == WorldId.Void && b == WorldId.Vossk);
+        }
+
+        // The single-world forms below are the Terran<->Vossk
+        // pair-A ring for Terran/Vossk (the original pair, numbers
+        // unchanged) and the Void world's only ring for Void.
+        // They stay for the callers that only ever mean one ring
+        // (radar, the space-creature gate anchor, the world-map
+        // edge marker, Kahdor's old single-destination arrival)
+        // — the pair-aware callers (DEST rows, the gate trigger,
+        // the gate jump itself) use the ForPair forms above.
         public static Vector3 InterWorldGatePositionFor(WorldId world)
         {
-            return InterWorldGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+            if (world == WorldId.Void)
+            {
+                return InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk);
+            }
+            return InterWorldGatePositionForPair(world,
+                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
         }
 
         public static float InterWorldGateYawFor(WorldId world)
         {
-            return world == WorldId.Vossk ? 270f : InterWorldGateYaw;
+            if (world == WorldId.Void)
+            {
+                return InterWorldGateYawForPair(WorldId.Void, WorldId.Vossk);
+            }
+            return InterWorldGateYawForPair(world,
+                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
         }
 
         public static Vector3 InterWorldGateArrivalPositionFor(WorldId world)
         {
-            // 40 m short of the gate, on the ring's axis, facing
-            // it: gate − 40 * forward(yaw). Terran (8760, 250,
-            // -400) yaw 90°; Vossk (28840, 250, -400) yaw 270°.
-            float yaw = InterWorldGateYawFor(world);
-            Vector3 forward = new Vector3(
-                Mathf.Sin(yaw * Mathf.Deg2Rad), 0f,
-                Mathf.Cos(yaw * Mathf.Deg2Rad));
-            return InterWorldGatePositionFor(world) - forward * 40f;
+            // Arrival in `world` from its pair-A neighbour: Terran
+            // (8760, 250, -400) yaw 90°; Vossk (28840, 250, -400)
+            // yaw 270°; Void (48840, 250, -400) yaw 270°.
+            if (world == WorldId.Void)
+            {
+                return InterWorldGateArrivalPositionForPair(WorldId.Vossk, WorldId.Void);
+            }
+            return InterWorldGateArrivalPositionForPair(
+                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
         }
 
         public static float InterWorldGateArrivalYawFor(WorldId world)
         {
-            return InterWorldGateYawFor(world);
+            if (world == WorldId.Void)
+            {
+                return InterWorldGateArrivalYawForPair(WorldId.Vossk, WorldId.Void);
+            }
+            return InterWorldGateArrivalYawForPair(
+                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
         }
         public const float SpaceCenterY = 250f;
         // 2026-11-30 (Jesse): space area = ground area — 600 -> 1000
@@ -203,6 +345,11 @@ namespace Groundfire
 
         private Material groundGateDiscMat;
         private Material vosskGateDiscMat;
+        // 2026-12-05 (build #145 — Void homeworld): the Void
+        // ground gate's disc, pulsed in Update like the other
+        // two (same cyan until build #147 gives the Void world
+        // its pink theme — see WorldTheme.GateDiscColor).
+        private Material voidGateDiscMat;
 
         public static void Ensure()
         {
@@ -221,6 +368,35 @@ namespace Groundfire
         // SpaceEnvironment.EnsureVossk. Same yaw and geometry as
         // Terran — the Vossk gate faces the Vossk Dusthaven spawn
         // the same way the Terran gate faces Terran Dusthaven.
+        // 2026-12-05 (build #145 — Void homeworld): the Void
+        // ground gate + light column, built lazily by
+        // VoidWorld.EnsureBuilt. Same yaw and
+        // geometry as Terran/Vossk — the Void gate faces the
+        // Void Dusthaven spawn the same way. GroundGatePositionFor
+        // / ReturnGatePositionFor already route through
+        // WorldOffsetFor, so the Void positions are the Terran
+        // positions +40,000 m X with no new constants: ground
+        // gate (40000, 300, 0), return gate (48250, 250, -180).
+        private static bool s_voidBuilt;
+
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureVoid called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            Vector3 voidGate = GroundGatePositionFor(WorldId.Void);
+            BuildGate(voidGate, GroundGateYaw, "JumpGateGroundVoid", false, out instance.voidGateDiscMat, WorldId.Void);
+            instance.BuildLightColumn(voidGate, voidGate.y, WorldId.Void);
+            s_voidBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -295,6 +471,13 @@ namespace Groundfire
             {
                 float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
                 vosskGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Vossk, a));
+            }
+            // 2026-12-05 (build #145 — Void homeworld): the Void
+            // ground gate's disc, same pulse.
+            if (voidGateDiscMat != null)
+            {
+                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
+                voidGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Void, a));
             }
 
             // Safety net: a fresh New Game spawns grounded at
@@ -408,19 +591,29 @@ namespace Groundfire
         }
 
         /// <summary>Called by JumpGateTrigger when the player flies
-        /// through an inter-world gate ring. Direction is read
-        /// from the player's CURRENT world, not from the ring
-        /// (plan §5a): Terran → Vossk, Vossk → Terran — one link,
-        /// bidirectional, the same gate both ways. A player who
-        /// flew to the "wrong" ring manually through the corridor
-        /// still arrives in the other world. Same guards as
-        /// RequestJump (jump in progress, 5 s cooldown, flying)
-        /// plus IsInSpace — the rings only exist in space.
+        /// through an inter-world gate ring. The destination is the
+        /// RING's far end — the pair redesign (2026-12-05, build
+        /// #145 — Void homeworld; plan §5a): the Terran ring
+        /// goes to Vossk, the Vossk west ring to Terran, the Vossk
+        /// east ring to Void, the Void ring to Vossk. The player's
+        /// current world alone can no longer decide — Vossk has
+        /// two rings. Same guards as RequestJump (jump in progress,
+        /// 5 s cooldown, flying) plus IsInSpace — the rings only
+        /// exist in space.
+        /// 2026-12-05 (build #145 — Void homeworld): the
+        /// destination used to be derived from CurrentWorld
+        /// (Vossk → Terran, else Vossk) — with two Vossk rings
+        /// that derivation is ambiguous, so the trigger now
+        /// passes its ring's destination. Edge case, changed
+        /// behaviour: a player who flew manually through the
+        /// corridor to the "wrong" ring used to arrive 40 m from
+        /// where they entered (a near no-op); now they arrive at
+        /// that ring's far end, which is what the ring means.
         /// The destination world builds lazily first (the Terran
         /// ring exists from startup, so the player can reach it
         /// before ever travelling — same shape as the map trip's
         /// BuildVosskThenTravel).</summary>
-        public void RequestInterWorldJump()
+        public void RequestInterWorldJump(WorldId destination)
         {
             if (jumpInProgress || Time.time < jumpCooldownUntil)
             {
@@ -434,9 +627,6 @@ namespace Groundfire
             {
                 return;
             }
-            WorldId destination = GameManager.CurrentWorld == WorldId.Vossk
-                ? WorldId.Terran
-                : WorldId.Vossk;
             jumpCooldownUntil = Time.time + 5f;
             StartCoroutine(InterWorldJumpRoutine(destination));
         }
@@ -473,11 +663,27 @@ namespace Groundfire
             jumpInProgress = true;
             try
             {
-                if (destination == WorldId.Vossk && !VosskWorld.IsBuilt)
+                // 2026-12-05 (build #145 — Void homeworld): the
+                // destination world builds lazily first — Vossk
+                // as before, Void the same way (the Void builders
+                // land in #146-#149; until then VoidWorld is a
+                // shell — see VoidWorld.cs — and this step is a
+                // no-op that marks it built). Terran never needs
+                // a build. A Void build failure is logged +
+                // toasted like a Vossk one, but NOT written to
+                // the Vossk travel log (vossk_travel.log is the
+                // Vossk diagnostic; a VoidTravelLog is a
+                // follow-up if Jesse wants device diagnostics
+                // for Void travel).
+                if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
+                    || (destination == WorldId.Void && !VoidWorld.IsBuilt))
                 {
-                    Debug.Log("[JumpGateSystem] Inter-world jump requested: building Vossk homeworld");
+                    bool toVoid = destination == WorldId.Void;
+                    string worldName = toVoid ? "Void" : "Vossk";
+                    Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        VosskWorld.EnsureBuiltAsync(), "Building the Vossk homeworld…"));
+                        toVoid ? VoidWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
                     // of the yield and this check never ran, so the
@@ -487,7 +693,9 @@ namespace Groundfire
                     // propagating, and the build records builder +
                     // exception in LastBuildError — either way the
                     // jump is refused with the failure named.
-                    string buildError = VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                    string buildError = toVoid
+                        ? VoidWorld.LastBuildError ?? LoadingScreen.LastError
+                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -500,13 +708,16 @@ namespace Groundfire
                         // actually be read. (Build 89: the toast
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
-                        Debug.LogError("[JumpGateSystem] Vossk build failed: " + buildError);
-                        VosskTravelLog.RecordBuildFailure("Gate", buildError);
-                        ShowJumpRefusedToast("Couldn't build the Vossk homeworld ("
+                        Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
+                        if (!toVoid)
+                        {
+                            VosskTravelLog.RecordBuildFailure("Gate", buildError);
+                        }
+                        ShowJumpRefusedToast("Couldn't build the " + worldName + " homeworld ("
                             + buildError + ")", 8f);
                         yield break;
                     }
-                    Debug.Log("[JumpGateSystem] Vossk homeworld built");
+                    Debug.Log("[JumpGateSystem] " + worldName + " homeworld built");
                 }
                 Debug.Log("[JumpGateSystem] Teleporting to " + destination);
                 // 2026-12-04 (build 89): Run swallows work
@@ -539,13 +750,29 @@ namespace Groundfire
                     {
                         GameManager.CurrentWorld = origin;
                     }
-                    VosskTravelLog.RecordTeleportFailure("Gate", destination, teleportError);
+                    // 2026-12-05 (build #145 — Void homeworld):
+                    // the Vossk travel log is the Vossk diagnostic
+                    // (vossk_travel.log) — a Void failure must not
+                    // be filed there (its PlayerPrefs key would
+                    // then claim a Vossk failure). Void travel has
+                    // no travel log yet; the log + toast above are
+                    // the diagnosis until one lands.
+                    if (destination != WorldId.Void)
+                    {
+                        VosskTravelLog.RecordTeleportFailure("Gate", destination, teleportError);
+                    }
                     ShowJumpRefusedToast("Couldn't jump to the "
                         + GalaxyTravel.DisplayName(destination) + " ("
                         + LoadingScreen.FormatError(teleportError) + ")", 8f);
                     yield break;
                 }
-                VosskTravelLog.RecordArrived("Gate", destination);
+                // 2026-12-05 (build #145 — Void homeworld): see
+                // the teleport-failure guard above — no Void
+                // arrivals in the Vossk travel log.
+                if (destination != WorldId.Void)
+                {
+                    VosskTravelLog.RecordArrived("Gate", destination);
+                }
             }
             finally
             {
@@ -590,6 +817,13 @@ namespace Groundfire
             // CurrentWorld. Space to space — IsInSpace stays true
             // and no rendering swap runs (the space rendering is
             // the same black for both worlds).
+            // 2026-12-05 (build #145 — Void homeworld): the
+            // arrival is per-PAIR, not per-destination-world — a
+            // Vossk arrival from Void lands at the east ring
+            // (28760, 250, 400) yaw 90°, from Terran at the west
+            // ring (28840, 250, -400) yaw 270°. Capture the origin
+            // BEFORE the world flips below.
+            WorldId origin = GameManager.CurrentWorld;
             GameManager.CurrentWorld = destination;
             // The ring was the autopilot's final waypoint — the
             // jump IS the arrival. Drop the autopilot (and so the
@@ -598,8 +832,13 @@ namespace Groundfire
             // origin ring. The ground/return jumps keep theirs —
             // their gate leg is designed to survive the jump.
             vc.DisengageAutopilot();
-            vc.transform.position = InterWorldGateArrivalPositionFor(destination);
-            vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawFor(destination), 0f);
+            // 2026-12-05 (build #145 — Void homeworld): pair
+            // arrival (see above) — Terran (8760, 250, -400),
+            // Vossk-from-Terran (28840, 250, -400),
+            // Vossk-from-Void (28760, 250, 400), Void (48840,
+            // 250, -400), each facing its ring.
+            vc.transform.position = InterWorldGateArrivalPositionForPair(origin, destination);
+            vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawForPair(origin, destination), 0f);
             vc.SyncHeading();
             // 2026-12-04 (build 83 — Jesse: the gate bounces back
             // to Terran): the 5 s cooldown was armed in
@@ -703,6 +942,18 @@ namespace Groundfire
             {
                 IsInSpace = true;
                 StartCoroutine(RestoreSpaceAfterLoad(WorldId.Vossk));
+                return;
+            }
+            // 2026-12-05 (build #145 — Void homeworld): a Void
+            // space save restores to the Void station. The Void
+            // station box is x 47000–49000 and the Void ocean's
+            // east edge is 45000, so anything past 46000 is
+            // unambiguously Void space (same rule as the Vossk
+            // 26000 threshold above).
+            if (data.currentWorld == WorldId.Void && data.playerPosition.x > 46000f)
+            {
+                IsInSpace = true;
+                StartCoroutine(RestoreSpaceAfterLoad(WorldId.Void));
                 return;
             }
             if (data.currentWorld != WorldId.Terran || data.playerPosition.x <= SpaceZoneMinX)
@@ -840,7 +1091,7 @@ namespace Groundfire
         /// player flies through. Returns the disc material (own
         /// instance, pulsed in Update).
         /// </summary>
-        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran, bool isInterWorldGate = false)
+        public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran, bool isInterWorldGate = false, WorldId interWorldDestination = WorldId.Terran)
         {
             GameObject root = new GameObject(name);
             root.transform.position = position;
@@ -893,6 +1144,12 @@ namespace Groundfire
             // gate): an inter-world ring jumps to the other
             // world, not to the ground / station side.
             jt.IsInterWorldGate = isInterWorldGate;
+            // 2026-12-05 (build #145 — Void homeworld): WHICH
+            // other world this ring goes to — the trigger passes
+            // it to RequestInterWorldJump. The player's current
+            // world can no longer decide (Vossk has two rings).
+            // Ignored for non-inter-world gates.
+            jt.InterWorldDestination = interWorldDestination;
         }
 
         /// <summary>
@@ -1025,9 +1282,19 @@ namespace Groundfire
 
         // 2026-12-02 (galaxy map, build 20 — inter-world gate):
         // this ring is one end of the inter-world link. Its
-        // direction comes from the player's current world
-        // (RequestInterWorldJump), not from IsReturnGate/World.
+        // direction comes from the ring itself (see below), not
+        // from IsReturnGate/World.
         public bool IsInterWorldGate;
+
+        // 2026-12-05 (build #145 — Void homeworld): the far end
+        // of THIS ring's link — Terran ring → Vossk, Vossk west
+        // ring → Terran, Vossk east ring → Void, Void ring →
+        // Vossk. Set by BuildGate at build time; the trigger
+        // passes it to RequestInterWorldJump. Default Terran
+        // (the enum zero) is only a fallback for a ring built
+        // without one — every inter-world BuildGate call passes
+        // it explicitly.
+        public WorldId InterWorldDestination;
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): which
         // world's gate this is. Set by BuildGate at build time; the
@@ -1072,7 +1339,10 @@ namespace Groundfire
             }
             if (IsInterWorldGate)
             {
-                system.RequestInterWorldJump();
+                // 2026-12-05 (build #145 — Void homeworld): the
+                // destination is the ring's far end, not the
+                // player's current world (Vossk has two rings).
+                system.RequestInterWorldJump(InterWorldDestination);
                 return;
             }
             system.RequestJump(IsReturnGate, World);
