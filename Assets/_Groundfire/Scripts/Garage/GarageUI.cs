@@ -198,6 +198,42 @@ namespace Groundfire
         private bool equipmentFittedOnly = false;
         private CommodityData.TradeCategory? selectedTradingCategory = null;
 
+        // 2026-12-05 (Jesse, build #137): collapsible filter/category
+        // rows. The three filter rows above the vehicle list ate so
+        // much vertical space that only ONE vehicle row was visible
+        // while scrolling (Rustport hangar screenshot 2026-12-05), so
+        // every fixed filter/category row in the hangar now collapses
+        // to a 28 px header showing the active selection, and the
+        // content scroll grows to show several rows at once. One
+        // CollapsibleFilterRow per row, in every tab that has a
+        // category row: Vehicles (origin rows 1 + 2, ownership),
+        // Weapons / Equip / Trading (origin row + subcategory strip).
+        // Repair, Upgrades, Refuel, Missions, Mods and Paint have no
+        // fixed filter/category rows — their rows live inside the
+        // scrolling content — so they get none. The tab row is the
+        // section switcher and stays as-is; the trading bar is a
+        // quantity/buy/sell action bar, not a filter row, and also
+        // stays. State persists in PlayerPrefs (the
+        // VehicleScale/VehicleHardpointStore pattern: SetInt + Save
+        // on toggle); default is expanded, exactly as today.
+        private const float FilterRowExpandedHeight = 60f;
+        private const float FilterRowCollapsedHeight = 28f;
+        private const float FilterToggleWidth = 44f;
+        private const string FilterCollapsedVehicleOrigin0Key = "GarageFilterCollapsed_VehicleOrigin0";
+        private const string FilterCollapsedVehicleOrigin1Key = "GarageFilterCollapsed_VehicleOrigin1";
+        private const string FilterCollapsedVehicleOwnershipKey = "GarageFilterCollapsed_VehicleOwnership";
+        private const string FilterCollapsedItemOriginKey = "GarageFilterCollapsed_ItemOrigin";
+        private const string FilterCollapsedWeaponsSubcatKey = "GarageFilterCollapsed_WeaponsSubcat";
+        private const string FilterCollapsedEquipmentSubcatKey = "GarageFilterCollapsed_EquipmentSubcat";
+        private const string FilterCollapsedTradingSubcatKey = "GarageFilterCollapsed_TradingSubcat";
+        private CollapsibleFilterRow vehicleOriginRow0;
+        private CollapsibleFilterRow vehicleOriginRow1;
+        private CollapsibleFilterRow vehicleOwnershipRow;
+        private CollapsibleFilterRow itemOriginRow;
+        private CollapsibleFilterRow weaponsSubcatRow;
+        private CollapsibleFilterRow equipmentSubcatRow;
+        private CollapsibleFilterRow tradingSubcatRow;
+
         // 2026-12-02 (Jesse, build #33): full-screen hangar view —
         // the panel expands and the ship preview shrinks to a small
         // live view (HangarView.SetCompactPreview). Reset to normal
@@ -850,6 +886,255 @@ namespace Groundfire
             tradingBar.SetActive(false);
         }
 
+        // ------------------------------------------------------------------
+        // Collapsible filter/category rows (2026-12-05, build #137)
+        // ------------------------------------------------------------------
+
+        /// <summary>2026-12-05 (Jesse, build #137): one collapsible
+        /// filter/category row. The toggle is a narrow "+"/"-" button at
+        /// the row's left (ASCII on purpose — the built-in font's
+        /// chevron glyphs are not guaranteed to render); the collapsed
+        /// label shows the active selection and is only visible while
+        /// collapsed. Collapsing is layout-only: it never calls
+        /// RefreshTab / ShowTab / FinalizeContent and never touches the
+        /// selection, so the scroll position is preserved and the
+        /// filter is unchanged.</summary>
+        private class CollapsibleFilterRow
+        {
+            public string prefKey;
+            public GameObject rowGO;
+            public LayoutElement rowSize;
+            public Button toggle;
+            public Text toggleText;
+            public Text collapsedLabel;
+            public readonly List<GameObject> chips = new List<GameObject>();
+            public GameObject viewportGO; // subcategory strips only: the ScrollRect viewport (the chips live inside it)
+            public Func<string> collapsedText;
+            public bool collapsed;
+        }
+
+        private CollapsibleFilterRow BeginCollapsibleRow(GameObject rowGO, LayoutElement rowSize, string prefKey, Func<string> collapsedText)
+        {
+            CollapsibleFilterRow row = new CollapsibleFilterRow();
+            row.prefKey = prefKey;
+            row.rowGO = rowGO;
+            row.rowSize = rowSize;
+            row.collapsedText = collapsedText;
+            row.collapsed = PlayerPrefs.GetInt(prefKey, 0) == 1;
+            // Toggle first, so it sits at the row's left of the chips
+            // in both states. 44 px wide, 28 px min height, stretches
+            // to the row height while expanded.
+            row.toggle = CreateButton(rowGO.transform, row.collapsed ? "+" : "-", 18, buttonNormal,
+                delegate { ToggleFilterRow(row); });
+            LayoutElement toggleSize = row.toggle.gameObject.AddComponent<LayoutElement>();
+            toggleSize.minWidth = FilterToggleWidth;
+            toggleSize.minHeight = FilterRowCollapsedHeight;
+            toggleSize.flexibleWidth = 0f;
+            toggleSize.flexibleHeight = 1f;
+            row.toggleText = row.toggle.GetComponentInChildren<Text>();
+            // Collapsed label — second child, fills the row while
+            // collapsed, hidden while expanded (the chips show the
+            // selection then).
+            Text label = CreateText(rowGO.transform, "", 16, textColor, TextAnchor.MiddleLeft);
+            LayoutElement labelSize = label.gameObject.AddComponent<LayoutElement>();
+            labelSize.flexibleWidth = 1f;
+            labelSize.minHeight = FilterRowCollapsedHeight;
+            row.collapsedLabel = label;
+            row.collapsedLabel.gameObject.SetActive(false);
+            return row;
+        }
+
+        private CollapsibleFilterRow BeginCollapsibleStrip(GameObject stripGO, LayoutElement stripSize, GameObject viewportGO, string prefKey, Func<string> collapsedText)
+        {
+            CollapsibleFilterRow row = new CollapsibleFilterRow();
+            row.prefKey = prefKey;
+            row.rowGO = stripGO;
+            row.rowSize = stripSize;
+            row.viewportGO = viewportGO;
+            row.collapsedText = collapsedText;
+            row.collapsed = PlayerPrefs.GetInt(prefKey, 0) == 1;
+            // The strip is a ScrollRect, not a layout group — the
+            // toggle and label are anchored children: toggle 44 px at
+            // the left, label filling the rest. The viewport starts
+            // 44 px in so the chips never slide under the toggle.
+            RectTransform viewportRect = viewportGO.GetComponent<RectTransform>();
+            if (viewportRect != null)
+            {
+                viewportRect.offsetMin = new Vector2(FilterToggleWidth, viewportRect.offsetMin.y);
+            }
+            row.toggle = CreateButton(stripGO.transform, row.collapsed ? "+" : "-", 18, buttonNormal,
+                delegate { ToggleFilterRow(row); });
+            RectTransform toggleRect = row.toggle.GetComponent<RectTransform>();
+            toggleRect.anchorMin = new Vector2(0f, 0f);
+            toggleRect.anchorMax = new Vector2(0f, 1f);
+            toggleRect.offsetMin = Vector2.zero;
+            toggleRect.offsetMax = new Vector2(FilterToggleWidth, 0f);
+            row.toggleText = row.toggle.GetComponentInChildren<Text>();
+            Text label = CreateText(stripGO.transform, "", 16, textColor, TextAnchor.MiddleLeft);
+            RectTransform labelRect = label.GetComponent<RectTransform>();
+            labelRect.anchorMin = new Vector2(0f, 0f);
+            labelRect.anchorMax = new Vector2(1f, 1f);
+            labelRect.offsetMin = new Vector2(FilterToggleWidth + 6f, 0f);
+            labelRect.offsetMax = Vector2.zero;
+            row.collapsedLabel = label;
+            row.collapsedLabel.gameObject.SetActive(false);
+            return row;
+        }
+
+        private void ApplyFilterRowCollapsed(CollapsibleFilterRow row)
+        {
+            if (row == null)
+            {
+                return;
+            }
+            if (row == itemOriginRow)
+            {
+                // The item row's chips are also gated by their tab
+                // option — RefreshItemFilterBar owns chip visibility
+                // there and re-applies option + collapsed together,
+                // so an option-hidden chip (e.g. Deep on Trading)
+                // never comes back when the row expands.
+                RefreshItemFilterBar();
+            }
+            else
+            {
+                for (int i = 0; i < row.chips.Count; i++)
+                {
+                    if (row.chips[i] != null)
+                    {
+                        row.chips[i].SetActive(!row.collapsed);
+                    }
+                }
+            }
+            if (row.viewportGO != null)
+            {
+                row.viewportGO.SetActive(!row.collapsed);
+            }
+            if (row.collapsedLabel != null)
+            {
+                row.collapsedLabel.gameObject.SetActive(row.collapsed);
+                if (row.collapsed && row.collapsedText != null)
+                {
+                    row.collapsedLabel.text = row.collapsedText();
+                }
+            }
+            if (row.rowSize != null)
+            {
+                row.rowSize.minHeight = row.collapsed ? FilterRowCollapsedHeight : FilterRowExpandedHeight;
+            }
+            if (row.toggleText != null)
+            {
+                row.toggleText.text = row.collapsed ? "+" : "-";
+            }
+        }
+
+        private void ToggleFilterRow(CollapsibleFilterRow row)
+        {
+            if (row == null)
+            {
+                return;
+            }
+            // Layout-only: no RefreshTab / ShowTab / FinalizeContent —
+            // the content scroll keeps its position (the row-tap
+            // scroll-jump fix pattern: only in-tab rebuilds preserve,
+            // and this is not a rebuild at all). Collapsing never
+            // changes the selection — the filter fields are untouched.
+            row.collapsed = !row.collapsed;
+            PlayerPrefs.SetInt(row.prefKey, row.collapsed ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyFilterRowCollapsed(row);
+        }
+
+        private void RefreshFilterRowLabels()
+        {
+            // Every collapsed row's header re-reads the live selection,
+            // so a collapsed header is never stale after a filter reset
+            // (OpenGarage resets all filters to All) or a pick on
+            // another tab. Null-safe: rows are built in Awake, but the
+            // refreshes also run from the builders themselves.
+            ApplyFilterRowLabel(vehicleOriginRow0);
+            ApplyFilterRowLabel(vehicleOriginRow1);
+            ApplyFilterRowLabel(vehicleOwnershipRow);
+            ApplyFilterRowLabel(itemOriginRow);
+            ApplyFilterRowLabel(weaponsSubcatRow);
+            ApplyFilterRowLabel(equipmentSubcatRow);
+            ApplyFilterRowLabel(tradingSubcatRow);
+        }
+
+        private void ApplyFilterRowLabel(CollapsibleFilterRow row)
+        {
+            if (row == null || row.collapsedLabel == null || row.collapsedText == null)
+            {
+                return;
+            }
+            row.collapsedLabel.text = row.collapsedText();
+        }
+
+        private string OriginRowCollapsedText(int rowIndex)
+        {
+            // The active origin shows on its own row's header; the
+            // other origin row's header reads just "Origin" (its chips
+            // hold no selection). Row 0 holds FilterCategories[0..6),
+            // row 1 the rest — same split as BuildVehicleFilterBar.
+            int start = rowIndex == 0 ? 0 : 6;
+            int end = rowIndex == 0 ? 6 : VehicleOrigin.FilterCategories.Length;
+            for (int i = start; i < end; i++)
+            {
+                if (VehicleOrigin.FilterCategories[i] == selectedVehicleCategory)
+                {
+                    return "Origin: " + VehicleOrigin.Label(selectedVehicleCategory);
+                }
+            }
+            return "Origin";
+        }
+
+        private string OwnershipRowCollapsedText()
+        {
+            CountOwnership(out int ownedCount, out int forSaleCount);
+            return OwnershipChipLabel(selectedOwnershipFilter, ownedCount, forSaleCount);
+        }
+
+        private string ItemOriginRowCollapsedText()
+        {
+            return "Origin: " + ItemOrigin.Label(CurrentItemFilter());
+        }
+
+        private string WeaponsSubcatCollapsedText()
+        {
+            if (!selectedWeaponRole.HasValue)
+            {
+                return "Role: All";
+            }
+            switch (selectedWeaponRole.Value)
+            {
+                case WeaponRole.Primary: return "Role: PRIMARY";
+                case WeaponRole.Secondary: return "Role: SECONDARY";
+                default: return "Role: TURRETS";
+            }
+        }
+
+        private string EquipmentSubcatCollapsedText()
+        {
+            if (equipmentFittedOnly)
+            {
+                return "Category: FITTED";
+            }
+            if (selectedEquipmentCategory.HasValue)
+            {
+                return "Category: " + EquipmentCategoryLabel(selectedEquipmentCategory.Value);
+            }
+            return "Category: All";
+        }
+
+        private string TradingSubcatCollapsedText()
+        {
+            if (selectedTradingCategory.HasValue)
+            {
+                return "Goods: " + CommodityData.TradeCategoryLabel(selectedTradingCategory.Value);
+            }
+            return "Goods: All";
+        }
+
         private void BuildVehicleFilterBar(Transform parent)
         {
             // 2026-11-30 (Jesse): origin filter chips on the Vehicles
@@ -867,6 +1152,9 @@ namespace Groundfire
             // 2026-12-04 (build 84): was 198 — 6 px of dead space
             // (the comment's own math is 192); trimmed so the
             // crowded tabs have more room for the content scroll.
+            // 2026-12-05 (Jesse, build #137): each row collapses to
+            // 28 px, so the floor is now 3 x 28 + 2 x 6 = 96
+            // (minHeight); expanded the bar is still 192.
             vehicleFilterBar = new GameObject("VehicleFilterBar", typeof(RectTransform));
             vehicleFilterBar.transform.SetParent(parent, false);
             VerticalLayoutGroup barLayout = vehicleFilterBar.AddComponent<VerticalLayoutGroup>();
@@ -876,7 +1164,7 @@ namespace Groundfire
             barLayout.childForceExpandWidth = true;
             barLayout.childForceExpandHeight = false;
             LayoutElement barSize = vehicleFilterBar.AddComponent<LayoutElement>();
-            barSize.minHeight = 192f;
+            barSize.minHeight = 96f;
             barSize.flexibleHeight = 0f;
             Image barImage = vehicleFilterBar.AddComponent<Image>();
             barImage.color = rowColor;
@@ -895,6 +1183,20 @@ namespace Groundfire
                 LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
                 rowSize.minHeight = 60f;
                 rowSize.flexibleHeight = 0f;
+                // 2026-12-05 (Jesse, build #137): collapse toggle
+                // first, so it sits at the row's left in both states.
+                int rowCopy = row;
+                CollapsibleFilterRow filterRow = BeginCollapsibleRow(rowGO, rowSize,
+                    row == 0 ? FilterCollapsedVehicleOrigin0Key : FilterCollapsedVehicleOrigin1Key,
+                    delegate { return OriginRowCollapsedText(rowCopy); });
+                if (row == 0)
+                {
+                    vehicleOriginRow0 = filterRow;
+                }
+                else
+                {
+                    vehicleOriginRow1 = filterRow;
+                }
                 int start = row == 0 ? 0 : 6;
                 int end = row == 0 ? 6 : categories.Length;
                 for (int i = start; i < end; i++)
@@ -907,7 +1209,9 @@ namespace Groundfire
                     chipSize.flexibleWidth = 1f;
                     vehicleFilterButtons.Add(chip);
                     vehicleFilterCategories.Add(category);
+                    filterRow.chips.Add(chip.gameObject);
                 }
+                ApplyFilterRowCollapsed(filterRow);
             }
             // 2026-12-03 (Jesse, build #78): third row — the ownership
             // filter. Three chips, same 60 px height and 6 px spacing
@@ -927,6 +1231,10 @@ namespace Groundfire
             LayoutElement ownershipRowSize = ownershipRowGO.AddComponent<LayoutElement>();
             ownershipRowSize.minHeight = 60f;
             ownershipRowSize.flexibleHeight = 0f;
+            // 2026-12-05 (Jesse, build #137): collapse toggle first,
+            // same pattern as the origin rows above.
+            vehicleOwnershipRow = BeginCollapsibleRow(ownershipRowGO, ownershipRowSize,
+                FilterCollapsedVehicleOwnershipKey, OwnershipRowCollapsedText);
             VehicleOrigin.OwnershipFilter[] ownershipFilters = new VehicleOrigin.OwnershipFilter[]
             {
                 VehicleOrigin.OwnershipFilter.All,
@@ -944,7 +1252,9 @@ namespace Groundfire
                 chipSize.flexibleWidth = 1f;
                 ownershipFilterButtons.Add(chip);
                 ownershipFilterValues.Add(filter);
+                vehicleOwnershipRow.chips.Add(chip.gameObject);
             }
+            ApplyFilterRowCollapsed(vehicleOwnershipRow);
             vehicleFilterBar.SetActive(false);
             RefreshVehicleFilterChips();
         }
@@ -968,6 +1278,10 @@ namespace Groundfire
                 SetChipLabel(ownershipFilterButtons[i],
                     OwnershipChipLabel(ownershipFilterValues[i], ownedCount, forSaleCount));
             }
+            // 2026-12-05 (Jesse, build #137): the collapsed headers
+            // re-read the live selection here too, so a header never
+            // shows a stale filter after a pick or an OpenGarage reset.
+            RefreshFilterRowLabels();
         }
 
         // 2026-12-03 (Jesse, build #78): live owned / for-sale totals
@@ -1089,10 +1403,17 @@ namespace Groundfire
             barLayout.childForceExpandWidth = true;
             barLayout.childForceExpandHeight = true;
             LayoutElement barSize = itemFilterBar.AddComponent<LayoutElement>();
-            barSize.minHeight = 60f;
+            // 2026-12-05 (Jesse, build #137): 28 is the collapsed
+            // floor; the bar is 60 while expanded.
+            barSize.minHeight = 28f;
             barSize.flexibleHeight = 0f;
             Image barImage = itemFilterBar.AddComponent<Image>();
             barImage.color = rowColor;
+
+            // 2026-12-05 (Jesse, build #137): collapse toggle first,
+            // same pattern as the vehicle rows.
+            itemOriginRow = BeginCollapsibleRow(itemFilterBar, barSize,
+                FilterCollapsedItemOriginKey, ItemOriginRowCollapsedText);
 
             ItemOriginFilter[] options = new ItemOriginFilter[]
             {
@@ -1109,7 +1430,9 @@ namespace Groundfire
                 chipSize.flexibleWidth = 1f;
                 itemFilterButtons.Add(chip);
                 itemFilterValues.Add(option);
+                itemOriginRow.chips.Add(chip.gameObject);
             }
+            ApplyFilterRowCollapsed(itemOriginRow);
             itemFilterBar.SetActive(false);
             RefreshItemFilterBar();
         }
@@ -1123,10 +1446,18 @@ namespace Groundfire
             ItemOriginFilter current = CurrentItemFilter();
             for (int i = 0; i < itemFilterButtons.Count && i < itemFilterValues.Count; i++)
             {
-                itemFilterButtons[i].gameObject.SetActive(ItemFilterOptionShown(itemFilterValues[i]));
+                // 2026-12-05 (Jesse, build #137): a chip shows only
+                // when its option belongs on this tab AND the row is
+                // expanded — without the second half, a tab switch
+                // would re-show the chips on a collapsed row.
+                bool rowCollapsed = itemOriginRow != null && itemOriginRow.collapsed;
+                itemFilterButtons[i].gameObject.SetActive(ItemFilterOptionShown(itemFilterValues[i]) && !rowCollapsed);
                 SetButtonColor(itemFilterButtons[i],
                     itemFilterValues[i] == current ? tabActiveColor : buttonNormal);
             }
+            // 2026-12-05 (Jesse, build #137): the collapsed header
+            // re-reads the live selection here too.
+            RefreshFilterRowLabels();
         }
 
         private ItemOriginFilter CurrentItemFilter()
@@ -1215,9 +1546,20 @@ namespace Groundfire
 
         private void BuildSubcatBars(Transform parent)
         {
-            weaponsSubcatContent = BuildChipStrip(parent, "WeaponsSubcatBar", out weaponsSubcatBar);
-            equipmentSubcatContent = BuildChipStrip(parent, "EquipmentSubcatBar", out equipmentSubcatBar);
-            tradingSubcatContent = BuildChipStrip(parent, "TradingSubcatBar", out tradingSubcatBar);
+            GameObject weaponsViewport;
+            weaponsSubcatContent = BuildChipStrip(parent, "WeaponsSubcatBar", out weaponsSubcatBar, out weaponsViewport);
+            // 2026-12-05 (Jesse, build #137): collapse toggle + header
+            // anchored into the strip (same pattern as the other rows).
+            weaponsSubcatRow = BeginCollapsibleStrip(weaponsSubcatBar, weaponsSubcatBar.GetComponent<LayoutElement>(), weaponsViewport, FilterCollapsedWeaponsSubcatKey, WeaponsSubcatCollapsedText);
+            ApplyFilterRowCollapsed(weaponsSubcatRow);
+            GameObject equipmentViewport;
+            equipmentSubcatContent = BuildChipStrip(parent, "EquipmentSubcatBar", out equipmentSubcatBar, out equipmentViewport);
+            equipmentSubcatRow = BeginCollapsibleStrip(equipmentSubcatBar, equipmentSubcatBar.GetComponent<LayoutElement>(), equipmentViewport, FilterCollapsedEquipmentSubcatKey, EquipmentSubcatCollapsedText);
+            ApplyFilterRowCollapsed(equipmentSubcatRow);
+            GameObject tradingViewport;
+            tradingSubcatContent = BuildChipStrip(parent, "TradingSubcatBar", out tradingSubcatBar, out tradingViewport);
+            tradingSubcatRow = BeginCollapsibleStrip(tradingSubcatBar, tradingSubcatBar.GetComponent<LayoutElement>(), tradingViewport, FilterCollapsedTradingSubcatKey, TradingSubcatCollapsedText);
+            ApplyFilterRowCollapsed(tradingSubcatRow);
         }
 
         /// <summary>2026-12-02 (Jesse, build #33): one horizontally
@@ -1227,12 +1569,14 @@ namespace Groundfire
         /// (25 equipment chips would need 5 wrapped rows and eat the
         /// list). Returns the content transform chips are added to.
         /// </summary>
-        private Transform BuildChipStrip(Transform parent, string name, out GameObject stripGO)
+        private Transform BuildChipStrip(Transform parent, string name, out GameObject stripGO, out GameObject viewportGO)
         {
             stripGO = new GameObject(name, typeof(RectTransform));
             stripGO.transform.SetParent(parent, false);
             LayoutElement stripSize = stripGO.AddComponent<LayoutElement>();
-            stripSize.minHeight = 60f;
+            // 2026-12-05 (Jesse, build #137): 28 is the collapsed
+            // floor; the strip is 60 while expanded.
+            stripSize.minHeight = 28f;
             stripSize.flexibleHeight = 0f;
             Image stripImage = stripGO.AddComponent<Image>();
             stripImage.color = rowColor;
@@ -1242,7 +1586,7 @@ namespace Groundfire
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.inertia = true;
 
-            GameObject viewportGO = new GameObject("Viewport", typeof(RectTransform));
+            viewportGO = new GameObject("Viewport", typeof(RectTransform));
             viewportGO.transform.SetParent(stripGO.transform, false);
             RectTransform viewportRect = viewportGO.GetComponent<RectTransform>();
             viewportRect.anchorMin = Vector2.zero;
@@ -1327,6 +1671,10 @@ namespace Groundfire
             {
                 RefreshTradingSubcats();
             }
+            // 2026-12-05 (Jesse, build #137): the collapsed headers
+            // re-read the live selection here too — the subcat label
+            // depends on the rebuilt chips' selection state.
+            RefreshFilterRowLabels();
         }
 
         private void RefreshWeaponSubcats()
