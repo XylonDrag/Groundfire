@@ -133,6 +133,58 @@ namespace Groundfire
         public const int MaxActiveNpcs = 200;
         public const int GroundNpcCount = 38;
         public const int AirNpcCount = 150;
+        // 2026-12-05 (build #125, Jesse — air NPCs at various
+        // altitudes): the old band was one thin slab, terrain +
+        // 12–25 m, for every flyer in both worlds, so the sky
+        // read as one flat layer. Now three layered bands, rolled
+        // in equal thirds, so the 150 flyers per world genuinely
+        // fly at different heights. All heights are
+        // terrain-relative (SampleHeight + band), so the layers
+        // hold over hills and in both worlds (the spawn picks
+        // are world-routed — WorldOffsetFor / GroundTownsFor —
+        // and SetupOrbit is per-NPC, so Vossk uses this exact
+        // code, not a separate band). Bounds: the low floor
+        // (15 m) clears trees / lamps / ground traffic; the high
+        // ceiling (180 m) clears the ~120 m hero towers in both
+        // worlds and stays well under the player's fly ceiling
+        // (terrain + 400 m, VehicleController.FlyMaxAltitude);
+        // the space station sits at (8000, 250, 0), far outside
+        // the ground roam rect, so no band reaches it. One shared
+        // pick — the four spawn points AND NpcAI.SetupOrbit all
+        // call it, so an NPC never re-levels to a different band
+        // when it orbits. Combat is untouched and descends to
+        // the player on its own (chase / pass / reposition are
+        // player-relative), and the 20 m fire chain is flat /
+        // 3D-position based, never band-based — a high NPC that
+        // engages comes down to fire, exactly as a 25 m one did.
+        public const float AirAltitudeLowMin = 15f;
+        public const float AirAltitudeLowMax = 30f;
+        public const float AirAltitudeMidMin = 45f;
+        public const float AirAltitudeMidMax = 70f;
+        public const float AirAltitudeHighMin = 130f;
+        public const float AirAltitudeHighMax = 180f;
+
+        /// <summary>Roll one air NPC's cruise altitude: low /
+        /// mid / high in equal thirds, uniform inside the band.
+        /// The single source of truth — every air spawn pick and
+        /// NpcAI.SetupOrbit call this, never Random.Range(12, 25).
+        /// </summary>
+        public static float PickAirAltitude()
+        {
+            float roll = UnityEngine.Random.value;
+            if (roll < 1f / 3f)
+            {
+                return UnityEngine.Random.Range(
+                    AirAltitudeLowMin, AirAltitudeLowMax);
+            }
+            if (roll < 2f / 3f)
+            {
+                return UnityEngine.Random.Range(
+                    AirAltitudeMidMin, AirAltitudeMidMax);
+            }
+            return UnityEngine.Random.Range(
+                AirAltitudeHighMin, AirAltitudeHighMax);
+        }
         // 2026-12-04 (build #91): the air split — 50 regular air
         // NPCs (same as #76: subject to the 15% raider roll on
         // respawn in Terran) + 100 extra air NPCs that are neutral
@@ -2650,7 +2702,9 @@ namespace Groundfire
         // around the ENTIRE map): the default pick is a uniform
         // random point in this world's land rect (inset 100 m,
         // same bounds as PickLandPoint), at least 150 m from the
-        // player, at terrain + 12–25 m. The old town-orbit pick
+        // player, at a layered cruise altitude (PickAirAltitude:
+        // low 15–30 / mid 45–70 / high 130–180 m above terrain).
+        // The old town-orbit pick
         // (100–250 m from a random town) is kept as
         // PickAirPointNearTown for raiders only — with the 300 m
         // far-despawn gone, a town pick is no longer the
@@ -2688,7 +2742,7 @@ namespace Groundfire
                 float radius = UnityEngine.Random.Range(100f, 250f);
                 Vector3 point = nearest + new Vector3(
                     Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-                float altitude = UnityEngine.Random.Range(12f, 25f);
+                float altitude = PickAirAltitude();
                 point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
                 return point;
             }
@@ -2727,7 +2781,7 @@ namespace Groundfire
                 rectPoint.z = Mathf.Clamp(rectPoint.z, -650f, 2950f);
             }
 
-            float rectAltitude = UnityEngine.Random.Range(12f, 25f);
+            float rectAltitude = PickAirAltitude();
             rectPoint.y = TerrainGenerator.SampleHeight(rectPoint.x, rectPoint.z) + rectAltitude;
             return rectPoint;
         }
@@ -2783,7 +2837,7 @@ namespace Groundfire
                 point = point + away * (MinSpawnDistanceFromPlayer - dist + 20f);
             }
 
-            float altitude = UnityEngine.Random.Range(12f, 25f);
+            float altitude = PickAirAltitude();
             point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
             return point;
         }
@@ -2793,8 +2847,8 @@ namespace Groundfire
         /// stunt area): a spawn point for a stunt flyer — a random
         /// point inside the stunt rect (inset 50 m, so an orbit
         /// never starts on the boundary), at least 150 m from the
-        /// player, at terrain + 12–25 m (the same altitude band as
-        /// PickAirPoint). No town orbit: there are no towns in the
+        /// player, at a layered cruise altitude (PickAirAltitude,
+        /// the same bands as PickAirPoint). No town orbit: there are no towns in the
         /// stunt area. Same 8 retries + push-away fallback as
         /// PickAirPoint, clamped to the rect so the fallback can
         /// never land outside it.
@@ -2840,7 +2894,7 @@ namespace Groundfire
                 point.z = Mathf.Clamp(point.z, minZ, maxZ);
             }
 
-            float altitude = UnityEngine.Random.Range(12f, 25f);
+            float altitude = PickAirAltitude();
             point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
             return point;
         }

@@ -22,7 +22,9 @@
 // group spreads into distinct runs instead of one blob.
 //
 // NEUTRAL NPC (Jesse, 2026-11-29): roams the world — ground NPCs drive
-// the road triangle loop, air NPCs orbit a town at 12–25 m. Neutral by
+// the road triangle loop, air NPCs orbit at layered cruise altitudes
+// (low 15–30 / mid 45–70 / high 130–180 m above terrain, build #125).
+// Neutral by
 // default: it never attacks, never damages the player, and keeps
 // wandering. Each hit FROM THE PLAYER increments a counter (exact
 // per-shot count via VehicleHealth.OnHit — the player weapon used
@@ -2340,7 +2342,11 @@ namespace Groundfire
             orbitCentre = transform.position;
             orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
             orbitRadius = UnityEngine.Random.Range(60f, 100f);
-            orbitAltitude = UnityEngine.Random.Range(12f, 25f);
+            // 2026-12-05 (build #125): the orbit altitude comes
+            // from the shared layered pick — the same bands the
+            // spawner rolled at spawn, so the NPC never re-levels
+            // to a different band when it starts orbiting.
+            orbitAltitude = NpcSpawner.PickAirAltitude();
             orbitAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
             orbitDirection = UnityEngine.Random.value < 0.5f ? 1f : -1f;
             groundAltitude = orbitAltitude;
@@ -2396,9 +2402,10 @@ namespace Groundfire
             // 2026-12-04 (build #101, Jesse — NPCs still clustered):
             // the #48 separation only covered ENGAGING NPCs, so
             // neutral air NPCs orbiting the same town sat on top of
-            // each other — overlapping 60–100 m circles at 12–25 m,
-            // funnelled to the player's town by the 300 m despawn
-            // (#91 tripled the count, so the pile tripled too).
+            // each other — overlapping 60–100 m circles at one
+            // shared altitude, funnelled to the player's town by
+            // the 300 m despawn (#91 tripled the count, so the pile
+            // tripled too).
             // Drift the orbit centre away from neighbours: the drift
             // is persistent (the centre stays moved), so the circles
             // spread apart instead of re-overlapping every lap. The
