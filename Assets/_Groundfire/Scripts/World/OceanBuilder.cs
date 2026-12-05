@@ -490,6 +490,19 @@ namespace Groundfire
         // ------------------------------------------------------------------
         public const float ShoreZ = -700f;
         public const float WaterY = -1f;
+        // 2026-12-04 (build #117, Jesse: "I don't see any animals"):
+        // the ocean surface was opaque, so the 100 water creatures
+        // (fish/sharks/whales/subs, −3..−170 m) were invisible from
+        // the air/surface and only showed while diving. The surface
+        // is now transparent at this alpha: 0.5 keeps the water
+        // reading as blue ocean from above (half the pixel is the
+        // water colour; over deep water the rest is dark seabed) while
+        // letting half of each creature's colour through — fish at
+        // −3 m read clearly, whales at −170 m as large pale shapes.
+        // Lower would wash the ocean out; higher would hide the
+        // creatures again. The noise texture's alpha is 1, so the
+        // final alpha is exactly this value.
+        public const float WaterSurfaceAlpha = 0.5f;
 
         public const float BridgeDeckWidth = 6f;
         public const float BridgeDeckY = 6f;
@@ -908,8 +921,29 @@ namespace Groundfire
             Color waterColor = world == WorldId.Vossk
                 ? new Color(0.05f, 0.35f, 0.15f)
                 : new Color(0.04f, 0.22f, 0.45f);
+            // Build #117: transparent surface so the water creatures
+            // below it are visible from above. Same transparent
+            // recipe as WorldMaterials.GetTransparentUnlit, kept on
+            // URP Lit (not Unlit) so the specular shimmer and the
+            // noise texture still read as a water surface: _Surface 1
+            // (Transparent), normal alpha blend, no depth write (the
+            // opaque creatures/seabed behind it must win the depth
+            // test), Transparent render queue so it draws after the
+            // opaque pass and blends over them. The RGB stays the
+            // same blue/green — only the alpha drops to
+            // WaterSurfaceAlpha, so the ocean still reads as ocean.
+            // _Cull stays 0 (double-sided): the surface must read
+            // from below too (the player dives under it).
+            waterColor.a = WaterSurfaceAlpha;
             Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             mat.SetColor("_BaseColor", waterColor);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             mat.SetFloat("_Metallic", 0.1f);
             mat.SetFloat("_Smoothness", 0.85f);
             // Double-sided: the surface must read from below too
