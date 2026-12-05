@@ -3386,6 +3386,28 @@ namespace Groundfire
                 }
                 return;
             }
+            // 2026-12-05 (build #141 — Jesse: stall on FLY-off):
+            // DRIVE during a stall is the save — cancel the stall
+            // first, then run the normal #114 flow below (flight
+            // is already off, so UpdateDrivePending waits for
+            // FollowGround to settle and engages AUTO like any
+            // grounded DRIVE; over water the dive hook takes it
+            // down and the sequence surfaces it and flies to
+            // shore). A stalled DRIVE tap is a recovery, never
+            // the double-tap cancel: the pending sequence is
+            // reset so the flow below starts fresh. The stall is
+            // cancelled even if DRIVE then refuses (no
+            // destination) — the tap was the save, and the
+            // vehicle settles gently on FollowGround instead of
+            // exploding. (The recovery toast itself fires with
+            // the other DRIVE toasts below, once drivePending
+            // is set.)
+            bool wasStalling = vc.IsStalling;
+            if (wasStalling)
+            {
+                vc.CancelStall();
+                CancelDrivePending();
+            }
             if (drivePending)
             {
                 CancelDrivePending();
@@ -3475,6 +3497,12 @@ namespace Groundfire
                 else if (vc.IsFlying)
                 {
                     HUD.Instance.ShowMessage("Landing, then auto-driving", 2f);
+                }
+                else if (wasStalling)
+                {
+                    // 2026-12-05 (build #141): the stall was
+                    // cancelled above — DRIVE is running now.
+                    HUD.Instance.ShowMessage("Stall recovered — DRIVE engaged", 2f);
                 }
             }
         }
