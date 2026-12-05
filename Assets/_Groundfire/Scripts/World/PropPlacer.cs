@@ -190,6 +190,136 @@ namespace Groundfire
             s_vosskBuilt = true;
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): scatters the
+        // Void city props. Idempotent; called by VoidWorld.EnsureBuilt
+        // on first travel (build 3), never at startup. A
+        // lava-ringed cybernetic city has NO natural props, so this
+        // is deliberately NOT ScatterForWorld with a new offset:
+        //   INCLUDED — road/town signs + crates (same scatter as
+        //     Terran/Vossk, dark metal crates, pink-lit sign boards)
+        //     and pink-lit conduit pylons lining every Void road.
+        //   OMITTED — trees (desert + all five regions), rocks,
+        //     coral / kelp (the lava seabed holds no ocean life),
+        //     region vegetation, savanna grass. The town terrace
+        //     trees are skipped the same way in TownBuilder.
+        private static bool s_voidBuilt;
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureVoid before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerVoid");
+            instance.ScatterVoidCity(go.transform, WorldData.VoidOffsetX, "Void");
+            s_voidBuilt = true;
+        }
+
+        // Conduit-pylon spacing along the Void roads (one pylon per
+        // step, alternating sides — ~100 pylons over the whole road
+        // graph, one combined mesh, no colliders).
+        public const float VoidPylonSpacingM = 150f;
+
+        private void ScatterVoidCity(Transform parent, float offsetX, string nameSuffix)
+        {
+            System.Random rng = new System.Random(WorldData.TerrainSeed);
+            List<Matrix4x4> crates = new List<Matrix4x4>();
+            List<Matrix4x4> signPosts = new List<Matrix4x4>();
+            List<Matrix4x4> signBoards = new List<Matrix4x4>();
+            List<Matrix4x4> pylons = new List<Matrix4x4>();
+            List<Matrix4x4> pylonGlow = new List<Matrix4x4>();
+
+            // Signs + crates near roads / towns — the same scatter
+            // as Terran/Vossk, run in Terran-local coords (same RNG,
+            // same road/town checks) and shifted +40,000 m on X by
+            // Translate below, like EnsureVossk.
+            ScatterSignsAndCrates(rng, crates, signPosts, signBoards);
+            // Pylons are placed in Void world coords already (the
+            // Void road polylines carry the +40,000 m X), so they
+            // are NOT translated below.
+            ScatterVoidPylons(pylons, pylonGlow);
+
+            // Dark gunmetal crates, dark sign posts, pink-lit sign
+            // boards — the cybernetic-city palette, not wood.
+            PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
+                PropModel("Crate", PropMeshUtil.Cube),
+                Translate(crates, offsetX), WorldMaterials.Get(new Color(0.15f, 0.17f, 0.21f)), false);
+            PropMeshUtil.CreateCombined("PropSignPosts" + nameSuffix, parent,
+                PropModel("SignPost", PropMeshUtil.Cylinder),
+                Translate(signPosts, offsetX), WorldMaterials.Get(new Color(0.20f, 0.18f, 0.24f)), false);
+            PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
+                PropModel("SignBoard", PropMeshUtil.Cube),
+                Translate(signBoards, offsetX), WorldMaterials.GetEmissive(WorldTheme.VoidPinkAccent), false);
+            PropMeshUtil.CreateCombined("PropPylons" + nameSuffix, parent,
+                PropModel("SignPost", PropMeshUtil.Cylinder),
+                pylons, WorldMaterials.Get(new Color(0.20f, 0.18f, 0.24f)), false);
+            PropMeshUtil.CreateCombined("PropPylonGlow" + nameSuffix, parent, PropMeshUtil.Cube,
+                pylonGlow, WorldMaterials.GetEmissive(WorldTheme.VoidPinkAccent), false);
+        }
+
+        // Pink-lit conduit pylons lining the Void roads: 12 m dark
+        // posts with a pink glow cap, one per VoidPylonSpacingM
+        // along every road polyline, alternating sides 6.5 m off
+        // the centreline (outside the 8 m road + glow strips).
+        // Skipped near town centres (the towns have their own
+        // lamps) and near the Void player spawn. Land-gated (the
+        // roads stay on land; the lava shore is the guard).
+        private void ScatterVoidPylons(List<Matrix4x4> pylons, List<Matrix4x4> pylonGlow)
+        {
+            TownId[] towns = WorldData.GroundTownsFor(WorldId.Void);
+            Vector2 spawn = new Vector2(WorldData.PlayerSpawn.x + WorldData.VoidOffsetX,
+                WorldData.PlayerSpawn.z);
+            Vector2[][] polylines = RoadBuilder.AllRoadPolylinesFor(WorldId.Void);
+            foreach (Vector2[] poly in polylines)
+            {
+                for (int i = 0; i < poly.Length - 1; i++)
+                {
+                    Vector2 a = poly[i];
+                    Vector2 b = poly[i + 1];
+                    float len = Vector2.Distance(a, b);
+                    int steps = Mathf.Max(1, Mathf.RoundToInt(len / VoidPylonSpacingM));
+                    Vector2 dir = (b - a).normalized;
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    for (int s = 0; s < steps; s++)
+                    {
+                        Vector2 p = Vector2.Lerp(a, b, (s + 0.5f) / steps);
+                        float side = (s % 2 == 0) ? 6.5f : -6.5f;
+                        Vector2 q = p + perp * side;
+                        bool nearTown = false;
+                        foreach (TownId town in towns)
+                        {
+                            Vector3 tp = WorldData.TownPos(town);
+                            if (Vector2.Distance(q, new Vector2(tp.x, tp.z)) < 40f)
+                            {
+                                nearTown = true;
+                                break;
+                            }
+                        }
+                        if (nearTown || Vector2.Distance(q, spawn) < 30f)
+                        {
+                            continue;
+                        }
+                        float y = TerrainGenerator.SampleHeight(q.x, q.y);
+                        if (y < OceanBuilder.WaterY)
+                        {
+                            continue;
+                        }
+                        pylons.Add(Matrix4x4.TRS(
+                            new Vector3(q.x, y + 6f, q.y), Quaternion.identity,
+                            new Vector3(0.6f, 12f, 0.6f)));
+                        pylonGlow.Add(Matrix4x4.TRS(
+                            new Vector3(q.x, y + 12.3f, q.y), Quaternion.identity,
+                            new Vector3(1.4f, 0.6f, 1.4f)));
+                    }
+                }
+            }
+        }
+
         // Shifts a scatter list into the Vossk world — the scatter
         // runs in Terran-local coords, and only the final matrices
         // move (m03 is the matrix's world X). Exact: no

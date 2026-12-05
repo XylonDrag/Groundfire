@@ -156,8 +156,16 @@ namespace Groundfire
         // and each world's combined meshes keep their own material.
         // Cloud / star materials are shared and cycle-tinted, so
         // they have no For variant.
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material GlassBlueFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.20f, 0.10f, 0.24f), 0.25f, 0.8f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.14f, 0.40f, 0.28f), 0.25f, 0.8f)
                 : Get(new Color(0.16f, 0.32f, 0.52f), 0.25f, 0.8f);
@@ -168,8 +176,16 @@ namespace Groundfire
             get { return GlassBlueFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material GlassBlueLightFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.28f, 0.14f, 0.32f), 0.25f, 0.8f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.18f, 0.46f, 0.32f), 0.25f, 0.8f)
                 : Get(new Color(0.20f, 0.38f, 0.58f), 0.25f, 0.8f);
@@ -180,8 +196,16 @@ namespace Groundfire
             get { return GlassBlueLightFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material WarmWindowFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(new Color(1.0f, 0.35f, 0.65f));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.65f, 1.0f, 0.30f))
                 : GetEmissive(new Color(1.0f, 0.58f, 0.20f));
@@ -196,8 +220,16 @@ namespace Groundfire
         // the lit belts are not one flat colour — gold and rose, plus the
         // original amber. Towers pick one per belt by index, and one belt
         // in four stays dark (unlit glass) so the facades read lived-in.
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material WarmWindowGoldFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(new Color(1.0f, 0.50f, 0.75f));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.75f, 1.0f, 0.35f))
                 : GetEmissive(new Color(1.0f, 0.72f, 0.30f));
@@ -208,8 +240,16 @@ namespace Groundfire
             get { return WarmWindowGoldFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material WarmWindowRoseFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(new Color(0.95f, 0.25f, 0.60f));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.35f))
                 : GetEmissive(new Color(1.0f, 0.45f, 0.30f));
@@ -223,8 +263,16 @@ namespace Groundfire
         // 2026-11-29 cities DETAIL PASS: dark window mullions / frames
         // and antenna poles. Same low-metallic rule as the glass (0.1) —
         // no reflection probes, so nothing here may go high-metallic.
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material MullionDarkFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.08f, 0.05f, 0.10f), 0.1f, 0.4f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.08f, 0.14f, 0.10f), 0.1f, 0.4f)
                 : Get(new Color(0.10f, 0.12f, 0.16f), 0.1f, 0.4f);
@@ -244,8 +292,16 @@ namespace Groundfire
         // day and night. Stars no longer share BeaconWhite: they have
         // their own transparent material (StarMaterial) so the cycle
         // can fade them in at night and hide them by day.
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material BeaconRedFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(WorldTheme.VoidPinkAccent, false);
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent, false)
                 : GetEmissive(new Color(1.0f, 0.12f, 0.08f), false);
@@ -293,8 +349,16 @@ namespace Groundfire
             get { return GetTransparentUnlit(new Color(1.0f, 1.0f, 1.0f, 0.0f)); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material FrameWhiteFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.30f, 0.28f, 0.34f), 0.15f, 0.55f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.72f, 0.85f, 0.75f), 0.15f, 0.55f)
                 : Get(new Color(0.80f, 0.83f, 0.87f), 0.15f, 0.55f);
@@ -305,8 +369,16 @@ namespace Groundfire
             get { return FrameWhiteFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material ArchSilverFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.35f, 0.30f, 0.38f), 0.35f, 0.7f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.75f, 0.88f, 0.78f), 0.35f, 0.7f)
                 : Get(new Color(0.85f, 0.88f, 0.92f), 0.35f, 0.7f);
@@ -317,8 +389,16 @@ namespace Groundfire
             get { return ArchSilverFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material NeonBlueFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(WorldTheme.VoidPinkAccent);
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent)
                 : GetEmissive(new Color(0.12f, 0.55f, 1.0f));
@@ -329,8 +409,16 @@ namespace Groundfire
             get { return NeonBlueFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material DashWhiteFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return GetEmissive(new Color(0.95f, 0.45f, 0.75f));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.55f))
                 : GetEmissive(new Color(0.55f, 0.80f, 1.0f));
@@ -341,8 +429,16 @@ namespace Groundfire
             get { return DashWhiteFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material TerraceGreenFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.16f, 0.10f, 0.20f), 0f, 0.6f);
+            }
             return world == WorldId.Vossk
                 ? Get(WorldTheme.VosskGreenMid, 0f, 0.6f)
                 : Get(new Color(0.14f, 0.42f, 0.18f), 0f, 0.6f);
@@ -358,8 +454,16 @@ namespace Groundfire
         // 0.462/0.130/0.068 linear -> sRGB); trunk is the Park Tree's
         // trunk (0.195/0.084/0.037 linear -> sRGB). Flat colours like
         // the rest of the city — no textures.
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material TowerBrickFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.30f, 0.22f, 0.32f), 0f, 0.6f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.42f, 0.52f, 0.36f), 0f, 0.6f)
                 : Get(new Color(0.71f, 0.40f, 0.29f), 0f, 0.6f);
@@ -370,8 +474,16 @@ namespace Groundfire
             get { return TowerBrickFor(WorldId.Terran); }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material TowerTreeTrunkFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.20f, 0.16f, 0.20f), 0f, 0.6f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.38f, 0.42f, 0.22f), 0f, 0.6f)
                 : Get(new Color(0.48f, 0.32f, 0.21f), 0f, 0.6f);
@@ -389,8 +501,28 @@ namespace Groundfire
         // texture or the shader is missing, so the city still builds.
         private static Material polyTowerMaterial;
         private static Material polyTowerMaterialVossk;
+        // 2026-12-05 (build #147 — Void homeworld): the Void tint
+        // (same texture, pink-multiplied base colour, like Vossk's
+        // green tint above — no second texture needed).
+        private static Material polyTowerMaterialVoid;
         public static Material PolyTowerFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                if (polyTowerMaterialVoid != null)
+                {
+                    return polyTowerMaterialVoid;
+                }
+                Material baseMat = PolyTower;
+                if (baseMat == null)
+                {
+                    return GlassBlueFor(world);
+                }
+                polyTowerMaterialVoid = new Material(baseMat.shader);
+                polyTowerMaterialVoid.CopyPropertiesFromMaterial(baseMat);
+                polyTowerMaterialVoid.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.85f));
+                return polyTowerMaterialVoid;
+            }
             if (world == WorldId.Vossk)
             {
                 if (polyTowerMaterialVossk != null)
@@ -447,8 +579,16 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): the Void
+        // city wears dark metal + pink glow — the Terran / Vossk
+        // values below are byte-identical, only the Void branch
+        // is new.
         public static Material RoadAsphaltFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return Get(new Color(0.05f, 0.03f, 0.07f), 0.3f, 0.95f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.04f, 0.07f, 0.05f), 0.3f, 0.95f)
                 : Get(new Color(0.05f, 0.05f, 0.07f), 0.3f, 0.95f);
@@ -782,19 +922,34 @@ namespace Groundfire
         public static readonly Color VosskGreenAccent = new Color(0.13f, 0.94f, 0.38f); // #20F060
         public static readonly Color VosskGreenDark = new Color(0.18f, 0.44f, 0.15f);   // #2E6F27
 
+        // 2026-12-05 (build #147 — Void homeworld): canonical Void
+        // pinks, sampled from the real Void ship textures on disk
+        // (see build147/BUILD147_NOTES.md): VoidX_tex0 hue peaks
+        // at 300 deg, pink band median #57215B over a #302030 dark
+        // base; VoidCarrierV2 diffuse hue peaks at 320 deg, pink
+        // band median #922664, bright accents #C02080 / #B02070.
+        // The theme is the Void ship colours, not a flat pink wash.
+        public static readonly Color VoidPinkMid = new Color(0.57f, 0.15f, 0.39f);    // #922664
+        public static readonly Color VoidPinkAccent = new Color(0.75f, 0.13f, 0.50f); // #C02080
+        public static readonly Color VoidPinkDark = new Color(0.19f, 0.13f, 0.19f);   // #302030
+
         /// <summary>
-        /// Re-themes one Terran colour for the Vossk homeworld: the
-        /// hue rotates toward the Vossk green (120 deg) by 75% of
-        /// the shortest angular distance; saturation and value are
-        /// kept, so a bright orange becomes a bright green and a
-        /// dark blue becomes a dark teal-green. Near-neutrals
-        /// (saturation below 0.20) and near-black (value below
-        /// 0.12) pass through unchanged — steel, deck, white and
-        /// shadow stay steel, deck, white and shadow. HDR colours
-        /// (emissive values above 1) shift the same way: hue and
-        /// saturation come from the channel ratios and value is the
-        /// max channel, so the brightness survives the shift.
-        /// Terran is returned unchanged.
+        /// Re-themes one Terran colour for another homeworld: the
+        /// hue rotates toward the world's theme hue (Vossk green
+        /// 120 deg, Void pink 320 deg) by 75% of the shortest
+        /// angular distance; saturation and value are kept, so a
+        /// bright orange becomes a bright green in Vossk / a bright
+        /// pink in Void and a dark blue becomes a dark teal-green /
+        /// dark magenta. Near-neutrals (saturation below 0.20) and
+        /// near-black (value below 0.12) pass through unchanged —
+        /// steel, deck, white and shadow stay steel, deck, white
+        /// and shadow. HDR colours (emissive values above 1) shift
+        /// the same way: hue and saturation come from the channel
+        /// ratios and value is the max channel, so the brightness
+        /// survives the shift. Terran is returned unchanged.
+        /// 2026-12-05 (build #147 — Void homeworld): the old form
+        /// rotated EVERY non-Terran colour toward green, so Void
+        /// skies / fog / seabed read green until this build.
         /// </summary>
         public static Color ThemeColor(Color color, WorldId world)
         {
@@ -807,7 +962,7 @@ namespace Groundfire
             {
                 return color;
             }
-            float target = 120f / 360f;
+            float target = world == WorldId.Void ? 320f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -819,15 +974,21 @@ namespace Groundfire
             return shifted;
         }
 
-        /// <summary>
         /// The pulsing gate-disc colour for a world (alpha set by
         /// the pulsing caller): cyan in Terran, accent green in
-        /// Vossk. One helper so the disc pulsers (ground gates,
-        /// return / inter-world gates, mine return disc) can never
-        /// drift apart.
+        /// Vossk, accent pink in Void. One helper so the disc
+        /// pulsers (ground gates, return / inter-world gates, mine
+        /// return disc) can never drift apart.
+        /// 2026-12-05 (build #147 — Void homeworld): Void discs
+        /// were cyan/green until this build (the old form only
+        /// knew Vossk).
         /// </summary>
         public static Color GateDiscColor(WorldId world, float alpha)
         {
+            if (world == WorldId.Void)
+            {
+                return new Color(VoidPinkAccent.r, VoidPinkAccent.g, VoidPinkAccent.b, alpha);
+            }
             return world == WorldId.Vossk
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
                 : new Color(0.15f, 0.75f, 1.0f, alpha);
@@ -882,6 +1043,11 @@ namespace Groundfire
         {
             CurrentWorld = world;
             bool vossk = world == WorldId.Vossk;
+            // 2026-12-05 (build #147 — Void homeworld): the Void
+            // world gets its own pink sunset state — before this
+            // build it fell through to the Terran set (no crash,
+            // Terran look).
+            bool voidWorld = world == WorldId.Void;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -896,10 +1062,12 @@ namespace Groundfire
                 sky = skyboxMaterial;
                 sky.SetFloat("_SunSize", 0.06f);
                 sky.SetFloat("_AtmosphereThickness", 1.8f);
-                sky.SetColor("_SkyTint", vossk
-                    ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
-                sky.SetColor("_GroundColor", vossk
-                    ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
+                sky.SetColor("_SkyTint", voidWorld
+                    ? new Color(0.55f, 0.20f, 0.42f)
+                    : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
+                sky.SetColor("_GroundColor", voidWorld
+                    ? new Color(0.38f, 0.18f, 0.30f)
+                    : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", 1.3f);
                 RenderSettings.skybox = sky;
                 if (cam != null)
@@ -917,8 +1085,9 @@ namespace Groundfire
                 }
             }
             RenderSettings.fog = true;
-            RenderSettings.fogColor = vossk
-                ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
+            RenderSettings.fogColor = voidWorld
+                ? new Color(0.55f, 0.30f, 0.42f)
+                : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
             // 2026-12-05 (build #122, Jesse): the scene ships
@@ -936,17 +1105,21 @@ namespace Groundfire
             // DynamicGI.UpdateEnvironment() is needed: Trilight
             // ambient IS the colours, not the skybox probe.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = vossk
-                ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
-            RenderSettings.ambientEquatorColor = vossk
-                ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
-            RenderSettings.ambientGroundColor = vossk
-                ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
+            RenderSettings.ambientSkyColor = voidWorld
+                ? new Color(0.36f, 0.22f, 0.38f)
+                : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
+            RenderSettings.ambientEquatorColor = voidWorld
+                ? new Color(0.55f, 0.30f, 0.42f)
+                : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
+            RenderSettings.ambientGroundColor = voidWorld
+                ? new Color(0.14f, 0.10f, 0.13f)
+                : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
             {
-                sun.color = vossk
-                    ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
+                sun.color = voidWorld
+                    ? new Color(1.0f, 0.45f, 0.70f)
+                    : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
             // 2026-11-29 DAY/NIGHT CYCLE: starts at sunset (u = 0),
@@ -1218,9 +1391,14 @@ namespace Groundfire
         // changes. Built once from the Terran set, so the two can
         // never drift apart. Declared after `keys` (static fields
         // initialise in textual order).
-        private static readonly Keyframe[] vosskKeys = ShiftKeys(keys);
+        // 2026-12-05 (build #147 — Void homeworld): the Void set
+        // is the same shift toward pink (320 deg) — ShiftKeys
+        // takes the world now, so the three sets can never drift
+        // apart either.
+        private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
+        private static readonly Keyframe[] voidKeys = ShiftKeys(keys, WorldId.Void);
 
-        private static Keyframe[] ShiftKeys(Keyframe[] source)
+        private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
             Keyframe[] shifted = new Keyframe[source.Length];
             for (int i = 0; i < source.Length; i++)
@@ -1228,15 +1406,15 @@ namespace Groundfire
                 Keyframe k = source[i];
                 shifted[i] = new Keyframe(k.u, k.lightElevDeg, k.lightAzimDeg, k.sunSize,
                     k.exposure, k.atmosphere,
-                    WorldTheme.ThemeColor(k.skyTint, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.groundColor, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.fogColor, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.ambSky, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.ambEquator, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.ambGround, WorldId.Vossk),
-                    WorldTheme.ThemeColor(k.sunColor, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.skyTint, world),
+                    WorldTheme.ThemeColor(k.groundColor, world),
+                    WorldTheme.ThemeColor(k.fogColor, world),
+                    WorldTheme.ThemeColor(k.ambSky, world),
+                    WorldTheme.ThemeColor(k.ambEquator, world),
+                    WorldTheme.ThemeColor(k.ambGround, world),
+                    WorldTheme.ThemeColor(k.sunColor, world),
                     k.sunIntensity, k.glowLevel,
-                    WorldTheme.ThemeColor(k.cloudTint, WorldId.Vossk),
+                    WorldTheme.ThemeColor(k.cloudTint, world),
                     k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
             }
             return shifted;
@@ -1250,7 +1428,14 @@ namespace Groundfire
 
         private Keyframe[] ActiveKeys
         {
-            get { return world == WorldId.Vossk ? vosskKeys : keys; }
+            // 2026-12-05 (build #147 — Void homeworld): the Void
+            // keyframe set — before this build Void fell through
+            // to the Terran set (Terran look, no crash).
+            get
+            {
+                if (world == WorldId.Void) return voidKeys;
+                return world == WorldId.Vossk ? vosskKeys : keys;
+            }
         }
 
         /// <summary>
@@ -1447,6 +1632,12 @@ namespace Groundfire
         // hue-shift leaves them unchanged.
         private static Color WindowColorFor(WorldId world)
         {
+            // 2026-12-05 (build #147 — Void homeworld): Void
+            // windows glow pink, not cyan/green.
+            if (world == WorldId.Void)
+            {
+                return WorldTheme.VoidPinkAccent;
+            }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
                 : new Color(0.10f, 0.85f, 1.0f);
@@ -1465,6 +1656,12 @@ namespace Groundfire
         // v5: lamps glow cyan (was warm amber).
         private static Color LampColorFor(WorldId world)
         {
+            // 2026-12-05 (build #147 — Void homeworld): Void lamps
+            // glow pink, not cyan/green.
+            if (world == WorldId.Void)
+            {
+                return new Color(1.0f, 0.35f, 0.65f);
+            }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
                 : new Color(0.20f, 0.90f, 1.0f);
@@ -1472,6 +1669,12 @@ namespace Groundfire
 
         private static Color SignColorFor(WorldId world)
         {
+            // 2026-12-05 (build #147 — Void homeworld): Void signs
+            // are pink-white, not ice-blue/green.
+            if (world == WorldId.Void)
+            {
+                return new Color(1.0f, 0.85f, 0.92f);
+            }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
                 : new Color(0.75f, 0.95f, 1.0f);
@@ -1498,6 +1701,12 @@ namespace Groundfire
             if (WorldData.WorldOf(town) == WorldId.Vossk)
             {
                 return WorldTheme.VosskGreenAccent;
+            }
+            // 2026-12-05 (build #147 — Void homeworld): every Void
+            // town's neon is the accent pink, same one-faction rule.
+            if (WorldData.WorldOf(town) == WorldId.Void)
+            {
+                return WorldTheme.VoidPinkAccent;
             }
             switch (town)
             {
@@ -1671,6 +1880,124 @@ namespace Groundfire
             s_vosskBuilt = true;
         }
 
+        // 2026-12-05 (build #147 — Void homeworld): builds the eight
+        // Void ground towns + the Void SkyStation as a CYBERNETIC
+        // CITY. Idempotent; called by VoidWorld.EnsureBuilt on first
+        // travel (build 3), never at startup. Same builder, same
+        // layouts as Terran/Vossk (GroundTownsFor(Void) + TownPos
+        // already route +40,000 m X) — only the palette changes:
+        // the existing building models (Apartment / Office / Poly)
+        // + the procedural hero spire re-skinned through the Void
+        // branches of the WorldMaterials For(world) methods (dark
+        // purple-black glass, pink emissive windows / neon / lamps /
+        // beacons), pink garage neon, no terrace trees.
+        //
+        // Why NOT the #124 Vossk pattern (GoF2 station mesh as the
+        // building body): no Void station mesh exists in-tree — the
+        // only station meshes staged under Resources/Stations/ are
+        // Binon and Vossk — and no downloads are allowed for this
+        // build, so there is no Void station mesh to instance. The
+        // re-skinned Terran models keep the city reading as a
+        // cybernetic city (dark metal + pink glow) instead of a
+        // Terran town tinted pink, with zero new assets.
+        private static bool s_voidBuilt;
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureVoid before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderVoid");
+            instance.BuildTownsForWorld(WorldId.Void, go.transform, "Void");
+            instance.BuildVoidSkyStation(go.transform);
+            s_voidBuilt = true;
+        }
+
+        // 2026-12-05 (build #147 — Void homeworld): the Void Sky
+        // Station (TownId.VoidSkyStation, the 9th built station).
+        // Resolves the #146 flag: OceanBuilder.BuildSkyStation is
+        // private and OceanBuilder.cs is owned by #146, so the Void
+        // sky station is built here instead — a line-for-line mirror
+        // of that method (same 36 m disc, neon rim, CupolaTurret,
+        // mast + beacon + beam, 8 rim lights, GarageZone radius 15)
+        // parented under the TownBuilderVoid root, with the Void
+        // world materials (pink rim / lights / beacon through the
+        // Void For(world) branches + the pink-aware ThemeColor, so
+        // the beam reads pink). SkyStationCentre is the shared
+        // (0, 200, 0) + VoidOffsetX, so the pad sits at (40000,
+        // 200, 0) like its Terran/Vossk twins.
+        private void BuildVoidSkyStation(Transform parent)
+        {
+            WorldId world = WorldId.Void;
+            GameObject skyRoot = new GameObject("SkyStationVoid");
+            skyRoot.transform.SetParent(parent, false);
+            Vector3 c = OceanBuilder.SkyStationCentre + new Vector3(WorldData.VoidOffsetX, 0f, 0f);
+
+            // Platform disc, 36 m across, 2 m thick, top at 200 m.
+            List<Matrix4x4> disc = new List<Matrix4x4>();
+            disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f, 2f, OceanBuilder.SkyPadRadius * 2f)));
+            PropMeshUtil.CreateCombined("SkyPlatformVoid", skyRoot.transform, PropMeshUtil.Cylinder,
+                disc, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.4f, 0.6f), false);
+
+            // Neon rim ring (thin cylinder, slightly wider than the disc).
+            List<Matrix4x4> rim = new List<Matrix4x4>();
+            rim.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 0.1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f + 0.6f, 0.4f, OceanBuilder.SkyPadRadius * 2f + 0.6f)));
+            PropMeshUtil.CreateCombined("SkyRimVoid", skyRoot.transform, PropMeshUtil.Cylinder,
+                rim, WorldMaterials.NeonBlueFor(world), false);
+
+            // Control tower at the north rim (same CupolaTurret model
+            // as the Terran/Vossk sky stations).
+            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTowerVoid",
+                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f, world);
+
+            // Beacon mast at the south rim + beacon + a faint vertical
+            // beam so the station is findable from the ground.
+            List<Matrix4x4> mast = new List<Matrix4x4>();
+            mast.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 6f, c.z - 15f),
+                Quaternion.identity, new Vector3(0.6f, 12f, 0.6f)));
+            PropMeshUtil.CreateCombined("SkyMastVoid", skyRoot.transform, PropMeshUtil.Cylinder,
+                mast, WorldMaterials.ArchSilverFor(world), false);
+            List<Matrix4x4> beacon = new List<Matrix4x4>();
+            beacon.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 12.6f, c.z - 15f),
+                Quaternion.identity, new Vector3(1.2f, 1.2f, 1.2f)));
+            PropMeshUtil.CreateCombined("SkyBeaconVoid", skyRoot.transform, PropMeshUtil.Sphere,
+                beacon, WorldMaterials.BeaconRedFor(world), false);
+            List<Matrix4x4> beam = new List<Matrix4x4>();
+            beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
+                Quaternion.identity, new Vector3(3f, 80f, 3f)));
+            PropMeshUtil.CreateCombined("SkyBeamVoid", skyRoot.transform, PropMeshUtil.Cylinder,
+                beam, WorldMaterials.GetTransparentUnlit(WorldTheme.ThemeColor(new Color(0.25f, 0.6f, 1f, 0.10f), world)), false);
+
+            // Perimeter lights around the rim.
+            List<Matrix4x4> rimLights = new List<Matrix4x4>();
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 2f / 8f;
+                rimLights.Add(Matrix4x4.TRS(
+                    new Vector3(c.x + Mathf.Cos(a) * 17f, c.y + 0.5f, c.z + Mathf.Sin(a) * 17f),
+                    Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
+            }
+            PropMeshUtil.CreateCombined("SkyRimLightsVoid", skyRoot.transform, PropMeshUtil.Sphere,
+                rimLights, WorldMaterials.NeonBlueFor(world), false);
+
+            // Garage trigger on the pad (dock: fly into the pad zone
+            // and INTERACT — same garage, same roster).
+            GameObject zoneObject = new GameObject("GarageZone_" + TownId.VoidSkyStation);
+            zoneObject.transform.SetParent(skyRoot.transform, false);
+            zoneObject.transform.position = new Vector3(c.x, c.y, c.z);
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = TownId.VoidSkyStation;
+            zone.Radius = 15f;
+        }
+
         private void BuildTownsForWorld(WorldId world, Transform parent, string nameSuffix)
         {
             // 2026-12-02 (build 17): the world's X offset (0 for
@@ -1724,7 +2051,10 @@ namespace Groundfire
             // the new towns (BuildTown reads neonByTown[(int)town]).
             // 2026-12-02 (build 17): 44 — the Vossk mirror towns
             // 22-43 index it too (same rule, same per-town batch).
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[44];
+            // 2026-12-05 (build #147 — Void homeworld): 66 — the
+            // Void towns are ids 44-65, and the old length-44 array
+            // would index out of range for every Void town.
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[66];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
@@ -1837,19 +2167,27 @@ namespace Groundfire
             // loaded — the terraceGreen matrices (roof caps + hero
             // terraces) are reused for both parts; otherwise the old
             // green cones.
-            if (useModels)
+            // 2026-12-05 (build #147 — Void homeworld): NO trees in
+            // the Void city — a lava-ringed cybernetic city has no
+            // natural props, so the terrace-tree meshes are skipped
+            // here (the matrices are simply never combined); the
+            // terrace slabs + pink neon rings above stay.
+            if (world != WorldId.Void)
             {
-                modelLists.TreeGreen.AddRange(terraceGreen);
-                modelLists.TreeTrunk.AddRange(terraceGreen);
-                PropMeshUtil.CreateCombined("CityTerraceTree" + nameSuffix, parent,
-                    parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreenFor(world), false);
-                PropMeshUtil.CreateCombined("CityTerraceTrunk" + nameSuffix, parent,
-                    parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunkFor(world), false);
-            }
-            else
-            {
-                PropMeshUtil.CreateCombined("CityTerraceGreen" + nameSuffix, parent, PropMeshUtil.Cone,
-                    terraceGreen, WorldMaterials.TerraceGreenFor(world), false);
+                if (useModels)
+                {
+                    modelLists.TreeGreen.AddRange(terraceGreen);
+                    modelLists.TreeTrunk.AddRange(terraceGreen);
+                    PropMeshUtil.CreateCombined("CityTerraceTree" + nameSuffix, parent,
+                        parkTreeGreenMesh, modelLists.TreeGreen, WorldMaterials.TerraceGreenFor(world), false);
+                    PropMeshUtil.CreateCombined("CityTerraceTrunk" + nameSuffix, parent,
+                        parkTreeTrunkMesh, modelLists.TreeTrunk, WorldMaterials.TowerTreeTrunkFor(world), false);
+                }
+                else
+                {
+                    PropMeshUtil.CreateCombined("CityTerraceGreen" + nameSuffix, parent, PropMeshUtil.Cone,
+                        terraceGreen, WorldMaterials.TerraceGreenFor(world), false);
+                }
             }
             PropMeshUtil.CreateCombined("CityCrownFins" + nameSuffix, parent, PropMeshUtil.Cone,
                 crownFins, WorldMaterials.FrameWhiteFor(world), false);
@@ -1994,15 +2332,20 @@ namespace Groundfire
             switch (town)
             {
                 case TownId.Timberfall:
-                case TownId.VosskTimberfall: return new Vector2(-1f, 0f);
+                case TownId.VosskTimberfall:
+                case TownId.VoidTimberfall: return new Vector2(-1f, 0f);
                 case TownId.Goldfield:
-                case TownId.VosskGoldfield: return new Vector2(1700f, -50f).normalized;
+                case TownId.VosskGoldfield:
+                case TownId.VoidGoldfield: return new Vector2(1700f, -50f).normalized;
                 case TownId.Canopy:
-                case TownId.VosskCanopy: return new Vector2(0f, 1f);
+                case TownId.VosskCanopy:
+                case TownId.VoidCanopy: return new Vector2(0f, 1f);
                 case TownId.Frostholm:
-                case TownId.VosskFrostholm: return new Vector2(0f, 1f);
+                case TownId.VosskFrostholm:
+                case TownId.VoidFrostholm: return new Vector2(0f, 1f);
                 case TownId.Stonepeak:
-                case TownId.VosskStonepeak: return new Vector2(70f, 270f).normalized;
+                case TownId.VosskStonepeak:
+                case TownId.VoidStonepeak: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
@@ -2015,9 +2358,16 @@ namespace Groundfire
             {
                 case TownId.Dusthaven: from = WorldData.TownPos(TownId.Rustport); break;
                 case TownId.VosskDusthaven: from = WorldData.TownPos(TownId.VosskRustport); break;
+                // 2026-12-05 (build #147 — Void homeworld): the Void
+                // towns mirror the same loop — without these the
+                // default below read VosskIronFlats and every Void
+                // garage driveway landed ~20 km off its road.
+                case TownId.VoidDusthaven: from = WorldData.TownPos(TownId.VoidRustport); break;
                 case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
                 case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
+                case TownId.VoidIronFlats: from = WorldData.TownPos(TownId.VoidDusthaven); break;
                 case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
+                case TownId.VoidRustport: from = WorldData.TownPos(TownId.VoidIronFlats); break;
                 default: from = WorldData.TownPos(TownId.VosskIronFlats); break; // VosskRustport
             }
             Vector2 d = new Vector2(to.x - from.x, to.z - from.z);

@@ -1185,9 +1185,25 @@ namespace Groundfire
             {
                 baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
             }
+            // 2026-12-05 (build #147 — Void homeworld): strip the
+            // " — Void" suffix too, so Void station labels show
+            // short names on the map like the Vossk ones — and Void
+            // stations read pink whatever their kind, mirroring the
+            // Vossk green rule above.
+            const string voidSuffix = " — Void";
+            bool isVoid = baseName != null
+                && baseName.EndsWith(voidSuffix, System.StringComparison.Ordinal);
+            if (isVoid)
+            {
+                baseName = baseName.Substring(0, baseName.Length - voidSuffix.Length);
+            }
             if (isVossk)
             {
                 return new Color(0.30f, 0.95f, 0.45f, 1f);
+            }
+            if (isVoid)
+            {
+                return new Color(0.75f, 0.13f, 0.50f, 1f);
             }
             if (baseName == "Moon Station")
             {

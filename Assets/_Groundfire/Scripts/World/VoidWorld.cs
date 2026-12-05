@@ -12,10 +12,15 @@
 // and lava builders below ARE wired in now — EnsureBuilt /
 // EnsureBuiltAsync run TerrainGenerator.EnsureVoid +
 // OceanBuilder.EnsureVoid and set the flag only after both
-// succeed. The towns / roads / props / space / ground gate / NPCs
-// are NOT wired in yet (they land in #147-#149); the creatures
-// are NOT built and never will be (no ambient population by
-// spec); the music is runtime (build #150), not a build step.
+// succeed. The towns / roads / props ARE wired in now too
+// (2026-12-05, build #147 — Void homeworld): the pink theme is
+// applied by WorldTheme.ApplyWorldTheme on world change (no
+// build step — the theme is a render state, not a builder),
+// and the SkyStation is built inside TownBuilder.EnsureVoid.
+// The space / ground gate / NPCs are NOT wired in yet (they
+// land in #148-#149); the creatures are NOT built and never
+// will be (no ambient population by spec); the music is
+// runtime (build #150), not a build step.
 // The world is still PARTIAL: travel to Void must be refused
 // until the builders land — do not present the flag as a built
 // world. Safe only because the landing agent lands builds
@@ -37,14 +42,12 @@
 //   Lava        — lava seas replacing the ocean + the ~30 s
 //                 lava-deterioration rule (2026-12-05, build #146 — BUILT, OceanBuilder.EnsureVoid + LavaDamage)
 //   Towns       — the 8 ground towns + SkyStation + hangar
-//                 exteriors (build #147, TownBuilder.EnsureVoid)
-//   Roads       — the road graph + driveways (build #147,
-//                 RoadBuilder.EnsureVoid)
-//   Props       — city props, pink-lit (build #147,
-//                 PropPlacer.EnsureVoid)
+//                 exteriors (2026-12-05, build #147 — BUILT, TownBuilder.EnsureVoid)
+//   Roads       — the road graph + driveways (2026-12-05, build #147 — BUILT, RoadBuilder.EnsureVoid)
+//   Props       — city props, pink-lit (2026-12-05, build #147 — BUILT, PropPlacer.EnsureVoid)
 //   Theme       — the pink theme: sky / fog / ambient / gate
 //                 discs + WorldTheme.ThemeColor pink-aware
-//                 (build #147: applied by
+//                 (2026-12-05, build #147 — BUILT: applied by
 //                 WorldTheme.ApplyWorldTheme on world change, no
 //                 build step; the SkyStation is built inside
 //                 TownBuilder.EnsureVoid)
@@ -80,14 +83,13 @@ namespace Groundfire
     /// <summary>
     /// Lazily builds the Void copy of the ground world. The travel
     /// paths call EnsureBuilt / EnsureBuiltAsync on first travel.
-    /// SHELL NO LONGER (2026-12-05, build #146 — Void homeworld): the
-    /// terrain + lava builders ARE wired in now — build #147 wires
-    /// in the towns / roads / props builders (theme is applied by
-    /// WorldTheme.ApplyWorldTheme on world change), build #148 the
-    /// space + ground-gate builders, and build #149 the NPC builder;
-    /// creatures are deliberately ABSENT (no step — the Void
-    /// homeworld has no ambient population) and music is runtime
-    /// (build #150, not a step) — see the header.
+    /// Build #146 wires in the terrain + lava builders, build
+    /// #147 the towns / roads / props builders (theme is applied
+    /// by WorldTheme.ApplyWorldTheme on world change), build
+    /// #148 the space + ground-gate builders, and build #149 the
+    /// NPC builder; creatures are deliberately ABSENT (no step —
+    /// the Void homeworld has no ambient population) and music
+    /// is runtime (build #150, not a step) — see the header.
     /// </summary>
     public static class VoidWorld
     {
@@ -108,15 +110,24 @@ namespace Groundfire
         // as one step per builder — terrain, then lava. Both
         // entries run in EnsureBuilt and EnsureBuiltAsync, so
         // the order never drifts between them.
+        // 2026-12-05 (build #147 — Void homeworld): towns, roads
+        // and props join the list (same VosskWorld step shape:
+        // try/catch, LastBuildError, flag only after success).
+        // The theme is NOT a step — WorldTheme.ApplyWorldTheme
+        // applies it on world change — and the SkyStation is built
+        // inside TownBuilder.EnsureVoid.
         private static readonly string[] s_stepNames = new string[]
         {
-            "Terrain", "Lava",
+            "Terrain", "Lava", "Towns", "Roads", "Props",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
             TerrainGenerator.EnsureVoid,
             OceanBuilder.EnsureVoid,
+            TownBuilder.EnsureVoid,
+            RoadBuilder.EnsureVoid,
+            PropPlacer.EnsureVoid,
         };
 
         public static void EnsureBuilt()
@@ -135,7 +146,7 @@ namespace Groundfire
                 }
             }
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava built (towns/roads/props/space/NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props built (space/ground gate/NPCs still pending — see the header).");
         }
 
         /// <summary>
@@ -167,7 +178,7 @@ namespace Groundfire
             }
             SafeSetProgress(1f, "Building the Void homeworld…");
             s_built = true;
-            Debug.Log("[VoidWorld] Void world terrain + lava built (towns/roads/props/space/NPCs still pending — see the header).");
+            Debug.Log("[VoidWorld] Void world terrain + lava + towns + roads + props built (space/ground gate/NPCs still pending — see the header).");
         }
 
         // One builder, with its name and timing in the log — so a

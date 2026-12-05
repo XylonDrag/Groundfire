@@ -67,14 +67,17 @@ namespace Groundfire
             // 2026-12-05 (build #144 — Void homeworld): pink row.
             // The 9 built stations are the 8 ground towns +
             // SkyStation (no water/deep stations, no oil rig, no
-            // mine).
+            // mine). 2026-12-05 (build #147 — Void homeworld):
+            // colours are the SAMPLED theme pinks, not the #144
+            // provisional values — row is the dark Void base
+            // #302030, accent is the bright carrier pink #C02080.
             new HomeworldInfo
             {
                 Id = WorldId.Void,
                 Name = "Void Homeworld",
                 Subtitle = "9 stations — cybernetic city, lava seas",
-                RowColor = new Color(0.30f, 0.04f, 0.16f, 0.85f),
-                AccentColor = new Color(1.00f, 0.45f, 0.70f, 1f),
+                RowColor = new Color(0.19f, 0.13f, 0.19f, 0.85f),
+                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
             },
         };
 

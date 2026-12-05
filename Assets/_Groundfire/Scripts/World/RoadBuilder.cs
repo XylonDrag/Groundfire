@@ -143,6 +143,11 @@ namespace Groundfire
         private static readonly Vector2[][] VosskRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.WorldOffsetX);
 
+        // 2026-12-05 (build #147 — Void homeworld): the same road
+        // graph at +40,000 m X — every polyline offset, same shapes.
+        private static readonly Vector2[][] VoidRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.VoidOffsetX);
+
         private static Vector2[][] OffsetPolylines(Vector2[][] source, float offsetX)
         {
             Vector2[][] result = new Vector2[source.Length][];
@@ -171,6 +176,10 @@ namespace Groundfire
         // X). NPC spawning picks length-weighted points from these.
         public static Vector2[][] AllRoadPolylinesFor(WorldId world)
         {
+            if (world == WorldId.Void)
+            {
+                return VoidRoadPolylines;
+            }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
 
@@ -221,6 +230,30 @@ namespace Groundfire
             instance.BuildRoadsForWorld(go.transform, VosskRoadPolylines,
                 WorldData.GroundTownsFor(WorldId.Vossk), "Vossk", WorldId.Vossk);
             s_vosskBuilt = true;
+        }
+
+        // 2026-12-05 (build #147 — Void homeworld): builds the Void
+        // roads (same graph, pink neon + dark asphalt through the
+        // Void branches of the WorldMaterials For(world) methods).
+        // Idempotent; called by VoidWorld.EnsureBuilt on first
+        // travel (build 3), never at startup.
+        private static bool s_voidBuilt;
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureVoid before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderVoid");
+            instance.BuildRoadsForWorld(go.transform, VoidRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Void), "Void", WorldId.Void);
+            s_voidBuilt = true;
         }
 
         public static bool IsOnRoad(Vector3 pos)
@@ -296,6 +329,23 @@ namespace Groundfire
             DrivewayPoints(TownId.VosskStonepeak),
         };
 
+        // 2026-12-05 (build #147 — Void homeworld): the same 8
+        // driveways for the Void towns — DrivewayPoints is
+        // world-aware (TownPos + the fixed ArriveDir, which #147
+        // extended with the Void cases), so these resolve at
+        // +40,000 m X.
+        private static readonly Vector2[][] VoidDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.VoidDusthaven),
+            DrivewayPoints(TownId.VoidIronFlats),
+            DrivewayPoints(TownId.VoidRustport),
+            DrivewayPoints(TownId.VoidTimberfall),
+            DrivewayPoints(TownId.VoidGoldfield),
+            DrivewayPoints(TownId.VoidCanopy),
+            DrivewayPoints(TownId.VoidFrostholm),
+            DrivewayPoints(TownId.VoidStonepeak),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -303,9 +353,9 @@ namespace Groundfire
 
         public static float DistanceToDriveway(Vector3 pos)
         {
-            // 2026-12-02 (build 17): both worlds' driveways — the
-            // networks are ~14,000 m apart, so the nearest is always
-            // the caller's own world.
+            // 2026-12-02 (build 17): all three worlds' driveways
+            // — the networks are ~14,000 m apart, so the nearest is
+            // always the caller's own world.
             Vector2 p = new Vector2(pos.x, pos.z);
             float bestDist = float.MaxValue;
             Vector2 best = DrivewayPolylines[0][0];
@@ -317,13 +367,20 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            // 2026-12-05 (build #147 — Void homeworld): the Void
+            // driveways — the networks are ~14,000 m apart, so the
+            // nearest is always the caller's own world.
+            foreach (Vector2[] poly in VoidDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
         // Nearest point on any road polyline (2D) and its distance.
-        // 2026-12-02 (build 17): both worlds' road graphs — the
-        // networks are ~14,000 m apart, so the nearest is always
-        // the caller's own world.
+        // 2026-12-02 (build 17): all three worlds' road graphs
+        // — the networks are ~14,000 m apart, so the nearest is
+        // always the caller's own world.
         public static Vector2 NearestRoadPoint(Vector2 p, out float distance)
         {
             Vector2 best = LoopPoints[0];
@@ -333,6 +390,13 @@ namespace Groundfire
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
             foreach (Vector2[] poly in VosskRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            // 2026-12-05 (build #147 — Void homeworld): the Void
+            // road graph — same nearest-wins rule as the other two
+            // worlds.
+            foreach (Vector2[] poly in VoidRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
@@ -752,12 +816,19 @@ namespace Groundfire
                     boxes.Add(Matrix4x4.TRS(
                         new Vector3(basePos.x, y + 0.4f, basePos.z),
                         Quaternion.Euler(0f, yaw, 0f), new Vector3(2.5f, 0.8f, 1.2f)));
-                    bushes.Add(Matrix4x4.TRS(
-                        new Vector3(basePos.x, y + 1.25f, basePos.z),
-                        Quaternion.identity, new Vector3(1.3f, 0.9f, 1.1f)));
-                    trees.Add(Matrix4x4.TRS(
-                        new Vector3(basePos.x, y + 0.8f, basePos.z),
-                        Quaternion.identity, new Vector3(0.9f, 1.6f, 0.9f)));
+                    // 2026-12-05 (build #147 — Void homeworld): no
+                    // greenery in the Void city — the planter boxes
+                    // stay (dark housings), the bushes / trees do
+                    // not grow in a lava-ringed cybernetic city.
+                    if (world != WorldId.Void)
+                    {
+                        bushes.Add(Matrix4x4.TRS(
+                            new Vector3(basePos.x, y + 1.25f, basePos.z),
+                            Quaternion.identity, new Vector3(1.3f, 0.9f, 1.1f)));
+                        trees.Add(Matrix4x4.TRS(
+                            new Vector3(basePos.x, y + 0.8f, basePos.z),
+                            Quaternion.identity, new Vector3(0.9f, 1.6f, 0.9f)));
+                    }
                 }
             }
             PropMeshUtil.CreateCombined("RoadPlanterBoxes" + nameSuffix, parent, PropMeshUtil.Cube,
