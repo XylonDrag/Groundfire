@@ -403,6 +403,13 @@ namespace Groundfire
         // takeover and cancels; driveEngageDone keeps the engage
         // step to one call; driveAscendHeld holds ASCEND for the
         // surfacing leg (same input as the ASCEND button).
+        // driveShoreLeg marks the fly-to-shore leg DRIVE runs
+        // when tapped over open water (build 114) — the autopilot
+        // flies to the nearest shore and the sequence lands and
+        // drives from there; the lock name below identifies that
+        // leg so a player trip (AUTO / DEST / DOCK) still wins
+        // over it.
+        private const string DriveShoreLockName = "Shore";
         private Button driveButton;
         // 2026-12-02 (Jesse, build 42): +/− camera zoom buttons —
         // step the chase camera distance 1 m per tap
@@ -414,6 +421,7 @@ namespace Groundfire
         private bool driveEngaged;
         private bool driveLanded;
         private bool driveEngageDone;
+        private bool driveShoreLeg;
         private VehicleController lastDriveVehicle;
         private bool driveAscendHeld;
         // 2026-11-30 (Jesse): GoF2-style destination picker —
@@ -2986,6 +2994,15 @@ namespace Groundfire
                 CancelDrivePending();
                 return;
             }
+            // 2026-12-04 (build 114, Jesse — "the drive button
+            // is acting like the fly button"): DRIVE while the
+            // autopilot was flying used to only cancel it and
+            // return — the vehicle kept flying, so the button
+            // looked like a second FLY. Cancel the trip but fall
+            // through: the context checks and the land-then-
+            // engage sequence below run, so the vehicle lands
+            // and drives to the same destination instead of
+            // staying in the air.
             if (vc.IsAutopilotActive)
             {
                 TargetLockSystem targetLock = TargetLockSystem.Instance;
@@ -2993,9 +3010,6 @@ namespace Groundfire
                 {
                     targetLock.CancelAutopilot();
                 }
-                driveEngaged = false;
-                UpdateDriveButton(false);
-                return;
             }
             if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
@@ -3051,6 +3065,7 @@ namespace Groundfire
             drivePending = true;
             driveEngageDone = false;
             driveLanded = false;
+            driveShoreLeg = false;
             driveEngaged = false;
             lastDriveVehicle = vc;
             UpdateDriveButton(true);
@@ -3105,7 +3120,11 @@ namespace Groundfire
             }
             // The player engaged another trip (AUTO / DEST / DOCK)
             // while DRIVE was still landing — their trip wins.
-            if (vc.IsAutopilotActive)
+            // (The shore leg is DRIVE's own trip — an active
+            // autopilot locked to the "Shore" point does not
+            // cancel the sequence; a player trip replaces that
+            // lock, so it still wins.)
+            if (vc.IsAutopilotActive && !IsOwnShoreLeg())
             {
                 CancelDrivePending();
                 return;
@@ -3122,16 +3141,56 @@ namespace Groundfire
             if (vc.IsFlying)
             {
                 // No land under this spot (open water, submerged
-                // pad) — landing would only dive again. Say so
-                // and stand down instead of ping-ponging.
+                // pad) — landing would only dive again. Fly to
+                // the nearest shore first, then land and drive:
+                // engage the autopilot to a point just inside the
+                // land rect (a fly trip — the vehicle is airborne)
+                // and keep the sequence pending; the frame the
+                // vehicle is over land, the branch below lands it.
+                // The old code cancelled here with "Can't land on
+                // water" — one frame after OnDriveTapped had
+                // promised "Landing, then auto-driving" — and the
+                // edge warning re-fires every 2 s over the same
+                // single toast slot, so the player never even saw
+                // the refusal: DRIVE just left the vehicle flying.
                 if (!CanLandHere(vc.transform.position))
                 {
-                    CancelDrivePending();
-                    if (HUD.IsCreated)
+                    // The shore leg's autopilot was dropped (a
+                    // player FLY tap disengages it) — re-engage.
+                    if (driveShoreLeg && !vc.IsAutopilotActive)
                     {
-                        HUD.Instance.ShowMessage("Can't land on water — fly to shore first", 2.5f);
+                        driveShoreLeg = false;
+                    }
+                    if (!driveShoreLeg)
+                    {
+                        TargetLockSystem shoreLock = TargetLockSystem.Instance;
+                        Vector3 shore = NearestShorePoint(vc.transform.position);
+                        if (shoreLock == null || !shoreLock.EngagePoint(shore, DriveShoreLockName))
+                        {
+                            // EngagePoint already toasted the reason
+                            // (garage open, other homeworld, no vehicle).
+                            CancelDrivePending();
+                            return;
+                        }
+                        driveShoreLeg = true;
+                        if (HUD.IsCreated)
+                        {
+                            HUD.Instance.ShowMessage("Flying to shore, then driving", 2.5f);
+                        }
                     }
                     return;
+                }
+                // Over land again after the shore leg — stop the
+                // fly leg before landing, or it would take off
+                // again for its +150 m waypoint.
+                if (driveShoreLeg)
+                {
+                    TargetLockSystem shoreLock = TargetLockSystem.Instance;
+                    if (shoreLock != null)
+                    {
+                        shoreLock.CancelAutopilot();
+                    }
+                    driveShoreLeg = false;
                 }
                 if (!driveLanded)
                 {
@@ -3165,6 +3224,7 @@ namespace Groundfire
                 // Engaged from the ground — the trip drives.
                 driveEngaged = true;
                 drivePending = false;
+                driveShoreLeg = false;
                 driveAscendHeld = false;
                 UpdateDriveButton(true);
             }
@@ -3184,6 +3244,43 @@ namespace Groundfire
         // water and submerged pads (water station) are not landable:
         // FollowGround would settle toward the seabed and the dive
         // hook would throw the vehicle underwater.
+        // 2026-12-04 (build 114): true while the autopilot is
+        // running DRIVE's own fly-to-shore leg — the sequence
+        // engaged it and the station lock still names the shore
+        // point. A player trip (AUTO / DEST / DOCK) replaces the
+        // lock, so it reads false and the sequence cancels like
+        // any other player takeover. (An arrival clears the lock
+        // with the autopilot, so a finished leg reads false too
+        // — the sequence then lands on the branch below.)
+        private bool IsOwnShoreLeg()
+        {
+            if (!driveShoreLeg)
+            {
+                return false;
+            }
+            TargetLockSystem targetLock = TargetLockSystem.Instance;
+            return targetLock != null
+                && targetLock.HasStationLock
+                && targetLock.StationTargetName == DriveShoreLockName;
+        }
+
+        // 2026-12-04 (build 114): nearest point on dry land —
+        // the vehicle's (x, z) clamped inside the CURRENT
+        // world's land rect, 200 m in from the shore so the fly
+        // leg's arrival point is well inland. Z is the same in
+        // both worlds; X is world-aware.
+        private Vector3 NearestShorePoint(Vector3 pos)
+        {
+            WorldId world = GameManager.CurrentWorld;
+            float x = Mathf.Clamp(pos.x,
+                WorldData.LandMinXFor(world) + 200f,
+                WorldData.LandMaxXFor(world) - 200f);
+            float z = Mathf.Clamp(pos.z,
+                WorldData.LandMinZ + 200f,
+                WorldData.LandMaxZ - 200f);
+            return new Vector3(x, 0f, z);
+        }
+
         private bool CanLandHere(Vector3 pos)
         {
             if (!OceanBuilder.IsOutsideLandRect(pos))
@@ -3200,6 +3297,7 @@ namespace Groundfire
             drivePending = false;
             driveEngageDone = false;
             driveLanded = false;
+            driveShoreLeg = false;
             driveAscendHeld = false;
             lastDriveVehicle = null;
             UpdateDriveButton(false);
