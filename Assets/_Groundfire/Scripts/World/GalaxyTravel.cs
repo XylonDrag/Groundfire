@@ -64,10 +64,23 @@ namespace Groundfire
                 RowColor = new Color(0.06f, 0.28f, 0.12f, 0.85f),
                 AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
             },
+            // 2026-12-05 (build #144 — Void homeworld): pink row.
+            // The 9 built stations are the 8 ground towns +
+            // SkyStation (no water/deep stations, no oil rig, no
+            // mine).
+            new HomeworldInfo
+            {
+                Id = WorldId.Void,
+                Name = "Void Homeworld",
+                Subtitle = "9 stations — cybernetic city, lava seas",
+                RowColor = new Color(0.30f, 0.04f, 0.16f, 0.85f),
+                AccentColor = new Color(1.00f, 0.45f, 0.70f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
         {
+            if (world == WorldId.Void) return "Void Homeworld";
             return world == WorldId.Vossk ? "Vossk Homeworld" : "Terran Homeworld";
         }
 
@@ -80,6 +93,59 @@ namespace Groundfire
         // (Terran 7000..9000, Vossk 27000..29000).
         public const float TransitClampMinX = 7000f;
         public const float TransitClampMaxX = 29000f;
+        // 2026-12-05 (build #144 — Void homeworld): the second
+        // corridor. Vossk space box ends x 29000; Void space
+        // box starts x 47000 (centre 48000 ± 1000). Same 18,000 m
+        // of deep space; the clamp spans both boxes (27000..49000).
+        public const float CorridorMinXVoid = 29000f;
+        public const float CorridorMaxXVoid = 47000f;
+        public const float TransitClampMinXVoid = 27000f;
+        public const float TransitClampMaxXVoid = 49000f;
+
+        /// <summary>Corridor (deep-space gap) between two worlds:
+        /// Terran↔Vossk 9000..27000, Vossk↔Void 29000..47000,
+        /// Terran↔Void the whole span 9000..47000 (a direct trip
+        /// flies straight through Vossk space). The pair is
+        /// unordered — (a, b) and (b, a) give the same gap.</summary>
+        public static float CorridorMinXFor(WorldId from, WorldId to)
+        {
+            if ((from == WorldId.Terran && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMinX;
+            if ((from == WorldId.Vossk && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Vossk)) return CorridorMinXVoid;
+            return CorridorMinX;
+        }
+
+        public static float CorridorMaxXFor(WorldId from, WorldId to)
+        {
+            if ((from == WorldId.Terran && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMaxXVoid;
+            if ((from == WorldId.Vossk && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Vossk)) return CorridorMaxXVoid;
+            return CorridorMaxX;
+        }
+
+        /// <summary>Transit clamp (both space boxes) for a trip
+        /// between two worlds: Terran↔Vossk 7000..29000,
+        /// Vossk↔Void 27000..49000, Terran↔Void the whole span
+        /// 7000..49000.</summary>
+        public static float TransitClampMinXFor(WorldId from, WorldId to)
+        {
+            if ((from == WorldId.Terran && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMinX;
+            if ((from == WorldId.Vossk && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Vossk)) return TransitClampMinXVoid;
+            return TransitClampMinX;
+        }
+
+        public static float TransitClampMaxXFor(WorldId from, WorldId to)
+        {
+            if ((from == WorldId.Terran && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMaxXVoid;
+            if ((from == WorldId.Vossk && to == WorldId.Void)
+                || (from == WorldId.Void && to == WorldId.Vossk)) return TransitClampMaxXVoid;
+            return TransitClampMaxX;
+        }
 
         /// <summary>True while a cross-world trip is active. Set
         /// by TargetLockSystem on trip start, cleared on trip
