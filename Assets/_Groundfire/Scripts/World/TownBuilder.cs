@@ -905,6 +905,21 @@ namespace Groundfire
                 ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
+            // 2026-12-05 (build #122, Jesse): the scene ships
+            // m_AmbientMode 0 (Skybox) with NO skybox material
+            // assigned, and nothing anywhere ever set ambientMode
+            // — so the trilight colours below were dead writes and
+            // the only ambient source was the skybox probe fed by
+            // the runtime-created skybox, which measures ~0.05–0.09
+            // on device (shaded faces read black: crates, canopies,
+            // rocks all black in Jesse's 12:12 EST screenshots).
+            // Trilight makes these colours the ambient, in both
+            // worlds, from the first frame — Apply runs in
+            // TerrainGenerator.Awake, and DayNightCycle.Apply
+            // re-writes the same three colours every frame. No
+            // DynamicGI.UpdateEnvironment() is needed: Trilight
+            // ambient IS the colours, not the skybox probe.
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = vossk
                 ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = vossk

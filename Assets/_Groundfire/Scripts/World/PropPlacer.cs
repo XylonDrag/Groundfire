@@ -272,9 +272,17 @@ namespace Groundfire
             PropMeshUtil.CreateCombined("PropFoliage" + nameSuffix, parent,
                 PropModel("TreeCanopy", PropMeshUtil.Cone),
                 Translate(foliage, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.12f, 0.55f, 0.50f), world)), false);
+            // 2026-12-05 (build #122, Jesse): rock tint raised
+            // 0.18/0.19/0.23 -> 0.35/0.36/0.40. The old tint x the
+            // rock texture's mean (77,88,64)/255 gave ~5% effective
+            // albedo — black even in direct light. The mountain
+            // rocks already use 0.35/0.35/0.37 with the same
+            // texture; this matches that floor and keeps the cool
+            // blue-grey character. Crates and all other tints
+            // untouched.
             PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
                 PropModel("Rock", PropMeshUtil.Sphere),
-                Translate(rocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.18f, 0.19f, 0.23f), world), "Props/Rock/Rock_tex0", false, false), true);
+                Translate(rocks, offsetX), PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.36f, 0.40f), world), "Props/Rock/Rock_tex0", false, false), true);
             PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
                 PropModel("Crate", PropMeshUtil.Cube),
                 Translate(crates, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.58f, 0.44f, 0.24f), world)), false);
