@@ -123,6 +123,79 @@ namespace Groundfire
             return spawner != null ? spawner.submersibles : null;
         }
 
+        /// <summary>
+        /// 2026-12-05 (build #129 — Jesse: sonar while diving):
+        /// one water creature as the sonar sees it — its kind
+        /// label ("Fish" / "Shark" / "Whale" / "Submersible")
+        /// and its live transform (the sonar reads the position
+        /// every refresh, so the blip follows the animal). Only
+        /// the four water kinds ever appear: land, sky and mine
+        /// creatures are never water, and the mine creatures live
+        /// in a separate list. Read-only: the sonar never moves
+        /// or hides a creature through this.
+        /// </summary>
+        public struct WaterCreatureContact
+        {
+            public string Label;
+            public Transform Transform;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #129 — Jesse: sonar while diving):
+        /// fills the caller's list with this world's water
+        /// creatures (cleared first — no allocation per call).
+        /// A world whose spawner does not exist yet yields an
+        /// empty list, never a null.
+        /// </summary>
+        public static void CollectWaterContacts(WorldId world, List<WaterCreatureContact> outContacts)
+        {
+            outContacts.Clear();
+            CreatureSpawner spawner = InstanceFor(world);
+            if (spawner == null)
+            {
+                return;
+            }
+            for (int i = 0; i < spawner.creatures.Count; i++)
+            {
+                Creature c = spawner.creatures[i];
+                if (c.kind != Kind.Fish && c.kind != Kind.Shark
+                    && c.kind != Kind.Whale && c.kind != Kind.Submersible)
+                {
+                    continue;
+                }
+                if (c.transform == null)
+                {
+                    continue;
+                }
+                WaterCreatureContact contact = new WaterCreatureContact();
+                contact.Label = PrettyKindName(c.kind);
+                contact.Transform = c.transform;
+                outContacts.Add(contact);
+            }
+        }
+
+        private static string PrettyKindName(Kind kind)
+        {
+            switch (kind)
+            {
+                case Kind.Fish: return "Fish";
+                case Kind.Shark: return "Shark";
+                case Kind.Whale: return "Whale";
+                case Kind.Bird: return "Bird";
+                case Kind.Pterodactyl: return "Pterodactyl";
+                case Kind.SkyFlyer: return "Sky Flyer";
+                case Kind.Submersible: return "Submersible";
+                case Kind.Deer: return "Deer";
+                case Kind.Wolf: return "Wolf";
+                case Kind.Fox: return "Fox";
+                case Kind.FlyingEagle: return "Flying Eagle";
+                case Kind.FlyingGull: return "Flying Gull";
+                case Kind.GiantRat: return "Giant Rat";
+                case Kind.GiantMole: return "Giant Mole";
+                default: return kind.ToString();
+            }
+        }
+
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): one
         // ambient population per world — same counts, same homes,
         // offset +20,000 m X. Awake runs synchronously inside

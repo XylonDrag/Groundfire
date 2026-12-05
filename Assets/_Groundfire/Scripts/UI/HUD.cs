@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 namespace Groundfire
 {
@@ -208,6 +209,80 @@ namespace Groundfire
         private float missionMarkerRefreshTimer;
         private float missionMarkerTextTimer;
 
+        // Sonar scope (2026-12-05, build #129 — Jesse: sonar
+        // while diving). A dive-only panel: player at the centre,
+        // live blips at true relative bearing + horizontal
+        // distance, each labelled with what it is. Stations from
+        // the live autopilot list (underwater ones only), NPCs
+        // from GetAllLiveNpcs (underwater ones only), animals
+        // from CreatureSpawner.CollectWaterContacts (water kinds
+        // only). Range 1000 m, heading-up (bow = up). Pooled
+        // like the station markers: fixed blip + label Texts,
+        // repositioned per refresh, never allocated per frame.
+        // The panel sits in the one free rect that clears every
+        // diving-visible button in every control scheme at
+        // 1280x720 (x 256-460, y 210-380 — see check 6 in
+        // hud_layout_check.py).
+        private GameObject sonarPanel;
+        private RectTransform sonarSweepRect;
+        private const float SonarRange = 1000f;
+        private const int MaxSonarContacts = 40;
+        private const int MaxSonarLabels = 8;
+        private const float SonarLabelMinGap = 24f;
+        private const float SonarRefreshInterval = 0.25f;
+        private const float SonarSweepDegreesPerSecond = 60f;
+        private const float SonarPanelWidth = 204f;
+        private const float SonarPanelHeight = 170f;
+        private const float SonarScopeRadius = 70f;
+        private const float SonarPlotRadius = 66f;
+        private readonly Vector2 sonarScopeCentre = new Vector2(102f, 76f);
+        private readonly Color sonarStationColor = new Color(0.25f, 0.85f, 1f, 1f);
+        private readonly Color sonarNpcColor = new Color(1f, 0.5f, 0.2f, 1f);
+        private readonly Color sonarAnimalColor = new Color(0.6f, 1f, 0.5f, 1f);
+        private readonly Color sonarSweepColor = new Color(0.2f, 1f, 0.4f, 0.45f);
+        private GameObject[] sonarBlipObjs = new GameObject[MaxSonarContacts];
+        private Text[] sonarBlipTexts = new Text[MaxSonarContacts];
+        private GameObject[] sonarLabelObjs = new GameObject[MaxSonarContacts];
+        private Text[] sonarLabelTexts = new Text[MaxSonarContacts];
+        private string[] sonarLabelLastText = new string[MaxSonarContacts];
+        private float sonarRefreshTimer;
+        private float sonarStationTimer;
+        private float sonarSweepAngle;
+        private bool sonarVisible;
+        private static Texture2D sonarScopeTexture;
+        private readonly List<TargetLockSystem.AutopilotDestination> sonarStations =
+            new List<TargetLockSystem.AutopilotDestination>();
+        private readonly List<CreatureSpawner.WaterCreatureContact> sonarCreatures =
+            new List<CreatureSpawner.WaterCreatureContact>();
+        private readonly List<SonarContact> sonarContacts = new List<SonarContact>();
+        private readonly List<SonarContact> sonarPlotted = new List<SonarContact>();
+        private readonly float[] sonarLabelX = new float[MaxSonarContacts];
+        private readonly float[] sonarLabelY = new float[MaxSonarContacts];
+
+        private struct SonarContact
+        {
+            public int Rank;        // 0 station, 1 NPC, 2 animal
+            public string Label;
+            public Vector3 Position;
+            public float Distance;  // horizontal metres from the player
+            public Color Color;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #129 — Jesse: sonar while diving).
+        /// The player is diving iff their vehicle is in dive
+        /// mode (IsDiving — the dive controller's own state,
+        /// not merely near water) and not in space. Used for
+        /// the sonar panel (show while diving, hide on surface /
+        /// fly / drive). The pause + garage states are handled
+        /// by the callers (pause returns early in Update,
+        /// garage deactivates the canvas).
+        /// </summary>
+        private bool IsSonarVisible(VehicleController vehicle)
+        {
+            return vehicle != null && vehicle.IsDiving && !JumpGateSystem.IsInSpace;
+        }
+
         private float refreshTimer;
         private float toastTimer;
         private float flashAlpha;
@@ -279,6 +354,7 @@ namespace Groundfire
             UpdateCrosshair();
             UpdateStationMarkers();
             UpdateMissionMarkers();
+            UpdateSonar(); // build #129: dive-only sonar scope.
 
             refreshTimer += Time.unscaledDeltaTime;
             if (refreshTimer >= 0.2f)
@@ -799,6 +875,350 @@ namespace Groundfire
             {
                 missionMarkerObjs[i].SetActive(false);
             }
+        }
+
+        // 2026-12-05 (build #129 — Jesse: sonar while diving).
+        // A dive-only scope on the HUD: player at the centre,
+        // live blips at true relative bearing + horizontal
+        // distance, each labelled with what it is. Heading-up
+        // (bow = up). Range 1000 m, rings at 250 / 500 / 750 /
+        // 1000 m. The panel is a plain HUD panel, not a
+        // full-screen takeover — the player still sees and drives.
+        private void BuildSonar()
+        {
+            sonarPanel = CreatePanel(canvasObj.transform, "SonarPanel", PanelColor);
+            RectTransform panelRect = sonarPanel.GetComponent<RectTransform>();
+            panelRect.anchorMin = new Vector2(0f, 0f);
+            panelRect.anchorMax = new Vector2(0f, 0f);
+            panelRect.pivot = new Vector2(0f, 0f);
+            panelRect.anchoredPosition = new Vector2(256f, 210f);
+            panelRect.sizeDelta = new Vector2(SonarPanelWidth, SonarPanelHeight);
+
+            Text sonarHeaderText = CreateText(sonarPanel.transform, "SonarHeader",
+                "SONAR - 1 km", 16, TextColor, TextAnchor.MiddleCenter);
+            RectTransform headerRect = sonarHeaderText.rectTransform;
+            headerRect.anchorMin = new Vector2(0f, 1f);
+            headerRect.anchorMax = new Vector2(1f, 1f);
+            headerRect.offsetMin = new Vector2(0f, -22f);
+            headerRect.offsetMax = new Vector2(0f, -2f);
+
+            GameObject scopeObj = new GameObject("SonarScope");
+            scopeObj.transform.SetParent(sonarPanel.transform, false);
+            RawImage sonarScopeImage = scopeObj.AddComponent<RawImage>();
+            sonarScopeImage.texture = SonarScopeTexture();
+            sonarScopeImage.raycastTarget = false;
+            RectTransform scopeRect = scopeObj.GetComponent<RectTransform>();
+            scopeRect.anchorMin = new Vector2(0f, 0f);
+            scopeRect.anchorMax = new Vector2(0f, 0f);
+            scopeRect.pivot = new Vector2(0f, 0f);
+            scopeRect.anchoredPosition = sonarScopeCentre - new Vector2(SonarScopeRadius, SonarScopeRadius);
+            scopeRect.sizeDelta = new Vector2(SonarScopeRadius * 2f, SonarScopeRadius * 2f);
+
+            GameObject sweepObj = new GameObject("SonarSweep");
+            sweepObj.transform.SetParent(sonarPanel.transform, false);
+            Image sweepImage = sweepObj.AddComponent<Image>();
+            sweepImage.color = sonarSweepColor;
+            sweepImage.raycastTarget = false;
+            sonarSweepRect = sweepObj.GetComponent<RectTransform>();
+            sonarSweepRect.anchorMin = new Vector2(0f, 0f);
+            sonarSweepRect.anchorMax = new Vector2(0f, 0f);
+            sonarSweepRect.pivot = new Vector2(0.5f, 0f);
+            sonarSweepRect.anchoredPosition = sonarScopeCentre;
+            sonarSweepRect.sizeDelta = new Vector2(2f, SonarScopeRadius);
+
+            Text sonarPlayerText = CreateText(sonarPanel.transform, "SonarPlayer",
+                "▲", 16, TextColor, TextAnchor.MiddleCenter);
+            sonarPlayerText.rectTransform.anchoredPosition = sonarScopeCentre;
+            sonarPlayerText.rectTransform.sizeDelta = new Vector2(20f, 20f);
+
+            for (int i = 0; i < MaxSonarContacts; i++)
+            {
+                Text blip = CreateText(sonarPanel.transform, "SonarBlip" + i,
+                    "●", 16, sonarAnimalColor, TextAnchor.MiddleCenter);
+                Outline blipOutline = blip.gameObject.AddComponent<Outline>();
+                blipOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                blipOutline.effectDistance = new Vector2(1f, -1f);
+                blip.rectTransform.sizeDelta = new Vector2(20f, 20f);
+                blip.gameObject.SetActive(false);
+                sonarBlipObjs[i] = blip.gameObject;
+                sonarBlipTexts[i] = blip;
+
+                Text label = CreateText(sonarPanel.transform, "SonarLabel" + i,
+                    string.Empty, 13, sonarAnimalColor, TextAnchor.MiddleCenter);
+                Outline labelOutline = label.gameObject.AddComponent<Outline>();
+                labelOutline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                labelOutline.effectDistance = new Vector2(1f, -1f);
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.rectTransform.sizeDelta = new Vector2(100f, 18f);
+                label.gameObject.SetActive(false);
+                sonarLabelObjs[i] = label.gameObject;
+                sonarLabelTexts[i] = label;
+                sonarLabelLastText[i] = null;
+            }
+
+            sonarPanel.SetActive(false);
+        }
+
+        private static Texture2D SonarScopeTexture()
+        {
+            if (sonarScopeTexture != null)
+            {
+                return sonarScopeTexture;
+            }
+            const int size = 256;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color ring = new Color(0.15f, 0.9f, 0.35f, 0.85f);
+            Color faint = new Color(0.15f, 0.9f, 0.35f, 0.35f);
+            int half = size / 2;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - half + 0.5f;
+                    float dy = y - half + 0.5f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    Color c = clear;
+                    // Range rings at 250 / 500 / 750 / 1000 m.
+                    if (Mathf.Abs(r - 126f) < 1.5f)
+                    {
+                        c = ring;
+                    }
+                    else if (Mathf.Abs(r - 94.5f) < 1.2f
+                        || Mathf.Abs(r - 63f) < 1.2f
+                        || Mathf.Abs(r - 31.5f) < 1.2f)
+                    {
+                        c = faint;
+                    }
+                    else if ((Mathf.Abs(dx) < 1f || Mathf.Abs(dy) < 1f) && r <= 126f)
+                    {
+                        c = faint;
+                    }
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+            sonarScopeTexture = tex;
+            return tex;
+        }
+
+        private void UpdateSonar()
+        {
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            bool diving = IsSonarVisible(vehicle);
+            if (!diving)
+            {
+                if (sonarVisible)
+                {
+                    sonarVisible = false;
+                    if (sonarPanel != null)
+                    {
+                        sonarPanel.SetActive(false);
+                    }
+                }
+                return;
+            }
+            if (sonarPanel == null)
+            {
+                return;
+            }
+            if (!sonarVisible)
+            {
+                sonarVisible = true;
+                sonarPanel.SetActive(true);
+                sonarRefreshTimer = 0f;
+                sonarStationTimer = 0f;
+            }
+            // Sweep rotates every frame (cosmetic only — the
+            // blips are live positions, never sweep-gated, so a
+            // contact shows the moment it is in range).
+            sonarSweepAngle += SonarSweepDegreesPerSecond * Time.deltaTime;
+            if (sonarSweepAngle >= 360f)
+            {
+                sonarSweepAngle -= 360f;
+            }
+            if (sonarSweepRect != null)
+            {
+                sonarSweepRect.localEulerAngles = new Vector3(0f, 0f, -sonarSweepAngle);
+            }
+            sonarRefreshTimer += Time.unscaledDeltaTime;
+            if (sonarRefreshTimer >= SonarRefreshInterval)
+            {
+                sonarRefreshTimer = 0f;
+                RefreshSonar(vehicle);
+            }
+        }
+
+        private void RefreshSonar(VehicleController vehicle)
+        {
+            Vector3 playerPos = vehicle.transform.position;
+            Vector3 fwd = vehicle.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f)
+            {
+                fwd = Vector3.forward;
+            }
+            fwd.Normalize();
+            // Stations refresh at 1 Hz (same cadence as the
+            // station markers — the list holds static positions,
+            // so a slow refresh is exact, not stale).
+            sonarStationTimer += SonarRefreshInterval;
+            if (sonarStationTimer >= 1f || sonarStations.Count == 0)
+            {
+                sonarStationTimer = 0f;
+                sonarStations.Clear();
+                sonarStations.AddRange(TargetLockSystem.GetAutopilotDestinations());
+            }
+            sonarContacts.Clear();
+            // Stations: the underwater ones in range (ocean +
+            // mine + south water station — all below WaterY;
+            // towns, the sky station and the space station sit
+            // above it). The far world's stations are 20,000 m
+            // away, so the range test keeps them out without a
+            // world test.
+            for (int i = 0; i < sonarStations.Count; i++)
+            {
+                TargetLockSystem.AutopilotDestination dest = sonarStations[i];
+                if (dest.Position.y >= OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                AddSonarContact(0, dest.Name, dest.Position, playerPos, sonarStationColor);
+            }
+            // NPCs: live ones currently under the water. Water
+            // NPCs swim at y -5..-250 m (NpcAI.WaterDiveTopY /
+            // WaterDiveBottomY), so the depth test catches them;
+            // a flyer or driver that happens to dip under the
+            // surface plots too, which is the correct reading.
+            List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.transform == null)
+                {
+                    continue;
+                }
+                Vector3 pos = npc.transform.position;
+                if (pos.y >= OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                string label = VehicleData.Get(npc.Vehicle).DisplayName;
+                if (npc.IsRaider)
+                {
+                    label = "Raider " + label;
+                }
+                AddSonarContact(1, label, pos, playerPos, sonarNpcColor);
+            }
+            // Animals: the water population (fish / shark / whale
+            // / submersible) — all underwater by construction.
+            CreatureSpawner.CollectWaterContacts(GameManager.CurrentWorld, sonarCreatures);
+            for (int i = 0; i < sonarCreatures.Count; i++)
+            {
+                CreatureSpawner.WaterCreatureContact c = sonarCreatures[i];
+                if (c.Transform == null)
+                {
+                    continue;
+                }
+                AddSonarContact(2, c.Label, c.Transform.position, playerPos, sonarAnimalColor);
+            }
+            // Stations first, then NPCs, then animals; nearest
+            // first inside each rank — so a station 900 m out is
+            // never crowded off the scope by a fish school.
+            sonarContacts.Sort(delegate (SonarContact a, SonarContact b)
+            {
+                int r = a.Rank.CompareTo(b.Rank);
+                return r != 0 ? r : a.Distance.CompareTo(b.Distance);
+            });
+            sonarPlotted.Clear();
+            int plotCount = Mathf.Min(sonarContacts.Count, MaxSonarContacts);
+            for (int i = 0; i < plotCount; i++)
+            {
+                sonarPlotted.Add(sonarContacts[i]);
+            }
+            // Plot: heading-up, player at the scope centre.
+            int labelsShown = 0;
+            bool labelsHidden = MobileControls.DestinationLabelsHidden;
+            for (int i = 0; i < MaxSonarContacts; i++)
+            {
+                bool show = i < plotCount;
+                sonarBlipObjs[i].SetActive(show);
+                sonarLabelObjs[i].SetActive(false);
+                if (!show)
+                {
+                    continue;
+                }
+                SonarContact contact = sonarPlotted[i];
+                Vector3 toTarget = contact.Position - playerPos;
+                toTarget.y = 0f;
+                float angle = Vector3.SignedAngle(fwd, toTarget.normalized, Vector3.up);
+                float r = contact.Distance / SonarRange * SonarPlotRadius;
+                float bx = Mathf.Sin(angle * Mathf.Deg2Rad) * r;
+                float by = Mathf.Cos(angle * Mathf.Deg2Rad) * r;
+                sonarBlipTexts[i].color = contact.Color;
+                sonarBlipTexts[i].rectTransform.anchoredPosition =
+                    sonarScopeCentre + new Vector2(bx, by);
+                // Labels: in plot order (stations / NPCs first,
+                // nearest first), skip any label that would land
+                // on top of one already placed — the blip still
+                // shows, so a fish school reads as a cluster of
+                // dots under one "Fish" label. HIDE LABELS hides
+                // the scope labels too (blips stay).
+                bool showLabel = !labelsHidden && labelsShown < MaxSonarLabels;
+                if (showLabel)
+                {
+                    float lx = sonarScopeCentre.x + bx;
+                    float ly = sonarScopeCentre.y + by + 11f;
+                    for (int j = 0; j < labelsShown; j++)
+                    {
+                        if (Mathf.Abs(lx - sonarLabelX[j]) < SonarLabelMinGap
+                            && Mathf.Abs(ly - sonarLabelY[j]) < SonarLabelMinGap)
+                        {
+                            showLabel = false;
+                            break;
+                        }
+                    }
+                    if (showLabel)
+                    {
+                        if (sonarLabelLastText[i] != contact.Label)
+                        {
+                            sonarLabelLastText[i] = contact.Label;
+                            sonarLabelTexts[i].text = contact.Label;
+                        }
+                        float halfW = Mathf.Min(
+                            sonarLabelTexts[i].preferredWidth * 0.5f + 2f, 50f);
+                        lx = Mathf.Clamp(lx, halfW, SonarPanelWidth - halfW);
+                        ly = Mathf.Clamp(ly, 10f, SonarPanelHeight - 10f);
+                        sonarLabelTexts[i].color = contact.Color;
+                        sonarLabelTexts[i].rectTransform.anchoredPosition =
+                            new Vector2(lx, ly);
+                        sonarLabelObjs[i].SetActive(true);
+                        sonarLabelX[labelsShown] = lx;
+                        sonarLabelY[labelsShown] = ly;
+                        labelsShown++;
+                    }
+                }
+            }
+        }
+
+        private void AddSonarContact(int rank, string label, Vector3 pos, Vector3 playerPos, Color color)
+        {
+            Vector3 flat = pos - playerPos;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            if (dist > SonarRange)
+            {
+                return;
+            }
+            SonarContact contact = new SonarContact();
+            contact.Rank = rank;
+            contact.Label = label;
+            contact.Position = pos;
+            contact.Distance = dist;
+            contact.Color = color;
+            sonarContacts.Add(contact);
         }
 
         /// <summary>
@@ -2299,6 +2719,11 @@ namespace Groundfire
                 missionMarkerTexts[i] = missionMarker;
                 missionMarkerLastText[i] = null;
             }
+
+            // 2026-12-05 (build #129 — Jesse: sonar while diving).
+            // Built last so the scope draws above the other HUD
+            // panels; it hides itself unless the player is diving.
+            BuildSonar();
         }
 
         private Image CreateBar(Transform parent, string name, Color fillColor,
