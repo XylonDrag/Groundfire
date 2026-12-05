@@ -99,10 +99,20 @@ namespace Groundfire
             {
                 return StuntTerrainData.Sample(x, z);
             }
-            if (WorldData.WorldForX(x) == WorldId.Vossk)
-            {
-                x -= WorldData.WorldOffsetX;
-            }
+            // 2026-12-05 (build #146 — Void homeworld): the Void
+            // copy routes the same way — subtract the world's X
+            // offset (0 / 20,000 / 40,000) so a Void world
+            // coordinate samples the Terran local height (same
+            // hills, same town flattening). Before this fix the
+            // Vossk-only branch above left a Void x unshifted, so
+            // Void sampled the raw function at x ≈ 40000 — NOT the
+            // Terran mirror (different hills, towns unflattened).
+            // Terran/Vossk are unchanged (their offsets are the
+            // same values this branch already subtracted). The
+            // stunt check above still runs first: the stunt rect
+            // (x 60000) routes Void by position and must keep
+            // reading the baked grid.
+            x -= WorldData.WorldOffsetFor(WorldData.WorldForX(x));
             float h = LandHeight(x, z);
             h = OceanCarve(x, z, h);
             return h;
@@ -600,6 +610,35 @@ namespace Groundfire
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(WorldId.Vossk, Instance.transform, "Vossk");
             s_vosskBuilt = true;
+        }
+
+        // 2026-12-05 (build #146 — Void homeworld): lazily builds
+        // the Void terrain (idempotent). Called by
+        // VoidWorld.EnsureBuilt on first travel, never at startup.
+        // The Void ground is the Terran ground mirrored at
+        // +40,000 m X (SampleHeight routes Void X through
+        // WorldForX, so the hills and the town flattening match
+        // Terran exactly); the cybernetic-city surfacing is
+        // build #147's job, not this terrain's — the city sits on
+        // this ground. Same Terran textures as Terran (no _Vossk
+        // suffix; the pink theme is #147's — WorldTheme.ThemeColor
+        // still rotates non-Terran colours toward green, so only
+        // the missing-texture fallback colours tint green here).
+        private static bool s_voidBuilt;
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureVoid before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Void, Instance.transform, "Void");
+            s_voidBuilt = true;
         }
 
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —

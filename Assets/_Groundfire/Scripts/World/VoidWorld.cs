@@ -8,25 +8,34 @@
 // startup — behind LoadingScreen.Run, the same shape as
 // VosskWorld.
 //
-// SHELL ONLY — 2026-12-05 (build #145 — Void homeworld): the
-// built flag is set true with NOTHING built — the builders land
-// in #146-#149, and this shell exists only so the travel paths
-// (gate / Kahdor / galaxy map) can call EnsureBuilt on first
-// travel without a missing type. Safe only because the landing
-// agent lands builds #144-#151 together, so no player ever
-// travels to a Void world built from this shell: by the time any
-// player can reach the Void homeworld, the builders below have
-// landed and the flag means what it says. If this partial state
-// ever ships on its own, travel to Void must be refused until
-// the builders land — do not present the flag as a built world.
+// SHELL NO LONGER (2026-12-05, build #146 — Void homeworld): the terrain
+// and lava builders below ARE wired in now — EnsureBuilt /
+// EnsureBuiltAsync run TerrainGenerator.EnsureVoid +
+// OceanBuilder.EnsureVoid and set the flag only after both
+// succeed. The towns / roads / props / space / ground gate / NPCs
+// are NOT wired in yet (they land in #147-#149); the creatures
+// are NOT built and never will be (no ambient population by
+// spec); the music is runtime (build #150), not a build step.
+// The world is still PARTIAL: travel to Void must be refused
+// until the builders land — do not present the flag as a built
+// world. Safe only because the landing agent lands builds
+// #144-#151 together, so no player ever travels to a Void world
+// built from a partial state: by the time any player can reach the
+// Void homeworld, the builders below have landed and the flag means
+// what it says. If this partial state ever ships on its own,
+// travel to Void must be refused until the builders land — do
+// not present the flag as a built world.
 //
-// Build order (builders land in #146-#149 — the steps below are
-// comments, not stub methods, until then):
+// Build order (builders land in #146-#149 — the terrain + lava
+// steps below are real calls now; the rest are comments until
+// their builds land. Creatures and music are NOT steps and never
+// will be: creatures are deliberately absent (no ambient
+// population in the Void homeworld) and music is runtime
+// (build #150) — see the list below):
 //   Terrain     — second terrain (+40,000 m X) + cybernetic-city
-//                 ground (build #146, TerrainGenerator.EnsureVoid)
+//                 ground (2026-12-05, build #146 — BUILT, TerrainGenerator.EnsureVoid)
 //   Lava        — lava seas replacing the ocean + the ~30 s
-//                 lava-deterioration rule (build #146,
-//                 OceanBuilder.EnsureVoid + LavaDamage)
+//                 lava-deterioration rule (2026-12-05, build #146 — BUILT, OceanBuilder.EnsureVoid + LavaDamage)
 //   Towns       — the 8 ground towns + SkyStation + hangar
 //                 exteriors (build #147, TownBuilder.EnsureVoid)
 //   Roads       — the road graph + driveways (build #147,
@@ -71,14 +80,13 @@ namespace Groundfire
     /// <summary>
     /// Lazily builds the Void copy of the ground world. The travel
     /// paths call EnsureBuilt / EnsureBuiltAsync on first travel.
-    /// SHELL ONLY — 2026-12-05 (build #145 — Void homeworld): the flag is set true with no
-    /// builders wired in yet — build #146 wires in the terrain +
-    /// lava builders, build #147 the towns / roads / props
-    /// builders (theme is applied by WorldTheme.ApplyWorldTheme
-    /// on world change), build #148 the space + ground-gate
-    /// builders, and build #149 the NPC builder; creatures are
-    /// deliberately ABSENT (no step — the Void homeworld has no
-    /// ambient population, build #151) and music is runtime
+    /// SHELL NO LONGER (2026-12-05, build #146 — Void homeworld): the
+    /// terrain + lava builders ARE wired in now — build #147 wires
+    /// in the towns / roads / props builders (theme is applied by
+    /// WorldTheme.ApplyWorldTheme on world change), build #148 the
+    /// space + ground-gate builders, and build #149 the NPC builder;
+    /// creatures are deliberately ABSENT (no step — the Void
+    /// homeworld has no ambient population) and music is runtime
     /// (build #150, not a step) — see the header.
     /// </summary>
     public static class VoidWorld
@@ -96,6 +104,21 @@ namespace Groundfire
         /// </summary>
         public static string LastBuildError { get; private set; }
 
+        // 2026-12-05 (build #146 — Void homeworld): the build,
+        // as one step per builder — terrain, then lava. Both
+        // entries run in EnsureBuilt and EnsureBuiltAsync, so
+        // the order never drifts between them.
+        private static readonly string[] s_stepNames = new string[]
+        {
+            "Terrain", "Lava",
+        };
+
+        private static readonly Action[] s_stepRuns = new Action[]
+        {
+            TerrainGenerator.EnsureVoid,
+            OceanBuilder.EnsureVoid,
+        };
+
         public static void EnsureBuilt()
         {
             if (s_built)
@@ -103,13 +126,16 @@ namespace Groundfire
                 return;
             }
             LastBuildError = null;
-            // SHELL — 2026-12-05 (build #145 — Void homeworld): no builders yet — the flag is
-            // set true with nothing built. The builders land in
-            // #146-#149; until then this is a no-op that marks
-            // the world built (see the header — do not ship
-            // this state on its own).
+            for (int i = 0; i < s_stepRuns.Length; i++)
+            {
+                if (!TryRunStep(i, out System.Exception stepError))
+                {
+                    LastBuildError = FormatStepError(s_stepNames[i], stepError);
+                    return;
+                }
+            }
             s_built = true;
-            Debug.Log("[VoidWorld] Void world built (shell — no builders yet).");
+            Debug.Log("[VoidWorld] Void world terrain + lava built (towns/roads/props/space/NPCs still pending — see the header).");
         }
 
         /// <summary>
@@ -128,11 +154,67 @@ namespace Groundfire
                 yield break;
             }
             LastBuildError = null;
+            for (int i = 0; i < s_stepRuns.Length; i++)
+            {
+                SafeSetProgress(0.25f + 0.75f * i / s_stepRuns.Length,
+                    "Building the Void homeworld…");
+                if (!TryRunStep(i, out System.Exception stepError))
+                {
+                    LastBuildError = FormatStepError(s_stepNames[i], stepError);
+                    yield break;
+                }
+                yield return null;
+            }
             SafeSetProgress(1f, "Building the Void homeworld…");
-            // SHELL — 2026-12-05 (build #145 — Void homeworld): see EnsureBuilt.
             s_built = true;
-            Debug.Log("[VoidWorld] Void world built (shell — no builders yet).");
-            yield return null;
+            Debug.Log("[VoidWorld] Void world terrain + lava built (towns/roads/props/space/NPCs still pending — see the header).");
+        }
+
+        // One builder, with its name and timing in the log — so a
+        // failure (or a suspiciously slow builder) identifies
+        // itself in any future log instead of hiding behind the
+        // generic "Building the Void homeworld…" screen (same
+        // shape as VosskWorld.RunStep).
+        private static void RunStep(int i)
+        {
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                s_stepRuns[i]();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[VoidWorld] Builder " + s_stepNames[i]
+                    + " failed after " + sw.ElapsedMilliseconds + " ms: "
+                    + e.GetType().Name + ": " + e.Message);
+                Debug.LogException(e);
+                throw;
+            }
+            Debug.Log("[VoidWorld] Builder " + s_stepNames[i]
+                + " done in " + sw.ElapsedMilliseconds + " ms.");
+        }
+
+        /// <summary>"Builder: ExceptionType: message" for the
+        /// refusal toast (the builder name first, so it survives
+        /// the truncation in LoadingScreen.FormatError).</summary>
+        private static string FormatStepError(string stepName, System.Exception e)
+        {
+            return stepName + ": " + LoadingScreen.FormatError(e);
+        }
+
+        private static bool TryRunStep(int i, out System.Exception error)
+        {
+            error = null;
+            try
+            {
+                RunStep(i);
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                error = e;
+                return false;
+            }
         }
 
         // 2026-12-05 (build #145 — Void homeworld): the progress

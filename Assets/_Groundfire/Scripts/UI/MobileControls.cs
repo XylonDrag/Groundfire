@@ -1782,7 +1782,15 @@ namespace Groundfire
                 // 2026-12-02 (Jesse): HIDE BUTTONS gates them too —
                 // the poll, not a forced SetActive, so hiding can
                 // never fight this block's change-detection flag.
-                bool diving = vehicle != null && vehicle.IsDiving && !ButtonsHidden;
+                // 2026-12-05 (build #146 — Void homeworld): no
+                // diving in the Void — the DIVE / ASCEND pair never
+                // shows there (they share this dive-only poll; the
+                // dive entry itself is gated in VehicleController,
+                // so this is the visible half of the same rule).
+                // Visibility only — no layout moves, so no button
+                // can cover another.
+                bool diving = vehicle != null && vehicle.IsDiving && !ButtonsHidden
+                    && GameManager.CurrentWorld != WorldId.Void;
                 if (diving != diveButtonsVisible
                     || diveButtonObj.activeSelf != diving
                     || ascendButtonObj.activeSelf != diving)

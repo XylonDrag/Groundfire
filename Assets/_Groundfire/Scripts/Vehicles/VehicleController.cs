@@ -651,6 +651,11 @@ namespace Groundfire
         private bool stallActive;
         private float stallVy;
         private float stallWarnTimer;
+        // 2026-12-05 (build #146 — Void homeworld): one-shot flag
+        // for the "No diving in the Void" refusal toast — set when
+        // it fires, cleared when the vehicle is no longer flying
+        // into Void lava, so a second descent toasts again.
+        private bool voidDiveRefusalToastShown;
         /// <summary>Nose-down attitude held while stalling (deg,
         // Euler +X = nose down).</summary>
         private const float StallPitch = 25f;
@@ -3466,7 +3471,31 @@ namespace Groundfire
                     return loopY;
                 }
             }
-            return GroundHeight.At(x, z, y);
+            float ground = GroundHeight.At(x, z, y);
+            // 2026-12-05 (build #146 — Void homeworld): in the Void
+            // world the lava surface IS the ground over the lava sea
+            // — the seabed is 30 km down and there is no diving in
+            // the Void, so a driver entering the lava would
+            // otherwise sink to the seabed instead of driving on
+            // the surface (with lava damage ticking). The floor
+            // only applies where the seabed is below the surface
+            // (the beach ramp above WaterY keeps its own height,
+            // so the drive up out of the lava is continuous).
+            // Position-routed (WorldForX), like every other query
+            // in this file — Terran/Vossk are untouched, because
+            // over water the vehicle dives there, it never drives
+            // on the surface. FollowAir already floors the same
+            // way over the ocean (groundY = WaterY), so air and
+            // ground agree. Stunt heights (1.1..200 m) and the
+            // moon plain (350 m) are above WaterY, so the floor
+            // can never catch them.
+            if (WorldData.WorldForX(x) == WorldId.Void
+                && OceanBuilder.IsOutsideLandRect(x, z)
+                && ground < OceanBuilder.WaterY)
+            {
+                return OceanBuilder.WaterY;
+            }
+            return ground;
         }
 
         /// <summary>
@@ -4197,6 +4226,45 @@ namespace Groundfire
                 ExitDiveToFly();
             }
 
+            // 2026-12-05 (build #146 — Void homeworld): a dive
+            // must never survive in the Void either. Travel
+            // (gate / Kahdor) already clears dives on arrival, so
+            // this is a safety net only — if any path ever leaves
+            // the player diving in Void, surface it to flight
+            // here, before the entry checks and before FollowDive
+            // runs, the same shape as the space guard above.
+            if (IsPlayerVehicle && IsDiving && GameManager.CurrentWorld == WorldId.Void)
+            {
+                ExitDiveToFly();
+            }
+
+            // 2026-12-05 (build #146 — Void homeworld): no diving
+            // in the Void — the seas are lava. A flyer pushing
+            // down into the lava is refused the dive (both entry
+            // branches below are gated on the world), with a
+            // one-shot toast per descent; the lava damage tick
+            // (LavaDamage, below) owns the consequence instead.
+            // The flag clears the moment the vehicle is no longer
+            // flying into Void lava, so a second descent toasts
+            // again. A driver on the lava surface never reaches
+            // this — driving sits at y = WaterY, and IsInOcean
+            // needs y < WaterY — so driving on lava stays
+            // driving, with damage ticking.
+            if (IsPlayerVehicle && IsFlying && GameManager.CurrentWorld == WorldId.Void
+                && !MineGateway.IsUnderground && !stallActive
+                && OceanBuilder.IsInOcean(transform.position))
+            {
+                if (!voidDiveRefusalToastShown && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("No diving in the Void — the seas are lava.", 3f);
+                    voidDiveRefusalToastShown = true;
+                }
+            }
+            else
+            {
+                voidDiveRefusalToastShown = false;
+            }
+
             // 2026-11-29: dive entry + fly-to-dive conversion (player
             // and NPCs/raiders alike — they share this controller).
             // Flying into the water converts to dive; driving into
@@ -4214,8 +4282,16 @@ namespace Groundfire
             // surface impact explodes it. (The flying branch
             // cannot fire during a stall — IsFlying is already
             // false — but it is gated for the same reason.)
+            // 2026-12-05 (build #146 — Void homeworld): both
+            // branches are ALSO gated on CurrentWorld != Void —
+            // there is no diving in the Void (the seas are lava).
+            // Flying into lava stays flying (and takes lava
+            // damage); driving into lava stays driving on the
+            // lava surface (GroundY floors it there). Terran and
+            // Vossk dive entry is unchanged.
             if (!MineGateway.IsUnderground
                 && !stallActive
+                && GameManager.CurrentWorld != WorldId.Void
                 && IsFlying && OceanBuilder.IsInOcean(transform.position))
             {
                 IsFlying = false;
@@ -4239,6 +4315,7 @@ namespace Groundfire
             }
             else if (!MineGateway.IsUnderground
                 && !stallActive
+                && GameManager.CurrentWorld != WorldId.Void
                 && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position)
                 // 2026-12-05 (build #133 — Jesse: water stunts):
                 // a hydroplaning vehicle does not submerge — the
@@ -4268,6 +4345,19 @@ namespace Groundfire
                         AudioManager.PlaySplashIn();
                     }
                 }
+            }
+            // 2026-12-05 (build #146 — Void homeworld): lava
+            // damage — player only, Void only (LavaDamage owns
+            // the world/test and the 30 s drain). Runs every
+            // frame, right after the dive-entry checks, so a
+            // flyer dipping into the lava and a driver on the
+            // lava surface both start draining on the same frame
+            // they touch it. NPCs never reach this (player-only
+            // call — their controller shares Update, but the
+            // tick is gated here, not in LavaDamage).
+            if (IsPlayerVehicle)
+            {
+                LavaDamage.Tick(this, health, dt);
             }
             bool flying = IsFlying;
             bool diving = IsDiving;

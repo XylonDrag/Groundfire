@@ -560,6 +560,10 @@ namespace Groundfire
         // water material instance (same recipe) so Update can
         // scroll both planes.
         private Material waterMaterialVossk;
+        // 2026-12-05 (build #146 — Void homeworld): the Void lava
+        // gets its own material instance (opaque emissive orange,
+        // NOT the transparent water material — see BuildLava).
+        private Material lavaMaterialVoid;
         private float waterScrollU;
         private float waterScrollV;
 
@@ -675,6 +679,78 @@ namespace Groundfire
             // builds the harpoon beam, which is world-independent).
             OceanFishing vosskFishing = gameObject.AddComponent<OceanFishing>();
             vosskFishing.World = WorldId.Vossk;
+        }
+
+        // 2026-12-05 (build #146 — Void homeworld): builds the
+        // Void lava sea (lava surface + seabed extension) at
+        // +40,000 m X — the lava replaces the ocean, so there is
+        // NO water plane, NO bridge, NO oil rig, NO sky station,
+        // NO water/deep station, NO guide beacons and NO fishing
+        // in the Void world. The sky station is build #147's
+        // (towns step); the oil rig / water stations never exist
+        // in Void. Idempotent; called by VoidWorld.EnsureBuilt on
+        // first travel, never at startup. Does NOT call
+        // OceanStations.Ensure (no ocean stations in Void).
+        private static bool s_voidBuilt;
+        public static void EnsureVoid()
+        {
+            if (s_voidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureVoid before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildVoidWorld();
+            s_voidBuilt = true;
+        }
+
+        private void BuildVoidWorld()
+        {
+            float offsetX = WorldData.VoidOffsetX;
+            BuildLava(offsetX, "Void");
+            BuildSeabedExtension(offsetX, "Void");
+        }
+
+        // 2026-12-05 (build #146 — Void homeworld): the lava
+        // surface — the same four quads as the Terran ocean
+        // (BuildWaterBand, same rect +40,000 m X, same y = WaterY
+        // -1 m) but LAVA, not water: opaque emissive orange/red,
+        // built from literal colours (NOT WorldTheme.ThemeColor,
+        // which still rotates non-Terran colours toward green —
+        // the pink theme is #147's, and green lava would be
+        // wrong in any theme). No transparency (unlike the
+        // #117 water surface, alpha 0.5): the lava must read as
+        // glowing molten rock, and nothing swims under it to see.
+        // Same scrolling noise base map as the water, so the
+        // surface shimmers; the seabed below it is never visible
+        // through it.
+        private void BuildLava(float offsetX, string nameSuffix)
+        {
+            Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            mat.SetColor("_BaseColor", new Color(0.85f, 0.16f, 0.02f));
+            mat.SetFloat("_Surface", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.4f);
+            mat.SetInt("_Cull", 0);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", new Color(1.0f, 0.30f, 0.05f));
+            Texture2D noise = BuildNoiseTexture(64, 1337);
+            mat.SetTexture("_BaseMap", noise);
+            mat.mainTextureScale = new Vector2(40f, 40f);
+            lavaMaterialVoid = mat;
+
+            BuildWaterBand("LavaSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("LavaNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3005f, WorldData.OceanMaxZ, mat);
+            BuildWaterBand("LavaWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("LavaEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
         }
 
         // ------------------------------------------------------------------
@@ -1025,7 +1101,14 @@ namespace Groundfire
         // coords, which routes by position to the Vossk copy.
         private void BuildSeabedExtension(float offsetX, string nameSuffix)
         {
-            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            // 2026-12-05 (build #146 — Void homeworld): position-
+            // routed, so the Void seabed (offset +40,000) reads
+            // Void, not Vossk. Terran/Vossk are unchanged (their
+            // offsets route to the same worlds as before). The
+            // seabed colour still goes through ThemeColor, which
+            // rotates Void colours toward green until #147 makes
+            // it pink-aware — invisible under the opaque lava.
+            WorldId world = WorldData.WorldForX(offsetX);
             BuildSeabedBand("OceanSeabedSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -1000f, world);
             BuildSeabedBand("OceanSeabedNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3300f, WorldData.OceanMaxZ, world);
             BuildSeabedBand("OceanSeabedWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3300f + offsetX, -1000f, 3300f, world);
@@ -1774,7 +1857,7 @@ namespace Groundfire
         {
             // 2026-12-02 (build 17): both oceans scroll together
             // (one shared offset — the two materials are identical).
-            if (waterMaterial != null || waterMaterialVossk != null)
+            if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -1786,6 +1869,13 @@ namespace Groundfire
                 if (waterMaterialVossk != null)
                 {
                     waterMaterialVossk.mainTextureOffset = offset;
+                }
+                // 2026-12-05 (build #146 — Void homeworld): the
+                // lava scrolls with the same offset, so its noise
+                // shimmer moves like the water's.
+                if (lavaMaterialVoid != null)
+                {
+                    lavaMaterialVoid.mainTextureOffset = offset;
                 }
             }
             UpdateEnvironment();
