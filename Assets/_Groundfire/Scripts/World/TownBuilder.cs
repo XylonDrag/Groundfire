@@ -97,6 +97,22 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-05 build 124: registers a material built outside
+        /// GetEmissive (the GoF2 station emissive in StationMaterials,
+        /// which is texture-based, not colour-based) for the same
+        /// day/night glow scaling. Guards against double registration.
+        /// </summary>
+        public static void RegisterGlow(Material mat, Color baseColor)
+        {
+            if (mat == null || glowMaterials.Contains(mat))
+            {
+                return;
+            }
+            glowMaterials.Add(mat);
+            glowBaseColors.Add(baseColor);
+        }
+
+        /// <summary>
         /// 2026-11-29 DAY/NIGHT CYCLE: scales the _EmissionColor of
         /// every registered glow material (window belts, neon trim,
         /// lamps, road dashes, vehicle neon) by the given level
@@ -1528,6 +1544,15 @@ namespace Groundfire
             public List<Matrix4x4> LampGlow = new List<Matrix4x4>();
             public List<Matrix4x4> TreeGreen = new List<Matrix4x4>();
             public List<Matrix4x4> TreeTrunk = new List<Matrix4x4>();
+            // 2026-12-05 build 124: Vossk ring buildings + hero
+            // segments as GoF2 Vossk station instances — one list per
+            // station part (base / emissive / lights_add), all three
+            // sharing the same matrices, so the three combined meshes
+            // align exactly. Only filled in Vossk, only when the
+            // station meshes loaded (see LoadStationModels).
+            public List<Matrix4x4> VosskStationBase = new List<Matrix4x4>();
+            public List<Matrix4x4> VosskStationEmissive = new List<Matrix4x4>();
+            public List<Matrix4x4> VosskStationLights = new List<Matrix4x4>();
 
             public ModelLists()
             {
@@ -1558,6 +1583,24 @@ namespace Groundfire
         private static Mesh streetLampGlowMesh;
         private static Mesh parkTreeGreenMesh;
         private static Mesh parkTreeTrunkMesh;
+
+        // 2026-12-05 build 124: the GoF2 Vossk station meshes
+        // (Resources/Stations/). Loaded SEPARATELY from
+        // LoadBuildingModels on purpose: a missing station mesh must
+        // never break the Terran cities — it only falls the Vossk
+        // towns back to the Terran building models.
+        private static Mesh vosskStationBaseMesh;
+        private static Mesh vosskStationEmissiveMesh;
+        private static Mesh vosskStationLightsMesh;
+
+        private static bool LoadStationModels()
+        {
+            vosskStationBaseMesh = LoadBuildingMesh("Stations/VosskStation");
+            vosskStationEmissiveMesh = LoadBuildingMesh("Stations/VosskStation_Emissive");
+            vosskStationLightsMesh = LoadBuildingMesh("Stations/VosskStation_LightsAdd");
+            return vosskStationBaseMesh != null && vosskStationEmissiveMesh != null
+                && vosskStationLightsMesh != null;
+        }
 
         private static Mesh LoadBuildingMesh(string path)
         {
@@ -1605,6 +1648,11 @@ namespace Groundfire
         // — the green theme is build 5). Idempotent; called by
         // VosskWorld.EnsureBuilt on first travel (build 3), never
         // at startup.
+        // 2026-12-05 build 124: the Vossk towns are NO LONGER a
+        // Terran copy — their buildings are the GoF2 Vossk station
+        // mesh (base + emissive + lights) with the station texture.
+        // Layouts, positions, lamps, trees and the garage are
+        // unchanged; only the building bodies change, in Vossk only.
         private static bool s_vosskBuilt;
         public static void EnsureVossk()
         {
@@ -1688,12 +1736,17 @@ namespace Groundfire
             // whole city back, never a half-modelled one).
             ModelLists modelLists = new ModelLists();
             bool useModels = LoadBuildingModels();
+            // 2026-12-05 build 124: the GoF2 Vossk station meshes.
+            // False if ANY part is missing — the Vossk towns then
+            // keep the Terran building models (graceful fallback);
+            // the Terran cities never depend on these meshes.
+            bool useStationModels = LoadStationModels();
 
             foreach (TownId t in WorldData.GroundTownsFor(world))
             {
                 BuildTown(t, glassByTaper, warmWindows, warmGold, warmRose, frameWhite, neonBlue,
                     mullions, beaconRed, beaconWhite,
-                    terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, parent);
+                    terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, useStationModels, parent);
             }
 
             // Glass bodies, one combined mesh per (taper, material).
@@ -1739,6 +1792,25 @@ namespace Groundfire
                     streetLampPoleMesh, modelLists.LampPole, WorldMaterials.Get(PoleColorFor(world), 0.6f, 0.4f), false);
                 PropMeshUtil.CreateCombined("CityStreetLampGlow" + nameSuffix, parent,
                     streetLampGlowMesh, modelLists.LampGlow, WorldMaterials.GetEmissive(LampColorFor(world)), false);
+            }
+            // 2026-12-05 build 124: Vossk towns are built from the
+            // GoF2 Vossk station mesh, not the Terran building
+            // models — one combined mesh per station part (base /
+            // emissive / lights_add), all three sharing the same
+            // instance matrices. The base keeps the collider (the
+            // vehicle must stop on a station building, like on a
+            // glass tower); the emissive + lights parts have none.
+            // In Terran, or when the station meshes failed to load,
+            // the Vossk station lists are empty and these no-op —
+            // the Terran combined meshes above are untouched.
+            if (world == WorldId.Vossk && useStationModels)
+            {
+                PropMeshUtil.CreateCombined("VosskStationBase" + nameSuffix, parent,
+                    vosskStationBaseMesh, modelLists.VosskStationBase, StationMaterials.VosskStationBase, true);
+                PropMeshUtil.CreateCombined("VosskStationEmissive" + nameSuffix, parent,
+                    vosskStationEmissiveMesh, modelLists.VosskStationEmissive, StationMaterials.VosskStationEmissive, false);
+                PropMeshUtil.CreateCombined("VosskStationLights" + nameSuffix, parent,
+                    vosskStationLightsMesh, modelLists.VosskStationLights, StationMaterials.VosskStationLights, false);
             }
             PropMeshUtil.CreateCombined("CityWarmWindows" + nameSuffix, parent, PropMeshUtil.Cube,
                 warmWindows, WorldMaterials.WarmWindowFor(world), false);
@@ -2048,16 +2120,26 @@ namespace Groundfire
             List<Matrix4x4> crownFins,
             List<Matrix4x4> windows, List<Matrix4x4> roofs,
             List<Matrix4x4> poles, List<Matrix4x4> lamps, List<Matrix4x4> signs,
-            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels, Transform parent)
+            List<Matrix4x4>[] neonByTown, ModelLists modelLists, bool useModels, bool useStationModels, Transform parent)
         {
             Vector3 centre = WorldData.TownPos(town);
             float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
-            // 2026-12-02 (build 17): the Vossk towns are exact
-            // copies of their Terran twins — the tower / hero
-            // variation index is the LOCAL town index (0-7), so a
-            // Vossk town gets the same towers, belts and hero as
-            // its twin. (The real TownId is still used for the
-            // garage name, the GarageZone and the neon batch.)
+            // 2026-12-02 (build 17): the Vossk towns mirror their
+            // Terran twins — the tower / hero variation index is the
+            // LOCAL town index (0-7), so a Vossk town gets the same
+            // tower sizes, positions and hero as its twin. (The real
+            // TownId is still used for the garage name, the GarageZone
+            // and the neon batch.)
+            // 2026-12-05 build 124: the mirror is layout only — in
+            // Vossk the building BODIES are the GoF2 Vossk station
+            // mesh (base + emissive + lights), not the Terran models.
+            // Same towerMatrix (same size, position, yaw); only the
+            // mesh + material change, and the Terran trim is skipped
+            // (it is sized to a box footprint and would float around
+            // the station body — the station's own emissive is the
+            // window glow). If the station meshes failed to load,
+            // Vossk falls back to the Terran models.
+            bool useVosskStation = WorldData.WorldOf(town) == WorldId.Vossk && useStationModels;
             int townIdx = (int)town % 22;
 
             GameObject townRoot = new GameObject(town.ToString());
@@ -2157,7 +2239,21 @@ namespace Groundfire
                 int taperIdx = (i + townIdx) % 3;
                 float taper = 0.62f + 0.10f * taperIdx;
                 int glassIdx = rng.Next(2);
-                if (useModels)
+                if (useVosskStation)
+                {
+                    // 2026-12-05 build 124: the whole station — base
+                    // + emissive + lights_add — as one building, at
+                    // the same towerMatrix the Terran model would
+                    // have used (w 12-20, h 18-55, d 10-18, yaw to
+                    // the town centre). All three taper variants
+                    // become station instances; the variety is the
+                    // size / yaw, not the model. No trim: the
+                    // station's emissive mesh is the window glow.
+                    modelLists.VosskStationBase.Add(towerMatrix);
+                    modelLists.VosskStationEmissive.Add(towerMatrix);
+                    modelLists.VosskStationLights.Add(towerMatrix);
+                }
+                else if (useModels)
                 {
                     // 2026-11-30 model replacement: taperIdx picks the
                     // real building model (see ModelLists). The glass
@@ -2213,7 +2309,8 @@ namespace Groundfire
             // ring, clear of the roads.
             BuildHeroTower((TownId)townIdx, centre, groundY, glassByTaper[1, 0], glassByTaper[1, 1], warmWindows,
                 warmGold, warmRose, frameWhite, neonBlue, mullions, beaconRed,
-                terraceSlabs, neonRings, terraceGreen, crownFins);
+                terraceSlabs, neonRings, terraceGreen, crownFins,
+                useVosskStation, modelLists.VosskStationBase, modelLists.VosskStationEmissive, modelLists.VosskStationLights);
 
             // Light poles ringing the garage zone (no Light components — §13
             // budget allows one directional light only; lamps are emissive).
@@ -2508,8 +2605,18 @@ namespace Groundfire
             List<Matrix4x4> frameWhite, List<Matrix4x4> neonBlue,
             List<Matrix4x4> mullions, List<Matrix4x4> beaconRed,
             List<Matrix4x4> terraceSlabs, List<Matrix4x4> neonRings, List<Matrix4x4> terraceGreen,
-            List<Matrix4x4> crownFins)
+            List<Matrix4x4> crownFins,
+            bool useVosskStation, List<Matrix4x4> vosskStationBase,
+            List<Matrix4x4> vosskStationEmissive, List<Matrix4x4> vosskStationLights)
         {
+            // 2026-12-05 build 124: in Vossk the hero is six stacked
+            // Vossk station instances (same 26->16 m widths, 20 m
+            // segments, 7 deg twist per segment) — a twisted station
+            // spire. All Terran trim is skipped: the belts, terrace
+            // slabs, helical ribs, crown fins and beacon are sized
+            // to a glass-box footprint and would float around the
+            // station body; the station's own spike + green emissive
+            // is the crown.
             // Placement: north-west side of the ring, clear of the roads.
             float baseAngleDeg = 202.5f + (int)town * 20f;
             Vector3 pos = Vector3.zero;
@@ -2533,6 +2640,13 @@ namespace Groundfire
                 Matrix4x4 segMatrix = Matrix4x4.TRS(
                     new Vector3(pos.x, groundY + i * segH + segH * 0.5f, pos.z),
                     rot, new Vector3(widths[i], segH, widths[i]));
+                if (useVosskStation)
+                {
+                    vosskStationBase.Add(segMatrix);
+                    vosskStationEmissive.Add(segMatrix);
+                    vosskStationLights.Add(segMatrix);
+                    continue;
+                }
                 if (i < 4)
                 {
                     glassBlue.Add(segMatrix);
@@ -2603,6 +2717,12 @@ namespace Groundfire
                         new Vector3(pos.x + Mathf.Cos(a) * treeR, boundaryY + 1.4f, pos.z + Mathf.Sin(a) * treeR),
                         Quaternion.identity, new Vector3(1.2f, treeH, 1.2f)));
                 }
+            }
+            // 2026-12-05 build 124: Vossk hero has no Terran trim —
+            // the six station segments above are the whole tower.
+            if (useVosskStation)
+            {
+                return;
             }
             // Three white helical ribs wrapping the tower (12 segments each,
             // sweeping 140 deg over the full height), plus two thinner

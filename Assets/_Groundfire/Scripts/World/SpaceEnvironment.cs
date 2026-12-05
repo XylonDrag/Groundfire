@@ -1020,59 +1020,73 @@ namespace Groundfire
         }
 
         // --- station ---
-
+        // 2026-12-05 build 124: the space station is the real GoF2
+        // station mesh (base + emissive + lights_add) with its
+        // texture — the Binon station in the Terran homeworld, the
+        // Vossk station in the Vossk homeworld. The old code-built
+        // station survives as the fallback when ANY station part
+        // fails to load, so a missing asset can never leave the
+        // player with no station at all.
+        //
+        // The mesh is unit-baked (largest axis 1.0 m, centred at
+        // origin, up +Y — same convention as the staged building
+        // OBJs), scaled to StationScale (140 m, the old spine's
+        // length) and sunk so its top sits at StationTopLocalY
+        // (local y 8, 2 m inside the dock pad) — the hull meets the
+        // pad with no floating gap. The mesh Y comes from
+        // mesh.bounds at runtime, so it adapts if the bake changes.
+        // The Vossk lights_add fins rise ~50 m above the station
+        // top (they are the station's mast/beacon); they pass
+        // through the pad zone as thin additive strips, not solid
+        // geometry — see BUILD124_NOTES.md.
+        //
+        // Functional parts are UNCHANGED in both paths: the dock
+        // pad disc (30 m, local y 6..12, top surface Y = 262) and
+        // the 8 green dock lights stay exactly where they were, so
+        // the GarageZone trigger (BuildDockZone, world y 262) and
+        // the docking flow never move. The station root position
+        // (JumpGateSystem.StationPositionFor) never moves either.
+        // The mesh carries NO collider — same as the old station
+        // (AddPart destroys colliders); the player flies through
+        // the hull exactly as before.
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
             GameObject root = new GameObject(world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
             root.transform.position = s;
 
-            // 2026-11-29 graphics pass: no reflection probes in
-            // space either — hull metallic cut 0.6/0.55 -> 0.35/0.3
-            // (same black-reading rule as the vehicles), solar panels
-            // glossier (0.85) for a GoF2 deep-blue panel sheen.
-            Material hull = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.35f, 0.65f);
-            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
-            Material solar = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.05f, 0.15f, 0.45f), world), 0.25f, 0.85f);
-            Material windowMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 1.28f, 0.64f), world), false);
-            Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
+            bool isVossk = world == WorldId.Vossk;
+            string station = isVossk ? "VosskStation" : "BinonStation";
+            Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
+            Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
+            Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
+            if (baseMesh != null && emissiveMesh != null && lightsMesh != null)
+            {
+                float meshY = StationMaterials.StationTopLocalY
+                    - baseMesh.bounds.max.y * StationMaterials.StationScale;
+                GameObject meshRoot = new GameObject("StationMesh");
+                meshRoot.transform.SetParent(root.transform, false);
+                meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
+                meshRoot.transform.localScale = Vector3.one * StationMaterials.StationScale;
+                Material baseMat = isVossk ? StationMaterials.VosskStationBase : StationMaterials.BinonStationBase;
+                Material emissiveMat = isVossk ? StationMaterials.VosskStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isVossk ? StationMaterials.VosskStationLights : StationMaterials.BinonStationLights;
+                AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
+                AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
+                AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
+            }
+            else
+            {
+                Debug.LogWarning("[SpaceEnvironment] GoF2 station mesh missing for " + world + " — falling back to the code-built station.");
+                BuildCodeStation(root.transform, world);
+            }
 
-            // Central spine, 140 m long along X.
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, 0f),
-                new Vector3(140f, 6f, 6f), hull, "Spine");
-            // Central hub — the station's core, 20 m wide.
-            AddPart(root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0f),
-                new Vector3(20f, 12f, 20f), hullDark, "Hub");
-            // Two dock arms, ±Z from the hub.
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, 25f),
-                new Vector3(4f, 4f, 44f), hull, "DockArmNorth");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, -25f),
-                new Vector3(4f, 4f, 44f), hull, "DockArmSouth");
-            // Docking pods at the arm ends (the "docked ships" look).
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, 50f),
-                new Vector3(10f, 8f, 10f), hullDark, "DockPodNorth");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, -50f),
-                new Vector3(10f, 8f, 10f), hullDark, "DockPodSouth");
-            // Solar arrays, 4 wings off the spine.
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(45f, 2f, 18f),
-                new Vector3(30f, 0.5f, 24f), solar, "SolarNE");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(45f, 2f, -18f),
-                new Vector3(30f, 0.5f, 24f), solar, "SolarSE");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(-45f, 2f, 18f),
-                new Vector3(30f, 0.5f, 24f), solar, "SolarNW");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(-45f, 2f, -18f),
-                new Vector3(30f, 0.5f, 24f), solar, "SolarSW");
-            // Command tower on the hub.
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 9f, 0f),
-                new Vector3(6f, 6f, 6f), hull, "CommandTower");
-            // Warm window strips along the spine (emissive, full-bright).
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 1.5f, 3.1f),
-                new Vector3(120f, 0.8f, 0.3f), windowMat, "WindowStripNorth");
-            AddPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 1.5f, -3.1f),
-                new Vector3(120f, 0.8f, 0.3f), windowMat, "WindowStripSouth");
-            // Dock pad: a flat disc on top of the hub — the garage
-            // pad the player lands/docks on. Top surface Y = 262
-            // (hub top 256 + 6 m disc centred at 259).
+            // Dock pad: a flat disc on top of the station — the
+            // garage pad the player lands/docks on. Top surface
+            // Y = 262 (disc centred at local y 9, 6 m tall, root
+            // y 250). Unchanged from before build 124.
+            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
+            Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
             AddPart(root.transform, PrimitiveType.Cylinder, new Vector3(0f, 9f, 0f),
                 new Vector3(30f, 6f, 30f), hullDark, "DockPad");
             // Green dock lights ring the pad edge.
@@ -1083,6 +1097,72 @@ namespace Groundfire
                     new Vector3(Mathf.Cos(a) * 14.5f, 12.2f, Mathf.Sin(a) * 14.5f),
                     new Vector3(1.2f, 1.2f, 1.2f), dockMat, "DockLight" + i);
             }
+        }
+
+        private static void AddMeshPart(Transform parent, Mesh mesh, Material mat, string name)
+        {
+            if (mesh == null || mat == null)
+            {
+                return;
+            }
+            GameObject part = new GameObject(name);
+            part.transform.SetParent(parent, false);
+            MeshFilter filter = part.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = part.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+        }
+
+        // The pre-124 code-built station (spine / hub / dock arms /
+        // solar arrays / command tower / window strips). Kept as the
+        // fallback when the GoF2 station mesh fails to load — the
+        // geometry and materials are exactly as BuildStation built
+        // them before, minus the dock pad + dock lights, which now
+        // live in BuildStation (shared by both paths).
+        private void BuildCodeStation(Transform root, WorldId world)
+        {
+            // 2026-11-29 graphics pass: no reflection probes in
+            // space either — hull metallic cut 0.6/0.55 -> 0.35/0.3
+            // (same black-reading rule as the vehicles), solar panels
+            // glossier (0.85) for a GoF2 deep-blue panel sheen.
+            Material hull = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.35f, 0.65f);
+            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
+            Material solar = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.05f, 0.15f, 0.45f), world), 0.25f, 0.85f);
+            Material windowMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 1.28f, 0.64f), world), false);
+
+            // Central spine, 140 m long along X.
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0f),
+                new Vector3(140f, 6f, 6f), hull, "Spine");
+            // Central hub — the station's core, 20 m wide.
+            AddPart(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0f),
+                new Vector3(20f, 12f, 20f), hullDark, "Hub");
+            // Two dock arms, ±Z from the hub.
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 0f, 25f),
+                new Vector3(4f, 4f, 44f), hull, "DockArmNorth");
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 0f, -25f),
+                new Vector3(4f, 4f, 44f), hull, "DockArmSouth");
+            // Docking pods at the arm ends (the "docked ships" look).
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 0f, 50f),
+                new Vector3(10f, 8f, 10f), hullDark, "DockPodNorth");
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 0f, -50f),
+                new Vector3(10f, 8f, 10f), hullDark, "DockPodSouth");
+            // Solar arrays, 4 wings off the spine.
+            AddPart(root, PrimitiveType.Cube, new Vector3(45f, 2f, 18f),
+                new Vector3(30f, 0.5f, 24f), solar, "SolarNE");
+            AddPart(root, PrimitiveType.Cube, new Vector3(45f, 2f, -18f),
+                new Vector3(30f, 0.5f, 24f), solar, "SolarSE");
+            AddPart(root, PrimitiveType.Cube, new Vector3(-45f, 2f, 18f),
+                new Vector3(30f, 0.5f, 24f), solar, "SolarNW");
+            AddPart(root, PrimitiveType.Cube, new Vector3(-45f, 2f, -18f),
+                new Vector3(30f, 0.5f, 24f), solar, "SolarSW");
+            // Command tower on the hub.
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 9f, 0f),
+                new Vector3(6f, 6f, 6f), hull, "CommandTower");
+            // Warm window strips along the spine (emissive, full-bright).
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 1.5f, 3.1f),
+                new Vector3(120f, 0.8f, 0.3f), windowMat, "WindowStripNorth");
+            AddPart(root, PrimitiveType.Cube, new Vector3(0f, 1.5f, -3.1f),
+                new Vector3(120f, 0.8f, 0.3f), windowMat, "WindowStripSouth");
         }
 
         private static void AddPart(Transform parent, PrimitiveType type, Vector3 localPos, Vector3 localScale, Material mat, string name)

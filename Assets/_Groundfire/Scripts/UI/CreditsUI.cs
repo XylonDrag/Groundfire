@@ -301,10 +301,15 @@ namespace Groundfire
             // to the original creators). Each creator below was
             // verified from that game's own files — package/bundle
             // ID or an in-file copyright string — never from memory.
+            // 2026-12-05 build 124: stations added to the GoF2
+            // credit — the Vossk station mesh shapes every building
+            // in the Vossk homeworld and both space stations (the
+            // Terran station is the Binon station), including their
+            // emissive and lights sub-meshes.
             new CreditEntry("SOURCE GAMES",
-                "Galaxy on Fire 2 — ships, weapons, equipment, commodities",
+                "Galaxy on Fire 2 — ships, weapons, equipment, commodities, stations",
                 "Fishlabs", "Galaxy on Fire 2", "",
-                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb)"),
+                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Station meshes and their 1024² textures are from the same KritoJPK release — the Vossk station mesh shapes every building in the Vossk homeworld and both space stations (the Terran station is the Binon station, the Vossk station is the Vossk station), including their emissive and lights sub-meshes. Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb)"),
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire — ships, weapons, equipment, commodities",
                 "Fishlabs", "Galaxy on Fire", "",
