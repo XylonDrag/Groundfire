@@ -17,12 +17,14 @@ namespace Groundfire
     /// radials): every one-tap special maneuver in the game, driven
     /// by one generic TryStartManeuver(kind) + AdvanceManeuver.
     /// Barrel is the existing 360° spin (TryStartBarrelRoll keeps
-    /// its own path — see TryStartManeuver); the other 31 are new.
+    /// its own path — see TryStartManeuver); the other 38 are new.
     /// AIR ROLL A = the roll family, AIR ROLL B = loops / turns /
     /// stalls, GROUND ROLL A = turns and slides, GROUND ROLL B =
-    /// balance and specialty, WATER STUNT A = surface
+    /// balance and specialty, SPACE STUNT A = orbital mechanics,
+    /// SPACE STUNT B = zero-G handling, WATER STUNT A = surface
     /// and entry, WATER STUNT B = submerged. Air kinds run only
-    /// while flying, ground kinds only while driving, water
+    /// while flying, ground kinds only while driving, space kinds
+    /// only in orbit (DiveToOrbit excepted — atmosphere), water
     /// kinds only in / on / over the water — see
     /// ManeuverModeGateOk for the per-kind guards, and
     /// AdvanceManeuver for each kind's profile (durations in
@@ -61,6 +63,21 @@ namespace Groundfire
         FirewallRuns,
         WallOfDeath,
         ControlledRollovers,
+        // SPACE STUNT A — orbital mechanics (build #134).
+        // Space-only, except DiveToOrbit (atmosphere-only —
+        // it ends by flying through the ground gate INTO
+        // space). Tethered swings and zero-G vehicle
+        // transfers are NOT here: no tether system and no
+        // EVA exist in this game (see BUILD134_NOTES.md).
+        GravitySlingshot,
+        RetrogradeFlipBurn,
+        Aerobrake,
+        DiveToOrbit,
+        // SPACE STUNT B — zero-G handling (build #134,
+        // space-only).
+        ZeroGBarrelRoll,
+        SnapTurn,
+        BoostDrift,
         // WATER STUNT A — surface and entry (build #133).
         // Hydroplaning skims the surface; the plunge and the
         // nose dive launch from flight INTO the water.
@@ -676,8 +693,8 @@ namespace Groundfire
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
         // radials): the special-maneuver state machine. One generic
         // timer (maneuverTimer counts down from maneuverDuration)
-        // drives all 31 maneuvers (25 from #82, 6 water kinds from
-        // build #133); AdvanceManeuver (called from
+        // drives all 38 maneuvers (25 from #82, 6 water kinds from build #133, 7 space kinds from
+        // build #134); AdvanceManeuver (called from
         // Update right after input/autopilot) computes the per-frame
         // outputs from the progress p = 1 - timer/duration:
         // maneuverRollAngle / maneuverPitchAngle are additive at the
@@ -714,6 +731,14 @@ namespace Groundfire
         private bool wallOfDeathLoopEntered;
         private bool wallOfDeathHasTarget;
         private Vector3 wallOfDeathTarget;
+        // 2026-12-05 (build #134 — Jesse: space stunts): the
+        // slingshot's start state — the heading bend (deg,
+        // signed toward the nearest moon) and the speed boost
+        // (0..0.6), both scaled by moon proximity at the tap.
+        // Captured in TryStartManeuver; the moon does not move,
+        // so the start values stay true for the run.
+        private float maneuverSlingshotBend;
+        private float maneuverSlingshotBoost;
         // 2026-12-05 (build #133 — Jesse: water stunts): the
         // breach's phase flag — set the first frame the breach
         // is out of the water (surfaced), so the run ends when
@@ -1156,7 +1181,7 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>True while any of the 31 maneuvers runs
+        /// <summary>True while any of the 38 maneuvers runs
         /// (the barrel roll has its own timer — see
         /// IsAnyManeuverRunning).</summary>
         public bool IsSpecialManeuverRunning
@@ -1173,22 +1198,28 @@ namespace Groundfire
             get { return maneuverTimer > 0f || barrelRollTimer > 0f; }
         }
 
-        /// <summary>True while an AIR maneuver runs — the chase
-        /// camera's roll-with-the-ship blend (ChaseCamera). Ground
-        /// maneuvers never move the camera (air only).</summary>
+        /// <summary>True while an AIR or SPACE maneuver runs —
+        /// the chase camera's roll-with-the-ship blend
+        /// (ChaseCamera). Ground maneuvers never move the camera
+        /// (air / space only). Space spins roll the camera the
+        /// same way air rolls do (build #134).</summary>
         public bool IsAirManeuverRunning
         {
-            get { return maneuverTimer > 0f && IsAirManeuver(maneuverKind); }
+            get { return maneuverTimer > 0f && (IsAirManeuver(maneuverKind) || IsSpaceManeuver(maneuverKind)); }
         }
 
         /// <summary>
         /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
-        /// radials): start one of the 25 new maneuvers. Guards (same
+        /// radials): start one of the 38 maneuvers. Guards (same
         /// shape as TryStartBarrelRoll): player vehicle only, no
         /// maneuver already running (barrel roll included), air
         /// kinds need flying + not diving, ground kinds need
         /// driving (not flying, not diving, not mid hill-jump, not
-        /// loop-locked). Barrel delegates to TryStartBarrelRoll —
+        /// loop-locked), space kinds need flying + not diving +
+        /// orbit — except DiveToOrbit, which needs flying + the
+        /// atmosphere (build #134; see ManeuverModeGateOk, the
+        /// one gate both TryStartManeuver and the radial UI use).
+        /// Barrel delegates to TryStartBarrelRoll —
         /// the radial's BARREL option is the old ROLL button's
         /// behaviour, byte-identical. A maneuver is a deliberate
         /// move input: it clears the STOP latch (same as a stick
@@ -1245,9 +1276,15 @@ namespace Groundfire
                 maneuverDuration = wallOfDeathHasTarget ? 20f : 6f;
                 maneuverTimer = maneuverDuration;
             }
+            if (kind == SpecialManeuver.GravitySlingshot)
+            {
+                CaptureSlingshotStart();
+            }
             // 2026-12-04 (build #98, Jesse): stunt-radial sound —
             // air whoosh for air maneuvers, tire screech for ground
             // ones (the A/B split is a UI grouping, not a sound).
+            // 2026-12-05 (build #134): space maneuvers take the
+            // air whoosh too — they are flight, not driving.
             // 2026-12-05 (build #133): water maneuvers take the
             // splash (PlayWaterStuntSound) — except the three that
             // end in a water entry (plunge, nose dive, breach):
@@ -1266,7 +1303,7 @@ namespace Groundfire
             }
             else
             {
-                AudioManager.PlayStuntSound(IsAirManeuver(kind));
+                AudioManager.PlayStuntSound(IsAirManeuver(kind) || IsSpaceManeuver(kind));
             }
             return true;
         }
@@ -1283,9 +1320,15 @@ namespace Groundfire
         /// vertical circle (4.0 s); Cuban Eight two 5/8 loops plus
         /// the half-roll (6.0 s). Wall of Death's 6 s is the
         /// fallback circle — a loop-targeted run overrides it to
-        /// 20 s in TryStartManeuver. 2026-12-05 (build #133):
-        /// the water durations are the maneuver's own
-        /// definition too — Hydroplane 3.0 s (the skim),
+        /// 20 s in TryStartManeuver. 2026-12-05 (build #134): the
+        /// space durations are the maneuver's own definition too —
+        /// Slingshot 4.0 s (the swing), Flip-and-Burn 3.0 s (1 s
+        /// flip + 2 s burn), Aerobrake 4.0 s (dip, hold, skip),
+        /// Dive-to-Orbit 5.0 s (the climb + gate-seek), Zero-G
+        /// Barrel 2.0 s (the floaty roll), Snap Turn 0.8 s (the
+        /// whip), Boost-Drift 2.5 s (the slide). 2026-12-05
+        /// (build #133): the water durations are the maneuver's
+        /// own definition too — Hydroplane 3.0 s (the skim),
         /// Plunge 4.0 s (the steep dive — it ends at the splash,
         /// so 4.0 s is the timeout), Nose Dive 2.0 s (the bury),
         /// Bottom-Drive 4.0 s (the seabed run), Breach 5.0 s
@@ -1325,6 +1368,13 @@ namespace Groundfire
                 case SpecialManeuver.FirewallRuns: return 2.5f;
                 case SpecialManeuver.WallOfDeath: return 6.0f;
                 case SpecialManeuver.ControlledRollovers: return 1.2f;
+                case SpecialManeuver.GravitySlingshot: return 4.0f;
+                case SpecialManeuver.RetrogradeFlipBurn: return 3.0f;
+                case SpecialManeuver.Aerobrake: return 4.0f;
+                case SpecialManeuver.DiveToOrbit: return 5.0f;
+                case SpecialManeuver.ZeroGBarrelRoll: return 2.0f;
+                case SpecialManeuver.SnapTurn: return 0.8f;
+                case SpecialManeuver.BoostDrift: return 2.5f;
                 case SpecialManeuver.Hydroplane: return 3.0f;
                 case SpecialManeuver.Plunge: return 4.0f;
                 case SpecialManeuver.NoseDive: return 2.0f;
@@ -1332,6 +1382,34 @@ namespace Groundfire
                 case SpecialManeuver.Breach: return 5.0f;
                 case SpecialManeuver.BallastBlow: return 4.0f;
                 default: return 0f;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #134 — Jesse: space stunts): the
+        /// space kinds are the 7 in the SPACE STUNT A / B radials.
+        /// They are a third family, not air kinds: air kinds run
+        /// anywhere the vehicle flies, space kinds need orbit
+        /// (JumpGateSystem.IsInSpace) — except DiveToOrbit, which
+        /// needs the atmosphere (it ends by flying through the
+        /// ground gate INTO space). Both worlds share the code:
+        /// every lookup here (NearestMoonCentre, the ground gate,
+        /// the space flag) is world-routed by construction.
+        /// </summary>
+        private static bool IsSpaceManeuver(SpecialManeuver kind)
+        {
+            switch (kind)
+            {
+                case SpecialManeuver.GravitySlingshot:
+                case SpecialManeuver.RetrogradeFlipBurn:
+                case SpecialManeuver.Aerobrake:
+                case SpecialManeuver.DiveToOrbit:
+                case SpecialManeuver.ZeroGBarrelRoll:
+                case SpecialManeuver.SnapTurn:
+                case SpecialManeuver.BoostDrift:
+                    return true;
+                default:
+                    return false;
             }
         }
 
@@ -1359,6 +1437,52 @@ namespace Groundfire
                 default:
                     return false;
             }
+        }
+
+        /// <summary>True for the one space kind that runs in the
+        /// atmosphere instead of orbit: the dive-to-orbit jump
+        /// climbs out of the air and into the ground gate.</summary>
+        private static bool ManeuverNeedsAtmosphere(SpecialManeuver kind)
+        {
+            return kind == SpecialManeuver.DiveToOrbit;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #134): the mode gate for one
+        /// maneuver kind — the single gate TryStartManeuver
+        /// enforces and the radial UI greys options by (see
+        /// IsManeuverAvailable). Air kinds need flying + not
+        /// diving; ground kinds need driving (not flying, not
+        /// diving, not mid hill-jump, not loop-locked); space
+        /// kinds need flying + not diving + orbit, except
+        /// DiveToOrbit, which needs flying + the atmosphere.
+        /// Water kinds need their own water state each — see
+        /// WaterManeuverGateOk. Running-state guards live in
+        /// TryStartManeuver, not here — a maneuver that is
+        /// already running still passes this gate, so the UI can
+        /// grey by mode alone.
+        /// </summary>
+        private bool ManeuverModeGateOk(SpecialManeuver kind)
+        {
+            if (IsWaterManeuver(kind))
+            {
+                return WaterManeuverGateOk(kind);
+            }
+            if (IsSpaceManeuver(kind))
+            {
+                if (!IsFlying || IsDiving)
+                {
+                    return false;
+                }
+                return ManeuverNeedsAtmosphere(kind)
+                    ? !JumpGateSystem.IsInSpace
+                    : JumpGateSystem.IsInSpace;
+            }
+            if (IsAirManeuver(kind))
+            {
+                return IsFlying && !IsDiving;
+            }
+            return !IsFlying && !IsDiving && !airJumping && !loopActive;
         }
 
         /// <summary>
@@ -1434,40 +1558,39 @@ namespace Groundfire
             return seabed < OceanBuilder.WaterY;
         }
 
-        /// <summary>
-        /// 2026-12-05 (build #133): the mode gate for one
-        /// maneuver kind — the single gate TryStartManeuver
-        /// enforces and the radial UI greys options by (see
-        /// IsManeuverAvailable). Air kinds need flying + not
-        /// diving; ground kinds need driving (not flying, not
-        /// diving, not mid hill-jump, not loop-locked).
-        /// Water kinds need their own water state each — see
-        /// WaterManeuverGateOk. Running-state guards live in
-        /// TryStartManeuver, not here — a maneuver that is
-        /// already running still passes this gate, so the UI can
-        /// grey by mode alone.
-        /// </summary>
-        private bool ManeuverModeGateOk(SpecialManeuver kind)
-        {
-            if (IsWaterManeuver(kind))
-            {
-                return WaterManeuverGateOk(kind);
-            }
-            if (IsAirManeuver(kind))
-            {
-                return IsFlying && !IsDiving;
-            }
-            return !IsFlying && !IsDiving && !airJumping && !loopActive;
-        }
-
-        /// <summary>Public (build #133): can this maneuver be
+        /// <summary>Public (build #134): can this maneuver be
         /// picked right now, mode-wise? The radial UI greys out
-        /// options that fail. TryStartManeuver is still the
-        /// authority — it re-checks the gate and the running
-        /// guards.</summary>
+        /// options that fail (a space stunt while still in the
+        /// atmosphere, the dive-to-orbit jump while already in
+        /// orbit). TryStartManeuver is still the authority — it
+        /// re-checks the gate and the running guards.</summary>
         public bool IsManeuverAvailable(SpecialManeuver kind)
         {
             return kind != SpecialManeuver.None && ManeuverModeGateOk(kind);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #134): capture the slingshot's
+        /// start state — the bend and the boost, both scaled by
+        /// moon proximity at the tap. The bend is up to 60°,
+        /// signed toward the nearest moon (Terran or Vossk by
+        /// NearestMoonCentre); the boost is up to +60% speed.
+        /// Full at the moon's surface (dist = MoonRadius), zero
+        /// 3000 m out — far from any moon the run is a gentle
+        /// arc, because the moon's pull is real but weak at
+        /// distance. A dead-ahead moon bends right (sign +1).
+        /// </summary>
+        private void CaptureSlingshotStart()
+        {
+            Vector3 moon = SpaceEnvironment.NearestMoonCentre(transform.position.x, transform.position.z);
+            Vector3 toMoon = moon - transform.position;
+            float dist = toMoon.magnitude;
+            float proximity = Mathf.Clamp01(1f - (dist - SpaceEnvironment.MoonRadius) / 3000f);
+            float moonBearing = Mathf.Atan2(toMoon.x, toMoon.z) * Mathf.Rad2Deg;
+            float toward = Mathf.DeltaAngle(maneuverStartHeading, moonBearing);
+            float sign = Mathf.Sign(toward);
+            maneuverSlingshotBend = 60f * proximity * (sign == 0f ? 1f : sign);
+            maneuverSlingshotBoost = 0.6f * proximity;
         }
 
         /// <summary>
@@ -1531,6 +1654,7 @@ namespace Groundfire
                 return;
             }
             bool air = IsAirManeuver(maneuverKind);
+            bool space = IsSpaceManeuver(maneuverKind);
             bool water = IsWaterManeuver(maneuverKind);
             bool modeOk;
             if (water)
@@ -1565,6 +1689,17 @@ namespace Groundfire
                 {
                     modeOk = IsDiving;
                 }
+            }
+            else if (space)
+            {
+                // A space maneuver ends at once if orbit goes
+                // away (return gate mid-slingshot) or, for the
+                // dive-to-orbit jump, once the gate jump lands
+                // the vehicle in orbit — the jump IS the finish.
+                modeOk = IsFlying && !IsDiving
+                    && (ManeuverNeedsAtmosphere(maneuverKind)
+                        ? !JumpGateSystem.IsInSpace
+                        : JumpGateSystem.IsInSpace);
             }
             else if (air)
             {
@@ -1820,6 +1955,130 @@ namespace Groundfire
                 case SpecialManeuver.UTurn:
                     heading = Mathf.Repeat(maneuverStartHeading + 180f * p, 360f);
                     maneuverRollAngle = -45f * Mathf.Sin(Mathf.PI * p);
+                    break;
+                // --- SPACE STUNT A: orbital mechanics ---
+                // Gravity Slingshot: swing past the nearest moon
+                // to steal speed and bend the path. 4.0 s: the
+                // heading bends toward the moon by the captured
+                // bend (up to 60°, scaled by moon proximity at
+                // the tap) on a smoothstep, and the speed peaks
+                // mid-swing (up to +60% at closest approach).
+                // Ends on the new heading, back at cruise speed.
+                // Far from any moon the bend/boost are ~0 and the
+                // run is a gentle arc — the moon's pull is real
+                // but weak at distance (see
+                // CaptureSlingshotStart).
+                case SpecialManeuver.GravitySlingshot:
+                    heading = Mathf.Repeat(maneuverStartHeading
+                        + maneuverSlingshotBend * Mathf.SmoothStep(0f, 1f, p), 360f);
+                    SetManeuverSpeed(maneuverStartSpeed
+                        * (1f + maneuverSlingshotBoost * Mathf.Sin(Mathf.PI * p)));
+                    break;
+                // Retrograde Flip-and-Burn: spin 180° and fire
+                // the main engine forward to brake. 3.0 s: A
+                // (1 s) yaw +180° with a -30° roll flick; B
+                // (2 s) the burn — speed eases to a quarter of
+                // cruise (never above the entry speed, so a slow
+                // entry never speeds up) while flyPitch eases to
+                // -20° (dropping out of orbit toward the planet).
+                // Ends reversed, slow, level (EndManeuver resets
+                // the pitch).
+                case SpecialManeuver.RetrogradeFlipBurn:
+                    if (p < 1f / 3f)
+                    {
+                        float q = p / (1f / 3f);
+                        heading = Mathf.Repeat(maneuverStartHeading + 180f * q, 360f);
+                        maneuverRollAngle = -30f * Mathf.Sin(Mathf.PI * q);
+                        flyPitch = 0f;
+                    }
+                    else
+                    {
+                        float q = (p - 1f / 3f) / (2f / 3f);
+                        flyPitch = -20f * q;
+                        float endSpeed = Mathf.Min(maneuverStartSpeed,
+                            Data.TopSpeed * FlyCruiseFraction * 0.25f);
+                        SetManeuverSpeed(Mathf.Lerp(maneuverStartSpeed, endSpeed, q));
+                    }
+                    break;
+                // Aerobrake & Skip Re-entry: skim the top of the
+                // air to bleed speed, then bounce off it. 4.0 s:
+                // A (1.5 s) pitch down to -30° and bleed speed to
+                // 35% of the start speed; B (1 s) hold the
+                // descent; C (1.5 s) pitch up to +25° — the skip
+                // back off the upper air. This game has no
+                // continuous atmosphere gradient: the space fly
+                // band's floor (y 60 m, JumpGateSystem.SpaceMinY)
+                // stands in for the upper air, and FollowAir
+                // clamps the dip there if the run starts low.
+                case SpecialManeuver.Aerobrake:
+                    if (t < 1.5f)
+                    {
+                        flyPitch = -30f * (t / 1.5f);
+                        SetManeuverSpeed(Mathf.Lerp(maneuverStartSpeed, 0.35f * maneuverStartSpeed, t / 1.5f));
+                    }
+                    else if (t < 2.5f)
+                    {
+                        flyPitch = -30f;
+                        SetManeuverSpeed(0.35f * maneuverStartSpeed);
+                    }
+                    else
+                    {
+                        float q = (t - 2.5f) / 1.5f;
+                        flyPitch = -30f + 55f * q;
+                        SetManeuverSpeed(0.35f * maneuverStartSpeed);
+                    }
+                    break;
+                // Atmospheric Dive-to-Orbit Jump: launch straight
+                // from high-speed surface flight up into orbit.
+                // 5.0 s, atmosphere-only: climb at the max pitch
+                // (+30°) at 1.5x top speed, steering for the
+                // nearest ground gate (the game's way into orbit).
+                // Flying through the ring fires the normal gate
+                // jump and ends the maneuver (the mode guard);
+                // with no gate near, the run just climbs to the
+                // 400 m ceiling. Ends level (EndManeuver resets
+                // the pitch).
+                case SpecialManeuver.DiveToOrbit:
+                {
+                    flyPitch = FlyMaxPitchAngle * Mathf.Min(1f, t / 0.5f);
+                    SetManeuverSpeed(Mathf.Max(maneuverStartSpeed, 1.5f * Data.TopSpeed));
+                    Vector3 gate = JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld);
+                    Vector3 toGate = gate - transform.position;
+                    float want = Mathf.Atan2(toGate.x, toGate.z) * Mathf.Rad2Deg;
+                    float diff = Mathf.DeltaAngle(heading, want);
+                    float yawRate = Mathf.Clamp(diff * 2f, -60f, 60f);
+                    heading += yawRate * dt;
+                    maneuverRollAngle = -Mathf.Clamp(yawRate * 0.3f, -30f, 30f);
+                    break;
+                }
+                // --- SPACE STUNT B: zero-G handling ---
+                // Zero-G Barrel Roll: the floaty cousin of the
+                // air barrel roll — a slow 360° roll (2.0 s vs
+                // the air roll's 1.25 s) with a gentle ±10°
+                // pitch drift, so the ship hangs weightless
+                // through the turn. Ends level, same heading.
+                case SpecialManeuver.ZeroGBarrelRoll:
+                    maneuverRollAngle = -360f * p;
+                    flyPitch = 10f * Mathf.Sin(2f * Mathf.PI * p);
+                    break;
+                // Snap Turn: whip the heading around 180° in
+                // 0.8 s (the air U-Turn's 2.0 s, snapped) with a
+                // -60° roll flick. Ends level, reversed.
+                case SpecialManeuver.SnapTurn:
+                    heading = Mathf.Repeat(maneuverStartHeading + 180f * p, 360f);
+                    maneuverRollAngle = -60f * Mathf.Sin(Mathf.PI * p);
+                    break;
+                // Boost-Drift / Lateral Thruster Slide: fire the
+                // side thrusters and slide sideways at 18 m/s
+                // while the nose stays aimed forward — the
+                // weapons/camera never leave the target. 2.5 s,
+                // heading locked, speed held. The slide is a
+                // genuine position displacement (same shape as
+                // the dodge burst and the ground Drifting slide),
+                // so StuntScoring's drift path observes it.
+                case SpecialManeuver.BoostDrift:
+                    maneuverLateralSpeed = 18f;
+                    SetManeuverSpeed(maneuverStartSpeed);
                     break;
                 // --- WATER STUNT A: surface and entry (build #133) ---
                 // Hydroplane / Water-Skipping: skim across the

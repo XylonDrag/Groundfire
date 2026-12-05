@@ -1294,6 +1294,13 @@ namespace Groundfire
         private bool airRollBVisible;
         private bool groundRollAVisible;
         private bool groundRollBVisible;
+        // 2026-12-05 (build #134 — Jesse: space stunts): the
+        // SPACE STUNT A / B radials have NO buttons of their own
+        // in this build — build #135 owns the one shared stunt
+        // pair (drive / air / water / space, switching by mode)
+        // and opens these radials through the public
+        // OpenSpaceStuntRadialA / OpenSpaceStuntRadialB methods
+        // below. The option grids are built here like the others.
         private bool maneuverButtonsRunning;
         private int openRadial;
         private SpecialManeuver pendingManeuver = SpecialManeuver.None;
@@ -1301,6 +1308,8 @@ namespace Groundfire
         private Button[] airRollBOptions;
         private Button[] groundRollAOptions;
         private Button[] groundRollBOptions;
+        private Button[] spaceRollAOptions;
+        private Button[] spaceRollBOptions;
         private Button[] waterRollAOptions;
         private Button[] waterRollBOptions;
         private GameObject maneuverBlockerObj;
@@ -1309,8 +1318,27 @@ namespace Groundfire
         private const int RadialAirB = 2;
         private const int RadialGroundA = 3;
         private const int RadialGroundB = 4;
+        private const int RadialSpaceA = 5;
+        private const int RadialSpaceB = 6;
         private const int RadialWaterA = 7;
         private const int RadialWaterB = 8;
+        // 2026-12-05 (build #134): the space option kinds, in
+        // the same order as the grids in BuildManeuverRadials —
+        // ApplySpaceRadialAvailability greys options by them
+        // (the verifier checks the orders match).
+        private static readonly SpecialManeuver[] SpaceAOptionKinds =
+        {
+            SpecialManeuver.GravitySlingshot,
+            SpecialManeuver.RetrogradeFlipBurn,
+            SpecialManeuver.Aerobrake,
+            SpecialManeuver.DiveToOrbit,
+        };
+        private static readonly SpecialManeuver[] SpaceBOptionKinds =
+        {
+            SpecialManeuver.ZeroGBarrelRoll,
+            SpecialManeuver.SnapTurn,
+            SpecialManeuver.BoostDrift,
+        };
         // 2026-12-05 (build #133): the water option kinds, in
         // the same order as the grids in BuildManeuverRadials —
         // ApplyWaterRadialAvailability greys options by them
@@ -1329,12 +1357,11 @@ namespace Groundfire
         };
         private static readonly Color RollIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color RollActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
-        // 2026-12-05 (build #133): a water option that cannot
-        // run where the vehicle is right now (hydroplane while
-        // slow or off the water, plunge / nose dive while not
-        // flying low over the water, bottom-drive off the seabed,
-        // breach / ballast blow while shallow) — dimmed +
-        // non-interactable until the vehicle is where it applies.
+        // 2026-12-05 (build #134): a space option that cannot
+        // run where the vehicle is right now (orbit stunt in the
+        // atmosphere, dive-to-orbit jump already in orbit) —
+        // dimmed + non-interactable until the vehicle is where
+        // it applies.
         private static readonly Color ManeuverOptionUnavailableColor = new Color(0.12f, 0.14f, 0.18f, 0.35f);
         // 2026-12-01 (Jesse): STEALTH button (tap, cloak fitted
         // only) — hidden unless a cloak device is fitted (Update
@@ -2807,6 +2834,24 @@ namespace Groundfire
             ToggleRadial(RadialGroundB);
         }
 
+        // 2026-12-05 (build #134 — Jesse: space stunts): the
+        // space radials have no buttons of their own — build #135
+        // owns the one shared stunt pair (drive / air / water /
+        // space, switching by mode) and opens these radials
+        // through these two public methods. They are named Open*
+        // because #135 calls them to open the radial, but they
+        // toggle like every other main: tap opens, tap again
+        // closes (the radial's blocker tap closes too).
+        public void OpenSpaceStuntRadialA()
+        {
+            ToggleRadial(RadialSpaceA);
+        }
+
+        public void OpenSpaceStuntRadialB()
+        {
+            ToggleRadial(RadialSpaceB);
+        }
+
         // 2026-12-05 (build #133 — Jesse: water stunts): the
         // water radials have no buttons of their own — build #135
         // owns the one shared stunt pair (drive / air / water /
@@ -2841,6 +2886,10 @@ namespace Groundfire
             CloseManeuverRadial();
             openRadial = radial;
             SetRadialVisible(radial, true);
+            if (radial == RadialSpaceA || radial == RadialSpaceB)
+            {
+                ApplySpaceRadialAvailability(radial);
+            }
             if (radial == RadialWaterA || radial == RadialWaterB)
             {
                 ApplyWaterRadialAvailability(radial);
@@ -2884,6 +2933,8 @@ namespace Groundfire
                 case RadialAirB: options = airRollBOptions; break;
                 case RadialGroundA: options = groundRollAOptions; break;
                 case RadialGroundB: options = groundRollBOptions; break;
+                case RadialSpaceA: options = spaceRollAOptions; break;
+                case RadialSpaceB: options = spaceRollBOptions; break;
                 case RadialWaterA: options = waterRollAOptions; break;
                 case RadialWaterB: options = waterRollBOptions; break;
             }
@@ -2915,17 +2966,55 @@ namespace Groundfire
         // (fly-only vs drive-only are disjoint), and a radial is
         // forced closed when its gating fails (mode change,
         // garage, HIDE BUTTONS) or while a maneuver runs.
+        // 2026-12-05 (build #134): grey out the space options
+        // that cannot run where the vehicle is right now — the
+        // six orbit stunts while still in the atmosphere, the
+        // dive-to-orbit jump while already in orbit. Re-evaluated
+        // on every open (the gate cannot change while the radial
+        // is open without a mode change, which closes it — and
+        // TryStartManeuver re-checks the gate anyway, so a stale
+        // tap after a gate jump is refused, never mis-fired).
+        // The dual set (image color + disabledColor) mirrors the
+        // mains' pattern in SetManeuverMainButton: the Button
+        // owns the tint, the image colour is the same value.
+        private void ApplySpaceRadialAvailability(int radial)
+        {
+            Button[] options = radial == RadialSpaceA ? spaceRollAOptions : spaceRollBOptions;
+            SpecialManeuver[] kinds = radial == RadialSpaceA ? SpaceAOptionKinds : SpaceBOptionKinds;
+            if (options == null || kinds == null)
+            {
+                return;
+            }
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            for (int i = 0; i < options.Length && i < kinds.Length; i++)
+            {
+                if (options[i] == null)
+                {
+                    continue;
+                }
+                bool available = vehicle != null && vehicle.IsManeuverAvailable(kinds[i]);
+                options[i].interactable = available;
+                Image image = options[i].GetComponent<Image>();
+                if (image != null)
+                {
+                    image.color = available ? RollIdleColor : ManeuverOptionUnavailableColor;
+                }
+                ColorBlock colors = options[i].colors;
+                colors.disabledColor = ManeuverOptionUnavailableColor;
+                options[i].colors = colors;
+            }
+        }
+
         // 2026-12-05 (build #133): grey out the water options
         // that cannot run where the vehicle is right now — the
         // hydroplane while slow or off the water, the plunge /
         // nose dive while not flying low over the water, the
         // bottom-drive while off the seabed, the breach while
-        // shallow, the ballast blow while shallow. Re-evaluated
-        // on every open (the gate cannot change while the radial
-        // is open without a mode change, which closes it — and
-        // TryStartManeuver re-checks the gate anyway, so a stale
-        // tap after a gate jump is refused, never mis-fired).
-        // This greying is what makes one radial serve three water
+        // shallow, the ballast blow while shallow. Same shape as
+        // ApplySpaceRadialAvailability (re-evaluated on every
+        // open; TryStartManeuver re-checks the gate anyway). This
+        // greying is what makes one radial serve three water
         // states: diving shows the submerged three, flying low
         // over the ocean shows the plunge and the nose dive,
         // driving on the surface shows the hydroplane.
@@ -2981,6 +3070,7 @@ namespace Groundfire
             if (openRadial != RadialNone)
             {
                 bool openGateOk = (openRadial == RadialAirA || openRadial == RadialAirB) ? flying
+                    : (openRadial == RadialSpaceA || openRadial == RadialSpaceB) ? flying
                     : (openRadial == RadialWaterA || openRadial == RadialWaterB)
                         ? (driving || flying || (vehicle != null && vehicle.IsDiving && !ButtonsHidden))
                         : driving;
@@ -7404,7 +7494,7 @@ namespace Groundfire
             public SpecialManeuver Kind;
         }
 
-        // 2026-12-03 (build #82): builds the six radial option
+        // 2026-12-03 (build #82): builds the eight radial option
         // grids + the tap-outside blocker. Called once at the end
         // of BuildUI (after every other canvas child, so the
         // options sit on top). Options start hidden; the blocker
@@ -7413,6 +7503,12 @@ namespace Groundfire
         // the blocker covers them while a radial is open — a tap
         // on a main then closes the radial through the blocker,
         // which is exactly what "tap main again" does.
+        // 2026-12-05 (build #134 — Jesse: space stunts): the
+        // SPACE STUNT A / B grids are built here like the others,
+        // but their mains live in build #135 (the one shared
+        // stunt pair) — these grids are opened through the
+        // public OpenSpaceStuntRadialA / OpenSpaceStuntRadialB
+        // methods, not by any button in this build.
         private void BuildManeuverRadials()
         {
             BuildManeuverBlocker();
@@ -7475,6 +7571,29 @@ namespace Groundfire
                 new ManeuverOptionDef { Label = "FIREWALL\nRUNS", FontSize = 12, Cx = 566f, Cy = 340f, Kind = SpecialManeuver.FirewallRuns },
                 new ManeuverOptionDef { Label = "WALL OF\nDEATH", FontSize = 12, Cx = 407f, Cy = 250f, Kind = SpecialManeuver.WallOfDeath },
                 new ManeuverOptionDef { Label = "CONTROLLED\nROLLOVERS", FontSize = 10, Cx = 513f, Cy = 250f, Kind = SpecialManeuver.ControlledRollovers },
+            });
+            spaceRollAOptions = BuildManeuverOptionGrid(RadialSpaceA, new ManeuverOptionDef[]
+            {
+                // SPACE STUNT A — orbital mechanics (4x1 row,
+                // cy 340, columns cx 304/410/516/622 — the AIR
+                // ROLL A top row; the grids are modal, so the
+                // radar-panel overlap while open is exempt, the
+                // same as every other radial). Order matches
+                // SpaceAOptionKinds above (the verifier checks).
+                new ManeuverOptionDef { Label = "GRAVITY\nSLINGSHOT", FontSize = 12, Cx = 304f, Cy = 340f, Kind = SpecialManeuver.GravitySlingshot },
+                new ManeuverOptionDef { Label = "RETRO\nFLIP-BURN", FontSize = 12, Cx = 410f, Cy = 340f, Kind = SpecialManeuver.RetrogradeFlipBurn },
+                new ManeuverOptionDef { Label = "AEROBRAKE", FontSize = 12, Cx = 516f, Cy = 340f, Kind = SpecialManeuver.Aerobrake },
+                new ManeuverOptionDef { Label = "DIVE TO\nORBIT", FontSize = 12, Cx = 622f, Cy = 340f, Kind = SpecialManeuver.DiveToOrbit },
+            });
+            spaceRollBOptions = BuildManeuverOptionGrid(RadialSpaceB, new ManeuverOptionDef[]
+            {
+                // SPACE STUNT B — zero-G handling (3x1 row,
+                // cy 340, columns cx 331/437/543 — the AIR
+                // ROLL B top row's first three columns).
+                // Order matches SpaceBOptionKinds above.
+                new ManeuverOptionDef { Label = "ZERO-G\nBARREL", FontSize = 12, Cx = 331f, Cy = 340f, Kind = SpecialManeuver.ZeroGBarrelRoll },
+                new ManeuverOptionDef { Label = "SNAP TURN", FontSize = 12, Cx = 437f, Cy = 340f, Kind = SpecialManeuver.SnapTurn },
+                new ManeuverOptionDef { Label = "BOOST\nDRIFT", FontSize = 12, Cx = 543f, Cy = 340f, Kind = SpecialManeuver.BoostDrift },
             });
             waterRollAOptions = BuildManeuverOptionGrid(RadialWaterA, new ManeuverOptionDef[]
             {
