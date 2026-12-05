@@ -747,10 +747,36 @@ namespace Groundfire
         // re-enabled exactly on uncloak. Player-only; NPCs never
         // cloak (their controllers are disabled and never read
         // the STEALTH input).
+        // 2026-12-05 (Jesse, build #131): the hide is no longer
+        // instant — the vehicle fades / shimmers out over
+        // CloakFadeDuration and fades back in when the cloak
+        // ends, instead of vanishing in one frame. The fade is
+        // RENDERING ONLY: the timers (and IsCloaked, which the
+        // NPCs read) still engage at the tap, so hostile NPCs
+        // stop attacking from the tap, exactly as before. The
+        // fade swaps each cached renderer's materials for
+        // transparent clones (the OceanBuilder transparent-water
+        // setup, proven on device) and animates their alpha;
+        // the originals are restored when the fade finishes, so
+        // the fully-hidden state is byte-for-byte today's state
+        // (same materials, same disabled list). cloakFadePhase
+        // is 0 none, +1 fading out, -1 fading in; cloakFadeT
+        // is 0..1 progress. The parallel cloakFade* lists are
+        // per-renderer, per-material-slot: originals, clones,
+        // original _BaseColor (or _Color), original emission.
         private float cloakTimer;
         private float cloakRechargeTimer;
         private float cloakRechargeS;
         private readonly List<Renderer> cloakHiddenRenderers = new List<Renderer>();
+        private const float CloakFadeDuration = 0.8f;
+        private const float CloakShimmerRipple = 0.12f;
+        private const float CloakShimmerCycles = 6f;
+        private int cloakFadePhase;
+        private float cloakFadeT;
+        private readonly List<Material[]> cloakFadeOriginals = new List<Material[]>();
+        private readonly List<Material[]> cloakFadeMaterials = new List<Material[]>();
+        private readonly List<Color[]> cloakFadeBaseColors = new List<Color[]>();
+        private readonly List<Color[]> cloakFadeEmissions = new List<Color[]>();
         private readonly Collider[] overlapBuffer = new Collider[16];
         /// <summary>
         /// Build #44 (Jesse 2026-12-02): ship-to-ship collision
@@ -812,6 +838,21 @@ namespace Groundfire
             {
                 Data = VehicleData.Get(VehicleId.Duster);
             }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): a vehicle switch destroys
+        /// this GameObject (GameManager.SpawnPlayerVehicle) — if
+        /// a cloak fade was mid-flight, its cloned transparent
+        /// materials would leak (new Material() is not part of
+        /// the GameObject, so destroying the vehicle does not
+        /// destroy them). Cancel the fade: originals back,
+        /// clones destroyed. No-op when no fade is running
+        /// (NPC controllers never cloak).
+        /// </summary>
+        private void OnDestroy()
+        {
+            CancelCloakFade();
         }
 
         /// <summary>Re-reads heading from the live transform rotation.
@@ -2039,12 +2080,14 @@ namespace Groundfire
         /// when nothing is fitted, already cloaked, or still
         /// recharging. No Energy Cell cost — Energy Cells are not
         /// a tracked inventory item in Groundfire (they appear
-        /// only in description strings). The vehicle hides by
-        /// disabling its renderers (see SetCloakHidden): meshes,
-        /// exhaust jets, flames, glow, muzzle-flash quads and
-        /// tracers all go dark; the collider, camera and weapons
-        /// keep working — firing while cloaked does not break it
-        /// (no fire-breaks-cloak rule was asked for).
+        /// only in description strings). The vehicle hides with
+        /// a fade / shimmer (build #131, see BeginCloakFadeOut):
+        /// the GAMEPLAY state engages at the tap — the timers
+        /// start and hostile NPCs stop attacking at once — while
+        /// the RENDERING dissolves over 0.8 s; the collider,
+        /// camera and weapons keep working — firing while
+        /// cloaked does not break it (no fire-breaks-cloak rule
+        /// was asked for).
         /// </summary>
         public bool TryActivateCloak()
         {
@@ -2061,7 +2104,7 @@ namespace Groundfire
             cloakRechargeS = rechargeS;
             cloakTimer = durationS;
             cloakRechargeTimer = 0f;
-            SetCloakHidden(true);
+            BeginCloakFadeOut();
             // 2026-12-04 (build #98, Jesse): cloak-engage shimmer.
             AudioManager.PlayStealth();
             if (HUD.IsCreated)
@@ -2084,10 +2127,20 @@ namespace Groundfire
         /// quad or tracer firing while cloaked) is switched off
         /// again — the cached list is re-swept, never re-scanned,
         /// so this costs no allocation per frame.
+        /// 2026-12-05 (build #131): the fade runs on the same
+        /// clock — the fade-out is the first 0.8 s of the cloak
+        /// and the fade-in the 0.8 s after it ends, so both tick
+        /// even while the other timer counts down. The re-sweep
+        /// is skipped while fading OUT (it would switch the
+        /// dissolving renderers off on frame one); a tracer
+        /// fired mid-dissolve shows for its lifetime, as it
+        /// would in the first frame after today's instant hide.
+        /// The cloak ENDS at expiry — recharge starts and the
+        /// toast fires then — only the rendering fades back in.
         /// </summary>
         private void UpdateCloak(float dt)
         {
-            if (cloakTimer <= 0f && cloakRechargeTimer <= 0f)
+            if (cloakTimer <= 0f && cloakRechargeTimer <= 0f && cloakFadePhase == 0)
             {
                 return;
             }
@@ -2098,6 +2151,10 @@ namespace Groundfire
                 EndCloak();
                 return;
             }
+            if (cloakFadePhase != 0)
+            {
+                AdvanceCloakFade(dt);
+            }
             if (cloakTimer > 0f)
             {
                 cloakTimer -= dt;
@@ -2105,13 +2162,23 @@ namespace Groundfire
                 {
                     cloakTimer = 0f;
                     cloakRechargeTimer = cloakRechargeS;
-                    SetCloakHidden(false);
+                    // 2026-12-05 (build #131): defensive — a
+                    // fade-out still running here (a duration
+                    // shorter than the 0.8 s fade) is finished
+                    // at once before the fade-in starts. The
+                    // GoF2 durations (10 / 20 / 40 s) make this
+                    // unreachable in practice.
+                    if (cloakFadePhase == 1)
+                    {
+                        FinishCloakFadeOut();
+                    }
+                    BeginCloakFadeIn();
                     if (HUD.IsCreated)
                     {
                         HUD.Instance.ShowMessage("Cloak faded — recharging", 1.5f);
                     }
                 }
-                else
+                else if (cloakFadePhase != 1)
                 {
                     for (int i = 0; i < cloakHiddenRenderers.Count; i++)
                     {
@@ -2138,16 +2205,44 @@ namespace Groundfire
         /// timer expiry path): restores exactly the renderers
         /// that were on when it started and clears both timers,
         /// so the next use is fresh. Calling it with no cloak
-        /// running is a no-op.
+        /// running is a no-op. 2026-12-05 (build #131): a fade
+        /// in progress is completed AT ONCE first — the hangar
+        /// / wreck shows the vehicle, never a half-transparent
+        /// hull — then the old instant restore runs for a
+        /// fully-hidden cloak.
         /// </summary>
         private void EndCloak()
         {
+            CancelCloakFade();
             if (cloakTimer > 0f)
             {
                 SetCloakHidden(false);
             }
             cloakTimer = 0f;
             cloakRechargeTimer = 0f;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): records the renderers that
+        /// were on, once per cloak — the hide list shared by
+        /// the instant hide and the fade. A later activation
+        /// re-scans (the list is cleared on uncloak / cancel),
+        /// so a newly fitted weapon's renderer is picked up.
+        /// </summary>
+        private void CacheCloakRenderers()
+        {
+            if (cloakHiddenRenderers.Count != 0)
+            {
+                return;
+            }
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled)
+                {
+                    cloakHiddenRenderers.Add(renderers[i]);
+                }
+            }
         }
 
         /// <summary>
@@ -2167,17 +2262,7 @@ namespace Groundfire
         {
             if (hidden)
             {
-                if (cloakHiddenRenderers.Count == 0)
-                {
-                    Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
-                    for (int i = 0; i < renderers.Length; i++)
-                    {
-                        if (renderers[i] != null && renderers[i].enabled)
-                        {
-                            cloakHiddenRenderers.Add(renderers[i]);
-                        }
-                    }
-                }
+                CacheCloakRenderers();
                 for (int i = 0; i < cloakHiddenRenderers.Count; i++)
                 {
                     if (cloakHiddenRenderers[i] != null)
@@ -2197,6 +2282,337 @@ namespace Groundfire
                 }
                 cloakHiddenRenderers.Clear();
             }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (Jesse, build #131): starts the cloak
+        /// fade-OUT — the hull dissolves over CloakFadeDuration
+        /// instead of vanishing in one frame. The gameplay state
+        /// is already engaged (cloakTimer started in
+        /// TryActivateCloak, NPCs stop attacking from the tap);
+        /// only the rendering fades. Every cached renderer's
+        /// materials are swapped for transparent clones at full
+        /// opacity; AdvanceCloakFade animates them to 0, then
+        /// FinishCloakFadeOut restores the originals and
+        /// disables the renderers — the fully-hidden state is
+        /// exactly today's state.
+        /// </summary>
+        private void BeginCloakFadeOut()
+        {
+            CacheCloakRenderers();
+            BuildCloakFadeMaterials(1f);
+            cloakFadePhase = 1;
+            cloakFadeT = 0f;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (Jesse, build #131): starts the cloak
+        /// fade-IN — the hull reforms over CloakFadeDuration
+        /// instead of popping back in one frame. The cloak has
+        /// already ended (recharge is counting); only the
+        /// rendering fades. The hide list is still cached from
+        /// the fade-out, so the same renderers come back.
+        /// </summary>
+        private void BeginCloakFadeIn()
+        {
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                Renderer r = cloakHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            BuildCloakFadeMaterials(0f);
+            cloakFadePhase = -1;
+            cloakFadeT = 0f;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): advances the running fade
+        /// one frame (scaled dt, so a pause freezes the fade
+        /// with the game). Progress eases with a smoothstep and
+        /// carries a ±12% alpha ripple at 3 cycles per fade —
+        /// the shimmer as the hull dissolves / reforms. At
+        /// completion the matching Finish method restores the
+        /// original materials and lands the end state.
+        /// </summary>
+        private void AdvanceCloakFade(float dt)
+        {
+            cloakFadeT += dt / CloakFadeDuration;
+            if (cloakFadeT >= 1f)
+            {
+                cloakFadeT = 1f;
+                if (cloakFadePhase == 1)
+                {
+                    ApplyCloakFadeAlpha(0f);
+                    FinishCloakFadeOut();
+                }
+                else
+                {
+                    ApplyCloakFadeAlpha(1f);
+                    FinishCloakFadeIn();
+                }
+                return;
+            }
+            float t = cloakFadeT;
+            float eased = t * t * (3f - 2f * t);
+            float ripple = 1f - CloakShimmerRipple * Mathf.Sin(t * Mathf.PI * CloakShimmerCycles);
+            float alpha = cloakFadePhase == 1 ? (1f - eased) * ripple : eased * ripple;
+            ApplyCloakFadeAlpha(Mathf.Clamp01(alpha));
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): applies one fade alpha to
+        /// every cloned material — the _BaseColor (or _Color)
+        /// alpha is the original alpha times the fade, and the
+        /// emission colour is scaled by the same factor, so
+        /// exhaust flames and glow pools dissolve with the hull
+        /// instead of hanging in the air. Materials without a
+        /// colour property keep their clone untouched (they
+        /// still toggle with the renderers at the fade ends).
+        /// </summary>
+        private void ApplyCloakFadeAlpha(float alpha)
+        {
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                if (i >= cloakFadeMaterials.Count)
+                {
+                    break;
+                }
+                Material[] mats = cloakFadeMaterials[i];
+                Color[] baseColors = cloakFadeBaseColors[i];
+                Color[] emissions = cloakFadeEmissions[i];
+                if (mats == null)
+                {
+                    continue;
+                }
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material mat = mats[m];
+                    if (mat == null)
+                    {
+                        continue;
+                    }
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        Color c = baseColors[m];
+                        c.a = baseColors[m].a * alpha;
+                        mat.SetColor("_BaseColor", c);
+                    }
+                    else if (mat.HasProperty("_Color"))
+                    {
+                        Color c = baseColors[m];
+                        c.a = baseColors[m].a * alpha;
+                        mat.SetColor("_Color", c);
+                    }
+                    if (mat.HasProperty("_EmissionColor"))
+                    {
+                        mat.SetColor("_EmissionColor", emissions[m] * alpha);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): lands the fade-out — the
+        /// original (opaque) materials go back first, then the
+        /// renderers are disabled. The hidden state is exactly
+        /// today's: same materials, same disabled list (kept
+        /// cached for the re-sweep and the fade-in).
+        /// </summary>
+        private void FinishCloakFadeOut()
+        {
+            RestoreCloakFadeMaterials();
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                Renderer r = cloakHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = false;
+                }
+            }
+            cloakFadePhase = 0;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): lands the fade-in — the
+        /// original (opaque) materials go back, the renderers
+        /// stay enabled, and the hide list is cleared, exactly
+        /// as the old instant unhide did.
+        /// </summary>
+        private void FinishCloakFadeIn()
+        {
+            RestoreCloakFadeMaterials();
+            cloakFadePhase = 0;
+            cloakHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): abandons a running fade
+        /// and lands the vehicle fully visible AT ONCE —
+        /// originals back, renderers on, clones destroyed, hide
+        /// list cleared. Used by EndCloak (garage open /
+        /// destroyed: the hangar / wreck shows the vehicle,
+        /// never a half-transparent hull) and OnDestroy (a
+        /// vehicle switch destroys this GameObject mid-fade:
+        /// the clones are new Materials, not part of the
+        /// GameObject, so they must be destroyed here or they
+        /// leak). No-op when no fade is running.
+        /// </summary>
+        private void CancelCloakFade()
+        {
+            if (cloakFadePhase == 0)
+            {
+                return;
+            }
+            RestoreCloakFadeMaterials();
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                Renderer r = cloakHiddenRenderers[i];
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
+            }
+            cloakFadePhase = 0;
+            cloakHiddenRenderers.Clear();
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): builds the transparent
+        /// clones for the cached renderers — one clone per
+        /// material slot, originals + base colours + emissions
+        /// recorded in parallel lists — and assigns them at the
+        /// given starting alpha. Defensive: any clones left
+        /// over from an interrupted fade are destroyed first,
+        /// so clones never stack.
+        /// </summary>
+        private void BuildCloakFadeMaterials(float startAlpha)
+        {
+            DestroyCloakFadeMaterials();
+            cloakFadeOriginals.Clear();
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                Renderer r = cloakHiddenRenderers[i];
+                if (r == null)
+                {
+                    cloakFadeOriginals.Add(null);
+                    cloakFadeMaterials.Add(new Material[0]);
+                    cloakFadeBaseColors.Add(new Color[0]);
+                    cloakFadeEmissions.Add(new Color[0]);
+                    continue;
+                }
+                Material[] originals = r.sharedMaterials;
+                Material[] clones = new Material[originals.Length];
+                Color[] baseColors = new Color[originals.Length];
+                Color[] emissions = new Color[originals.Length];
+                for (int m = 0; m < originals.Length; m++)
+                {
+                    Material orig = originals[m];
+                    if (orig == null)
+                    {
+                        clones[m] = null;
+                        baseColors[m] = Color.white;
+                        emissions[m] = Color.black;
+                        continue;
+                    }
+                    clones[m] = MakeCloakFadeMaterial(orig);
+                    if (orig.HasProperty("_BaseColor"))
+                    {
+                        baseColors[m] = orig.GetColor("_BaseColor");
+                    }
+                    else if (orig.HasProperty("_Color"))
+                    {
+                        baseColors[m] = orig.GetColor("_Color");
+                    }
+                    else
+                    {
+                        baseColors[m] = Color.white;
+                    }
+                    emissions[m] = orig.HasProperty("_EmissionColor")
+                        ? orig.GetColor("_EmissionColor")
+                        : Color.black;
+                }
+                cloakFadeOriginals.Add(originals);
+                cloakFadeMaterials.Add(clones);
+                cloakFadeBaseColors.Add(baseColors);
+                cloakFadeEmissions.Add(emissions);
+                r.materials = clones;
+            }
+            ApplyCloakFadeAlpha(startAlpha);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): one transparent clone of a
+        /// vehicle material — the OceanBuilder transparent-water
+        /// setup, proven on device (the transparent URP Lit
+        /// variant is in the build because the ocean uses it).
+        /// Culling is kept as the original had it (the ocean
+        /// forces double-sided; hulls keep theirs).
+        /// </summary>
+        private Material MakeCloakFadeMaterial(Material original)
+        {
+            Material clone = new Material(original);
+            clone.SetFloat("_Surface", 1f);
+            clone.SetFloat("_Blend", 0f);
+            clone.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            clone.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            clone.SetInt("_ZWrite", 0);
+            clone.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return clone;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): puts the recorded original
+        /// materials back on every cached renderer and destroys
+        /// the clones. Called by every fade landing path, so a
+        /// fade can never leave a transparent clone behind.
+        /// </summary>
+        private void RestoreCloakFadeMaterials()
+        {
+            for (int i = 0; i < cloakHiddenRenderers.Count; i++)
+            {
+                Renderer r = cloakHiddenRenderers[i];
+                if (r == null || i >= cloakFadeOriginals.Count)
+                {
+                    continue;
+                }
+                Material[] originals = cloakFadeOriginals[i];
+                if (originals != null)
+                {
+                    r.sharedMaterials = originals;
+                }
+            }
+            cloakFadeOriginals.Clear();
+            DestroyCloakFadeMaterials();
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #131): destroys every fade clone
+        /// and clears the parallel lists. Called by the restore
+        /// path and defensively before building new clones.
+        /// </summary>
+        private void DestroyCloakFadeMaterials()
+        {
+            for (int i = 0; i < cloakFadeMaterials.Count; i++)
+            {
+                Material[] mats = cloakFadeMaterials[i];
+                if (mats == null)
+                {
+                    continue;
+                }
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] != null)
+                    {
+                        Destroy(mats[m]);
+                    }
+                }
+            }
+            cloakFadeMaterials.Clear();
+            cloakFadeBaseColors.Clear();
+            cloakFadeEmissions.Clear();
         }
 
         /// <summary>
