@@ -12,8 +12,10 @@
 // wants them hostile it is a deliberate new system, not a flip.
 //
 // What lives where (all code-built from primitives, one combined mesh
-// + one material per kind, shared across instances — ~143 creatures,
-// ~143 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
+// + one material per kind, shared across instances — 175 creatures
+// (the old "~143" was the pre-#118 count — #118 tripled the land
+// animals to 48),
+// ~175 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
 // neutral population in the ocean — fish/sharks/whales/submersibles
 // x5, sky kinds unchanged):
 //   Fish (60, 3 schools of 20): shallow water by the bridge, over the
@@ -417,6 +419,8 @@ namespace Groundfire
         private struct Creature
         {
             public Transform transform;
+            public Kind kind;        // what this creature is (roamers re-home by kind)
+            public bool roamer;      // 2026-12-05 (build #123): re-homes near the player when far away
             public Vector3 centre;
             public float radius;
             public float angularSpeed;
@@ -469,6 +473,33 @@ namespace Groundfire
         private readonly List<Creature> mineCreatures = new List<Creature>();
         private bool mineCreaturesActive;
         private float elapsed;
+
+        // 2026-12-05 (build #123 — Jesse: no animals on land or
+        // sea): roamers — a share of the population that re-homes
+        // near the player when far away, so driving around meets
+        // animals instead of them sitting at fixed homes hundreds
+        // of metres from any road the player is on. Checked every
+        // RoamCheckInterval seconds; only the current world's
+        // spawner re-homes (the #121 gate freezes the far world).
+        private float roamCheckTimer;
+        private const float RoamCheckInterval = 2f;
+        // Land roamers re-home when their centre is further than
+        // this from the player; the new centre lands 100-220 m
+        // away, 26-34 m off a road centreline like the fixed homes.
+        private const float LandRoamFarDistance = 300f;
+        private const float LandRoamMinDistance = 100f;
+        private const float LandRoamMaxDistance = 220f;
+        // Sea roamers (one fish school, one shark patrol) re-home
+        // when further than this from the player, and only while
+        // the player is over water; the new centre lands 60-150 m
+        // away, still over water, depth band unchanged.
+        private const float SeaRoamFarDistance = 250f;
+        private const float SeaRoamMinDistance = 60f;
+        private const float SeaRoamMaxDistance = 150f;
+        // Never teleport an animal the player can see: within this
+        // range and inside this half-angle of the camera forward.
+        private const float RoamVisibleDistance = 500f;
+        private const float RoamVisibleDot = 0.45f;
 
         // 2026-12-01 (Jesse): no outside creatures visible inside
         // the hangar — while the garage is open every ambient
@@ -560,6 +591,7 @@ namespace Groundfire
             s_instances[World] = this;
             BuildPrototypes();
             SpawnAll();
+            LogSpawnCounts();
         }
 
         private void OnDestroy()
@@ -569,6 +601,50 @@ namespace Groundfire
             {
                 s_instances.Remove(World);
             }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #123 — Jesse: no animals on land or
+        /// sea): spawn diagnostic. One log line per world at spawn
+        /// with the real counts — if a build ever ships with a
+        /// swallowed Awake/SpawnAll fault, this line reads 0 and
+        /// names it in logcat instead of the player just seeing an
+        /// empty world. Also corrects the old "~143" header count:
+        /// the true total is 175/world since #118 tripled the land
+        /// animals (mine creatures live in a separate list and are
+        /// not counted here).
+        /// </summary>
+        private void LogSpawnCounts()
+        {
+            int land = 0, water = 0, sky = 0, roamers = 0;
+            for (int i = 0; i < creatures.Count; i++)
+            {
+                Creature c = creatures[i];
+                if (c.roamer)
+                {
+                    roamers++;
+                }
+                switch (c.kind)
+                {
+                    case Kind.Deer:
+                    case Kind.Wolf:
+                    case Kind.Fox:
+                        land++;
+                        break;
+                    case Kind.Fish:
+                    case Kind.Shark:
+                    case Kind.Whale:
+                    case Kind.Submersible:
+                        water++;
+                        break;
+                    default:
+                        sky++;
+                        break;
+                }
+            }
+            Debug.Log("[CreatureSpawner] Spawned " + creatures.Count + " creatures in " + World
+                + " (land " + land + ", water " + water + ", sky " + sky
+                + ", roamers " + roamers + ", garageHidden " + garageHidden + ").");
         }
 
         // ------------------------------------------------------------------
@@ -695,13 +771,16 @@ namespace Groundfire
                 new Vector3(-150f, -40f, -800f),
                 new Vector3(300f, -8f, -900f),
             };
-            foreach (Vector3 school in schools)
+            for (int s = 0; s < schools.Length; s++)
             {
+                Vector3 school = schools[s];
                 // 2026-11-30, Jesse: 5x neutral population — 20 per school.
                 for (int i = 0; i < 20; i++)
                 {
                     // 2026-12-03 (build #75 — Jesse: NPCs that dive
                     // and ascend in the water): shallow band -3..-70 m.
+                    // 2026-12-05 (build #123): school 1 is the roamer
+                    // school — it follows the player over water.
                     Spawn(Kind.Fish, school,
                         12f + (float)rng.NextDouble() * 12f,
                         0.10f + (float)rng.NextDouble() * 0.08f,
@@ -709,7 +788,7 @@ namespace Groundfire
                         1.5f, 0.5f, rng,
                         diveTopY: -3f, diveBottomY: -70f,
                         diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
-                        diveHoldMin: 2f, diveHoldMax: 6f);
+                        diveHoldMin: 2f, diveHoldMax: 6f, roamer: s == 1);
                 }
             }
             // Sharks patrolling the bridge line — 5 per home
@@ -720,11 +799,14 @@ namespace Groundfire
                 new Vector3(100f, -15f, -850f),
                 new Vector3(-100f, -12f, -820f),
             };
-            foreach (Vector3 home in sharkHomes)
+            for (int h = 0; h < sharkHomes.Length; h++)
             {
+                Vector3 home = sharkHomes[h];
                 for (int s = 0; s < 5; s++)
                 {
                     // 2026-12-03 (build #75): patrol band -5..-45 m.
+                    // 2026-12-05 (build #123): patrol 1 is the roamer
+                    // patrol — it follows the player over water.
                     Spawn(Kind.Shark, home,
                         30f + (float)rng.NextDouble() * 20f,
                         0.06f + (float)rng.NextDouble() * 0.03f,
@@ -732,7 +814,7 @@ namespace Groundfire
                         1f, 0.3f, rng,
                         diveTopY: -5f, diveBottomY: -45f,
                         diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
-                        diveHoldMin: 2f, diveHoldMax: 6f);
+                        diveHoldMin: 2f, diveHoldMax: 6f, roamer: h == 1);
                 }
             }
             // Whales, deep — 5 per centre (2026-11-30, Jesse:
@@ -847,13 +929,14 @@ namespace Groundfire
                 new Vector3(2028.0f, 0f, 1937.1f),
                 new Vector3(-1000.0f, 0f, 2030.0f),
             };
-            foreach (Vector3 home in deerHomes)
+            for (int i = 0; i < deerHomes.Length; i++)
             {
+                Vector3 home = deerHomes[i];
                 Spawn(Kind.Deer, home,
                     40f + (float)rng.NextDouble() * 40f,
                     0.05f + (float)rng.NextDouble() * 0.03f,
                     TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 1.94f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 1.94f, scale: LandAnimalScale);
+                    0f, 0f, rng, 0f, true, 1.94f, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             Vector3[] wolfHomes = new Vector3[]
             {
@@ -870,13 +953,14 @@ namespace Groundfire
                 new Vector3(-500.0f, 0f, 1972.0f),
                 new Vector3(1500.0f, 0f, 1970.0f),
             };
-            foreach (Vector3 home in wolfHomes)
+            for (int i = 0; i < wolfHomes.Length; i++)
             {
+                Vector3 home = wolfHomes[i];
                 Spawn(Kind.Wolf, home,
                     50f + (float)rng.NextDouble() * 40f,
                     0.06f + (float)rng.NextDouble() * 0.03f,
                     TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.77f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 0.77f, scale: LandAnimalScale);
+                    0f, 0f, rng, 0f, true, 0.77f, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             Vector3[] foxHomes = new Vector3[]
             {
@@ -899,13 +983,14 @@ namespace Groundfire
                 new Vector3(500.0f, 0f, 2030.0f),
                 new Vector3(1800.0f, 0f, 1972.0f),
             };
-            foreach (Vector3 home in foxHomes)
+            for (int i = 0; i < foxHomes.Length; i++)
             {
+                Vector3 home = foxHomes[i];
                 Spawn(Kind.Fox, home,
                     30f + (float)rng.NextDouble() * 30f,
                     0.07f + (float)rng.NextDouble() * 0.03f,
                     TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + 0.46f * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, 0.46f, scale: LandAnimalScale);
+                    0f, 0f, rng, 0f, true, 0.46f, scale: LandAnimalScale, roamer: i % 3 == 0);
             }
             // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
             // Google Data Arts Team, gull by Poly by Google, both
@@ -941,7 +1026,8 @@ namespace Groundfire
             float baseY, float bobAmp, float bobFreq, System.Random rng,
             float yawOffset = 0f, bool grounded = false, float height = 0f,
             float diveTopY = 0f, float diveBottomY = 0f, float diveSpeed = 0f,
-            float diveHoldMin = 2f, float diveHoldMax = 6f, float scale = 1f)
+            float diveHoldMin = 2f, float diveHoldMax = 6f, float scale = 1f,
+            bool roamer = false)
         {
             if (!meshes.ContainsKey(kind))
             {
@@ -979,6 +1065,8 @@ namespace Groundfire
             // animal every frame (position-routed, so it reads the
             // right world's terrain).
             Creature c = new Creature();
+            c.kind = kind;
+            c.roamer = roamer;
             c.transform = go.transform;
             c.centre = centre + new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
             c.radius = radius;
@@ -1063,8 +1151,25 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-05 (build #123 — Jesse: no animals on land or
+            // sea): self-healing garage hide. Every CloseGarage path
+            // unhides (CloseGarage calls SetOutsideVehiclesHidden(false)
+            // unconditionally, even when it was already closed), and
+            // no other code touches the hide — but if ANY exit path
+            // ever skips the restore, the creatures would stay
+            // invisible forever with no error. The hide is only
+            // meaningful while the garage is open, so a hidden
+            // spawner with a closed garage restores itself here.
+            // Runs before the #121 far-world gate, so the far
+            // world's spawner heals too. The warning names the
+            // fault in logcat if it ever fires.
+            if (garageHidden && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen))
+            {
+                Debug.LogWarning("[CreatureSpawner] Garage hide was stuck ON with the garage closed — restoring renderers.");
+                SetGarageHidden(false);
+            }
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
-            // the far world's surface creatures don't animate — 143
+            // the far world's surface creatures don't animate — 175
             // creatures per world, every frame, 20,000 m away past
             // the 6,000 m far plane. Skipping the loop freezes them
             // in place (elapsed stalls, so positions resume from
@@ -1151,7 +1256,190 @@ namespace Groundfire
                 float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg + c.yawOffset;
                 c.transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             }
+            // 2026-12-05 (build #123 — Jesse: no animals): roamer
+            // re-homing — a share of the population follows the
+            // player's area so driving around meets animals. Only
+            // the current world's spawner runs this (the #121 gate
+            // above already returned for the far world).
+            roamCheckTimer -= Time.deltaTime;
+            if (roamCheckTimer <= 0f)
+            {
+                roamCheckTimer = RoamCheckInterval;
+                RehomeRoamers();
+            }
             UpdateMineCreatures();
+        }
+
+        // ------------------------------------------------------------------
+        // Roamers (2026-12-05, build #123 — Jesse: no animals on
+        // land or sea). A share of the population re-homes near the
+        // player when far away, so driving around meets animals
+        // instead of them sitting at fixed homes hundreds of metres
+        // from any road the player is on. The fixed homes stay —
+        // they are the wild population — and the roamers are the
+        // encounter population. A re-home moves the animal's orbit
+        // centre (never the animal itself mid-step); it only fires
+        // when the animal is far away AND off-screen, so the player
+        // never sees a pop. Land roamers keep the fixed homes' rule
+        // (26-34 m off a road centreline); sea roamers keep their
+        // depth band and only follow the player over water. Only
+        // the current world's spawner re-homes (the #121 gate
+        // freezes the far world), and the same code runs in both
+        // worlds (position-routed), so Vossk roamers follow the
+        // player in Vossk too.
+        // ------------------------------------------------------------------
+        private void RehomeRoamers()
+        {
+            VehicleController player = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (player == null)
+            {
+                return;
+            }
+            Vector3 playerPos = player.transform.position;
+            Camera cam = Camera.main;
+            for (int i = 0; i < creatures.Count; i++)
+            {
+                Creature c = creatures[i];
+                if (!c.roamer)
+                {
+                    continue;
+                }
+                Vector3 cur = c.transform.position;
+                float dxz = Vector2.Distance(
+                    new Vector2(cur.x, cur.z), new Vector2(playerPos.x, playerPos.z));
+                bool isSea = c.kind == Kind.Fish || c.kind == Kind.Shark;
+                float far = isSea ? SeaRoamFarDistance : LandRoamFarDistance;
+                if (dxz < far)
+                {
+                    continue;
+                }
+                if (IsOnScreen(cur, cam))
+                {
+                    continue;
+                }
+                if (isSea)
+                {
+                    RehomeSeaRoamer(ref c, playerPos);
+                }
+                else if (c.grounded)
+                {
+                    RehomeLandRoamer(ref c, playerPos);
+                }
+                creatures[i] = c;
+            }
+        }
+
+        /// <summary>True when the animal is close enough and central enough that the player could be looking at it — never teleport those.</summary>
+        private static bool IsOnScreen(Vector3 pos, Camera cam)
+        {
+            if (cam == null)
+            {
+                return false;
+            }
+            Vector3 to = pos - cam.transform.position;
+            float dist = to.magnitude;
+            if (dist > RoamVisibleDistance || dist < 1f)
+            {
+                return false;
+            }
+            return Vector3.Dot(to / dist, cam.transform.forward) > RoamVisibleDot;
+        }
+
+        private void RehomeLandRoamer(ref Creature c, Vector3 playerPos)
+        {
+            Vector2[][] polys = RoadBuilder.AllRoadPolylinesFor(World);
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                Vector2[] poly = polys[Random.Range(0, polys.Length)];
+                if (poly.Length < 2)
+                {
+                    continue;
+                }
+                int seg = Random.Range(0, poly.Length - 1);
+                float t = Random.value;
+                float px = Mathf.Lerp(poly[seg].x, poly[seg + 1].x, t);
+                float pz = Mathf.Lerp(poly[seg].y, poly[seg + 1].y, t);
+                float dx = poly[seg + 1].x - poly[seg].x;
+                float dz = poly[seg + 1].y - poly[seg].y;
+                float len = Mathf.Sqrt(dx * dx + dz * dz);
+                if (len < 0.01f)
+                {
+                    continue;
+                }
+                // Same verge rule as the fixed homes: 26-34 m off the
+                // centreline, random side.
+                float side = Random.value < 0.5f ? 1f : -1f;
+                float off = 26f + Random.value * 8f;
+                float nx = px + (-dz / len) * side * off;
+                float nz = pz + (dx / len) * side * off;
+                float d = Vector2.Distance(new Vector2(nx, nz),
+                    new Vector2(playerPos.x, playerPos.z));
+                if (d < LandRoamMinDistance || d > LandRoamMaxDistance)
+                {
+                    continue;
+                }
+                if (TerrainGenerator.SampleHeight(nx, nz) <= OceanBuilder.WaterY + 1f)
+                {
+                    continue;
+                }
+                SetRoamerCentre(ref c, new Vector3(nx, 0f, nz));
+                return;
+            }
+            // Fallback: open ground near the player (a deer in a
+            // field is still an encounter — the roadside rule is a
+            // preference, not a requirement).
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                float ang = Random.value * Mathf.PI * 2f;
+                float dist = 120f + Random.value * 80f;
+                float nx = playerPos.x + Mathf.Cos(ang) * dist;
+                float nz = playerPos.z + Mathf.Sin(ang) * dist;
+                if (TerrainGenerator.SampleHeight(nx, nz) <= OceanBuilder.WaterY + 1f)
+                {
+                    continue;
+                }
+                SetRoamerCentre(ref c, new Vector3(nx, 0f, nz));
+                return;
+            }
+        }
+
+        private void RehomeSeaRoamer(ref Creature c, Vector3 playerPos)
+        {
+            // Fish have no business on land: only follow the player
+            // while they are over water (diving, or flying over the
+            // ocean — the schools are visible from above through
+            // the transparent surface when they cycle shallow).
+            if (TerrainGenerator.SampleHeight(playerPos.x, playerPos.z) >= OceanBuilder.WaterY)
+            {
+                return;
+            }
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                float ang = Random.value * Mathf.PI * 2f;
+                float dist = SeaRoamMinDistance + Random.value * (SeaRoamMaxDistance - SeaRoamMinDistance);
+                float nx = playerPos.x + Mathf.Cos(ang) * dist;
+                float nz = playerPos.z + Mathf.Sin(ang) * dist;
+                if (TerrainGenerator.SampleHeight(nx, nz) >= OceanBuilder.WaterY)
+                {
+                    continue;
+                }
+                SetRoamerCentre(ref c, new Vector3(nx, 0f, nz));
+                return;
+            }
+        }
+
+        private void SetRoamerCentre(ref Creature c, Vector3 worldPos)
+        {
+            c.centre = new Vector3(worldPos.x, c.centre.y, worldPos.z);
+            if (c.grounded)
+            {
+                c.baseY = TerrainGenerator.SampleHeight(worldPos.x, worldPos.z)
+                    + c.height * c.scale * 0.5f;
+            }
+            // Fresh orbit phase, so the animal doesn't retrace the
+            // exact arc it was walking at the old home.
+            c.phase = Random.value * Mathf.PI * 2f;
         }
 
         // ------------------------------------------------------------------
@@ -1325,6 +1613,7 @@ namespace Groundfire
                 worldLoop[i] = loop[i] + new Vector3(ox, 0f, 0f);
             }
             Creature c = new Creature();
+            c.kind = kind;
             c.transform = go.transform;
             c.path = worldLoop;
             c.pathSpeed = speed;
