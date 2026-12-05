@@ -1063,6 +1063,19 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
+            // the far world's surface creatures don't animate — 143
+            // creatures per world, every frame, 20,000 m away past
+            // the 6,000 m far plane. Skipping the loop freezes them
+            // in place (elapsed stalls, so positions resume from
+            // where they left off, no jump) and the mine creatures
+            // still run: UpdateMineCreatures gates itself on the
+            // player's x-world, so it stays correct for both mines.
+            if (World != GameManager.CurrentWorld)
+            {
+                UpdateMineCreatures();
+                return;
+            }
             elapsed += Time.deltaTime;
             for (int i = 0; i < creatures.Count; i++)
             {

@@ -292,6 +292,10 @@ namespace Groundfire
         // supplied by Jesse) — the Vossk homeworld's music, looped,
         // whenever the player is in the Vossk homeworld.
         private AudioClip vosskHomeworldClip;
+        // 2026-12-05 (build #121): throttle for the Vossk-clip
+        // retry in UpdateMusic (one attempt per second, not per
+        // frame).
+        private float vosskRetryTimer;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -1320,6 +1324,40 @@ namespace Groundfire
                     musicSource.Play();
                 }
                 return;
+            }
+            // 2026-12-05 (build #121, Jesse — the Vossk track
+            // didn't play on #119 with a GoF3 ship, which has no
+            // vehicle track of its own): the clip, the world state
+            // and the selection were all verified correct on disk
+            // (valid file, valid .meta, in the pushed commit,
+            // DesiredMusicClip returns it for a track-less vehicle
+            // in Vossk) — so a silent load failure on the build
+            // machine is the remaining cause, and the old code hid
+            // it by falling through to the default track without a
+            // sound. Retry the load once a second while in Vossk
+            // with a null clip (self-heals a transient failure)
+            // and say so in the log either way — a missing clip
+            // now names itself in logcat instead of playing the
+            // wrong track quietly. If the clip is absent from the
+            // build entirely, no retry can conjure it: that needs
+            // a clean rebuild on the build machine (see the #121
+            // phone test).
+            if (GameManager.CurrentWorld == WorldId.Vossk && vosskHomeworldClip == null)
+            {
+                vosskRetryTimer -= dt;
+                if (vosskRetryTimer <= 0f)
+                {
+                    vosskRetryTimer = 1f;
+                    vosskHomeworldClip = Resources.Load<AudioClip>("Audio/VosskHomeworldMusic");
+                    if (vosskHomeworldClip == null)
+                    {
+                        Debug.LogError("[AudioManager] VosskHomeworldMusic STILL missing in Vossk — the clip is not in this build (clean rebuild needed); playing the default track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] VosskHomeworldMusic loaded on retry — the Vossk track should start now.");
+                    }
+                }
             }
             // Per-vehicle track (2026-11-29): when the desired track
             // changes — SWITCH, load, New Game, mod select — fade out

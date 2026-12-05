@@ -748,8 +748,11 @@ namespace Groundfire
             // homeworld after a Vossk kill, resetting when the player
             // leaves the Vossk world. Jesse has NOT specified the
             // duration / reset — this is a guess for him to confirm
-            // or change. The Terran instance is ungated, as before
-            // (it already churns the same way in space / the mine).
+            // or change. 2026-12-05 (build #121): the Terran
+            // instance has the mirror gate below — it used to run
+            // ungated while the player was in Vossk (it already
+            // churns the same way in space / the mine, where
+            // CurrentWorld stays Terran).
             if (World == WorldId.Vossk)
             {
                 if (GameManager.CurrentWorld != WorldId.Vossk)
@@ -761,6 +764,40 @@ namespace Groundfire
                     if (vosskRetaliationActive)
                     {
                         ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
+            // presence gate, Terran mirror of the Vossk gate above.
+            // The Terran population (204 NPCs: 50 ground + 50
+            // regular air + 100 extra neutral air + 12 drive + 4
+            // water, each with its own NpcAI steering / scanning
+            // every frame) used to keep simulating while the player
+            // was in Vossk — 20,000 m away, past the 6,000 m far
+            // plane, invisible, and build #112 removed the 300 m
+            // far-despawn so they roam the whole Terran map and
+            // never die. Leaving for Vossk now clears them quietly
+            // (same ClearPopulation, same count guard so an already
+            // empty world never resets the spawn flag) and returns;
+            // coming back re-seeds via !initialSpawnDone, exactly
+            // like the Vossk return. Space and the mine keep the
+            // population: CurrentWorld stays Terran there, so the
+            // gate does not fire. The stunt swap below still runs
+            // on return and corrects the manifest if the player
+            // comes back into / out of the stunt rect.
+            if (World == WorldId.Terran)
+            {
+                if (GameManager.CurrentWorld != WorldId.Terran)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
                     }
                     return;
                 }
@@ -1844,9 +1881,10 @@ namespace Groundfire
             // is gone and the queue is empty, so the next visit must
             // re-seed it — without this, Update's `if
             // (!initialSpawnDone) SpawnInitial()` never fires again
-            // and the Vossk world stays empty forever after the first
-            // departure. Terran never calls ClearPopulation, so its
-            // flag is untouched.
+            // and the world stays empty forever after the first
+            // departure. 2026-12-05 (build #121): the Terran
+            // instance calls this too now (leaving for Vossk), so
+            // the same re-seed runs on the Terran return.
             // 2026-12-04 (build #91): the staggered initial-spawn
             // manifest is dropped too, and the started flag resets so
             // the next visit re-enqueues it from scratch.

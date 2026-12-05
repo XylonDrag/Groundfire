@@ -1358,6 +1358,14 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
+            // the far world's traffic doesn't fly — 40 ships a
+            // world, every frame, 20,000 m away past the far plane.
+            // They freeze mid-pass and resume on return.
+            if (World != GameManager.CurrentWorld)
+            {
+                return;
+            }
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < ShipCount; i++)
             {
@@ -1633,6 +1641,14 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
+            // the far world's belt doesn't tumble — 24 asteroids a
+            // world, every frame, 20,000 m away past the far plane.
+            // They freeze mid-tumble and resume on return.
+            if (World != GameManager.CurrentWorld)
+            {
+                return;
+            }
             for (int i = 0; i < AsteroidCount; i++)
             {
                 if (asteroids[i] == null)
@@ -1855,6 +1871,15 @@ namespace Groundfire
 
         private void Update()
         {
+            // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
+            // the far world's drifters don't drift — 8 a world,
+            // every frame, 20,000 m away past the far plane.
+            // elapsed stalls, so they resume from where they left
+            // off, no jump.
+            if (World != GameManager.CurrentWorld)
+            {
+                return;
+            }
             elapsed += Time.deltaTime;
             for (int i = 0; i < drifters.Count; i++)
             {

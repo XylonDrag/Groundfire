@@ -2463,7 +2463,21 @@ namespace Groundfire
             // underneath a cruise point (horizontal < 30 m, height
             // within 60 m) — the vehicle never spirals trying to hit
             // a point directly overhead.
-            if (!isFinal)
+            // 2026-12-05 (build #121, Jesse — the galaxy map flew
+            // him up to the jump gate in the sky, then flew away
+            // instead of taking him to Vossk): NEVER the jump-gate
+            // leg. The gate waypoint advances ONLY when the jump
+            // flips the space flag (the gate-leg block above) — the
+            // old proximity test advanced past it the first frame
+            // the vehicle came within 40 m of the ring, before it
+            // could fly through the r14 trigger, so the autopilot
+            // abandoned the jump and flew on to the corridor
+            // waypoint. Same rule the diving clause below already
+            // had for its own case (a skipped gate flew the diver
+            // to the space dock in ground space, where it pinned
+            // at the ocean clamp forever); it now covers every
+            // mode, because the gate is the only way to space.
+            if (!isFinal && autopilotWaypointIndex != autopilotGateIndex)
             {
                 if (dist3D < 40f || (horizDist < 30f && Mathf.Abs(toWp.y) < 60f)
                     // 2026-12-01: diving past a waypoint that sits
@@ -2472,15 +2486,8 @@ namespace Groundfire
                     // one) — the diver can never climb to it, and
                     // chasing it would surface the vehicle back into
                     // fly mode. Skip ahead to the first submerged
-                    // waypoint instead. NEVER the jump-gate leg:
-                    // the gate is the only way to space, and the
-                    // diver surfaces for it (AutopilotWantsAir) and
-                    // flies through the ring — skipping it abandoned
-                    // the jump and flew the vehicle to the space
-                    // dock in ground space, where it pinned at the
-                    // ocean clamp forever and never docked.
-                    || (IsDiving && wp.y > OceanBuilder.WaterY
-                        && autopilotWaypointIndex != autopilotGateIndex))
+                    // waypoint instead.
+                    || (IsDiving && wp.y > OceanBuilder.WaterY))
                 {
                     autopilotWaypointIndex++;
                     wp = autopilotWaypoints[autopilotWaypointIndex];
