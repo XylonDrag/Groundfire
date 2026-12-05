@@ -1859,6 +1859,7 @@ namespace Groundfire
             public float bobAmp;
             public float bobFreq;
             public float yawOffset;
+            public bool roamer;      // 2026-12-05 (build #140): re-homes near the player when far away
         }
 
         private readonly System.Collections.Generic.List<Drifter> drifters =
@@ -1960,6 +1961,37 @@ namespace Groundfire
             new System.Collections.Generic.List<Renderer>();
         private bool garageHidden;
 
+        // ------------------------------------------------------------------
+        // Roamers (2026-12-05, build #140 — Jesse: no space
+        // creatures visible). The diagnosis proved the whole
+        // population lived in one 150-500 m shell around the
+        // station while the player flies to the moon and the gates
+        // — so two drifters re-home near the player when far away,
+        // the #123 land/sea pattern. Checked every
+        // RoamCheckInterval seconds; only the current world's
+        // spawner re-homes (the #121 gate freezes the far world),
+        // and only while the player is in space (on the ground the
+        // drifters are 8 km away and must stay at their homes).
+        // ------------------------------------------------------------------
+        private float roamCheckTimer;
+        private const float RoamCheckInterval = 2f;
+        // A roamer re-homes when its orbit centre is further than
+        // this from the player; the new centre lands 100-220 m
+        // away, the orbit radius re-rolls small (80-180 m) so it
+        // stays in the player's neighbourhood, and baseY re-rolls
+        // near the player's height, clamped to the space band.
+        private const float SpaceRoamFarDistance = 300f;
+        private const float SpaceRoamMinDistance = 100f;
+        private const float SpaceRoamMaxDistance = 220f;
+        private const float SpaceRoamRadiusMin = 80f;
+        private const float SpaceRoamRadiusMax = 180f;
+        private const float SpaceRoamBaseYMin = 80f;
+        private const float SpaceRoamBaseYMax = 320f;
+        // Never re-home a drifter the player can see: within this
+        // range and inside this half-angle of the camera forward.
+        private const float RoamVisibleDistance = 500f;
+        private const float RoamVisibleDot = 0.45f;
+
         private void Awake()
         {
             World = s_createWorld;
@@ -2036,27 +2068,72 @@ namespace Groundfire
         private void Start()
         {
             System.Random rng = new System.Random(90210);
-            Vector3 centre = JumpGateSystem.StationPositionFor(World);
-            for (int i = 0; i < 3; i++)
+            // 2026-12-05 (build #140 — Jesse: no space creatures
+            // visible): the population is 8/world as before (3
+            // whales + 5 jellyfish), but they no longer all live
+            // in one shell around the station — the diagnosis
+            // (BUILD140_NOTES.md) proved that shell is the whole
+            // problem: from the moon and the gates the nearest
+            // drifter is 575-711 m away, 35-44 px, and behind the
+            // player as he flies away from the station. So two
+            // jellyfish anchor on the gates the player actually
+            // flies through (return gate, inter-world gate), and
+            // two drifters are roamers that follow the player the
+            // way #123's land/sea roamers do. No moon anchor: the
+            // moon is a 350 m sphere, so a fixed orbit around it
+            // would sit 350+ m out — the roamers cover the moon
+            // better by following the player there. All anchors
+            // are world-routed, so Vossk gets its own station,
+            // gates and roamers.
+            Vector3 station = JumpGateSystem.StationPositionFor(World);
+            Vector3 returnGate = JumpGateSystem.ReturnGatePositionFor(World);
+            Vector3 worldGate = JumpGateSystem.InterWorldGatePositionFor(World);
+            // Whale 1 is the roamer (station home); whales 2-3 stay
+            // on the station shell.
+            SpawnDrifter("SpaceWhale", station,
+                200f + (float)rng.NextDouble() * 300f,
+                0.010f + (float)rng.NextDouble() * 0.008f,
+                180f + (float)rng.NextDouble() * 140f,
+                6f, 0.05f, rng, true);
+            for (int i = 0; i < 2; i++)
             {
-                SpawnDrifter("SpaceWhale", centre,
+                SpawnDrifter("SpaceWhale", station,
                     200f + (float)rng.NextDouble() * 300f,
                     0.010f + (float)rng.NextDouble() * 0.008f,
                     180f + (float)rng.NextDouble() * 140f,
-                    6f, 0.05f, rng);
+                    6f, 0.05f, rng, false);
             }
-            for (int i = 0; i < 5; i++)
+            // Jellyfish 1-2 stay on the station shell; 3-4 anchor
+            // on the gates; 5 is the second roamer (station home).
+            for (int i = 0; i < 2; i++)
             {
-                SpawnDrifter("VoidJellyfish", centre,
+                SpawnDrifter("VoidJellyfish", station,
                     150f + (float)rng.NextDouble() * 350f,
                     0.012f + (float)rng.NextDouble() * 0.010f,
                     160f + (float)rng.NextDouble() * 160f,
-                    8f, 0.04f, rng);
+                    8f, 0.04f, rng, false);
             }
+            SpawnDrifter("VoidJellyfish", returnGate,
+                60f + (float)rng.NextDouble() * 80f,
+                0.012f + (float)rng.NextDouble() * 0.010f,
+                200f + (float)rng.NextDouble() * 100f,
+                8f, 0.04f, rng, false);
+            SpawnDrifter("VoidJellyfish", worldGate,
+                60f + (float)rng.NextDouble() * 80f,
+                0.012f + (float)rng.NextDouble() * 0.010f,
+                200f + (float)rng.NextDouble() * 100f,
+                8f, 0.04f, rng, false);
+            SpawnDrifter("VoidJellyfish", station,
+                150f + (float)rng.NextDouble() * 350f,
+                0.012f + (float)rng.NextDouble() * 0.010f,
+                160f + (float)rng.NextDouble() * 160f,
+                8f, 0.04f, rng, true);
+            LogSpawnCounts();
         }
 
         private void SpawnDrifter(string modelName, Vector3 centre, float radius,
-            float angularSpeed, float baseY, float bobAmp, float bobFreq, System.Random rng)
+            float angularSpeed, float baseY, float bobAmp, float bobFreq, System.Random rng,
+            bool roamer)
         {
             CreatureSpawner.CreatureModelSpec spec =
                 CreatureSpawner.GetCreatureModelSpec(modelName);
@@ -2083,11 +2160,163 @@ namespace Groundfire
             d.bobAmp = bobAmp;
             d.bobFreq = bobFreq;
             d.yawOffset = spec.YawOffset;
+            d.roamer = roamer;
             drifters.Add(d);
+            // 2026-12-05 (build #140): a drifter spawned while the
+            // garage is open hides with the rest instead of showing
+            // through the hangar walls — same guard as
+            // CreatureSpawner.
+            if (garageHidden)
+            {
+                HideDrifterRenderers(go.transform);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #140 — Jesse: no space creatures
+        /// visible): spawn diagnostic, the #123 pattern. One log
+        /// line per world at spawn with the real counts — if a
+        /// build ever ships with a swallowed Start fault, this
+        /// line reads 0 and names it in logcat instead of the
+        /// player just seeing an empty sky.
+        /// </summary>
+        private void LogSpawnCounts()
+        {
+            int whales = 0, jellyfish = 0, roamers = 0;
+            for (int i = 0; i < drifters.Count; i++)
+            {
+                Drifter d = drifters[i];
+                if (d.roamer)
+                {
+                    roamers++;
+                }
+                if (d.name == "SpaceWhale")
+                {
+                    whales++;
+                }
+                else if (d.name == "VoidJellyfish")
+                {
+                    jellyfish++;
+                }
+            }
+            Debug.Log("[SpaceCreatures] Spawned " + drifters.Count + " space creatures in " + World
+                + " (whales " + whales + ", jellyfish " + jellyfish
+                + ", roamers " + roamers + ", garageHidden " + garageHidden + ").");
+        }
+
+        // ------------------------------------------------------------------
+        // Roamers (2026-12-05, build #140). A share of the
+        // population re-homes near the player when far away, so
+        // flying around meets space creatures instead of them
+        // sitting at fixed homes hundreds of metres from any route
+        // the player flies. The fixed homes stay — they are the
+        // wild population — and the roamers are the encounter
+        // population. A re-home moves the drifter's orbit centre
+        // (never the drifter itself mid-step); it only fires when
+        // the drifter is far away AND off-screen, so the player
+        // never sees a pop. Only the current world's spawner
+        // re-homes (the #121 gate freezes the far world), and the
+        // same code runs in both worlds (position-routed), so
+        // Vossk roamers follow the player in Vossk too.
+        // ------------------------------------------------------------------
+        private void RehomeSpaceRoamers()
+        {
+            VehicleController player = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (player == null)
+            {
+                return;
+            }
+            // Only while the player is actually in space — on the
+            // ground the drifters are 8 km away past the far plane
+            // and re-homing them would drag them to the ground.
+            if (!JumpGateSystem.IsInSpace)
+            {
+                return;
+            }
+            Vector3 playerPos = player.transform.position;
+            Camera cam = Camera.main;
+            for (int i = 0; i < drifters.Count; i++)
+            {
+                Drifter d = drifters[i];
+                if (!d.roamer)
+                {
+                    continue;
+                }
+                float dxz = Vector2.Distance(
+                    new Vector2(d.centre.x, d.centre.z),
+                    new Vector2(playerPos.x, playerPos.z));
+                if (dxz < SpaceRoamFarDistance)
+                {
+                    continue;
+                }
+                if (IsOnScreen(d.transform.position, cam))
+                {
+                    continue;
+                }
+                RehomeSpaceRoamer(ref d, playerPos);
+                drifters[i] = d;
+            }
+        }
+
+        /// <summary>True when the drifter is close enough and central enough that the player could be looking at it — never re-home those.</summary>
+        private static bool IsOnScreen(Vector3 pos, Camera cam)
+        {
+            if (cam == null)
+            {
+                return false;
+            }
+            Vector3 to = pos - cam.transform.position;
+            float dist = to.magnitude;
+            if (dist > RoamVisibleDistance || dist < 1f)
+            {
+                return false;
+            }
+            return Vector3.Dot(to / dist, cam.transform.forward) > RoamVisibleDot;
+        }
+
+        private void RehomeSpaceRoamer(ref Drifter d, Vector3 playerPos)
+        {
+            // New centre 100-220 m from the player in a random
+            // horizontal direction; the orbit radius re-rolls
+            // small (80-180 m) so the drifter stays in the
+            // player's neighbourhood instead of swinging 500 m
+            // out again; baseY re-rolls near the player's height
+            // (clamped to the space band) so it is in the same
+            // vertical neighbourhood. Only the orbit centre moves
+            // — never the drifter itself mid-step — and the caller
+            // only fires off-screen, so the player never sees a pop.
+            float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float dist = UnityEngine.Random.Range(SpaceRoamMinDistance, SpaceRoamMaxDistance);
+            d.centre = new Vector3(
+                playerPos.x + Mathf.Cos(angle) * dist,
+                d.centre.y,
+                playerPos.z + Mathf.Sin(angle) * dist);
+            d.radius = UnityEngine.Random.Range(SpaceRoamRadiusMin, SpaceRoamRadiusMax);
+            d.baseY = Mathf.Clamp(playerPos.y + UnityEngine.Random.Range(-30f, 30f),
+                SpaceRoamBaseYMin, SpaceRoamBaseYMax);
         }
 
         private void Update()
         {
+            // 2026-12-05 (build #140 — Jesse: no space creatures
+            // visible): self-healing garage hide, the #123 pattern.
+            // Every CloseGarage path unhides (CloseGarage calls
+            // SetOutsideVehiclesHidden(false) unconditionally, even
+            // when it was already closed), and no other code
+            // touches the hide — but if ANY exit path ever skips
+            // the restore, the drifters would stay invisible
+            // forever with no error. The hide is only meaningful
+            // while the garage is open, so a hidden spawner with a
+            // closed garage restores itself here. Runs before the
+            // #121 far-world gate, so the far world's spawner
+            // heals too. The warning names the fault in logcat if
+            // it ever fires.
+            if (garageHidden && (GarageUI.Instance == null || !GarageUI.Instance.IsOpen))
+            {
+                Debug.LogWarning("[SpaceCreatures] Garage hide was stuck ON with the garage closed — restoring renderers.");
+                SetGarageHidden(false);
+            }
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // the far world's drifters don't drift — 8 a world,
             // every frame, 20,000 m away past the far plane.
@@ -2111,6 +2340,17 @@ namespace Groundfire
                 d.transform.position = pos;
                 float yaw = Mathf.Atan2(-sin, cos) * Mathf.Rad2Deg + d.yawOffset;
                 d.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            // 2026-12-05 (build #140): roamer re-homing — a share
+            // of the population follows the player's area so flying
+            // around meets space creatures. Only the current
+            // world's spawner runs this (the #121 gate above
+            // already returned for the far world).
+            roamCheckTimer -= Time.deltaTime;
+            if (roamCheckTimer <= 0f)
+            {
+                roamCheckTimer = RoamCheckInterval;
+                RehomeSpaceRoamers();
             }
         }
     }
