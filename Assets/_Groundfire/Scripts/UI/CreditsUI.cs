@@ -174,6 +174,20 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "Methodic Hum — Vossk homeworld music", "Jesse", "Made with Suno", "",
                 "\"Methodic Hum\" by Jesse, played in the Vossk homeworld"),
+            // 2026-12-05 (Jesse, build #150 — Void homeworld): his
+            // tracks — "The Hive's Will", made with Suno, supplied
+            // by Jesse for the Void homeworld: one track for the
+            // planet, one for space. Both files' own ID3 tags name
+            // the same title (The Hive's Will) and artist
+            // (xylondraganthus); Jesse is credited as the author,
+            // same as the "Ground Fire" and "Methodic Hum" tracks.
+            // No composer is claimed — the tags name none.
+            new CreditEntry("MUSIC",
+                "The Hive's Will — Void homeworld music (planet)", "Jesse", "Made with Suno", "",
+                "\"The Hive's Will\" by Jesse, played on the Void homeworld (planet)"),
+            new CreditEntry("MUSIC",
+                "The Hive's Will — Void homeworld music (space)", "Jesse", "Made with Suno", "",
+                "\"The Hive's Will\" by Jesse, played in Void space"),
             // 2026-12-01 (Jesse): the seaQuest DSV opening theme
             // (the pilot "To Be or Not to Be" opening credits),
             // played for the SeaQuest submarine. The file's own ID3

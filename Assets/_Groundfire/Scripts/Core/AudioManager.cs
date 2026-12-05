@@ -82,6 +82,20 @@
 // Jesse's word — the standing world rule (everything in every
 // world) does not apply here.
 //
+// Void homeworld music (2026-12-05, Jesse, build #150 — Void
+// homeworld): Jesse's "The Hive's Will" (made with Suno) plays
+// whenever the player is in the Void homeworld, looped — the
+// planet track (Resources/Audio/VoidHomeworldMusic.mp3) on the
+// planet, the space track
+// (Resources/Audio/VoidHomeworldSpaceMusic.mp3) in space
+// (JumpGateSystem.IsInSpace). Same precedence as the Vossk track
+// after the 2026-12-05 flip ("Yes vehicle music wins"): every
+// vehicle track (built-in and per-mod) wins over both Void
+// tracks; the Void tracks replace the default track in Void only.
+// Terran and Vossk music are untouched. There is no Terran or
+// Vossk space track — the Void space track is the game's first
+// space-specific music.
+//
 // Docking voice line (2026-11-30, Jesse): the Space Commander
 // "Ground crew is ready. Welcome home!" line
 // (Resources/Audio/SpaceCommanderWelcomeHome.mp3, from Space
@@ -296,6 +310,20 @@ namespace Groundfire
         // retry in UpdateMusic (one attempt per second, not per
         // frame).
         private float vosskRetryTimer;
+        // 2026-12-05 (Jesse, build #150 — Void homeworld): "The
+        // Hive's Will" (made with Suno, supplied by Jesse) — the
+        // Void homeworld's music, looped: the planet track
+        // (Resources/Audio/VoidHomeworldMusic.mp3) on the planet,
+        // the space track
+        // (Resources/Audio/VoidHomeworldSpaceMusic.mp3) in space
+        // (JumpGateSystem.IsInSpace). Same precedence as the Vossk
+        // track after the #119 flip: vehicle music wins over both.
+        private AudioClip voidHomeworldClip;
+        private AudioClip voidHomeworldSpaceClip;
+        // 2026-12-05 (build #150 — Void homeworld): throttle for
+        // the Void-clip retry in UpdateMusic (one attempt per
+        // second, not per frame — same shape as vosskRetryTimer).
+        private float voidRetryTimer;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -1380,6 +1408,49 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-05 (build #150 — Void homeworld): same retry
+            // as the Vossk block above (build #121 shape) — once a
+            // second while in Void with a null Void clip, so a
+            // silent load failure on the build machine names
+            // itself in logcat instead of playing the wrong track
+            // quietly. Both clips are retried: the planet track
+            // and the space track are independent files, and
+            // either can fail on its own. If a clip is absent
+            // from the build entirely, no retry can conjure it:
+            // that needs a clean rebuild on the build machine.
+            if (GameManager.CurrentWorld == WorldId.Void
+                && (voidHomeworldClip == null || voidHomeworldSpaceClip == null))
+            {
+                voidRetryTimer -= dt;
+                if (voidRetryTimer <= 0f)
+                {
+                    voidRetryTimer = 1f;
+                    if (voidHomeworldClip == null)
+                    {
+                        voidHomeworldClip = Resources.Load<AudioClip>("Audio/VoidHomeworldMusic");
+                        if (voidHomeworldClip == null)
+                        {
+                            Debug.LogError("[AudioManager] VoidHomeworldMusic STILL missing in Void — the clip is not in this build (clean rebuild needed); playing the default track.");
+                        }
+                        else
+                        {
+                            Debug.Log("[AudioManager] VoidHomeworldMusic loaded on retry — the Void planet track should start now.");
+                        }
+                    }
+                    if (voidHomeworldSpaceClip == null)
+                    {
+                        voidHomeworldSpaceClip = Resources.Load<AudioClip>("Audio/VoidHomeworldSpaceMusic");
+                        if (voidHomeworldSpaceClip == null)
+                        {
+                            Debug.LogError("[AudioManager] VoidHomeworldSpaceMusic STILL missing in Void space — the clip is not in this build (clean rebuild needed); playing the default track.");
+                        }
+                        else
+                        {
+                            Debug.Log("[AudioManager] VoidHomeworldSpaceMusic loaded on retry — the Void space track should start now.");
+                        }
+                    }
+                }
+            }
             // Per-vehicle track (2026-11-29): when the desired track
             // changes — SWITCH, load, New Game, mod select — fade out
             // fast, swap the clip, and let the normal volume lerp
@@ -1985,6 +2056,37 @@ namespace Groundfire
             {
                 return vosskHomeworldClip;
             }
+            // 2026-12-05 (Jesse, build #150 — Void homeworld): the
+            // Void homeworld has its own music — "The Hive's Will"
+            // (made with Suno, supplied by Jesse). Same precedence
+            // as the Vossk branch above (Jesse 2026-12-05: "Yes
+            // vehicle music wins"): it plays only when no vehicle
+            // track applies — i.e. it replaces the default track
+            // while the player is in Void. Every vehicle rule
+            // above (built-in tracks and per-mod music) wins over
+            // both Void tracks. Planet vs space comes from
+            // JumpGateSystem.IsInSpace, the same flag the gate /
+            // radar / engine code uses: in space the space track,
+            // on the planet the planet track. Terran has no space
+            // track, and neither does Vossk — the Void space track
+            // is the game's first space-specific music. If the
+            // track for the current zone is missing, fall through
+            // to the default track (the UpdateMusic retry above
+            // logs the missing clip by name).
+            if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                if (JumpGateSystem.IsInSpace)
+                {
+                    if (voidHomeworldSpaceClip != null)
+                    {
+                        return voidHomeworldSpaceClip;
+                    }
+                }
+                else if (voidHomeworldClip != null)
+                {
+                    return voidHomeworldClip;
+                }
+            }
             return DefaultMusicClip();
         }
 
@@ -2110,6 +2212,34 @@ namespace Groundfire
                 if (vosskHomeworldClip == null)
                 {
                     Debug.LogWarning("[AudioManager] VosskHomeworldMusic not found — the Vossk homeworld falls back to the normal track rules.");
+                }
+            }
+            if (voidHomeworldClip == null)
+            {
+                // 2026-12-05 (Jesse, build #150 — Void homeworld):
+                // his track — "The Hive's Will"
+                // (Resources/Audio/VoidHomeworldMusic.mp3, made with
+                // Suno, supplied by Jesse) is the Void homeworld's
+                // planet music, looped, whenever the player is in
+                // the Void homeworld on the planet.
+                voidHomeworldClip = Resources.Load<AudioClip>("Audio/VoidHomeworldMusic");
+                if (voidHomeworldClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] VoidHomeworldMusic not found — the Void homeworld (planet) falls back to the normal track rules.");
+                }
+            }
+            if (voidHomeworldSpaceClip == null)
+            {
+                // 2026-12-05 (Jesse, build #150 — Void homeworld):
+                // his track — "The Hive's Will"
+                // (Resources/Audio/VoidHomeworldSpaceMusic.mp3, made
+                // with Suno, supplied by Jesse) is the Void
+                // homeworld's space music, looped, whenever the
+                // player is in Void space (JumpGateSystem.IsInSpace).
+                voidHomeworldSpaceClip = Resources.Load<AudioClip>("Audio/VoidHomeworldSpaceMusic");
+                if (voidHomeworldSpaceClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] VoidHomeworldSpaceMusic not found — Void space falls back to the normal track rules.");
                 }
             }
             // 2026-11-29 per-vehicle music: the default futuristic
