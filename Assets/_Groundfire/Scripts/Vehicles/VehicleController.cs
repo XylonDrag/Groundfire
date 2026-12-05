@@ -17,13 +17,16 @@ namespace Groundfire
     /// radials): every one-tap special maneuver in the game, driven
     /// by one generic TryStartManeuver(kind) + AdvanceManeuver.
     /// Barrel is the existing 360° spin (TryStartBarrelRoll keeps
-    /// its own path — see TryStartManeuver); the other 25 are new.
+    /// its own path — see TryStartManeuver); the other 31 are new.
     /// AIR ROLL A = the roll family, AIR ROLL B = loops / turns /
     /// stalls, GROUND ROLL A = turns and slides, GROUND ROLL B =
-    /// balance and specialty. Air kinds run only while flying,
-    /// ground kinds only while driving — see TryStartManeuver for
-    /// the guards, and AdvanceManeuver for each kind's profile
-    /// (durations in ManeuverDuration).
+    /// balance and specialty, WATER STUNT A = surface
+    /// and entry, WATER STUNT B = submerged. Air kinds run only
+    /// while flying, ground kinds only while driving, water
+    /// kinds only in / on / over the water — see
+    /// ManeuverModeGateOk for the per-kind guards, and
+    /// AdvanceManeuver for each kind's profile (durations in
+    /// ManeuverDuration).
     /// </summary>
     public enum SpecialManeuver
     {
@@ -58,6 +61,19 @@ namespace Groundfire
         FirewallRuns,
         WallOfDeath,
         ControlledRollovers,
+        // WATER STUNT A — surface and entry (build #133).
+        // Hydroplaning skims the surface; the plunge and the
+        // nose dive launch from flight INTO the water.
+        // Submerged vehicle escapes, gimbal-flooding rigs and
+        // diver-to-sub transfers are NOT here: they are person
+        // stunts, not vehicle stunts (see BUILD133_NOTES.md).
+        Hydroplane,
+        Plunge,
+        NoseDive,
+        // WATER STUNT B — submerged (build #133).
+        BottomDrive,
+        Breach,
+        BallastBlow,
     }
 
     [RequireComponent(typeof(VehicleHealth))]
@@ -660,7 +676,8 @@ namespace Groundfire
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
         // radials): the special-maneuver state machine. One generic
         // timer (maneuverTimer counts down from maneuverDuration)
-        // drives all 25 new maneuvers; AdvanceManeuver (called from
+        // drives all 31 maneuvers (25 from #82, 6 water kinds from
+        // build #133); AdvanceManeuver (called from
         // Update right after input/autopilot) computes the per-frame
         // outputs from the progress p = 1 - timer/duration:
         // maneuverRollAngle / maneuverPitchAngle are additive at the
@@ -697,6 +714,12 @@ namespace Groundfire
         private bool wallOfDeathLoopEntered;
         private bool wallOfDeathHasTarget;
         private Vector3 wallOfDeathTarget;
+        // 2026-12-05 (build #133 — Jesse: water stunts): the
+        // breach's phase flag — set the first frame the breach
+        // is out of the water (surfaced), so the run ends when
+        // it dives back in. Reset at the start (TryStartManeuver)
+        // and the end (EndManeuver) of every maneuver.
+        private bool breachSurfaced;
         // Shared unit quad (1x1, XY plane, facing +Z, UV v=1 at
         // the bottom) for the Firewall Runs flame wall — built
         // once, reused by every quad of every wall.
@@ -1133,7 +1156,7 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>True while any of the 25 new maneuvers runs
+        /// <summary>True while any of the 31 maneuvers runs
         /// (the barrel roll has its own timer — see
         /// IsAnyManeuverRunning).</summary>
         public bool IsSpecialManeuverRunning
@@ -1189,19 +1212,9 @@ namespace Groundfire
             {
                 return false;
             }
-            if (IsAirManeuver(kind))
+            if (!ManeuverModeGateOk(kind))
             {
-                if (!IsFlying || IsDiving)
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                if (IsFlying || IsDiving || airJumping || loopActive)
-                {
-                    return false;
-                }
+                return false;
             }
             stopLatched = false;
             MobileControls.ClearStopLatch();
@@ -1217,6 +1230,7 @@ namespace Groundfire
             maneuverSpeedOverride = 0f;
             wallOfDeathLoopEntered = false;
             wallOfDeathHasTarget = false;
+            breachSurfaced = false;
             if (kind == SpecialManeuver.FirewallRuns)
             {
                 SpawnFirewallEffect();
@@ -1234,7 +1248,26 @@ namespace Groundfire
             // 2026-12-04 (build #98, Jesse): stunt-radial sound —
             // air whoosh for air maneuvers, tire screech for ground
             // ones (the A/B split is a UI grouping, not a sound).
-            AudioManager.PlayStuntSound(IsAirManeuver(kind));
+            // 2026-12-05 (build #133): water maneuvers take the
+            // splash (PlayWaterStuntSound) — except the three that
+            // end in a water entry (plunge, nose dive, breach):
+            // the dive-entry splash the game already plays IS
+            // their sound, so the tap stays quiet apart from the
+            // radial click (and the breach gets the surfacing
+            // splash mid-run too).
+            if (IsWaterManeuver(kind))
+            {
+                if (kind != SpecialManeuver.Plunge
+                    && kind != SpecialManeuver.NoseDive
+                    && kind != SpecialManeuver.Breach)
+                {
+                    AudioManager.PlayWaterStuntSound();
+                }
+            }
+            else
+            {
+                AudioManager.PlayStuntSound(IsAirManeuver(kind));
+            }
             return true;
         }
 
@@ -1250,9 +1283,17 @@ namespace Groundfire
         /// vertical circle (4.0 s); Cuban Eight two 5/8 loops plus
         /// the half-roll (6.0 s). Wall of Death's 6 s is the
         /// fallback circle — a loop-targeted run overrides it to
-        /// 20 s in TryStartManeuver. Public (build #103): stunt
-        /// NPCs run the same air maneuvers over the stunt area,
-        /// reusing these durations (NpcAI).
+        /// 20 s in TryStartManeuver. 2026-12-05 (build #133):
+        /// the water durations are the maneuver's own
+        /// definition too — Hydroplane 3.0 s (the skim),
+        /// Plunge 4.0 s (the steep dive — it ends at the splash,
+        /// so 4.0 s is the timeout), Nose Dive 2.0 s (the bury),
+        /// Bottom-Drive 4.0 s (the seabed run), Breach 5.0 s
+        /// (1 s dive + 2 s climb + 2 s airborne), Ballast Blow
+        /// 4.0 s (the ascent — it ends on surfacing, so 4.0 s is
+        /// the timeout). Public (build #103): stunt NPCs run the
+        /// same air maneuvers over the stunt area, reusing these
+        /// durations (NpcAI).
         /// </summary>
         public static float ManeuverDuration(SpecialManeuver kind)
         {
@@ -1284,8 +1325,149 @@ namespace Groundfire
                 case SpecialManeuver.FirewallRuns: return 2.5f;
                 case SpecialManeuver.WallOfDeath: return 6.0f;
                 case SpecialManeuver.ControlledRollovers: return 1.2f;
+                case SpecialManeuver.Hydroplane: return 3.0f;
+                case SpecialManeuver.Plunge: return 4.0f;
+                case SpecialManeuver.NoseDive: return 2.0f;
+                case SpecialManeuver.BottomDrive: return 4.0f;
+                case SpecialManeuver.Breach: return 5.0f;
+                case SpecialManeuver.BallastBlow: return 4.0f;
                 default: return 0f;
             }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #133 — Jesse: water stunts): the
+        /// water kinds are the 6 in the WATER STUNT A / B radials.
+        /// They are a fourth family, not air kinds: air kinds run
+        /// anywhere the vehicle flies, water kinds need the water
+        /// — each in its own state (see WaterManeuverGateOk).
+        /// Both worlds share the code: every lookup here (the
+        /// land rect, the water surface, the seabed, the dive
+        /// floor) is world-routed by construction.
+        /// </summary>
+        private static bool IsWaterManeuver(SpecialManeuver kind)
+        {
+            switch (kind)
+            {
+                case SpecialManeuver.Hydroplane:
+                case SpecialManeuver.Plunge:
+                case SpecialManeuver.NoseDive:
+                case SpecialManeuver.BottomDrive:
+                case SpecialManeuver.Breach:
+                case SpecialManeuver.BallastBlow:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #133 — Jesse: water stunts): the
+        /// water-state gate, one per stunt — the state Jesse's
+        /// list implies, enforced at the tap (TryStartManeuver
+        /// is still the authority; AdvanceManeuver ends a run
+        /// whose state goes away, and the breach's run gate
+        /// allows its designed dive → fly → dive crossing).
+        /// Hydroplane: driving ON the surface, at speed — the
+        /// vehicle planes instead of submerging. Plunge: flying
+        /// (the powered steep dive; the dive-entry conversion
+        /// ends it at the splash — driving off a dock / cliff
+        /// already plunges through the existing dive entry).
+        /// Nose dive: flying low over the water (the bow buries
+        /// on entry). Bottom-drive: diving, at the seabed.
+        /// Breach: diving with room to dive then climb (5 m).
+        /// Ballast blow: diving deep (10 m — a blow from the
+        /// shallows is just surfacing). Land-only vehicles are
+        /// never offered these: every gate needs the water, and
+        /// the dive gates need dive mode, which a vehicle only
+        /// enters by going in the water.
+        /// </summary>
+        private bool WaterManeuverGateOk(SpecialManeuver kind)
+        {
+            switch (kind)
+            {
+                case SpecialManeuver.Hydroplane:
+                    return !IsFlying && !IsDiving && !airJumping && !loopActive
+                        && Speed >= 15f && IsOnWaterSurface();
+                case SpecialManeuver.Plunge:
+                    return IsFlying && !IsDiving;
+                case SpecialManeuver.NoseDive:
+                    return IsFlying && !IsDiving
+                        && OceanBuilder.IsOutsideLandRect(transform.position)
+                        && transform.position.y <= OceanBuilder.WaterY + 40f;
+                case SpecialManeuver.BottomDrive:
+                    return IsDiving
+                        && transform.position.y <= DiveFloorY(transform.position) + 3f;
+                case SpecialManeuver.Breach:
+                    return IsDiving && DiveDepth >= 5f;
+                case SpecialManeuver.BallastBlow:
+                    return IsDiving && DiveDepth >= 10f;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #133): driving on the water
+        /// surface — outside the land rect (the ocean, on any
+        /// side) with the seabed below the surface, so
+        /// FollowGround's water-surface rule (groundY = WaterY)
+        /// is what the vehicle stands on. Not in space (no
+        /// water up there) and not in the mine (the same mine
+        /// gate as the dive-entry branch — the southern tunnels
+        /// satisfy the 2D ocean test with no water in them).
+        /// Public since build #135: the shared stunt pair reads
+        /// it to decide when driving on the water surface.
+        /// </summary>
+        public bool IsOnWaterSurface()
+        {
+            if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            {
+                return false;
+            }
+            if (!OceanBuilder.IsOutsideLandRect(transform.position))
+            {
+                return false;
+            }
+            float seabed = TerrainGenerator.SampleHeight(
+                transform.position.x, transform.position.z);
+            return seabed < OceanBuilder.WaterY;
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #133): the mode gate for one
+        /// maneuver kind — the single gate TryStartManeuver
+        /// enforces and the radial UI greys options by (see
+        /// IsManeuverAvailable). Air kinds need flying + not
+        /// diving; ground kinds need driving (not flying, not
+        /// diving, not mid hill-jump, not loop-locked).
+        /// Water kinds need their own water state each — see
+        /// WaterManeuverGateOk. Running-state guards live in
+        /// TryStartManeuver, not here — a maneuver that is
+        /// already running still passes this gate, so the UI can
+        /// grey by mode alone.
+        /// </summary>
+        private bool ManeuverModeGateOk(SpecialManeuver kind)
+        {
+            if (IsWaterManeuver(kind))
+            {
+                return WaterManeuverGateOk(kind);
+            }
+            if (IsAirManeuver(kind))
+            {
+                return IsFlying && !IsDiving;
+            }
+            return !IsFlying && !IsDiving && !airJumping && !loopActive;
+        }
+
+        /// <summary>Public (build #133): can this maneuver be
+        /// picked right now, mode-wise? The radial UI greys out
+        /// options that fail. TryStartManeuver is still the
+        /// authority — it re-checks the gate and the running
+        /// guards.</summary>
+        public bool IsManeuverAvailable(SpecialManeuver kind)
+        {
+            return kind != SpecialManeuver.None && ManeuverModeGateOk(kind);
         }
 
         /// <summary>
@@ -1349,10 +1531,50 @@ namespace Groundfire
                 return;
             }
             bool air = IsAirManeuver(maneuverKind);
-            bool modeOk = air
-                ? (IsFlying && !IsDiving)
-                : (!IsFlying && !IsDiving && !airJumping
-                    && (maneuverKind == SpecialManeuver.WallOfDeath || !loopActive));
+            bool water = IsWaterManeuver(maneuverKind);
+            bool modeOk;
+            if (water)
+            {
+                // A water maneuver ends at once if its water
+                // state goes away — the hydroplane leaves the
+                // water (it sinks on the next frame, like
+                // stopping planing), the plunge / nose dive
+                // splash in (the dive entry IS the finish),
+                // the bottom-drive surfaces or drives up a
+                // beach, the ballast blow surfaces. The breach
+                // is the exception: it is DESIGNED to cross
+                // dive → fly → dive, so its run gate allows
+                // either mode and ends only on the re-entry
+                // after it has surfaced (breachSurfaced).
+                if (maneuverKind == SpecialManeuver.Breach)
+                {
+                    modeOk = (IsDiving || IsFlying)
+                        && !(IsDiving && breachSurfaced);
+                }
+                else if (maneuverKind == SpecialManeuver.Hydroplane)
+                {
+                    modeOk = !IsFlying && !IsDiving && !airJumping && !loopActive
+                        && IsOnWaterSurface();
+                }
+                else if (maneuverKind == SpecialManeuver.Plunge
+                    || maneuverKind == SpecialManeuver.NoseDive)
+                {
+                    modeOk = IsFlying && !IsDiving;
+                }
+                else
+                {
+                    modeOk = IsDiving;
+                }
+            }
+            else if (air)
+            {
+                modeOk = IsFlying && !IsDiving;
+            }
+            else
+            {
+                modeOk = !IsFlying && !IsDiving && !airJumping
+                    && (maneuverKind == SpecialManeuver.WallOfDeath || !loopActive);
+            }
             if (!modeOk || (health != null && health.Destroyed))
             {
                 EndManeuver();
@@ -1599,6 +1821,105 @@ namespace Groundfire
                     heading = Mathf.Repeat(maneuverStartHeading + 180f * p, 360f);
                     maneuverRollAngle = -45f * Mathf.Sin(Mathf.PI * p);
                     break;
+                // --- WATER STUNT A: surface and entry (build #133) ---
+                // Hydroplane / Water-Skipping: skim across the
+                // surface at speed instead of sinking. 3.0 s, top
+                // speed, heading held. The skip reads in the
+                // nose: maneuverPitchAngle bobs ±6° at 2 Hz
+                // (FollowGround applies it additively, like the
+                // wheelie pitch). The surface hold itself is the
+                // dive-entry guard in Update (a hydroplaning
+                // vehicle does not submerge) + FollowGround's
+                // water-surface rule (groundY = WaterY over deep
+                // water). Ends still skimming — or sinking, if it
+                // runs out over deep water (the next frame dives
+                // it, like stopping planing).
+                case SpecialManeuver.Hydroplane:
+                    maneuverPitchAngle = 6f * Mathf.Sin(4f * Mathf.PI * t);
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
+                // Pier / Bridge Plunge: launch off a dock, cliff
+                // or drawbridge into deep water. 4.0 s (a timeout
+                // — the run ends at the splash): pitch -60° at top
+                // speed. Over the ocean FollowAir's floor is the
+                // seabed, so the steep dive carries the vehicle
+                // through the surface and the dive-entry check
+                // converts it to a dive (splash + the maneuver
+                // ends); over land the 2 m floor clamp levels it
+                // out instead, so a mistimed plunge is a steep
+                // dive, never a crash.
+                case SpecialManeuver.Plunge:
+                    flyPitch = -60f;
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
+                // Jet-Ski Nose Dive / Submarining: bury the bow
+                // from the surface. 2.0 s (a timeout — the run
+                // ends on entry): pitch -70° at top speed. The
+                // gate needs the vehicle low over the water
+                // (within 40 m of the surface), so the bow is in
+                // the water inside the run; the dive-entry check
+                // converts it to a dive on the way down.
+                case SpecialManeuver.NoseDive:
+                    flyPitch = -70f;
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
+                // --- WATER STUNT B: submerged (build #133) ---
+                // Submerged Bottom-Driving: drive along the
+                // lakebed / riverbed. 4.0 s, speed held (at
+                // least 8 m/s — a crawl still reads as driving),
+                // nose pinned -10° onto the seabed. FollowDive's
+                // floor clamp holds the vehicle at DiveFloorY, so
+                // the run hugs the bottom; if the seabed rises
+                // to a beach, FollowDive exits to ground driving
+                // and the run ends. Ends still diving.
+                case SpecialManeuver.BottomDrive:
+                    flyPitch = -10f;
+                    SetManeuverSpeed(Mathf.Max(maneuverStartSpeed, 8f));
+                    break;
+                // Porpoising / Breaching: dive sharply, rocket
+                // upward, launch airborne, plunge back in.
+                // 5.0 s in three phases: A (1 s) dive -30° at top
+                // speed (deeper, faster); B (2 s) climb +70° at
+                // top speed — at the ceiling the surfacing branch
+                // fires (flyPitch > 0) and the vehicle breaks the
+                // surface into flight (breachSurfaced set, splash
+                // out); C (2 s) pitch -60° to plunge back in —
+                // flying into the water converts to a dive and the
+                // run ends on the re-entry. Too shallow or too
+                // deep (the trench) and it just ends underwater.
+                case SpecialManeuver.Breach:
+                    if (!IsDiving)
+                    {
+                        breachSurfaced = true;
+                    }
+                    if (t < 1f)
+                    {
+                        flyPitch = -30f;
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
+                    else if (t < 3f)
+                    {
+                        flyPitch = 70f;
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
+                    else
+                    {
+                        flyPitch = -60f;
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
+                    break;
+                // Emergency Ballast Blow: vent the tanks and shoot
+                // upward from deep water. 4.0 s (a timeout — the
+                // run ends on surfacing): pitch +85° at top speed,
+                // so the vertical speed is ~top speed straight
+                // up. At the ceiling the surfacing branch fires
+                // (flyPitch > 0) and the bow breaks the surface
+                // with the splash-out + takeoff-assist rise. From
+                // the trench it simply runs out still diving.
+                case SpecialManeuver.BallastBlow:
+                    flyPitch = 85f;
+                    SetManeuverSpeed(Data.TopSpeed);
+                    break;
                 // --- GROUND ROLL A: turns and slides ---
                 // Drifting: sliding sideways around a corner with
                 // controlled oversteer while keeping momentum.
@@ -1833,6 +2154,7 @@ namespace Groundfire
             maneuverLateralSpeed = 0f;
             maneuverHasSpeedOverride = false;
             maneuverSpeedOverride = 0f;
+            breachSurfaced = false;
             DestroyFirewallEffect();
             if (kind == SpecialManeuver.Immelmann || kind == SpecialManeuver.SplitS)
             {
@@ -3396,7 +3718,13 @@ namespace Groundfire
                 }
             }
             else if (!MineGateway.IsUnderground
-                && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position))
+                && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position)
+                // 2026-12-05 (build #133 — Jesse: water stunts):
+                // a hydroplaning vehicle does not submerge — the
+                // skim holds it on the surface (see Hydroplane).
+                // When the run ends over deep water, the next
+                // frame dives it, like stopping planing.
+                && maneuverKind != SpecialManeuver.Hydroplane)
             {
                 float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z);
                 if (seabed < OceanBuilder.WaterY - DiveSubmergeDepth)
@@ -3447,7 +3775,14 @@ namespace Groundfire
             // ascending to the ceiling in open water switches fly
             // mode on (FollowDive).
             float verticalDive = 0f;
-            if (IsPlayerVehicle && diving && !inputBlocked)
+            // 2026-12-05 (build #133): no vertical input while a
+            // maneuver runs — the maneuver owns the vertical (the
+            // pitch block below is gated the same way), so the
+            // autopilot's descent leg and the held DIVE / ASCEND
+            // buttons cannot fight a ballast blow or a breach.
+            // Air / ground maneuvers never run while diving, so
+            // this only ever bites on water maneuvers.
+            if (IsPlayerVehicle && diving && !inputBlocked && maneuverTimer <= 0f)
             {
                 if (InputProvider.DiveHeld)
                 {

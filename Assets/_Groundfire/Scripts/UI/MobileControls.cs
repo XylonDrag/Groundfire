@@ -1271,8 +1271,16 @@ namespace Groundfire
         // keep the old ROLL poll pattern (fly-only / drive-only +
         // !ButtonsHidden, bright + disabled while a maneuver runs);
         // the radials are built once in BuildUI and hidden until
-        // opened. openRadial is 0 (none) or 1..4 (Air A, Air B,
-        // Ground A, Ground B). pendingManeuver is the radial pick
+        // opened. openRadial is 0 (none) or 1..6 (Air A, Air B,
+        // Ground A, Ground B, Water A, Water B).
+        // 2026-12-05 (build #133 — Jesse: water stunts): the
+        // WATER STUNT A / B radials have NO buttons of their own
+        // in this build — build #135 owns the one shared stunt
+        // pair (drive / air / water / space, switching by mode)
+        // and opens these radials through the public
+        // OpenWaterStuntRadialA / OpenWaterStuntRadialB methods
+        // below. The option grids are built here like the others.
+        // pendingManeuver is the radial pick
         // InputProvider reads once (ConsumeManeuverRequest).
         // maneuverBlockerObj is the tap-outside catcher (three
         // transparent buttons tiling the screen around the main
@@ -1293,14 +1301,41 @@ namespace Groundfire
         private Button[] airRollBOptions;
         private Button[] groundRollAOptions;
         private Button[] groundRollBOptions;
+        private Button[] waterRollAOptions;
+        private Button[] waterRollBOptions;
         private GameObject maneuverBlockerObj;
         private const int RadialNone = 0;
         private const int RadialAirA = 1;
         private const int RadialAirB = 2;
         private const int RadialGroundA = 3;
         private const int RadialGroundB = 4;
+        private const int RadialWaterA = 7;
+        private const int RadialWaterB = 8;
+        // 2026-12-05 (build #133): the water option kinds, in
+        // the same order as the grids in BuildManeuverRadials —
+        // ApplyWaterRadialAvailability greys options by them
+        // (the verifier checks the orders match).
+        private static readonly SpecialManeuver[] WaterAOptionKinds =
+        {
+            SpecialManeuver.Hydroplane,
+            SpecialManeuver.Plunge,
+            SpecialManeuver.NoseDive,
+        };
+        private static readonly SpecialManeuver[] WaterBOptionKinds =
+        {
+            SpecialManeuver.BottomDrive,
+            SpecialManeuver.Breach,
+            SpecialManeuver.BallastBlow,
+        };
         private static readonly Color RollIdleColor = new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color RollActiveColor = new Color(0.05f, 0.55f, 0.75f, 0.90f);
+        // 2026-12-05 (build #133): a water option that cannot
+        // run where the vehicle is right now (hydroplane while
+        // slow or off the water, plunge / nose dive while not
+        // flying low over the water, bottom-drive off the seabed,
+        // breach / ballast blow while shallow) — dimmed +
+        // non-interactable until the vehicle is where it applies.
+        private static readonly Color ManeuverOptionUnavailableColor = new Color(0.12f, 0.14f, 0.18f, 0.35f);
         // 2026-12-01 (Jesse): STEALTH button (tap, cloak fitted
         // only) — hidden unless a cloak device is fitted (Update
         // poll). While the cloak runs the label shows the seconds
@@ -2772,6 +2807,24 @@ namespace Groundfire
             ToggleRadial(RadialGroundB);
         }
 
+        // 2026-12-05 (build #133 — Jesse: water stunts): the
+        // water radials have no buttons of their own — build #135
+        // owns the one shared stunt pair (drive / air / water /
+        // space, switching by mode) and opens these radials
+        // through these two public methods. They are named Open*
+        // because #135 calls them to open the radial, but they
+        // toggle like every other main: tap opens, tap again
+        // closes (the radial's blocker tap closes too).
+        public void OpenWaterStuntRadialA()
+        {
+            ToggleRadial(RadialWaterA);
+        }
+
+        public void OpenWaterStuntRadialB()
+        {
+            ToggleRadial(RadialWaterB);
+        }
+
         private void ToggleRadial(int radial)
         {
             AudioManager.PlayClick();
@@ -2788,6 +2841,10 @@ namespace Groundfire
             CloseManeuverRadial();
             openRadial = radial;
             SetRadialVisible(radial, true);
+            if (radial == RadialWaterA || radial == RadialWaterB)
+            {
+                ApplyWaterRadialAvailability(radial);
+            }
             if (maneuverBlockerObj != null)
             {
                 maneuverBlockerObj.SetActive(true);
@@ -2827,6 +2884,8 @@ namespace Groundfire
                 case RadialAirB: options = airRollBOptions; break;
                 case RadialGroundA: options = groundRollAOptions; break;
                 case RadialGroundB: options = groundRollBOptions; break;
+                case RadialWaterA: options = waterRollAOptions; break;
+                case RadialWaterB: options = waterRollBOptions; break;
             }
             if (options == null)
             {
@@ -2856,6 +2915,49 @@ namespace Groundfire
         // (fly-only vs drive-only are disjoint), and a radial is
         // forced closed when its gating fails (mode change,
         // garage, HIDE BUTTONS) or while a maneuver runs.
+        // 2026-12-05 (build #133): grey out the water options
+        // that cannot run where the vehicle is right now — the
+        // hydroplane while slow or off the water, the plunge /
+        // nose dive while not flying low over the water, the
+        // bottom-drive while off the seabed, the breach while
+        // shallow, the ballast blow while shallow. Re-evaluated
+        // on every open (the gate cannot change while the radial
+        // is open without a mode change, which closes it — and
+        // TryStartManeuver re-checks the gate anyway, so a stale
+        // tap after a gate jump is refused, never mis-fired).
+        // This greying is what makes one radial serve three water
+        // states: diving shows the submerged three, flying low
+        // over the ocean shows the plunge and the nose dive,
+        // driving on the surface shows the hydroplane.
+        private void ApplyWaterRadialAvailability(int radial)
+        {
+            Button[] options = radial == RadialWaterA ? waterRollAOptions : waterRollBOptions;
+            SpecialManeuver[] kinds = radial == RadialWaterA ? WaterAOptionKinds : WaterBOptionKinds;
+            if (options == null || kinds == null)
+            {
+                return;
+            }
+            GameManager gameManager = GameManager.Instance;
+            VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
+            for (int i = 0; i < options.Length && i < kinds.Length; i++)
+            {
+                if (options[i] == null)
+                {
+                    continue;
+                }
+                bool available = vehicle != null && vehicle.IsManeuverAvailable(kinds[i]);
+                options[i].interactable = available;
+                Image image = options[i].GetComponent<Image>();
+                if (image != null)
+                {
+                    image.color = available ? RollIdleColor : ManeuverOptionUnavailableColor;
+                }
+                ColorBlock colors = options[i].colors;
+                colors.disabledColor = ManeuverOptionUnavailableColor;
+                options[i].colors = colors;
+            }
+        }
+
         private void UpdateManeuverButtons()
         {
             GameManager gameManager = GameManager.Instance;
@@ -2878,7 +2980,10 @@ namespace Groundfire
             SetManeuverMainButton(groundRollBButton, driving, ref groundRollBVisible, maneuverRunning);
             if (openRadial != RadialNone)
             {
-                bool openGateOk = (openRadial == RadialAirA || openRadial == RadialAirB) ? flying : driving;
+                bool openGateOk = (openRadial == RadialAirA || openRadial == RadialAirB) ? flying
+                    : (openRadial == RadialWaterA || openRadial == RadialWaterB)
+                        ? (driving || flying || (vehicle != null && vehicle.IsDiving && !ButtonsHidden))
+                        : driving;
                 if (!openGateOk)
                 {
                     CloseManeuverRadial();
@@ -7299,7 +7404,7 @@ namespace Groundfire
             public SpecialManeuver Kind;
         }
 
-        // 2026-12-03 (build #82): builds the four radial option
+        // 2026-12-03 (build #82): builds the six radial option
         // grids + the tap-outside blocker. Called once at the end
         // of BuildUI (after every other canvas child, so the
         // options sit on top). Options start hidden; the blocker
@@ -7370,6 +7475,37 @@ namespace Groundfire
                 new ManeuverOptionDef { Label = "FIREWALL\nRUNS", FontSize = 12, Cx = 566f, Cy = 340f, Kind = SpecialManeuver.FirewallRuns },
                 new ManeuverOptionDef { Label = "WALL OF\nDEATH", FontSize = 12, Cx = 407f, Cy = 250f, Kind = SpecialManeuver.WallOfDeath },
                 new ManeuverOptionDef { Label = "CONTROLLED\nROLLOVERS", FontSize = 10, Cx = 513f, Cy = 250f, Kind = SpecialManeuver.ControlledRollovers },
+            });
+            waterRollAOptions = BuildManeuverOptionGrid(RadialWaterA, new ManeuverOptionDef[]
+            {
+                // WATER STUNT A — surface and entry (3x1 row,
+                // cy 430, columns cx 410/516/622). The row sits
+                // 10 px above the sonar scope panel (ends y 380)
+                // and 22 px right of ASCEND (ends x 340) — the
+                // only free row while diving, since the air /
+                // ground / space grids at cy 340/250 sit on the
+                // sonar panel. The row continues the DIVE /
+                // ASCEND row (same cy 430) to the right. Order
+                // matches WaterAOptionKinds above (the verifier
+                // checks). HYDROPLANE is 11pt: 82.7 px at 12pt
+                // is over the 80.5 px ring limit, 75.8 px at
+                // 11pt fits.
+                new ManeuverOptionDef { Label = "HYDROPLANE", FontSize = 11, Cx = 410f, Cy = 430f, Kind = SpecialManeuver.Hydroplane },
+                new ManeuverOptionDef { Label = "PLUNGE", FontSize = 12, Cx = 516f, Cy = 430f, Kind = SpecialManeuver.Plunge },
+                new ManeuverOptionDef { Label = "NOSE DIVE", FontSize = 12, Cx = 622f, Cy = 430f, Kind = SpecialManeuver.NoseDive },
+            });
+            waterRollBOptions = BuildManeuverOptionGrid(RadialWaterB, new ManeuverOptionDef[]
+            {
+                // WATER STUNT B — submerged (3x1 row, cy 430,
+                // columns cx 410/516/622 — the same row as A;
+                // the grids are modal, only one is open at a
+                // time). Order matches WaterBOptionKinds above.
+                // BOTTOM DRIVE and BALLAST BLOW are two-line
+                // (91.3 / 91.4 px single-line at 12pt is over
+                // the limit; the wider lines are 51.3 / 52.7 px).
+                new ManeuverOptionDef { Label = "BOTTOM\nDRIVE", FontSize = 12, Cx = 410f, Cy = 430f, Kind = SpecialManeuver.BottomDrive },
+                new ManeuverOptionDef { Label = "BREACH", FontSize = 12, Cx = 516f, Cy = 430f, Kind = SpecialManeuver.Breach },
+                new ManeuverOptionDef { Label = "BALLAST\nBLOW", FontSize = 12, Cx = 622f, Cy = 430f, Kind = SpecialManeuver.BallastBlow },
             });
         }
 

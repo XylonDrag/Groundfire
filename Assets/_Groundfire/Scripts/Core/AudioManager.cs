@@ -1106,6 +1106,28 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-12-05 (build #133 — Jesse: water
+        /// stunts): the water stunt sound — the SplashIn clip,
+        /// reused (no new audio was downloaded: it is the spray
+        /// the game already has). Called from
+        /// VehicleController.TryStartManeuver on a successful
+        /// water-maneuver start, except the three that end in a
+        /// water entry (plunge, nose dive, breach) — the
+        /// dive-entry splash IS their sound. Player only.</summary>
+        public static void PlayWaterStuntSound()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            manager.EnsureDownloadedSfx();
+            if (manager.splashInClip != null)
+            {
+                manager.sfxSource.PlayOneShot(manager.splashInClip, 0.7f);
+            }
+        }
+
         /// <summary>2026-12-04 (build #98, Jesse): Khador-jump
         /// wormhole sweep — called from KahdorJump.BeginJumpNow when
         /// a jump commits (after the reachability refusals).</summary>
