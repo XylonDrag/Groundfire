@@ -810,6 +810,40 @@ namespace Groundfire
         private const float DodgeCooldown = 1.5f;
         /// <summary>Visual lean into the dodge (deg).</summary>
         private const float DodgeLeanAngle = 18f;
+        // 2026-12-05 (build #142 — Jesse: high-speed drift):
+        // a sudden sharp turn above half speed makes the car
+        // drift — the rear steps out and the car slides
+        // sideways while the nose points into the turn — and
+        // it straightens itself out afterward with no input
+        // needed. driftAngle is the slide itself (deg, signed:
+        // + = the travel direction sits right of the heading,
+        // i.e. a right-hand drift): the body yaw stays on the
+        // heading (FollowGround rotates to it) while the car
+        // moves along heading - driftAngle. driftEngaged is
+        // the slide state; driftSteerSmallTimer is the time
+        // since the wheel was near-centre, which is what
+        // "suddenly" is measured against. The numbers:
+        // DriftSpeedFraction 0.5 (the "50% speed" gate, on
+        // speedRatio = Speed / current top speed — road /
+        // off-road / boost factors included); DriftSteerLock
+        // 0.8 (near-full lock to engage); DriftSteerSmall 0.4
+        // (near-centre); DriftSuddenWindow 0.2 s (lock must be
+        // reached within 0.2 s of being near-centre); DriftMax
+        // Angle 15 deg (the full slide); DriftAttackRate 90
+        // deg/s (how fast the slide steps out); DriftRecovery
+        // Rate 30 deg/s (how fast it straightens itself out
+        // — the autocorrect, ~0.5 s from a full slide).
+        private float driftAngle;
+        private float driftSteerSmallTimer;
+        private bool driftEngaged;
+        private const float DriftSpeedFraction = 0.5f;
+        private const float DriftSteerLock = 0.8f;
+        private const float DriftSteerHold = 0.7f;
+        private const float DriftSteerSmall = 0.4f;
+        private const float DriftSuddenWindow = 0.2f;
+        private const float DriftMaxAngle = 15f;
+        private const float DriftAttackRate = 90f;
+        private const float DriftRecoveryRate = 30f;
         // 2026-12-01 (Jesse): stealth cloak — GoF2 cloak devices
         // (Sight Suppressor II / U'tool / Shadow Ninja) turn the
         // player's vehicle invisible for the item's duration, then
@@ -4752,6 +4786,90 @@ namespace Groundfire
 
             float yawRad = heading * Mathf.Deg2Rad;
             Vector3 forward = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+            // 2026-12-05 (build #142 — Jesse: high-speed drift):
+            // the slide state, updated here in the movement step
+            // so it runs in the same frame as the heading it
+            // lags behind. Engagement: driving on the ground
+            // only (!airborne, !airJumping — a drift cannot start
+            // mid-air — !loopActive), player only (NPCs / raiders
+            // drive through this same Update on external input
+            // and keep today's behaviour), no autopilot (its
+            // steering is smooth — clamp(headingDiff / 25) — and
+            // could never pass the suddenness test anyway, but
+            // the gate is explicit), no maneuver running (a
+            // maneuver owns the slide instead — driftAngle is
+            // cleared while one runs, so the two never fight),
+            // and not input-blocked. "50% speed" is speedRatio >
+            // 0.5 (Speed over half the current top speed — the
+            // same ratio the heading already uses, so the road /
+            // off-road factor and BOOST are included: boosting
+            // still drifts by the same rule). "Suddenly" is the
+            // wheel reaching near-full lock (|steer| >= 0.8)
+            // within 0.2 s of being near-centre (|steer| < 0.4):
+            // a flick engages it; easing into the same lock, or
+            // accelerating through a corner already held at lock,
+            // does not. Once engaged the slide holds while the
+            // hard turn is held (|steer| >= 0.7, still over half
+            // speed) and grows toward 15 deg at 90 deg/s; the
+            // moment the wheel straightens or the speed drops
+            // under half, the angle decays back to 0 at 30 deg/s
+            // — the autocorrect, no player input needed. The
+            // slide is pure direction: forward speed is untouched,
+            // and the existing ResolveCollisions path still stops
+            // the car at props / buildings. A slide started
+            // before a hill-jump launch keeps its travel
+            // direction through the air (ballistic) and decays
+            // there; it cannot re-engage until the wheels are
+            // back down.
+            if (maneuverTimer > 0f)
+            {
+                driftAngle = 0f;
+                driftEngaged = false;
+            }
+            else
+            {
+                if (Mathf.Abs(steer) < DriftSteerSmall)
+                {
+                    driftSteerSmallTimer = 0f;
+                }
+                else
+                {
+                    driftSteerSmallTimer += dt;
+                }
+                bool driftGround = !airborne && !airJumping && !loopActive;
+                bool driftCanEngage = IsPlayerVehicle && !inputBlocked
+                    && !autopilotActive && driftGround
+                    && speedRatio > DriftSpeedFraction
+                    && Mathf.Abs(steer) >= DriftSteerLock
+                    && driftSteerSmallTimer <= DriftSuddenWindow;
+                if (driftCanEngage)
+                {
+                    driftEngaged = true;
+                }
+                else if (driftEngaged
+                    && (Mathf.Abs(steer) < DriftSteerHold || speedRatio <= DriftSpeedFraction))
+                {
+                    driftEngaged = false;
+                }
+                if (driftEngaged)
+                {
+                    float driftTarget = Mathf.Sign(steer) * DriftMaxAngle;
+                    driftAngle = Mathf.MoveTowards(driftAngle, driftTarget, DriftAttackRate * dt);
+                }
+                else
+                {
+                    driftAngle = Mathf.MoveTowards(driftAngle, 0f, DriftRecoveryRate * dt);
+                }
+            }
+
+            // 2026-12-05 (build #142): the drift slide in the
+            // move direction — on the ground the car travels
+            // along the travel heading (nose heading minus the
+            // drift angle), so the body points into the turn
+            // while the car slides along its old line, and
+            // Velocity (moveDir x Speed) genuinely points along
+            // the travel direction. Airborne the pitched nose
+            // direction above still rules.
             // 2026-11-29 fly pitch: while flying, advance along the
             // pitched nose direction (flyPitch + = nose up; Unity
             // Euler +X pitches the nose down, hence the negation),
@@ -4762,6 +4880,11 @@ namespace Groundfire
             if (airborne)
             {
                 moveDir = Quaternion.Euler(-flyPitch, heading, 0f) * Vector3.forward;
+            }
+            else if (driftAngle != 0f)
+            {
+                float travelRad = (heading - driftAngle) * Mathf.Deg2Rad;
+                moveDir = new Vector3(Mathf.Sin(travelRad), 0f, Mathf.Cos(travelRad));
             }
             // 2026-12-01 (Jesse): swipe to dodge — tick the dodge
             // and cooldown here, in the shared movement step, so
