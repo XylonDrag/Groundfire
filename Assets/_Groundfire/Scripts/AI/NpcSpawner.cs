@@ -1513,11 +1513,26 @@ namespace Groundfire
             // roads too (the mixed roster already drives ships
             // on roads in Terran — a Void ship on a road is the
             // same behaviour, not a new one).
-            VehicleId id = World == WorldId.Void
-                ? PickVoidShipId()
-                : (World == WorldId.Vossk && isFlyer)
-                    ? PickVosskShipId()
-                    : PickRandomVehicleId();
+            // 2026-12-05 (build #164 hardening — Jesse: "MULTIPLE
+            // VoidXes EVERYWHERE"): the first few slots of each Void
+            // population are forced VoidX, so a minimum is
+            // guaranteed on every seeding — 5 air, 3 ground, 3
+            // space (see SpawnSpaceNpc). The counters reset in
+            // SpawnInitial and count successes only, so a failed
+            // build does not consume a guaranteed slot; the rest
+            // keep the uniform PickVoidShipId roll. Drive NPCs
+            // roll on top (the 3 ground slots already guarantee
+            // the ground+drive minimum of 3).
+            bool forceVoidX = World == WorldId.Void && (isFlyer
+                ? initialAirSpawned + initialExtraSpawned < 5
+                : initialGroundSpawned < 3);
+            VehicleId id = forceVoidX
+                ? VehicleId.Gof2VoidX
+                : World == WorldId.Void
+                    ? PickVoidShipId()
+                    : (World == WorldId.Vossk && isFlyer)
+                        ? PickVosskShipId()
+                        : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -2019,7 +2034,14 @@ namespace Groundfire
                 return null;
             }
 
-            VehicleId id = PickVoidShipId();
+            // 2026-12-05 (build #164 hardening — Jesse: "MULTIPLE
+            // VoidXes EVERYWHERE"): the first 3 space slots are
+            // forced VoidX, so at least 3 of the 12 are VoidX on
+            // every seeding. The rest keep the uniform
+            // PickVoidShipId roll. initialSpaceSpawned counts
+            // successes only (reset in SpawnInitial), so a failed
+            // build does not consume a guaranteed slot.
+            VehicleId id = initialSpaceSpawned < 3 ? VehicleId.Gof2VoidX : PickVoidShipId();
             GameObject npcObject = null;
             try
             {
