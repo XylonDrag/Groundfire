@@ -1132,6 +1132,17 @@ namespace Groundfire
                 beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
             }
 
+            // 2026-12-05 (build #153 — emblem plaque on the 3D
+            // ring): the faction emblem as a small plaque quad
+            // astride the top of the torus. The disc texture
+            // samples only the centre square of the 16:9 gate
+            // image, so the emblem at the top of the picture never
+            // appears on the disc — the plaque puts it on the ring
+            // itself, one per world, from the same BuildGate call
+            // as the disc texture. A missing emblem texture means
+            // no plaque — never a broken gate.
+            BuildEmblemPlaque(root, world);
+
             // Trigger: a sphere at the ring centre. The player only
             // needs to pass near the middle of the opening.
             GameObject trigger = new GameObject("JumpTrigger");
@@ -1395,6 +1406,195 @@ namespace Groundfire
                 float a = plainBase + plainAmp * Mathf.Sin(time * 1.6f + phase);
                 discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(world, a));
             }
+        }
+
+        // --- jumpgate emblem plaque (build #153) ---
+        //
+        // The disc texture samples only the centre square of the
+        // 16:9 gate image, so the faction emblem plaque at the top
+        // of the picture never appears on the in-game disc. The
+        // plaque puts the emblem on the ring itself: a small quad
+        // astride the top of the torus, textured with a crop of
+        // the emblem region from the same image (Resources/
+        // JumpGates/JumpGateEmblem… — Jesse's own emblem art,
+        // cropped from the gate renders, not a download). One
+        // plaque per BuildGate ring, per-world like the disc
+        // texture, so all ten rings carry their world's emblem.
+        //
+        // PLACEMENT (from the ring geometry in BuildGate — torus
+        // major radius 18 m, tube 3 m, built in the XY plane):
+        // the quad is 5 x 3 m (the plaque art is ~1.65:1),
+        // centred at local (0, 21, +/-3.2) — y = ring radius +
+        // tube radius (the top of the tube), so the plaque
+        // straddles the ring top the way it does in the picture;
+        // z = tube radius + 0.2 m, just clear of the tube's front
+        // face. A flat quad cannot hug the round tube, so it
+        // stands off 0.2 m like a bracket-mounted plate — the
+        // standoff is invisible from the approach, which is the
+        // view that matters. Two quads, back to back: the front
+        // one faces the approach (+Z, upright and unmirrored);
+        // the back one is rotated 180 deg about Y, so the emblem
+        // reads upright and unmirrored from behind too (the disc
+        // mirrors from behind; the emblem must not). The material
+        // is opaque URP Unlit — readable in the dark of space,
+        // and the crop's own dark panel is the background, so no
+        // transparency is needed.
+        //
+        // NOT on the mine return discs: they are 2.85 m radius
+        // discs built directly in MineGateway, not BuildGate
+        // rings — a 5 m plaque would swallow them, and they sit
+        // inside the mine, not on a space gate. Stunt gates keep
+        // their own private BuildGate (stunt checkpoints, not
+        // jump gates) and get no plaque either.
+
+        public const float GateEmblemPlaqueWidth = 5f;
+        public const float GateEmblemPlaqueHeight = 3f;
+        public const float GateEmblemPlaqueZ = GateTubeRadius + 0.2f;
+
+        private static Texture2D s_emblemTexTerran;
+        private static Texture2D s_emblemTexVossk;
+        private static Texture2D s_emblemTexVoid;
+        private static bool s_emblemTexTriedTerran;
+        private static bool s_emblemTexTriedVossk;
+        private static bool s_emblemTexTriedVoid;
+
+        /// <summary>
+        /// The world's emblem crop, loaded once from Resources
+        /// and cached. Null when the file is missing — the caller
+        /// builds no plaque. A failed load is tried only once
+        /// (same guard as the disc texture).
+        /// </summary>
+        public static Texture2D GetGateEmblemTexture(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                if (!s_emblemTexTriedVossk)
+                {
+                    s_emblemTexVossk = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemVossk");
+                    s_emblemTexTriedVossk = true;
+                }
+                return s_emblemTexVossk;
+            }
+            if (world == WorldId.Void)
+            {
+                if (!s_emblemTexTriedVoid)
+                {
+                    s_emblemTexVoid = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemVoid");
+                    s_emblemTexTriedVoid = true;
+                }
+                return s_emblemTexVoid;
+            }
+            if (!s_emblemTexTriedTerran)
+            {
+                s_emblemTexTerran = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemTerran");
+                s_emblemTexTriedTerran = true;
+            }
+            return s_emblemTexTerran;
+        }
+
+        /// <summary>
+        /// Fresh opaque URP Unlit material for the emblem plaque
+        /// (own instance). Unlit so the emblem stays readable in
+        /// the dark of space; opaque because the crop's dark panel
+        /// is its own background. Falls back to URP Lit when
+        /// Unlit is missing, same as MakeTransparentUnlit.
+        /// </summary>
+        public static Material MakeUnlitOpaque(Texture2D tex)
+        {
+            if (tex == null)
+            {
+                return null;
+            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Surface", 0f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+            mat.SetInt("_ZWrite", 1);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Back);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            return mat;
+        }
+
+        /// <summary>
+        /// A 1x1 quad in the XY plane, normal +Z, UVs 0..1 — the
+        /// plaque GameObject scales it to the plaque size.
+        /// </summary>
+        internal static Mesh BuildPlaqueMesh()
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = "JumpGateEmblemPlaque";
+            mesh.vertices = new Vector3[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f),
+            };
+            mesh.normals = new Vector3[]
+            {
+                Vector3.forward, Vector3.forward,
+                Vector3.forward, Vector3.forward,
+            };
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(1f, 1f), new Vector2(0f, 1f),
+            };
+            mesh.triangles = new int[] { 0, 1, 2, 0, 2, 3 };
+            return mesh;
+        }
+
+        /// <summary>
+        /// Mounts the world's emblem plaque on a gate ring: two
+        /// quads back to back at the top of the torus, front
+        /// facing the approach, back rotated 180 deg about Y so
+        /// the emblem reads upright from behind too. No-ops when
+        /// the emblem texture (or shader) is missing — the gate
+        /// keeps working, it just has no plaque.
+        /// </summary>
+        private static void BuildEmblemPlaque(GameObject root, WorldId world)
+        {
+            Texture2D tex = GetGateEmblemTexture(world);
+            if (tex == null)
+            {
+                return;
+            }
+            Material mat = MakeUnlitOpaque(tex);
+            if (mat == null)
+            {
+                return;
+            }
+            Mesh quad = BuildPlaqueMesh();
+            float plaqueY = GateRingRadius + GateTubeRadius;
+            GameObject front = new GameObject("EmblemPlaque");
+            front.transform.SetParent(root.transform, false);
+            front.transform.localPosition = new Vector3(0f, plaqueY, GateEmblemPlaqueZ);
+            front.transform.localScale = new Vector3(GateEmblemPlaqueWidth, GateEmblemPlaqueHeight, 1f);
+            MeshFilter ff = front.AddComponent<MeshFilter>();
+            ff.sharedMesh = quad;
+            MeshRenderer fr = front.AddComponent<MeshRenderer>();
+            fr.sharedMaterial = mat;
+            GameObject back = new GameObject("EmblemPlaqueBack");
+            back.transform.SetParent(root.transform, false);
+            back.transform.localPosition = new Vector3(0f, plaqueY, -GateEmblemPlaqueZ);
+            back.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            back.transform.localScale = new Vector3(GateEmblemPlaqueWidth, GateEmblemPlaqueHeight, 1f);
+            MeshFilter bf = back.AddComponent<MeshFilter>();
+            bf.sharedMesh = quad;
+            MeshRenderer br = back.AddComponent<MeshRenderer>();
+            br.sharedMaterial = mat;
         }
     }
 
