@@ -33,7 +33,12 @@ namespace Groundfire
     /// SfxMuted. Muting keeps the slider value, so unmuting
     /// restores it. The SFX channel covers every one-shot plus the
     /// engine hum; music covers every track (menu, default,
-    /// per-vehicle, per-mod).
+    /// per-vehicle, per-mod). The MUSIC toggle (build #177) picks
+    /// the music source — VEHICLE (the equipped vehicle's own
+    /// track, the default) or GAME DEFAULT (the world's default
+    /// track even when the vehicle has its own) — via
+    /// AudioManager.MusicGameDefault; it applies live in-game and
+    /// never touches the menu track.
     ///
     /// Control scheme (2026-12-02, build #49, Jesse): a picker
     /// with one preset per source game — Groundfire (today's
@@ -91,6 +96,11 @@ namespace Groundfire
         private Button muteSfxButton;
         private Text muteMusicLabel;
         private Text muteSfxLabel;
+        // 2026-12-06 (Jesse, build #177): music source toggle —
+        // the equipped vehicle's own track or the game's default
+        // music (see AudioManager.MusicGameDefault).
+        private Button musicSourceButton;
+        private Text musicSourceLabel;
         // 2026-12-02 (build #50): last gyro-ready state seen, so
         // Update can flip the status line the moment calibration
         // lands instead of waiting for the next tap.
@@ -260,6 +270,16 @@ namespace Groundfire
             Refresh();
         }
 
+        // 2026-12-06 (Jesse, build #177): flip the music source
+        // between the vehicle's own track and the game's default
+        // music. Persists in PlayerPrefs and applies live (the
+        // AudioManager crossfades to the new track in-game).
+        private void OnMusicSourceClicked()
+        {
+            AudioManager.MusicGameDefault = !AudioManager.MusicGameDefault;
+            Refresh();
+        }
+
         private void Refresh()
         {
             bool gyroSupported = MobileControls.GyroscopeSupported;
@@ -347,6 +367,14 @@ namespace Groundfire
             {
                 muteSfxLabel.text = "MUTE SOUND: " + (AudioManager.SfxMuted ? "ON" : "OFF");
             }
+            // 2026-12-06 (Jesse, build #177): the music-source
+            // toggle names the current choice — VEHICLE (the
+            // equipped vehicle's own track) or GAME DEFAULT (the
+            // world's default track even when the vehicle has one).
+            if (musicSourceLabel != null)
+            {
+                musicSourceLabel.text = "MUSIC: " + (AudioManager.MusicGameDefault ? "GAME DEFAULT" : "VEHICLE");
+            }
             // 2026-12-02 (build #50): keep the Update flip in sync
             // so opening the panel never triggers a spurious refresh.
             lastGyroReady = MobileControls.GyroReady;
@@ -413,7 +441,10 @@ namespace Groundfire
             // top, x from the panel's left edge (480 wide). 690 tall
             // leaves 15 px top/bottom on the 720 reference — the
             // scheme section (build #49) needed the room, and the
-            // rows below it are 46 px instead of 52 to make it fit.
+            // audio rows below it are 38 px instead of 46 with
+            // 6 px gaps (build #177 needed the room for the
+            // music-source row); CLOSE ends at 684, 6 px from the
+            // panel bottom.
             Text title = CreateText(panelGO.transform, "OPTIONS", 34, titleColor, TextAnchor.MiddleCenter);
             PlaceTop(title.rectTransform, 16f, 464f, 12f, 60f);
 
@@ -467,25 +498,36 @@ namespace Groundfire
             PlaceTop(schemeDescText.rectTransform, 16f, 464f, 362f, 392f);
 
             Text audioLabel = CreateText(panelGO.transform, "AUDIO", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(audioLabel.rectTransform, 16f, 464f, 398f, 422f);
+            PlaceTop(audioLabel.rectTransform, 16f, 464f, 398f, 420f);
 
-            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 428f, 474f, out musicValueText);
+            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 426f, 464f, out musicValueText);
             musicSlider.onValueChanged.AddListener(OnMusicSliderChanged);
-            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 480f, 526f, out sfxValueText);
+            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 470f, 508f, out sfxValueText);
             sfxSlider.onValueChanged.AddListener(OnSfxSliderChanged);
 
             muteMusicButton = CreateButton(panelGO.transform, "MUTE MUSIC: OFF", 22);
-            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 532f, 578f);
+            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 514f, 552f);
             muteMusicLabel = muteMusicButton.GetComponentInChildren<Text>();
             muteMusicButton.onClick.AddListener(OnMuteMusicClicked);
 
             muteSfxButton = CreateButton(panelGO.transform, "MUTE SOUND: OFF", 22);
-            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 584f, 630f);
+            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 558f, 596f);
             muteSfxLabel = muteSfxButton.GetComponentInChildren<Text>();
             muteSfxButton.onClick.AddListener(OnMuteSfxClicked);
 
+            // 2026-12-06 (Jesse, build #177): music source — one
+            // full-width toggle like MUTE MUSIC above; the label
+            // names the current choice. VEHICLE = the equipped
+            // vehicle's own track (today's behaviour, the default);
+            // GAME DEFAULT = the world's default track even when
+            // the vehicle has its own.
+            musicSourceButton = CreateButton(panelGO.transform, "MUSIC: VEHICLE", 22);
+            PlaceTop(musicSourceButton.GetComponent<RectTransform>(), 16f, 464f, 602f, 640f);
+            musicSourceLabel = musicSourceButton.GetComponentInChildren<Text>();
+            musicSourceButton.onClick.AddListener(OnMusicSourceClicked);
+
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
-            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 636f, 682f);
+            PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 646f, 684f);
             closeButton.onClick.AddListener(OnCloseClicked);
         }
 

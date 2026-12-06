@@ -192,11 +192,18 @@ namespace Groundfire
         private const string SfxVolumeKey = "Groundfire.SfxVolume";
         private const string MusicMuteKey = "Groundfire.MusicMuted";
         private const string SfxMuteKey = "Groundfire.SfxMuted";
+        // 2026-12-06 (Jesse, build #177): which music plays —
+        // 0 = the equipped vehicle's own track (the default,
+        // today's behaviour), 1 = the world's default track even
+        // when the vehicle has its own. Persisted like the other
+        // audio settings above.
+        private const string MusicSourceKey = "Groundfire.MusicSource";
 
         private float musicVolumeUser = 1f;
         private float sfxVolumeUser = 1f;
         private bool musicMuted;
         private bool sfxMuted;
+        private bool musicSourceGameDefault;
 
         /// <summary>Options menu: music volume 0..1 (default 1).
         /// Persisted; applies live through MusicFactor.</summary>
@@ -260,6 +267,27 @@ namespace Groundfire
                 if (instance != null)
                 {
                     instance.sfxMuted = value;
+                }
+            }
+        }
+
+        /// <summary>Options menu (2026-12-06, Jesse, build #177):
+        /// true = play the game's default music (the world's
+        /// default track) even when the equipped vehicle has its
+        /// own track; false = vehicle music, today's behaviour
+        /// (the default). Persisted; applies live — UpdateMusic
+        /// polls DesiredMusicClip every frame and crossfades on
+        /// a change, so flipping it swaps the track in-game.</summary>
+        public static bool MusicGameDefault
+        {
+            get { return instance != null ? instance.musicSourceGameDefault : PlayerPrefs.GetInt(MusicSourceKey, 0) == 1; }
+            set
+            {
+                PlayerPrefs.SetInt(MusicSourceKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                if (instance != null)
+                {
+                    instance.musicSourceGameDefault = value;
                 }
             }
         }
@@ -507,6 +535,9 @@ namespace Groundfire
             sfxVolumeUser = PlayerPrefs.GetFloat(SfxVolumeKey, 1f);
             musicMuted = PlayerPrefs.GetInt(MusicMuteKey, 0) == 1;
             sfxMuted = PlayerPrefs.GetInt(SfxMuteKey, 0) == 1;
+            // 2026-12-06 (Jesse, build #177): music source choice —
+            // default 0 = vehicle music (today's behaviour).
+            musicSourceGameDefault = PlayerPrefs.GetInt(MusicSourceKey, 0) == 1;
         }
 
         // ---------- public control (music state) ----------
@@ -1886,6 +1917,17 @@ namespace Groundfire
         /// also keeps a mod vehicle from ever matching it.</summary>
         private AudioClip DesiredMusicClip()
         {
+            // 2026-12-06 (Jesse, build #177): the Options "game
+            // default" music choice — when the player picks it,
+            // vehicle tracks (built-in and per-mod) never override
+            // the world's default music; the world track plays
+            // instead. First statement, before every vehicle rule,
+            // so no vehicle rule can win while it is on. Off (the
+            // default) the method below runs exactly as today.
+            if (MusicGameDefault)
+            {
+                return WorldDefaultMusicClip();
+            }
             GameManager gameManager = GameManager.Instance;
             bool isBatmobile = gameManager != null
                 && gameManager.CurrentVehicle == VehicleId.Batmobile
@@ -2093,27 +2135,53 @@ namespace Groundfire
             // (set by the jump gate on arrival, respawn and save
             // load) — the same check NpcSpawner / WorldMapUI /
             // JumpGateSystem use.
+            return WorldDefaultMusicClip();
+        }
+
+        /// <summary>2026-12-06 (Jesse, build #177): the world's
+        /// default music — the track that plays when no vehicle
+        /// track applies (this method is DesiredMusicClip's tail),
+        /// and the track the "game default" music choice plays even
+        /// when the vehicle has its own track (the branch at
+        /// DesiredMusicClip's head). Vossk: "Methodic Hum" (#119).
+        /// Void: "The Hive's Will", planet vs space by
+        /// JumpGateSystem.IsInSpace (#150). Terran (and any missing
+        /// world track): the default gameplay track.</summary>
+        private AudioClip WorldDefaultMusicClip()
+        {
+            // 2026-12-05 (Jesse, build #119; precedence flipped
+            // 2026-12-05 per Jesse — "Yes vehicle music wins"):
+            // the Vossk homeworld has its own music — "Methodic
+            // Hum" (made with Suno, supplied by Jesse). It plays
+            // only when no vehicle track applies — i.e. it replaces
+            // the default track while the player is in Vossk.
+            // Every vehicle rule in DesiredMusicClip wins over it
+            // unless the game-default choice (#177) is on. If the
+            // file is missing, fall through to the default track.
+            // GameManager.CurrentWorld is the canonical world state
+            // (set by the jump gate on arrival, respawn and save
+            // load) — the same check NpcSpawner / WorldMapUI /
+            // JumpGateSystem use.
             if (GameManager.CurrentWorld == WorldId.Vossk && vosskHomeworldClip != null)
             {
                 return vosskHomeworldClip;
             }
             // 2026-12-05 (Jesse, build #150 — Void homeworld): the
             // Void homeworld has its own music — "The Hive's Will"
-            // (made with Suno, supplied by Jesse). Same precedence
-            // as the Vossk branch above (Jesse 2026-12-05: "Yes
-            // vehicle music wins"): it plays only when no vehicle
-            // track applies — i.e. it replaces the default track
-            // while the player is in Void. Every vehicle rule
-            // above (built-in tracks and per-mod music) wins over
-            // both Void tracks. Planet vs space comes from
-            // JumpGateSystem.IsInSpace, the same flag the gate /
-            // radar / engine code uses: in space the space track,
-            // on the planet the planet track. Terran has no space
-            // track, and neither does Vossk — the Void space track
-            // is the game's first space-specific music. If the
-            // track for the current zone is missing, fall through
-            // to the default track (the UpdateMusic retry above
-            // logs the missing clip by name).
+            // (made with Suno, supplied by Jesse). It replaces the
+            // default track while the player is in Void — in the
+            // normal tail it plays only when no vehicle track
+            // applies; under the game-default choice (#177) it
+            // plays even when the vehicle has its own track. Planet
+            // vs space comes from JumpGateSystem.IsInSpace, the
+            // same flag the gate / radar / engine code uses: in
+            // space the space track, on the planet the planet
+            // track. Terran has no space track, and neither does
+            // Vossk — the Void space track is the game's first
+            // space-specific music. If the track for the current
+            // zone is missing, fall through to the default track
+            // (the UpdateMusic retry above logs the missing clip
+            // by name).
             if (GameManager.CurrentWorld == WorldId.Void)
             {
                 if (JumpGateSystem.IsInSpace)
