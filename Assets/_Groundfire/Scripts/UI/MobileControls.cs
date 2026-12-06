@@ -3047,7 +3047,14 @@ namespace Groundfire
                 // the plunge is pickable at any height over the
                 // water; the nose dive greys out until low
                 // (IsManeuverAvailable), like every other option.
+                // 2026-12-06 (build #183 — Jesse: the Void sea
+                // is lava, not water): flying over the lava sea
+                // reads AIR, not WATER — the lava is not an
+                // ocean, and no water stunt may be offered over
+                // it. (The IsDiving branch above is untouched: a
+                // dive can never start in Void, build #146.)
                 if (!MineGateway.IsUnderground
+                    && GameManager.CurrentWorld != WorldId.Void
                     && OceanBuilder.IsOutsideLandRect(vehicle.transform.position))
                 {
                     return StuntModeDive;
@@ -3058,6 +3065,10 @@ namespace Groundfire
             // #133's surface helper (outside the land rect,
             // seabed below the surface) — now public for this
             // call. The hydroplane is then directly pickable.
+            // 2026-12-06 (build #183): the helper itself
+            // returns false in the Void world (the lava surface
+            // is not a water surface), so driving on lava reads
+            // DRIVE here, not WATER.
             if (vehicle.IsOnWaterSurface())
             {
                 return StuntModeDive;
@@ -3379,7 +3390,16 @@ namespace Groundfire
                 }
                 else if (openRadial == RadialWaterA || openRadial == RadialWaterB)
                 {
-                    openGateOk = mode == StuntModeDrive || mode == StuntModeFly || mode == StuntModeDive;
+                    // 2026-12-06 (build #183 — Jesse: the Void
+                    // sea is lava, not water): a water radial
+                    // never stays open in the Void world — one
+                    // opened before entering Void closes on the
+                    // next update instead of lingering with
+                    // greyed-out water maneuvers. Terran/Vossk
+                    // are unchanged (the radial still rides out
+                    // a mode flicker there).
+                    openGateOk = GameManager.CurrentWorld != WorldId.Void
+                        && (mode == StuntModeDrive || mode == StuntModeFly || mode == StuntModeDive);
                 }
                 else
                 {

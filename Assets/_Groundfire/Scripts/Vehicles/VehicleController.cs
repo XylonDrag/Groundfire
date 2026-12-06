@@ -726,7 +726,7 @@ namespace Groundfire
         // 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
         // radials): the special-maneuver state machine. One generic
         // timer (maneuverTimer counts down from maneuverDuration)
-        // drives all 38 maneuvers (25 from #82, 6 water kinds from build #133, 7 space kinds from
+        // drives all 32 maneuvers (25 from #82, 7 space kinds from
         // build #134); AdvanceManeuver (called from
         // Update right after input/autopilot) computes the per-frame
         // outputs from the progress p = 1 - timer/duration:
@@ -1422,7 +1422,7 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>True while any of the 38 maneuvers runs
+        /// <summary>True while any of the 32 maneuvers runs
         /// (the barrel roll has its own timer — see
         /// IsAnyManeuverRunning).</summary>
         public bool IsSpecialManeuverRunning
@@ -1754,6 +1754,22 @@ namespace Groundfire
         /// </summary>
         private bool WaterManeuverGateOk(SpecialManeuver kind)
         {
+            // 2026-12-06 (build #183 — Jesse: the Void sea is
+            // lava, not water): no water maneuver may start in
+            // the Void world — there is no water to hydroplane
+            // on, plunge into or nose-dive into. The dive kinds
+            // (BottomDrive / Breach / BallastBlow) are unreachable
+            // there anyway (a dive can never start in Void, build
+            // #146), but the gate is uniform so a stale radial
+            // can never fire one either. This is the one gate
+            // TryStartManeuver enforces and the radial UI greys
+            // by, so gating here closes both the offer and the
+            // execution — and the water-stunt splash with them
+            // (it only fires when a water maneuver starts).
+            if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                return false;
+            }
             switch (kind)
             {
                 case SpecialManeuver.Hydroplane:
@@ -1791,6 +1807,16 @@ namespace Groundfire
         /// </summary>
         public bool IsOnWaterSurface()
         {
+            // 2026-12-06 (build #183 — Jesse: the Void sea is
+            // lava, not water): the lava surface is not a water
+            // surface — driving on it never reads as water (the
+            // shared stunt pair and the Hydroplane gate both read
+            // this helper). Position-routed, like the land-rect
+            // test below it.
+            if (WorldData.WorldForX(transform.position.x) == WorldId.Void)
+            {
+                return false;
+            }
             if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
             {
                 return false;

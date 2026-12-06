@@ -2067,8 +2067,20 @@ namespace Groundfire
             // (The old inline Terran rect painted the underwater
             // look over the whole Vossk landmass.)
             bool overLand = !IsOutsideLandRect(camPos);
+            // 2026-12-06 (build #183 — Jesse: the Void sea is
+            // lava, not water): no underwater look in the Void
+            // world. A camera below the lava plane (sub-lava
+            // flight, build #162) is in air under glowing rock,
+            // not underwater — the dark-blue fog, dimmed ambient
+            // and solid-blue clear must never fire there, or the
+            // lava sea reads as blue water. (This branch was
+            // never dive-gated — it fires on camera position
+            // alone — which is why a sub-lava flyer got the
+            // underwater treatment; Terran/Vossk are unchanged,
+            // where below the surface still means diving.)
             if (camPos.y < WaterY && !MineGateway.IsUnderground
-                && !overLand && !JumpGateSystem.IsInSpace)
+                && !overLand && !JumpGateSystem.IsInSpace
+                && WorldData.WorldForX(camPos.x) != WorldId.Void)
             {
                 // 2026-12-02 (galaxy map, build 21 — Vossk green
                 // theme): the fog follows the CAMERA's world — the

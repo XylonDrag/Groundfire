@@ -288,6 +288,22 @@ namespace Groundfire
                 return;
             }
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
+            // 2026-12-06 (build #183 — Jesse: the Void sea is
+            // lava, not water): no fishing in the Void world —
+            // there are no fish there (no ambient population by
+            // spec, build #151), and the position test below
+            // (IsInOcean) would otherwise pass for a sub-lava
+            // player in Void. A hunt active on entry ends the
+            // same way leaving the ocean ends one.
+            if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                if (huntTarget != null)
+                {
+                    EndHunt(false, "Left the ocean — the fish got away");
+                }
+                SetBeam(false);
+                return;
+            }
             // Ocean only — surfacing or leaving the ocean ends any
             // hunt (no catch); ground / space / mine never reach here.
             if (!OceanBuilder.IsInOcean(playerPos))
