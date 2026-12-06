@@ -761,6 +761,10 @@ public class KahdorJump : MonoBehaviour
             // arrival is per-PAIR — a Vossk arrival from Void
             // lands at the east ring (28760, 250, 400) yaw 90°,
             // from Terran at the west ring (28840, 250, -400)
+            // yaw 270°. 2026-12-06 (build #172 — Terran<->Void
+            // pair): a Terran arrival from Void lands at the
+            // east ring (8760, 250, 400) yaw 90°, a Void arrival
+            // from Terran at the east ring (48840, 250, 400)
             // yaw 270°. `origin` was captured before CurrentWorld
             // flipped to the destination above.
             Vector3 gatePos = JumpGateSystem.InterWorldGateArrivalPositionForPair(origin, target.World);

@@ -140,21 +140,36 @@ namespace Groundfire
         //     (800 m apart, r14 each). Void's ring (48800, 250,
         //     -400) yaw 270° (facing west) mirrors the Vossk
         //     pair-A ring.
-        // There is NO direct Terran<->Void ring: gate travel
-        // Terran<->Void is two hops, via Vossk (the galaxy-map
-        // trip is the one that flies straight through Vossk
-        // space). The helpers below are per-PAIR
-        // (from, to): the ring in `from` on the pair toward
-        // `to`, and the arrival in `to` on the pair from `from`.
-        // For a non-adjacent pair the departure ring is the
-        // first hop (the from-world's ring toward its pair
-        // neighbour) and the arrival is the to-world's only
-        // ring — Terran and Void each have exactly one ring,
-        // so both are well-defined. Same-world (from == to)
-        // is degenerate and never called; it returns the
-        // world's pair-A ring.
+        // 2026-12-06 (build #172 — Terran<->Void pair, Jesse):
+        // the THIRD link, direct — Terran's SECOND ring (8800,
+        // 250, +400) yaw 90° (facing east) and Void's SECOND
+        // ring (48800, 250, +400) yaw 270° (facing west): same
+        // X as each world's first ring, mirrored in Z (800 m
+        // apart, r14 each). Clearances (Terran east ring):
+        // return gate (8250, 250, -180) ~800 m, station (8000,
+        // 250, 0) ~894 m, moon centre (8750, 0, 650) ~357 m.
+        // All three pairs are adjacent now; the galaxy-map trip
+        // still flies straight through Vossk space. The helpers
+        // below are per-PAIR (from, to): the ring in `from` on
+        // the pair toward `to`, and the arrival in `to` on the
+        // pair from `from`. Same-world (from == to) is
+        // degenerate and never called; it returns the world's
+        // pair-A ring.
         public static Vector3 InterWorldGatePositionForPair(WorldId from, WorldId to)
         {
+            // 2026-12-06 (build #172 — Terran<->Void pair): the
+            // +400 (east) ring of each world is its SECOND link —
+            // Terran's goes to Void, Vossk's to Void (unchanged),
+            // Void's to Terran. The -400 ring stays pair A.
+            if (from == WorldId.Terran && to == WorldId.Void)
+            {
+                return new Vector3(InterWorldGatePosition.x, SpaceCenterY, 400f);
+            }
+            if (from == WorldId.Void && to == WorldId.Terran)
+            {
+                return new Vector3(InterWorldGatePosition.x + WorldData.VoidOffsetX,
+                    SpaceCenterY, 400f);
+            }
             if (from == WorldId.Vossk && to == WorldId.Void)
             {
                 return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetX,
@@ -207,27 +222,29 @@ namespace Groundfire
 
         /// <summary>
         /// The ring's GameObject name for a pair: the original
-        /// names for the original pair, "…East" for Vossk's
-        /// second ring, "…Void" for the Void ring.
+        /// names for the original pair, "…East" for a world's
+        /// second ring — Vossk's east ring (to Void), Terran's
+        /// east ring (to Void, build #172), Void's east ring
+        /// (to Terran, build #172) — "…Void" for the Void ring.
         /// </summary>
         public static string InterWorldGateNameForPair(WorldId from, WorldId to)
         {
             if (from == WorldId.Void)
             {
-                return "InterWorldGateVoid";
+                return to == WorldId.Terran ? "InterWorldGateVoidEast" : "InterWorldGateVoid";
             }
             if (from == WorldId.Vossk)
             {
                 return to == WorldId.Void ? "InterWorldGateVosskEast" : "InterWorldGateVossk";
             }
-            return "InterWorldGate";
+            return to == WorldId.Void ? "InterWorldGateTerranEast" : "InterWorldGate";
         }
 
         /// <summary>
         /// Do two worlds share a direct inter-world gate pair?
-        /// Terran<->Vossk and Vossk<->Void do; Terran<->Void does
-        /// not (gate travel between them is two hops via Vossk).
-        /// Same-world is never adjacent.
+        /// All three pairs do now (build #172 added Terran<->Void
+        // to Terran<->Vossk and Vossk<->Void). Same-world is
+        /// never adjacent.
         /// </summary>
         public static bool AreInterWorldPairAdjacent(WorldId a, WorldId b)
         {
@@ -240,18 +257,71 @@ namespace Groundfire
             {
                 return true;
             }
+            if ((a == WorldId.Terran && b == WorldId.Void)
+                || (a == WorldId.Void && b == WorldId.Terran))
+            {
+                return true;
+            }
             return (a == WorldId.Vossk && b == WorldId.Void)
                 || (a == WorldId.Void && b == WorldId.Vossk);
         }
 
+        /// <summary>
+        /// The pair-A destination of a world — the far end of
+        /// its ORIGINAL (single-ring) link: Terran -> Vossk,
+        /// Vossk -> Terran, Void -> Vossk. The DEST rows list
+        /// the pair-A row first (see GetAutopilotDestinations),
+        /// so the world-map tap — which matches the FIRST
+        /// IsInterWorldGate row — lands on the ring the map
+        /// marks (the pair-A ring).
+        /// </summary>
+        public static WorldId InterWorldGatePairADestinationFor(WorldId world)
+        {
+            return world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk;
+        }
+
+        /// <summary>
+        /// Every inter-world ring standing in `world`, pair-A
+        /// first: Terran [(8800, -400) to Vossk, (8800, +400)
+        /// to Void], Vossk [(28800, -400) to Terran, (28800,
+        /// +400) to Void], Void [(48800, -400) to Vossk,
+        /// (48800, +400) to Terran]. The radar plots all of
+        /// them (one ring per world was the pre-#172 shape).
+        /// </summary>
+        public static Vector3[] InterWorldGatePositionsFor(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Void),
+                };
+            }
+            if (world == WorldId.Void)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Terran),
+                };
+            }
+            return new Vector3[]
+            {
+                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Vossk),
+                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Void),
+            };
+        }
+
         // The single-world forms below are the Terran<->Vossk
         // pair-A ring for Terran/Vossk (the original pair, numbers
-        // unchanged) and the Void world's only ring for Void.
+        // unchanged) and the pair-A ring for Void (Vossk<->Void).
         // They stay for the callers that only ever mean one ring
-        // (radar, the space-creature gate anchor, the world-map
-        // edge marker, Kahdor's old single-destination arrival)
-        // — the pair-aware callers (DEST rows, the gate trigger,
-        // the gate jump itself) use the ForPair forms above.
+        // (the space-creature gate anchor, the world-map edge
+        // marker, Kahdor's old single-destination arrival) — the
+        // pair-aware callers (DEST rows, the gate trigger, the
+        // gate jump itself) use the ForPair forms above, and the
+        // radar plots every ring via InterWorldGatePositionsFor.
         public static Vector3 InterWorldGatePositionFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -586,9 +656,12 @@ namespace Groundfire
         /// <summary>Called by JumpGateTrigger when the player flies
         /// through an inter-world gate ring. The destination is the
         /// RING's far end — the pair redesign (2026-12-05, build
-        /// #145 — Void homeworld; plan §5a): the Terran ring
+        /// #145 — Void homeworld; plan §5a): the Terran west ring
         /// goes to Vossk, the Vossk west ring to Terran, the Vossk
-        /// east ring to Void, the Void ring to Vossk. The player's
+        /// east ring to Void, the Void west ring to Vossk.
+        /// 2026-12-06 (build #172 — Terran<->Void pair): the
+        /// Terran east ring goes to Void, the Void east ring to
+        /// Terran. The player's
         /// current world alone can no longer decide — Vossk has
         /// two rings. Same guards as RequestJump (jump in progress,
         /// 5 s cooldown, flying) plus IsInSpace — the rings only
@@ -829,7 +902,10 @@ namespace Groundfire
             // arrival (see above) — Terran (8760, 250, -400),
             // Vossk-from-Terran (28840, 250, -400),
             // Vossk-from-Void (28760, 250, 400), Void (48840,
-            // 250, -400), each facing its ring.
+            // 250, -400), each facing its ring. 2026-12-06
+            // (build #172 — Terran<->Void pair): Terran-from-Void
+            // (8760, 250, 400) yaw 90°, Void-from-Terran (48840,
+            // 250, 400) yaw 270° — the east rings.
             vc.transform.position = InterWorldGateArrivalPositionForPair(origin, destination);
             vc.transform.rotation = Quaternion.Euler(0f, InterWorldGateArrivalYawForPair(origin, destination), 0f);
             vc.SyncHeading();

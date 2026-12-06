@@ -507,7 +507,7 @@ namespace Groundfire
 
         // 2026-12-05 (build #148 — Void homeworld): the whole
         // Void space zone — star shell, planet, station, return
-        // gate, the Void inter-world ring (48800, facing west)
+        // gate, the Void inter-world rings (48800, facing west)
         // and dock zone — built lazily by VoidWorld.EnsureBuilt
         // (same shape as EnsureVossk, called from the same step
         // position in the Void step list).
@@ -515,12 +515,14 @@ namespace Groundfire
         // What Void space CONTAINS: the Void space station
         // (Vossk station mesh re-skinned pink — no GoF2 Void
         // station mesh exists in-tree, see BuildStation), the
-        // return gate (48250, 250, -180), the Void ring of the
-        // Vossk<->Void pair (48800, 250, -400, yaw 270°), the
-        // pink planet below, and the dock zone / hangar
-        // environment on the pad. The Vossk end of pair B (the
-        // east ring at 28800, 250, +400, yaw 90°) already builds
-        // with the Vossk world (BuildVossk, 2026-12-05 (build #145 — Void homeworld)) — it is
+        // return gate (48250, 250, -180), the Void rings of the
+        // Vossk<->Void pair (48800, 250, -400, yaw 270°) and
+        // the Terran<->Void pair (48800, 250, +400, yaw 270°,
+        // build #172), the pink planet below, and the dock zone
+        // / hangar environment on the pad. The Vossk end of
+        // pair B (the east ring at 28800, 250, +400, yaw 90°)
+        // already builds with the Vossk world (BuildVossk,
+        // 2026-12-05 (build #145 — Void homeworld)) — it is
         // NOT rebuilt here.
         //
         // DELIBERATELY OMITTED (per spec / task): no moon (no
@@ -557,6 +559,11 @@ namespace Groundfire
             BuildStation(WorldId.Void);
             BuildReturnGate(WorldId.Void);
             BuildInterWorldGate(WorldId.Void, WorldId.Vossk);
+            // 2026-12-06 (build #172 — Terran<->Void pair):
+            // Void's SECOND inter-world ring — the east-facing
+            // ring for the direct Terran<->Void link (48800,
+            // 250, +400), same shape as the Vossk second ring.
+            BuildInterWorldGate(WorldId.Void, WorldId.Terran);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
         }
@@ -576,6 +583,13 @@ namespace Groundfire
             BuildStation(WorldId.Terran);
             BuildReturnGate(WorldId.Terran);
             BuildInterWorldGate(WorldId.Terran, WorldId.Vossk);
+            // 2026-12-06 (build #172 — Terran<->Void pair):
+            // Terran's SECOND inter-world ring — the east-facing
+            // ring for the direct Terran<->Void link (8800, 250,
+            // +400). It exists from startup like the first ring,
+            // so a player who reaches Terran space before ever
+            // travelling finds both rings in place.
+            BuildInterWorldGate(WorldId.Terran, WorldId.Void);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -1411,9 +1425,12 @@ namespace Groundfire
         /// trigger carries the destination (see BuildGate) — so
         /// Vossk's two rings (west to Terran, east to Void) are
         /// distinct objects that cannot be confused. The Void
-        /// ring itself (48800, facing west) is built by
-        /// BuildVoid in #148 via
-        /// BuildInterWorldGate(WorldId.Void, WorldId.Vossk).
+        /// rings (48800, facing west) are built by BuildVoid
+        /// in #148 via BuildInterWorldGate(WorldId.Void,
+        /// WorldId.Vossk) and in #172 via
+        /// BuildInterWorldGate(WorldId.Void, WorldId.Terran);
+        /// the Terran east ring is built by Awake in #172 via
+        /// BuildInterWorldGate(WorldId.Terran, WorldId.Void).
         /// </summary>
         private void BuildInterWorldGate(WorldId world, WorldId otherWorld)
         {

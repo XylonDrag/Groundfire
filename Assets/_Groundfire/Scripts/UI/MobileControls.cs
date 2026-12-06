@@ -4431,7 +4431,7 @@ namespace Groundfire
             joystickRingRect.anchorMin = new Vector2(0f, 0f);
             joystickRingRect.anchorMax = new Vector2(0f, 0f);
             joystickRingRect.pivot = new Vector2(0.5f, 0.5f);
-            joystickRingRect.anchoredPosition = new Vector2(safeLeft + 29f, safeBottom + 133f);
+            joystickRingRect.anchoredPosition = new Vector2(safeLeft + 44f, safeBottom + 133f);
             joystickRingRect.sizeDelta = new Vector2(178f, 178f);
             JoystickHandler joystick = ringObj.AddComponent<JoystickHandler>();
             joystick.owner = this;
@@ -4578,8 +4578,13 @@ namespace Groundfire
 
             // 2026-12-01 (Jesse): DOCK — tap button in the
             // bottom-left cluster (2026-12-04, build #97, Jesse):
-            // centre (safeLeft+170, safeBottom+160), beside LOOK
-            // and USE, clear of the joystick (right edge +118).
+            // centre (safeLeft+185, safeBottom+160), beside LOOK
+            // and USE, clear of the joystick (right edge +133).
+            // 2026-12-06 (build #172, Jesse): the whole
+            // bottom-left cluster moves 15 px right (joystick
+            // +44, DOCK / CAM +185, LOOK / 360 H +279,
+            // USE / 360 V +373) — the 10 px gaps inside the
+            // cluster are unchanged.
             // Tap = dock at a hangar: already down on the pad
             // inside a garage zone, the garage opens at once;
             // otherwise the autopilot flies / drives / dives to
@@ -4592,7 +4597,7 @@ namespace Groundfire
             RectTransform dockRect = dockButton.GetComponent<RectTransform>();
             dockRect.anchorMin = new Vector2(0f, 0f);
             dockRect.anchorMax = new Vector2(0f, 0f);
-            dockRect.anchoredPosition = new Vector2(safeLeft + 170f, safeBottom + 160f);
+            dockRect.anchoredPosition = new Vector2(safeLeft + 185f, safeBottom + 160f);
             Image dockImage = dockButton.GetComponent<Image>();
             if (dockImage != null)
             {
@@ -5085,7 +5090,7 @@ namespace Groundfire
             RectTransform lookRect = lookButton.GetComponent<RectTransform>();
             lookRect.anchorMin = new Vector2(0f, 0f);
             lookRect.anchorMax = new Vector2(0f, 0f);
-            lookRect.anchoredPosition = new Vector2(safeLeft + 264f, safeBottom + 160f);
+            lookRect.anchoredPosition = new Vector2(safeLeft + 279f, safeBottom + 160f);
             lookButton.onClick.AddListener(OnLookTapped);
             this.lookButton = lookButton;
             FitButtonToLabel(lookButton.gameObject, 120f, ButtonLabelPad);
@@ -5097,16 +5102,17 @@ namespace Groundfire
             // 34 px clear of the CAM row below (+86).
             // 2026-12-02 (Jesse): USE + LOOK moved here from the
             // right-edge column — bottom-centre-left, between the
-            // joystick (right edge +199) and the drive panel (left
-            // edge 470): USE spans x +241..+325, LOOK +335..+419
-            // (10 px gap), both y +60..+140, 23 px clear of the
-            // garage prompt (+163) above them. Same buttons, same
-            // behaviour, left-thumb reachable.
+            // joystick (right edge +133) and the drive panel (left
+            // edge 470): LOOK spans x +237..+321, USE +331..+415
+            // (10 px gap), both y +120..+200. Same buttons, same
+            // behaviour, left-thumb reachable. (2026-12-06, build
+            // #172: cluster +15 px right — the spans above are
+            // the post-move values.)
             Button interactButton = CreateTapButton("InteractButton", "USE", 64f);
             RectTransform interactRect = interactButton.GetComponent<RectTransform>();
             interactRect.anchorMin = new Vector2(0f, 0f);
             interactRect.anchorMax = new Vector2(0f, 0f);
-            interactRect.anchoredPosition = new Vector2(safeLeft + 358f, safeBottom + 160f);
+            interactRect.anchoredPosition = new Vector2(safeLeft + 373f, safeBottom + 160f);
             interactButton.onClick.AddListener(OnInteractTapped);
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
@@ -5135,7 +5141,7 @@ namespace Groundfire
             RectTransform pan360HRect = pan360HButton.GetComponent<RectTransform>();
             pan360HRect.anchorMin = new Vector2(0f, 0f);
             pan360HRect.anchorMax = new Vector2(0f, 0f);
-            pan360HRect.anchoredPosition = new Vector2(safeLeft + 264f, safeBottom + 46f);
+            pan360HRect.anchoredPosition = new Vector2(safeLeft + 279f, safeBottom + 46f);
             pan360HButton.onClick.AddListener(OnPan360HTapped);
             this.pan360HButton = pan360HButton;
             FitButtonToLabel(pan360HButton.gameObject, 120f, ButtonLabelPad);
@@ -5145,7 +5151,7 @@ namespace Groundfire
             RectTransform pan360VRect = pan360VButton.GetComponent<RectTransform>();
             pan360VRect.anchorMin = new Vector2(0f, 0f);
             pan360VRect.anchorMax = new Vector2(0f, 0f);
-            pan360VRect.anchoredPosition = new Vector2(safeLeft + 358f, safeBottom + 46f);
+            pan360VRect.anchoredPosition = new Vector2(safeLeft + 373f, safeBottom + 46f);
             pan360VButton.onClick.AddListener(OnPan360VTapped);
             this.pan360VButton = pan360VButton;
             FitButtonToLabel(pan360VButton.gameObject, 120f, ButtonLabelPad);
@@ -5168,7 +5174,7 @@ namespace Groundfire
             RectTransform camRect = camButton.GetComponent<RectTransform>();
             camRect.anchorMin = new Vector2(0f, 0f);
             camRect.anchorMax = new Vector2(0f, 0f);
-            camRect.anchoredPosition = new Vector2(safeLeft + 170f, safeBottom + 46f);
+            camRect.anchoredPosition = new Vector2(safeLeft + 185f, safeBottom + 46f);
             camButton.onClick.AddListener(OnCameraTapped);
             FitButtonToLabel(camButton.gameObject, 120f, ButtonLabelPad);
 
@@ -8041,7 +8047,7 @@ namespace Groundfire
             public SpecialManeuver Kind;
         }
 
-        // 2026-12-03 (build #82): builds the eight radial option
+        // 2026-12-03 (build #82): builds the six radial option
         // grids + the tap-outside blocker. Called once at the end
         // of BuildUI (after every other canvas child, so the
         // options sit on top). Options start hidden; the blocker

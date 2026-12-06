@@ -177,6 +177,68 @@ namespace Groundfire
         // 2026-12-05 (build #151 — Void homeworld): the pink set,
         // built alongside the Terran/Vossk sets in EnsureBuilt.
         private System.Collections.Generic.List<Material> hangarPartMaterialsVoid;
+
+        // 2026-12-06 (build #172 — Jesse): space-station hangars use
+        // the ORIGINAL GoF2 hangar meshes, one per world, instead of
+        // the GLB shelter — shown only when the hangar environment
+        // is Space (the space stations set it; the moon pad
+        // re-asserts Space, so it shows the Terran station hangar
+        // too). The meshes are the GoF2 v1.1.4 iOS IPA hangars:
+        // terran_hangar.aem (Terran) and alien_hangar.aem (Vossk) —
+        // two DISTINCT meshes, verified in the source data (no
+        // separate Void hangar mesh exists, so Void is built off
+        // the Vossk mesh in all Void pink). Converted by
+        // build172/hangars/convert_hangar.js (V2 AEM, mirror-X,
+        // longest axis scaled) and staged as Unity-imported OBJs +
+        // 1024^2 PNGs under Assets/Resources/Hangar/ (loaded as
+        // Mesh/Texture2D, the station pattern — NOT the GLB path).
+        // Measured from the converted OBJs (build172/hangars):
+        // Terran room — floor top local y -3.13 m, ceiling ~7.04 m
+        // (uniform scale to 72 m longest so the 6.4 m tallest
+        // roster vehicle clears it); the floor spans the whole
+        // footprint, so the vehicle stands at the root origin.
+        // Vossk/Void wall — a bay wall (7 bays x 3 rows, arched
+        // openings both faces, tubes protruding on one side); the
+        // bottom bay floor is local y -4.0 m and the vehicle parks
+        // IN FRONT of the wall, so the wall is yawed +90 deg (the
+        // flush arch face toward the vehicle) and set 20 m behind
+        // it — face at local z +13.62 m, clear of the camera box
+        // (max z 13 m). The Void wall is the Vossk geometry with a
+        // pink-shifted texture (greens hue-rotated to ~320 deg)
+        // and pink emissive bay trim, dark base — the mothership's
+        // dark-hull + pink-glow language (build #160).
+        private const string TerranHangarBasePath = "Hangar/TerranHangar";
+        private const string TerranHangarLightsPath = "Hangar/TerranHangar_Lights";
+        private const string TerranHangarTexPath = "Hangar/TerranHangar_tex0";
+        private const string VosskHangarBasePath = "Hangar/VosskHangar";
+        private const string VosskHangarLightsPath = "Hangar/VosskHangar_Lights";
+        private const string VosskHangarTexPath = "Hangar/VosskHangar_tex0";
+        private const string VoidHangarTexPath = "Hangar/VoidHangar_tex0";
+        // Terran room floor offset (m): floor top at local y -3.13.
+        private const float SpaceHangarTerranFloorOffset = 3.13f;
+        // Terran room flat ceiling (m above the floor): camera max.
+        private const float SpaceHangarTerranCeiling = 7.04f;
+        private const float SpaceHangarTerranCameraMaxY = 6.0f;
+        // Vossk/Void wall: bottom-bay floor offset + wall setback.
+        private const float SpaceHangarWallFloorOffset = 4.0f;
+        private const float SpaceHangarWallSetback = 20f;
+        private const float SpaceHangarWallYaw = 90f;
+        // Light-strip emission colours, sampled from the converted
+        // textures (build172/hangars): Terran orange albedo
+        // (104,70,35) and Vossk green (34,127,54), brightened for
+        // emission; Void is the #147 accent #C02080. The lights
+        // meshes' UVs sample near-black texture regions, so the
+        // strips are lit by these flat emission colours, not by a
+        // texture (see BuildSpaceHangarLightsMaterial).
+        private static readonly Color SpaceHangarTerranLightsEmission =
+            new Color(0.82f, 0.55f, 0.27f);
+        private static readonly Color SpaceHangarVosskLightsEmission =
+            new Color(0.27f, 1.0f, 0.42f);
+        private static readonly Color SpaceHangarVoidLightsEmission =
+            new Color(0.75f, 0.13f, 0.50f);
+        private Transform spaceHangarTerran;
+        private Transform spaceHangarVossk;
+        private Transform spaceHangarVoid;
         private Transform hangarModel;
         private bool hangarBuilt;
         private bool hangarFailed;
@@ -1401,25 +1463,43 @@ namespace Groundfire
             lookAt += worldPan;
             Vector3 local = hangarRoot.transform.InverseTransformPoint(cameraPos);
             local.x = Mathf.Clamp(local.x, -PanCameraMaxX, PanCameraMaxX);
-            local.y = Mathf.Clamp(local.y, PanCameraMinY, PanCameraMaxY);
-            local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
-            // 2026-12-02 (Jesse): barrel-vault pull — the box clamp
-            // above cannot keep the camera under a curved roof (see
-            // the vault note at VaultCeilingTop). Pull the camera
-            // toward the look target along its own view ray — the
-            // framing direction never changes, the shot just gets
-            // closer — until it sits inside the vault. The look
-            // target is always inside (the pan clamps keep it
-            // there), so this always terminates; 10 steps of 25%
-            // is far more than enough (the worst case, a 27 m
-            // SeaQuest at full clamp, needs ~3). This is the one
-            // funnel for every hangar camera position (Show, orbit,
-            // pan, preview, switch) at every garage, so one fix
-            // covers all of them.
-            Vector3 localLook = hangarRoot.transform.InverseTransformPoint(lookAt);
-            for (int i = 0; i < 10 && !IsInsideVault(local); i++)
+            // 2026-12-06 (build #172): the GoF2 space hangars have
+            // no barrel vault. The Terran room has a FLAT ceiling
+            // (7.04 m), so its camera max is a flat 6.0 m instead
+            // of the vault pull below; the Vossk/Void bay wall is a
+            // backdrop behind the vehicle (face at local z +13.62),
+            // so the box clamp alone keeps the camera in front of
+            // it and the vault pull must NOT drag the camera down
+            // for a roof that isn't there. The GLB path is
+            // byte-identical to before.
+            bool spaceHangar = SpaceHangarActive;
+            float maxY = PanCameraMaxY;
+            if (spaceHangar && GameManager.CurrentWorld == WorldId.Terran)
             {
-                local = Vector3.Lerp(local, localLook, 0.25f);
+                maxY = SpaceHangarTerranCameraMaxY;
+            }
+            local.y = Mathf.Clamp(local.y, PanCameraMinY, maxY);
+            local.z = Mathf.Clamp(local.z, -PanCameraMaxZ, PanCameraMaxZ);
+            if (!spaceHangar)
+            {
+                // 2026-12-02 (Jesse): barrel-vault pull — the box clamp
+                // above cannot keep the camera under a curved roof (see
+                // the vault note at VaultCeilingTop). Pull the camera
+                // toward the look target along its own view ray — the
+                // framing direction never changes, the shot just gets
+                // closer — until it sits inside the vault. The look
+                // target is always inside (the pan clamps keep it
+                // there), so this always terminates; 10 steps of 25%
+                // is far more than enough (the worst case, a 27 m
+                // SeaQuest at full clamp, needs ~3). This is the one
+                // funnel for every hangar camera position (Show, orbit,
+                // pan, preview, switch) at every garage, so one fix
+                // covers all of them.
+                Vector3 localLook = hangarRoot.transform.InverseTransformPoint(lookAt);
+                for (int i = 0; i < 10 && !IsInsideVault(local); i++)
+                {
+                    local = Vector3.Lerp(local, localLook, 0.25f);
+                }
             }
             cameraPos = hangarRoot.transform.TransformPoint(local);
         }
@@ -1956,6 +2036,11 @@ namespace Groundfire
                 built++;
             }
             AddFillLights();
+            // 2026-12-06 (build #172): the GoF2 space-station
+            // hangars, built alongside the GLB shelter. A missing
+            // mesh only loses that world's space hangar (it falls
+            // back to the GLB) — never the whole hangar.
+            EnsureSpaceHangarsBuilt();
             hangarRoot.SetActive(false);
             hangarBuilt = true;
             Debug.Log("[HangarView] Built " + built + " parts, floor top "
@@ -2040,6 +2125,11 @@ namespace Groundfire
         // once in EnsureBuilt — no runtime re-tint, no reload).
         private void ApplyHangarTheme(WorldId world)
         {
+            // 2026-12-06 (build #172): Space shows the GoF2 station
+            // hangar for this world, every other environment the GLB
+            // shelter. Called on every Show, so a visit always lands
+            // on the right shell for its environment + world.
+            ApplySpaceHangarVisibility(world);
             if (hangarPartRenderers == null)
             {
                 return;
@@ -2138,6 +2228,206 @@ namespace Groundfire
                     light.color = fillTint;
                 }
             }
+        }
+
+        // ------------------------------------------------------------------
+        // GoF2 space-station hangars (2026-12-06, build #172 — Jesse)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// The space-hangar root for a world, or null when its meshes
+        /// failed to load (that world falls back to the GLB shelter).
+        /// </summary>
+        private Transform SpaceHangarRootFor(WorldId world)
+        {
+            if (world == WorldId.Void)
+            {
+                return spaceHangarVoid;
+            }
+            if (world == WorldId.Vossk)
+            {
+                return spaceHangarVossk;
+            }
+            return spaceHangarTerran;
+        }
+
+        /// <summary>
+        /// True while the hangar should show a GoF2 station hangar:
+        /// environment Space AND this world's meshes loaded.
+        /// </summary>
+        private bool SpaceHangarActive
+        {
+            get
+            {
+                return CurrentEnvironment == HangarEnvironment.Space
+                    && SpaceHangarRootFor(GameManager.CurrentWorld) != null;
+            }
+        }
+
+        /// <summary>
+        /// Shows the GoF2 station hangar for this world when the
+        /// environment is Space, else the GLB shelter. Exactly one
+        /// shell is ever active. A world whose meshes failed to load
+        /// keeps the GLB (root null).
+        /// </summary>
+        private void ApplySpaceHangarVisibility(WorldId world)
+        {
+            bool space = CurrentEnvironment == HangarEnvironment.Space;
+            Transform root = space ? SpaceHangarRootFor(world) : null;
+            if (hangarModel != null)
+            {
+                hangarModel.gameObject.SetActive(root == null);
+            }
+            if (spaceHangarTerran != null)
+            {
+                spaceHangarTerran.gameObject.SetActive(spaceHangarTerran == root);
+            }
+            if (spaceHangarVossk != null)
+            {
+                spaceHangarVossk.gameObject.SetActive(spaceHangarVossk == root);
+            }
+            if (spaceHangarVoid != null)
+            {
+                spaceHangarVoid.gameObject.SetActive(spaceHangarVoid == root);
+            }
+        }
+
+        /// <summary>
+        /// Builds the three GoF2 station hangars under the hangar
+        /// root (all inactive — ApplySpaceHangarVisibility picks one
+        /// per visit). Terran is the low wide room (floor at the
+        /// root origin, flat 7.04 m ceiling); Vossk/Void are the bay
+        /// wall yawed +90 deg (flush arch face toward the vehicle)
+        /// and set 20 m behind it, bottom-bay floor at the root
+        /// origin. Void reuses the Vossk geometry with the
+        /// pink-shifted texture and pink light strips.
+        /// </summary>
+        private void EnsureSpaceHangarsBuilt()
+        {
+            spaceHangarTerran = BuildSpaceHangarRoot("SpaceHangarTerran",
+                TerranHangarBasePath, TerranHangarLightsPath, TerranHangarTexPath,
+                SpaceHangarTerranLightsEmission,
+                new Vector3(0f, SpaceHangarTerranFloorOffset, 0f), 0f);
+            spaceHangarVossk = BuildSpaceHangarRoot("SpaceHangarVossk",
+                VosskHangarBasePath, VosskHangarLightsPath, VosskHangarTexPath,
+                SpaceHangarVosskLightsEmission,
+                new Vector3(0f, SpaceHangarWallFloorOffset, SpaceHangarWallSetback),
+                SpaceHangarWallYaw);
+            spaceHangarVoid = BuildSpaceHangarRoot("SpaceHangarVoid",
+                VosskHangarBasePath, VosskHangarLightsPath, VoidHangarTexPath,
+                SpaceHangarVoidLightsEmission,
+                new Vector3(0f, SpaceHangarWallFloorOffset, SpaceHangarWallSetback),
+                SpaceHangarWallYaw);
+            Debug.Log("[HangarView] Space hangars built: Terran "
+                + (spaceHangarTerran != null ? "ok" : "MISSING")
+                + ", Vossk " + (spaceHangarVossk != null ? "ok" : "MISSING")
+                + ", Void " + (spaceHangarVoid != null ? "ok" : "MISSING") + ".");
+        }
+
+        /// <summary>
+        /// One GoF2 station hangar: base mesh + emissive light
+        /// strips, both double-sided, no shadow casting (the
+        /// showroom rig lights the interior, like the GLB shelter).
+        /// Returns null when the base mesh or texture is missing —
+        /// the caller falls back to the GLB shelter for that world.
+        /// </summary>
+        private Transform BuildSpaceHangarRoot(string name, string baseMeshPath,
+            string lightsMeshPath, string texPath, Color lightsEmission,
+            Vector3 localPos, float yawDeg)
+        {
+            Mesh baseMesh = Resources.Load<Mesh>(baseMeshPath);
+            if (baseMesh == null)
+            {
+                Debug.LogWarning("[HangarView] Space hangar mesh not found at Resources/"
+                    + baseMeshPath + " — " + name + " falls back to the GLB shelter.");
+                return null;
+            }
+            Texture2D tex = Resources.Load<Texture2D>(texPath);
+            if (tex == null)
+            {
+                Debug.LogWarning("[HangarView] Space hangar texture not found at Resources/"
+                    + texPath + " — " + name + " falls back to the GLB shelter.");
+                return null;
+            }
+            GameObject rootGO = new GameObject(name);
+            rootGO.transform.SetParent(hangarRoot.transform, false);
+            rootGO.transform.localPosition = localPos;
+            rootGO.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            GameObject baseGO = new GameObject(name + "_Base");
+            baseGO.transform.SetParent(rootGO.transform, false);
+            MeshFilter baseFilter = baseGO.AddComponent<MeshFilter>();
+            baseFilter.mesh = baseMesh;
+            MeshRenderer baseRenderer = baseGO.AddComponent<MeshRenderer>();
+            baseRenderer.sharedMaterial = BuildSpaceHangarMaterial(tex);
+            baseRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            baseRenderer.receiveShadows = false;
+            Mesh lightsMesh = Resources.Load<Mesh>(lightsMeshPath);
+            if (lightsMesh != null)
+            {
+                GameObject lightsGO = new GameObject(name + "_Lights");
+                lightsGO.transform.SetParent(rootGO.transform, false);
+                MeshFilter lightsFilter = lightsGO.AddComponent<MeshFilter>();
+                lightsFilter.mesh = lightsMesh;
+                MeshRenderer lightsRenderer = lightsGO.AddComponent<MeshRenderer>();
+                lightsRenderer.sharedMaterial = BuildSpaceHangarLightsMaterial(lightsEmission);
+                lightsRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lightsRenderer.receiveShadows = false;
+            }
+            else
+            {
+                Debug.LogWarning("[HangarView] Space hangar lights mesh not found at Resources/"
+                    + lightsMeshPath + " — " + name + " has no light strips.");
+            }
+            rootGO.SetActive(false);
+            return rootGO.transform;
+        }
+
+        /// <summary>
+        /// URP Lit material for a GoF2 hangar base mesh: the
+        /// converted 1024^2 texture, double-sided (the Terran room
+        /// is viewed from inside, the bay wall from the front).
+        /// </summary>
+        internal static Material BuildSpaceHangarMaterial(Texture2D tex)
+        {
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[HangarView] No usable shader found (URP Lit/Unlit missing).");
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            if (tex != null)
+            {
+                mat.SetTexture("_BaseMap", tex);
+            }
+            mat.SetFloat("_Metallic", 0.25f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            return mat;
+        }
+
+        /// <summary>
+        /// URP Lit material for a GoF2 hangar light-strip mesh: flat
+        /// emission in the world's strip colour. The strips' UVs
+        /// sample near-black texture regions, so no base map — the
+        /// glow is the emission colour alone (Terran amber, Vossk
+        /// green, Void pink).
+        /// </summary>
+        internal static Material BuildSpaceHangarLightsMaterial(Color emission)
+        {
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                Debug.LogError("[HangarView] No usable shader found (URP Lit/Unlit missing).");
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.black);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", emission);
+            mat.SetInt("_CullMode", (int)UnityEngine.Rendering.CullMode.Off);
+            return mat;
         }
 
         // ------------------------------------------------------------------

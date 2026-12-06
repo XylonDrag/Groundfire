@@ -629,8 +629,16 @@ namespace Groundfire
                 AddContact("Moon Station",
                     MoonStation.PadPositionFor(world), TownColor, playerPos);
             }
-            AddContact("World Gate",
-                JumpGateSystem.InterWorldGatePositionFor(world), GateColor, playerPos);
+            // 2026-12-06 (build #172 — Terran<->Void pair):
+            // TWO inter-world rings per world now (pair-A + the
+            // second link) — plot both, pair-A first, so the
+            // radar never hides the direct Terran<->Void ring.
+            Vector3[] worldGates = JumpGateSystem.InterWorldGatePositionsFor(world);
+            for (int i = 0; i < worldGates.Length; i++)
+            {
+                AddContact("World Gate",
+                    worldGates[i], GateColor, playerPos);
+            }
             AddContact("Jump Gate",
                 JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);
 

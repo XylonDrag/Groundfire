@@ -1826,23 +1826,28 @@ namespace Groundfire
                 // picker (its cross-world gate row is build 6).
                 // 2026-12-05 (build #145 — Void homeworld): one
                 // row PER PAIR the current world participates in
-                // — Terran gets one ("Vossk Gate"), Void gets one
-                // ("Vossk Gate"), Vossk gets two ("Terran Gate"
-                // then "Void Gate", Homeworlds order — the pair-A
-                // row first, so the world-map tap, which matches
-                // the FIRST IsInterWorldGate row, still lands on
-                // the ring the map marks). Each row carries its
-                // pair destination (InterWorldDestination) so
+                // — Terran gets two ("Vossk Gate" then "Void
+                // Gate"), Void gets two ("Vossk Gate" then
+                // "Terran Gate"), Vossk gets two ("Terran Gate"
+                // then "Void Gate"). The pair-A row is FIRST in
+                // every world (see the reorder below) — the
+                // world-map tap matches the FIRST IsInterWorldGate
+                // row, so it must land on the ring the map marks
+                // (the pair-A ring). Each row carries its pair
+                // destination (InterWorldDestination) so
                 // EngageInterWorldGate flies to the right ring.
-                foreach (WorldId otherWorld in OtherWorlds())
+                // 2026-12-06 (build #172 — Terran<->Void pair):
+                // Homeworlds order alone does NOT put pair-A
+                // first in Void (Terran sorts before Vossk there),
+                // so the pair-A destination is pulled to the
+                // front — Terran and Vossk are unchanged by it.
+                List<WorldId> others = OtherWorlds();
+                WorldId pairA = JumpGateSystem.InterWorldGatePairADestinationFor(GameManager.CurrentWorld);
+                others.Remove(pairA);
+                others.Insert(0, pairA);
+                foreach (WorldId otherWorld in others)
                 {
                     WorldId other = otherWorld;
-                    // No direct Terran<->Void ring — gate travel
-                    // between them is two hops via Vossk (the
-                    // galaxy-map trip flies straight through).
-                    // A DEST row for a non-adjacent pair would
-                    // fly the player to a ring whose far end is
-                    // the wrong world.
                     if (!JumpGateSystem.AreInterWorldPairAdjacent(GameManager.CurrentWorld, other))
                     {
                         continue;
