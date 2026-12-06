@@ -131,19 +131,26 @@ namespace Groundfire
         // starts from the bermed shore — NOT from the local height,
         // which can sit 16 m below the waterline and would drag the
         // beach (and the waterline) north of the shore with it.
-        // 2026-12-05 (build #165 — Void terrain from the reference
-        // image): the Void land is split down the middle like the
-        // image — west (local x < 0) molten lava plain, east
-        // (local x > 0) flat cyber city ground. The split feathers
-        // over local x -528..+528, the same 0.42–0.58 band #161 used
-        // for the planet-from-space texture, so the ground view and
-        // the space view agree. It runs AFTER town/road flattening
-        // and the shore berm, and the town pads are re-flattened
-        // after it — town base heights never move (the split would
-        // otherwise float or sink the towns: e.g. Dusthaven's pad
-        // is 12 m but its split ground is ~6 m). It REPLACES the
-        // Terran biome character in Void: no mountains, winter or
-        // jungle on the cyber half, no hills on the lava half.
+        // 2026-12-05 (build #170 — Jesse: reset the land/sea
+        // proportions to Default, land coloured like the image
+        // only): the #165 height split is GONE — Void heights are
+        // the default Terran-mirror pipeline again (RawHeight +
+        // town/road flattening + shore berm + BiomeHeight), so the
+        // land/sea proportions are back to Default: 70.2% of the
+        // land rect above the WaterY (-1 m) plane, 29.8% below it
+        // (measured — #165 had pushed it to 90.9% land by raising
+        // the low ground toward +2/+6 m). There is NO single land/sea
+        // proportion parameter in the code: the proportion is set by
+        // the height field against WaterY (-1 m, OceanBuilder.cs)
+        // and the fixed land rect, so restoring the pre-#165 height
+        // behaviour IS the reset. The image lives on only in the
+        // GROUND COLOURS: the Void splat branch below still paints
+        // lava-vein ground west of the split and circuit city ground
+        // east of it, and the #161 _Void ground textures are still
+        // the layer sources. VoidSplitMinX/MaxX now drive only that
+        // splat split. (world is retained in the signature —
+        // SampleHeight/OceanCarve pass it for the shore-height call;
+        // heights no longer branch on it since #170.)
         public const float VoidSplitMinX = -528f;
         public const float VoidSplitMaxX = 528f;
 
@@ -153,39 +160,8 @@ namespace Groundfire
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h);
             h = ShoreBerm(x, z, h);
-            if (world == WorldId.Void)
-            {
-                h = VoidSplitHeight(x, z, h);
-                h = FlattenNearTowns(x, z, h);
-            }
-            else
-            {
-                h = BiomeHeight(x, z, h);
-            }
+            h = BiomeHeight(x, z, h);
             return h;
-        }
-
-        // Void split height: lava plain west, city shelf east.
-        // Lava target: low molten plain (amplitude x0.35, base
-        // +2 m). City target: flat built-up shelf (amplitude
-        // x0.30, base +6 m — ~4 m above the lava plain). The
-        // blend feathers across the split band and fades to the
-        // unmodified height at the shores, so the bermed
-        // shoreline never moves (same pattern as BiomeHeight).
-        // Outside the land rect the shore feather is 0, so the
-        // ocean carve and the sub-lava gap (#162) are untouched.
-        // The deepest lava hollows can dip to ~-8 m and the
-        // deepest city hollows to ~-3 m — dry land, never lava:
-        // IsInLava requires outside the land rect (and Timberfall
-        // already sits at -7 m in the old mirror).
-        private static float VoidSplitHeight(float x, float z, float h)
-        {
-            float cityBias = SmoothStep(VoidSplitMinX, VoidSplitMaxX, x);
-            float lava = h * 0.35f + 2f;
-            float city = h * 0.30f + 6f;
-            float split = Mathf.Lerp(lava, city, cityBias);
-            float shore = SmoothStep(20f, 80f, ShoreDistance(x, z));
-            return Mathf.Lerp(h, split, shore);
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height

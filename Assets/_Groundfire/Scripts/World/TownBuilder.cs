@@ -2230,6 +2230,7 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 BuildVoidInfill(glassByTaper, warmWindows, warmGold, warmRose);
+                BuildVoidCityBlocks(glassByTaper, warmWindows, warmGold, warmRose);
             }
 
             // Glass bodies, one combined mesh per (taper, material).
@@ -2526,9 +2527,213 @@ namespace Groundfire
             Debug.Log("[TownBuilder] Void infill: " + placed + " buildings over the landmass.");
         }
 
+        // 2026-12-05 (build #170 — Jesse: keep the buildings where
+        // they are, add a lot more on the land where there are no
+        // roads). Second pass over the same land rect: a 30 m grid
+        // offset by (15, 15) m, so the new blocks sit in the gaps
+        // between the first-pass towers. The first pass is NOT
+        // touched — its grid, jitter, sizes and hashes are identical,
+        // so every one of its 23,426 buildings stays exactly where
+        // it is. The new blocks are smaller (6–10 m wide, 6–20 m
+        // tall) with tighter jitter (±2 m), and each one must clear
+        // a 2 m gap to every kept first-pass neighbour, so the city
+        // densifies without the blocks ever intersecting the towers.
+        // Same keep rules as the first pass (inside the rect, >150 m
+        // from town centres, >30 m from the SkyStation projection,
+        // DistanceToRoad > 12 + w/2) and the same combined meshes —
+        // zero new draw calls, zero new GameObjects. Hash salts
+        // 101–109 so the second pass's random values never collide
+        // with the first pass's salts 1–9 at the same cell.
+        private void BuildVoidCityBlocks(List<Matrix4x4>[,] glassByTaper,
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
+        {
+            const float spacing = 30f;
+            const float offset = 15f;
+            const float townExclusion = 150f;
+            const float skyExclusion = 30f;
+            const float roadClearance = 12f;
+            const float minGap = 2f;
+            float xMin = WorldData.LandMinXFor(WorldId.Void);
+            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float zMin = WorldData.LandMinZ;
+            float zMax = WorldData.LandMaxZ;
+            TownId[] towns = WorldData.GroundTownsFor(WorldId.Void);
+            Vector2[] townCentres = new Vector2[towns.Length];
+            for (int i = 0; i < towns.Length; i++)
+            {
+                Vector3 p = WorldData.TownPos(towns[i]);
+                townCentres[i] = new Vector2(p.x, p.z);
+            }
+            // SkyStation ground projection — the find-me beam drops from
+            // the floating platform, so keep its footprint clear.
+            Vector2 skyGround = new Vector2(
+                WorldData.VoidOffsetX + OceanBuilder.SkyStationCentre.x,
+                OceanBuilder.SkyStationCentre.z);
+            int nx = Mathf.FloorToInt((xMax - xMin) / spacing) + 1;
+            int nz = Mathf.FloorToInt((zMax - zMin) / spacing) + 1;
+            int placed = 0;
+            for (int jx = 0; jx < nx; jx++)
+            {
+                for (int jz = 0; jz < nz; jz++)
+                {
+                    // Tighter jitter (+-2 m) than the first pass: the
+                    // blocks sit between towers, so there is less
+                    // room to wander.
+                    float x = xMin + offset + jx * spacing + (InfillHash(jx, jz, 101) - 0.5f) * 4f;
+                    float z = zMin + offset + jz * spacing + (InfillHash(jx, jz, 102) - 0.5f) * 4f;
+                    // Outside the rect is lava sea (beach ramp down to
+                    // the seabed) — jitter must never put a block there.
+                    if (x < xMin || x > xMax || z < zMin || z > zMax)
+                    {
+                        continue;
+                    }
+                    // Town cores own their ring (to 125 m) + hero (to
+                    // 124 m) + garage + driveway — 150 m clears them all
+                    // with a half-width to spare.
+                    bool blocked = false;
+                    for (int t = 0; t < townCentres.Length; t++)
+                    {
+                        float dx = x - townCentres[t].x;
+                        float dz = z - townCentres[t].y;
+                        if (dx * dx + dz * dz <= townExclusion * townExclusion)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if (blocked)
+                    {
+                        continue;
+                    }
+                    float sdx = x - skyGround.x;
+                    float sdz = z - skyGround.y;
+                    if (sdx * sdx + sdz * sdz <= skyExclusion * skyExclusion)
+                    {
+                        continue;
+                    }
+                    float w = 6f + InfillHash(jx, jz, 103) * 4f;
+                    float d = 6f + InfillHash(jx, jz, 104) * 4f;
+                    float h = 6f + InfillHash(jx, jz, 105) * 14f;
+                    // Clearance is per-building (12 m + half-width), so
+                    // no block ever touches a road.
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + w * 0.5f)
+                    {
+                        continue;
+                    }
+                    // 2 m clearance to every kept first-pass tower in
+                    // the four cells around this one — without it the
+                    // 21 m diagonal spacing would let the blocks
+                    // intersect the (up to 24 m wide) towers.
+                    if (!ClearOfFirstPassTowers(jx, jz, x, z, w, minGap, townCentres, skyGround))
+                    {
+                        continue;
+                    }
+                    float y = TerrainGenerator.SampleHeight(x, z);
+                    // City-block yaw: 0 or 90 degrees, so the blocks
+                    // read as planned blocks rather than a radial fan.
+                    float yaw = InfillHash(jx, jz, 106) < 0.5f ? 0f : 90f;
+                    Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+                    Matrix4x4 towerMatrix = Matrix4x4.TRS(
+                        new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
+                    int taperIdx = (int)(InfillHash(jx, jz, 107) * 3f) % 3;
+                    int glassIdx = (int)(InfillHash(jx, jz, 108) * 2f) % 2;
+                    glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
+                    // One lit window band at mid-height (beltY 0.05),
+                    // same taper math as the first pass; 3 in 4 lit,
+                    // tone cycles the three warm lists (all cyan in Void).
+                    int variant = (int)(InfillHash(jx, jz, 109) * 4f) % 4;
+                    if (variant != 0)
+                    {
+                        float taper = 0.62f + 0.10f * taperIdx;
+                        float slope = (1f - taper) * 0.5f;
+                        float half = 0.5f - slope * (0.05f + 0.5f);
+                        float s = 2f * half + 0.04f;
+                        List<Matrix4x4> target = variant == 1 ? warmWindows
+                            : (variant == 2 ? warmGold : warmRose);
+                        target.Add(towerMatrix * Matrix4x4.TRS(
+                            new Vector3(0f, 0.05f, 0f), Quaternion.identity,
+                            new Vector3(s, 1.2f / h, s)));
+                    }
+                    placed++;
+                }
+            }
+            Debug.Log("[TownBuilder] Void city blocks: " + placed + " second-pass buildings.");
+        }
+
+        // Was the first-pass tower at grid cell (ix, iz) kept, and if
+        // so where and how wide? Re-derives the first pass's own
+        // grid/hashes/rules for that one cell (position from salts
+        // 1/2, width from salt 3, same rect/town/SkyStation/road
+        // rules) — the first pass itself is untouched, so this always
+        // agrees with what it placed. Cells outside the first pass's
+        // grid fall outside the rect and return false.
+        private bool FirstPassTowerKept(int ix, int iz, out float x, out float z, out float w,
+            Vector2[] townCentres, Vector2 skyGround)
+        {
+            float xMin = WorldData.LandMinXFor(WorldId.Void);
+            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float zMin = WorldData.LandMinZ;
+            float zMax = WorldData.LandMaxZ;
+            x = xMin + ix * 30f + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
+            z = zMin + iz * 30f + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
+            w = 14f + InfillHash(ix, iz, 3) * 10f;
+            if (x < xMin || x > xMax || z < zMin || z > zMax)
+            {
+                return false;
+            }
+            for (int t = 0; t < townCentres.Length; t++)
+            {
+                float dx = x - townCentres[t].x;
+                float dz = z - townCentres[t].y;
+                if (dx * dx + dz * dz <= 150f * 150f)
+                {
+                    return false;
+                }
+            }
+            float sdx = x - skyGround.x;
+            float sdz = z - skyGround.y;
+            if (sdx * sdx + sdz * sdz <= 30f * 30f)
+            {
+                return false;
+            }
+            if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= 12f + w * 0.5f)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        // Is the candidate block at (x, z, w) at least minGap clear
+        // of every kept first-pass tower in the four cells around
+        // it? Gap = centre distance minus half-widths, the same
+        // measure the first pass's gap notes use.
+        private bool ClearOfFirstPassTowers(int jx, int jz, float x, float z, float w, float minGap,
+            Vector2[] townCentres, Vector2 skyGround)
+        {
+            for (int ox = jx; ox <= jx + 1; ox++)
+            {
+                for (int oz = jz; oz <= jz + 1; oz++)
+                {
+                    if (!FirstPassTowerKept(ox, oz, out float tx, out float tz, out float tw,
+                        townCentres, skyGround))
+                    {
+                        continue;
+                    }
+                    float dx = x - tx;
+                    float dz = z - tz;
+                    if (Mathf.Sqrt(dx * dx + dz * dz) - (tw + w) * 0.5f < minGap)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         // Deterministic 0..1 hash of a grid cell — stable across loads,
         // and mirrored in build166/verify_build166.py (same integer
         // ops), so the verifier reproduces the placement counts.
+        // Build #170's second pass reuses it with salts 101–109.
         private static float InfillHash(int ix, int iz, int salt)
         {
             uint h = (uint)ix * 374761393u + (uint)iz * 668265263u + (uint)salt * 974634u;
