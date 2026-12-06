@@ -1193,9 +1193,15 @@ namespace Groundfire
             ApplyGateDiscTexture(discMat, world);
             dmr.sharedMaterial = discMat;
 
-            // 4 rim beacons (emissive cyan, glow:false so they stay
-            // full-bright — the day/night cycle never dims them).
-            Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
+            // 4 rim beacons (emissive pink in the Void world,
+            // cyan in Terran, green in Vossk — glow:false so they
+            // stay full-bright; the day/night cycle never dims
+            // them). 2026-12-06 (build #173): the Void beacons
+            // were ThemeColor-rotated cyan (violet ~288 deg);
+            // now an explicit pink.
+            Material beaconMat = WorldMaterials.GetEmissive(world == WorldId.Void
+                ? new Color(2.0f, 0.2f, 1.4f)
+                : WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);
             for (int i = 0; i < 4; i++)
             {
                 float a = 45f + i * 90f;
@@ -1242,10 +1248,14 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// A tall faint cyan column from the ground to the gate, so
+        /// A tall faint pink column in the Void world (cyan in
+        /// Terran, green in Vossk) from the ground to the gate, so
         /// the sky gate can be found from anywhere in the world.
         /// Ground gate only — the return gate is 300 m from the
         /// station and needs no beacon.
+        /// 2026-12-06 (build #173): the Void column was the
+        /// ThemeColor-rotated cyan (violet ~293 deg); now an
+        /// explicit pink.
         /// </summary>
         private void BuildLightColumn(Vector3 gatePos, float height, WorldId world = WorldId.Terran)
         {
@@ -1255,7 +1265,9 @@ namespace Groundfire
             col.transform.localScale = new Vector3(6f, height * 0.5f, 6f);
             UnityEngine.Object.Destroy(col.GetComponent<Collider>());
             col.GetComponent<MeshRenderer>().sharedMaterial =
-                MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), world));
+                MakeTransparentUnlit(world == WorldId.Void
+                    ? new Color(1.0f, 0.2f, 0.73f, 0.06f)
+                    : WorldTheme.ThemeColor(new Color(0.2f, 0.8f, 1.0f, 0.06f), world));
         }
 
         // --- mesh builders ---

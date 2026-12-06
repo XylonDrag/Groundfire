@@ -820,17 +820,19 @@ namespace Groundfire
 
         // 2026-12-05 (build #165 — Void terrain from the reference
         // image): the city-half ground — near-black navy base with
-        // a cyan circuit grid on a 32 px lattice, like the image's
+        // a pink circuit grid on a 32 px lattice, like the image's
         // right half, plus a few pink dots (the image's pink is
         // accent dots, never a wash). Tileable by construction:
         // the grid lines wrap on the 32 px lattice and the dots
         // sit on lattice intersections, so no seam at the tile
         // edge. Colours sampled from the #161 palette (city
-        // near-black #0A0A1A, cyan #00E8E8, pink accent).
+        // near-black #0A0A1A, pink grid, pink accent).
+        // 2026-12-06 (build #173): the grid was cyan #00E8E8 in
+        // #165; Jesse asked for all Void light blue to go pink.
         private static Texture2D BuildVoidCityGroundTexture(int size, int seed)
         {
             Color baseCol = new Color(0.039f, 0.039f, 0.102f);
-            Color gridCol = new Color(0.0f, 0.91f, 0.91f);
+            Color gridCol = new Color(0.91f, 0.00f, 0.61f);
             Color dotCol = new Color(0.75f, 0.13f, 0.50f);
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             Color[] px = new Color[size * size];

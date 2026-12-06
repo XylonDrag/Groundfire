@@ -797,15 +797,20 @@ namespace Groundfire
             planetMat.SetFloat("_Smoothness", 0.4f);
             mr.sharedMaterial = planetMat;
 
-            // Atmosphere: slightly larger sphere, faint cyan haze,
-            // double-sided, no depth write (the planet shows
-            // through; the shell just tints the limb).
+            // Atmosphere: slightly larger sphere, faint pink haze
+            // in the Void world (build #173 — was cyan, rotated
+            // violet by ThemeColor; now an explicit pink), faint
+            // cyan in Terran, green in Vossk. Double-sided, no
+            // depth write (the planet shows through; the shell
+            // just tints the limb).
             GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
             MeshRenderer amr = atmo.AddComponent<MeshRenderer>();
-            amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
+            amr.sharedMaterial = JumpGateSystem.MakeTransparentUnlit(world == WorldId.Void
+                ? new Color(1.00f, 0.40f, 0.80f, 0.08f)
+                : WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
         }
 
         private Texture2D BuildPlanetTexture(WorldId world)
@@ -820,8 +825,8 @@ namespace Groundfire
             // 2026-12-05 (build #161 — Void homeworld look, Jesse's
             // reference image): the Void planet is painted by the
             // branch inside the pixel loop below — left half purple
-            // lava with cyan veins, right half dark cybernetic city
-            // with cyan circuits and pink dots — so the four colours
+            // lava with pink veins, right half dark cybernetic city
+            // with pink circuits and pink dots — so the four colours
             // here serve Terran / Vossk only now. The atmosphere
             // tint above already goes through ThemeColor, which is
             // pink-aware for Void (build #147), so the haze reads
@@ -841,12 +846,14 @@ namespace Groundfire
                     // 2026-12-05 (build #161 — Void homeworld look,
                     // Jesse's reference image): the Void planet from
                     // orbit wears the image — left half purple lava
-                    // with cyan veins, right half dark cybernetic
-                    // city with cyan circuits and pink dots, soft
+                    // with pink veins, right half dark cybernetic
+                    // city with pink circuits and pink dots, soft
                     // transition between them. No ice caps, no white
                     // clouds: the image has neither. Terran / Vossk
                     // fall through to the ocean / land / desert /
                     // ice / cloud path below, byte-identical.
+                    // 2026-12-06 (build #173): veins and circuits
+                    // were cyan in #161.
                     if (world == WorldId.Void)
                     {
                         float cityBias = Mathf.SmoothStep(0.42f, 0.58f, u);
@@ -865,9 +872,12 @@ namespace Groundfire
                         Color cVoid;
                         if (nVoid > threshold)
                         {
-                            // City: near-black purple-navy + cyan
+                            // City: near-black purple-navy + pink
                             // circuit grid, pink dots at sparse
                             // nodes (the image's two pink circles).
+                            // 2026-12-06 (build #173): the circuits
+                            // were cyan in #161; Jesse asked for all
+                            // Void light blue to go pink.
                             cVoid = new Color(0.05f, 0.03f, 0.10f);
                             float fu = u * 48f;
                             float fv = v * 24f;
@@ -884,7 +894,7 @@ namespace Groundfire
                             {
                                 line = Mathf.Max(line, 1f - Mathf.SmoothStep(0.06f, 0.14f, gy));
                             }
-                            cVoid = Color.Lerp(cVoid, new Color(0.15f, 0.80f, 1.0f), line);
+                            cVoid = Color.Lerp(cVoid, WorldTheme.VoidPinkGlow, line);
                             if (Hash2(cellX + 311, cellY + 173) > 0.96f)
                             {
                                 float d = Mathf.Sqrt(gx * gx + gy * gy);
@@ -894,13 +904,15 @@ namespace Groundfire
                         }
                         else
                         {
-                            // Lava: purple / magenta mottling + cyan
+                            // Lava: purple / magenta mottling + pink
                             // veins where the noise crosses 0.5. The
                             // vein noise runs at 12 / 25 cells across
-                            // the planet (6 / 12 made broad cyan
-                            // lakes, 24 / 47 made a cyan wash — see
+                            // the planet (6 / 12 made broad pink
+                            // lakes, 24 / 47 made a pink wash — see
                             // BUILD161). Cell size ~40 / 20 px, the
                             // same proportions as the lava texture.
+                            // 2026-12-06 (build #173): the veins were
+                            // cyan in #161.
                             float vn = 0.65f * Noise2(u * 12f, v * 6f)
                                 + 0.35f * Noise2(u * 25f + 5.1f, v * 12f + 2.2f);
                             float ridge = 1f - Mathf.Abs(2f * vn - 1f);
@@ -912,7 +924,7 @@ namespace Groundfire
                                 cVoid = Color.Lerp(cVoid, new Color(0.72f, 0.28f, 0.80f),
                                     Mathf.Clamp01((vn - 0.72f) * 4f));
                             }
-                            cVoid = Color.Lerp(cVoid, new Color(0.25f, 0.90f, 1.0f), vein);
+                            cVoid = Color.Lerp(cVoid, new Color(1.00f, 0.25f, 0.75f), vein);
                         }
                         pixels[y * w + x] = cVoid;
                         continue;

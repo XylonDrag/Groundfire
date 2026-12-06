@@ -210,13 +210,14 @@ namespace Groundfire
         // is new.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
         // reference image): this Void branch is near-black metal +
-        // cyan glow now, not pink — pink stays only as the accent
+        // pink glow now — pink stays only as the accent
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
+        // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(WorldTheme.VoidCyan);
+                return GetEmissive(WorldTheme.VoidPinkGlow);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.65f, 1.0f, 0.30f))
@@ -238,13 +239,14 @@ namespace Groundfire
         // is new.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
         // reference image): this Void branch is near-black metal +
-        // cyan glow now, not pink — pink stays only as the accent
+        // pink glow now — pink stays only as the accent
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
+        // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowGoldFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(WorldTheme.VoidCyanDeep);
+                return GetEmissive(WorldTheme.VoidPinkDeep);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.75f, 1.0f, 0.35f))
@@ -262,13 +264,14 @@ namespace Groundfire
         // is new.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
         // reference image): this Void branch is near-black metal +
-        // cyan glow now, not pink — pink stays only as the accent
+        // pink glow now — pink stays only as the accent
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
+        // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material WarmWindowRoseFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(WorldTheme.VoidCyanPale);
+                return GetEmissive(WorldTheme.VoidPinkPale);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.35f))
@@ -427,13 +430,14 @@ namespace Groundfire
         // is new.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
         // reference image): this Void branch is near-black metal +
-        // cyan glow now, not pink — pink stays only as the accent
+        // pink glow now — pink stays only as the accent
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
+        // 2026-12-06 (build #173): the glow was cyan in #161.
         public static Material NeonBlueFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(WorldTheme.VoidCyan);
+                return GetEmissive(WorldTheme.VoidPinkGlow);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent)
@@ -451,13 +455,14 @@ namespace Groundfire
         // is new.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
         // reference image): this Void branch is near-black metal +
-        // cyan glow now, not pink — pink stays only as the accent
+        // pink glow now — pink stays only as the accent
         // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
+        // 2026-12-06 (build #173): the dash was cyan in #161.
         public static Material DashWhiteFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(new Color(0.35f, 0.85f, 1.0f));
+                return GetEmissive(new Color(1.00f, 0.35f, 0.78f));
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.55f))
@@ -572,7 +577,10 @@ namespace Groundfire
                 }
                 polyTowerMaterialVoid = new Material(baseMat.shader);
                 polyTowerMaterialVoid.CopyPropertiesFromMaterial(baseMat);
-                polyTowerMaterialVoid.SetColor("_BaseColor", new Color(0.55f, 0.85f, 1.0f));
+                // 2026-12-06 (build #173): pink tint — was cyan
+                // (0.55, 0.85, 1.0) in #161; same saturation/value,
+                // hue-matched to the 320 deg pink.
+                polyTowerMaterialVoid.SetColor("_BaseColor", new Color(1.00f, 0.55f, 0.85f));
                 return polyTowerMaterialVoid;
             }
             if (world == WorldId.Vossk)
@@ -985,14 +993,21 @@ namespace Groundfire
         public static readonly Color VoidPinkAccent = new Color(0.75f, 0.13f, 0.50f); // #C02080
         public static readonly Color VoidPinkDark = new Color(0.19f, 0.13f, 0.19f);   // #302030
         // 2026-12-05 (build #161 — Void homeworld look): the
-        // city's glow is cyan now, not pink — sampled from the
-        // reference image's circuit lines / lava veins (circuit cyan
+        // city's glow was cyan then, sampled from the reference
+        // image's circuit lines / lava veins (circuit cyan
         // anti-aliased mean (0.36,0.51,0.67); these emissive values
-        // are the vivid end of that family). Pink stays only as the
-        // accent (VoidPinkAccent beacons + lava hotspots).
-        public static readonly Color VoidCyan = new Color(0.15f, 0.80f, 1.0f);      // circuit cyan
-        public static readonly Color VoidCyanDeep = new Color(0.10f, 0.55f, 1.0f);   // deep circuit blue
-        public static readonly Color VoidCyanPale = new Color(0.55f, 0.95f, 1.0f);   // pale cyan
+        // are the vivid end of that family). Pink stayed only as
+        // the accent (VoidPinkAccent beacons + lava hotspots).
+        // 2026-12-06 (build #173, Jesse: all Void light blue to
+        // Void pink): the glow is pink again — the three tones
+        // below are the same saturation/value as the cyan trio,
+        // hue-matched to the 320 deg pink (VoidPinkGlow vivid,
+        // VoidPinkDeep == VoidPinkAccent, VoidPinkPale light).
+        // The old VoidCyan* names are gone; every use site now
+        // reads one of the three pink names.
+        public static readonly Color VoidPinkGlow = new Color(1.00f, 0.15f, 0.72f);  // vivid hot pink
+        public static readonly Color VoidPinkDeep = new Color(0.75f, 0.13f, 0.50f);  // == VoidPinkAccent
+        public static readonly Color VoidPinkPale = new Color(1.00f, 0.55f, 0.85f);  // pale pink
 
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
@@ -1761,11 +1776,12 @@ namespace Groundfire
             // 2026-12-05 (build #147 — Void homeworld): Void
             // windows glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
-            // cyan now, like the image's circuits — pink stays
-            // only as the beacon accent.
+            // pink again (build #173) — was cyan in #161, like
+            // the image's circuits; pink stays only as the beacon
+            // accent.
             if (world == WorldId.Void)
             {
-                return WorldTheme.VoidCyan;
+                return WorldTheme.VoidPinkGlow;
             }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
@@ -1788,10 +1804,11 @@ namespace Groundfire
             // 2026-12-05 (build #147 — Void homeworld): Void lamps
             // glow pink, not cyan/green.
             // 2026-12-05 (build #161 — Void homeworld look):
-            // cyan now, like the image's circuits.
+            // pink again (build #173) — was cyan in #161, like
+            // the image's circuits.
             if (world == WorldId.Void)
             {
-                return new Color(0.20f, 0.90f, 1.0f);
+                return new Color(1.00f, 0.20f, 0.73f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
@@ -1803,10 +1820,11 @@ namespace Groundfire
             // 2026-12-05 (build #147 — Void homeworld): Void signs
             // are pink-white, not ice-blue/green.
             // 2026-12-05 (build #161 — Void homeworld look):
-            // ice-cyan now, like the image's circuits.
+            // pink-white again (build #173) — was ice-cyan in #161,
+            // like the image's circuits.
             if (world == WorldId.Void)
             {
-                return new Color(0.75f, 0.95f, 1.0f);
+                return new Color(1.00f, 0.75f, 0.92f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
@@ -1838,10 +1856,11 @@ namespace Groundfire
             // 2026-12-05 (build #147 — Void homeworld): every Void
             // town's neon is the accent pink, same one-faction rule.
             // 2026-12-05 (build #161 — Void homeworld look):
-            // cyan now, like the image's circuits.
+            // pink again (build #173) — was cyan in #161, like
+            // the image's circuits.
             if (WorldData.WorldOf(town) == WorldId.Void)
             {
-                return WorldTheme.VoidCyan;
+                return WorldTheme.VoidPinkGlow;
             }
             switch (town)
             {
@@ -2082,8 +2101,9 @@ namespace Groundfire
             // the platform is near-black now, like the image's city
             // ground — the old ThemeColor grey read pink-white.
             // Rim / lights / mast / beacon below are untouched
-            // (rim + lights follow NeonBlueFor, now cyan; the
-            // beacon stays VoidPinkAccent, the image's pink dot).
+            // (rim + lights follow NeonBlueFor, now pink — build
+            // #173, was cyan in #161; the beacon stays
+            // VoidPinkAccent, the image's pink dot).
             PropMeshUtil.CreateCombined("SkyPlatformVoid", skyRoot.transform, PropMeshUtil.Cylinder,
                 disc, WorldMaterials.Get(new Color(0.06f, 0.05f, 0.10f), 0.4f, 0.6f), false);
 
@@ -2114,8 +2134,11 @@ namespace Groundfire
             List<Matrix4x4> beam = new List<Matrix4x4>();
             beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
                 Quaternion.identity, new Vector3(3f, 80f, 3f)));
+            // 2026-12-06 (build #173): explicit pink beam — the
+            // ThemeColor rotation of the old cyan read violet
+            // (hue ~293 deg), not the Void pink.
             PropMeshUtil.CreateCombined("SkyBeamVoid", skyRoot.transform, PropMeshUtil.Cylinder,
-                beam, WorldMaterials.GetTransparentUnlit(WorldTheme.ThemeColor(new Color(0.25f, 0.6f, 1f, 0.10f), world)), false);
+                beam, WorldMaterials.GetTransparentUnlit(new Color(1.00f, 0.25f, 0.75f, 0.10f)), false);
 
             // Perimeter lights around the rim.
             List<Matrix4x4> rimLights = new List<Matrix4x4>();
@@ -2400,8 +2423,9 @@ namespace Groundfire
         // this fills the REST of the Void landmass with cheap tapered
         // glass towers on a 30 m grid — the same combined meshes as
         // the hero towers (glassByTaper, one draw call per taper/tint),
-        // one cyan window band per lit tower in the warm-window lists
-        // (in Void all three window tones are cyan, #161). Simulated
+        // one pink window band per lit tower in the warm-window lists
+        // (in Void all three window tones are pink, #173 — cyan
+        // in #161). Simulated
         // counts (build166/verify_build166.py mirrors this method
         // exactly): 24,924 grid points, 23,426 kept, ~492k tris,
         // ~984k verts, ~30 MB vertex data; the Void city totals
@@ -2507,7 +2531,7 @@ namespace Groundfire
                     glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
                     // One lit window band at mid-height (beltY 0.05),
                     // same taper math as AddGlassTowerTrim; 3 in 4 lit,
-                    // tone cycles the three warm lists (all cyan in Void).
+                    // tone cycles the three warm lists (all pink in Void, #173).
                     int variant = (int)(InfillHash(ix, iz, 9) * 4f) % 4;
                     if (variant != 0)
                     {
@@ -2640,7 +2664,7 @@ namespace Groundfire
                     glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
                     // One lit window band at mid-height (beltY 0.05),
                     // same taper math as the first pass; 3 in 4 lit,
-                    // tone cycles the three warm lists (all cyan in Void).
+                    // tone cycles the three warm lists (all pink in Void, #173).
                     int variant = (int)(InfillHash(jx, jz, 109) * 4f) % 4;
                     if (variant != 0)
                     {

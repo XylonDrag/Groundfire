@@ -196,10 +196,10 @@ namespace Groundfire
         // lava-ringed cybernetic city has NO natural props, so this
         // is deliberately NOT ScatterForWorld with a new offset:
         //   INCLUDED — road/town signs + crates (same scatter as
-        //     Terran/Vossk, dark metal crates, cyan-lit sign boards)
-        //     and cyan-lit conduit pylons lining every Void road.
-        // 2026-12-05 (build #161 — Void homeworld look): cyan now,
-        // was pink-lit (see ScatterVoidCity).
+        //     Terran/Vossk, dark metal crates, pink-lit sign boards)
+        //     and pink-lit conduit pylons lining every Void road.
+        // 2026-12-05 (build #161 — Void homeworld look): pink-lit
+        // again (build #173) — was cyan in #161 (see ScatterVoidCity).
         //   OMITTED — trees (desert + all five regions), rocks,
         //     coral / kelp (the lava seabed holds no ocean life),
         //     region vegetation, savanna grass. The town terrace
@@ -246,10 +246,11 @@ namespace Groundfire
             // are NOT translated below.
             ScatterVoidPylons(pylons, pylonGlow);
 
-            // Dark gunmetal crates, dark sign posts, cyan-lit sign
+            // Dark gunmetal crates, dark sign posts, pink-lit sign
             // boards — the cybernetic-city palette, not wood.
-            // 2026-12-05 (build #161 — Void homeworld look): cyan
-            // now, like the image's circuits (was VoidPinkAccent).
+            // 2026-12-05 (build #161 — Void homeworld look): pink
+            // now (build #173) — was cyan in #161, like the
+            // image's circuits (was VoidPinkAccent before #161).
             PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
                 PropModel("Crate", PropMeshUtil.Cube),
                 Translate(crates, offsetX), WorldMaterials.Get(new Color(0.15f, 0.17f, 0.21f)), false);
@@ -258,16 +259,16 @@ namespace Groundfire
                 Translate(signPosts, offsetX), WorldMaterials.Get(new Color(0.20f, 0.18f, 0.24f)), false);
             PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
                 PropModel("SignBoard", PropMeshUtil.Cube),
-                Translate(signBoards, offsetX), WorldMaterials.GetEmissive(WorldTheme.VoidCyan), false);
+                Translate(signBoards, offsetX), WorldMaterials.GetEmissive(WorldTheme.VoidPinkGlow), false);
             PropMeshUtil.CreateCombined("PropPylons" + nameSuffix, parent,
                 PropModel("SignPost", PropMeshUtil.Cylinder),
                 pylons, WorldMaterials.Get(new Color(0.20f, 0.18f, 0.24f)), false);
             PropMeshUtil.CreateCombined("PropPylonGlow" + nameSuffix, parent, PropMeshUtil.Cube,
-                pylonGlow, WorldMaterials.GetEmissive(WorldTheme.VoidCyan), false);
+                pylonGlow, WorldMaterials.GetEmissive(WorldTheme.VoidPinkGlow), false);
         }
 
-        // Cyan-lit conduit pylons lining the Void roads: 12 m dark
-        // posts with a cyan glow cap, one per VoidPylonSpacingM
+        // Pink-lit conduit pylons lining the Void roads: 12 m dark
+        // posts with a pink glow cap, one per VoidPylonSpacingM
         // along every road polyline, alternating sides 6.5 m off
         // the centreline (outside the 8 m road + glow strips).
         // Skipped near town centres (the towns have their own

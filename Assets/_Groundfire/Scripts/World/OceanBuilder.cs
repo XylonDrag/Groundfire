@@ -360,7 +360,9 @@ namespace Groundfire
                     };
                     s.Metallic = new float[] { 0f, 0.35f, 0.05f, 0.35f, 0.35f, 0.30f, 0.15f };
                     s.Smoothness = new float[] { 0.5f, 0.55f, 0.5f, 0.70f, 0.93f, 0.5f, 0.5f };
-                    // Glass top glows cyan like the old SkyTowerGlass.
+                    // Glass top glows cyan like the old SkyTowerGlass
+                    // (pink in the Void world — GetSpec overrides the
+                    // emissive for Void, build #173).
                     s.EmissiveIndex = 4;
                     s.Emissive = new Color(0.20f, 0.85f, 1f);
                     break;
@@ -381,6 +383,17 @@ namespace Groundfire
                     s.Colors[i] = WorldTheme.ThemeColor(s.Colors[i], world);
                 }
                 s.Emissive = WorldTheme.ThemeColor(s.Emissive, world);
+            }
+            // 2026-12-06 (build #173 — Void cyan to pink): in the
+            // Void world the structure emissive glows pink, not
+            // cyan. Only the emissive moves — the tower body keeps
+            // its dark metal. Only the CupolaTurret spec carries an
+            // emissive (EmissiveIndex >= 0), and the Void world's
+            // only structure placement is that tower on the Void
+            // SkyStation, so this branch is that one glow.
+            if (world == WorldId.Void && s.EmissiveIndex >= 0)
+            {
+                s.Emissive = WorldTheme.VoidPinkGlow;
             }
             return s;
         }
@@ -727,9 +740,9 @@ namespace Groundfire
         // nothing swims under it to see. The seabed below it is
         // never visible through it.
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
-        // reference image): the lava is purple with cyan glowing
+        // reference image): the lava is purple with pink glowing
         // veins now, not orange/red — the same vein texture drives
-        // the albedo and the emission, so the veins glow cyan and
+        // the albedo and the emission, so the veins glow pink and
         // the purple base glows dimly. _BaseColor is white so the
         // texture's own colours pass through; the _BaseMap scroll
         // in Update moves the emission with it (URP Lit samples
@@ -1200,15 +1213,17 @@ namespace Groundfire
         }
 
         // 2026-12-05 (build #161 — Void homeworld look, Jesse's
-        // reference image): the lava's purple + cyan-vein texture.
+        // reference image): the lava's purple + pink-vein texture.
         // Deep purple base, magenta mottling, hot-pink peaks, and a
-        // cyan vein network where the combined noise crosses 0.5 —
+        // pink vein network where the combined noise crosses 0.5 —
         // the same colours the reference image's lava half wears
         // (sampled: base median (0.45,0.16,0.61), pink (0.65,0.24,
-        // 0.75), veins light cyan-blue). Tileable in both axes
+        // 0.75), veins hot pink). Tileable in both axes
         // (periodic lattice noise, see LavaNoise), so the 40x40
         // repeat shows no seams. The texture drives the albedo and
         // the emission map together (see BuildLava).
+        // 2026-12-06 (build #173): the veins were light cyan-blue
+        // in #161; Jesse asked for all Void light blue to go pink.
         private static Texture2D BuildLavaVeinTexture(int size, int seed)
         {
             // 2026-12-05 (build #165): mipmaps on — the texture is
@@ -1237,10 +1252,11 @@ namespace Groundfire
                             Mathf.Clamp01((n2 - 0.72f) * 4f));
                     }
                     // Veins: ridges where the combined noise crosses
-                    // 0.5 — thin bright cyan lines, like the image.
+                    // 0.5 — thin bright pink lines (build #173; cyan
+                    // in #161, like the image).
                     float ridge = 1f - Mathf.Abs(2f * n - 1f);
                     float vein = Mathf.SmoothStep(0.80f, 0.95f, ridge);
-                    c = Color.Lerp(c, new Color(0.25f, 0.90f, 1.0f), vein);
+                    c = Color.Lerp(c, new Color(1.00f, 0.25f, 0.75f), vein);
                     pixels[y * size + x] = c;
                 }
             }
