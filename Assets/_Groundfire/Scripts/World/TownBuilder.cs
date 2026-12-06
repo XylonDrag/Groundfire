@@ -1038,6 +1038,10 @@ namespace Groundfire
         /// (Start applies u = 0 synchronously), so these values
         /// only stand for a single frame — they are the shifted
         /// u = 0 keyframe values, rounded to two decimals.
+        /// 2026-12-05 (build #154 — Void always dark): the Void
+        /// values below are the deep-night keyframe values, not a
+        /// sunset — the Void keyframe set is night at every u, so
+        /// the first frame after a world change is already dark.
         /// </summary>
         public static void Apply(WorldId world)
         {
@@ -1063,12 +1067,12 @@ namespace Groundfire
                 sky.SetFloat("_SunSize", 0.06f);
                 sky.SetFloat("_AtmosphereThickness", 1.8f);
                 sky.SetColor("_SkyTint", voidWorld
-                    ? new Color(0.55f, 0.20f, 0.42f)
+                    ? new Color(0.02f, 0.03f, 0.10f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
-                    ? new Color(0.38f, 0.18f, 0.30f)
+                    ? new Color(0.02f, 0.02f, 0.06f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
-                sky.SetFloat("_Exposure", 1.3f);
+                sky.SetFloat("_Exposure", voidWorld ? 0.70f : 1.3f);
                 RenderSettings.skybox = sky;
                 if (cam != null)
                 {
@@ -1086,7 +1090,7 @@ namespace Groundfire
             }
             RenderSettings.fog = true;
             RenderSettings.fogColor = voidWorld
-                ? new Color(0.55f, 0.30f, 0.42f)
+                ? new Color(0.03f, 0.04f, 0.09f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1106,19 +1110,19 @@ namespace Groundfire
             // ambient IS the colours, not the skybox probe.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = voidWorld
-                ? new Color(0.36f, 0.22f, 0.38f)
+                ? new Color(0.03f, 0.04f, 0.09f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
-                ? new Color(0.55f, 0.30f, 0.42f)
+                ? new Color(0.02f, 0.03f, 0.07f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
-                ? new Color(0.14f, 0.10f, 0.13f)
+                ? new Color(0.01f, 0.01f, 0.02f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
             {
                 sun.color = voidWorld
-                    ? new Color(1.0f, 0.45f, 0.70f)
+                    ? new Color(0.92f, 0.55f, 0.95f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -1127,6 +1131,16 @@ namespace Groundfire
             // 300 s. If the scene has no sun light the cycle still
             // drives sky/fog/ambient/glow.
             DayNightCycle.Start(sky, sun, cam);
+
+            // 2026-12-05 (build #154 — Void storm): the lightning
+            // storm lives on the Void planet surface only. Ensure
+            // runs once (the storm gates itself on the current
+            // world and on being out of space), so calling it on
+            // every Apply is safe.
+            if (voidWorld)
+            {
+                VoidStorm.Ensure();
+            }
         }
 
         /// <summary>
@@ -1391,12 +1405,21 @@ namespace Groundfire
         // changes. Built once from the Terran set, so the two can
         // never drift apart. Declared after `keys` (static fields
         // initialise in textual order).
-        // 2026-12-05 (build #147 — Void homeworld): the Void set
-        // is the same shift toward pink (320 deg) — ShiftKeys
-        // takes the world now, so the three sets can never drift
-        // apart either.
+        // 2026-12-05 (build #154 — Void always dark + storm,
+        // Jesse): the Void set is NOT a hue-shift of the day/night
+        // loop any more — every keyframe is the deep-night
+        // keyframe (u = 0.25), so the Void planet stays at
+        // night-dark levels at ALL times, day and night alike, in
+        // Auto and in either day/night lock. Only the storm
+        // cloud fields differ from deep night (see
+        // VoidDarkKeys): darker purple-grey cloud tint, clouds
+        // fully present, stars dimmed behind them. The pink
+        // identity survives in the dark because the colours
+        // bright enough to carry a hue are still shifted toward
+        // pink (the moon reads pink-purple); near-black stays
+        // near-black, as the shift passes it through unchanged.
         private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
-        private static readonly Keyframe[] voidKeys = ShiftKeys(keys, WorldId.Void);
+        private static readonly Keyframe[] voidKeys = VoidDarkKeys(keys);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -1418,6 +1441,48 @@ namespace Groundfire
                     k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
             }
             return shifted;
+        }
+
+        // 2026-12-05 (build #154 — Void always dark + storm):
+        // the Void keyframe set: every keyframe is the deep-night
+        // keyframe (u = 0.25 — stars full, glow max, the sun a dim
+        // cool moon high in the sky, ambient ~0.03), re-stamped at
+        // each of the source set's u positions, so the interpolation
+        // between keyframes is a constant and the cycle holds
+        // night-dark levels through the whole 300 s loop. The
+        // storm cloud fields are overridden: dark purple-grey
+        // tint, clouds fully present, stars dimmed behind them.
+        // Colours are hue-shifted toward pink where they are
+        // bright enough to carry one.
+        private static Keyframe[] VoidDarkKeys(Keyframe[] source)
+        {
+            Keyframe night = source[0];
+            foreach (Keyframe k in source)
+            {
+                if (Mathf.Abs(k.u - 0.25f) < 0.001f)
+                {
+                    night = k;
+                    break;
+                }
+            }
+            Keyframe[] dark = new Keyframe[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                Keyframe k = night;
+                k.u = source[i].u;
+                k.skyTint = WorldTheme.ThemeColor(night.skyTint, WorldId.Void);
+                k.groundColor = WorldTheme.ThemeColor(night.groundColor, WorldId.Void);
+                k.fogColor = WorldTheme.ThemeColor(night.fogColor, WorldId.Void);
+                k.ambSky = WorldTheme.ThemeColor(night.ambSky, WorldId.Void);
+                k.ambEquator = WorldTheme.ThemeColor(night.ambEquator, WorldId.Void);
+                k.ambGround = WorldTheme.ThemeColor(night.ambGround, WorldId.Void);
+                k.sunColor = WorldTheme.ThemeColor(night.sunColor, WorldId.Void);
+                k.cloudTint = new Color(0.10f, 0.08f, 0.16f);
+                k.cloudAlpha = 1.0f;
+                k.starAlpha = 0.5f;
+                dark[i] = k;
+            }
+            return dark;
         }
 
         // The world this cycle's keyframes belong to. Set from

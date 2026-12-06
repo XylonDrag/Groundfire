@@ -1,15 +1,20 @@
 // Groundfire — Crash Drive 2 stunt area gate (build #27, 2026-12-02, Jesse).
 // A gate pair between the Terran desert (near Dusthaven) and the stunt
-// area: drive through the Terran ring to reach the stunt tracks, drive
-// through the stunt ring to come home. Same recipe as the mine gateway
-// (MineGateway): a visible ring + trigger sphere and the
+// area: drive through the Terran gate to reach the stunt tracks, drive
+// through the stunt gate to come home. Same recipe as the mine gateway
+// (MineGateway): a visible disc + trigger spheres and the
 // teleport behind LoadingScreen.Run — no cooldown (build
 // #92 removed it; the arrival stop kills the momentum
 // instead, so every pass fires). The stunt area itself is built
 // lazily on the first trip (StuntArea.EnsureBuiltAsync) — never at
 // startup. NOT a TownId (WorldData.WorldOf classifies towns >= 22 as
-// Vossk, so a new TownId would misclassify). The gate is magenta so
-// it never reads as the cyan space gate.
+// Vossk, so a new TownId would misclassify). 2026-12-05 (build #154,
+// Jesse): the black torus ring is gone from every gate in the game,
+// and the gates wear the Terran jumpgate image + Terran emblem
+// plaque, like the other Terran gates — both gates are the Terran
+// link (the stunt area is Terran-only; there is no Vossk stunt
+// area or Vossk stunt gate — StuntArea.cs). The beacons + column
+// stay magenta so the gate never reads as a cyan space gate.
 // 2026-12-04 (build #90, Jesse): the gate fires on a FLY-through
 // too (a second trigger at the ring centre — see BuildGate), and it
 // is a DEST / KAHDOR destination ("Stunt Area", listed by
@@ -74,6 +79,14 @@ namespace Groundfire
 
         public const float GateRingRadius = 12f;
         public const float GateTubeRadius = 1.5f;
+
+        // 2026-12-05 (build #154): both stunt gates are the Terran
+        // link — the desert gate stands in the Terran desert and the
+        // return gate stands in the Terran-only stunt area (there is
+        // no Vossk stunt area and no Vossk stunt gate — StuntArea.cs).
+        // Both gates wear the Terran disc texture + Terran emblem
+        // plaque, like the other Terran gates.
+        private const WorldId StuntGateWorld = WorldId.Terran;
         public const float TriggerRadius = 5f;
         // 2026-12-04 (build #90, Jesse: fly-through): the ring-centre
         // trigger's radius — the energy disc's radius (ring minus
@@ -188,15 +201,34 @@ namespace Groundfire
 
         private void Update()
         {
-            // Pulse the magenta discs slowly, so the gate reads as live.
+            // Pulse the discs slowly, so the gate reads as live.
+            // 2026-12-05 (build #154): a textured disc pulses
+            // near-opaque through the shared helper — the old
+            // faint magenta pulse would wash the picture out. A
+            // plain disc (missing texture) keeps the old magenta
+            // pulse, so the gate never reads as a space gate.
             float a = 0.20f + 0.08f * Mathf.Sin(Time.time * 1.4f);
             if (terranDiscMat != null)
             {
-                terranDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+                if (terranDiscMat.GetTexture("_BaseMap") != null)
+                {
+                    JumpGateSystem.PulseGateDisc(terranDiscMat, StuntGateWorld, Time.time, 0f);
+                }
+                else
+                {
+                    terranDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+                }
             }
             if (stuntDiscMat != null)
             {
-                stuntDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+                if (stuntDiscMat.GetTexture("_BaseMap") != null)
+                {
+                    JumpGateSystem.PulseGateDisc(stuntDiscMat, StuntGateWorld, Time.time, 0f);
+                }
+                else
+                {
+                    stuntDiscMat.SetColor("_BaseColor", new Color(GateDiscColor.r, GateDiscColor.g, GateDiscColor.b, a));
+                }
             }
 
             // 2026-12-04 (build #92): billboard the "STUNT
@@ -447,6 +479,11 @@ namespace Groundfire
         }
 
         // --- gate construction (JumpGateSystem.BuildGate recipe, ground scale) ---
+        // 2026-12-05 (build #154, Jesse): the black torus ring is
+        // gone from every gate in the game, and the gates wear the
+        // Terran jumpgate image + Terran emblem plaque, like the
+        // other Terran gates — both gates are the Terran link
+        // (there is no Vossk stunt area or gate).
 
         private void BuildGate(Vector2 gateXZ, float yaw, string name, bool isReturn,
             out Material discMat)
@@ -456,18 +493,21 @@ namespace Groundfire
             root.transform.position = new Vector3(gateXZ.x, groundY, gateXZ.y);
             root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            // Torus ring, r12/tube 1.5, built in the XY plane (axis = local
-            // Z) so it stands vertical and the player drives through along
-            // local Z. Centre 12 m up, so its foot sits on the ground.
-            GameObject ring = new GameObject("Ring");
-            ring.transform.SetParent(root.transform, false);
-            ring.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
-            MeshFilter mf = ring.AddComponent<MeshFilter>();
-            mf.sharedMesh = JumpGateSystem.BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
-            MeshRenderer mr = ring.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
+            // 2026-12-05 (build #154, Jesse — remove the black
+            // ring mesh from every gate in the game): the torus
+            // ring is gone. The gate is the energy disc + the rim
+            // beacons + the emblem plaque above it; the disc is
+            // the jump zone, and the beacons float on the rim
+            // where the torus used to be.
 
             // Magenta energy disc across the opening — the jump zone.
+            // 2026-12-05 (build #154): the Terran jumpgate image on
+            // the disc too — the same disc texture as the other
+            // Terran gates (ApplyGateDiscTexture no-ops when the
+            // image is missing, so the plain magenta disc is the
+            // fallback, never a broken gate). The disc mesh already
+            // carries the #152 centre-square planar UVs, so the
+            // picture lands on it exactly as on the space gates.
             GameObject disc = new GameObject("Disc");
             disc.transform.SetParent(root.transform, false);
             disc.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
@@ -475,7 +515,27 @@ namespace Groundfire
             dmf.sharedMesh = JumpGateSystem.BuildDiscMesh(GateRingRadius - 1f, 32);
             MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
             discMat = JumpGateSystem.MakeTransparentUnlit(GateDiscColor);
+            JumpGateSystem.ApplyGateDiscTexture(discMat, StuntGateWorld);
             dmr.sharedMaterial = discMat;
+
+            // 2026-12-05 (build #154, Jesse — animated swirl on
+            // every gate): the disc twists gently about its own
+            // normal, so the energy in the picture reads as moving
+            // while the picture itself stays put.
+            GateDiscSwirl.Attach(disc);
+
+            // 2026-12-05 (build #154 — stunt gates look like their
+            // world's other gates): the Terran emblem plaque above
+            // the disc, like the space gates. The plaque straddles
+            // the disc's top edge — centre = ring centre + disc
+            // radius = 23 m up, so its bottom half overlaps the
+            // disc face and its top half clears it — because the
+            // floating-sign spot above the disc (disc top + 4 m =
+            // 27 m) would collide with the "STUNT AREA" label on
+            // the Terran gate. Same 5 x 3 m plaque, front + back.
+            // A missing emblem texture means no plaque — never a
+            // broken gate.
+            JumpGateSystem.BuildEmblemPlaqueAt(root, StuntGateWorld, GateRingRadius + RingTriggerRadius, GateTubeRadius + 0.2f);
 
             // 4 rim beacons (emissive magenta, glow:false so they stay full-bright).
             Material beaconMat = WorldMaterials.GetEmissive(GateBeaconColor, false);
@@ -493,7 +553,7 @@ namespace Groundfire
                 beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
             }
 
-            // Tall magenta light column through the ring — the gate reads
+            // Tall magenta light column through the gate — the gate reads
             // from across the desert (the ground gate's own marker style).
             // No collider: the column must never block the drive through.
             GameObject column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -507,7 +567,7 @@ namespace Groundfire
 
             // 2026-12-04 (build #92, Jesse): the Terran gate is
             // named "Stunt Area" — a floating label above the
-            // ring, so the name reads in the world itself (the
+            // gate, so the name reads in the world itself (the
             // return gate, the way home, carries no label).
             // TextMesh (legacy 3D text, Arial — no TextMeshPro
             // in this project), billboarded in Update so it

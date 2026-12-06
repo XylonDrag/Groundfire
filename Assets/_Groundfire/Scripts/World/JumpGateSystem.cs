@@ -1078,11 +1078,16 @@ namespace Groundfire
         // --- gate visuals (shared by both gates) ---
 
         /// <summary>
-        /// Builds a vertical jump-gate ring: torus ring (silver, metallic),
-        /// translucent energy disc across the opening, 4 emissive
-        /// beacons on the rim, and a trigger that fires when the
+        /// Builds a vertical jump gate: translucent energy disc
+        /// across the opening, 4 emissive beacons floating on the
+        /// rim, the world's emblem plaque as a floating sign
+        /// above the disc, and a trigger that fires when the
         /// player flies through. Returns the disc material (own
         /// instance, pulsed in Update).
+        /// 2026-12-05 (build #154, Jesse): the black torus ring
+        /// is gone from every gate in the game — the gate is the
+        /// disc + beacons + plaque now. BuildTorusMesh stays for
+        /// the Kahdor portal rings and the sky/stunt course rings.
         /// </summary>
         public static void BuildGate(Vector3 position, float yaw, string name, bool isReturnGate, out Material discMat, WorldId world = WorldId.Terran, bool isInterWorldGate = false, WorldId interWorldDestination = WorldId.Terran)
         {
@@ -1090,15 +1095,12 @@ namespace Groundfire
             root.transform.position = position;
             root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            // Torus ring, major radius 18 m, tube 3 m. Built in the
-            // XY plane (axis = local Z) so the ring stands vertical
-            // and the player flies through along local Z.
-            GameObject ring = new GameObject("Ring");
-            ring.transform.SetParent(root.transform, false);
-            MeshFilter mf = ring.AddComponent<MeshFilter>();
-            mf.sharedMesh = BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
-            MeshRenderer mr = ring.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f); // 2026-11-29 graphics pass: metallic 0.6 -> 0.35 (no reflection probes — the ring read dark)
+            // 2026-12-05 (build #154, Jesse — remove the black
+            // ring mesh from every gate in the game): the torus
+            // ring is gone. The gate is the energy disc + the 4
+            // rim beacons + the emblem plaque above it; the disc
+            // is the jump zone, and the beacons float on the rim
+            // where the torus used to be.
 
             // Energy disc across the opening — the jump zone itself.
             GameObject disc = new GameObject("Disc");
@@ -1114,6 +1116,12 @@ namespace Groundfire
             // still works, it just shows the old visual.
             ApplyGateDiscTexture(discMat, world);
             dmr.sharedMaterial = discMat;
+
+            // 2026-12-05 (build #154, Jesse — animated swirl on
+            // every gate): the disc twists gently about its own
+            // normal, so the energy in the picture reads as moving
+            // while the picture itself stays put.
+            GateDiscSwirl.Attach(disc);
 
             // 4 rim beacons (emissive cyan, glow:false so they stay
             // full-bright — the day/night cycle never dims them).
@@ -1132,13 +1140,14 @@ namespace Groundfire
                 beacon.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
             }
 
-            // 2026-12-05 (build #153 — emblem plaque on the 3D
-            // ring): the faction emblem as a small plaque quad
-            // astride the top of the torus. The disc texture
+            // 2026-12-05 (build #153 — emblem plaque above the
+            // gate; re-mounted build #154 after the ring removal):
+            // the faction emblem as a small plaque quad floating
+            // above the disc as a gate sign. The disc texture
             // samples only the centre square of the 16:9 gate
             // image, so the emblem at the top of the picture never
-            // appears on the disc — the plaque puts it on the ring
-            // itself, one per world, from the same BuildGate call
+            // appears on the disc — the plaque puts it above the
+            // gate, one per world, from the same BuildGate call
             // as the disc texture. A missing emblem texture means
             // no plaque — never a broken gate.
             BuildEmblemPlaque(root, world);
@@ -1408,30 +1417,31 @@ namespace Groundfire
             }
         }
 
-        // --- jumpgate emblem plaque (build #153) ---
+        // --- jumpgate emblem plaque (build #153, re-mounted build #154) ---
         //
         // The disc texture samples only the centre square of the
         // 16:9 gate image, so the faction emblem plaque at the top
         // of the picture never appears on the in-game disc. The
-        // plaque puts the emblem on the ring itself: a small quad
-        // astride the top of the torus, textured with a crop of
-        // the emblem region from the same image (Resources/
-        // JumpGates/JumpGateEmblem… — Jesse's own emblem art,
-        // cropped from the gate renders, not a download). One
-        // plaque per BuildGate ring, per-world like the disc
-        // texture, so all ten rings carry their world's emblem.
+        // plaque puts the emblem above the gate: a small quad
+        // textured with a crop of the emblem region from the same
+        // image (Resources/JumpGates/JumpGateEmblem… — Jesse's
+        // own emblem art, cropped from the gate renders, not a
+        // download). One plaque per BuildGate gate, per-world like
+        // the disc texture, so all ten gates carry their world's
+        // emblem.
         //
-        // PLACEMENT (from the ring geometry in BuildGate — torus
-        // major radius 18 m, tube 3 m, built in the XY plane):
-        // the quad is 5 x 3 m (the plaque art is ~1.65:1),
-        // centred at local (0, 21, +/-3.2) — y = ring radius +
-        // tube radius (the top of the tube), so the plaque
-        // straddles the ring top the way it does in the picture;
-        // z = tube radius + 0.2 m, just clear of the tube's front
-        // face. A flat quad cannot hug the round tube, so it
-        // stands off 0.2 m like a bracket-mounted plate — the
-        // standoff is invisible from the approach, which is the
-        // view that matters. Two quads, back to back: the front
+        // PLACEMENT (build #154 — the torus ring is gone, so the
+        // plaque is a floating gate sign, kept at the exact spot
+        // Jesse approved in #153): the quad is 5 x 3 m (the plaque
+        // art is ~1.65:1), centred at local (0, 21, +/-3.2) — 2.5 m
+        // above the disc's top edge (disc radius 17 m), z = 3.2 m
+        // in front of / behind the disc plane. It reads as a
+        // signboard above the gate, in the same visual language
+        // as the 4 beacons, which also float clear of the disc
+        // edge. Mounting it ON the disc's top edge instead would
+        // cover part of the disc image and put an opaque quad in
+        // the disc plane, so the floating sign is the mount that
+        // reads as intentional. Two quads, back to back: the front
         // one faces the approach (+Z, upright and unmirrored);
         // the back one is rotated 180 deg about Y, so the emblem
         // reads upright and unmirrored from behind too (the disc
@@ -1595,6 +1605,50 @@ namespace Groundfire
             bf.sharedMesh = quad;
             MeshRenderer br = back.AddComponent<MeshRenderer>();
             br.sharedMaterial = mat;
+        }
+
+        /// <summary>
+        /// Same emblem plaque as BuildEmblemPlaque, at the caller's
+        /// spot instead of the space-gate spot: front + back quads,
+        /// 5 x 3 m, centred at (0, plaqueCentreY, +/-plaqueZ) in the
+        /// root's local space. The stunt gates use it (build #154):
+        /// their 12 m ring is smaller, so the plaque straddles the
+        /// disc's top edge rather than floating above it. Kept as a
+        /// separate method (same quad construction, duplicated)
+        /// because the #153 method's exact lines are pinned by the
+        /// build153 verifier — a shared core would churn them.
+        /// </summary>
+        internal static void BuildEmblemPlaqueAt(GameObject root, WorldId world, float plaqueCentreY, float plaqueZ)
+        {
+            Texture2D tex = GetGateEmblemTexture(world);
+            if (tex == null)
+            {
+                return;
+            }
+            Material mat = MakeUnlitOpaque(tex);
+            if (mat == null)
+            {
+                return;
+            }
+            Mesh quad = BuildPlaqueMesh();
+            GameObject front = new GameObject("EmblemPlaque");
+            front.transform.SetParent(root.transform, false);
+            front.transform.localPosition = new Vector3(0f, plaqueCentreY, plaqueZ);
+            front.transform.localScale = new Vector3(GateEmblemPlaqueWidth, GateEmblemPlaqueHeight, 1f);
+            MeshFilter frontMf = front.AddComponent<MeshFilter>();
+            frontMf.sharedMesh = quad;
+            MeshRenderer frontMr = front.AddComponent<MeshRenderer>();
+            frontMr.sharedMaterial = mat;
+
+            GameObject back = new GameObject("EmblemPlaqueBack");
+            back.transform.SetParent(root.transform, false);
+            back.transform.localPosition = new Vector3(0f, plaqueCentreY, -plaqueZ);
+            back.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            back.transform.localScale = new Vector3(GateEmblemPlaqueWidth, GateEmblemPlaqueHeight, 1f);
+            MeshFilter backMf = back.AddComponent<MeshFilter>();
+            backMf.sharedMesh = quad;
+            MeshRenderer backMr = back.AddComponent<MeshRenderer>();
+            backMr.sharedMaterial = mat;
         }
     }
 

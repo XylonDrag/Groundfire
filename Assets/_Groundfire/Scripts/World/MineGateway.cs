@@ -697,22 +697,16 @@ namespace Groundfire
             root.transform.position = ReturnGatewayPositionFor(world);
             root.transform.rotation = Quaternion.Euler(0f, ReturnGatewayYaw, 0f);
 
-            // 2026-11-30 (Jesse): jumpgate ring — the way home.
-            // Same build as the space gates (torus ring + energy
-            // disc + rim beacons), at tunnel scale: ring radius
-            // 3.2 m centred 3.2 m up, so its foot sits on the
+            // 2026-11-30 (Jesse): the way home — an energy disc
+            // + rim beacons + tall light column at tunnel scale,
+            // the disc centred 3.2 m up so its foot sits on the
             // -500 m floor and its crown clears the tunnel roof.
-            // The ring is visual only (no collider); the 3.5 m
-            // trigger sphere below fires the return. Silver
-            // metallic ring, cyan disc and beacons — the space
+            // 2026-12-05 (build #154, Jesse — remove the black
+            // ring mesh from every gate in the game): the torus
+            // ring that used to frame the disc is gone. The disc
+            // is the jump zone; the 3.5 m trigger sphere below
+            // fires the return. Cyan disc and beacons — the space
             // gates' colours, so it reads as a jumpgate.
-            GameObject ring = new GameObject("ReturnGateRing");
-            ring.transform.SetParent(root.transform, false);
-            ring.transform.localPosition = new Vector3(0f, 3.2f, 0f);
-            MeshFilter ringMf = ring.AddComponent<MeshFilter>();
-            ringMf.sharedMesh = JumpGateSystem.BuildTorusMesh(3.2f, 0.35f, 28, 10);
-            MeshRenderer ringMr = ring.AddComponent<MeshRenderer>();
-            ringMr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
 
             // Cyan energy disc across the opening — the jump zone.
             // Own material instance, pulsed in Update.
@@ -731,6 +725,12 @@ namespace Groundfire
             discMr.sharedMaterial = returnDisc;
             returnDiscMats.Add(returnDisc);
             returnDiscWorlds.Add(world);
+
+            // 2026-12-05 (build #154, Jesse — animated swirl on
+            // every gate): the return disc twists gently about its
+            // own normal too, so the way home reads as moving
+            // energy like the space gates.
+            GateDiscSwirl.Attach(disc);
 
             // 4 rim beacons (emissive cyan), so the gate is
             // findable in the dark. 2026-12-01 (Jesse): the way
@@ -754,10 +754,10 @@ namespace Groundfire
             }
 
             // 2026-12-01 (Jesse): a tall cyan light column
-            // through the ring, floor to ceiling — the ground
+            // through the gate, floor to ceiling — the ground
             // gate's own marker style (JumpGateSystem's light
             // column, tunnel scale: 12 m, the floor-to-ceiling
-            // height, radius 1.2 m). The ring + disc + beacons
+            // height, radius 1.2 m). The disc + beacons
             // read up close; the column reads down the whole
             // tunnel, and the HUD station label (the DEST list
             // entry) reads from anywhere in the mine. The root
@@ -766,7 +766,7 @@ namespace Groundfire
             // Alpha 0.10, a touch stronger than the sky gate's
             // 0.06 — the mine is dark and the column is small.
             // No collider: the column must never block the drive
-            // through the ring.
+            // through the disc.
             GameObject column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             column.name = "ReturnGateColumn";
             column.transform.SetParent(root.transform, false);
