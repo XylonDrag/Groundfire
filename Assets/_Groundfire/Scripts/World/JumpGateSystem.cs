@@ -1117,12 +1117,6 @@ namespace Groundfire
             ApplyGateDiscTexture(discMat, world);
             dmr.sharedMaterial = discMat;
 
-            // 2026-12-05 (build #154, Jesse — animated swirl on
-            // every gate): the disc twists gently about its own
-            // normal, so the energy in the picture reads as moving
-            // while the picture itself stays put.
-            GateDiscSwirl.Attach(disc);
-
             // 4 rim beacons (emissive cyan, glow:false so they stay
             // full-bright — the day/night cycle never dims them).
             Material beaconMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world), false);

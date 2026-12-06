@@ -726,12 +726,6 @@ namespace Groundfire
             returnDiscMats.Add(returnDisc);
             returnDiscWorlds.Add(world);
 
-            // 2026-12-05 (build #154, Jesse — animated swirl on
-            // every gate): the return disc twists gently about its
-            // own normal too, so the way home reads as moving
-            // energy like the space gates.
-            GateDiscSwirl.Attach(disc);
-
             // 4 rim beacons (emissive cyan), so the gate is
             // findable in the dark. 2026-12-01 (Jesse): the way
             // home must read from across the mine — these are

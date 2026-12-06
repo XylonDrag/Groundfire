@@ -518,12 +518,6 @@ namespace Groundfire
             JumpGateSystem.ApplyGateDiscTexture(discMat, StuntGateWorld);
             dmr.sharedMaterial = discMat;
 
-            // 2026-12-05 (build #154, Jesse — animated swirl on
-            // every gate): the disc twists gently about its own
-            // normal, so the energy in the picture reads as moving
-            // while the picture itself stays put.
-            GateDiscSwirl.Attach(disc);
-
             // 2026-12-05 (build #154 — stunt gates look like their
             // world's other gates): the Terran emblem plaque above
             // the disc, like the space gates. The plaque straddles
