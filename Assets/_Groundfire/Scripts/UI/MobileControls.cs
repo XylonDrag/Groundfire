@@ -419,11 +419,10 @@ namespace Groundfire
         // over it.
         private const string DriveShoreLockName = "Shore";
         private Button driveButton;
-        // 2026-12-02 (Jesse, build 42): +/− camera zoom buttons —
-        // step the chase camera distance 1 m per tap
-        // (ChaseCamera.AdjustZoom). "+" = farther out, "−" = closer in.
-        private Button zoomPlusButton;
-        private Button zoomMinusButton;
+        // 2026-12-06 (Jesse, build #180): the +/− camera zoom buttons
+        // are GONE — removed entirely, no replacement. (They were the
+        // build-42 buttons that stepped the chase camera distance
+        // 1 m per tap via ChaseCamera.AdjustZoom.)
         private bool driveButtonActive;
         private bool drivePending;
         private bool driveEngaged;
@@ -3874,36 +3873,9 @@ namespace Groundfire
             }
         }
 
-        // 2026-12-02 (Jesse, build 42): +/− zoom taps — step the
-        // camera distance 1 m per tap (ChaseCamera.AdjustZoom).
-        // "+" = farther out, "−" = closer in. In cockpit mode the
-        // call is a no-op (no distance to change); in free-look it
-        // moves the same distance the pinch moves.
-        private void OnZoomPlusTapped()
-        {
-            AudioManager.PlayClick();
-            if (cachedCamera == null)
-            {
-                cachedCamera = FindFirstObjectByType<ChaseCamera>();
-            }
-            if (cachedCamera != null)
-            {
-                cachedCamera.AdjustZoom(ChaseCamera.ZoomStep);
-            }
-        }
-
-        private void OnZoomMinusTapped()
-        {
-            AudioManager.PlayClick();
-            if (cachedCamera == null)
-            {
-                cachedCamera = FindFirstObjectByType<ChaseCamera>();
-            }
-            if (cachedCamera != null)
-            {
-                cachedCamera.AdjustZoom(-ChaseCamera.ZoomStep);
-            }
-        }
+        // 2026-12-06 (Jesse, build #180): the +/− zoom tap handlers
+        // are GONE with the buttons — no replacement. Zoom stepping
+        // by button is gone; LOOK pinch zoom still works.
 
         // 2026-11-29: LOOK tap toggles ChaseCamera free-look. The
         // button recolors immediately here and stays in sync via the
@@ -4458,10 +4430,10 @@ namespace Groundfire
             // stick), centred at (600, 350): the right edge is a
             // full button grid with no 178 px hole, so the second
             // stick sits in the free space above the drive panel —
-            // 48 px clear of DRIVE to the right, 22 px clear of the
-            // zoom buttons above, 16 px clear of the self-destruct
-            // modal buttons below (hud_layout_check.py verifies the
-            // GoF3 preset). Same GoF2 ring/knob sprites, same
+            // 48 px clear of DRIVE to the right, 16 px clear of the
+            // self-destruct modal buttons below (hud_layout_check.py
+            // verifies the GoF3 preset). (The +/− zoom buttons that
+            // used to sit above it are gone — build #180.) Same GoF2
             // JoystickHandler with isRightStick set. Hidden by
             // default — the Update poll shows it only in the GoF3
             // preset (never HIDE BUTTONS, same as the main stick).
@@ -5131,9 +5103,10 @@ namespace Groundfire
             // button there would cover the scope and fail layout
             // check 6 — so 360 H sits UNDER LOOK instead (same
             // column, 24 px gap to LOOK above it); 360 V sits
-            // under USE exactly as briefed. The +/− zoom pair
-            // moved to (749,340)/(749,430) above the drive panel
-            // to make room (see below). Same 84x80 BRAKE floor,
+            // under USE exactly as briefed. The +/− zoom pair that
+            // used to sit in this bottom row moved above the drive
+            // panel to make room (build #138), and was removed
+            // entirely in build #180. Same 84x80 BRAKE floor,
             // same tap pattern + click SFX, same RimLightBlue
             // as LOOK (camera family); both follow LOOK's
             // visibility (hideableButtons, below).
@@ -5178,37 +5151,11 @@ namespace Groundfire
             camButton.onClick.AddListener(OnCameraTapped);
             FitButtonToLabel(camButton.gameObject, 120f, ButtonLabelPad);
 
-            // 2026-12-02 (Jesse, build 42): +/− camera zoom — step
-            // the camera distance 1 m per tap (ChaseCamera.
-            // AdjustZoom). "−" left, "+" right: "+" = farther out
-            // (more of the world in view), "−" = closer in. Same
-            // 64 px tap button (84x80 after the BRAKE floor), same
-            // tap pattern + click SFX. Position (moved 2026-12-05,
-            // build #138): a vertical pair above the drive panel,
-            // ZOOM − centre (749,340), ZOOM + centre (749,430),
-            // "+" on top ("up = farther out"), 10 px gap between
-            // them. They moved here from the bottom row under LOOK
-            // / USE, which the 360 H / 360 V buttons now occupy.
-            // Both spots are script-clean: 10 px clear of the
-            // radial grids to the left (ends x 697), 26 px clear
-            // of the self-destruct dialog (top y 274) below, 37 px
-            // clear of the tracker panel (left x 828) to the
-            // right, and clear of the speed slider (left x 910).
-            zoomMinusButton = CreateTapButton("ZoomMinusButton", "-", 64f);
-            RectTransform zoomMinusRect = zoomMinusButton.GetComponent<RectTransform>();
-            zoomMinusRect.anchorMin = new Vector2(0f, 0f);
-            zoomMinusRect.anchorMax = new Vector2(0f, 0f);
-            zoomMinusRect.anchoredPosition = new Vector2(safeLeft + 749f, safeBottom + 340f);
-            zoomMinusButton.onClick.AddListener(OnZoomMinusTapped);
-            FitButtonToLabel(zoomMinusButton.gameObject, 120f, ButtonLabelPad);
-
-            zoomPlusButton = CreateTapButton("ZoomPlusButton", "+", 64f);
-            RectTransform zoomPlusRect = zoomPlusButton.GetComponent<RectTransform>();
-            zoomPlusRect.anchorMin = new Vector2(0f, 0f);
-            zoomPlusRect.anchorMax = new Vector2(0f, 0f);
-            zoomPlusRect.anchoredPosition = new Vector2(safeLeft + 749f, safeBottom + 430f);
-            zoomPlusButton.onClick.AddListener(OnZoomPlusTapped);
-            FitButtonToLabel(zoomPlusButton.gameObject, 120f, ButtonLabelPad);
+            // 2026-12-06 (Jesse, build #180): the +/− camera zoom
+            // buttons are GONE — removed entirely, no replacement.
+            // (They were the build-42 pair above the drive panel,
+            // ZOOM − (749,340) / ZOOM + (749,430).) The space above
+            // the drive panel is now free; nothing else moves into it.
 
             Button missionsButton = CreateTapButton("MissionsButton", "TASK", 64f);
             RectTransform missionsRect = missionsButton.GetComponent<RectTransform>();
@@ -5682,11 +5629,8 @@ namespace Groundfire
             hideableButtons.Add(pan360HButton.gameObject);
             hideableButtons.Add(pan360VButton.gameObject);
             hideableButtons.Add(camButton.gameObject);
-            // 2026-12-02 (Jesse, build 42): +/− zoom buttons hide
-            // with the rest (gameplay HUD only — the hangar preview
-            // camera is separate and untouched).
-            hideableButtons.Add(zoomMinusButton.gameObject);
-            hideableButtons.Add(zoomPlusButton.gameObject);
+            // 2026-12-06 (Jesse, build #180): the +/− zoom buttons
+            // are gone — nothing to hide here any more.
             hideableButtons.Add(missionsButton.gameObject);
             hideableButtons.Add(flyButton.gameObject);
             hideableButtons.Add(driveButton.gameObject);
