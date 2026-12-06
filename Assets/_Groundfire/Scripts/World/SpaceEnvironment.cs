@@ -1154,15 +1154,14 @@ namespace Groundfire
             GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
             root.transform.position = s;
 
-            // 2026-12-05 (build #148 — Void homeworld): no GoF2
-            // Void station mesh exists in-tree — the only station
-            // meshes staged under Resources/Stations/ are Binon
-            // and Vossk (same finding as build #147, which
-            // re-skinned Terran buildings instead) — and no
-            // downloads are allowed, so the Void station reuses
-            // the Vossk station mesh (all three parts: base +
-            // emissive + lights_add) with the pink Void material
-            // set from StationMaterials. The #124 pattern is
+            // 2026-12-05 (build #160 — Void mothership): the
+            // Void station now uses the real GoF2 Void station
+            // mesh (station_void.aem + _emissive + _add, with its
+            // own void diffuse + glow textures) — it was in
+            // STATIONS_1_oap9.zip all along; build #148 only
+            // searched the staged tree and wrongly concluded no
+            // Void mesh existed, so it re-skinned the Vossk mesh
+            // pink. That re-skin is gone. The #124 pattern is
             // otherwise unchanged: 140 m scale, mesh top sunk to
             // local y 8 (2 m inside the dock pad), root position
             // from StationPositionFor (48000, 250, 0), and the
@@ -1170,9 +1169,14 @@ namespace Groundfire
             // fails to load. Named "Void Station" on the radar
             // (RadarScope) and "Space Station — Void" in the
             // DEST/KAHDOR pickers (TargetLockSystem, 2026-12-05 (build #145 — Void homeworld)).
+            // NOTE on the Void _add part: unlike the Vossk/Binon
+            // lights_add strips, it is a wide glow ring at the
+            // station's base (~1,320 m across at 140 m scale)
+            // plus a beacon above the crown — that is how GoF2
+            // renders it, staged faithfully (see BUILD160_NOTES).
             bool isVoid = world == WorldId.Void;
             bool isVossk = world == WorldId.Vossk;
-            string station = isVoid || isVossk ? "VosskStation" : "BinonStation";
+            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");

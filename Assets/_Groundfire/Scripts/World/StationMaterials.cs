@@ -65,36 +65,45 @@ namespace Groundfire
         public static Material BinonStationEmissive { get { return Emissive("BinonStation", Color.white); } }
         public static Material BinonStationLights { get { return Lights("BinonStation", Color.white); } }
 
-        // 2026-12-05 (build #148 — Void homeworld): no GoF2 Void
-        // station mesh exists in-tree (Resources/Stations/ holds
-        // only Binon + Vossk — same finding as build #147) and no
-        // downloads are allowed, so the Void space station reuses
-        // the Vossk station mesh + texture, re-skinned pink
-        // through the material tints below (the #147 palette:
-        // VoidPinkAccent #C02080). Same mesh, same UVs, same
-        // texture — only the material colours change, so no new
-        // credit is owed (already covered by the GoF2 SOURCE
-        // GAMES credit). The base tint multiplies the green Vossk
-        // texture toward magenta; the emissive / lights tints
-        // make the windows and light strips glow pink.
-        public static Material VoidStationBase { get { return Base("VosskStation", new Color(1.0f, 0.45f, 0.75f)); } }
-        public static Material VoidStationEmissive { get { return Emissive("VosskStation", new Color(1.2f, 0.3f, 0.8f)); } }
-        public static Material VoidStationLights { get { return Lights("VosskStation", new Color(1.0f, 0.35f, 0.75f)); } }
+        // 2026-12-05 (build #160 — Void mothership): the Void
+        // station mesh DOES exist in GoF2 — station_void.aem (+
+        // _emissive + _add) was in STATIONS_1_oap9.zip all along;
+        // build #148 only searched the staged tree, which held
+        // just Binon + Vossk, and wrongly concluded there was no
+        // Void mesh. The Void space station now uses the real
+        // Void station mesh + its own void diffuse texture, white
+        // tints (the texture is already dark purple — no pink
+        // re-skin). The emissive pass uses GoF2's own glow
+        // texture (stations_void_glow.aei) as the _EmissionMap:
+        // the glow file's content lives in the texture's right
+        // half, exactly the half the emissive mesh's UVs sample
+        // (u 0.49..0.99). Same source as the other stations, so
+        // no new credit is owed (GoF2 SOURCE GAMES entry covers
+        // stations; its wording is extended in CreditsUI.cs).
+        // The pink dock lights stay (BuildStation, build #148).
+        public static Material VoidStationBase { get { return Base("VoidStation", Color.white); } }
+        public static Material VoidStationEmissive { get { return Emissive("VoidStation", Color.white, "VoidStation_glow"); } }
+        public static Material VoidStationLights { get { return Lights("VoidStation", Color.white); } }
 
-        private static Texture2D LoadStationTexture(string station)
+        private static Texture2D LoadTexture(string resourcePath)
         {
             Texture2D tex;
-            if (texCache.TryGetValue(station, out tex))
+            if (texCache.TryGetValue(resourcePath, out tex))
             {
                 return tex;
             }
-            tex = Resources.Load<Texture2D>("Stations/" + station + "_tex0");
+            tex = Resources.Load<Texture2D>(resourcePath);
             if (tex == null)
             {
-                Debug.LogWarning("[StationMaterials] Station texture not found at Resources/Stations/" + station + "_tex0.");
+                Debug.LogWarning("[StationMaterials] Station texture not found at " + resourcePath + ".");
             }
-            texCache.Add(station, tex);
+            texCache.Add(resourcePath, tex);
             return tex;
+        }
+
+        private static Texture2D LoadStationTexture(string station)
+        {
+            return LoadTexture("Stations/" + station + "_tex0");
         }
 
         private static Shader FindLitShader()
@@ -141,9 +150,14 @@ namespace Groundfire
             return mat;
         }
 
-        private static Material Emissive(string station, Color emission)
+        // 2026-12-05 (build #160 — Void mothership): the
+        // optional emissionTexture is a separate glow map used
+        // as the _EmissionMap (the Void station's own glow
+        // texture); when null the diffuse doubles as the emission
+        // map, as before. It is part of the cache key.
+        private static Material Emissive(string station, Color emission, string emissionTexture = null)
         {
-            string key = "emissive," + station + "," + emission;
+            string key = "emissive," + station + "," + emission + "," + (emissionTexture ?? "");
             Material mat;
             if (cache.TryGetValue(key, out mat))
             {
@@ -160,7 +174,11 @@ namespace Groundfire
             if (diffuse != null)
             {
                 mat.SetTexture("_BaseMap", diffuse);
-                mat.SetTexture("_EmissionMap", diffuse);
+            }
+            Texture2D emissionMap = emissionTexture != null ? LoadTexture("Stations/" + emissionTexture) : diffuse;
+            if (emissionMap != null)
+            {
+                mat.SetTexture("_EmissionMap", emissionMap);
             }
             mat.SetFloat("_Metallic", 0.3f);
             mat.SetFloat("_Smoothness", 0.6f);
