@@ -17,7 +17,7 @@ namespace Groundfire
     /// radials): every one-tap special maneuver in the game, driven
     /// by one generic TryStartManeuver(kind) + AdvanceManeuver.
     /// Barrel is the existing 360° spin (TryStartBarrelRoll keeps
-    /// its own path — see TryStartManeuver); the other 38 are new.
+    /// its own path — see TryStartManeuver); the other 39 are new.
     /// AIR ROLL A = the roll family, AIR ROLL B = loops / turns /
     /// stalls, GROUND ROLL A = turns and slides, GROUND ROLL B =
     /// balance and specialty, SPACE STUNT A = orbital mechanics,
@@ -74,10 +74,13 @@ namespace Groundfire
         Aerobrake,
         DiveToOrbit,
         // SPACE STUNT B — zero-G handling (build #134,
-        // space-only).
+        // space-only; build #158 adds the U-turn — the
+        // smooth, controlled 180° reversal, the deliberate
+        // cousin of the Snap Turn whip).
         ZeroGBarrelRoll,
         SnapTurn,
         BoostDrift,
+        SpaceUTurn,
         // WATER STUNT A — surface and entry (build #133).
         // Hydroplaning skims the surface; the plunge and the
         // nose dive launch from flight INTO the water.
@@ -1438,7 +1441,7 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-12-03 (build #82 — Jesse: aerobatic + ground-stunt
-        /// radials): start one of the 38 maneuvers. Guards (same
+        /// radials): start one of the 40 maneuvers. Guards (same
         /// shape as TryStartBarrelRoll): player vehicle only, no
         /// maneuver already running (barrel roll included), air
         /// kinds need flying + not diving, ground kinds need
@@ -1555,6 +1558,8 @@ namespace Groundfire
         /// Dive-to-Orbit 5.0 s (the climb + gate-seek), Zero-G
         /// Barrel 2.0 s (the floaty roll), Snap Turn 0.8 s (the
         /// whip), Boost-Drift 2.5 s (the slide). 2026-12-05
+        /// (build #158): Space U-Turn 3.0 s (the smooth,
+        /// controlled 180° reversal at held speed). 2026-12-05
         /// (build #133): the water durations are the maneuver's
         /// own definition too — Hydroplane 3.0 s (the skim),
         /// Plunge 4.0 s (the steep dive — it ends at the splash,
@@ -1603,6 +1608,7 @@ namespace Groundfire
                 case SpecialManeuver.ZeroGBarrelRoll: return 2.0f;
                 case SpecialManeuver.SnapTurn: return 0.8f;
                 case SpecialManeuver.BoostDrift: return 2.5f;
+                case SpecialManeuver.SpaceUTurn: return 3.0f;
                 case SpecialManeuver.Hydroplane: return 3.0f;
                 case SpecialManeuver.Plunge: return 4.0f;
                 case SpecialManeuver.NoseDive: return 2.0f;
@@ -1615,7 +1621,8 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-12-05 (build #134 — Jesse: space stunts): the
-        /// space kinds are the 7 in the SPACE STUNT A / B radials.
+        /// space kinds are the 8 in the SPACE STUNT A / B radials
+        /// (build #158 adds the U-turn to B).
         /// They are a third family, not air kinds: air kinds run
         /// anywhere the vehicle flies, space kinds need orbit
         /// (JumpGateSystem.IsInSpace) — except DiveToOrbit, which
@@ -1635,6 +1642,7 @@ namespace Groundfire
                 case SpecialManeuver.ZeroGBarrelRoll:
                 case SpecialManeuver.SnapTurn:
                 case SpecialManeuver.BoostDrift:
+                case SpecialManeuver.SpaceUTurn:
                     return true;
                 default:
                     return false;
@@ -2295,6 +2303,22 @@ namespace Groundfire
                 case SpecialManeuver.SnapTurn:
                     heading = Mathf.Repeat(maneuverStartHeading + 180f * p, 360f);
                     maneuverRollAngle = -60f * Mathf.Sin(Mathf.PI * p);
+                    break;
+                // Space U-Turn (build #158 — Jesse): the smooth,
+                // controlled 180° reversal in orbit — the
+                // deliberate cousin of the Snap Turn whip. 3.0 s:
+                // heading +180° on a smoothstep (slow at the
+                // ends, fastest mid-turn — the wide orbital arc),
+                // bank -30°·sin(πp) easing in and out, speed held
+                // at the entry speed throughout. Unlike the
+                // Retrograde Flip-and-Burn there is no burn and
+                // no drop toward the planet; unlike the air
+                // U-Turn the turn is eased, not a constant 90°/s.
+                // Ends reversed, level, same speed.
+                case SpecialManeuver.SpaceUTurn:
+                    heading = Mathf.Repeat(maneuverStartHeading + 180f * Mathf.SmoothStep(0f, 1f, p), 360f);
+                    maneuverRollAngle = -30f * Mathf.Sin(Mathf.PI * p);
+                    SetManeuverSpeed(maneuverStartSpeed);
                     break;
                 // Boost-Drift / Lateral Thruster Slide: fire the
                 // side thrusters and slide sideways at 18 m/s

@@ -1392,6 +1392,7 @@ namespace Groundfire
             SpecialManeuver.ZeroGBarrelRoll,
             SpecialManeuver.SnapTurn,
             SpecialManeuver.BoostDrift,
+            SpecialManeuver.SpaceUTurn, // build #158: U-turn (4th option)
         };
         // 2026-12-05 (build #133): the water option kinds, in
         // the same order as the grids in BuildManeuverRadials —
@@ -8033,13 +8034,15 @@ namespace Groundfire
             });
             spaceRollBOptions = BuildManeuverOptionGrid(RadialSpaceB, new ManeuverOptionDef[]
             {
-                // SPACE STUNT B — zero-G handling (3x1 row,
-                // cy 340, columns cx 331/437/543 — the AIR
-                // ROLL B top row's first three columns).
+                // SPACE STUNT B — zero-G handling (4x1 row,
+                // cy 340, columns cx 331/437/543/649 — the AIR
+                // ROLL B top row; build #158 adds U-TURN at
+                // cx 649, the row's free fourth column).
                 // Order matches SpaceBOptionKinds above.
                 new ManeuverOptionDef { Label = "ZERO-G\nBARREL", FontSize = 12, Cx = 331f, Cy = 340f, Kind = SpecialManeuver.ZeroGBarrelRoll },
                 new ManeuverOptionDef { Label = "SNAP TURN", FontSize = 12, Cx = 437f, Cy = 340f, Kind = SpecialManeuver.SnapTurn },
                 new ManeuverOptionDef { Label = "BOOST\nDRIFT", FontSize = 12, Cx = 543f, Cy = 340f, Kind = SpecialManeuver.BoostDrift },
+                new ManeuverOptionDef { Label = "U-TURN", FontSize = 12, Cx = 649f, Cy = 340f, Kind = SpecialManeuver.SpaceUTurn },
             });
             waterRollAOptions = BuildManeuverOptionGrid(RadialWaterA, new ManeuverOptionDef[]
             {
