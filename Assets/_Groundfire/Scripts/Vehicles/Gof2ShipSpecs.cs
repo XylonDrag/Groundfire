@@ -974,6 +974,7 @@ namespace Groundfire
 
         /// <summary>
         /// Hardpoints for one GoF2 ship, from the REAL GoF2 mounts (weapons_hd.bin).
+        /// (2026-12-06, build #176): turret mounts are from Jesse's weapons_hd/weapons_sd files (md5 24f757068ada96db465db0c5b6053e6e) — one real file mount per GoF2 ship; the earlier bins_newest copy had turret mounts for only 15 ships.
         /// Turret mounts pad to exactly 2 (HardpointSet.PadTurretMounts); the
         /// no-model derived-default branch below is a dead fallback now — all 59
         /// ships have converted mounts baked in (see gof2ships README).
@@ -1001,7 +1002,7 @@ namespace Groundfire
                             new Vector3(-1.665f, 0.968f, -0.456f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.464f, -1.146f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-1.228f, 2.035f, -1.959f),
@@ -1063,7 +1064,7 @@ namespace Groundfire
                             new Vector3(0.986f, 0.178f, -0.977f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.148f, 0.553f, -2.156f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.277f, 0.814f, -2.589f),
@@ -1091,7 +1092,7 @@ namespace Groundfire
                             new Vector3(-2.716f, 0.64f, 0.469f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.119f, 1.677f, -0.409f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.425f, 1.639f, -1.591f),
@@ -1122,7 +1123,7 @@ namespace Groundfire
                             new Vector3(0.812f, 0.097f, 1.616f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.653f, 0.42f, 1.884f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.56f, 0.954f, -3.001f),
@@ -1147,7 +1148,7 @@ namespace Groundfire
                             new Vector3(0f, 0.31f, 3f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.199f, 0.387f, -1.993f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.281f, 0.482f, -3.013f),
@@ -1174,7 +1175,7 @@ namespace Groundfire
                             new Vector3(-0.736f, 0.815f, 1.028f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.845f, 1.011f, 0.188f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.131f, -0.41f),
@@ -1238,7 +1239,7 @@ namespace Groundfire
                             new Vector3(-0.859f, 0.066f, -0.581f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.574f, 0.469f, -1.5f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 0.434f, -2.825f),
@@ -1267,7 +1268,7 @@ namespace Groundfire
                             new Vector3(-0.113f, 0.318f, 2.24f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.736f, 0.386f, 0.927f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 0.45f, -1.713f),
@@ -1294,7 +1295,7 @@ namespace Groundfire
                             new Vector3(0f, 0.749f, 2.807f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.881f, 0.416f, -1.306f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.288f, 1.286f, -3.014f),
@@ -1356,7 +1357,7 @@ namespace Groundfire
                             new Vector3(0f, 1.555f, -1.534f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.791f, 0.718f, -1.364f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.178f, -2.93f),
@@ -1386,7 +1387,7 @@ namespace Groundfire
                             new Vector3(-0.571f, 0.558f, -0.62f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.019f, -1.253f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.004f, 0.803f, -2.369f),
@@ -1418,7 +1419,7 @@ namespace Groundfire
                             new Vector3(-0.56f, 0.152f, 1.214f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.608f, 0.452f, -0.002f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.456f, 0.926f, -2.042f),
@@ -1448,7 +1449,7 @@ namespace Groundfire
                             new Vector3(-0.19f, 0.423f, 0.807f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0.026f, 0.328f, 1.883f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.206f, 1.293f, -0.443f),
@@ -1478,7 +1479,7 @@ namespace Groundfire
                             new Vector3(-2.818f, 1.361f, 0.26f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.42f, -0.52f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(1.681f, 1.685f, -1.006f),
@@ -1507,7 +1508,7 @@ namespace Groundfire
                             new Vector3(-1.758f, 1.363f, 0.206f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 3.663f, -0.817f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(1.294f, 3.051f, -2.75f),
@@ -1539,7 +1540,7 @@ namespace Groundfire
                             new Vector3(-1.668f, 0.486f, -1.651f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.899f, 0.788f, 0.082f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.006f, 0.934f, -2.813f),
@@ -1571,7 +1572,7 @@ namespace Groundfire
                             new Vector3(0f, 0.519f, 2.87f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.259f, -1.661f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.541f, 0.758f, -2.353f),
@@ -1603,10 +1604,7 @@ namespace Groundfire
                             new Vector3(1.883f, 0.227f, -0.432f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            new Vector3[]
-                            {
-                                new Vector3(0f, 1.569f, -1.396f),
-                            }, colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.594f, -1.396f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.214f, 0.737f, -2.432f),
@@ -1669,7 +1667,7 @@ namespace Groundfire
                             new Vector3(-1.53f, 0.537f, -0.518f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.413f, -0.001f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.004f, 1.012f, -2.318f),
@@ -1699,7 +1697,7 @@ namespace Groundfire
                             new Vector3(-1.607f, 0.838f, -1.024f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.117f, 0.838f, -1.939f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.457f, 0.621f, -2.396f),
@@ -1734,7 +1732,7 @@ namespace Groundfire
                             new Vector3(-1.11f, 1.112f, -0.395f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.119f, 1.147f, -1.583f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-1.765f, 1.403f, -3.005f),
@@ -1808,7 +1806,7 @@ namespace Groundfire
                             new Vector3(1.305f, 0.338f, -0.696f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.633f, -1.773f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.728f, 1.283f, -2.954f),
@@ -1842,7 +1840,7 @@ namespace Groundfire
                             new Vector3(-2.445f, 0.152f, 0.427f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.522f, -1.471f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.501f, 2.177f, -3.013f),
@@ -1906,7 +1904,7 @@ namespace Groundfire
                             new Vector3(-1.607f, 0.738f, -0.088f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.555f, -0.845f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.328f, -2.847f),
@@ -1967,7 +1965,7 @@ namespace Groundfire
                             new Vector3(0f, 0.866f, 3.879f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.794f, -1.638f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 0.781f, -2.873f),
@@ -2001,7 +1999,7 @@ namespace Groundfire
                             new Vector3(-2.752f, 1.309f, -0.095f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.278f, 1.335f, -0.814f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.06f, -2.687f),
@@ -2025,10 +2023,7 @@ namespace Groundfire
                             new Vector3(-1.3f, 0.374f, 1.08f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            new Vector3[]
-                            {
-                                new Vector3(0f, 1.611f, -1.065f),
-                            }, colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.596f, -1.065f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.923f, 0.741f, -0.231f),
@@ -2058,7 +2053,7 @@ namespace Groundfire
                             new Vector3(-1.803f, 1.57f, -0.117f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.476f, 0.055f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(2.643f, 0.341f, -1.839f),
@@ -2090,7 +2085,7 @@ namespace Groundfire
                         },
                         SecondaryMounts = HardpointSet.Empty(),
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0.003f, 3.61f, -0.381f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.003f, 3.148f, -2.21f),
@@ -2154,7 +2149,7 @@ namespace Groundfire
                             new Vector3(0.006f, 1.083f, -0.766f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.175f, -1.117f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.251f, 0.211f, -1.034f),
@@ -2185,7 +2180,7 @@ namespace Groundfire
                             new Vector3(0.561f, 0.304f, 1.723f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.063f, 0.219f, 1.173f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.457f, 0.818f, -2.151f),
@@ -2213,7 +2208,7 @@ namespace Groundfire
                             new Vector3(-2.406f, 0.234f, 0.398f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.9f, 0.588f, 0.273f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.964f, 0.366f, -2.843f),
@@ -2241,7 +2236,7 @@ namespace Groundfire
                             new Vector3(-0.468f, 1.068f, -1.387f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.066f, 0.631f, 0.272f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.517f, 1.122f, -2.573f),
@@ -2271,7 +2266,7 @@ namespace Groundfire
                             new Vector3(1.852f, 0.46f, -1.7f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.101f, -1.908f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-1.005f, 0.61f, -2.565f),
@@ -2352,7 +2347,7 @@ namespace Groundfire
                             new Vector3(2.326f, 0.118f, -0.888f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.195f, -1.2f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(1.438f, 0.681f, -2.79f),
@@ -2384,7 +2379,7 @@ namespace Groundfire
                             new Vector3(0.968f, 0.329f, -0.143f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0.005f, 1.893f, -1.296f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.002f, 1.519f, -2.82f),
@@ -2424,7 +2419,7 @@ namespace Groundfire
                             new Vector3(-1.095f, 2.585f, -0.112f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 4.331f, -1.639f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 0.371f, 0.362f),
@@ -2455,7 +2450,7 @@ namespace Groundfire
                             new Vector3(-0.572f, 0.981f, -0.128f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.588f, -0.547f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.795f, 0.813f, -2.443f),
@@ -2534,7 +2529,7 @@ namespace Groundfire
                             new Vector3(-0.616f, 0.245f, 0.176f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 0.626f, -1.309f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.899f, 0.166f, -2.406f),
@@ -2568,7 +2563,7 @@ namespace Groundfire
                             new Vector3(-0.913f, 0.199f, 1.611f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.735f, 0.263f, 0.983f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 0.583f, -2.1f),
@@ -2598,7 +2593,7 @@ namespace Groundfire
                             new Vector3(0f, 1.005f, 2.679f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.993f, 0.971f, -1.063f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.249f, -2.817f),
@@ -2634,7 +2629,7 @@ namespace Groundfire
                             new Vector3(-2.497f, 0.152f, 0.393f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 2.517f, -0.982f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0f, 1.481f, -2.3f),
@@ -2670,7 +2665,7 @@ namespace Groundfire
                             new Vector3(-1.836f, 0.272f, 0.042f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.335f, 0.466f, -0.273f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(-0.004f, 0.802f, -2.369f),
@@ -2699,7 +2694,7 @@ namespace Groundfire
                             new Vector3(0f, 0.504f, 2.764f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-1.801f, 0.181f, -1.229f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(0.273f, 1.02f, -2.818f),
@@ -2796,7 +2791,7 @@ namespace Groundfire
                             new Vector3(1.26f, 1.16f, -2.202f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(0f, 1.557f, -1.992f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(1.001f, 0.794f, -2.713f),
@@ -2871,7 +2866,7 @@ namespace Groundfire
                             new Vector3(-0.998f, 0.24f, 2.344f),
                         },
                         TurretMounts = HardpointSet.PadTurretMounts(
-                            HardpointSet.Empty(), colliderCenter, colliderSize),
+                            new Vector3[] { new Vector3(-0.9f, 0.345f, 1.117f) }, colliderCenter, colliderSize),
                         EngineMounts = new Vector3[]
                         {
                             new Vector3(1.771f, 0.269f, -0.27f),
