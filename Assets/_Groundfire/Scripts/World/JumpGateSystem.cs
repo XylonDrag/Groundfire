@@ -464,23 +464,14 @@ namespace Groundfire
             // — not the shared WorldMaterials cache, so the pulse
             // touches nothing else; the return gates' discs are
             // pulsed by SpaceEnvironment).
-            if (groundGateDiscMat != null)
-            {
-                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
-                groundGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Terran, a));
-            }
-            if (vosskGateDiscMat != null)
-            {
-                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
-                vosskGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Vossk, a));
-            }
+            // 2026-12-05 (build #152): one helper for all three —
+            // textured discs pulse near-opaque, plain discs keep
+            // the old faint pulse (identical formula).
+            PulseGateDisc(groundGateDiscMat, WorldId.Terran, Time.time, 0f);
+            PulseGateDisc(vosskGateDiscMat, WorldId.Vossk, Time.time, 0f);
             // 2026-12-05 (build #145 — Void homeworld): the Void
             // ground gate's disc, same pulse.
-            if (voidGateDiscMat != null)
-            {
-                float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f);
-                voidGateDiscMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(WorldId.Void, a));
-            }
+            PulseGateDisc(voidGateDiscMat, WorldId.Void, Time.time, 0f);
 
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
@@ -1116,6 +1107,12 @@ namespace Groundfire
             dmf.sharedMesh = BuildDiscMesh(GateRingRadius - 1f, 32);
             MeshRenderer dmr = disc.AddComponent<MeshRenderer>();
             discMat = MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
+            // 2026-12-05 (build #152 — jumpgate images as gate
+            // visuals): the world's jumpgate image becomes the disc
+            // texture (per-world: Terran / Vossk / Void). A missing
+            // texture leaves the plain coloured disc — the gate
+            // still works, it just shows the old visual.
+            ApplyGateDiscTexture(discMat, world);
             dmr.sharedMaterial = discMat;
 
             // 4 rim beacons (emissive cyan, glow:false so they stay
@@ -1219,6 +1216,19 @@ namespace Groundfire
         {
             Vector3[] verts = new Vector3[segments + 1];
             Vector3[] norms = new Vector3[segments + 1];
+            // 2026-12-05 (build #152 — jumpgate images as gate
+            // visuals): planar UVs, so a texture can be sampled on
+            // the disc. The disc samples the CENTRE SQUARE of the
+            // 16:9 gate image (u 0.21875–0.78125, v 0–1 — the centre
+            // 2160 of 3840 px), so the picture keeps its aspect on
+            // the round disc instead of squashing: the energy disc
+            // in the middle of the picture fills the opening, and
+            // the ring arcs at the picture's left/right edges land
+            // just inside the torus. Centre (0.5, 0.5); rim maps
+            // the circle onto that square. A colour-only disc is
+            // unaffected (no texture samples the UVs).
+            Vector2[] uvs = new Vector2[segments + 1];
+            uvs[0] = new Vector2(0.5f, 0.5f);
             int[] tris = new int[segments * 3];
             verts[0] = Vector3.zero;
             norms[0] = Vector3.forward;
@@ -1227,6 +1237,7 @@ namespace Groundfire
                 float a = (float)i / segments * Mathf.PI * 2f;
                 verts[i + 1] = new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f);
                 norms[i + 1] = Vector3.forward;
+                uvs[i + 1] = new Vector2(0.5f + 0.28125f * Mathf.Cos(a), 0.5f + 0.5f * Mathf.Sin(a));
                 int t = i * 3;
                 tris[t] = 0;
                 tris[t + 1] = i + 1;
@@ -1236,6 +1247,7 @@ namespace Groundfire
             mesh.name = "JumpGateDisc";
             mesh.vertices = verts;
             mesh.normals = norms;
+            mesh.uv = uvs;
             mesh.triangles = tris;
             return mesh;
         }
@@ -1268,6 +1280,121 @@ namespace Groundfire
             mat.SetFloat("_ZWrite", 0f);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             return mat;
+        }
+
+        // --- jumpgate disc images (build #152) ---
+        //
+        // The three jumpgate renders (Resources/JumpGates/) are the
+        // in-game space jumpgate visuals: each world's image is the
+        // energy disc of every gate standing in that world. The
+        // texture is looked up by the world the gate stands in, so
+        // all ten BuildGate rings (3 ground + 3 return + 4
+        // inter-world) take their picture from the one call in
+        // BuildGate, and the mine return discs take theirs from
+        // MineGateway. The torus, beacons, trigger, portal hold
+        // and travel are untouched — visuals only.
+        //
+        // A textured disc pulses near-opaque (0.81–0.95 alpha) so
+        // the picture reads: the old faint pulse (0.08–0.32) would
+        // wash it out to a ghost. Its colour is white, so the
+        // picture shows true — the picture itself carries the
+        // world's colour (blue / green / pink). A missing texture
+        // falls back to the plain coloured disc with the old pulse.
+
+        public const float TexturedDiscBaseAlpha = 0.88f;
+        public const float TexturedDiscPulseAmp = 0.07f;
+
+        private static Texture2D s_discTexTerran;
+        private static Texture2D s_discTexVossk;
+        private static Texture2D s_discTexVoid;
+        private static bool s_discTexTriedTerran;
+        private static bool s_discTexTriedVossk;
+        private static bool s_discTexTriedVoid;
+
+        /// <summary>
+        /// The world's jumpgate image, loaded once from Resources
+        /// and cached. Null when the file is missing — the caller
+        /// falls back to the plain disc. A failed load is tried
+        /// only once (a missing Resources asset logs an error per
+        /// load, and ten gates would spam it).
+        /// </summary>
+        public static Texture2D GetGateDiscTexture(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                if (!s_discTexTriedVossk)
+                {
+                    s_discTexVossk = Resources.Load<Texture2D>("JumpGates/JumpGateDiscVossk");
+                    s_discTexTriedVossk = true;
+                }
+                return s_discTexVossk;
+            }
+            if (world == WorldId.Void)
+            {
+                if (!s_discTexTriedVoid)
+                {
+                    s_discTexVoid = Resources.Load<Texture2D>("JumpGates/JumpGateDiscVoid");
+                    s_discTexTriedVoid = true;
+                }
+                return s_discTexVoid;
+            }
+            if (!s_discTexTriedTerran)
+            {
+                s_discTexTerran = Resources.Load<Texture2D>("JumpGates/JumpGateDiscTerran");
+                s_discTexTriedTerran = true;
+            }
+            return s_discTexTerran;
+        }
+
+        /// <summary>
+        /// Puts the world's jumpgate image on a gate disc. Returns
+        /// true when a texture was set (the disc then pulses
+        /// near-opaque); false leaves the plain coloured disc
+        /// untouched. The initial colour is set here too, so the
+        /// first frame already shows the picture.
+        /// </summary>
+        public static bool ApplyGateDiscTexture(Material discMat, WorldId world)
+        {
+            if (discMat == null)
+            {
+                return false;
+            }
+            Texture2D tex = GetGateDiscTexture(world);
+            if (tex == null)
+            {
+                return false;
+            }
+            discMat.SetTexture("_BaseMap", tex);
+            discMat.SetColor("_BaseColor", new Color(1f, 1f, 1f, TexturedDiscBaseAlpha));
+            return true;
+        }
+
+        /// <summary>
+        /// The disc pulse for every gate disc in the game (ground
+        /// gates here, return / inter-world gates in
+        /// SpaceEnvironment, mine return discs in MineGateway).
+        /// Textured discs pulse near-opaque in white so the picture
+        /// reads true; plain discs keep their old faint pulse in
+        /// the world's disc colour, with the caller's own base /
+        /// amplitude (the mine discs pulse 0.22 / 0.10, the space
+        /// and ground gates 0.20 / 0.12 — identical to before).
+        /// </summary>
+        public static void PulseGateDisc(Material discMat, WorldId world, float time, float phase, float plainBase = 0.20f, float plainAmp = 0.12f)
+        {
+            if (discMat == null)
+            {
+                return;
+            }
+            if (discMat.GetTexture("_BaseMap") != null)
+            {
+                float a = TexturedDiscBaseAlpha + TexturedDiscPulseAmp * Mathf.Sin(time * 1.6f + phase);
+                discMat.SetColor("_BaseColor", new Color(1f, 1f, 1f, a));
+            }
+            else
+            {
+                float a = plainBase + plainAmp * Mathf.Sin(time * 1.6f + phase);
+                discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(world, a));
+            }
         }
     }
 

@@ -300,12 +300,10 @@ namespace Groundfire
             }
             for (int i = 0; i < returnDiscMats.Count; i++)
             {
-                Material mat = returnDiscMats[i];
-                if (mat != null)
-                {
-                    float a = 0.22f + 0.10f * Mathf.Sin(Time.time * 1.6f);
-                    mat.SetColor("_BaseColor", WorldTheme.GateDiscColor(returnDiscWorlds[i], a));
-                }
+                // 2026-12-05 (build #152): the shared helper —
+                // textured discs pulse near-opaque, plain discs
+                // keep the old faint pulse (0.22 / 0.10, identical).
+                JumpGateSystem.PulseGateDisc(returnDiscMats[i], returnDiscWorlds[i], Time.time, 0f, 0.22f, 0.10f);
             }
         }
 
@@ -725,6 +723,11 @@ namespace Groundfire
             discMf.sharedMesh = JumpGateSystem.BuildDiscMesh(2.85f, 32);
             MeshRenderer discMr = disc.AddComponent<MeshRenderer>();
             Material returnDisc = JumpGateSystem.MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
+            // 2026-12-05 (build #152 — jumpgate images as gate
+            // visuals): the world's image on the mine return disc
+            // too, so no gate is left on the old visual. A missing
+            // texture leaves the plain coloured disc.
+            JumpGateSystem.ApplyGateDiscTexture(returnDisc, world);
             discMr.sharedMaterial = returnDisc;
             returnDiscMats.Add(returnDisc);
             returnDiscWorlds.Add(world);

@@ -1348,24 +1348,17 @@ namespace Groundfire
         {
             // Pulse the return gates' discs (own material instances
             // — the ground gates' discs are pulsed by JumpGateSystem).
+            // 2026-12-05 (build #152): the shared helper — textured
+            // discs pulse near-opaque, plain discs keep the old
+            // faint pulse (identical formula, same 1.3 phase).
             for (int i = 0; i < returnGateDiscMats.Count; i++)
             {
-                Material discMat = returnGateDiscMats[i];
-                if (discMat != null)
-                {
-                    float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
-                    discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(returnGateDiscWorlds[i], a));
-                }
+                JumpGateSystem.PulseGateDisc(returnGateDiscMats[i], returnGateDiscWorlds[i], Time.time, 1.3f);
             }
             // Same pulse for the inter-world rings' discs.
             for (int i = 0; i < interWorldGateDiscMats.Count; i++)
             {
-                Material discMat = interWorldGateDiscMats[i];
-                if (discMat != null)
-                {
-                    float a = 0.20f + 0.12f * Mathf.Sin(Time.time * 1.6f + 1.3f);
-                    discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(interWorldGateDiscWorlds[i], a));
-                }
+                JumpGateSystem.PulseGateDisc(interWorldGateDiscMats[i], interWorldGateDiscWorlds[i], Time.time, 1.3f);
             }
         }
 
