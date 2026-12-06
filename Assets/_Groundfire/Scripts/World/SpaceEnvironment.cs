@@ -792,7 +792,21 @@ namespace Groundfire
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
             MeshRenderer mr = planet.AddComponent<MeshRenderer>();
             Material planetMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            planetMat.SetTexture("_BaseMap", BuildPlanetTexture(world));
+            // 2026-12-06 (build #178): the Void planet also gets an
+            // emission map — the lava veins / city circuits / dots /
+            // rings glow, so the detail reads on the night side too
+            // (the Void world is always dark, build #154, and the
+            // unlit albedo alone renders as a near-blank disc —
+            // Jesse's screenshot 1003532852, disc mean RGB ~0.07).
+            // Terran / Vossk get no emission map, exactly as before.
+            Texture2D planetEmission;
+            planetMat.SetTexture("_BaseMap", BuildPlanetTexture(world, out planetEmission));
+            if (planetEmission != null)
+            {
+                planetMat.SetTexture("_EmissionMap", planetEmission);
+                planetMat.SetColor("_EmissionColor", Color.white);
+                planetMat.EnableKeyword("_EMISSION");
+            }
             planetMat.SetFloat("_Metallic", 0f);
             planetMat.SetFloat("_Smoothness", 0.4f);
             mr.sharedMaterial = planetMat;
@@ -813,12 +827,26 @@ namespace Groundfire
                 : WorldTheme.ThemeColor(new Color(0.4f, 0.7f, 1.0f, 0.08f), world));
         }
 
-        private Texture2D BuildPlanetTexture(WorldId world)
+        private Texture2D BuildPlanetTexture(WorldId world, out Texture2D emission)
         {
-            int w = 512;
-            int h = 256;
+            // 2026-12-06 (build #178): the Void planet renders at
+            // 1024 x 512 — 4x the pixels — so the veins / circuits /
+            // rings survive at the distance the disc fills the
+            // screen. Terran / Vossk stay 512 x 256, byte-identical.
+            int w = world == WorldId.Void ? 1024 : 512;
+            int h = world == WorldId.Void ? 512 : 256;
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             tex.wrapMode = TextureWrapMode.Repeat;
+            // Emission map for the Void world only (see BuildPlanet):
+            // black except where a feature glows. Built in the same
+            // pixel loop as the albedo so the two can never drift.
+            Texture2D emissTex = world == WorldId.Void
+                ? new Texture2D(w, h, TextureFormat.RGB24, false) : null;
+            if (emissTex != null)
+            {
+                emissTex.wrapMode = TextureWrapMode.Repeat;
+            }
+            emission = null;
             // 2026-12-05 (build #148 — Void homeworld): the Void
             // planet from orbit — lava seas (the ocean is lava,
             // build #146) under a dark magenta cybernetic city.
@@ -837,6 +865,7 @@ namespace Groundfire
             Color ice = world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
+            Color[] emissPixels = world == WorldId.Void ? new Color[w * h] : null;
             for (int y = 0; y < h; y++)
             {
                 float v = (float)y / (h - 1); // 0 = south pole, 1 = north pole
@@ -870,6 +899,22 @@ namespace Groundfire
                         // bracket it widely.)
                         float threshold = Mathf.Lerp(0.80f, 0.40f, cityBias);
                         Color cVoid;
+                        // 2026-12-06 (build #178): eVoid is the
+                        // emission-map pixel — black unless a
+                        // feature glows. The albedo veins/circuits
+                        // are invisible on the night side without it.
+                        Color eVoid = Color.black;
+                        // 2026-12-06 (build #178): polar fade. The
+                        // texture is equirectangular, so near the
+                        // poles one texel spans a huge arc and every
+                        // feature stretches into a radial burst
+                        // around the disc centre (the player in Void
+                        // space looks down at the north pole). Fade
+                        // the features out toward both poles so the
+                        // disc centre stays calm like the reference
+                        // image's; the base lava / city colours stay.
+                        float polarFade = (1f - Mathf.SmoothStep(0.93f, 0.99f, v))
+                            * (1f - Mathf.SmoothStep(0.93f, 0.99f, 1f - v));
                         if (nVoid > threshold)
                         {
                             // City: near-black purple-navy + pink
@@ -894,12 +939,82 @@ namespace Groundfire
                             {
                                 line = Mathf.Max(line, 1f - Mathf.SmoothStep(0.06f, 0.14f, gy));
                             }
+                            line *= polarFade;
                             cVoid = Color.Lerp(cVoid, WorldTheme.VoidPinkGlow, line);
+                            eVoid += WorldTheme.VoidPinkGlow * line;
+                            // 2026-12-06 (build #178): fine second
+                            // circuit scale — the reference image's
+                            // dense fine traces. 96 x 48 cells,
+                            // thinner lines, dimmer in the albedo,
+                            // full glow in the emission map.
+                            float fu2 = u * 96f;
+                            float fv2 = v * 48f;
+                            int cellX2 = Mathf.FloorToInt(fu2);
+                            int cellY2 = Mathf.FloorToInt(fv2);
+                            float gx2 = Mathf.Abs(fu2 - cellX2 - 0.5f);
+                            float gy2 = Mathf.Abs(fv2 - cellY2 - 0.5f);
+                            float fineLine = 0f;
+                            if (Hash2(cellX2 + 7, cellY2 + 13) > 0.55f)
+                            {
+                                fineLine = Mathf.Max(fineLine, 1f - Mathf.SmoothStep(0.03f, 0.09f, gx2));
+                            }
+                            if (Hash2(cellX2 + 131, cellY2 + 71) > 0.55f)
+                            {
+                                fineLine = Mathf.Max(fineLine, 1f - Mathf.SmoothStep(0.03f, 0.09f, gy2));
+                            }
+                            fineLine *= polarFade;
+                            cVoid = Color.Lerp(cVoid, WorldTheme.VoidPinkGlow, fineLine * 0.6f);
+                            eVoid += WorldTheme.VoidPinkGlow * fineLine;
+                            // 2026-12-06 (build #178): concentric
+                            // ring structures — the reference
+                            // image's two big circles with a pink
+                            // dot at the centre and spokes. FIXED
+                            // positions on the city half at
+                            // mid-latitudes (the first draft scattered
+                            // them by hash over the whole texture and
+                            // 3 of 4 centres landed in lava or near a
+                            // pole, where the city branch never
+                            // renders them). Radii in u units, v
+                            // halved (the texture is 2:1) so the rings
+                            // are circles in pixels. Not cell-gated,
+                            // so a ring is never clipped at a cell
+                            // edge.
+                            float ringGlow = 0f;
+                            float dotC = 0f;
+                            for (int ri = 0; ri < 2; ri++)
+                            {
+                                float cu = ri == 0 ? 0.80f : 0.68f;
+                                float cv = ri == 0 ? 0.62f : 0.38f;
+                                float rOut = ri == 0 ? 0.045f : 0.024f;
+                                float rIn = ri == 0 ? 0.024f : 0.013f;
+                                float dx = u - cu;
+                                float dy = (v - cv) * 0.5f;
+                                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                                ringGlow = Mathf.Max(ringGlow,
+                                    1f - Mathf.SmoothStep(0.0015f, 0.004f, Mathf.Abs(d - rIn)));
+                                ringGlow = Mathf.Max(ringGlow,
+                                    1f - Mathf.SmoothStep(0.0015f, 0.004f, Mathf.Abs(d - rOut)));
+                                if (d < rOut)
+                                {
+                                    float ang = Mathf.Atan2(dy, dx);
+                                    ringGlow = Mathf.Max(ringGlow,
+                                        (1f - Mathf.SmoothStep(0.02f, 0.06f, Mathf.Abs(Mathf.Sin(2f * ang)))) * 0.8f);
+                                }
+                                dotC = Mathf.Max(dotC, 1f - Mathf.SmoothStep(0.004f, 0.008f, d));
+                            }
+                            ringGlow *= polarFade;
+                            dotC *= polarFade;
+                            cVoid = Color.Lerp(cVoid, WorldTheme.VoidPinkGlow, ringGlow);
+                            cVoid = Color.Lerp(cVoid, new Color(0.65f, 0.29f, 0.71f), dotC);
+                            eVoid += WorldTheme.VoidPinkGlow * ringGlow;
+                            eVoid += new Color(0.65f, 0.29f, 0.71f) * dotC;
                             if (Hash2(cellX + 311, cellY + 173) > 0.96f)
                             {
                                 float d = Mathf.Sqrt(gx * gx + gy * gy);
                                 float dot = 1f - Mathf.SmoothStep(0.16f, 0.30f, d);
+                                dot *= polarFade;
                                 cVoid = Color.Lerp(cVoid, new Color(0.65f, 0.29f, 0.71f), dot);
+                                eVoid += new Color(0.65f, 0.29f, 0.71f) * dot;
                             }
                         }
                         else
@@ -917,16 +1032,39 @@ namespace Groundfire
                                 + 0.35f * Noise2(u * 25f + 5.1f, v * 12f + 2.2f);
                             float ridge = 1f - Mathf.Abs(2f * vn - 1f);
                             float vein = Mathf.SmoothStep(0.80f, 0.95f, ridge);
+                            vein *= polarFade;
                             cVoid = Color.Lerp(new Color(0.23f, 0.07f, 0.38f),
                                 new Color(0.50f, 0.15f, 0.62f), Mathf.Clamp01(nVoid * 1.4f));
+                            float hot = 0f;
                             if (vn > 0.72f)
                             {
-                                cVoid = Color.Lerp(cVoid, new Color(0.72f, 0.28f, 0.80f),
-                                    Mathf.Clamp01((vn - 0.72f) * 4f));
+                                hot = Mathf.Clamp01((vn - 0.72f) * 4f);
+                                hot *= polarFade;
+                                cVoid = Color.Lerp(cVoid, new Color(0.72f, 0.28f, 0.80f), hot);
                             }
                             cVoid = Color.Lerp(cVoid, new Color(1.00f, 0.25f, 0.75f), vein);
+                            // 2026-12-06 (build #178): fine second
+                            // vein scale — thin branching veins
+                            // between the main ones. High threshold
+                            // keeps them hairline, so the half never
+                            // washes pink.
+                            float vnFine = 0.65f * Noise2(u * 24f, v * 12f)
+                                + 0.35f * Noise2(u * 47f + 9.3f, v * 24f + 4.7f);
+                            float ridgeFine = 1f - Mathf.Abs(2f * vnFine - 1f);
+                            float veinFine = Mathf.SmoothStep(0.86f, 0.97f, ridgeFine);
+                            veinFine *= polarFade;
+                            cVoid = Color.Lerp(cVoid, new Color(1.00f, 0.25f, 0.75f), veinFine * 0.85f);
+                            eVoid += new Color(1.00f, 0.25f, 0.75f) * (vein + veinFine * 0.85f);
+                            eVoid += new Color(0.72f, 0.28f, 0.80f) * hot * 0.25f;
                         }
+                        // Clamp the emission pixel — overlapping
+                        // features sum past 1 and RGB24 would clip
+                        // them anyway; keep the map in range.
+                        eVoid.r = Mathf.Min(1f, eVoid.r);
+                        eVoid.g = Mathf.Min(1f, eVoid.g);
+                        eVoid.b = Mathf.Min(1f, eVoid.b);
                         pixels[y * w + x] = cVoid;
+                        emissPixels[y * w + x] = eVoid;
                         continue;
                     }
                     // Cheap value-noise continents: two octaves of
@@ -959,6 +1097,12 @@ namespace Groundfire
             }
             tex.SetPixels(pixels);
             tex.Apply();
+            if (emissTex != null)
+            {
+                emissTex.SetPixels(emissPixels);
+                emissTex.Apply();
+                emission = emissTex;
+            }
             return tex;
         }
 
