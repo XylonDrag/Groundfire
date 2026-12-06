@@ -820,17 +820,43 @@ namespace Groundfire
         // PickVosskShipId, so a ship whose entry has not landed
         // yet can never be picked. Fallback is Gof2VoidX — the
         // one GoF2 Void-faction ship.
+        // Build #167 (2026-12-05, Jesse: "30% of void ships
+        // should be voidx, 30% my void necro ship, 20% of one
+        // void carrier, 20% of the other void carrier"):
+        // VoidShipWeights are the pick weights (out of 100) in
+        // VoidShipIds order — VoidX 30, VoidCarrierV2 20,
+        // VoidNecro 30, VoidCommandShip 20. Was uniform 1/4
+        // each. The #164 PLANET floors (first 5 air / 3 ground
+        // forced VoidX) stay, so the REALIZED VoidX share runs
+        // above 30% on the planet (air ~32%, ground ~34%). The
+        // space floor (3 of 12) was dropped in the build #167
+        // revision ("Make space exactly 30% VoidX"), so space is
+        // now exactly 30/30/20/20 on average.
+        // See BUILD167_NOTES.md for the Monte Carlo means.
         private static readonly VehicleId[] VoidShipIds = new VehicleId[]
         {
             VehicleId.Gof2VoidX, VehicleId.VoidCarrierV2,
             VehicleId.VoidNecro, VehicleId.VoidCommandShip,
         };
 
+        private static readonly int[] VoidShipWeights = new int[] { 30, 20, 30, 20 };
+
         public static VehicleId PickVoidShipId()
         {
             for (int attempt = 0; attempt < VoidShipIds.Length; attempt++)
             {
-                VehicleId id = VoidShipIds[UnityEngine.Random.Range(0, VoidShipIds.Length)];
+                int roll = UnityEngine.Random.Range(0, 100);
+                int acc = 0;
+                VehicleId id = VehicleId.Gof2VoidX;
+                for (int i = 0; i < VoidShipIds.Length; i++)
+                {
+                    acc += VoidShipWeights[i];
+                    if (roll < acc)
+                    {
+                        id = VoidShipIds[i];
+                        break;
+                    }
+                }
                 VehicleData data = VehicleData.Get(id);
                 if (data != null && data.DisplayName != id.ToString())
                 {
@@ -1514,15 +1540,18 @@ namespace Groundfire
             // on roads in Terran — a Void ship on a road is the
             // same behaviour, not a new one).
             // 2026-12-05 (build #164 hardening — Jesse: "MULTIPLE
-            // VoidXes EVERYWHERE"): the first few slots of each Void
-            // population are forced VoidX, so a minimum is
-            // guaranteed on every seeding — 5 air, 3 ground, 3
-            // space (see SpawnSpaceNpc). The counters reset in
-            // SpawnInitial and count successes only, so a failed
-            // build does not consume a guaranteed slot; the rest
-            // keep the uniform PickVoidShipId roll. Drive NPCs
-            // roll on top (the 3 ground slots already guarantee
-            // the ground+drive minimum of 3).
+            // VoidXes EVERYWHERE"): the first few slots of each
+            // Void PLANET population are forced VoidX, so a
+            // minimum is guaranteed on every seeding — 5 air,
+            // 3 ground. The space floor (3 of 12) was dropped in
+            // the build #167 revision ("Make space exactly 30%
+            // VoidX"), so space is now a pure weighted pick. The
+            // counters reset in SpawnInitial and count successes
+            // only, so a failed build does not consume a
+            // guaranteed slot; the rest keep the weighted
+            // PickVoidShipId roll (30/30/20/20 since build #167).
+            // Drive NPCs roll on top (the 3 ground slots already
+            // guarantee the ground+drive minimum of 3).
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
@@ -2034,14 +2063,17 @@ namespace Groundfire
                 return null;
             }
 
-            // 2026-12-05 (build #164 hardening — Jesse: "MULTIPLE
-            // VoidXes EVERYWHERE"): the first 3 space slots are
-            // forced VoidX, so at least 3 of the 12 are VoidX on
-            // every seeding. The rest keep the uniform
-            // PickVoidShipId roll. initialSpaceSpawned counts
-            // successes only (reset in SpawnInitial), so a failed
-            // build does not consume a guaranteed slot.
-            VehicleId id = initialSpaceSpawned < 3 ? VehicleId.Gof2VoidX : PickVoidShipId();
+            // 2026-12-05 (build #167 revision — Jesse: "Make space
+            // exactly 30% VoidX"): the space floor is GONE — all
+            // 12 space slots use the weighted PickVoidShipId roll
+            // (30/30/20/20), so the space distribution is exactly
+            // 30/30/20/20 on average. Consequence: the VoidX
+            // guarantee in space is gone too — on a fresh seeding
+            // P(zero VoidX) is back to ~1.4% (0.7^12). The planet
+            // floors (5 air / 3 ground, see SpawnOne) stay.
+            // initialSpaceSpawned counts successes only (reset in
+            // SpawnInitial).
+            VehicleId id = PickVoidShipId();
             GameObject npcObject = null;
             try
             {
