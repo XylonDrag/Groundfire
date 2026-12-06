@@ -160,11 +160,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material GlassBlueFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.20f, 0.10f, 0.24f), 0.25f, 0.8f);
+                return Get(new Color(0.05f, 0.04f, 0.12f), 0.25f, 0.8f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.14f, 0.40f, 0.28f), 0.25f, 0.8f)
@@ -180,11 +184,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material GlassBlueLightFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.28f, 0.14f, 0.32f), 0.25f, 0.8f);
+                return Get(new Color(0.09f, 0.06f, 0.17f), 0.25f, 0.8f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.18f, 0.46f, 0.32f), 0.25f, 0.8f)
@@ -200,11 +208,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material WarmWindowFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(new Color(1.0f, 0.35f, 0.65f));
+                return GetEmissive(WorldTheme.VoidCyan);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.65f, 1.0f, 0.30f))
@@ -224,11 +236,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material WarmWindowGoldFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(new Color(1.0f, 0.50f, 0.75f));
+                return GetEmissive(WorldTheme.VoidCyanDeep);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.75f, 1.0f, 0.35f))
@@ -244,11 +260,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material WarmWindowRoseFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(new Color(0.95f, 0.25f, 0.60f));
+                return GetEmissive(WorldTheme.VoidCyanPale);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.35f))
@@ -267,11 +287,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material MullionDarkFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.08f, 0.05f, 0.10f), 0.1f, 0.4f);
+                return Get(new Color(0.03f, 0.02f, 0.06f), 0.1f, 0.4f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.08f, 0.14f, 0.10f), 0.1f, 0.4f)
@@ -353,11 +377,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material FrameWhiteFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.30f, 0.28f, 0.34f), 0.15f, 0.55f);
+                return Get(new Color(0.10f, 0.09f, 0.14f), 0.15f, 0.55f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.72f, 0.85f, 0.75f), 0.15f, 0.55f)
@@ -373,11 +401,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material ArchSilverFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.35f, 0.30f, 0.38f), 0.35f, 0.7f);
+                return Get(new Color(0.12f, 0.10f, 0.16f), 0.35f, 0.7f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.75f, 0.88f, 0.78f), 0.35f, 0.7f)
@@ -393,11 +425,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material NeonBlueFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(WorldTheme.VoidPinkAccent);
+                return GetEmissive(WorldTheme.VoidCyan);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent)
@@ -413,11 +449,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material DashWhiteFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return GetEmissive(new Color(0.95f, 0.45f, 0.75f));
+                return GetEmissive(new Color(0.35f, 0.85f, 1.0f));
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.55f))
@@ -433,11 +473,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TerraceGreenFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.16f, 0.10f, 0.20f), 0f, 0.6f);
+                return Get(new Color(0.05f, 0.04f, 0.10f), 0f, 0.6f);
             }
             return world == WorldId.Vossk
                 ? Get(WorldTheme.VosskGreenMid, 0f, 0.6f)
@@ -458,11 +502,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TowerBrickFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.30f, 0.22f, 0.32f), 0f, 0.6f);
+                return Get(new Color(0.10f, 0.07f, 0.13f), 0f, 0.6f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.42f, 0.52f, 0.36f), 0f, 0.6f)
@@ -478,11 +526,15 @@ namespace Groundfire
         // city wears dark metal + pink glow — the Terran / Vossk
         // values below are byte-identical, only the Void branch
         // is new.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): this Void branch is near-black metal +
+        // cyan glow now, not pink — pink stays only as the accent
+        // (rooftop beacons + SkyStation beacon). See BUILD161_NOTES.md.
         public static Material TowerTreeTrunkFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return Get(new Color(0.20f, 0.16f, 0.20f), 0f, 0.6f);
+                return Get(new Color(0.06f, 0.05f, 0.08f), 0f, 0.6f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.38f, 0.42f, 0.22f), 0f, 0.6f)
@@ -520,7 +572,7 @@ namespace Groundfire
                 }
                 polyTowerMaterialVoid = new Material(baseMat.shader);
                 polyTowerMaterialVoid.CopyPropertiesFromMaterial(baseMat);
-                polyTowerMaterialVoid.SetColor("_BaseColor", new Color(1.0f, 0.55f, 0.85f));
+                polyTowerMaterialVoid.SetColor("_BaseColor", new Color(0.55f, 0.85f, 1.0f));
                 return polyTowerMaterialVoid;
             }
             if (world == WorldId.Vossk)
@@ -932,6 +984,15 @@ namespace Groundfire
         public static readonly Color VoidPinkMid = new Color(0.57f, 0.15f, 0.39f);    // #922664
         public static readonly Color VoidPinkAccent = new Color(0.75f, 0.13f, 0.50f); // #C02080
         public static readonly Color VoidPinkDark = new Color(0.19f, 0.13f, 0.19f);   // #302030
+        // 2026-12-05 (build #161 — Void homeworld look): the
+        // city's glow is cyan now, not pink — sampled from the
+        // reference image's circuit lines / lava veins (circuit cyan
+        // anti-aliased mean (0.36,0.51,0.67); these emissive values
+        // are the vivid end of that family). Pink stays only as the
+        // accent (VoidPinkAccent beacons + lava hotspots).
+        public static readonly Color VoidCyan = new Color(0.15f, 0.80f, 1.0f);      // circuit cyan
+        public static readonly Color VoidCyanDeep = new Color(0.10f, 0.55f, 1.0f);   // deep circuit blue
+        public static readonly Color VoidCyanPale = new Color(0.55f, 0.95f, 1.0f);   // pale cyan
 
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
@@ -1699,9 +1760,12 @@ namespace Groundfire
         {
             // 2026-12-05 (build #147 — Void homeworld): Void
             // windows glow pink, not cyan/green.
+            // 2026-12-05 (build #161 — Void homeworld look):
+            // cyan now, like the image's circuits — pink stays
+            // only as the beacon accent.
             if (world == WorldId.Void)
             {
-                return WorldTheme.VoidPinkAccent;
+                return WorldTheme.VoidCyan;
             }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
@@ -1723,9 +1787,11 @@ namespace Groundfire
         {
             // 2026-12-05 (build #147 — Void homeworld): Void lamps
             // glow pink, not cyan/green.
+            // 2026-12-05 (build #161 — Void homeworld look):
+            // cyan now, like the image's circuits.
             if (world == WorldId.Void)
             {
-                return new Color(1.0f, 0.35f, 0.65f);
+                return new Color(0.20f, 0.90f, 1.0f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
@@ -1736,9 +1802,11 @@ namespace Groundfire
         {
             // 2026-12-05 (build #147 — Void homeworld): Void signs
             // are pink-white, not ice-blue/green.
+            // 2026-12-05 (build #161 — Void homeworld look):
+            // ice-cyan now, like the image's circuits.
             if (world == WorldId.Void)
             {
-                return new Color(1.0f, 0.85f, 0.92f);
+                return new Color(0.75f, 0.95f, 1.0f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
@@ -1769,9 +1837,11 @@ namespace Groundfire
             }
             // 2026-12-05 (build #147 — Void homeworld): every Void
             // town's neon is the accent pink, same one-faction rule.
+            // 2026-12-05 (build #161 — Void homeworld look):
+            // cyan now, like the image's circuits.
             if (WorldData.WorldOf(town) == WorldId.Void)
             {
-                return WorldTheme.VoidPinkAccent;
+                return WorldTheme.VoidCyan;
             }
             switch (town)
             {
@@ -2008,8 +2078,14 @@ namespace Groundfire
             List<Matrix4x4> disc = new List<Matrix4x4>();
             disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
                 Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f, 2f, OceanBuilder.SkyPadRadius * 2f)));
+            // 2026-12-05 (build #161 — Void homeworld look):
+            // the platform is near-black now, like the image's city
+            // ground — the old ThemeColor grey read pink-white.
+            // Rim / lights / mast / beacon below are untouched
+            // (rim + lights follow NeonBlueFor, now cyan; the
+            // beacon stays VoidPinkAccent, the image's pink dot).
             PropMeshUtil.CreateCombined("SkyPlatformVoid", skyRoot.transform, PropMeshUtil.Cylinder,
-                disc, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.4f, 0.6f), false);
+                disc, WorldMaterials.Get(new Color(0.06f, 0.05f, 0.10f), 0.4f, 0.6f), false);
 
             // Neon rim ring (thin cylinder, slightly wider than the disc).
             List<Matrix4x4> rim = new List<Matrix4x4>();

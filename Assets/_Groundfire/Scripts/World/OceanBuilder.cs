@@ -718,20 +718,26 @@ namespace Groundfire
         // 2026-12-05 (build #146 — Void homeworld): the lava
         // surface — the same four quads as the Terran ocean
         // (BuildWaterBand, same rect +40,000 m X, same y = WaterY
-        // -1 m) but LAVA, not water: opaque emissive orange/red,
-        // built from literal colours (NOT WorldTheme.ThemeColor,
-        // which still rotates non-Terran colours toward green —
-        // the pink theme is #147's, and green lava would be
-        // wrong in any theme). No transparency (unlike the
-        // #117 water surface, alpha 0.5): the lava must read as
-        // glowing molten rock, and nothing swims under it to see.
-        // Same scrolling noise base map as the water, so the
-        // surface shimmers; the seabed below it is never visible
-        // through it.
+        // -1 m) but LAVA, not water: opaque emissive, built from
+        // literal colours (NOT WorldTheme.ThemeColor, which still
+        // rotates non-Terran colours toward green — the pink theme
+        // is #147's, and green lava would be wrong in any theme).
+        // No transparency (unlike the #117 water surface, alpha
+        // 0.5): the lava must read as glowing molten rock, and
+        // nothing swims under it to see. The seabed below it is
+        // never visible through it.
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): the lava is purple with cyan glowing
+        // veins now, not orange/red — the same vein texture drives
+        // the albedo and the emission, so the veins glow cyan and
+        // the purple base glows dimly. _BaseColor is white so the
+        // texture's own colours pass through; the _BaseMap scroll
+        // in Update moves the emission with it (URP Lit samples
+        // the emission map with the base-map UV transform).
         private void BuildLava(float offsetX, string nameSuffix)
         {
             Material mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            mat.SetColor("_BaseColor", new Color(0.85f, 0.16f, 0.02f));
+            mat.SetColor("_BaseColor", Color.white);
             mat.SetFloat("_Surface", 0f);
             mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
             mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
@@ -741,9 +747,10 @@ namespace Groundfire
             mat.SetFloat("_Smoothness", 0.4f);
             mat.SetInt("_Cull", 0);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", new Color(1.0f, 0.30f, 0.05f));
-            Texture2D noise = BuildNoiseTexture(64, 1337);
-            mat.SetTexture("_BaseMap", noise);
+            mat.SetColor("_EmissionColor", Color.white);
+            Texture2D veins = BuildLavaVeinTexture(256, 1337);
+            mat.SetTexture("_BaseMap", veins);
+            mat.SetTexture("_EmissionMap", veins);
             mat.mainTextureScale = new Vector2(40f, 40f);
             lavaMaterialVoid = mat;
 
@@ -1190,6 +1197,79 @@ namespace Groundfire
             tex.SetPixels(pixels);
             tex.Apply();
             return tex;
+        }
+
+        // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+        // reference image): the lava's purple + cyan-vein texture.
+        // Deep purple base, magenta mottling, hot-pink peaks, and a
+        // cyan vein network where the combined noise crosses 0.5 —
+        // the same colours the reference image's lava half wears
+        // (sampled: base median (0.45,0.16,0.61), pink (0.65,0.24,
+        // 0.75), veins light cyan-blue). Tileable in both axes
+        // (periodic lattice noise, see LavaNoise), so the 40x40
+        // repeat shows no seams. The texture drives the albedo and
+        // the emission map together (see BuildLava).
+        private static Texture2D BuildLavaVeinTexture(int size, int seed)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size;
+                    float v = (float)y / size;
+                    float n1 = LavaNoise(u * 6f, v * 6f, 6, seed);
+                    float n2 = LavaNoise(u * 13f, v * 13f, 13, seed + 7);
+                    float n = 0.65f * n1 + 0.35f * n2;
+                    // Base: deep purple -> magenta by the low octave,
+                    // hot pink where the high octave peaks.
+                    Color c = Color.Lerp(new Color(0.23f, 0.07f, 0.38f),
+                        new Color(0.50f, 0.15f, 0.62f), Mathf.Clamp01(n1 * 1.2f));
+                    if (n2 > 0.72f)
+                    {
+                        c = Color.Lerp(c, new Color(0.72f, 0.28f, 0.80f),
+                            Mathf.Clamp01((n2 - 0.72f) * 4f));
+                    }
+                    // Veins: ridges where the combined noise crosses
+                    // 0.5 — thin bright cyan lines, like the image.
+                    float ridge = 1f - Mathf.Abs(2f * n - 1f);
+                    float vein = Mathf.SmoothStep(0.80f, 0.95f, ridge);
+                    c = Color.Lerp(c, new Color(0.25f, 0.90f, 1.0f), vein);
+                    pixels[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return tex;
+        }
+
+        // Tileable value noise: the lattice wraps every `period`
+        // cells, so a texture built from it tiles seamlessly at any
+        // repeat. `x` / `y` are in cell units; `period` must divide
+        // the frequency (BuildLavaVeinTexture passes 6 and 13).
+        private static float LavaNoise(float x, float y, int period, int seed)
+        {
+            int xi = Mathf.FloorToInt(x);
+            int yi = Mathf.FloorToInt(y);
+            float xf = x - xi;
+            float yf = y - yi;
+            float a = LavaHash(xi % period, yi % period, seed);
+            float b = LavaHash((xi + 1) % period, yi % period, seed);
+            float c = LavaHash(xi % period, (yi + 1) % period, seed);
+            float d = LavaHash((xi + 1) % period, (yi + 1) % period, seed);
+            float sx = xf * xf * (3f - 2f * xf);
+            float sy = yf * yf * (3f - 2f * yf);
+            return Mathf.Lerp(Mathf.Lerp(a, b, sx), Mathf.Lerp(c, d, sx), sy);
+        }
+
+        private static float LavaHash(int x, int y, int seed)
+        {
+            int h = (x + seed * 57) * 374761393 + y * 668265263;
+            h = (h ^ (h >> 13)) * 1274126177;
+            h = h ^ (h >> 16);
+            return (h & 0x7fffffff) / (float)0x7fffffff;
         }
 
         // ------------------------------------------------------------------
@@ -1873,9 +1953,14 @@ namespace Groundfire
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise
                 // shimmer moves like the water's.
+                // 2026-12-05 (build #161 — Void homeworld look): the
+                // emission map is the same texture as the albedo, so
+                // its offset is synced too — the glowing veins stay
+                // on top of the visible veins while it scrolls.
                 if (lavaMaterialVoid != null)
                 {
                     lavaMaterialVoid.mainTextureOffset = offset;
+                    lavaMaterialVoid.SetTextureOffset("_EmissionMap", offset);
                 }
             }
             UpdateEnvironment();

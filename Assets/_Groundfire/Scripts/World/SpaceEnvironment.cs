@@ -802,20 +802,20 @@ namespace Groundfire
             tex.wrapMode = TextureWrapMode.Repeat;
             // 2026-12-05 (build #148 — Void homeworld): the Void
             // planet from orbit — lava seas (the ocean is lava,
-            // build #146) under a dark magenta cybernetic city:
-            // orange-red ocean, dark magenta land, pink desert,
-            // pale ice. The atmosphere tint above already goes
-            // through ThemeColor, which is pink-aware for Void
-            // (build #147), so the haze reads pink with no
-            // branch here.
-            Color ocean = world == WorldId.Void ? new Color(0.55f, 0.10f, 0.05f)
-                : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
-            Color land = world == WorldId.Void ? new Color(0.30f, 0.07f, 0.25f)
-                : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
-            Color desert = world == WorldId.Void ? new Color(0.50f, 0.14f, 0.38f)
-                : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
-            Color ice = world == WorldId.Void ? new Color(0.88f, 0.85f, 0.92f)
-                : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
+            // build #146) under a dark magenta cybernetic city.
+            // 2026-12-05 (build #161 — Void homeworld look, Jesse's
+            // reference image): the Void planet is painted by the
+            // branch inside the pixel loop below — left half purple
+            // lava with cyan veins, right half dark cybernetic city
+            // with cyan circuits and pink dots — so the four colours
+            // here serve Terran / Vossk only now. The atmosphere
+            // tint above already goes through ThemeColor, which is
+            // pink-aware for Void (build #147), so the haze reads
+            // pink with no branch here.
+            Color ocean = world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -824,6 +824,85 @@ namespace Groundfire
                 for (int x = 0; x < w; x++)
                 {
                     float u = (float)x / w;
+                    // 2026-12-05 (build #161 — Void homeworld look,
+                    // Jesse's reference image): the Void planet from
+                    // orbit wears the image — left half purple lava
+                    // with cyan veins, right half dark cybernetic
+                    // city with cyan circuits and pink dots, soft
+                    // transition between them. No ice caps, no white
+                    // clouds: the image has neither. Terran / Vossk
+                    // fall through to the ocean / land / desert /
+                    // ice / cloud path below, byte-identical.
+                    if (world == WorldId.Void)
+                    {
+                        float cityBias = Mathf.SmoothStep(0.42f, 0.58f, u);
+                        // Renamed from n/c: the Terran/Vossk path below
+                        // declares n and c in this same loop body (CS0136).
+                        float nVoid = 0.6f * Noise2(u * 6f, v * 6f)
+                            + 0.4f * Noise2(u * 14f + 3.7f, v * 14f + 1.3f);
+                        // Left (u small): almost all lava; right (u
+                        // large): mostly city — the same half-and-
+                        // half split as the reference disc. (The
+                        // first draft used 0.72 / 0.48 and the right
+                        // half still read as lava — the noise mean
+                        // sits near 0.5, so the thresholds have to
+                        // bracket it widely.)
+                        float threshold = Mathf.Lerp(0.80f, 0.40f, cityBias);
+                        Color cVoid;
+                        if (nVoid > threshold)
+                        {
+                            // City: near-black purple-navy + cyan
+                            // circuit grid, pink dots at sparse
+                            // nodes (the image's two pink circles).
+                            cVoid = new Color(0.05f, 0.03f, 0.10f);
+                            float fu = u * 48f;
+                            float fv = v * 24f;
+                            int cellX = Mathf.FloorToInt(fu);
+                            int cellY = Mathf.FloorToInt(fv);
+                            float gx = Mathf.Abs(fu - cellX - 0.5f);
+                            float gy = Mathf.Abs(fv - cellY - 0.5f);
+                            float line = 0f;
+                            if (Hash2(cellX, cellY) > 0.45f)
+                            {
+                                line = Mathf.Max(line, 1f - Mathf.SmoothStep(0.06f, 0.14f, gx));
+                            }
+                            if (Hash2(cellX + 101, cellY + 57) > 0.45f)
+                            {
+                                line = Mathf.Max(line, 1f - Mathf.SmoothStep(0.06f, 0.14f, gy));
+                            }
+                            cVoid = Color.Lerp(cVoid, new Color(0.15f, 0.80f, 1.0f), line);
+                            if (Hash2(cellX + 311, cellY + 173) > 0.96f)
+                            {
+                                float d = Mathf.Sqrt(gx * gx + gy * gy);
+                                float dot = 1f - Mathf.SmoothStep(0.16f, 0.30f, d);
+                                cVoid = Color.Lerp(cVoid, new Color(0.65f, 0.29f, 0.71f), dot);
+                            }
+                        }
+                        else
+                        {
+                            // Lava: purple / magenta mottling + cyan
+                            // veins where the noise crosses 0.5. The
+                            // vein noise runs at 12 / 25 cells across
+                            // the planet (6 / 12 made broad cyan
+                            // lakes, 24 / 47 made a cyan wash — see
+                            // BUILD161). Cell size ~40 / 20 px, the
+                            // same proportions as the lava texture.
+                            float vn = 0.65f * Noise2(u * 12f, v * 6f)
+                                + 0.35f * Noise2(u * 25f + 5.1f, v * 12f + 2.2f);
+                            float ridge = 1f - Mathf.Abs(2f * vn - 1f);
+                            float vein = Mathf.SmoothStep(0.80f, 0.95f, ridge);
+                            cVoid = Color.Lerp(new Color(0.23f, 0.07f, 0.38f),
+                                new Color(0.50f, 0.15f, 0.62f), Mathf.Clamp01(nVoid * 1.4f));
+                            if (vn > 0.72f)
+                            {
+                                cVoid = Color.Lerp(cVoid, new Color(0.72f, 0.28f, 0.80f),
+                                    Mathf.Clamp01((vn - 0.72f) * 4f));
+                            }
+                            cVoid = Color.Lerp(cVoid, new Color(0.25f, 0.90f, 1.0f), vein);
+                        }
+                        pixels[y * w + x] = cVoid;
+                        continue;
+                    }
                     // Cheap value-noise continents: two octaves of
                     // sin-based noise, wrapped around the seam.
                     float n = 0.6f * Noise2(u * 6f, v * 6f)

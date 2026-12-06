@@ -775,9 +775,35 @@ namespace Groundfire
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the Vossk ground textures are green-tinted variants of
         // the Terran ones, stored beside them as <Base>_Vossk.jpg.
+        // 2026-12-05 (build #161 — Void homeworld look): the
+        // Void ground textures are dark purple variants, stored
+        // beside them as <Base>_Void.jpg (same recipe, hue toward
+        // purple + darkened — see build161/
+        // make_void_ground_textures.py). The method name is kept
+        // so build146's pin on it still holds.
         private static string VosskTextureSuffix(WorldId world)
         {
-            return world == WorldId.Vossk ? "_Vossk" : "";
+            if (world == WorldId.Vossk)
+            {
+                return "_Vossk";
+            }
+            return world == WorldId.Void ? "_Void" : "";
+        }
+
+        // 2026-12-05 (build #161 — Void homeworld look): the
+        // Void ground fallbacks are dark purple-black, not Terran
+        // dust — a missing texture must still read as the dark
+        // city ground, never as pink snow. ThemeColor already
+        // rotates the hue toward pink for Void; the 0.25 / 0.35
+        // scale darkens it to the image's near-black ground.
+        private static Color GroundFallback(Color terran, WorldId world)
+        {
+            Color c = WorldTheme.ThemeColor(terran, world);
+            if (world == WorldId.Void)
+            {
+                return new Color(c.r * 0.25f, c.g * 0.25f, c.b * 0.35f);
+            }
+            return c;
         }
 
         private static void ApplySplatmap(TerrainData data, float offsetX, WorldId world)
@@ -811,13 +837,13 @@ namespace Groundfire
             // Fallbacks are hue-shifted too — they only show if a
             // texture fails to load, and a Vossk fallback must still
             // read green, not Terran dust.
-            TerrainLayer dust = MakeTextureLayer("DesertDust" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.20f, 0.17f, 0.16f), world), new Vector2(200f, 200f));
-            TerrainLayer dirt = MakeTextureLayer("Dirt" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.12f, 0.10f, 0.10f), world), new Vector2(200f, 200f));
-            TerrainLayer forest = MakeTextureLayer("ForestFloor" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.11f, 0.16f, 0.09f), world), new Vector2(200f, 200f));
-            TerrainLayer savanna = MakeTextureLayer("SavannaGround" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.32f, 0.26f, 0.12f), world), new Vector2(200f, 100f));
-            TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
-            TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
-            TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), WorldTheme.ThemeColor(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
+            TerrainLayer dust = MakeTextureLayer("DesertDust" + VosskTextureSuffix(world), GroundFallback(new Color(0.20f, 0.17f, 0.16f), world), new Vector2(200f, 200f));
+            TerrainLayer dirt = MakeTextureLayer("Dirt" + VosskTextureSuffix(world), GroundFallback(new Color(0.12f, 0.10f, 0.10f), world), new Vector2(200f, 200f));
+            TerrainLayer forest = MakeTextureLayer("ForestFloor" + VosskTextureSuffix(world), GroundFallback(new Color(0.11f, 0.16f, 0.09f), world), new Vector2(200f, 200f));
+            TerrainLayer savanna = MakeTextureLayer("SavannaGround" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.26f, 0.12f), world), new Vector2(200f, 100f));
+            TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), GroundFallback(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
+            TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
+            TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
             data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
 
             float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
