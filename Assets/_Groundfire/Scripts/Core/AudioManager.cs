@@ -104,9 +104,12 @@
 // music, never looped, never replacing the per-vehicle theme.
 // 2026-12-06 (build #175, Jesse): in the Void homeworld that line
 // is replaced by the Void dialogue line (Resources/Audio/
-// Gof2VoidDocking.mp3 — Cornelius Tenner, half-Void, "Boss, a ship
-// is approaching!", from Galaxy on Fire 2's Void-system story
-// dialogue); Terran and Vossk keep the Space Commander line.
+// Gof2VoidDocking.mp3 — the Void vocal, RADIO_24_0 from Galaxy on
+// Fire 2's main-story mission-24 radio dialogue: the unintelligible
+// alien speech immediately before Keith Maxwell's "They don't sound
+// too friendly, do they?" (RADIO_24_1); build #184, replacing the
+// build #175 Cornelius Tenner line); Terran and Vossk keep the Space
+// Commander line.
 //
 // Behaviour (simple, robust — polled every frame, no event wiring that
 // can miss):
@@ -1268,8 +1271,12 @@ namespace Groundfire
         /// on first use; silent with a warning if the file is missing.
         /// 2026-12-06 (build #175, Jesse): in the Void homeworld the
         /// Space Commander line is replaced by the Void dialogue line
-        /// (Resources/Audio/Gof2VoidDocking — Cornelius Tenner, the
-        /// half-Void translator, "Boss, a ship is approaching!") —
+        /// (Resources/Audio/Gof2VoidDocking — the Void vocal, RADIO_24_0
+        /// from the main-story mission-24 radio dialogue: the
+        /// unintelligible alien speech immediately before Keith
+        /// Maxwell's "They don't sound too friendly, do they?"
+        /// (RADIO_24_1); build #184, replacing the build #175
+        /// Cornelius Tenner line) —
         /// same one-shot, same volume, every docking path in the Void
         /// system (hangar and station, planet and space), because
         /// every garage in the game is a GarageZone and every one
