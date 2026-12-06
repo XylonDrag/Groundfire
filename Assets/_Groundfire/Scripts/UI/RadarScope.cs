@@ -529,19 +529,18 @@ namespace Groundfire
             });
         }
 
-        // 2026-12-05 (build #148 — Void homeworld): the space
-        // station's short radar name per world — "Binon Station"
-        // (Terran), "Vossk Station", "Void Station". The Void
-        // station reuses the Vossk mesh re-skinned pink; the
-        // DEST/KAHDOR long name is "Space Station — Void"
-        // (TargetLockSystem, build #145).
+        // 2026-12-06 (build #174): the space station's short
+        // radar name per world — "Binon Station" (Terran),
+        // N'arrki (Vossk), Zhar'vox (Void), matching the DEST /
+        // KAHDOR long names and the garage headers. The Void
+        // station reuses the Vossk mesh re-skinned pink.
         private static string StationNameFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
-                return "Void Station";
+                return "Zhar'vox";
             }
-            return world == WorldId.Vossk ? "Vossk Station" : "Binon Station";
+            return world == WorldId.Vossk ? "N'arrki" : "Binon Station";
         }
 
         private void CollectLand(WorldId world)

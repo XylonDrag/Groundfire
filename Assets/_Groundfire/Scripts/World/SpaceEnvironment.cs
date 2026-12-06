@@ -1271,9 +1271,9 @@ namespace Groundfire
             // local y 8 (2 m inside the dock pad), root position
             // from StationPositionFor (48000, 250, 0), and the
             // code-built station stays the fallback if ANY part
-            // fails to load. Named "Void Station" on the radar
-            // (RadarScope) and "Space Station — Void" in the
-            // DEST/KAHDOR pickers (TargetLockSystem, 2026-12-05 (build #145 — Void homeworld)).
+            // fails to load. Named "Zhar'vox" on the radar
+            // (RadarScope) and in the DEST/KAHDOR pickers
+            // (TargetLockSystem, build #174).
             // NOTE on the Void _add part: unlike the Vossk/Binon
             // lights_add strips, it is a wide glow ring at the
             // station's base (~1,320 m across at 140 m scale)
@@ -1483,13 +1483,12 @@ namespace Groundfire
             // exists. GarageZone creates its own trigger collider
             // (radius = WorldData.GarageRadius = 25 m) on this
             // GameObject, centred on the pad. Vossk: the Vossk
-            // twin, so the station shows as "Dusthaven — Vossk"
+            // twin, so the station shows as "N'arrki"
             // in the lists and docks as the Vossk town.
-            // 2026-12-05 (build #148 — Void homeworld): the Void
-            // twin — Town = VoidDusthaven, so the station shows
-            // as "Space Station — Void" in the DEST/KAHDOR
-            // pickers (TargetLockSystem, 2026-12-05 (build #145 — Void homeworld)) and "Void
-            // Station" on the radar (RadarScope).
+            // 2026-12-06 (build #174): the Void twin — Town =
+            // VoidDusthaven, so the station shows as "Zhar'vox"
+            // in the DEST/KAHDOR pickers (TargetLockSystem) and
+            // on the radar (RadarScope).
             GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : "StationDockZone");
             zone.transform.position = new Vector3(JumpGateSystem.StationPositionFor(world).x, 262f, JumpGateSystem.StationPositionFor(world).z);
             GarageZone gz = zone.AddComponent<GarageZone>();

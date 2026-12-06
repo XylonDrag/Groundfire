@@ -322,62 +322,63 @@ namespace Groundfire
                 case TownId.MineCentral: return "Mine Central";
                 case TownId.MineWestDrift: return "West Drift";
                 case TownId.MineEastDrift: return "East Drift";
-                // 2026-12-02 (galaxy map, build 18 — Vossk copy):
-                // the 22 Vossk mirror towns — same names with the
-                // " — Vossk" suffix, matching the garage header
-                // and the DEST list. No story in Vossk (free-roam
+                // 2026-12-06 (build #174 — Vossk station names):
+                // the 22 Vossk mirror towns are real GoF2 Vossk
+                // station names (planet names, in wiki system /
+                // table order), matching the garage header and the
+                // DEST list. No story in Vossk (free-roam
                 // + boards only), so these names are all the board
                 // and mission text ever need there.
-                case TownId.VosskDusthaven: return "Dusthaven — Vossk";
-                case TownId.VosskIronFlats: return "Iron Flats — Vossk";
-                case TownId.VosskRustport: return "Rustport — Vossk";
-                case TownId.VosskOilRig: return "Oil Rig — Vossk";
-                case TownId.VosskSkyStation: return "Sky Station — Vossk";
-                case TownId.VosskWaterStation: return "Water Station — Vossk";
-                case TownId.VosskWaterStationNorth: return "North Water Station — Vossk";
-                case TownId.VosskWaterStationEast: return "East Water Station — Vossk";
-                case TownId.VosskWaterStationWest: return "West Water Station — Vossk";
-                case TownId.VosskDeepStationNorth: return "North Deep Station — Vossk";
-                case TownId.VosskDeepStationEast: return "East Deep Station — Vossk";
-                case TownId.VosskDeepStationWest: return "West Deep Station — Vossk";
-                case TownId.VosskDeepStationSouth: return "South Deep Station — Vossk";
-                case TownId.VosskDeepStationAbyss: return "Abyss Deep Station — Vossk";
-                case TownId.VosskTimberfall: return "Timberfall — Vossk";
-                case TownId.VosskGoldfield: return "Goldfield — Vossk";
-                case TownId.VosskCanopy: return "Canopy — Vossk";
-                case TownId.VosskFrostholm: return "Frostholm — Vossk";
-                case TownId.VosskStonepeak: return "Stonepeak — Vossk";
-                case TownId.VosskMineCentral: return "Mine Central — Vossk";
-                case TownId.VosskMineWestDrift: return "West Drift — Vossk";
-                case TownId.VosskMineEastDrift: return "East Drift — Vossk";
-                // 2026-12-05 (build #145 — Void homeworld): the 22
-                // Void mirror towns — same names with the " — Void"
-                // suffix, matching the garage header and the DEST
-                // list. No story in Void (free-roam + boards only,
-                // like Vossk), so these names are all the board
-                // and mission text ever need there.
-                case TownId.VoidDusthaven: return "Dusthaven — Void";
-                case TownId.VoidIronFlats: return "Iron Flats — Void";
-                case TownId.VoidRustport: return "Rustport — Void";
-                case TownId.VoidOilRig: return "Oil Rig — Void";
-                case TownId.VoidSkyStation: return "Sky Station — Void";
-                case TownId.VoidWaterStation: return "Water Station — Void";
-                case TownId.VoidWaterStationNorth: return "North Water Station — Void";
-                case TownId.VoidWaterStationEast: return "East Water Station — Void";
-                case TownId.VoidWaterStationWest: return "West Water Station — Void";
-                case TownId.VoidDeepStationNorth: return "North Deep Station — Void";
-                case TownId.VoidDeepStationEast: return "East Deep Station — Void";
-                case TownId.VoidDeepStationWest: return "West Deep Station — Void";
-                case TownId.VoidDeepStationSouth: return "South Deep Station — Void";
-                case TownId.VoidDeepStationAbyss: return "Abyss Deep Station — Void";
-                case TownId.VoidTimberfall: return "Timberfall — Void";
-                case TownId.VoidGoldfield: return "Goldfield — Void";
-                case TownId.VoidCanopy: return "Canopy — Void";
-                case TownId.VoidFrostholm: return "Frostholm — Void";
-                case TownId.VoidStonepeak: return "Stonepeak — Void";
-                case TownId.VoidMineCentral: return "Mine Central — Void";
-                case TownId.VoidMineWestDrift: return "West Drift — Void";
-                case TownId.VoidMineEastDrift: return "East Drift — Void";
+                case TownId.VosskDusthaven: return "B'akrram";
+                case TownId.VosskIronFlats: return "E'kkide";
+                case TownId.VosskRustport: return "Makke S'ik";
+                case TownId.VosskOilRig: return "A'rk Oomk";
+                case TownId.VosskSkyStation: return "Bak W'ok";
+                case TownId.VosskWaterStation: return "Vu's";
+                case TownId.VosskWaterStationNorth: return "Bor M'okk";
+                case TownId.VosskWaterStationEast: return "Bak S'ondorr";
+                case TownId.VosskWaterStationWest: return "Kan'Tarr";
+                case TownId.VosskDeepStationNorth: return "S'porrk";
+                case TownId.VosskDeepStationEast: return "Ukka N'ima";
+                case TownId.VosskDeepStationWest: return "Ekrr U'rra";
+                case TownId.VosskDeepStationSouth: return "K'ane";
+                case TownId.VosskDeepStationAbyss: return "Narsaxa";
+                case TownId.VosskTimberfall: return "Kkit S'ukk";
+                case TownId.VosskGoldfield: return "L'ikirr";
+                case TownId.VosskCanopy: return "S'inokk";
+                case TownId.VosskFrostholm: return "F'err";
+                case TownId.VosskStonepeak: return "B'akka";
+                case TownId.VosskMineCentral: return "B'errokk";
+                case TownId.VosskMineWestDrift: return "Ga'kkrr";
+                case TownId.VosskMineEastDrift: return "T'rry T'rry";
+                // 2026-12-06 (build #174 — invented Void names):
+                // the 22 Void mirror towns carry all-new invented
+                // alien names, matching the garage header and the
+                // DEST list. No story in Void (free-roam + boards
+                // only, like Vossk), so these names are all the
+                // board and mission text ever need there.
+                case TownId.VoidDusthaven: return "Xy'thar";
+                case TownId.VoidIronFlats: return "Nulvok";
+                case TownId.VoidRustport: return "Kressh'val";
+                case TownId.VoidOilRig: return "Thoom'ra";
+                case TownId.VoidSkyStation: return "Zeph'nyx";
+                case TownId.VoidWaterStation: return "V'lorr";
+                case TownId.VoidWaterStationNorth: return "Qil'thar";
+                case TownId.VoidWaterStationEast: return "Morr'ak";
+                case TownId.VoidWaterStationWest: return "Syv'nox";
+                case TownId.VoidDeepStationNorth: return "Drek'vul";
+                case TownId.VoidDeepStationEast: return "Ull'zar";
+                case TownId.VoidDeepStationWest: return "Nyx'tor";
+                case TownId.VoidDeepStationSouth: return "Vel'karr";
+                case TownId.VoidDeepStationAbyss: return "Vex'null";
+                case TownId.VoidTimberfall: return "Pyl'vok";
+                case TownId.VoidGoldfield: return "Grax'tul";
+                case TownId.VoidCanopy: return "Esh'niir";
+                case TownId.VoidFrostholm: return "Krov'ash";
+                case TownId.VoidStonepeak: return "Tal'vorn";
+                case TownId.VoidMineCentral: return "Oxx'vane";
+                case TownId.VoidMineWestDrift: return "Dusk'ral";
+                case TownId.VoidMineEastDrift: return "Mirr'shak";
                 default: return town.ToString();
             }
         }

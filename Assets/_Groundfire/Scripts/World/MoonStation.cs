@@ -94,15 +94,16 @@ namespace Groundfire
         public static readonly Vector3 PadPosition = new Vector3(8750f, 350f, 650f);
         public const float PadTopY = 350f;
 
-        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-        // Vossk moon station is the same station at the +20,000 m
-        // X offset — pad (28750, 350, 650). The build is all local
-        // parts, so only the root position and the dock town change.
-        // Town = VosskDusthaven (the real Vossk twin — TownPos,
+        // 2026-12-06 (build #174): the Vossk moon station is the
+        // same station at the +20,000 m X offset — pad (28750,
+        // 350, 650). The build is all local parts, so only the
+        // root position and the dock town change. Town =
+        // VosskDusthaven (the real Vossk twin — TownPos,
         // GarageUI.TownName and MissionData.TownName all know it),
-        // so the moon garage lists as "Dusthaven — Vossk" and the
-        // Dusthaven placeholder classifier in TargetLockSystem can
-        // tell it from the Terran moon pad by proximity.
+        // so the moon garage lists as "Moon Station — Vossk"
+        // (DisplayTownName) and the Dusthaven placeholder
+        // classifier in TargetLockSystem can tell it from the
+        // Terran moon pad by proximity.
         public static Vector3 MoonCentreFor(WorldId world)
         {
             return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);

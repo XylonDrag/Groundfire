@@ -397,10 +397,10 @@ namespace Groundfire
                         dest.Name = "East Drift";
                         dest.Kind = StationKind.Mine;
                         break;
-                    // 2026-12-02 (galaxy map, build 18 — Vossk
-                    // copy): the 22 Vossk mirror towns — same kinds
-                    // as their Terran twins, names with the " —
-                    // Vossk" suffix (the garage header spells them
+                    // 2026-12-06 (build #174 — Vossk station
+                    // names): the 22 Vossk mirror towns — same
+                    // kinds as their Terran twins, real GoF2 Vossk
+                    // station names (the garage header spells them
                     // the same way). VosskDusthaven mirrors the
                     // Terran placeholder classification: its zone
                     // also stands in for the Vossk space dock
@@ -419,104 +419,104 @@ namespace Groundfire
                         }
                         else if (pos.x > 24000f)
                         {
-                            dest.Name = "Space Station — Vossk";
+                            dest.Name = "N'arrki";
                             dest.Kind = StationKind.Space;
                         }
                         else
                         {
-                            dest.Name = "Dusthaven — Vossk";
+                            dest.Name = "B'akrram";
                             dest.Kind = StationKind.Ground;
                         }
                         break;
                     case TownId.VosskIronFlats:
-                        dest.Name = "Iron Flats — Vossk";
+                        dest.Name = "E'kkide";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskRustport:
-                        dest.Name = "Rustport — Vossk";
+                        dest.Name = "Makke S'ik";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskOilRig:
-                        dest.Name = "Oil Rig — Vossk";
+                        dest.Name = "A'rk Oomk";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskSkyStation:
-                        dest.Name = "Sky Station — Vossk";
+                        dest.Name = "Bak W'ok";
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.VosskWaterStation:
-                        dest.Name = "Water Station — Vossk";
+                        dest.Name = "Vu's";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskWaterStationNorth:
-                        dest.Name = "North Water Station — Vossk";
+                        dest.Name = "Bor M'okk";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskWaterStationEast:
-                        dest.Name = "East Water Station — Vossk";
+                        dest.Name = "Bak S'ondorr";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskWaterStationWest:
-                        dest.Name = "West Water Station — Vossk";
+                        dest.Name = "Kan'Tarr";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskDeepStationNorth:
-                        dest.Name = "North Deep Station — Vossk";
+                        dest.Name = "S'porrk";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskDeepStationEast:
-                        dest.Name = "East Deep Station — Vossk";
+                        dest.Name = "Ukka N'ima";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskDeepStationWest:
-                        dest.Name = "West Deep Station — Vossk";
+                        dest.Name = "Ekrr U'rra";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskDeepStationSouth:
-                        dest.Name = "South Deep Station — Vossk";
+                        dest.Name = "K'ane";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskDeepStationAbyss:
-                        dest.Name = "Abyss Deep Station — Vossk";
+                        dest.Name = "Narsaxa";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskTimberfall:
-                        dest.Name = "Timberfall — Vossk";
+                        dest.Name = "Kkit S'ukk";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskGoldfield:
-                        dest.Name = "Goldfield — Vossk";
+                        dest.Name = "L'ikirr";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskCanopy:
-                        dest.Name = "Canopy — Vossk";
+                        dest.Name = "S'inokk";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskFrostholm:
-                        dest.Name = "Frostholm — Vossk";
+                        dest.Name = "F'err";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskStonepeak:
-                        dest.Name = "Stonepeak — Vossk";
+                        dest.Name = "B'akka";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VosskMineCentral:
-                        dest.Name = "Mine Central — Vossk";
+                        dest.Name = "B'errokk";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.VosskMineWestDrift:
-                        dest.Name = "West Drift — Vossk";
+                        dest.Name = "Ga'kkrr";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.VosskMineEastDrift:
-                        dest.Name = "East Drift — Vossk";
+                        dest.Name = "T'rry T'rry";
                         dest.Kind = StationKind.Mine;
                         break;
-                    // 2026-12-05 (build #145 — Void homeworld):
-                    // the 22 Void mirror towns — same kinds as
-                    // their Terran twins, names with the " — Void"
-                    // suffix (the garage header spells them the
-                    // same way; MissionText.TownName matches).
+                    // 2026-12-06 (build #174 — invented Void
+                    // names): the 22 Void mirror towns — same
+                    // kinds as their Terran twins, all-new invented
+                    // alien names (the garage header spells them
+                    // the same way; MissionText.TownName matches).
                     // Only the 8 ground towns + SkyStation are
                     // ever BUILT (build #144) — the water/deep/
                     // mine/oil-rig cases below are dormant until
@@ -531,97 +531,97 @@ namespace Groundfire
                     case TownId.VoidDusthaven:
                         if (pos.x > 44000f)
                         {
-                            dest.Name = "Space Station — Void";
+                            dest.Name = "Zhar'vox";
                             dest.Kind = StationKind.Space;
                         }
                         else
                         {
-                            dest.Name = "Dusthaven — Void";
+                            dest.Name = "Xy'thar";
                             dest.Kind = StationKind.Ground;
                         }
                         break;
                     case TownId.VoidIronFlats:
-                        dest.Name = "Iron Flats — Void";
+                        dest.Name = "Nulvok";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidRustport:
-                        dest.Name = "Rustport — Void";
+                        dest.Name = "Kressh'val";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidOilRig:
-                        dest.Name = "Oil Rig — Void";
+                        dest.Name = "Thoom'ra";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidSkyStation:
-                        dest.Name = "Sky Station — Void";
+                        dest.Name = "Zeph'nyx";
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.VoidWaterStation:
-                        dest.Name = "Water Station — Void";
+                        dest.Name = "V'lorr";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidWaterStationNorth:
-                        dest.Name = "North Water Station — Void";
+                        dest.Name = "Qil'thar";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidWaterStationEast:
-                        dest.Name = "East Water Station — Void";
+                        dest.Name = "Morr'ak";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidWaterStationWest:
-                        dest.Name = "West Water Station — Void";
+                        dest.Name = "Syv'nox";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidDeepStationNorth:
-                        dest.Name = "North Deep Station — Void";
+                        dest.Name = "Drek'vul";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidDeepStationEast:
-                        dest.Name = "East Deep Station — Void";
+                        dest.Name = "Ull'zar";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidDeepStationWest:
-                        dest.Name = "West Deep Station — Void";
+                        dest.Name = "Nyx'tor";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidDeepStationSouth:
-                        dest.Name = "South Deep Station — Void";
+                        dest.Name = "Vel'karr";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidDeepStationAbyss:
-                        dest.Name = "Abyss Deep Station — Void";
+                        dest.Name = "Vex'null";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VoidTimberfall:
-                        dest.Name = "Timberfall — Void";
+                        dest.Name = "Pyl'vok";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidGoldfield:
-                        dest.Name = "Goldfield — Void";
+                        dest.Name = "Grax'tul";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidCanopy:
-                        dest.Name = "Canopy — Void";
+                        dest.Name = "Esh'niir";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidFrostholm:
-                        dest.Name = "Frostholm — Void";
+                        dest.Name = "Krov'ash";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidStonepeak:
-                        dest.Name = "Stonepeak — Void";
+                        dest.Name = "Tal'vorn";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.VoidMineCentral:
-                        dest.Name = "Mine Central — Void";
+                        dest.Name = "Oxx'vane";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.VoidMineWestDrift:
-                        dest.Name = "West Drift — Void";
+                        dest.Name = "Dusk'ral";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.VoidMineEastDrift:
-                        dest.Name = "East Drift — Void";
+                        dest.Name = "Mirr'shak";
                         dest.Kind = StationKind.Mine;
                         break;
                     default:
@@ -713,20 +713,22 @@ namespace Groundfire
         /// without a code change; the explicit switch keeps the
         /// known stations spelled the way the game spells them
         /// everywhere else ("North Water Station", …).
-        /// 2026-12-02 (galaxy map, build 18): a Vossk town that
-        /// ever reaches this fallback keeps its " — Vossk" suffix
-        /// (the explicit switch covers all 22 today, so this is
-        /// only a safety net for a town added later).
+        /// 2026-12-06 (build #174): the explicit switch covers
+        /// all 22 towns in each world with their real names, so
+        /// this fallback is only a safety net for a town added
+        /// later — such a town has no GoF2/invented name yet, so
+        /// it keeps the old Terran-twin + " — Vossk"/" — Void"
+        /// spelling until it gets one.
         /// </summary>
         private static string StationDisplayName(TownId town)
         {
             string raw = town.ToString();
-            // 2026-12-02 (galaxy map, build 18): a Vossk town that
-            // ever reaches this fallback is named like the explicit
-            // cases — "Iron Flats — Vossk", not "Vossk Iron Flats".
-            // 2026-12-05 (build #145 — Void homeworld): the same
-            // rule for Void — "Iron Flats — Void". Terran towns
-            // carry no prefix and no suffix.
+            // 2026-12-06 (build #174): a future town that ever
+            // reaches this fallback is spelled Terran-twin style
+            // with its world suffix — "Iron Flats — Vossk", not
+            // "Vossk Iron Flats" — until it gets a real name in
+            // the explicit switch. Terran towns carry no prefix
+            // and no suffix.
             WorldId townWorld = WorldData.WorldOf(town);
             string prefix = townWorld == WorldId.Terran ? null : townWorld.ToString();
             if (prefix != null && raw.StartsWith(prefix, System.StringComparison.Ordinal))

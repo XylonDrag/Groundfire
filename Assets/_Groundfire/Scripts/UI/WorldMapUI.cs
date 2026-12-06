@@ -1190,26 +1190,17 @@ namespace Groundfire
         /// its kind, build 21).</summary>
         private static Color StationColor(string name, Vector3 position)
         {
+            // 2026-12-06 (build #174): town names no longer carry
+            // a " — Vossk" / " — Void" suffix (Vossk towns are GoF2
+            // station names, Void towns are invented names), so the
+            // world is read from the position instead — WorldForX
+            // is the established position→world map (x >= 30000
+            // Void, x >= 10000 Vossk, else Terran). The exact-name
+            // matches below still apply to the Terran names.
+            WorldId stationWorld = WorldData.WorldForX(position.x);
+            bool isVossk = stationWorld == WorldId.Vossk;
+            bool isVoid = stationWorld == WorldId.Void;
             string baseName = name;
-            const string vosskSuffix = " — Vossk";
-            bool isVossk = baseName != null
-                && baseName.EndsWith(vosskSuffix, System.StringComparison.Ordinal);
-            if (isVossk)
-            {
-                baseName = baseName.Substring(0, baseName.Length - vosskSuffix.Length);
-            }
-            // 2026-12-05 (build #147 — Void homeworld): strip the
-            // " — Void" suffix too, so Void station labels show
-            // short names on the map like the Vossk ones — and Void
-            // stations read pink whatever their kind, mirroring the
-            // Vossk green rule above.
-            const string voidSuffix = " — Void";
-            bool isVoid = baseName != null
-                && baseName.EndsWith(voidSuffix, System.StringComparison.Ordinal);
-            if (isVoid)
-            {
-                baseName = baseName.Substring(0, baseName.Length - voidSuffix.Length);
-            }
             if (isVossk)
             {
                 return new Color(0.30f, 0.95f, 0.45f, 1f);

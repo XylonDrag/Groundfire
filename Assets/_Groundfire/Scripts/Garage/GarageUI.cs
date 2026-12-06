@@ -5198,107 +5198,108 @@ namespace Groundfire
                     return "West Drift";
                 case TownId.MineEastDrift:
                     return "East Drift";
-                // 2026-12-02 (galaxy map, build 17 — Vossk copy):
-                // the Vossk mirror towns show their Terran twin's
-                // name + " — Vossk" so the two worlds are never
+                // 2026-12-06 (build #174 — Vossk station names):
+                // the Vossk mirror towns show real GoF2 Vossk
+                // station names, so the two worlds are never
                 // confused in the garage header or the best-buy /
                 // best-sell rows (plan disambiguation rule).
                 case TownId.VosskDusthaven:
-                    return "Dusthaven — Vossk";
+                    return "B'akrram";
                 case TownId.VosskIronFlats:
-                    return "Iron Flats — Vossk";
+                    return "E'kkide";
                 case TownId.VosskRustport:
-                    return "Rustport — Vossk";
+                    return "Makke S'ik";
                 case TownId.VosskOilRig:
-                    return "Oil Rig — Vossk";
+                    return "A'rk Oomk";
                 case TownId.VosskSkyStation:
-                    return "Sky Station — Vossk";
+                    return "Bak W'ok";
                 case TownId.VosskWaterStation:
-                    return "Water Station — Vossk";
+                    return "Vu's";
                 case TownId.VosskWaterStationNorth:
-                    return "North Water Station — Vossk";
+                    return "Bor M'okk";
                 case TownId.VosskWaterStationEast:
-                    return "East Water Station — Vossk";
+                    return "Bak S'ondorr";
                 case TownId.VosskWaterStationWest:
-                    return "West Water Station — Vossk";
+                    return "Kan'Tarr";
                 case TownId.VosskDeepStationNorth:
-                    return "North Deep Station — Vossk";
+                    return "S'porrk";
                 case TownId.VosskDeepStationEast:
-                    return "East Deep Station — Vossk";
+                    return "Ukka N'ima";
                 case TownId.VosskDeepStationWest:
-                    return "West Deep Station — Vossk";
+                    return "Ekrr U'rra";
                 case TownId.VosskDeepStationSouth:
-                    return "South Deep Station — Vossk";
+                    return "K'ane";
                 case TownId.VosskDeepStationAbyss:
-                    return "Abyss Deep Station — Vossk";
+                    return "Narsaxa";
                 case TownId.VosskTimberfall:
-                    return "Timberfall — Vossk";
+                    return "Kkit S'ukk";
                 case TownId.VosskGoldfield:
-                    return "Goldfield — Vossk";
+                    return "L'ikirr";
                 case TownId.VosskCanopy:
-                    return "Canopy — Vossk";
+                    return "S'inokk";
                 case TownId.VosskFrostholm:
-                    return "Frostholm — Vossk";
+                    return "F'err";
                 case TownId.VosskStonepeak:
-                    return "Stonepeak — Vossk";
+                    return "B'akka";
                 case TownId.VosskMineCentral:
-                    return "Mine Central — Vossk";
+                    return "B'errokk";
                 case TownId.VosskMineWestDrift:
-                    return "West Drift — Vossk";
+                    return "Ga'kkrr";
                 case TownId.VosskMineEastDrift:
-                    return "East Drift — Vossk";
-                // 2026-12-05 (build #145 — Void homeworld): the
-                // Void mirror towns show their Terran twin's name
-                // + " — Void" so the three worlds are never
+                    return "T'rry T'rry";
+                // 2026-12-06 (build #174 — invented Void names):
+                // the Void mirror towns show all-new invented
+                // alien names, so the three worlds are never
                 // confused in the garage header (the Vossk rule
-                // above, build 17). DisplayTownName still only
-                // special-cases Terran Dusthaven — a Void space
-                // dock header reads "Dusthaven — Void", the same
-                // pre-existing quirk as the Vossk dock.
+                // above, build 17). DisplayTownName special-cases
+                // the Dusthaven placeholders per world — a Void
+                // space dock header reads "Zhar'vox", a Vossk one
+                // "N'arrki" (the old "Dusthaven — Void" quirk is
+                // gone with this build).
                 case TownId.VoidDusthaven:
-                    return "Dusthaven — Void";
+                    return "Xy'thar";
                 case TownId.VoidIronFlats:
-                    return "Iron Flats — Void";
+                    return "Nulvok";
                 case TownId.VoidRustport:
-                    return "Rustport — Void";
+                    return "Kressh'val";
                 case TownId.VoidOilRig:
-                    return "Oil Rig — Void";
+                    return "Thoom'ra";
                 case TownId.VoidSkyStation:
-                    return "Sky Station — Void";
+                    return "Zeph'nyx";
                 case TownId.VoidWaterStation:
-                    return "Water Station — Void";
+                    return "V'lorr";
                 case TownId.VoidWaterStationNorth:
-                    return "North Water Station — Void";
+                    return "Qil'thar";
                 case TownId.VoidWaterStationEast:
-                    return "East Water Station — Void";
+                    return "Morr'ak";
                 case TownId.VoidWaterStationWest:
-                    return "West Water Station — Void";
+                    return "Syv'nox";
                 case TownId.VoidDeepStationNorth:
-                    return "North Deep Station — Void";
+                    return "Drek'vul";
                 case TownId.VoidDeepStationEast:
-                    return "East Deep Station — Void";
+                    return "Ull'zar";
                 case TownId.VoidDeepStationWest:
-                    return "West Deep Station — Void";
+                    return "Nyx'tor";
                 case TownId.VoidDeepStationSouth:
-                    return "South Deep Station — Void";
+                    return "Vel'karr";
                 case TownId.VoidDeepStationAbyss:
-                    return "Abyss Deep Station — Void";
+                    return "Vex'null";
                 case TownId.VoidTimberfall:
-                    return "Timberfall — Void";
+                    return "Pyl'vok";
                 case TownId.VoidGoldfield:
-                    return "Goldfield — Void";
+                    return "Grax'tul";
                 case TownId.VoidCanopy:
-                    return "Canopy — Void";
+                    return "Esh'niir";
                 case TownId.VoidFrostholm:
-                    return "Frostholm — Void";
+                    return "Krov'ash";
                 case TownId.VoidStonepeak:
-                    return "Stonepeak — Void";
+                    return "Tal'vorn";
                 case TownId.VoidMineCentral:
-                    return "Mine Central — Void";
+                    return "Oxx'vane";
                 case TownId.VoidMineWestDrift:
-                    return "West Drift — Void";
+                    return "Dusk'ral";
                 case TownId.VoidMineEastDrift:
-                    return "East Drift — Void";
+                    return "Mirr'shak";
                 default:
                     return "Dusthaven";
             }
@@ -5317,9 +5318,52 @@ namespace Groundfire
         /// name changes: the saved currentTown and the economy price
         /// column stay Dusthaven, and the best-buy / best-sell rows
         /// keep plain TownName() (they name real towns).
+        /// 2026-12-06 (build #174): the same classification runs
+        /// for the Vossk/Void Dusthaven placeholders — Vossk moon
+        /// pad → "Moon Station — Vossk", x > 24000 → N'arrki,
+        /// Void x > 44000 → Zhar'vox, otherwise the town name
+        /// (B'akrram / Xy'thar).
         /// </summary>
         private string DisplayTownName(TownId town)
         {
+            // 2026-12-06 (build #174): the Vossk/Void space docks
+            // and the Vossk moon pad carry Town = Dusthaven too, so
+            // they get the same position classification as the
+            // Terran dock — the Vossk space dock reads the GoF2
+            // station name N'arrki, the Void dock Zhar'vox, and the
+            // Vossk moon pad "Moon Station — Vossk" (the moon is
+            // not a town, so it keeps its world suffix — the bare
+            // name would collide with the Terran moon station in
+            // cross-world lists). The town case falls through to
+            // TownName() (B'akrram / Xy'thar).
+            if (town == TownId.VosskDusthaven)
+            {
+                if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+                {
+                    Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
+                    if (Vector3.Distance(pos, MoonStation.PadPositionFor(WorldId.Vossk)) <= 500f)
+                    {
+                        return "Moon Station — Vossk";
+                    }
+                    if (pos.x > 24000f)
+                    {
+                        return "N'arrki";
+                    }
+                }
+                return TownName(town);
+            }
+            if (town == TownId.VoidDusthaven)
+            {
+                if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
+                {
+                    Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
+                    if (pos.x > 44000f)
+                    {
+                        return "Zhar'vox";
+                    }
+                }
+                return TownName(town);
+            }
             if (town != TownId.Dusthaven)
             {
                 return TownName(town);
