@@ -102,6 +102,11 @@
 // Commander: War and Trade by Home Net Games) plays once when the
 // player docks at any hangar/garage — a one-shot over the ducked
 // music, never looped, never replacing the per-vehicle theme.
+// 2026-12-06 (build #175, Jesse): in the Void homeworld that line
+// is replaced by the Void dialogue line (Resources/Audio/
+// Gof2VoidDocking.mp3 — Cornelius Tenner, half-Void, "Boss, a ship
+// is approaching!", from Galaxy on Fire 2's Void-system story
+// dialogue); Terran and Vossk keep the Space Commander line.
 //
 // Behaviour (simple, robust — polled every frame, no event wiring that
 // can miss):
@@ -330,6 +335,16 @@ namespace Groundfire
         // the player docks at any hangar/garage (GarageZone), as a
         // one-shot over the ducked music, never looped.
         private AudioClip welcomeHomeClip;
+        // 2026-12-06 (build #175, Jesse): the Void docking voice line
+        // — Cornelius Tenner (half-Void, the Void's translator)
+        // saying "Boss, a ship is approaching!" from the Void-system
+        // story dialogue in Galaxy on Fire 2 (MISSION_VOID_SYSTEM_
+        // DLG_7_0, FMOD_GOF2_DLC_VOICE_eng.fsb). Played once, in
+        // place of the Space Commander line, when the player docks
+        // anywhere in the Void homeworld (planet or space) — same
+        // one-shot over the ducked music, never looped. Terran and
+        // Vossk keep the Space Commander line.
+        private AudioClip voidDockingClip;
         // 2026-12-04 (build #98, Jesse): the water splashes,
         // REPLACED — two downloaded sounds instead of the one
         // vinish cannonball splash: SplashIn for entering the water
@@ -1211,15 +1226,25 @@ namespace Groundfire
             }
         }
 
-        /// <summary>2026-11-30 (Jesse): the Space Commander docking
-        /// voice line — "Ground crew is ready. Welcome home!" — played
-        /// once when the player docks at any hangar/garage (called
-        /// from GarageZone, the one dock hook for all 7 garages). A
-        /// one-shot on the SFX source, so it plays over the music
-        /// (which ducks to 0.18 while the garage is open) and never
-        /// replaces or restarts the per-vehicle theme. Lazily loaded
-        /// from Resources/Audio/SpaceCommanderWelcomeHome on first
-        /// use; silent with a warning if the file is missing.</summary>
+        /// <summary>2026-11-30 (Jesse): the docking voice line —
+        /// "Ground crew is ready. Welcome home!" (Space Commander) —
+        /// played once when the player docks at any hangar/garage
+        /// (called from GarageZone, the one dock hook for all 7
+        /// garages). A one-shot on the SFX source, so it plays over
+        /// the music (which ducks to 0.18 while the garage is open)
+        /// and never replaces or restarts the per-vehicle theme.
+        /// Lazily loaded from Resources/Audio/SpaceCommanderWelcomeHome
+        /// on first use; silent with a warning if the file is missing.
+        /// 2026-12-06 (build #175, Jesse): in the Void homeworld the
+        /// Space Commander line is replaced by the Void dialogue line
+        /// (Resources/Audio/Gof2VoidDocking — Cornelius Tenner, the
+        /// half-Void translator, "Boss, a ship is approaching!") —
+        /// same one-shot, same volume, every docking path in the Void
+        /// system (hangar and station, planet and space), because
+        /// every garage in the game is a GarageZone and every one
+        /// calls this method. Terran and Vossk are untouched. If the
+        /// Void clip is missing, the Space Commander line plays
+        /// instead (never silent).</summary>
         public static void PlayWelcomeHome()
         {
             if (MenuShowing())
@@ -1227,6 +1252,22 @@ namespace Groundfire
                 return;
             }
             AudioManager manager = Instance;
+            if (GameManager.CurrentWorld == WorldId.Void)
+            {
+                if (manager.voidDockingClip == null)
+                {
+                    manager.voidDockingClip = Resources.Load<AudioClip>("Audio/Gof2VoidDocking");
+                    if (manager.voidDockingClip == null)
+                    {
+                        Debug.LogWarning("[AudioManager] Gof2VoidDocking not found — falling back to the Space Commander docking line.");
+                    }
+                }
+                if (manager.voidDockingClip != null)
+                {
+                    manager.sfxSource.PlayOneShot(manager.voidDockingClip, 0.9f);
+                    return;
+                }
+            }
             if (manager.welcomeHomeClip == null)
             {
                 manager.welcomeHomeClip = Resources.Load<AudioClip>("Audio/SpaceCommanderWelcomeHome");
