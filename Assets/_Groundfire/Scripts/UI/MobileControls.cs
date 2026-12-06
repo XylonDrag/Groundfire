@@ -6769,8 +6769,10 @@ namespace Groundfire
                 closeButton.onClick.AddListener(CloseGalaxyMap);
             });
 
-            // 2026-12-04 (build 96, Jesse): drawn star map — two
-            // points, Terran + Vossk, instead of the row list.
+            // 2026-12-04 (build 96, Jesse): drawn star map — one
+            // tappable point per homeworld, instead of the row
+            // list. Three points since build #144 (Terran +
+            // Vossk + Void).
             // The map area below the title is a starfield with
             // one tappable point per homeworld. The starfield +
             // corridor line are built once; only the points are
@@ -6983,12 +6985,24 @@ namespace Groundfire
         }
 
         // Map-area position of a homeworld point, by Homeworlds
-        // index: first = left, second = right. The map is the
-        // two-homeworld map — a third homeworld would need a
-        // layout entry here.
+        // index: Terran left, Vossk centre, Void right — one
+        // straight row, evenly spaced (180 apart).
+        // 2026-12-05 (build #157 — Jesse): the two-homeworld
+        // version returned +140f for EVERY index != 0, so Void
+        // (index 2) plotted exactly on top of Vossk (index 1)
+        // and its label hid behind the Vossk one. The first
+        // #157 layout put Void below Vossk to keep Terran/Vossk
+        // fixed; Jesse chose the straight row instead (22:45
+        // EST), which moves Terran and Vossk to -180 / 0 so all
+        // three fit inside the 540-wide map area (+/-270).
+        // Tap targets are 150 wide, so 180 apart leaves a
+        // 30 px gap — no overlap; labels are 170 wide, so the
+        // outer labels span to +/-265, 5 px inside the edge.
         private static Vector2 GalaxyPointPosition(int index)
         {
-            return new Vector2(index == 0 ? -140f : 140f, 0f);
+            if (index == 0) return new Vector2(-180f, 0f);
+            if (index == 1) return new Vector2(0f, 0f);
+            return new Vector2(180f, 0f);
         }
 
         // One-off starfield + corridor line for the galaxy map:
@@ -7016,9 +7030,15 @@ namespace Groundfire
                 starRect.sizeDelta = new Vector2(size, size);
                 starRect.anchoredPosition = new Vector2(x, y);
             }
-            // Faint corridor line between the two points (drawn
+            // Faint corridor line between the points (drawn
             // under the points — the points container is a later
-            // sibling, so it renders on top).
+            // sibling, so it renders on top). One straight
+            // horizontal line: Terran (-180) through Vossk (0)
+            // to Void (+180), so the route reads
+            // Terran -> Vossk -> Void. (The bend version's
+            // vertical leg is gone — build #157, straight-row
+            // revision; Jesse chose the straight row,
+            // 2026-12-05 22:45 EST.)
             GameObject lineObj = new GameObject("CorridorLine");
             lineObj.transform.SetParent(parent, false);
             Image lineImage = lineObj.AddComponent<Image>();
@@ -7028,7 +7048,7 @@ namespace Groundfire
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);
             lineRect.anchorMax = new Vector2(0.5f, 0.5f);
             lineRect.pivot = new Vector2(0.5f, 0.5f);
-            lineRect.sizeDelta = new Vector2(280f, 2f);
+            lineRect.sizeDelta = new Vector2(360f, 2f);
             lineRect.anchoredPosition = Vector2.zero;
         }
 
