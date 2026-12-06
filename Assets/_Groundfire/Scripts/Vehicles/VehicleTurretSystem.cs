@@ -50,9 +50,14 @@ namespace Groundfire
     /// turrets auto lock, keep them firing at nearby targets") —
     /// the lock is for the gun's aim assist and the missiles only.
     ///
-    /// VISUALS: a small code-built turret at each equipped mount —
-    /// a base cylinder + a barrel cylinder that yaws to track the
-    /// target — plus a tracer + muzzle flash per shot (same URP
+    /// VISUALS (build #155, 2026-12-05, Jesse: "get rid of the coded
+    /// turret meshes"): an equipped turret shows its own source-game
+    /// mesh + texture (TurretModelCatalogue — GoF2 turret models
+    /// converted from the v1.1.4 IPA; base mesh on the head, gun
+    /// mesh on a yaw pivot at the base top, muzzle tip at the real
+    /// barrel tip). The coded base + barrel cylinders survive ONLY
+    /// as the fallback for a turret with no model, or a mesh that
+    /// fails to load. Tracer + muzzle flash per shot (same URP
     /// Unlit pattern as VehicleWeapon). The turret rebuilds when
     /// WeaponLoadoutStore.Version changes (buy/fit/unequip, or a
     /// vehicle switch), so the garage and the live vehicle can
@@ -226,6 +231,119 @@ namespace Groundfire
             head.transform.localPosition = mount;
             head.transform.localRotation = Quaternion.identity;
 
+            // Build #155 (2026-12-05, Jesse): the equipped turret's
+            // own source-game mesh + texture (TurretModelCatalogue)
+            // when one exists; the coded mesh below is kept ONLY as
+            // the fallback for a turret with no model, or a mesh
+            // that fails to load.
+            Transform muzzleTip;
+            if (!TryBuildMeshTurret(head, def, out muzzleTip))
+            {
+                muzzleTip = BuildCodedTurret(head);
+            }
+
+            Turret turret = new Turret();
+            turret.Slot = slot;
+            turret.WeaponId = def.Id;
+            turret.Head = head;
+            turret.BarrelTip = muzzleTip;
+            BuildTurretTracer(turret);
+            BuildTurretFlash(turret);
+            return turret;
+        }
+
+        /// <summary>Build #155: the equipped turret's source-game
+        /// mesh + texture — the base mesh on the head (bottom sunk
+        /// 0.02 m into the roof, like the coded base) and the gun
+        /// mesh on a yaw pivot at the base top, so the head's yaw
+        /// tracking turns the gun exactly like the coded barrel.
+        /// Returns false when the catalogue has no model for this
+        /// weapon, or either mesh fails to load (caller falls back
+        /// to the coded mesh). The muzzle tip is a child of the gun
+        /// pivot at the barrel tip, so the tracer + flash originate
+        /// at the real muzzle and yaw with the gun.</summary>
+        private bool TryBuildMeshTurret(GameObject head, WeaponDef def, out Transform muzzleTip)
+        {
+            muzzleTip = null;
+            TurretModelCatalogue.TurretModelSpec spec = TurretModelCatalogue.TryGetModel(def);
+            if (spec == null)
+            {
+                return false;
+            }
+            Mesh baseMesh = Resources.Load<Mesh>(spec.BaseMeshPath);
+            Mesh gunMesh = Resources.Load<Mesh>(spec.GunMeshPath);
+            if (baseMesh == null || gunMesh == null)
+            {
+                return false;
+            }
+            Material mat = BuildTurretMaterial(spec);
+            GameObject baseGo = new GameObject("TurretBase");
+            baseGo.transform.SetParent(head.transform, false);
+            baseGo.transform.localPosition = new Vector3(0f, -0.02f, 0f);
+            baseGo.transform.localRotation = Quaternion.identity;
+            MeshFilter baseFilter = baseGo.AddComponent<MeshFilter>();
+            baseFilter.sharedMesh = baseMesh;
+            MeshRenderer baseRenderer = baseGo.AddComponent<MeshRenderer>();
+            baseRenderer.sharedMaterial = mat;
+            GameObject pivot = new GameObject("TurretGunPivot");
+            pivot.transform.SetParent(head.transform, false);
+            pivot.transform.localPosition = new Vector3(0f, spec.PivotHeightM, 0f);
+            pivot.transform.localRotation = Quaternion.identity;
+            GameObject gunGo = new GameObject("TurretGun");
+            gunGo.transform.SetParent(pivot.transform, false);
+            gunGo.transform.localPosition = Vector3.zero;
+            gunGo.transform.localRotation = Quaternion.identity;
+            MeshFilter gunFilter = gunGo.AddComponent<MeshFilter>();
+            gunFilter.sharedMesh = gunMesh;
+            MeshRenderer gunRenderer = gunGo.AddComponent<MeshRenderer>();
+            gunRenderer.sharedMaterial = mat;
+            GameObject tip = new GameObject("TurretMuzzle");
+            tip.transform.SetParent(pivot.transform, false);
+            tip.transform.localPosition = spec.MuzzleLocal;
+            muzzleTip = tip.transform;
+            return true;
+        }
+
+        /// <summary>Build #155: material for a mesh turret — the
+        /// model's own diffuse texture when the source game ships
+        /// one, else the same gunmetal as the coded turret (the
+        /// SnTurret004 + plasma-collector case: the v1.1.4 IPA ships
+        /// no diffuse .aei for them, so the real mesh renders flat
+        /// gunmetal rather than falling back to the coded shape).
+        /// A texture that fails to load also falls back to gunmetal
+        /// instead of rendering pink.</summary>
+        private Material BuildTurretMaterial(TurretModelCatalogue.TurretModelSpec spec)
+        {
+            Shader shader = VehicleBuilder.FindLitShader();
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            if (!string.IsNullOrEmpty(spec.TexturePath))
+            {
+                Texture2D tex = Resources.Load<Texture2D>(spec.TexturePath);
+                if (tex != null)
+                {
+                    mat.SetTexture("_BaseMap", tex);
+                }
+            }
+            if (mat.GetTexture("_BaseMap") == null)
+            {
+                mat.SetColor("_BaseColor", new Color(0.08f, 0.08f, 0.09f));
+            }
+            mat.SetFloat("_Metallic", 0.9f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            return mat;
+        }
+
+        /// <summary>The pre-#155 coded turret (base + barrel
+        /// cylinders), kept VERBATIM as the fallback for a turret
+        /// with no source-game model, or a mesh that fails to load.
+        /// Returns the muzzle-tip transform (tracer + flash origin).
+        /// </summary>
+        private Transform BuildCodedTurret(GameObject head)
+        {
             Shader shader = VehicleBuilder.FindLitShader();
             Material gunmetal = null;
             if (shader != null)
@@ -262,15 +380,7 @@ namespace Groundfire
             GameObject tip = new GameObject("TurretMuzzle");
             tip.transform.SetParent(head.transform, false);
             tip.transform.localPosition = new Vector3(0f, 0.10f, 0.42f);
-
-            Turret turret = new Turret();
-            turret.Slot = slot;
-            turret.WeaponId = def.Id;
-            turret.Head = head;
-            turret.BarrelTip = tip.transform;
-            BuildTurretTracer(turret);
-            BuildTurretFlash(turret);
-            return turret;
+            return tip.transform;
         }
 
         private void BuildTurretTracer(Turret turret)
