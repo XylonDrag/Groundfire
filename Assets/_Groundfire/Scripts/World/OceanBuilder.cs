@@ -1211,7 +1211,11 @@ namespace Groundfire
         // the emission map together (see BuildLava).
         private static Texture2D BuildLavaVeinTexture(int size, int seed)
         {
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            // 2026-12-05 (build #165): mipmaps on — the texture is
+            // now also a terrain layer (200 m tiles), where the
+            // sampler needs them; it also softens the 40x40 lava
+            // sea repeat at distance. Mip 0 pixels unchanged.
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
             Color[] pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
@@ -1243,6 +1247,16 @@ namespace Groundfire
             tex.SetPixels(pixels);
             tex.Apply();
             return tex;
+        }
+
+        // 2026-12-05 (build #165): the lava-vein texture is also
+        // the Void lava ground layer in TerrainGenerator — same
+        // veins on the ground as on the sea. The private method
+        // above keeps its exact signature (build161 V18 pins it);
+        // this wrapper is the cross-class entry point.
+        internal static Texture2D BuildLavaVeinTextureForTerrain(int size, int seed)
+        {
+            return BuildLavaVeinTexture(size, seed);
         }
 
         // Tileable value noise: the lattice wraps every `period`

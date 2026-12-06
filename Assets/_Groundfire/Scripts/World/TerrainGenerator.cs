@@ -112,9 +112,16 @@ namespace Groundfire
             // stunt check above still runs first: the stunt rect
             // (x 60000) routes Void by position and must keep
             // reading the baked grid.
+            // 2026-12-05 (build #165 — Void terrain from the
+            // reference image): capture the world BEFORE the
+            // offset is subtracted — the Void split in LandHeight
+            // needs to know which world this sample belongs to.
+            // The subtraction line below is unchanged (build146
+            // V1 pins it verbatim).
+            WorldId world = WorldData.WorldForX(x);
             x -= WorldData.WorldOffsetFor(WorldData.WorldForX(x));
-            float h = LandHeight(x, z);
-            h = OceanCarve(x, z, h);
+            float h = LandHeight(x, z, world);
+            h = OceanCarve(x, z, h, world);
             return h;
         }
 
@@ -124,14 +131,61 @@ namespace Groundfire
         // starts from the bermed shore — NOT from the local height,
         // which can sit 16 m below the waterline and would drag the
         // beach (and the waterline) north of the shore with it.
-        private static float LandHeight(float x, float z)
+        // 2026-12-05 (build #165 — Void terrain from the reference
+        // image): the Void land is split down the middle like the
+        // image — west (local x < 0) molten lava plain, east
+        // (local x > 0) flat cyber city ground. The split feathers
+        // over local x -528..+528, the same 0.42–0.58 band #161 used
+        // for the planet-from-space texture, so the ground view and
+        // the space view agree. It runs AFTER town/road flattening
+        // and the shore berm, and the town pads are re-flattened
+        // after it — town base heights never move (the split would
+        // otherwise float or sink the towns: e.g. Dusthaven's pad
+        // is 12 m but its split ground is ~6 m). It REPLACES the
+        // Terran biome character in Void: no mountains, winter or
+        // jungle on the cyber half, no hills on the lava half.
+        public const float VoidSplitMinX = -528f;
+        public const float VoidSplitMaxX = 528f;
+
+        private static float LandHeight(float x, float z, WorldId world)
         {
             float h = RawHeight(x, z);
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h);
             h = ShoreBerm(x, z, h);
-            h = BiomeHeight(x, z, h);
+            if (world == WorldId.Void)
+            {
+                h = VoidSplitHeight(x, z, h);
+                h = FlattenNearTowns(x, z, h);
+            }
+            else
+            {
+                h = BiomeHeight(x, z, h);
+            }
             return h;
+        }
+
+        // Void split height: lava plain west, city shelf east.
+        // Lava target: low molten plain (amplitude x0.35, base
+        // +2 m). City target: flat built-up shelf (amplitude
+        // x0.30, base +6 m — ~4 m above the lava plain). The
+        // blend feathers across the split band and fades to the
+        // unmodified height at the shores, so the bermed
+        // shoreline never moves (same pattern as BiomeHeight).
+        // Outside the land rect the shore feather is 0, so the
+        // ocean carve and the sub-lava gap (#162) are untouched.
+        // The deepest lava hollows can dip to ~-8 m and the
+        // deepest city hollows to ~-3 m — dry land, never lava:
+        // IsInLava requires outside the land rect (and Timberfall
+        // already sits at -7 m in the old mirror).
+        private static float VoidSplitHeight(float x, float z, float h)
+        {
+            float cityBias = SmoothStep(VoidSplitMinX, VoidSplitMaxX, x);
+            float lava = h * 0.35f + 2f;
+            float city = h * 0.30f + 6f;
+            float split = Mathf.Lerp(lava, city, cityBias);
+            float shore = SmoothStep(20f, 80f, ShoreDistance(x, z));
+            return Mathf.Lerp(h, split, shore);
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height
@@ -333,7 +387,7 @@ namespace Groundfire
         // covers 300 m past each shore, so the carve past that
         // is realised by OceanBuilder's seabed extension meshes,
         // which sample this same function.
-        private static float OceanCarve(float x, float z, float h)
+        private static float OceanCarve(float x, float z, float h, WorldId world)
         {
             // Distance outside the land rect, per axis (0 inside).
             float dx = Mathf.Max(WorldData.LandMinX - x, 0f, x - WorldData.LandMaxX);
@@ -350,7 +404,7 @@ namespace Groundfire
             // on the beach on every side.)
             float sx = Mathf.Clamp(x, WorldData.LandMinX, WorldData.LandMaxX);
             float sz = Mathf.Clamp(z, WorldData.LandMinZ, WorldData.LandMaxZ);
-            float shoreH = LandHeight(sx, sz);
+            float shoreH = LandHeight(sx, sz, world);
             float t = Mathf.Clamp01(d / 30f);
             float shelf = Mathf.Lerp(shoreH, -8f, SmoothStep(0f, 1f, t));
             if (d >= 30f)
@@ -772,6 +826,77 @@ namespace Groundfire
             return layer;
         }
 
+        // 2026-12-05 (build #165 — Void terrain from the reference
+        // image): same layer shape as MakeTextureLayer, but the
+        // texture is a runtime-generated one handed in directly
+        // (the lava-vein and city-circuit grounds are generated,
+        // not Resources assets — the #161 ground textures stay
+        // where they were for the other layers).
+        private static TerrainLayer MakeTextureLayerFromTexture(Texture2D tex, Vector2 tileSize)
+        {
+            TerrainLayer layer = new TerrainLayer();
+            layer.diffuseTexture = tex;
+            layer.diffuseRemapMin = new Vector4(0f, 0f, 0f, 0f);
+            layer.diffuseRemapMax = new Vector4(1f, 1f, 1f, 1f);
+            layer.tileSize = tileSize;
+            return layer;
+        }
+
+        // 2026-12-05 (build #165 — Void terrain from the reference
+        // image): the city-half ground — near-black navy base with
+        // a cyan circuit grid on a 32 px lattice, like the image's
+        // right half, plus a few pink dots (the image's pink is
+        // accent dots, never a wash). Tileable by construction:
+        // the grid lines wrap on the 32 px lattice and the dots
+        // sit on lattice intersections, so no seam at the tile
+        // edge. Colours sampled from the #161 palette (city
+        // near-black #0A0A1A, cyan #00E8E8, pink accent).
+        private static Texture2D BuildVoidCityGroundTexture(int size, int seed)
+        {
+            Color baseCol = new Color(0.039f, 0.039f, 0.102f);
+            Color gridCol = new Color(0.0f, 0.91f, 0.91f);
+            Color dotCol = new Color(0.75f, 0.13f, 0.50f);
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int mx = x % 32;
+                    int my = y % 32;
+                    // 2 px grid line on the lattice (wraps: 0,1 and
+                    // 31 tile against the next tile's 0,1, so the
+                    // line is continuous across the seam).
+                    bool onGrid = mx < 2 || my < 2;
+                    Color c = onGrid ? gridCol : baseCol;
+                    if (onGrid && mx < 2 && my < 2)
+                    {
+                        c = Color.Lerp(c, Color.white, 0.25f);
+                    }
+                    // Pink accent dots on lattice intersections:
+                    // every 4th intersection, 2x2 px.
+                    int cellX = x / 32;
+                    int cellY = y / 32;
+                    int cellHash = CityGroundHash(cellX, cellY, seed);
+                    if (cellHash % 4 == 0 && mx < 2 && my < 2)
+                    {
+                        c = dotCol;
+                    }
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        private static int CityGroundHash(int cx, int cy, int seed)
+        {
+            int h = seed ^ (cx * 374761393) ^ (cy * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177;
+            return (h ^ (h >> 16)) & 0x7fffffff;
+        }
+
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the Vossk ground textures are green-tinted variants of
         // the Terran ones, stored beside them as <Base>_Vossk.jpg.
@@ -845,6 +970,20 @@ namespace Groundfire
             TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
             TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
             data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
+            // 2026-12-05 (build #165 — Void terrain from the
+            // reference image): the Void ground is two layers, not
+            // six biomes — the lava-vein ground west of the split
+            // (layer 0, was desert dust) and the dark circuit city
+            // ground east of it (layer 2, was forest floor). The
+            // dirt layer stays the road layer; the other four
+            // _Void layers stay in the array at weight 0.
+            if (world == WorldId.Void)
+            {
+                data.terrainLayers[0] = MakeTextureLayerFromTexture(
+                    OceanBuilder.BuildLavaVeinTextureForTerrain(256, 1337), new Vector2(200f, 200f));
+                data.terrainLayers[2] = MakeTextureLayerFromTexture(
+                    BuildVoidCityGroundTexture(256, 1337), new Vector2(200f, 200f));
+            }
 
             float[,,] alphamap = new float[SplatResolution, SplatResolution, 7];
             for (int z = 0; z < SplatResolution; z++)
@@ -867,32 +1006,52 @@ namespace Groundfire
                     }
                     dirtWeight = Mathf.Clamp01(dirtWeight);
                     float ground = 1f - dirtWeight;
-                    // Region weights: 1 inside the region's rect,
-                    // feathering to 0 over 50 m outside it, then
-                    // normalised — two regions blend 50/50 across
-                    // their shared edge. Desert is layer 0.
-                    float wDesert = RegionWeight(localX, worldZ, -1000f, 1000f, -1000f, 1000f);
-                    float wForest = RegionWeight(localX, worldZ, -3000f, -1000f, -1000f, 1000f);
-                    float wSavanna = RegionWeight(localX, worldZ, 1000f, 3000f, -1000f, 1000f);
-                    float wJungle = RegionWeight(localX, worldZ, -1000f, 1000f, 1000f, 3000f);
-                    float wWinter = RegionWeight(localX, worldZ, -3000f, -1000f, 1000f, 3000f);
-                    float wMountains = RegionWeight(localX, worldZ, 1000f, 3000f, 1000f, 3000f);
-                    float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
-                    if (sum <= 0f)
+                    if (world == WorldId.Void)
                     {
-                        // Far offshore (over 50 m from every rect):
-                        // desert dust under the dirt, as before.
-                        wDesert = 1f;
-                        sum = 1f;
+                        // 2026-12-05 (build #165): the split, not
+                        // the six Terran regions — lava ground west,
+                        // circuit city ground east, the same
+                        // -528..+528 feather as the heights. Dirt
+                        // keeps its road behaviour; the four region
+                        // layers sit at weight 0.
+                        float cityBias = SmoothStep(VoidSplitMinX, VoidSplitMaxX, localX);
+                        alphamap[z, x, 0] = (1f - cityBias) * ground;
+                        alphamap[z, x, 1] = dirtWeight;
+                        alphamap[z, x, 2] = cityBias * ground;
+                        alphamap[z, x, 3] = 0f;
+                        alphamap[z, x, 4] = 0f;
+                        alphamap[z, x, 5] = 0f;
+                        alphamap[z, x, 6] = 0f;
                     }
-                    float inv = 1f / sum;
-                    alphamap[z, x, 0] = wDesert * inv * ground;
-                    alphamap[z, x, 1] = dirtWeight;
-                    alphamap[z, x, 2] = wForest * inv * ground;
-                    alphamap[z, x, 3] = wSavanna * inv * ground;
-                    alphamap[z, x, 4] = wJungle * inv * ground;
-                    alphamap[z, x, 5] = wWinter * inv * ground;
-                    alphamap[z, x, 6] = wMountains * inv * ground;
+                    else
+                    {
+                        // Region weights: 1 inside the region's rect,
+                        // feathering to 0 over 50 m outside it, then
+                        // normalised — two regions blend 50/50 across
+                        // their shared edge. Desert is layer 0.
+                        float wDesert = RegionWeight(localX, worldZ, -1000f, 1000f, -1000f, 1000f);
+                        float wForest = RegionWeight(localX, worldZ, -3000f, -1000f, -1000f, 1000f);
+                        float wSavanna = RegionWeight(localX, worldZ, 1000f, 3000f, -1000f, 1000f);
+                        float wJungle = RegionWeight(localX, worldZ, -1000f, 1000f, 1000f, 3000f);
+                        float wWinter = RegionWeight(localX, worldZ, -3000f, -1000f, 1000f, 3000f);
+                        float wMountains = RegionWeight(localX, worldZ, 1000f, 3000f, 1000f, 3000f);
+                        float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
+                        if (sum <= 0f)
+                        {
+                            // Far offshore (over 50 m from every rect):
+                            // desert dust under the dirt, as before.
+                            wDesert = 1f;
+                            sum = 1f;
+                        }
+                        float inv = 1f / sum;
+                        alphamap[z, x, 0] = wDesert * inv * ground;
+                        alphamap[z, x, 1] = dirtWeight;
+                        alphamap[z, x, 2] = wForest * inv * ground;
+                        alphamap[z, x, 3] = wSavanna * inv * ground;
+                        alphamap[z, x, 4] = wJungle * inv * ground;
+                        alphamap[z, x, 5] = wWinter * inv * ground;
+                        alphamap[z, x, 6] = wMountains * inv * ground;
+                    }
                 }
             }
             data.SetAlphamaps(0, 0, alphamap);
