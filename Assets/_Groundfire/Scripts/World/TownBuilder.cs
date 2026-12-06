@@ -2220,6 +2220,18 @@ namespace Groundfire
                     terraceSlabs, neonRings, terraceGreen, crownFins, windows, roofs, poles, lamps, signs, neonByTown, modelLists, useModels, useStationModels, parent);
             }
 
+            // 2026-12-05 (build #166 — Jesse: the entire Void surface
+            // covered in buildings wherever there are no roads).
+            // Void only — Terran/Vossk keep their 8 towns + open land.
+            // Runs after the town loop (the lists exist) and before the
+            // CreateCombined calls below, so the infill matrices join
+            // the same combined meshes — no new draw calls, no new
+            // GameObjects; the glass colliders inherit the infill.
+            if (world == WorldId.Void)
+            {
+                BuildVoidInfill(glassByTaper, warmWindows, warmGold, warmRose);
+            }
+
             // Glass bodies, one combined mesh per (taper, material).
             // Taper 0.72 keeps the original names (TempCityVerify looks
             // for "CityGlassBlue" to check the hero tower height).
@@ -2379,6 +2391,150 @@ namespace Groundfire
             BuildStars(stars, offsetX);
             PropMeshUtil.CreateCombined("CityStars" + nameSuffix, parent, PropMeshUtil.Cube,
                 stars, WorldMaterials.StarMaterial, false);
+        }
+
+        // 2026-12-05 (build #166 — Jesse: the entire Void surface
+        // covered in buildings wherever there are no roads).
+        // The 8 towns are dense cores already (ring + hero + garage);
+        // this fills the REST of the Void landmass with cheap tapered
+        // glass towers on a 30 m grid — the same combined meshes as
+        // the hero towers (glassByTaper, one draw call per taper/tint),
+        // one cyan window band per lit tower in the warm-window lists
+        // (in Void all three window tones are cyan, #161). Simulated
+        // counts (build166/verify_build166.py mirrors this method
+        // exactly): 24,924 grid points, 23,426 kept, ~492k tris,
+        // ~984k verts, ~30 MB vertex data; the Void city totals
+        // ~644k faces (4.2x the ~152k of the 8 towns alone).
+        // Land = inside the Void land rect: the lava quads exist only
+        // OUTSIDE the rect (OceanBuilder.BuildLava), so no height test
+        // is needed — low valleys inside the rect are dry land
+        // (Timberfall sits at -7 m) and the lava check itself
+        // (LavaDamage.IsInLava) requires IsOutsideLandRect. If #165
+        // extends lava over part of the land rect, add its lava test
+        // here. The MeshCollider on the glass combined meshes grows
+        // to ~281k tris — the one load-time cost to watch on the
+        // phone (Void builds once per session). NPCs have no building
+        // collision (ResolveCollisions is player-only), so the infill
+        // cannot strand them — they clip through infill towers exactly
+        // as they already do through town ring towers.
+        private void BuildVoidInfill(List<Matrix4x4>[,] glassByTaper,
+            List<Matrix4x4> warmWindows, List<Matrix4x4> warmGold, List<Matrix4x4> warmRose)
+        {
+            const float spacing = 30f;
+            const float townExclusion = 150f;
+            const float skyExclusion = 30f;
+            const float roadClearance = 12f;
+            float xMin = WorldData.LandMinXFor(WorldId.Void);
+            float xMax = WorldData.LandMaxXFor(WorldId.Void);
+            float zMin = WorldData.LandMinZ;
+            float zMax = WorldData.LandMaxZ;
+            TownId[] towns = WorldData.GroundTownsFor(WorldId.Void);
+            Vector2[] townCentres = new Vector2[towns.Length];
+            for (int i = 0; i < towns.Length; i++)
+            {
+                Vector3 p = WorldData.TownPos(towns[i]);
+                townCentres[i] = new Vector2(p.x, p.z);
+            }
+            // SkyStation ground projection — the find-me beam drops from
+            // the floating platform, so keep its footprint clear.
+            Vector2 skyGround = new Vector2(
+                WorldData.VoidOffsetX + OceanBuilder.SkyStationCentre.x,
+                OceanBuilder.SkyStationCentre.z);
+            int nx = Mathf.FloorToInt((xMax - xMin) / spacing) + 1;
+            int nz = Mathf.FloorToInt((zMax - zMin) / spacing) + 1;
+            int placed = 0;
+            for (int ix = 0; ix < nx; ix++)
+            {
+                for (int iz = 0; iz < nz; iz++)
+                {
+                    // Deterministic jitter (+-4 m) so the grid does not
+                    // read as a perfect lattice from the air.
+                    float x = xMin + ix * spacing + (InfillHash(ix, iz, 1) - 0.5f) * 8f;
+                    float z = zMin + iz * spacing + (InfillHash(ix, iz, 2) - 0.5f) * 8f;
+                    // Outside the rect is lava sea (beach ramp down to
+                    // the seabed) — jitter must never put a tower there.
+                    if (x < xMin || x > xMax || z < zMin || z > zMax)
+                    {
+                        continue;
+                    }
+                    // Town cores own their ring (to 125 m) + hero (to
+                    // 124 m) + garage + driveway — 150 m clears them all
+                    // with a half-width to spare. Driveways need no
+                    // separate check: every driveway lies within ~60 m
+                    // of its town centre, inside this exclusion.
+                    bool blocked = false;
+                    for (int t = 0; t < townCentres.Length; t++)
+                    {
+                        float dx = x - townCentres[t].x;
+                        float dz = z - townCentres[t].y;
+                        if (dx * dx + dz * dz <= townExclusion * townExclusion)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if (blocked)
+                    {
+                        continue;
+                    }
+                    float sdx = x - skyGround.x;
+                    float sdz = z - skyGround.y;
+                    if (sdx * sdx + sdz * sdz <= skyExclusion * skyExclusion)
+                    {
+                        continue;
+                    }
+                    float w = 14f + InfillHash(ix, iz, 3) * 10f;
+                    float d = 12f + InfillHash(ix, iz, 4) * 8f;
+                    float h = 12f + InfillHash(ix, iz, 5) * 26f;
+                    // Clearance is per-building (12 m + half-width), so
+                    // no tower ever touches a road — the ring code's
+                    // flat 12 m lets the widest towers overlap the
+                    // road edge by up to 2 m.
+                    if (RoadBuilder.DistanceToRoad(new Vector3(x, 0f, z)) <= roadClearance + w * 0.5f)
+                    {
+                        continue;
+                    }
+                    float y = TerrainGenerator.SampleHeight(x, z);
+                    // City-block yaw: 0 or 90 degrees, so the towers
+                    // read as planned blocks rather than a radial fan.
+                    float yaw = InfillHash(ix, iz, 6) < 0.5f ? 0f : 90f;
+                    Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+                    Matrix4x4 towerMatrix = Matrix4x4.TRS(
+                        new Vector3(x, y + h * 0.5f, z), rot, new Vector3(w, h, d));
+                    int taperIdx = (int)(InfillHash(ix, iz, 7) * 3f) % 3;
+                    int glassIdx = (int)(InfillHash(ix, iz, 8) * 2f) % 2;
+                    glassByTaper[taperIdx, glassIdx].Add(towerMatrix);
+                    // One lit window band at mid-height (beltY 0.05),
+                    // same taper math as AddGlassTowerTrim; 3 in 4 lit,
+                    // tone cycles the three warm lists (all cyan in Void).
+                    int variant = (int)(InfillHash(ix, iz, 9) * 4f) % 4;
+                    if (variant != 0)
+                    {
+                        float taper = 0.62f + 0.10f * taperIdx;
+                        float slope = (1f - taper) * 0.5f;
+                        float half = 0.5f - slope * (0.05f + 0.5f);
+                        float s = 2f * half + 0.04f;
+                        List<Matrix4x4> target = variant == 1 ? warmWindows
+                            : (variant == 2 ? warmGold : warmRose);
+                        target.Add(towerMatrix * Matrix4x4.TRS(
+                            new Vector3(0f, 0.05f, 0f), Quaternion.identity,
+                            new Vector3(s, 1.2f / h, s)));
+                    }
+                    placed++;
+                }
+            }
+            Debug.Log("[TownBuilder] Void infill: " + placed + " buildings over the landmass.");
+        }
+
+        // Deterministic 0..1 hash of a grid cell — stable across loads,
+        // and mirrored in build166/verify_build166.py (same integer
+        // ops), so the verifier reproduces the placement counts.
+        private static float InfillHash(int ix, int iz, int salt)
+        {
+            uint h = (uint)ix * 374761393u + (uint)iz * 668265263u + (uint)salt * 974634u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            h = h ^ (h >> 16);
+            return (h & 0x7fffffff) / 2147483647f;
         }
 
         // Sunset clouds in three layers (2026-11-29 detail pass — was one
