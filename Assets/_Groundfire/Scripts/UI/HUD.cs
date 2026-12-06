@@ -1014,7 +1014,14 @@ namespace Groundfire
         {
             GameManager gameManager = GameManager.Instance;
             VehicleController vehicle = gameManager != null ? gameManager.PlayerVehicle : null;
-            bool diving = IsSonarVisible(vehicle);
+            // 2026-12-05 (build #163, Jesse): SONAR toggle — the
+            // sonar box hides while MobileControls.SonarHidden is
+            // set, even while diving. The contacts are
+            // re-collected live on the next refresh, so the scope
+            // is current the moment it is shown again. Gated here
+            // (every frame), so the restored state lands on the
+            // first Update after the HUD is created.
+            bool diving = IsSonarVisible(vehicle) && !MobileControls.SonarHidden;
             if (!diving)
             {
                 if (sonarVisible)
@@ -1999,17 +2006,10 @@ namespace Groundfire
             // runs before the player-vehicle early return below.
             UpdateTargetMeters();
 
-            // 2026-12-05 (build #156, Jesse): SPEED toggle — the
-            // speedometer text hides while MobileControls.SpeedHidden
-            // is set; the measurement itself keeps running (see
-            // MeasureTrueSpeed), so the number is current the moment
-            // it is shown again. Applied here, like the shield rows
-            // below, so the restored state lands on the first
-            // readout after the HUD is created.
-            if (speedText != null)
-            {
-                speedText.gameObject.SetActive(!MobileControls.SpeedHidden);
-            }
+            // 2026-12-05 (build #163, Jesse — correction of #156):
+            // the #156 speed gate is gone — the speedometer always
+            // shows now. The speed measurement (MeasureTrueSpeed)
+            // is untouched; only the visibility gate is removed.
 
             if (creditsText != null)
             {

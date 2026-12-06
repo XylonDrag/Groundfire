@@ -539,16 +539,28 @@ namespace Groundfire
         public static bool DestinationLabelsHidden { get; private set; }
         private Button hideLabelsButton;
         private Text hideLabelsLabel;
-        // 2026-12-05 (build #156, Jesse): SPEED toggle — hides
-        // the speedometer (top row of the bottom-centre
-        // DrivePanel); tap again brings it back. Persisted in
-        // PlayerPrefs (default shown). The static flag mirrors
-        // it so HUD can gate the speed text on its next
-        // RefreshReadouts (every 0.2 s).
-        private const string SpeedHiddenPrefKey = "Groundfire.SpeedHidden";
-        public static bool SpeedHidden { get; private set; }
-        private Button speedButton;
-        private Text speedLabel;
+        // 2026-12-05 (build #163, Jesse — correction of #156):
+        // RADAR toggle — hides the radar scope box (UI/RadarScope,
+        // top-left panel); tap again brings it back. This is the
+        // #156 SPEED button repurposed: Jesse meant the radar box,
+        // not the speedometer. Same left-side spot above DOCK,
+        // same toggle / persist / hideable pattern as #156.
+        // Persisted in PlayerPrefs (default shown). The static
+        // flag mirrors it so RadarScope can gate its panel on it.
+        private const string RadarHiddenPrefKey = "Groundfire.RadarHidden";
+        public static bool RadarHidden { get; private set; }
+        private Button radarButton;
+        private Text radarLabel;
+        // 2026-12-05 (build #163, Jesse): SONAR toggle — hides
+        // the sonar scope box (HUD.cs, dive-only panel); tap again
+        // brings it back. Same pattern as RADAR (toggle / persist
+        // / hideable). The static flag mirrors it so HUD can gate
+        // the sonar panel on it. Both buttons stay visible so
+        // either box can always be brought back.
+        private const string SonarHiddenPrefKey = "Groundfire.SonarHidden";
+        public static bool SonarHidden { get; private set; }
+        private Button sonarButton;
+        private Text sonarLabel;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -1484,9 +1496,11 @@ namespace Groundfire
             // 2026-12-02 (Jesse): HIDE LABELS toggle, restored
             // the same way (default shown).
             DestinationLabelsHidden = PlayerPrefs.GetInt(HideLabelsPrefKey, 0) == 1;
-            // 2026-12-05 (build #156, Jesse): SPEED toggle,
-            // restored the same way (default shown).
-            SpeedHidden = PlayerPrefs.GetInt(SpeedHiddenPrefKey, 0) == 1;
+            // 2026-12-05 (build #163, Jesse — correction of #156):
+            // RADAR + SONAR toggles, restored the same way
+            // (default shown).
+            RadarHidden = PlayerPrefs.GetInt(RadarHiddenPrefKey, 0) == 1;
+            SonarHidden = PlayerPrefs.GetInt(SonarHiddenPrefKey, 0) == 1;
             BuildUI();
             // Apply the restored choice (gyro on + stick hidden when
             // Gyroscope was saved) — after BuildUI so the joystick
@@ -2702,38 +2716,77 @@ namespace Groundfire
             }
         }
 
-        // 2026-12-05 (build #156, Jesse): SPEED tap — flip the
-        // speedometer visibility, persist it, and apply it at once.
-        private void OnSpeedTapped()
+        // 2026-12-05 (build #163, Jesse — correction of #156):
+        // RADAR tap — flip the radar scope visibility, persist
+        // it, and apply it at once.
+        private void OnRadarTapped()
         {
             AudioManager.PlayClick();
-            SetSpeedHidden(!SpeedHidden);
+            SetRadarHidden(!RadarHidden);
         }
 
         /// <summary>
-        /// 2026-12-05 (build #156, Jesse): SPEED toggle. Hides
-        /// only the speedometer text (top row of the DrivePanel);
-        /// the measurement keeps running, so the number is current
-        /// the moment it is shown again. The state persists in
-        /// PlayerPrefs, so a restart opens in the state the player
-        /// left. HUD picks the change up on its next RefreshReadouts
-        /// (every 0.2 s), so the toggle feels instant. The toggle
-        /// hides with HIDE BUTTONS like every other gameplay button;
-        /// the speed state itself is unaffected.
+        /// 2026-12-05 (build #163, Jesse): RADAR toggle. Hides
+        /// only the radar scope box (UI/RadarScope); the contacts
+        /// are re-collected live on the next refresh, so the scope
+        /// is current the moment it is shown again. The state
+        /// persists in PlayerPrefs, so a restart opens in the
+        /// state the player left. RadarScope picks the change up
+        /// on its next Refresh (every 0.2 s), so the toggle feels
+        /// instant. The toggle hides with HIDE BUTTONS like every
+        /// other gameplay button; the radar state itself is
+        /// unaffected.
         /// </summary>
-        private void SetSpeedHidden(bool hidden)
+        private void SetRadarHidden(bool hidden)
         {
-            SpeedHidden = hidden;
-            PlayerPrefs.SetInt(SpeedHiddenPrefKey, hidden ? 1 : 0);
+            RadarHidden = hidden;
+            PlayerPrefs.SetInt(RadarHiddenPrefKey, hidden ? 1 : 0);
             PlayerPrefs.Save();
-            UpdateSpeedLabel();
+            UpdateRadarLabel();
         }
 
-        private void UpdateSpeedLabel()
+        private void UpdateRadarLabel()
         {
-            if (speedLabel != null)
+            if (radarLabel != null)
             {
-                speedLabel.text = SpeedHidden ? "SHOW SPEED" : "HIDE SPEED";
+                radarLabel.text = RadarHidden ? "SHOW RADAR" : "HIDE RADAR";
+            }
+        }
+
+        // 2026-12-05 (build #163, Jesse): SONAR tap — flip the
+        // sonar scope visibility, persist it, and apply it at
+        // once.
+        private void OnSonarTapped()
+        {
+            AudioManager.PlayClick();
+            SetSonarHidden(!SonarHidden);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #163, Jesse): SONAR toggle. Hides
+        /// only the sonar scope box (HUD.cs, dive-only); the
+        /// contacts are re-collected live on the next refresh, so
+        /// the scope is current the moment it is shown again. The
+        /// state persists in PlayerPrefs, so a restart opens in
+        /// the state the player left. HUD picks the change up on
+        /// its next UpdateSonar (every frame), so the toggle feels
+        /// instant. The toggle hides with HIDE BUTTONS like every
+        /// other gameplay button; the sonar state itself is
+        /// unaffected.
+        /// </summary>
+        private void SetSonarHidden(bool hidden)
+        {
+            SonarHidden = hidden;
+            PlayerPrefs.SetInt(SonarHiddenPrefKey, hidden ? 1 : 0);
+            PlayerPrefs.Save();
+            UpdateSonarLabel();
+        }
+
+        private void UpdateSonarLabel()
+        {
+            if (sonarLabel != null)
+            {
+                sonarLabel.text = SonarHidden ? "SHOW SONAR" : "HIDE SONAR";
             }
         }
 
@@ -5350,47 +5403,91 @@ namespace Groundfire
             FitButtonToLabel(hideLabelsButton.gameObject, 140f, ButtonLabelPad);
             hideLabelsButton.onClick.AddListener(OnHideLabelsTapped);
 
-            // 2026-12-05 (build #156, Jesse): SPEED toggle — tap
-            // = hide the speedometer readout (top row of the
-            // DrivePanel); tap again = show it. The label shows
-            // the action ("HIDE SPEED" while shown, "SHOW SPEED"
-            // while hidden). Position: left side, directly above
-            // DOCK — centre (safeLeft+187, safeBottom+250),
-            // 110.9x80 as fitted to "SHOW SPEED" (the wider label,
-            // 14 pt like the other long-label toggles). The only
-            // free 84x80+ spot on the left: the left column is
-            // packed with 10 px gaps (DEST / AUTO / KAHDOR / LOCK /
-            // joystick), and this rect keeps exactly 10 px clear of
-            // DOCK below and of the GoF2 BRAKE / Space Commander
-            // TARGET spot above, 13.6 px clear of the joystick to
-            // the left and of the sonar / radar panel to the right.
-            // Created with the short label so the first fit lands
-            // on the round 84x80 floor, then sized to the wider
-            // label ("SHOW SPEED") so the swap never clips — the
-            // same two-step shape as HIDE BUTTONS. The button
-            // itself stays visible so the speed can always be
-            // brought back; it hides with HIDE BUTTONS like every
-            // other gameplay button (see hideableButtons below).
-            speedButton = CreateTapButton("SpeedButton", "SPEED", 64f);
-            RectTransform speedRect = speedButton.GetComponent<RectTransform>();
-            speedRect.anchorMin = new Vector2(0f, 0f);
-            speedRect.anchorMax = new Vector2(0f, 0f);
-            speedRect.anchoredPosition = new Vector2(safeLeft + 187f, safeBottom + 250f);
-            Text speedLabelText = speedButton.GetComponentInChildren<Text>();
-            if (speedLabelText != null)
+            // 2026-12-05 (build #163, Jesse): SONAR toggle — tap
+            // = hide the sonar scope box (dive-only panel); tap
+            // again = show it. The label shows the action ("HIDE
+            // SONAR" while shown, "SHOW SONAR" while hidden).
+            // Position: top row with the other hide toggles —
+            // centre (safeLeft+608, safeBottom+562), 113.2x80 as
+            // fitted to "SHOW SONAR" (the wider label, 14 pt like
+            // the other long-label toggles). The gap between HIDE
+            // LABELS (right edge 532.2) and the tracker panel
+            // (left edge 828) is the only free top-row strip: this
+            // rect keeps 19.2 px clear of HIDE LABELS to the left
+            // and 163.4 px clear of the tracker panel to the right,
+            // and clears the DestPicker X modal (ends x 414) and
+            // the GoF3 RightStick (top y 410) entirely. Created
+            // with the short label so the first fit lands on the
+            // round 84x80 floor, then sized to the wider label
+            // ("SHOW SONAR") so the swap never clips — the same
+            // two-step shape as HIDE BUTTONS. The button itself
+            // stays visible so the sonar can always be brought
+            // back; it hides with HIDE BUTTONS like every other
+            // gameplay button (see hideableButtons below).
+            sonarButton = CreateTapButton("SonarButton", "SONAR", 64f);
+            RectTransform sonarRect = sonarButton.GetComponent<RectTransform>();
+            sonarRect.anchorMin = new Vector2(0f, 0f);
+            sonarRect.anchorMax = new Vector2(0f, 0f);
+            sonarRect.anchoredPosition = new Vector2(safeLeft + 608f, safeBottom + 562f);
+            Text sonarLabelText = sonarButton.GetComponentInChildren<Text>();
+            if (sonarLabelText != null)
             {
-                // "SHOW SPEED" at the tap default 18 pt is ~122 px
-                // wide — 14 pt fits it in the 110.9 px button.
-                speedLabelText.fontSize = 14;
-                // Size to the wider label ("SHOW SPEED"), like HIDE
+                // "SHOW SONAR" at the tap default 18 pt is ~125 px
+                // wide — 14 pt fits it in the 113.2 px button.
+                sonarLabelText.fontSize = 14;
+                // Size to the wider label ("SHOW SONAR"), like HIDE
                 // BUTTONS is sized to "SHOW BUTTONS" — the swap
                 // never clips when the label changes.
-                speedLabelText.text = "SHOW SPEED";
+                sonarLabelText.text = "SHOW SONAR";
             }
-            speedLabel = speedLabelText;
-            FitButtonToLabel(speedButton.gameObject, 140f, ButtonLabelPad);
-            speedButton.onClick.AddListener(OnSpeedTapped);
-            UpdateSpeedLabel();
+            sonarLabel = sonarLabelText;
+            FitButtonToLabel(sonarButton.gameObject, 140f, ButtonLabelPad);
+            sonarButton.onClick.AddListener(OnSonarTapped);
+            UpdateSonarLabel();
+
+            // 2026-12-05 (build #163, Jesse — correction of the
+            // #156 SPEED button): RADAR toggle — tap = hide the
+            // radar scope box; tap again = show it. The label
+            // shows the action ("HIDE RADAR" while shown, "SHOW
+            // RADAR" while hidden). Position: the #156 SPEED
+            // spot, left side, directly above DOCK — centre
+            // (safeLeft+187, safeBottom+250), 112.4x80 as fitted
+            // to "SHOW RADAR" (the wider label, 14 pt like the
+            // other long-label toggles). The only free 84x80+
+            // spot on the left: the left column is packed with
+            // 10 px gaps (DEST / AUTO / KAHDOR / LOCK /
+            // joystick), and this rect keeps exactly 10 px clear
+            // of DOCK below and of the GoF2 BRAKE / Space
+            // Commander TARGET spot above, 12.8 px clear of the
+            // joystick to the left and of the sonar / radar panel
+            // to the right. Created with the short label so the
+            // first fit lands on the round 84x80 floor, then
+            // sized to the wider label ("SHOW RADAR") so the swap
+            // never clips — the same two-step shape as HIDE
+            // BUTTONS. The button itself stays visible so the
+            // radar can always be brought back; it hides with
+            // HIDE BUTTONS like every other gameplay button (see
+            // hideableButtons below).
+            radarButton = CreateTapButton("RadarButton", "RADAR", 64f);
+            RectTransform radarRect = radarButton.GetComponent<RectTransform>();
+            radarRect.anchorMin = new Vector2(0f, 0f);
+            radarRect.anchorMax = new Vector2(0f, 0f);
+            radarRect.anchoredPosition = new Vector2(safeLeft + 187f, safeBottom + 250f);
+            Text radarLabelText = radarButton.GetComponentInChildren<Text>();
+            if (radarLabelText != null)
+            {
+                // "SHOW RADAR" at the tap default 18 pt is ~124 px
+                // wide — 14 pt fits it in the 112.4 px button.
+                radarLabelText.fontSize = 14;
+                // Size to the wider label ("SHOW RADAR"), like HIDE
+                // BUTTONS is sized to "SHOW BUTTONS" — the swap
+                // never clips when the label changes.
+                radarLabelText.text = "SHOW RADAR";
+            }
+            radarLabel = radarLabelText;
+            FitButtonToLabel(radarButton.gameObject, 140f, ButtonLabelPad);
+            radarButton.onClick.AddListener(OnRadarTapped);
+            UpdateRadarLabel();
 
             // 2026-12-02 (Jesse): KAHDOR button — tap = open the
             // Kahdor destination picker (a jump through the
@@ -5595,16 +5692,19 @@ namespace Groundfire
             // HIDE BUTTONS toggle. Its label state is independent
             // and is untouched by the hide.
             hideableButtons.Add(hideLabelsButton.gameObject);
-            // 2026-12-05 (build #156, Jesse): the SPEED toggle
-            // hides with the rest, like HIDE LABELS — its speed
-            // state is independent and is untouched by the hide.
-            hideableButtons.Add(speedButton.gameObject);
+            // 2026-12-05 (build #163, Jesse): the RADAR + SONAR
+            // toggles hide with the rest, like HIDE LABELS —
+            // their radar / sonar state is independent and is
+            // untouched by the hide.
+            hideableButtons.Add(radarButton.gameObject);
+            hideableButtons.Add(sonarButton.gameObject);
             // Apply the restored choice (Awake) so a restart opens
             // in the state the player left.
             ApplyButtonsHidden();
             UpdateHideButtonsLabel();
             UpdateHideLabelsLabel();
-            UpdateSpeedLabel();
+            UpdateRadarLabel();
+            UpdateSonarLabel();
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup

@@ -359,6 +359,18 @@ namespace Groundfire
                 HidePanel();
                 return;
             }
+            // 2026-12-05 (build #163, Jesse): RADAR toggle — the
+            // radar box hides while MobileControls.RadarHidden is
+            // set. The contacts are re-collected live on the next
+            // refresh (every 0.2 s), so the scope is current the
+            // moment it is shown again. Gated here, so the
+            // restored state lands on the first refresh after the
+            // HUD is created.
+            if (MobileControls.RadarHidden)
+            {
+                HidePanel();
+                return;
+            }
 
             bool inSpace = JumpGateSystem.IsInSpace;
             float range = inSpace ? SpaceRange : LandRange;
