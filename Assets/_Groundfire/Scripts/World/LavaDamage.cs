@@ -20,15 +20,37 @@
 // normal low flight never ticks. The 2.0 m below is the layer
 // itself (2026-12-05, build #162 — Jesse: fly below the lava
 // in the Void): a ship crossing the plane passes through it and
-// drains while it does, but the sub-lava space underneath —
-// the gap between the plane and the seabed, 7 m at the shelf
-// edge and 30 km out past it — is safe to fly in. The seabed
+// drains while it does. Below the layer, the sub-lava space
+// underneath is a 10-second fuse (2026-12-06, build #185) —
+// it is NOT safe to cruise there anymore. The seabed
 // check keeps dry beach sand above the lava plane from burning
 // (the ramp within 30 m of shore rises above WaterY while the
 // vehicle is still outside the land rect); the lava-rect check
 // keeps the inter-world gap — which has no lava surface built —
 // from burning a flyer who dips low there while CurrentWorld is
 // still Void.
+//
+// 2026-12-06 (build #185, Jesse): UNDER the lava is no longer
+// safe — it is a 10-second fuse. A player vehicle below the lava
+// plane (y < WaterY, same sea/rect/seabed gates as the drain)
+// gets a live countdown in the toast ("Under the lava — N
+// seconds left!"), and at 0 the ship explodes via the same
+// #141 pattern (lethal hull damage + RaiderExplosionFX). The
+// fuse resets the moment the player is back above the plane
+// (or leaves the lava sea / the Void world). The surface-layer
+// drain is UNCHANGED: a driver on the lava surface still drains
+// at MaxHealth/30 per second (30 s from full hull), and in the
+// 2 m band just under the plane BOTH run — the drain and the
+// 10 s fuse. The fuse is the shorter danger, so the countdown
+// toast is what the player sees there.
+//
+// 2026-12-06 (build #185, Jesse): the Lava Shield equipment
+// (gf_005, 3,000,000 cr) makes the vehicle impervious to lava:
+// while it is fitted on the current vehicle, Tick returns early
+// — no drain, no countdown, no explosion. Unequipping restores
+// the normal rules immediately (the fitted list is re-read live,
+// and both timers reset while shielded, so a fresh 10 s starts
+// if the player is still under the lava when it comes off).
 //
 // Player only: LavaDamage.Tick is called from
 // VehicleController.Update for the player vehicle only. NPCs
@@ -47,12 +69,24 @@ namespace Groundfire
     /// Void lava damage (2026-12-05, build #146). Static: the state is the
     /// player vehicle's time in the lava, reset the moment it
     /// leaves. Call Tick once per frame from the player
-    /// VehicleController's Update.
+    /// VehicleController's Update. 2026-12-06 (build #185): the
+    /// sub-lava space is a 10 s fuse (IsUnderLava), and a fitted
+    /// Lava Shield makes Tick a no-op.
     /// </summary>
     public static class LavaDamage
     {
         /// <summary>Full hull to explosion, in seconds.</summary>
         public const float LavaDrainSeconds = 30f;
+
+        /// <summary>
+        /// 2026-12-06 (build #185, Jesse): time under the lava
+        /// plane before the ship explodes — 10 s. The fuse runs
+        /// while the player is below the plane (IsUnderLava) and
+        /// resets the moment they are back above it (or leave the
+        /// lava sea / the Void world). At 0 the ship explodes via
+        /// the #141 pattern (lethal hull damage + RaiderExplosionFX).
+        /// </summary>
+        public const float LavaSubmergeSeconds = 10f;
 
         /// <summary>
         /// Surface-contact allowance above the lava surface
@@ -67,8 +101,9 @@ namespace Groundfire
         /// (2026-12-05, build #162 — Jesse: fly below the lava
         /// in the Void). The drain owns the surface layer only:
         /// a ship crossing the plane drains while it is in the
-        /// layer, but the sub-lava space underneath it (down to
-        /// the seabed) is safe to fly in. 2.0 m — one fly-floor
+        /// layer; below the layer the 10 s fuse runs instead
+        /// (2026-12-06, build #185 — the sub-lava space is no
+        /// longer safe to cruise). 2.0 m — one fly-floor
         /// clearance deep, so a crossing at normal descent speed
         /// spends a fraction of a second in the layer.
         /// </summary>
@@ -81,6 +116,14 @@ namespace Groundfire
         private static float s_timeInLava;
         private static bool s_warned15;
         private static bool s_warned5;
+
+        /// <summary>
+        /// 2026-12-06 (build #185): time spent continuously under
+        /// the lava plane. Resets the moment the player is back
+        /// above the plane (or leaves the lava sea / the Void world,
+        /// or fits the Lava Shield).
+        /// </summary>
+        private static float s_timeUnderLava;
 
         /// <summary>True for the Void world (the only world with lava).</summary>
         public static bool IsLavaWorld(WorldId world)
@@ -95,9 +138,9 @@ namespace Groundfire
         /// rect, seabed below the surface) in the surface layer
         /// — between LavaSurfaceLayerDepth below the surface and
         /// LavaSurfaceContact above it. Below the layer the
-        /// sub-lava space is safe to fly in (2026-12-05, build
-        /// #162 — Jesse: fly below the lava in the Void); above
-        /// it, normal low flight is clear. Space and the mine
+        /// 10 s fuse runs (2026-12-06, build #185 — the sub-lava
+        /// space is no longer safe to fly in); above the layer,
+        /// normal low flight is clear. Space and the mine
         /// are excluded outright (no lava there, same gate as
         /// OceanBuilder.IsInOcean). NOTE for the callers that
         /// sample at the surface (NpcAI.WouldEnterLava, the
@@ -120,9 +163,51 @@ namespace Groundfire
                 return false;
             }
             // 2026-12-05 (build #162): the drain stops at the
-            // bottom of the surface layer — below it the
-            // sub-lava space is safe to fly in.
+            // bottom of the surface layer — below it the 10 s
+            // fuse runs instead (2026-12-06, build #185).
             if (pos.y < OceanBuilder.WaterY - LavaSurfaceLayerDepth)
+            {
+                return false;
+            }
+            if (!OceanBuilder.IsOutsideLandRect(pos))
+            {
+                return false;
+            }
+            if (pos.x < WorldData.OceanMinXFor(WorldId.Void)
+                || pos.x > WorldData.OceanMaxXFor(WorldId.Void)
+                || pos.z < WorldData.OceanMinZ
+                || pos.z > WorldData.OceanMaxZ)
+            {
+                return false;
+            }
+            return TerrainGenerator.SampleHeight(pos.x, pos.z) < OceanBuilder.WaterY;
+        }
+
+        /// <summary>
+        /// 2026-12-06 (build #185, Jesse): true when the position
+        /// is UNDER the Void lava plane — the 10 s fuse. Same
+        /// gates as IsInLava (Void world, not space / mine, over
+        /// the lava sea, inside the built lava rect, seabed below
+        /// the surface), but the y test is the plane itself
+        /// (y &lt; WaterY) with NO lower bound: the fuse runs
+        /// anywhere below the plane, from the 2 m band just under
+        /// it (where the drain ALSO runs — both apply there) down
+        /// to the seabed. A driver on the surface (y = WaterY) is
+        /// NOT under the lava — it drains, but the fuse never
+        /// starts. A flyer at the 2 m fly floor (y = WaterY + 2)
+        /// is neither in the lava nor under it.
+        /// </summary>
+        public static bool IsUnderLava(Vector3 pos)
+        {
+            if (GameManager.CurrentWorld != WorldId.Void)
+            {
+                return false;
+            }
+            if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
+            {
+                return false;
+            }
+            if (pos.y >= OceanBuilder.WaterY)
             {
                 return false;
             }
@@ -156,39 +241,92 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-06 (build #185, Jesse): a fitted Lava Shield
+            // makes the vehicle impervious — no drain, no countdown,
+            // no explosion. Both timers reset while shielded, so
+            // unequipping under the lava starts a fresh 10 s fuse
+            // (and a fresh 30 s drain) rather than resuming a spent
+            // one. The fitted list is re-read live every frame, so
+            // the protection starts / stops the moment the item is
+            // fitted / unequipped, with no reload.
+            if (EquipmentEffects.HasLavaShield())
+            {
+                s_timeInLava = 0f;
+                s_warned15 = false;
+                s_warned5 = false;
+                s_timeUnderLava = 0f;
+                return;
+            }
             if (!IsInLava(vehicle.transform.position))
             {
                 s_timeInLava = 0f;
                 s_warned15 = false;
                 s_warned5 = false;
+            }
+            else
+            {
+                bool entered = s_timeInLava <= 0f;
+                s_timeInLava += dt;
+                if (entered && HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage(EntryToast, 3f);
+                }
+                float remaining = LavaDrainSeconds - s_timeInLava;
+                if (!s_warned15 && remaining <= 15f && HUD.IsCreated)
+                {
+                    s_warned15 = true;
+                    HUD.Instance.ShowMessage(FifteenSecondToast, 3f);
+                }
+                if (!s_warned5 && remaining <= 5f && HUD.IsCreated)
+                {
+                    s_warned5 = true;
+                    HUD.Instance.ShowMessage(FiveSecondToast, 3f);
+                }
+                // Hull-only drain: MaxHealth/30 per second, so a full
+                // hull lasts ~30 s in the lava. The kill itself is the
+                // stall-impact pattern (build #141): the raiders'
+                // existing explosion effect at the vehicle, then the
+                // lethal hull damage — the normal destruction +
+                // respawn path runs from there.
+                bool wasDestroyed = health.Destroyed;
+                health.ApplyDamageToHull(health.MaxHealth / LavaDrainSeconds * dt);
+                if (!wasDestroyed && health.Destroyed)
+                {
+                    RaiderExplosionFX.Spawn(vehicle.transform.position + Vector3.up * 1f);
+                }
+            }
+            // 2026-12-06 (build #185, Jesse): the 10 s fuse under
+            // the lava plane. Runs independently of the drain above
+            // (in the 2 m band just under the plane both run). The
+            // toast is rewritten every frame with the seconds left —
+            // ShowMessage replaces the current toast, so the player
+            // sees a live countdown (10, 9, 8, … 1) and the explosion
+            // never comes without warning. The fuse resets the moment
+            // the player is back above the plane (or leaves the lava
+            // sea / the Void world). At 0 the ship explodes via the
+            // same #141 pattern as the drain kill: lethal hull
+            // damage, then the raider explosion FX — the normal
+            // destruction + respawn path runs from there.
+            if (!IsUnderLava(vehicle.transform.position))
+            {
+                s_timeUnderLava = 0f;
                 return;
             }
-            bool entered = s_timeInLava <= 0f;
-            s_timeInLava += dt;
-            if (entered && HUD.IsCreated)
+            s_timeUnderLava += dt;
+            float fuseRemaining = LavaSubmergeSeconds - s_timeUnderLava;
+            if (HUD.IsCreated)
             {
-                HUD.Instance.ShowMessage(EntryToast, 3f);
+                int secondsLeft = Mathf.CeilToInt(Mathf.Max(0f, fuseRemaining));
+                HUD.Instance.ShowMessage("Under the lava — " + secondsLeft + " seconds left!", 1.1f);
             }
-            float remaining = LavaDrainSeconds - s_timeInLava;
-            if (!s_warned15 && remaining <= 15f && HUD.IsCreated)
+            if (fuseRemaining > 0f)
             {
-                s_warned15 = true;
-                HUD.Instance.ShowMessage(FifteenSecondToast, 3f);
+                return;
             }
-            if (!s_warned5 && remaining <= 5f && HUD.IsCreated)
-            {
-                s_warned5 = true;
-                HUD.Instance.ShowMessage(FiveSecondToast, 3f);
-            }
-            // Hull-only drain: MaxHealth/30 per second, so a full
-            // hull lasts ~30 s in the lava. The kill itself is the
-            // stall-impact pattern (build #141): the raiders'
-            // existing explosion effect at the vehicle, then the
-            // lethal hull damage — the normal destruction +
-            // respawn path runs from there.
-            bool wasDestroyed = health.Destroyed;
-            health.ApplyDamageToHull(health.MaxHealth / LavaDrainSeconds * dt);
-            if (!wasDestroyed && health.Destroyed)
+            s_timeUnderLava = 0f;
+            bool fuseWasDestroyed = health.Destroyed;
+            health.ApplyDamageToHull(health.MaxHealth);
+            if (!fuseWasDestroyed && health.Destroyed)
             {
                 RaiderExplosionFX.Spawn(vehicle.transform.position + Vector3.up * 1f);
             }

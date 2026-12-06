@@ -35,8 +35,8 @@ namespace Groundfire
         /// the time being" 20 equipment slots per vehicle). One rule
         /// for every vehicle — no per-vehicle data. The one-per-
         /// category rule still applies (except Compressor / Cabin,
-        /// which stack): 23 categories exist (22 + AntiCollision,
-        /// build #45), so 20 fitted items is reachable without
+        /// which stack): 24 categories exist (22 + AntiCollision,
+        /// build #45, + LavaShield, build #185), so 20 fitted items is reachable without
         /// changing the category rule — and a same-category
         /// replacement never grows the list, so it is always allowed
         /// even at the cap.</summary>

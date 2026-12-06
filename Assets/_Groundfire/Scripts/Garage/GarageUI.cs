@@ -4061,6 +4061,8 @@ namespace Groundfire
                     return "+" + def.EffectValue + "% top speed";
                 case EquipmentEffectKind.AntiCollision:
                     return "Blocks " + def.EffectValue + "% collision damage";
+                case EquipmentEffectKind.LavaShield:
+                    return "Impervious to Void lava";
                 default:
                     return "No stat effect in Groundfire";
             }
@@ -4093,6 +4095,7 @@ namespace Groundfire
                 case EquipmentCategory.ShieldInjector: return "SHIELD INJECTORS";
                 case EquipmentCategory.Engine: return "ENGINES";
                 case EquipmentCategory.AntiCollision: return "ANTI-COLLISION SHIELDS";
+                case EquipmentCategory.LavaShield: return "LAVA SHIELDS";
                 default: return category.ToString().ToUpper();
             }
         }

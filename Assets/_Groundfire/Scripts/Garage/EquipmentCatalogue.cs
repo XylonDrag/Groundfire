@@ -17,7 +17,12 @@ namespace Groundfire
         // shields — their OWN category, not Shield, so fitting one never
         // displaces the player's normal shield. Appended last so no
         // existing enum value is renumbered.
-        AntiCollision }
+        AntiCollision,
+        // 2026-12-06 (build #185, Jesse): Groundfire-native lava shield
+        // — its OWN category, not Shield, so fitting one never
+        // displaces the player's normal shield. Appended last so no
+        // existing enum value is renumbered.
+        LavaShield }
 
     /// <summary>What an equipment item does in Groundfire. None = buyable
     /// and fittable, but the GoF2 effect has no equivalent here — the reason
@@ -29,7 +34,13 @@ namespace Groundfire
         // VehicleController.ApplyPlayerCollisionDamage via
         // EquipmentEffects.AntiCollisionBlockPct() (player only,
         // taken side only — the dealt tick is never reduced).
-        AntiCollision }
+        AntiCollision,
+        // 2026-12-06 (build #185, Jesse): lava immunity — while a
+        // LavaShield-kind item is fitted, LavaDamage.Tick does nothing
+        // (no drain, no 10 s countdown, no explosion). Read by
+        // LavaDamage via EquipmentEffects.HasLavaShield() (player
+        // only). No stat value — the effect is the immunity itself.
+        LavaShield }
 
     /// <summary>
     /// One garage equipment item. Id is "gof2_&lt;items_42 index&gt;" — stable
@@ -221,6 +232,14 @@ namespace Groundfire
     ///     9,000 / 27,000 cr) in the Shield family's geometric
     ///     shape; Price == Gof2MinPrice (no source min price to
     ///     audit, Deep-style). New total: 101 entries.
+    ///   - PLUS the Groundfire-native lava shield (gf_005,
+    ///     2026-12-06, Jesse — build #185): "Lava Shield", the
+    ///     only item in its own LavaShield category, priced at
+    ///     3,000,000 cr exactly (Jesse's price, not a ladder
+    ///     figure). While fitted, the vehicle is impervious to
+    ///     Void lava — no drain, no 10 s sub-lava countdown, no
+    ///     lava explosion (LavaDamage.Tick returns early; see
+    ///     EquipmentEffects.HasLavaShield). New total: 102 entries.
     ///   - Cross-checked against the GoF2 wiki (galaxyonfire.fandom.com) and
     ///     the namu wiki equipment tables: every wiki number agrees with the
     ///     bin except the mining-laser disputes flagged in Notes (stock GoF2 +
@@ -408,6 +427,18 @@ namespace Groundfire
             new EquipmentDef("gf_002", 2, "Buffer Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 50, 0, 3000, 3000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 50% of collision damage taken. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. Higher tiers block more — Aegis Shield blocks 100%: zero collision damage taken."),
             new EquipmentDef("gf_003", 3, "Impact Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 75, 0, 9000, 9000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 75% of collision damage taken. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. The top tier — Aegis Shield — blocks 100%: zero collision damage taken."),
             new EquipmentDef("gf_004", 4, "Aegis Shield", EquipmentCategory.AntiCollision, EquipmentEffectKind.AntiCollision, 100, 0, 27000, 27000, "Groundfire-native anti-collision shield (2026-12-02, Jesse): blocks 100% of collision damage taken — you take ZERO damage from collisions. Fitted on the current vehicle; the damage you deal to other ships in a collision is never reduced. The top tier of the anti-collision family."),
+            // --- Groundfire-native lava shield (gf_005, 2026-12-06, ---
+            // --- Jesse — build #185). Own category (LavaShield, NOT ---
+            // --- Shield — fitting one never displaces the normal ---
+            // --- shield), one fitted at a time. Price is 3,000,000 cr ---
+            // --- EXACTLY (Jesse's price, 2026-12-06 — not a ladder ---
+            // --- figure); Price == Gof2MinPrice (no source min price, ---
+            // --- Deep-style). While fitted, the vehicle is impervious ---
+            // --- to Void lava: no lava drain, no 10 s sub-lava ---
+            // --- countdown, no lava explosion. Unequip to restore the ---
+            // --- normal lava rules immediately. EffectValue is unused ---
+            // --- (the effect is the immunity itself, not a number). ---
+            new EquipmentDef("gf_005", 5, "Lava Shield", EquipmentCategory.LavaShield, EquipmentEffectKind.LavaShield, 0, 0, 3000000, 3000000, "Groundfire-native lava shield (2026-12-06, Jesse): while fitted, your ship is impervious to Void lava — no lava damage, no 10-second countdown under the lava, no lava explosion. Unequip it and the normal lava rules return immediately. Fitted on the current vehicle; Void lava only."),
         };
 
         private static Dictionary<string, EquipmentDef> byId;
@@ -469,6 +500,10 @@ namespace Groundfire
             public float EnginePct;
             public float HullRegenPerSec;
             public float CollisionBlockPct;
+            // 2026-12-06 (build #185, Jesse): true while a Lava
+            // Shield is fitted on the vehicle — LavaDamage.Tick
+            // returns early, so the vehicle is impervious to lava.
+            public bool LavaShieldFitted;
         }
 
         public static Effects ForVehicle(string vehicleKey)
@@ -521,6 +556,11 @@ namespace Groundfire
                         // the fit rule, so several is only a defensive
                         // case) — the tiers do NOT stack.
                         e.CollisionBlockPct = Mathf.Max(e.CollisionBlockPct, def.EffectValue);
+                        break;
+                    case EquipmentEffectKind.LavaShield:
+                        // No stat value — the effect is the immunity
+                        // itself (LavaDamage.Tick returns early).
+                        e.LavaShieldFitted = true;
                         break;
                 }
             }
@@ -648,6 +688,19 @@ namespace Groundfire
         {
             float pct = ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).CollisionBlockPct;
             return Mathf.Clamp(pct, 0f, 100f);
+        }
+
+        /// <summary>True when a Lava Shield is fitted on the CURRENT
+        /// vehicle (2026-12-06, Jesse, build #185). LavaDamage.Tick
+        /// reads this first: fitted = impervious to Void lava — no
+        /// lava drain, no 10 s sub-lava countdown, no lava
+        /// explosion. Unequipping restores the normal lava rules
+        /// immediately (the tick re-reads the fitted list live, so
+        /// no reload is needed). Player only — the tick itself is
+        /// player-only.</summary>
+        public static bool HasLavaShield()
+        {
+            return ForVehicle(EquipmentLoadoutStore.KeyForCurrentVehicle()).LavaShieldFitted;
         }
 
         /// <summary>Gun damage multiplier from the fitted weapon mod for the
