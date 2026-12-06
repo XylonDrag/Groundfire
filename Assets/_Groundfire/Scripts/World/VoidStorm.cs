@@ -47,11 +47,20 @@ namespace Groundfire
         private const float BoltSecondWindowStartSeconds = 0.12f;
         private const float BoltLifetimeSeconds = 0.24f;
 
-        // Flash: purple PointLight at the strike point, range 220 m.
-        // Intensity 80 is a first-pass value in the project's point
-        // light convention (DiveLights fill 40 at 14 m) — judge it
-        // on the phone; the const is the tuning knob.
-        private static readonly Color BoltColor = new Color(0.72f, 0.30f, 1.00f);
+        // Flash: purple-white PointLight at the strike point, range
+        // 220 m. Intensity 80 is a first-pass value in the
+        // project's point light convention (DiveLights fill 40 at
+        // 14 m) — judge it on the phone; the const is the tuning
+        // knob. 2026-12-06 (build #181 — bright purple-pink sky):
+        // the bolt was pure violet (0.72, 0.30, 1.00) against dark
+        // storm clouds (RGB distance 1.07); against the new bright
+        // pink clouds (0.90, 0.45, 0.75) it read DARKER than its
+        // background (lum 0.44 vs 0.57, distance 0.34), so the
+        // bolt is now pale lavender-white (1.00, 0.85, 1.00, lum
+        // 0.89, distance 0.48) — still purple-tinted, but brighter
+        // than the clouds it strikes through. The flash light takes
+        // the same colour.
+        private static readonly Color BoltColor = new Color(1.00f, 0.85f, 1.00f);
         private const float FlashIntensity = 80f;
         private const float FlashRange = 220f;
 

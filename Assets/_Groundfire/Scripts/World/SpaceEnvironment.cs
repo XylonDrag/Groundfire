@@ -795,9 +795,11 @@ namespace Groundfire
             // 2026-12-06 (build #178): the Void planet also gets an
             // emission map — the lava veins / city circuits / dots /
             // rings glow, so the detail reads on the night side too
-            // (the Void world is always dark, build #154, and the
-            // unlit albedo alone renders as a near-blank disc —
-            // Jesse's screenshot 1003532852, disc mean RGB ~0.07).
+            // (the Void world's LIGHT is still night-dark — build
+            // #154 lighting kept by #181, which brightened only the
+            // sky — and the unlit albedo alone renders as a
+            // near-blank disc — Jesse's screenshot 1003532852, disc
+            // mean RGB ~0.07).
             // Terran / Vossk get no emission map, exactly as before.
             Texture2D planetEmission;
             planetMat.SetTexture("_BaseMap", BuildPlanetTexture(world, out planetEmission));

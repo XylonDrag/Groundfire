@@ -867,6 +867,65 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-06 (build #181 — Jesse: Void NPCs easily
+        /// visible): in the Void world the NPC hulls are near-black
+        /// (albedo ~0.15 under the dim 0.18 moon) and the bright
+        /// pink sky fixes the sky case by silhouette — but against
+        /// the dark ground the ships were still invisible
+        /// (render-verified: Michelson 0.04-0.18, 0% of ship
+        /// pixels distinguishable at 20-300 m). Every Void NPC's
+        /// hull materials therefore get a pink emissive using the
+        /// ship's own diffuse as the emission map, so the pink
+        /// bands in the texture glow and the hull reads against
+        /// the dark ground too — the same language as the Void
+        /// station's glowing tips and the city's pink neon.
+        /// _EmissionColor = VoidPinkGlow x 1.5 (render-verified:
+        /// ground distinguishable 0.62-0.72 at 20-100 m, sky
+        /// silhouette still Michelson 0.53). Materials are cloned
+        /// per NPC (one clone per shared material, via the map)
+        /// so no shared material bleeds into the player's vehicle
+        /// or another NPC. Void only — the player's ship and
+        /// Terran/Vossk NPCs are untouched. No-op when the world
+        /// is not Void, so it is safe to call from every spawn
+        /// path. Called after BuildVehicle, before positioning.
+        /// </summary>
+        private void ApplyVoidNpcGlow(GameObject npcObject)
+        {
+            if (npcObject == null || World != WorldId.Void)
+            {
+                return;
+            }
+            Dictionary<Material, Material> clones = new Dictionary<Material, Material>();
+            foreach (Renderer renderer in npcObject.GetComponentsInChildren<Renderer>(true))
+            {
+                Material baseMat = renderer.sharedMaterial;
+                if (baseMat == null || baseMat.shader == null
+                    || baseMat.shader.name != "Universal Render Pipeline/Lit")
+                {
+                    continue;
+                }
+                Texture diffuse = baseMat.GetTexture("_BaseMap");
+                if (diffuse == null)
+                {
+                    continue;
+                }
+                Material glowMat;
+                if (!clones.TryGetValue(baseMat, out glowMat))
+                {
+                    glowMat = new Material(baseMat);
+                    glowMat.SetTexture("_EmissionMap", diffuse);
+                    glowMat.SetColor("_EmissionColor",
+                        new Color(WorldTheme.VoidPinkGlow.r * 1.5f,
+                                  WorldTheme.VoidPinkGlow.g * 1.5f,
+                                  WorldTheme.VoidPinkGlow.b * 1.5f));
+                    glowMat.EnableKeyword("_EMISSION");
+                    clones.Add(baseMat, glowMat);
+                }
+                renderer.sharedMaterial = glowMat;
+            }
+        }
+
+        /// <summary>
         /// 2026-12-04 (build #91): spawns one EXTRA neutral air NPC
         /// — one of the 100-per-world sky slots that are neutral
         /// forever (never raiders, never hostile on spawn). Same
@@ -1581,6 +1640,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             npcObject.name = "NPC_" + id.ToString();
             Vector3 spawnPosition = isStunt
                 ? (isFlyer ? PickStuntAirPoint() : PickStuntGroundPoint())
@@ -1688,6 +1748,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             npcObject.name = "Raider_" + faction.ToString();
             // 2026-12-04 (build #112): raiders keep the town
             // pick (PickAirPointNearTown) — a raider must arrive
@@ -1796,6 +1857,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             npcObject.name = "NPC_Drive_" + id.ToString();
             Vector3 spawnPosition = isStunt
                 ? PickStuntGroundPoint()
@@ -1887,6 +1949,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             npcObject.name = "Raider_Drive_" + faction.ToString();
             Vector3 spawnPosition = isStunt ? PickStuntGroundPoint() : PickRoadPoint();
             npcObject.transform.position = spawnPosition;
@@ -1982,6 +2045,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             bool isVossk = World == WorldId.Vossk;
             FactionId faction = isVossk
                 ? FactionId.VosskEmpire
@@ -2089,6 +2153,7 @@ namespace Groundfire
                 return null;
             }
 
+            ApplyVoidNpcGlow(npcObject);
             npcObject.name = "NPC_Space_" + id.ToString();
             Vector3 spawnPosition = PickSpacePoint();
             npcObject.transform.position = spawnPosition;

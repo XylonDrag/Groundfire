@@ -1115,9 +1115,15 @@ namespace Groundfire
         /// only stand for a single frame — they are the shifted
         /// u = 0 keyframe values, rounded to two decimals.
         /// 2026-12-05 (build #154 — Void always dark): the Void
-        /// values below are the deep-night keyframe values, not a
-        /// sunset — the Void keyframe set is night at every u, so
-        /// the first frame after a world change is already dark.
+        /// values below were the deep-night keyframe values, not a
+        /// sunset — the Void keyframe set was night at every u, so
+        /// the first frame after a world change was already dark.
+        /// 2026-12-06 (build #181 — Jesse: bright purple-pink
+        /// sky, ground stays dark): the Void values below are the
+        /// bright-sky keyframe values — the first frame after a
+        /// world change is already bright pink sky, with the
+        /// night-dark ambient and dim moon unchanged so the ground
+        /// stays dark.
         /// </summary>
         public static void Apply(WorldId world)
         {
@@ -1143,12 +1149,12 @@ namespace Groundfire
                 sky.SetFloat("_SunSize", 0.06f);
                 sky.SetFloat("_AtmosphereThickness", 1.8f);
                 sky.SetColor("_SkyTint", voidWorld
-                    ? new Color(0.02f, 0.03f, 0.10f)
+                    ? new Color(0.72f, 0.28f, 0.62f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
-                    ? new Color(0.02f, 0.02f, 0.06f)
+                    ? new Color(0.55f, 0.22f, 0.48f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
-                sky.SetFloat("_Exposure", voidWorld ? 0.70f : 1.3f);
+                sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
                 if (cam != null)
                 {
@@ -1166,7 +1172,7 @@ namespace Groundfire
             }
             RenderSettings.fog = true;
             RenderSettings.fogColor = voidWorld
-                ? new Color(0.03f, 0.04f, 0.09f)
+                ? new Color(0.28f, 0.10f, 0.24f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1482,20 +1488,24 @@ namespace Groundfire
         // never drift apart. Declared after `keys` (static fields
         // initialise in textual order).
         // 2026-12-05 (build #154 — Void always dark + storm,
-        // Jesse): the Void set is NOT a hue-shift of the day/night
-        // loop any more — every keyframe is the deep-night
-        // keyframe (u = 0.25), so the Void planet stays at
-        // night-dark levels at ALL times, day and night alike, in
-        // Auto and in either day/night lock. Only the storm
-        // cloud fields differ from deep night (see
-        // VoidDarkKeys): darker purple-grey cloud tint, clouds
-        // fully present, stars dimmed behind them. The pink
-        // identity survives in the dark because the colours
-        // bright enough to carry a hue are still shifted toward
-        // pink (the moon reads pink-purple); near-black stays
-        // near-black, as the shift passes it through unchanged.
+        // Jesse): the Void set was NOT a hue-shift of the day/night
+        // loop — every keyframe was the deep-night keyframe
+        // (u = 0.25), so the Void planet stayed at night-dark
+        // levels at ALL times.
+        // 2026-12-06 (build #181 — Jesse: bright purple-pink sky,
+        // ground stays dark): the Void set is a BRIGHT purple-pink
+        // sky now — every keyframe is the same bright-sky keyframe,
+        // so the sky is bright purple-pink at ALL times, day and
+        // night alike, in Auto and in either day/night lock. The
+        // LIGHT stays night-dark (ambient ~0.03, dim moon 0.18):
+        // only the sky dome, clouds and fog change — the terrain
+        // and city read exactly as dark as they did under #154,
+        // because no light that reaches the ground moves. The
+        // storm cloud fields stay fully present (cloudAlpha 1.0);
+        // stars are dimmed further (0.10) because a bright sky
+        // washes them out.
         private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
-        private static readonly Keyframe[] voidKeys = VoidDarkKeys(keys);
+        private static readonly Keyframe[] voidKeys = VoidBrightSkyKeys(keys);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -1519,46 +1529,40 @@ namespace Groundfire
             return shifted;
         }
 
-        // 2026-12-05 (build #154 — Void always dark + storm):
-        // the Void keyframe set: every keyframe is the deep-night
-        // keyframe (u = 0.25 — stars full, glow max, the sun a dim
-        // cool moon high in the sky, ambient ~0.03), re-stamped at
-        // each of the source set's u positions, so the interpolation
-        // between keyframes is a constant and the cycle holds
-        // night-dark levels through the whole 300 s loop. The
-        // storm cloud fields are overridden: dark purple-grey
-        // tint, clouds fully present, stars dimmed behind them.
-        // Colours are hue-shifted toward pink where they are
-        // bright enough to carry one.
-        private static Keyframe[] VoidDarkKeys(Keyframe[] source)
+        // 2026-12-06 (build #181 — Jesse: bright purple-pink
+        // Void sky, ground stays dark): the Void keyframe set —
+        // every keyframe is the same bright-sky keyframe, re-stamped
+        // at each of the source set's u positions, so the
+        // interpolation between keyframes is a constant and the
+        // cycle holds the bright sky through the whole 300 s loop.
+        // Sky colours are explicit bright purple-pink in the Void
+        // family (hue ~314-320 deg, same family as VoidPinkGlow /
+        // VoidPinkAccent, brighter than VoidPinkMid #922664).
+        // LIGHT IS UNCHANGED from the #154 night set: ambient
+        // (0.03/0.02/0.01), dim pink moon (0.92, 0.55, 0.95 at
+        // 0.18), glow 1.90 — so the terrain, city and lava read
+        // exactly as dark as before; only the sky dome, clouds
+        // and fog brighten. Fog is a dark-medium pink (0.28, 0.10,
+        // 0.24) at sunset distances (250/1300) so distant ground
+        // fades to dark pink, never to a bright wash.
+        private static Keyframe[] VoidBrightSkyKeys(Keyframe[] source)
         {
-            Keyframe night = source[0];
-            foreach (Keyframe k in source)
-            {
-                if (Mathf.Abs(k.u - 0.25f) < 0.001f)
-                {
-                    night = k;
-                    break;
-                }
-            }
-            Keyframe[] dark = new Keyframe[source.Length];
+            Keyframe[] bright = new Keyframe[source.Length];
             for (int i = 0; i < source.Length; i++)
             {
-                Keyframe k = night;
-                k.u = source[i].u;
-                k.skyTint = WorldTheme.ThemeColor(night.skyTint, WorldId.Void);
-                k.groundColor = WorldTheme.ThemeColor(night.groundColor, WorldId.Void);
-                k.fogColor = WorldTheme.ThemeColor(night.fogColor, WorldId.Void);
-                k.ambSky = WorldTheme.ThemeColor(night.ambSky, WorldId.Void);
-                k.ambEquator = WorldTheme.ThemeColor(night.ambEquator, WorldId.Void);
-                k.ambGround = WorldTheme.ThemeColor(night.ambGround, WorldId.Void);
-                k.sunColor = WorldTheme.ThemeColor(night.sunColor, WorldId.Void);
-                k.cloudTint = new Color(0.10f, 0.08f, 0.16f);
-                k.cloudAlpha = 1.0f;
-                k.starAlpha = 0.5f;
-                dark[i] = k;
+                bright[i] = new Keyframe(source[i].u,
+                    50f, 120f, 0.035f, 1.30f, 2.2f,
+                    new Color(0.72f, 0.28f, 0.62f),
+                    new Color(0.55f, 0.22f, 0.48f),
+                    new Color(0.28f, 0.10f, 0.24f),
+                    new Color(0.03f, 0.04f, 0.09f),
+                    new Color(0.02f, 0.03f, 0.07f),
+                    new Color(0.01f, 0.01f, 0.02f),
+                    new Color(0.92f, 0.55f, 0.95f), 0.18f, 1.90f,
+                    new Color(0.90f, 0.45f, 0.75f), 1.0f, 0.10f,
+                    250f, 1300f);
             }
-            return dark;
+            return bright;
         }
 
         // The world this cycle's keyframes belong to. Set from
