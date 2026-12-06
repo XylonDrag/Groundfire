@@ -99,13 +99,20 @@ namespace Groundfire
         private const float OffScreenMarginX = 40f;
         private const float OffScreenMarginY = 10f;
 
-        private static readonly Color ShieldColor = new Color(0.25f, 0.65f, 1f, 1f);
-        private static readonly Color ArmourColor = new Color(0.85f, 0.55f, 0.25f, 1f);
-        private static readonly Color HullColor = new Color(0.25f, 0.85f, 0.30f, 1f);
+        // 2026-12-06 (Jesse, #182): all three NPC health bars 50%
+        // transparent — alpha 0.5 on every fill colour, hostile red
+        // included (hostile NPCs show the same three fills in red,
+        // and those were the solid red slabs in Jesse's screenshot).
+        // RGB, sizes and positions unchanged. BarBgColor (the black
+        // backing behind each fill) is untouched — it is not one of
+        // the three bars.
+        private static readonly Color ShieldColor = new Color(0.25f, 0.65f, 1f, 0.5f);
+        private static readonly Color ArmourColor = new Color(0.85f, 0.55f, 0.25f, 0.5f);
+        private static readonly Color HullColor = new Color(0.25f, 0.85f, 0.30f, 0.5f);
         private static readonly Color BarBgColor = new Color(0f, 0f, 0f, 0.6f);
         // 2026-12-02 (Jesse): hostile NPCs show RED bars — the
         // same red as the HUD hull flash (HUD.HullRedColor).
-        private static readonly Color HostileColor = new Color(1f, 0.20f, 0.15f, 1f);
+        private static readonly Color HostileColor = new Color(1f, 0.20f, 0.15f, 0.5f);
 
         private sealed class BarGroup
         {
