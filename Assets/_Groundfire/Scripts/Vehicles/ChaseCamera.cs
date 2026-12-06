@@ -218,6 +218,12 @@ namespace Groundfire
         private bool pan360Active;
         private bool pan360Vertical;
         private float pan360Angle;
+        // 2026-12-06 (build #179 — Jesse: in space the vehicle must
+        // stay centred through a 360 pan): during a space pan the
+        // look settles fast and the camera tracks the orbit tightly
+        // (both 30/s instead of 8/s and 6/s) — see LateUpdate.
+        public const float Pan360SpaceLookRate = 30f;
+        public const float Pan360SpacePositionRate = 30f;
         // 2026-12-03 (build #82 — Jesse: the camera should
         // maneuver with the ship during each roll): the blend
         // (0 = level chase, 1 = rolled with the ship) eases
@@ -381,6 +387,31 @@ namespace Groundfire
                     desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
                 }
                 desiredLook = target.position + Vector3.up * 1.5f;
+                // 2026-12-06 (build #179 — Jesse: in space the
+                // vehicle must stay centred through a 360 pan):
+                // the pan look has no forward lead (unlike the
+                // chase branch's +4 m), so at space cruise/max
+                // speed the look point trailed the vehicle by
+                // v/8 (up to 12.5 m boosted) and the vehicle slid
+                // to the frame edge or off-screen mid-pan
+                // (measured in the build-179 sim: 26 deg at
+                // 35 m/s, 78 deg at 58 m/s, 142 deg at 100 m/s).
+                // Lead the look point by the vehicle's velocity
+                // times the look filter's exact discrete lag for
+                // this frame's dt, so the lag cancels and the
+                // look point lands on the vehicle centre. The
+                // lead uses Pan360SpaceLookRate — the same rate
+                // the shared look lerp below uses during a space
+                // pan — so the two can never disagree. Space
+                // only (IsInSpace); without a VehicleController
+                // there is no velocity to lead by, so the pan
+                // behaves exactly as before.
+                if (JumpGateSystem.IsInSpace && targetVehicle != null)
+                {
+                    float spaceLookK = 1f - Mathf.Exp(-Pan360SpaceLookRate * dt);
+                    float spaceLookLead = dt * (1f - spaceLookK) / spaceLookK;
+                    desiredLook += targetVehicle.Velocity * spaceLookLead;
+                }
             }
             else if (IsCockpit)
             {
@@ -508,7 +539,19 @@ namespace Groundfire
                 desiredPos.y = Mathf.Min(desiredPos.y, UndergroundMine.CeilingY - 1f);
             }
 
-            float posK = 1f - Mathf.Exp(-6f * dt);
+            // 2026-12-06 (build #179 — Jesse: in space the vehicle
+            // must stay centred through a 360 pan): during a space
+            // pan the camera tracks the orbit tightly (30/s) and
+            // the look settles fast (30/s) — with the 6/s position
+            // lerp the camera trailed the fast-moving orbit point
+            // by ~v/6 and ended up inside the vehicle (measured:
+            // 0.5 m at 58 m/s, vertical pan, mid-loop) or 20 m out.
+            // In atmosphere (IsInSpace false) both rates stay
+            // exactly as before (6/s, 8/s).
+            bool pan360SpaceCentre = pan360Active
+                && JumpGateSystem.IsInSpace && targetVehicle != null;
+            float posRate = pan360SpaceCentre ? Pan360SpacePositionRate : 6f;
+            float posK = 1f - Mathf.Exp(-posRate * dt);
             transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
 
             if (!lookInitialised)
@@ -516,7 +559,8 @@ namespace Groundfire
                 lookPoint = desiredLook;
                 lookInitialised = true;
             }
-            float lookK = 1f - Mathf.Exp(-8f * dt);
+            float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate : 8f;
+            float lookK = 1f - Mathf.Exp(-lookRate * dt);
             lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
             // 2026-12-03 (build #82 — Jesse: the camera should
             // maneuver with the ship during each roll): while an
