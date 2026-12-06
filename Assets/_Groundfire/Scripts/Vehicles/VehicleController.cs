@@ -654,11 +654,6 @@ namespace Groundfire
         private bool stallActive;
         private float stallVy;
         private float stallWarnTimer;
-        // 2026-12-05 (build #146 — Void homeworld): one-shot flag
-        // for the "No diving in the Void" refusal toast — set when
-        // it fires, cleared when the vehicle is no longer flying
-        // into Void lava, so a second descent toasts again.
-        private bool voidDiveRefusalToastShown;
         /// <summary>Nose-down attitude held while stalling (deg,
         // Euler +X = nose down).</summary>
         private const float StallPitch = 25f;
@@ -1287,9 +1282,24 @@ namespace Groundfire
         private float StallSurfaceY(Vector3 pos)
         {
             float surfaceY = GroundY(pos.x, pos.z, pos.y);
+            // 2026-12-05 (build #162 — Jesse: fly below the lava
+            // in the Void): the water/lava floor only applies
+            // while the vehicle is still above the surface. A
+            // vehicle already below it — a flyer under the Void
+            // lava who turns FLY off — must fall to the real
+            // surface under it (the seabed), not "impact" the
+            // surface above it on the first frame: without this,
+            // FLY-off under the lava would explode instantly
+            // with no chance to tap FLY or DRIVE. In Terran a
+            // flying vehicle can never be below the surface (the
+            // dive-entry check converts it on the frame it
+            // crosses), so this is a no-op there — the floor
+            // still catches every stall that starts above the
+            // water.
             if (!MineGateway.IsUnderground
                 && OceanBuilder.IsOutsideLandRect(pos)
-                && surfaceY < OceanBuilder.WaterY)
+                && surfaceY < OceanBuilder.WaterY
+                && pos.y >= OceanBuilder.WaterY)
             {
                 surfaceY = OceanBuilder.WaterY;
             }
@@ -4262,32 +4272,23 @@ namespace Groundfire
                 ExitDiveToFly();
             }
 
-            // 2026-12-05 (build #146 — Void homeworld): no diving
-            // in the Void — the seas are lava. A flyer pushing
-            // down into the lava is refused the dive (both entry
-            // branches below are gated on the world), with a
-            // one-shot toast per descent; the lava damage tick
-            // (LavaDamage, below) owns the consequence instead.
-            // The flag clears the moment the vehicle is no longer
-            // flying into Void lava, so a second descent toasts
-            // again. A driver on the lava surface never reaches
-            // this — driving sits at y = WaterY, and IsInOcean
-            // needs y < WaterY — so driving on lava stays
-            // driving, with damage ticking.
-            if (IsPlayerVehicle && IsFlying && GameManager.CurrentWorld == WorldId.Void
-                && !MineGateway.IsUnderground && !stallActive
-                && OceanBuilder.IsInOcean(transform.position))
-            {
-                if (!voidDiveRefusalToastShown && HUD.IsCreated)
-                {
-                    HUD.Instance.ShowMessage("No diving in the Void — the seas are lava.", 3f);
-                    voidDiveRefusalToastShown = true;
-                }
-            }
-            else
-            {
-                voidDiveRefusalToastShown = false;
-            }
+            // 2026-12-05 (build #162 — Jesse: fly below the lava
+            // in the Void): the "No diving in the Void" refusal
+            // toast that used to live here is gone. Descending
+            // through the lava is now legitimate sub-lava flight
+            // (FollowAir's floor is the seabed under the plane),
+            // so the toast would have fired on every descent and
+            // its premise — the dive is refused — no longer
+            // describes what happens. The dive itself is still
+            // impossible: both entry branches below stay gated
+            // on the world, DIVE/ASCEND stay hidden in Void
+            // (MobileControls poll), and the ExitDiveToFly safety
+            // net above still surfaces any dive that ever
+            // survives into Void. A driver on the lava surface
+            // never reaches this either — driving sits at
+            // y = WaterY, and IsInOcean needs y < WaterY — so
+            // driving on lava stays driving, with damage
+            // ticking in the surface layer.
 
             // 2026-11-29: dive entry + fly-to-dive conversion (player
             // and NPCs/raiders alike — they share this controller).
@@ -4587,6 +4588,31 @@ namespace Groundfire
                         {
                             climbAltitude = transform.position.y - OceanBuilder.WaterY;
                         }
+                    }
+                    // 2026-12-05 (build #162 — Jesse: fly below
+                    // the lava in the Void): over the Void lava
+                    // sea GroundY floors to the lava surface, so
+                    // `altitude` here would read y + 1 and the
+                    // floor check below would suppress every
+                    // push-down the moment the vehicle dipped
+                    // under the surface — the sub-lava flyer
+                    // could never descend. The floor reference
+                    // is the raw seabed (the same reference
+                    // Terran water already gets, because
+                    // GroundY does NOT floor there), so the
+                    // push-down is suppressed only 2 m above the
+                    // seabed, like everywhere else. The ceiling
+                    // check below already uses the surface
+                    // reference in both worlds, so the 400 m
+                    // ceiling is unchanged. Player only.
+                    if (!inSpace && IsPlayerVehicle
+                        && GameManager.CurrentWorld == WorldId.Void
+                        && !MineGateway.IsUnderground
+                        && OceanBuilder.IsOutsideLandRect(transform.position))
+                    {
+                        altitude = transform.position.y
+                            - TerrainGenerator.SampleHeight(
+                                transform.position.x, transform.position.z);
                     }
                     if (climbAltitude >= altMax - 0.05f && pitchInput > 0f)
                     {
@@ -5574,16 +5600,59 @@ namespace Groundfire
                 // under the deck and diving beside the rig still
                 // works — and a vehicle that wants to dive just
                 // flies 60 m out first.
-                float rigDeckY;
+                float rigDeckY = 0f;
                 float descendBaseY = rawGroundY;
-                if (overOcean && flyPitch < 0f
-                    && OceanBuilder.TryRigApproachHeight(pos.x, pos.z, pos.y, out rigDeckY))
+                // 2026-12-05 (build #162) — the rig approach only counts
+                // when it fires; the sub-lava floor below needs
+                // to know, so it can keep the deck floor.
+                bool nearRigDeck = overOcean && flyPitch < 0f
+                    && OceanBuilder.TryRigApproachHeight(pos.x, pos.z, pos.y, out rigDeckY);
+                if (nearRigDeck)
                 {
                     descendBaseY = Mathf.Max(descendBaseY, rigDeckY);
                 }
-                float minY = (overOcean && flyPitch < 0f)
-                    ? descendBaseY + FlyMinAltitude
-                    : groundY + FlyMinAltitude;
+                // 2026-12-05 (build #162 — Jesse: fly below the
+                // lava in the Void): over the Void lava sea
+                // GroundY floors to the lava surface, so
+                // descendBaseY would be WaterY and the fly floor
+                // would sit at +1 m — a flyer could never push
+                // through the plane, and one already below it
+                // would be snapped straight back up through it
+                // by the clamp. Over the lava the floor is the
+                // raw seabed (the same reference Terran water
+                // already gets through GroundY): a deliberate
+                // push-down carries the vehicle under the lava,
+                // and level flight below the plane holds there.
+                // Player only — NPCs never descend to the lava.
+                bool overVoidLava = IsPlayerVehicle
+                    && GameManager.CurrentWorld == WorldId.Void
+                    && overOcean && !MineGateway.IsUnderground
+                    && !JumpGateSystem.IsInSpace;
+                float voidSeabedY = 0f;
+                if (overVoidLava)
+                {
+                    voidSeabedY = TerrainGenerator.SampleHeight(pos.x, pos.z);
+                }
+                float minY;
+                if (overVoidLava && (pos.y < OceanBuilder.WaterY || flyPitch < 0f))
+                {
+                    // Below the plane, or pushing down toward
+                    // it: the floor is the seabed. Near a rig
+                    // deck (no rig is built in Void, but the
+                    // approach disc is position-routed) the deck
+                    // floor still wins, so the descent stops
+                    // above it.
+                    float subLavaFloorY = nearRigDeck
+                        ? Mathf.Max(voidSeabedY, rigDeckY)
+                        : voidSeabedY;
+                    minY = subLavaFloorY + FlyMinAltitude;
+                }
+                else
+                {
+                    minY = (overOcean && flyPitch < 0f)
+                        ? descendBaseY + FlyMinAltitude
+                        : groundY + FlyMinAltitude;
+                }
                 float maxY = groundY + FlyMaxAltitude;
                 // (Edge case, documented: if the player cancels the
                 // takeoff assist with a pull-down in the first frames

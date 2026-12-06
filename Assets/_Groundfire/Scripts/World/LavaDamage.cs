@@ -8,20 +8,27 @@
 // the stall-impact pattern (RaiderExplosionFX + lethal hull
 // damage), reused, not a new explosion.
 //
-// "In lava" = CurrentWorld == Void AND y <= WaterY + 1.0 m AND
-// over the lava sea AND inside the built lava rect AND the
-// seabed below the surface. The +1.0 m is the surface-contact
-// allowance: a vehicle driving on the lava surface sits at
-// y = WaterY (see VehicleController.GroundY, which floors the
-// ground to the lava surface in Void), so the threshold must sit
-// above the surface to count it; a flyer at the 2 m fly floor
-// (y = WaterY + 2) stays clear of it, so normal low flight
-// never ticks. The seabed check keeps dry beach sand above the
-// lava plane from burning (the ramp within 30 m of shore rises
-// above WaterY while the vehicle is still outside the land
-// rect); the lava-rect check keeps the inter-world gap — which
-// has no lava surface built — from burning a flyer who dips
-// low there while CurrentWorld is still Void.
+// "In lava" = CurrentWorld == Void AND y in the surface layer
+// [WaterY - LavaSurfaceLayerDepth, WaterY + LavaSurfaceContact]
+// AND over the lava sea AND inside the built lava rect AND the
+// seabed below the surface. The +1.0 m above is the
+// surface-contact allowance: a vehicle driving on the lava
+// surface sits at y = WaterY (see VehicleController.GroundY,
+// which floors the ground to the lava surface in Void), so the
+// threshold must sit above the surface to count it; a flyer at
+// the 2 m fly floor (y = WaterY + 2) stays clear of it, so
+// normal low flight never ticks. The 2.0 m below is the layer
+// itself (2026-12-05, build #162 — Jesse: fly below the lava
+// in the Void): a ship crossing the plane passes through it and
+// drains while it does, but the sub-lava space underneath —
+// the gap between the plane and the seabed, 7 m at the shelf
+// edge and 30 km out past it — is safe to fly in. The seabed
+// check keeps dry beach sand above the lava plane from burning
+// (the ramp within 30 m of shore rises above WaterY while the
+// vehicle is still outside the land rect); the lava-rect check
+// keeps the inter-world gap — which has no lava surface built —
+// from burning a flyer who dips low there while CurrentWorld is
+// still Void.
 //
 // Player only: LavaDamage.Tick is called from
 // VehicleController.Update for the player vehicle only. NPCs
@@ -55,6 +62,18 @@ namespace Groundfire
         /// </summary>
         public const float LavaSurfaceContact = 1.0f;
 
+        /// <summary>
+        /// How far below the lava surface the drain reaches
+        /// (2026-12-05, build #162 — Jesse: fly below the lava
+        /// in the Void). The drain owns the surface layer only:
+        /// a ship crossing the plane drains while it is in the
+        /// layer, but the sub-lava space underneath it (down to
+        /// the seabed) is safe to fly in. 2.0 m — one fly-floor
+        /// clearance deep, so a crossing at normal descent speed
+        /// spends a fraction of a second in the layer.
+        /// </summary>
+        public const float LavaSurfaceLayerDepth = 2.0f;
+
         public const string EntryToast = "Lava! Get out — hull failing";
         public const string FifteenSecondToast = "Hull failing — 15 seconds";
         public const string FiveSecondToast = "Hull critical — 5 seconds";
@@ -73,10 +92,18 @@ namespace Groundfire
         /// True when the position is in/on the Void lava: the
         /// player's world is Void, the position is over the lava
         /// sea (outside the land rect, inside the built lava
-        /// rect, seabed below the surface) at or below the
-        /// surface-contact threshold. Space and the mine are
-        /// excluded outright (no lava there, same gate as
-        /// OceanBuilder.IsInOcean).
+        /// rect, seabed below the surface) in the surface layer
+        /// — between LavaSurfaceLayerDepth below the surface and
+        /// LavaSurfaceContact above it. Below the layer the
+        /// sub-lava space is safe to fly in (2026-12-05, build
+        /// #162 — Jesse: fly below the lava in the Void); above
+        /// it, normal low flight is clear. Space and the mine
+        /// are excluded outright (no lava there, same gate as
+        /// OceanBuilder.IsInOcean). NOTE for the callers that
+        /// sample at the surface (NpcAI.WouldEnterLava, the
+        /// spawner lava guard, TargetLockSystem's route check):
+        /// they test at y = WaterY, which stays inside the
+        /// layer, so their behaviour is unchanged.
         /// </summary>
         public static bool IsInLava(Vector3 pos)
         {
@@ -89,6 +116,13 @@ namespace Groundfire
                 return false;
             }
             if (pos.y > OceanBuilder.WaterY + LavaSurfaceContact)
+            {
+                return false;
+            }
+            // 2026-12-05 (build #162): the drain stops at the
+            // bottom of the surface layer — below it the
+            // sub-lava space is safe to fly in.
+            if (pos.y < OceanBuilder.WaterY - LavaSurfaceLayerDepth)
             {
                 return false;
             }
