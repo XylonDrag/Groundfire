@@ -1999,6 +1999,18 @@ namespace Groundfire
             // runs before the player-vehicle early return below.
             UpdateTargetMeters();
 
+            // 2026-12-05 (build #156, Jesse): SPEED toggle — the
+            // speedometer text hides while MobileControls.SpeedHidden
+            // is set; the measurement itself keeps running (see
+            // MeasureTrueSpeed), so the number is current the moment
+            // it is shown again. Applied here, like the shield rows
+            // below, so the restored state lands on the first
+            // readout after the HUD is created.
+            if (speedText != null)
+            {
+                speedText.gameObject.SetActive(!MobileControls.SpeedHidden);
+            }
+
             if (creditsText != null)
             {
                 creditsText.text = gameManager.Credits + " cr";

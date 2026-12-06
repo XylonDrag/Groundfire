@@ -539,6 +539,16 @@ namespace Groundfire
         public static bool DestinationLabelsHidden { get; private set; }
         private Button hideLabelsButton;
         private Text hideLabelsLabel;
+        // 2026-12-05 (build #156, Jesse): SPEED toggle — hides
+        // the speedometer (top row of the bottom-centre
+        // DrivePanel); tap again brings it back. Persisted in
+        // PlayerPrefs (default shown). The static flag mirrors
+        // it so HUD can gate the speed text on its next
+        // RefreshReadouts (every 0.2 s).
+        private const string SpeedHiddenPrefKey = "Groundfire.SpeedHidden";
+        public static bool SpeedHidden { get; private set; }
+        private Button speedButton;
+        private Text speedLabel;
         // 2026-12-01 (Jesse): AUTODOCK off-on-leave — leaving a
         // hangar turns the toggle off for 10 s so the garage does
         // not re-open at once while the vehicle still stands in
@@ -1473,6 +1483,9 @@ namespace Groundfire
             // 2026-12-02 (Jesse): HIDE LABELS toggle, restored
             // the same way (default shown).
             DestinationLabelsHidden = PlayerPrefs.GetInt(HideLabelsPrefKey, 0) == 1;
+            // 2026-12-05 (build #156, Jesse): SPEED toggle,
+            // restored the same way (default shown).
+            SpeedHidden = PlayerPrefs.GetInt(SpeedHiddenPrefKey, 0) == 1;
             BuildUI();
             // Apply the restored choice (gyro on + stick hidden when
             // Gyroscope was saved) — after BuildUI so the joystick
@@ -2685,6 +2698,41 @@ namespace Groundfire
             if (hideLabelsLabel != null)
             {
                 hideLabelsLabel.text = DestinationLabelsHidden ? "SHOW LABELS" : "HIDE LABELS";
+            }
+        }
+
+        // 2026-12-05 (build #156, Jesse): SPEED tap — flip the
+        // speedometer visibility, persist it, and apply it at once.
+        private void OnSpeedTapped()
+        {
+            AudioManager.PlayClick();
+            SetSpeedHidden(!SpeedHidden);
+        }
+
+        /// <summary>
+        /// 2026-12-05 (build #156, Jesse): SPEED toggle. Hides
+        /// only the speedometer text (top row of the DrivePanel);
+        /// the measurement keeps running, so the number is current
+        /// the moment it is shown again. The state persists in
+        /// PlayerPrefs, so a restart opens in the state the player
+        /// left. HUD picks the change up on its next RefreshReadouts
+        /// (every 0.2 s), so the toggle feels instant. The toggle
+        /// hides with HIDE BUTTONS like every other gameplay button;
+        /// the speed state itself is unaffected.
+        /// </summary>
+        private void SetSpeedHidden(bool hidden)
+        {
+            SpeedHidden = hidden;
+            PlayerPrefs.SetInt(SpeedHiddenPrefKey, hidden ? 1 : 0);
+            PlayerPrefs.Save();
+            UpdateSpeedLabel();
+        }
+
+        private void UpdateSpeedLabel()
+        {
+            if (speedLabel != null)
+            {
+                speedLabel.text = SpeedHidden ? "SHOW SPEED" : "HIDE SPEED";
             }
         }
 
@@ -5301,6 +5349,48 @@ namespace Groundfire
             FitButtonToLabel(hideLabelsButton.gameObject, 140f, ButtonLabelPad);
             hideLabelsButton.onClick.AddListener(OnHideLabelsTapped);
 
+            // 2026-12-05 (build #156, Jesse): SPEED toggle — tap
+            // = hide the speedometer readout (top row of the
+            // DrivePanel); tap again = show it. The label shows
+            // the action ("HIDE SPEED" while shown, "SHOW SPEED"
+            // while hidden). Position: left side, directly above
+            // DOCK — centre (safeLeft+187, safeBottom+250),
+            // 110.9x80 as fitted to "SHOW SPEED" (the wider label,
+            // 14 pt like the other long-label toggles). The only
+            // free 84x80+ spot on the left: the left column is
+            // packed with 10 px gaps (DEST / AUTO / KAHDOR / LOCK /
+            // joystick), and this rect keeps exactly 10 px clear of
+            // DOCK below and of the GoF2 BRAKE / Space Commander
+            // TARGET spot above, 13.6 px clear of the joystick to
+            // the left and of the sonar / radar panel to the right.
+            // Created with the short label so the first fit lands
+            // on the round 84x80 floor, then sized to the wider
+            // label ("SHOW SPEED") so the swap never clips — the
+            // same two-step shape as HIDE BUTTONS. The button
+            // itself stays visible so the speed can always be
+            // brought back; it hides with HIDE BUTTONS like every
+            // other gameplay button (see hideableButtons below).
+            speedButton = CreateTapButton("SpeedButton", "SPEED", 64f);
+            RectTransform speedRect = speedButton.GetComponent<RectTransform>();
+            speedRect.anchorMin = new Vector2(0f, 0f);
+            speedRect.anchorMax = new Vector2(0f, 0f);
+            speedRect.anchoredPosition = new Vector2(safeLeft + 187f, safeBottom + 250f);
+            Text speedLabelText = speedButton.GetComponentInChildren<Text>();
+            if (speedLabelText != null)
+            {
+                // "SHOW SPEED" at the tap default 18 pt is ~122 px
+                // wide — 14 pt fits it in the 110.9 px button.
+                speedLabelText.fontSize = 14;
+                // Size to the wider label ("SHOW SPEED"), like HIDE
+                // BUTTONS is sized to "SHOW BUTTONS" — the swap
+                // never clips when the label changes.
+                speedLabelText.text = "SHOW SPEED";
+            }
+            speedLabel = speedLabelText;
+            FitButtonToLabel(speedButton.gameObject, 140f, ButtonLabelPad);
+            speedButton.onClick.AddListener(OnSpeedTapped);
+            UpdateSpeedLabel();
+
             // 2026-12-02 (Jesse): KAHDOR button — tap = open the
             // Kahdor destination picker (a jump through the
             // portal needs the Khador Drive fitted; see the Update
@@ -5504,11 +5594,16 @@ namespace Groundfire
             // HIDE BUTTONS toggle. Its label state is independent
             // and is untouched by the hide.
             hideableButtons.Add(hideLabelsButton.gameObject);
+            // 2026-12-05 (build #156, Jesse): the SPEED toggle
+            // hides with the rest, like HIDE LABELS — its speed
+            // state is independent and is untouched by the hide.
+            hideableButtons.Add(speedButton.gameObject);
             // Apply the restored choice (Awake) so a restart opens
             // in the state the player left.
             ApplyButtonsHidden();
             UpdateHideButtonsLabel();
             UpdateHideLabelsLabel();
+            UpdateSpeedLabel();
         }
 
         // 2026-11-30 (Jesse): GoF2-style destination picker popup
