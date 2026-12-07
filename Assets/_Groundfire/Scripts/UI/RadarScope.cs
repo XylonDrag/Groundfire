@@ -142,10 +142,6 @@ namespace Groundfire
         {
             TownId.MineCentral, TownId.MineWestDrift, TownId.MineEastDrift,
         };
-        private static readonly TownId[] VosskMineTowns = new TownId[]
-        {
-            TownId.VosskMineCentral, TownId.VosskMineWestDrift, TownId.VosskMineEastDrift,
-        };
 
         private struct Contact
         {
@@ -554,11 +550,18 @@ namespace Groundfire
                 AddContact(MissionText.TownName(towns[i]),
                     WorldData.TownPos(towns[i]), TownColor, playerPos);
             }
-            TownId[] mineTowns = world == WorldId.Vossk ? VosskMineTowns : TerranMineTowns;
-            for (int i = 0; i < mineTowns.Length; i++)
+            // 2026-12-07 (build #202 — Jesse: no mine in Vossk
+            // or Void): mine contacts only in Terran — the other
+            // worlds have no mine, so there is nothing to plot
+            // (the old code plotted the Terran mine towns in
+            // every non-Vossk world, including Void).
+            if (world == WorldId.Terran)
             {
-                AddContact(MissionText.TownName(mineTowns[i]),
-                    WorldData.TownPos(mineTowns[i]), TownColor, playerPos);
+                for (int i = 0; i < TerranMineTowns.Length; i++)
+                {
+                    AddContact(MissionText.TownName(TerranMineTowns[i]),
+                        WorldData.TownPos(TerranMineTowns[i]), TownColor, playerPos);
+                }
             }
             AddContact("Jump Gate",
                 JumpGateSystem.GroundGatePositionFor(world), GateColor, playerPos);

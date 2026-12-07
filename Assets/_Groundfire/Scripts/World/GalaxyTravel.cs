@@ -60,7 +60,10 @@ namespace Groundfire
             {
                 Id = WorldId.Vossk,
                 Name = "Vossk Homeworld",
-                Subtitle = "22 stations — Vossk mirror",
+                // 2026-12-07 (build #202 — Jesse: no mine in
+                // Vossk): 19 stations, not 22 — the 3 mine
+                // stations are gone.
+                Subtitle = "19 stations — Vossk mirror",
                 RowColor = new Color(0.06f, 0.28f, 0.12f, 0.85f),
                 AccentColor = new Color(0.35f, 0.95f, 0.45f, 1f),
             },

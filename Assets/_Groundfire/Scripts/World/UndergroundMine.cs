@@ -213,42 +213,32 @@ namespace Groundfire
         private const float FollowLightY = -489.2f;
         private const float FollowLightRange = 45f;
         private const float FollowLightIntensity = 6f;
-        // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
-        // the mine's fog / ambient / lamps follow the instance's
-        // world — green fog and green lamps in the Vossk mine.
+        // 2026-12-07 (build #202 — Jesse: no mine in Vossk): the
+        // mine is Terran-only now, so the Vossk green branches
+        // are gone — warm amber fog / lamps, always.
         private static Color FollowLightColourFor(WorldId world)
         {
-            return world == WorldId.Vossk
-                ? new Color(0.45f, 1.0f, 0.55f)
-                : new Color(1.0f, 0.75f, 0.45f);
+            return new Color(1.0f, 0.75f, 0.45f);
         }
 
         // Underground atmosphere (LateUpdate override, see header).
         private static Color MineFogColourFor(WorldId world)
         {
-            return world == WorldId.Vossk
-                ? new Color(0.03f, 0.07f, 0.03f)
-                : new Color(0.05f, 0.04f, 0.03f);
+            return new Color(0.05f, 0.04f, 0.03f);
         }
         private const float MineFogStart = 8f;
         private const float MineFogEnd = 240f;
         private static Color MineAmbientSkyFor(WorldId world)
         {
-            return world == WorldId.Vossk
-                ? new Color(0.07f, 0.12f, 0.07f)
-                : new Color(0.10f, 0.09f, 0.08f);
+            return new Color(0.10f, 0.09f, 0.08f);
         }
         private static Color MineAmbientEquatorFor(WorldId world)
         {
-            return world == WorldId.Vossk
-                ? new Color(0.06f, 0.10f, 0.06f)
-                : new Color(0.08f, 0.07f, 0.06f);
+            return new Color(0.08f, 0.07f, 0.06f);
         }
         private static Color MineAmbientGroundFor(WorldId world)
         {
-            return world == WorldId.Vossk
-                ? new Color(0.03f, 0.06f, 0.03f)
-                : new Color(0.05f, 0.04f, 0.03f);
+            return new Color(0.05f, 0.04f, 0.03f);
         }
         // Sun leak mitigation (see header): the cycle re-sets the
         // full intensity every frame, so this scale is re-applied
@@ -266,11 +256,11 @@ namespace Groundfire
         /// <summary>True when (x, z) is inside any tunnel corridor.</summary>
         public static bool IsInTunnel(float x, float z)
         {
-            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-            // tunnel lines are offset by the position's own world —
-            // Terran lines at x -750..750, Vossk lines at
-            // 19250..20750. Routing by position keeps the Terran
-            // result identical and the Vossk mine drivable.
+            // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+            // the tunnel lines are offset by the position's own
+            // world — Terran lines at x -750..750 (offset 0, the
+            // only mine left). Routing by position keeps the
+            // Terran result identical.
             float ox = WorldData.WorldOffsetFor(WorldData.WorldForX(x));
             foreach (float c in Lines)
             {
@@ -308,12 +298,10 @@ namespace Groundfire
         {
             float px = pos.x;
             float pz = pos.z;
-            // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-            // lines and the region ends follow the position's own
-            // world. Without this, a Vossk-mine player would be
-            // dragged back to the Terran lines (x -750..750) every
-            // frame. Terran positions route to offset 0, so Terran
-            // behaviour is unchanged.
+            // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+            // the lines and the region ends follow the position's
+            // own world. Terran positions route to offset 0, so
+            // Terran behaviour is unchanged.
             float ox = WorldData.WorldOffsetFor(WorldData.WorldForX(px));
             float bestX = ox;
             float bestZ = 0f;
@@ -361,48 +349,20 @@ namespace Groundfire
             go.AddComponent<UndergroundMine>();
         }
 
-        // 2026-12-02 (galaxy map, build 18 — Vossk copy): a second
-        // mine under the Vossk world. The whole build is local
-        // geometry (children positioned in Terran-absolute local
-        // coords under the root), so the Vossk root is simply
-        // translated +20,000 m X and the entire mine — rock, track,
-        // lamps, carts, minerals — lands in the Vossk area. The one
-        // exception was the cart colliders, which were set by world
-        // position (fixed to localPosition below). The follow lights
-        // and the LateUpdate fog/sun only run for the instance whose
-        // world the player is actually underground in — otherwise
-        // both instances would follow the player and the sun would
-        // be dimmed twice per frame.
-        private static WorldId s_createWorld = WorldId.Terran;
-        private static bool s_vosskBuilt;
+        // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+        // EnsureVossk is deleted with the Vossk mine — the mine
+        // builds Terran only now. VosskWorld no longer calls it.
+        // The follow lights and the LateUpdate fog/sun only run
+        // while the player is underground in the Terran mine.
 
         /// <summary>Which world's mine this instance is.</summary>
         public WorldId World { get; private set; }
 
-        public static void EnsureVossk()
-        {
-            if (s_vosskBuilt)
-            {
-                return;
-            }
-            // Build 24: flag AFTER the build, so a throw stays retryable.
-            s_createWorld = WorldId.Vossk;
-            GameObject go = new GameObject("UndergroundMineVossk");
-            go.AddComponent<UndergroundMine>();
-            s_vosskBuilt = true;
-        }
-
         private void Awake()
         {
-            World = s_createWorld;
-            s_createWorld = WorldId.Terran;
-            if (World == WorldId.Terran)
-            {
-                instance = this;
-            }
-            // The Vossk root is translated +20,000 m X BEFORE the
-            // build — every child is local geometry, so the whole
-            // mine lands in the Vossk area. Terran stays at origin.
+            World = WorldId.Terran;
+            instance = this;
+            // Terran stays at origin.
             transform.position = new Vector3(WorldData.WorldOffsetFor(World), 0f, 0f);
             BuildRock();
             BuildLamps();
@@ -414,7 +374,7 @@ namespace Groundfire
 
         private void OnDestroy()
         {
-            if (World == WorldId.Terran && instance == this)
+            if (instance == this)
             {
                 instance = null;
             }
@@ -425,11 +385,9 @@ namespace Groundfire
             // The four follow-lights ride the player (see the
             // header): ahead, behind, left, right, just under the
             // ceiling. Off the moment the player leaves the mine.
-            // 2026-12-02 (build 18): each instance only follows a
-            // player underground in ITS OWN world — the player's
-            // mine world is read from the player's x (Terran mine
-            // x -1000..1000, Vossk mine x 19000..21000), so the
-            // Terran lights never light the Vossk mine and vice versa.
+            // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+            // a single instance now — the lights follow a player
+            // underground in the Terran mine (x -1000..1000).
             bool underground = MineGateway.IsUnderground;
             VehicleController player = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle : null;
@@ -541,7 +499,9 @@ namespace Groundfire
             if (tex != null)
             {
                 mat.SetTexture("_BaseMap", tex);
-                mat.SetColor("_BaseColor", World == WorldId.Vossk ? new Color(0.8f, 1.0f, 0.8f) : Color.white);
+                // 2026-12-07 (build #202 — Jesse: no mine in
+                // Vossk): no green tint anymore — white, always.
+                mat.SetColor("_BaseColor", Color.white);
             }
             else
             {
@@ -1256,8 +1216,7 @@ namespace Groundfire
             // mesh itself has no collider). Local position, not
             // world position — the combined mesh GO sits at the
             // root's position, so a world position would put the
-            // Vossk cart colliders at the Terran carts (2026-12-02,
-            // build 18: the translated-root Vossk mine).
+            // colliders at the wrong carts.
             for (int i = 0; i < positions.Length; i++)
             {
                 GameObject col = new GameObject("MineCartCollider" + i);

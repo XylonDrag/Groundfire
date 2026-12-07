@@ -627,7 +627,11 @@ namespace Groundfire
             // can never disagree with the world. Mine stations are
             // underground but they ARE in the world (same x/z as
             // the sky pad for Mine Central — the label de-overlap
-            // below staggers them apart).
+            // below staggers them apart) — in Terran, where the
+            // mine exists. 2026-12-07 (build #202 — Jesse: no
+            // mine in Vossk or Void): those worlds' mine towns
+            // have no mine to mark, so their dots are skipped
+            // below — a dot there would point at empty rock.
             // 2026-12-05 (build #151 — Void homeworld): the loop
             // stopped at 44 — the 22 Void towns (44..65) never
             // got dots, so the Void map showed no towns at all.
@@ -635,6 +639,15 @@ namespace Groundfire
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
+                {
+                    continue;
+                }
+                // 2026-12-07 (build #202 — Jesse: no mine in
+                // Vossk or Void): skip those worlds' mine towns —
+                // there is no mine entrance, tunnel or garage at
+                // them to travel to. Terran keeps its mine dots.
+                if ((shownWorld == WorldId.Void || shownWorld == WorldId.Vossk)
+                    && WorldData.IsMineTown(town))
                 {
                     continue;
                 }

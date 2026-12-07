@@ -1,7 +1,7 @@
 // Groundfire — Vossk homeworld coordinator (galaxy map, builds 17-18).
 // The Vossk homeworld is the whole Terran world copied +20,000 m on
 // X (WorldData.WorldOffsetX): terrain, ocean, towns, roads, props,
-// ocean stations, space, moon, mine and all populations. The copy
+// ocean stations, space, moon and all populations. The copy
 // is built LAZILY on first travel — never at startup — behind
 // LoadingScreen.Run (build 3 calls EnsureBuilt there). Every builder
 // owns its own Vossk copy and is idempotent, so calling this twice
@@ -24,12 +24,13 @@
 //   MoonStation       — the Vossk moon station + dock environment
 //   MoonLander        — the Vossk lander
 //   MoonNpcSpawner    — Vossk moon rovers + haulers
-//   MineGateway       — the Vossk mine entrance + return ring
-//   UndergroundMine   — the Vossk tunnel grid (root +20,000 X)
-//   MineStations      — the 3 Vossk mine garages
 //   NpcSpawner        — 40 Vossk NPCs (Vossk faction only)
 //   CreatureSpawner   — the Vossk ambient population (fish / sharks
 //                       / whales / birds / land animals / mine rats)
+// 2026-12-07 (build #202 — Jesse: no mine in Vossk): the mine
+// builders (MineGateway / UndergroundMine / MineStations) are NOT
+// steps anymore — there is no Vossk mine to build. Terran keeps
+// its mine; the mine workers stay Terran-only.
 // NOT built here (builds 5-6): the green theme (build 5),
 // Kahdor cross-world (build 6), the day/night cycle, the
 // ring-course copy. The galaxy map / MAP button + flown travel
@@ -108,8 +109,7 @@ namespace Groundfire
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
             "OceanStations", "Space", "JumpGate", "MoonStation",
-            "MoonLander", "MoonNPCs", "MineGateway", "Mine",
-            "MineStations", "NPCs", "Creatures", "TargetRange",
+            "MoonLander", "MoonNPCs", "NPCs", "Creatures", "TargetRange",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -125,9 +125,6 @@ namespace Groundfire
             MoonStation.EnsureVossk,
             MoonLander.EnsureVossk,
             MoonNpcSpawner.EnsureVossk,
-            MineGateway.EnsureVossk,
-            UndergroundMine.EnsureVossk,
-            MineStations.EnsureVossk,
             NpcSpawner.EnsureVossk,
             CreatureSpawner.EnsureVossk,
             // 2026-12-02 (build #46 — target practice range): the
@@ -186,7 +183,7 @@ namespace Groundfire
                 Debug.LogException(e);
             }
             s_built = true;
-            Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
+            Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + populations).");
         }
 
         /// <summary>
@@ -236,7 +233,7 @@ namespace Groundfire
                 Debug.LogException(e);
             }
             s_built = true;
-            Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + mine + populations).");
+            Debug.Log("[VosskWorld] Vossk world built (ground + ocean + towns + space + moon + populations).");
         }
 
         // 2026-12-04 (build 84): the progress bar is a nicety,

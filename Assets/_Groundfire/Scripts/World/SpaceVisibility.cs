@@ -65,7 +65,7 @@ namespace Groundfire
     /// WHAT STAYS VISIBLE, no exceptions: the planet + atmosphere, stars, asteroids, the moon,
     /// the Moon Station / Space Station / space dock, the jump gates (ground + inter-world +
     /// return), space NPC traffic, the player's ship, and all HUD/marker UI. The mine
-    /// (UndergroundMine / UndergroundMineVossk) is out of scope and is never touched.
+    /// (UndergroundMine) is out of scope and is never touched.
     ///
     /// DELIBERATELY NOT HIDDEN: ground NPCs (NpcSpawner / NpcSpawnerVossk) and ambient creatures
     /// (CreatureSpawner / CreatureSpawnerVossk) — car/fish-sized, ~4 km away at the nearest legal

@@ -421,6 +421,18 @@ namespace Groundfire
             };
         }
 
+        // 2026-12-07 (build #202 — Jesse: no mine in Vossk or
+        // Void): the three mine towns of a world — MineCentral,
+        // MineWestDrift, MineEastDrift — are the last three of
+        // each world's 22 TownIds, so (int)town % 22 is 19..21
+        // for every world's mine towns (Terran 19-21, Vossk
+        // 41-43, Void 63-65, Mars 85-87).
+        public static bool IsMineTown(TownId town)
+        {
+            int i = (int)town % 22;
+            return i >= 19 && i <= 21;
+        }
+
         // 2026-12-02 (galaxy map, build 17 — Vossk copy): the
         // world a world-X coordinate belongs to. The midpoint
         // between the Terran ocean east edge (5000) and the Vossk

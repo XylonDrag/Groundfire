@@ -102,21 +102,9 @@ namespace Groundfire
             new StationDef(TownId.MineEastDrift, WorldData.MineEastDriftPos, 15f),
         };
 
-        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-        // Vossk mine stations, from WorldData.TownPos (the same
-        // positions +20,000 m X). Same radii — the Vossk centre
-        // pad has the same 14 m return-portal clearance problem.
-        private static readonly StationDef[] VosskStations = new StationDef[]
-        {
-            new StationDef(TownId.VosskMineCentral, WorldData.TownPos(TownId.VosskMineCentral), 10f),
-            new StationDef(TownId.VosskMineWestDrift, WorldData.TownPos(TownId.VosskMineWestDrift), 15f),
-            new StationDef(TownId.VosskMineEastDrift, WorldData.TownPos(TownId.VosskMineEastDrift), 15f),
-        };
-
-        private StationDef[] MyStations
-        {
-            get { return World == WorldId.Vossk ? VosskStations : Stations; }
-        }
+        // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+        // the Vossk mine stations are deleted with the Vossk
+        // mine — Terran stations only now.
 
         private const float PadHalfSize = 20f;
 
@@ -141,43 +129,20 @@ namespace Groundfire
             go.AddComponent<MineStations>();
         }
 
-        // 2026-12-02 (galaxy map, build 18 — Vossk copy): the Vossk
-        // mine stations, built lazily by VosskWorld.EnsureBuilt.
-        // Same s_createWorld staging as the other second instances
-        // (Awake runs inside AddComponent).
-        private static WorldId s_createWorld = WorldId.Terran;
-        private static bool s_vosskBuilt;
-
-        /// <summary>Which world's mine these stations are in.</summary>
-        public WorldId World { get; private set; }
-
-        public static void EnsureVossk()
-        {
-            if (s_vosskBuilt)
-            {
-                return;
-            }
-            // Build 24: flag AFTER the build, so a throw stays retryable.
-            s_createWorld = WorldId.Vossk;
-            GameObject go = new GameObject("MineStationsVossk");
-            go.AddComponent<MineStations>();
-            s_vosskBuilt = true;
-        }
+        // 2026-12-07 (build #202 — Jesse: no mine in Vossk):
+        // EnsureVossk is deleted with the Vossk mine — the
+        // stations build Terran only now. VosskWorld no longer
+        // calls it.
 
         private void Awake()
         {
-            World = s_createWorld;
-            s_createWorld = WorldId.Terran;
-            if (World == WorldId.Terran)
-            {
-                instance = this;
-            }
+            instance = this;
             if (built)
             {
                 return;
             }
             built = true;
-            StationDef[] defs = MyStations;
+            StationDef[] defs = Stations;
             for (int i = 0; i < defs.Length; i++)
             {
                 BuildStation(defs[i].Town, defs[i].Pos, defs[i].ZoneRadius);
@@ -194,13 +159,9 @@ namespace Groundfire
         // the hangar environment is Underground; leaving all mine
         // pads resets it to Ground. Only Underground is owned here
         // — Sky / Underwater / Space belong to the other pollers.
-        // FLAG-GUARDED (2026-12-02, build 18): an instance only
-        // ever resets what IT set. The old
-        // `else if (CurrentEnvironment == Underground)` reset would
-        // have made the Terran instance clobber the Vossk one —
-        // the player at a Vossk pad is clear of every Terran pad,
-        // so the Terran poller would reset Underground to Ground
-        // every frame while the player docked in the Vossk mine.
+        // FLAG-GUARDED: the instance only ever resets what IT set.
+        // (2026-12-07, build #202: a single instance now — the
+        // Vossk mine is gone — but the guard stays correct.)
         private bool setUnderground;
 
         private void UpdateEnvironment()
@@ -224,7 +185,7 @@ namespace Groundfire
 
         private bool IsNearPad(Vector3 p)
         {
-            StationDef[] defs = MyStations;
+            StationDef[] defs = Stations;
             for (int i = 0; i < defs.Length; i++)
             {
                 if (Vector3.Distance(p, defs[i].Pos) <= WorldData.GarageRadius)
