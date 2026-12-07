@@ -20,11 +20,15 @@ namespace Groundfire
     ///     atmosphere haze shell (radius 2260 m).
     ///   - Space station: code-built structure at (8000, 250, 0)
     ///     — 140 m spine, central hub, 2 dock arms, 4 solar arrays,
-    ///     emissive window strips and a dock pad on top.
-    ///   - Dock = garage: a GarageZone on the pad (Town = Dusthaven
-    ///     — any town works, the garage UI is identical everywhere;
-    ///     the uniform roster applies, same as the town garages).
-    ///     The pad is at (8000, 262, 0), radius 25 m.
+    ///     emissive window strips. 2026-12-06 (build #187 — Jesse):
+    ///     the coded dock pad disc that used to cap the station
+    ///     is gone — ships dock at the CENTRE of the station
+    ///     itself (the station root), no round docking mesh.
+    ///   - Dock = garage: a GarageZone at the station centre
+    ///     (Town = Dusthaven — any town works, the garage UI is
+    ///     identical everywhere; the uniform roster applies, same
+    ///     as the town garages). The zone is at (8000, 250, 0),
+    ///     radius 25 m.
     ///   - Return jump gate: (8250, 250, -180), yaw -54 deg (faces
     ///     the station), built by JumpGateSystem.BuildGate.
     ///   - Traffic: 40 code-built ships on straight passes through
@@ -1497,23 +1501,24 @@ namespace Groundfire
         // origin, up +Y — same convention as the staged building
         // OBJs), scaled to StationScale (140 m, the old spine's
         // length) and sunk so its top sits at StationTopLocalY
-        // (local y 8, 2 m inside the dock pad) — the hull meets the
-        // pad with no floating gap. The mesh Y comes from
+        // (local y 8). Before build #187 the top sat 2 m inside
+        // the coded dock pad; the pad is gone now, so the mesh
+        // top is simply the station's crown. The mesh Y comes from
         // mesh.bounds at runtime, so it adapts if the bake changes.
         // The Vossk lights_add fins rise ~50 m above the station
         // top (they are the station's mast/beacon); they pass
-        // through the pad zone as thin additive strips, not solid
-        // geometry — see BUILD124_NOTES.md.
+        // through the old pad zone as thin additive strips, not
+        // solid geometry — see BUILD124_NOTES.md.
         //
-        // Functional parts are UNCHANGED in both paths: the dock
-        // pad disc (30 m, local y 6..12, top surface Y = 262) and
-        // the 8 green dock lights stay exactly where they were, so
-        // the GarageZone trigger (BuildDockZone, world y 262) and
-        // the docking flow never move. The station root position
-        // (JumpGateSystem.StationPositionFor) never moves either.
-        // The mesh carries NO collider — same as the old station
-        // (AddPart destroys colliders); the player flies through
-        // the hull exactly as before.
+        // 2026-12-06 (build #187 — Jesse): the coded dock pad
+        // disc (30 m, local y 6..12, top surface Y = 262) and
+        // the 8 dock lights are GONE — ships dock at the CENTRE
+        // of the station itself now (BuildDockZone, world y 250,
+        // the station root), no round docking mesh. The station
+        // root position (JumpGateSystem.StationPositionFor) never
+        // moves. The mesh carries NO collider — same as the old
+        // station (AddPart destroys colliders); the player flies
+        // through the hull exactly as before.
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
@@ -1567,26 +1572,12 @@ namespace Groundfire
                 BuildCodeStation(root.transform, world);
             }
 
-            // Dock pad: a flat disc on top of the station — the
-            // garage pad the player lands/docks on. Top surface
-            // Y = 262 (disc centred at local y 9, 6 m tall, root
-            // y 250). Unchanged from before build 124.
-            Material hullDark = WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.25f, 0.28f, 0.32f), world), 0.3f, 0.6f);
-            // 2026-12-05 (build #148 — Void homeworld): pink dock
-            // lights on the Void station (VoidPinkAccent #C02080,
-            // build #147, HDR x2) — the Terran/Vossk green stays.
-            Material dockMat = WorldMaterials.GetEmissive(isVoid ? WorldTheme.VoidPinkAccent * 2f : new Color(0.32f, 1.44f, 0.8f), false);
-            AddPart(root.transform, PrimitiveType.Cylinder, new Vector3(0f, 9f, 0f),
-                new Vector3(30f, 6f, 30f), hullDark, "DockPad");
-            // Pink dock lights on the Void station, green
-            // elsewhere (build #148 — Void homeworld).
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i * 45f * Mathf.Deg2Rad;
-                AddPart(root.transform, PrimitiveType.Sphere,
-                    new Vector3(Mathf.Cos(a) * 14.5f, 12.2f, Mathf.Sin(a) * 14.5f),
-                    new Vector3(1.2f, 1.2f, 1.2f), dockMat, "DockLight" + i);
-            }
+            // 2026-12-06 (build #187 — Jesse): NO dock pad here
+            // any more. The coded 30 m DockPad disc (top Y 262)
+            // and its 8 dock lights are removed — ships dock at
+            // the centre of the station itself (BuildDockZone,
+            // world y 250). The station mesh top stays sunk to
+            // local y 8 as before; the mesh itself is untouched.
         }
 
         private static void AddMeshPart(Transform parent, Mesh mesh, Material mat, string name)
@@ -1607,8 +1598,9 @@ namespace Groundfire
         // solar arrays / command tower / window strips). Kept as the
         // fallback when the GoF2 station mesh fails to load — the
         // geometry and materials are exactly as BuildStation built
-        // them before, minus the dock pad + dock lights, which now
-        // live in BuildStation (shared by both paths).
+        // them before. 2026-12-06 (build #187): the coded dock pad
+        // + dock lights are gone from both paths — ships dock at
+        // the station centre now.
         private void BuildCodeStation(Transform root, WorldId world)
         {
             // 2026-11-29 graphics pass: no reflection probes in
@@ -1737,13 +1729,17 @@ namespace Groundfire
 
         private void BuildDockZone(WorldId world)
         {
-            // The dock pad IS a garage: same GarageZone trigger as
-            // the town garages (INTERACT to open, uniform roster).
+            // The station centre IS a garage: same GarageZone
+            // trigger as the town garages (INTERACT to open,
+            // uniform roster). 2026-12-06 (build #187 — Jesse):
+            // the zone moved off the old dock pad (world y 262)
+            // to the station centre itself (StationPositionFor,
+            // world y 250) — no round docking mesh any more.
             // Town = Dusthaven — any town works; the garage UI is
             // identical at every location, and no per-town stock
             // exists. GarageZone creates its own trigger collider
             // (radius = WorldData.GarageRadius = 25 m) on this
-            // GameObject, centred on the pad. Vossk: the Vossk
+            // GameObject, centred on the station. Vossk: the Vossk
             // twin, so the station shows as "N'arrki"
             // in the lists and docks as the Vossk town.
             // 2026-12-06 (build #174): the Void twin — Town =
@@ -1751,7 +1747,7 @@ namespace Groundfire
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
             GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : "StationDockZone");
-            zone.transform.position = new Vector3(JumpGateSystem.StationPositionFor(world).x, 262f, JumpGateSystem.StationPositionFor(world).z);
+            zone.transform.position = JumpGateSystem.StationPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // twin — Town = MarsDusthaven, so the station shows as
@@ -2905,8 +2901,10 @@ namespace Groundfire
     /// The hangar model itself is unchanged (HangarView loads the
     /// same GLB everywhere); this just records WHERE the garage is,
     /// so the outside view can key off it. Polls the player
-    /// distance to the dock pad: within 25 m the environment is
-    /// Space, otherwise Ground (HangarView.Hide also resets it).
+    /// distance to the station centre: within 25 m the environment
+    /// is Space, otherwise Ground (HangarView.Hide also resets it).
+    /// 2026-12-06 (build #187): the dock point moved from the old
+    /// pad (world y 262) to the station centre (world y 250).
     /// The Sky / Underwater values belong to the ocean agent's
     /// stations — same enum, same call.
     /// </summary>
@@ -2925,8 +2923,8 @@ namespace Groundfire
         private static bool s_vosskBuilt;
         // 2026-12-05 (build #148 — Void homeworld): the Void
         // dock environment — one per world, each watching its
-        // own pad, so the hangar reads Space at the Void station
-        // pad (48000, 262, 0) and Ground everywhere else.
+        // own station centre, so the hangar reads Space at the
+        // Void station (48000, 250, 0) and Ground everywhere else.
         private static bool s_voidBuilt;
 
         /// <summary>Which world's station pad this watches.</summary>
@@ -2959,9 +2957,9 @@ namespace Groundfire
         }
 
         // 2026-12-06 (build #186 — Martian Prime): the Mars dock
-        // environment — one per world, each watching its own pad,
-        // so the hangar reads Space at the Mars station pad
-        // (68000, 262, 0) and Ground everywhere else.
+        // environment — one per world, each watching its own
+        // station centre, so the hangar reads Space at the Mars
+        // station (68000, 250, 0) and Ground everywhere else.
         private static bool s_marsBuilt;
         public static void EnsureMars()
         {
@@ -2986,8 +2984,11 @@ namespace Groundfire
         {
             get
             {
-                Vector3 s = JumpGateSystem.StationPositionFor(World);
-                return new Vector3(s.x, 262f, s.z);
+                // 2026-12-06 (build #187): the station centre
+                // itself (world y 250) — the old dock pad (y 262)
+                // is gone. Kept the PadPosition name: the callers
+                // (this poller only) read it as "the dock point".
+                return JumpGateSystem.StationPositionFor(World);
             }
         }
 

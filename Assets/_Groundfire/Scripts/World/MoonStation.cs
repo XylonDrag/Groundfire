@@ -5,25 +5,30 @@
 // FIXED LAYOUT (shared with the moon-body and rover siblings —
 // these numbers are the contract, not a guess): moon centre
 // (8750, 0, 650), radius 350 m, top y = 350; flattened landing
-// plain radius ~150 m; station pad at (8750, 350, 650). Space zone
-// centre (8000, 250, 0); existing station at (8000, 250, 0) with
-// dock pad (8000, 262, 0). The moon pad is ~1000 m from the
-// station pad.
+// plain radius ~150 m; station centre at (8750, 350, 650). Space zone
+// centre (8000, 250, 0); existing station at (8000, 250, 0) — ships
+// dock at its centre (build #187; the old dock pad at (8000, 262, 0)
+// is gone). The moon station centre is ~1000 m from the
+// station centre.
 //
 // What this builds (code-built, same style as the space station):
-//   - Landing pad: 30 m disc, top 5 cm above the plain (flush
-//     enough to drive over, proud enough not to z-fight the
-//     terrain), ringed with 8 green dock lights.
-//   - Habitat dome + walkway off the pad, command tower with a
+//   - NO landing pad mesh (build #187 — Jesse): the old 30 m pad
+//     disc + 8 dock lights are removed — ships dock at the
+//     station centre itself, no coded round docking mesh. The
+//     landing plain IS the landing surface (the pad never had a
+//     collider; the vehicle always landed on the plain).
+//   - Habitat dome + walkway off the centre, command tower with a
 //     pulsing cyan beacon, 2 solar arrays, warm window strips.
-//   - Dock = garage: a GarageZone on the pad (Town = Dusthaven —
-//     the space dock's placeholder, exactly like it; see the
-//     TownId note below), default radius 25 m. INTERACT opens the
-//     garage, autosaves and plays the "welcome home" line via
-//     GarageZone itself — no per-station hook exists or is needed.
-//   - Findability: a 300 m faint cyan light column over the pad
-//     (the ground jump gate's BuildLightColumn recipe), so the
-//     station is visible from orbit, plus the pulsing tower beacon.
+//   - Dock = garage: a GarageZone at the station centre (Town =
+//     Dusthaven — the space dock's placeholder, exactly like it;
+//     see the TownId note below), default radius 25 m. INTERACT
+//     opens the garage, autosaves and plays the "welcome home"
+//     line via GarageZone itself — no per-station hook exists or
+//     is needed.
+//   - Findability: a 300 m faint cyan light column over the
+//     centre (the ground jump gate's BuildLightColumn recipe), so
+//     the station is visible from orbit, plus the pulsing tower
+//     beacon.
 //
 // TOWNID — REUSED Dusthaven, deliberately (verified 2026-11-30
 // against the live tree; do not "fix" this without re-checking):
@@ -52,12 +57,12 @@
 //
 // HANGAR ENVIRONMENT: the hangar interior is the same GLB
 // everywhere (not rebuilt here). MoonDockEnvironment polls the
-// player distance to the moon pad and sets HangarView to Space
+// player distance to the moon station centre and sets HangarView to Space
 // while docked — in LateUpdate, not Update: the space station's
 // StationDockEnvironment.Update resets Space -> Ground whenever
-// the player is away from the SPACE pad, which would clobber the
+// the player is away from the space station, which would clobber the
 // moon every frame; LateUpdate runs after all Updates, so near
-// the moon pad this poller re-asserts Space last. It resets only
+// the moon station centre this poller re-asserts Space last. It resets only
 // what it set (flag-guarded), so the two pollers never fight.
 // HangarView.Hide also resets to Ground when the garage closes.
 //
@@ -68,14 +73,14 @@
 // "Space Station" entries and broken CycleStationLock's
 // name-match advance. The Dusthaven case now checks proximity
 // to MoonStation.PadPosition first (500 m cleanly separates
-// the two pads, ~1000 m apart) and names it "Moon Station",
+// the two stations, ~1000 m apart) and names it "Moon Station",
 // Kind Space — the route is the space station's (ground gate,
 // then a straight flight from the space arrival point).
 //
 // The station parts carry NO colliders (same as the space
 // station): the sibling's landing plain is the drivable /
 // landable surface, and nothing here may snag a rover or a
-// landing vehicle. The pad slab top sits 5 cm above the plain.
+// landing vehicle.
 //
 // WIRING: the coordinator calls MoonStation.Ensure() (same
 // pattern as SpaceEnvironment.Ensure from JumpGateSystem.Awake).
@@ -92,10 +97,14 @@ namespace Groundfire
         public static readonly Vector3 MoonCentre = new Vector3(8750f, 0f, 650f);
         public const float MoonRadius = 350f;
         public static readonly Vector3 PadPosition = new Vector3(8750f, 350f, 650f);
-        public const float PadTopY = 350f;
+        // 2026-12-06 (build #187): PadTopY is gone with the pad
+        // disc — the plain (y 350) is the landing surface now.
+        // PadPosition stays: it is the station centre (the dock
+        // point), read by the DEST classifier, the radar and the
+        // hangar-environment poller.
 
         // 2026-12-06 (build #174): the Vossk moon station is the
-        // same station at the +20,000 m X offset — pad (28750,
+        // same station at the +20,000 m X offset — centre (28750,
         // 350, 650). The build is all local parts, so only the
         // root position and the dock town change. Town =
         // VosskDusthaven (the real Vossk twin — TownPos,
@@ -103,7 +112,7 @@ namespace Groundfire
         // so the moon garage lists as "Moon Station — Vossk"
         // (DisplayTownName) and the Dusthaven placeholder
         // classifier in TargetLockSystem can tell it from the
-        // Terran moon pad by proximity.
+        // Terran moon station centre by proximity.
         public static Vector3 MoonCentreFor(WorldId world)
         {
             return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
@@ -208,28 +217,22 @@ namespace Groundfire
             Material windowMat = WorldMaterials.GetEmissive(WorldTheme.ThemeColor(new Color(1.6f, 1.28f, 0.64f), World), false);
             Material dockMat = WorldMaterials.GetEmissive(new Color(0.32f, 1.44f, 0.8f), false);
 
-            // Landing pad: 30 m disc, top 5 cm above the plain
-            // (flush enough to drive over, proud enough not to
-            // z-fight the terrain). Local y 0 IS the plain.
-            AddPart(transform, PrimitiveType.Cylinder, new Vector3(0f, -0.45f, 0f),
-                new Vector3(30f, 1f, 30f), hullDark, "Pad");
-            // Green dock lights ring the pad edge (space dock recipe).
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i * 45f * Mathf.Deg2Rad;
-                AddPart(transform, PrimitiveType.Sphere,
-                    new Vector3(Mathf.Cos(a) * 14.5f, 0.6f, Mathf.Sin(a) * 14.5f),
-                    new Vector3(1.2f, 1.2f, 1.2f), dockMat, "DockLight" + i);
-            }
+            // 2026-12-06 (build #187 — Jesse): NO landing pad
+            // disc here any more. The old 30 m pad disc + its 8
+            // green dock lights are removed — ships dock at the
+            // station centre itself (the plain is the landing
+            // surface). The dome, walkway, tower, solar arrays
+            // and beacon column below are the station itself
+            // and stay exactly where they were.
 
-            // Habitat dome off the pad (west side), sunk 0.5 m so
+            // Habitat dome off the centre (west side), sunk 0.5 m so
             // its base meets the plain.
             AddPart(transform, PrimitiveType.Sphere, new Vector3(-30f, 4f, -14f),
                 new Vector3(18f, 9f, 18f), hull, "HabitatDome");
-            // Warm window strip on the dome's pad-facing side.
+            // Warm window strip on the dome's centre-facing side.
             AddPart(transform, PrimitiveType.Cube, new Vector3(-20.8f, 3f, -14f),
                 new Vector3(0.4f, 1f, 8f), windowMat, "DomeWindowStrip");
-            // Walkway from the dome to the pad edge.
+            // Walkway from the dome to the centre.
             AddPart(transform, PrimitiveType.Cube, new Vector3(-16f, 0.5f, -7f),
                 new Vector3(14f, 1f, 4f), hullDark, "Walkway");
 
@@ -240,7 +243,7 @@ namespace Groundfire
                 new Vector3(7f, 3f, 7f), hullDark, "TowerCab");
             AddPart(transform, PrimitiveType.Cylinder, new Vector3(24f, 24f, 16f),
                 new Vector3(0.5f, 6f, 0.5f), hullDark, "AntennaMast");
-            // Warm window strip on the tower's pad-facing side.
+            // Warm window strip on the tower's centre-facing side.
             AddPart(transform, PrimitiveType.Cube, new Vector3(21.3f, 12f, 16f),
                 new Vector3(0.3f, 8f, 2.5f), windowMat, "TowerWindowStrip");
             // Pulsing cyan beacon on the mast top (own material).
@@ -256,7 +259,7 @@ namespace Groundfire
                 new Vector3(1.8f, 1.8f, 1.8f),
                 beaconMat != null ? beaconMat : dockMat, "TowerBeacon");
 
-            // Solar arrays on short posts, either side of the pad.
+            // Solar arrays on short posts, either side of the centre.
             AddPart(transform, PrimitiveType.Cube, new Vector3(18f, 1.5f, -20f),
                 new Vector3(1f, 3f, 1f), hullDark, "SolarPostNorth");
             AddPart(transform, PrimitiveType.Cube, new Vector3(18f, 3.2f, -20f),
@@ -267,7 +270,7 @@ namespace Groundfire
                 new Vector3(16f, 0.4f, 12f), solar, "SolarSouth");
 
             // Findability: 300 m faint cyan light column over the
-            // pad (the ground jump gate's BuildLightColumn recipe —
+            // centre (the ground jump gate's BuildLightColumn recipe —
             // same colour, same alpha), visible from orbit.
             GameObject column = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             column.name = "BeaconColumn";
@@ -294,7 +297,7 @@ namespace Groundfire
 
         private void BuildDockZone()
         {
-            // The pad IS a garage: same GarageZone trigger as the
+            // The station centre IS a garage: same GarageZone trigger as the
             // town garages (INTERACT to open, uniform roster).
             // Town = Dusthaven — the space dock's placeholder, see
             // the header note. Vossk: the Vossk twin (a real TownId
@@ -313,10 +316,10 @@ namespace Groundfire
     /// polling pattern as the space agent's StationDockEnvironment
     /// and OceanBuilder.UpdateEnvironment, but in LateUpdate:
     /// StationDockEnvironment.Update resets Space -> Ground
-    /// whenever the player is away from the SPACE pad, which
+    /// whenever the player is away from the space station, which
     /// would clobber the moon every frame; LateUpdate runs after
-    /// all Updates, so near the moon pad this re-asserts Space
-    /// last. Resets only what it set (flag-guarded), so the two
+    /// all Updates, so near the moon station centre this
+    /// re-asserts Space last. Resets only what it set (flag-guarded), so the two
     /// pollers never fight; HangarView.Hide also resets to Ground
     /// when the garage closes. The hangar interior itself is the
     /// same GLB everywhere — this only records WHERE the garage

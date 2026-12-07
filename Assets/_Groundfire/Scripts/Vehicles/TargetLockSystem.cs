@@ -207,7 +207,7 @@ namespace Groundfire
         /// by POSITION (x &gt; 4000 = space), not by
         /// TownId — the check lives inside the Dusthaven case, so
         /// the east ocean stations (x 4000-4200, all underwater)
-        /// are never mistaken for the space dock (x 8000, y 262).
+        /// are never mistaken for the space dock (x 8000, y 250).
         /// The moon station's zone carries the same placeholder at
         /// (8750, 350, 650), so the Dusthaven case checks proximity
         /// to the moon pad first and names it "Moon Station" —
@@ -225,7 +225,7 @@ namespace Groundfire
         /// (cross-world DEST is build 6). The 22 Vossk towns get their own cases with
         /// " — Vossk" names; the VosskDusthaven case mirrors the
         /// Terran placeholder classification (moon pad (28750,
-        /// 350, 650), space dock (28000, 262, 0), real town
+        /// 350, 650), space dock (28000, 250, 0), real town
         /// (19400, ground)) — the Terran x &gt; 4000 test would
         /// misclassify the Vossk town itself.
         /// </summary>
@@ -271,7 +271,7 @@ namespace Groundfire
                     case TownId.Dusthaven:
                         // The space dock's zone carries Town =
                         // Dusthaven (placeholder): x > 4000 is the
-                        // space dock (x 8000, y 262); the real town
+                        // space dock (x 8000, y 250); the real town
                         // is at x -600. The check must live here,
                         // not before the switch — DeepStationEast
                         // sits at x 4200 underwater and must never
@@ -404,7 +404,7 @@ namespace Groundfire
                     // the same way). VosskDusthaven mirrors the
                     // Terran placeholder classification: its zone
                     // also stands in for the Vossk space dock
-                    // (28000, 262, 0) and the Vossk moon station
+                    // (28000, 250, 0) and the Vossk moon station
                     // (28750, 350, 650) — the moon-pad proximity
                     // check first (500 m cleanly separates the two
                     // pads, ~1000 m apart), then x > 24000 for the
@@ -526,7 +526,7 @@ namespace Groundfire
                     // VoidDusthaven has NO moon-pad check: there
                     // is no moon in the Void world, so no moon
                     // station zone can ever carry this town. The
-                    // space dock (48000, 262, 0) is the only zone
+                    // space dock (48000, 250, 0) is the only zone
                     // past x 44000 (the real town sits at 39400).
                     case TownId.VoidDusthaven:
                         if (pos.x > 44000f)
@@ -638,7 +638,7 @@ namespace Groundfire
                     // has NO moon-pad check: there is no moon in
                     // the Mars world, so no moon station zone can
                     // ever carry this town. The space dock (68000,
-                    // 262, 0) is the only zone past x 64000 (the
+                    // 250, 0) is the only zone past x 64000 (the
                     // real town sits at 59400).
                     case TownId.MarsDusthaven:
                         if (pos.x > 64000f)

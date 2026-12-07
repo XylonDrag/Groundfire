@@ -47,10 +47,13 @@ namespace Groundfire
         // against the ships as the station it replaces.
         public const float StationScale = 140f;
 
-        // The GoF2 mesh top sits 2 m inside the dock pad (the pad
-        // spans local y 6..12, top surface Y = 262), so the hull
-        // meets the pad with no floating gap. SpaceEnvironment
-        // computes the mesh Y from mesh.bounds.max.y at runtime:
+        // The GoF2 mesh top sits at local y 8 (world Y 258).
+        // Before build #187 it sat 2 m inside the coded dock pad
+        // (the pad spanned local y 6..12, top surface Y = 262);
+        // the pad is gone now, so the mesh top is simply the
+        // station's crown — the sink amount is unchanged, only
+        // the reason for it is. SpaceEnvironment computes the
+        // mesh Y from mesh.bounds.max.y at runtime:
         //   meshY = StationTopLocalY - bounds.max.y * StationScale
         // (Vossk -68.9, Binon -63.8).
         public const float StationTopLocalY = 8f;

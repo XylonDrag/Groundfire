@@ -42,7 +42,9 @@ namespace Groundfire
     ///                     2000x2000 ground; same centre, same Y band.)
     ///   Arrival ......... (8000, 260, 280), yaw 180 deg — facing
     ///                     -Z, straight at the station.
-    ///   Station ......... (8000, 250, 0); dock pad at (8000, 262, 0).
+    ///   Station ......... (8000, 250, 0); ships dock at the
+    ///                     station centre itself (build #187 — the
+    ///                     old dock pad at (8000, 262, 0) is gone).
     ///   Return gate ..... (8250, 250, -180), ring radius 18 m,
     ///                     yaw -54 deg (faces the station).
     ///   Ground return ... (0, 300, -60), yaw 0 deg — flying, 60 m
