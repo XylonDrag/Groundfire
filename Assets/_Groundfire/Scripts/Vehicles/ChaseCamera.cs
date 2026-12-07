@@ -550,18 +550,44 @@ namespace Groundfire
             // exactly as before (6/s, 8/s).
             bool pan360SpaceCentre = pan360Active
                 && JumpGateSystem.IsInSpace && targetVehicle != null;
-            float posRate = pan360SpaceCentre ? Pan360SpacePositionRate : 6f;
-            float posK = 1f - Mathf.Exp(-posRate * dt);
-            transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
-
-            if (!lookInitialised)
+            // 2026-12-07 (build #235 — Jesse: the cockpit view is
+            // still not first person, it shows behind the ship): the
+            // cockpit camera is the pilot's eyes, so it must sit
+            // EXACTLY at the seat every frame. The shared 6/s
+            // position lerp trails a moving target by v/6, so at
+            // flight speed the camera fell behind the seat, behind
+            // the engines, and looked forward at the exhaust flames
+            // instead of out of the windshield (Specter at 43%
+            // speed: 3.3 m behind the seat, camera z -5.2 against
+            // engines at -2.6; at full speed 7.7 m behind, back at
+            // the chase distance). The #216 seat itself was right —
+            // the camera never reached it while the ship moved.
+            // Snap position + look point in cockpit mode (the pan
+            // overrides cockpit, so it keeps its own smoothing, as
+            // do chase / high-rear / free-look). A first-person
+            // camera has no trailing to smooth.
+            bool cockpitSnap = IsCockpit && !pan360Active;
+            if (cockpitSnap)
             {
+                transform.position = desiredPos;
                 lookPoint = desiredLook;
                 lookInitialised = true;
             }
-            float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate : 8f;
-            float lookK = 1f - Mathf.Exp(-lookRate * dt);
-            lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
+            else
+            {
+                float posRate = pan360SpaceCentre ? Pan360SpacePositionRate : 6f;
+                float posK = 1f - Mathf.Exp(-posRate * dt);
+                transform.position = Vector3.Lerp(transform.position, desiredPos, posK);
+
+                if (!lookInitialised)
+                {
+                    lookPoint = desiredLook;
+                    lookInitialised = true;
+                }
+                float lookRate = pan360SpaceCentre ? Pan360SpaceLookRate : 8f;
+                float lookK = 1f - Mathf.Exp(-lookRate * dt);
+                lookPoint = Vector3.Lerp(lookPoint, desiredLook, lookK);
+            }
             // 2026-12-03 (build #82 — Jesse: the camera should
             // maneuver with the ship during each roll): while an
             // air maneuver runs, the camera's up blends from world
