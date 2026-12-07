@@ -167,6 +167,17 @@ namespace Groundfire
             {
                 return deckY;
             }
+            // 2026-12-07 (build #221): in the stunt area the arena
+            // floor is flat at FloorY — the LVL1 terrain in the rect
+            // rises to 162 m, so falling through to SampleHeight here
+            // would put an invisible mountain under a flying player
+            // (the TerrainStunt mesh is hidden while in the area).
+            // The non-stunt case already returned SampleMarsHeight
+            // at the top, so reaching here means in-stunt.
+            if (StuntArea.Contains(x, z))
+            {
+                return StuntParkLayout.FloorY;
+            }
             return TerrainGenerator.SampleHeight(x, z);
         }
 
@@ -218,6 +229,12 @@ namespace Groundfire
             if (OceanBuilder.TryDeckHeightAtY(x, z, y, out deckY))
             {
                 return deckY;
+            }
+            // 2026-12-07 (build #221): see the 2D overload — in
+            // the stunt area the floor is flat at FloorY.
+            if (StuntArea.Contains(x, z))
+            {
+                return StuntParkLayout.FloorY;
             }
             return TerrainGenerator.SampleHeight(x, z);
         }

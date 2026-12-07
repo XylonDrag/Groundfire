@@ -1,49 +1,64 @@
-// Groundfire — Crash Drive 2 stunt area (build #27, 2026-12-02, Jesse;
-// rescaled x40 -> x1 in build #87, 2026-12-04, Jesse: the x40 area was
-// 60,000 x 50,000 m with a 1,280 m road and loops 2,560 m across. The
-// S2 "vehicle-proportional" reasoning compared the loop diameter to the
-// vehicle's 1994 OBJ units as if they were metres; in metres the car
-// is 6.85 m, so the loop was really 374 car lengths. 1 SU is 1 m in
-// CD2's world (a CD2 car is 4-5 SU, and the spec Lengths ARE the SU
-// bounds used as metres), so x1 IS the authored scale: 32 m road,
-// 64 m loops, 1,520 x 1,250 m area — a stunt park, not a continent.
-// The return gate ends up 64 m from the arrival point instead of
-// 2,560 m, so the way home is findable. Terran-only: no Vossk stunt
-// area exists (build #27 predates the standing every-world rule;
-// a Vossk copy is a separate decision for Jesse, not this build).
-// Sources: the real CD2 meshes/textures
-// (~/workspace/crashdrive2/stunt_objects/, placement_plan.md §2) —
-// never a lookalike. Everything offline.
-// Credit is already in (M2H CreditsUI entry, build #23).
+// Groundfire — Terran stunt park (build #221, 2026-12-07, Jesse:
+// "remove all of the crash drive meshes and put all new driving
+// and flying stunts meshes that actually work").
 //
-// Build #103 (2026-12-04, Jesse): the area is now an EXACT COPY of
-// CD2 Level One (LVL1. Canyons&Desert, scene level3) — 457 placed
-// instances from crashdrive2/level1_layout/lvl1_placements.json, real
-// Unity terrain from the 257x257 heightmap, the western town, the train
-// line, the two HugeRamp staircases (rotated slopes), the Stuntbox, the
-// real RaceTrack1/2 and the 7 real named gaps. The #27 composite (its
-// invented zones, rings, piles, f16 wrecks, Volcano) is GONE — none of
-// it is in Level One. New rect x 60000..61500, z 0..1500 (1500x1500).
-// Colliders (build #120): every Solid prop (347) carries a BoxCollider
-// sized from its mesh bounds — the #103/#115 non-convex MeshCollider
-// never proved solid on device (Jesse drives through on #119). Ramps/
-// loops/decks/slopes drive on analytic surfaces and carry no collider
-// (a box would fight the surface). Cacti, banners, coronas, campfires
-// and firepoints are non-solid, per CD2's own collider set. Train: static.
+// The Crash Drive 2 Level One copy (build #103: 457 placed CD2
+// meshes, LVL1 terrain, western town, train line, HugeRamp
+// staircases, Stuntbox, RaceTrack1/2, 7 named gaps) is GONE —
+// replaced by an all-new stunt park built procedurally from
+// StuntParkLayout.cs (geometry) + StuntParkMeshes.cs (meshes).
+// Every stunt is real geometry with a matching analytic surface
+// (the old #27/#103 pattern): a driving loop the car can
+// actually drive around (loop lock), ramps the car can launch
+// off and land from, a banked turn, a half-pipe, a slalom, a
+// spiral corkscrew, and a flying ring course. A mesh you cannot
+// traverse is decoration, not a stunt — each one is proven
+// traversable by simulation (see BUILD221_NOTES.md).
 //
-// Layout (plan SU, x = east, z = south, y = up; world = origin + plan*Scale):
-//   Western town (x ~100..700, z ~100..1200, two clusters)  Cacti/rocks
-//   scattered  Train line (rail x67, tunnels x2, train x1, z ~30..1390)
-//   HugeRamp staircases (x ~600..1350, z ~145..940, tops ~218/227 m)
-//   Stuntbox (x ~1205..1334, z ~1302..1399, base 115.6, roof 147.6)
-//   3x big_looping + 1x big_half_loop  RaceTrack1 (11 gates) + RaceTrack2
-//   (12 gates)  7 named gaps + 3 loop gaps  Spawnpoint1 (1083.5, 974.1).
+// What stays from the CD2 area (Jesse's #213 keep order): the
+// Bones piles (3) + the rock meshes (59) — they are landscape
+// props, not stunt content, and removing them from Terran would
+// also remove them from Mars (one object set). Their meshes
+// (Resources/CD2Stunts/Bones, Rock_06, Rock_06_Grp) are the
+// only CD2 meshes left; every other CD2Stunts folder is deleted.
+// The gate transit (in/out) is unchanged — that is how the
+// player gets in and out. The return gate's visuals are
+// StuntGate's own (grey-silver ring, magenta disc), not CD2.
 //
-// Ground follow: ramps/decks/slopes work through GroundHeight.At (the
-// stunt branch there); loops need a pitch override (FollowGround clamps
-// pitch to +-20 deg, so a vehicle cannot invert from height samples
-// alone) — the loop lock in VehicleController (StuntLoop state) drives
-// the pitch from the loop angle instead, and the height from the circle.
+// THE ARENA FLOOR: flat at StuntParkLayout.FloorY = 10 m. The
+// LVL1 terrain in this rect rises to 162 m, so the flat floor
+// replaces it for a stunt player: GroundHeight.At returns
+// FloorY inside the rect while in the stunt area, and
+// ApplyStuntMode hides the TerrainStunt mesh while in the area.
+// TerrainGenerator.cs is NOT touched (brief constraint) — the
+// LVL1 grid still feeds SampleHeight for everything outside the
+// stunt area, and Mars land is untouched (the rect is Mars land
+// when the player is not in the stunt area, exactly as #213
+// set it up). Terran-only: no Vossk stunt area exists (build
+// #27 predates the standing every-world rule; a Vossk copy is a
+// separate decision for Jesse, not this build).
+//
+// Layout (plan coords, x = east, z = south, y = up; world =
+// origin + plan): the driving circuit runs clockwise — east leg
+// (x=1200, northbound) -> spiral at the NE -> deck jump ->
+// north leg (z=300, westbound) -> big-air jump -> NW banked
+// turn -> west leg (x=300, southbound) -> loop -> half-loop ->
+// south leg (z=1200, eastbound) -> half-pipe -> slalom -> SE
+// corner -> back to the start. The flying course ("Sky Loop")
+// runs north above the west leg (x=300) at 90-210 m. Gate
+// arrival (1083, 974), return gate (1147, 974), clear corridor
+// x 1020-1200, z 900-1050.
+//
+// Ground follow: ramps/decks/banked arcs/helix work through
+// GroundHeight.At (the stunt branch there); loops need a pitch
+// override (FollowGround clamps pitch to +-20 deg, so a vehicle
+// cannot invert from height samples alone) — the loop lock in
+// VehicleController (StuntLoop state) drives the pitch from the
+// loop angle instead, and the height from the circle.
+//
+// No downloaded models — every mesh is procedural, so no new
+// credits entries are needed. The M2H CreditsUI entry stays:
+// it credits the 35 CD2 garage vehicles, which are untouched.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -135,15 +150,18 @@ namespace Groundfire
         // A ramp counts as ground only when the vehicle is at or above it
         // (minus this tolerance): a vehicle on the ground under an
         // elevated ramp must NOT snap up onto it. 7.5 m covers the
-        // steepest entry step (the bridge on-ramps step up 4 SU = 4 m
-        // at their base, plus the profile's 1 SU start) while staying
-        // far below the HugeRamp kicker (105 SU = 105 m up). Was 300 m
-        // at x40 (same 7.5 SU).
+        // steepest entry step while staying far below a tall kicker.
         public const float RampTolerance = 7.5f;
 
-        // --- drivable surfaces (built lazily from StuntPlacements) ---
+        // The helix's tolerance is the deck rule (0.5 m), NOT the ramp
+        // rule: the helix's first turn is only 0-7 m above the arena
+        // floor, so the 7.5 m ramp tolerance would snap a floor driver
+        // up onto it. A vehicle must be at the helix's height to count.
+        public const float HelixTolerance = 0.5f;
 
-        private enum SurfaceKind { Ramp, Loop, HalfLoop, Deck, Slope }
+        // --- drivable surfaces (built from StuntParkLayout) ---
+
+        private enum SurfaceKind { Ramp, Loop, HalfLoop, Deck, BankedArc, Helix }
 
         private struct Surface
         {
@@ -152,27 +170,50 @@ namespace Groundfire
             public Vector3 Origin;
             public float Yaw;
             public Vector3 Scale;
-            // Spec (local SU): footprint + profile / loop / deck top.
+            // Spec (local): footprint + profile / loop / deck top.
             public Vector3 Min;
             public Vector3 Max;
             public Vector2[] Profile;
             public float LoopCy, LoopCz, LoopR;
-            // Deck only: the deck's local height (spec Max.y, unless the
-            // placement overrides it — big_corner_top decks on its bottom
-            // plate, local y 0, not its unreachable top plate).
+            // Deck only: the deck's local height.
             public float DeckY;
-            // Slope only, in PLAN coords: the ramp runs from
-            // (SlopeOriginX, SlopeOriginZ, SlopeYBottom) along Yaw for
-            // SlopeLength, SlopeWidth across, rising to SlopeYTop.
-            // Build #103: LVL1's two HugeRamp staircases are rotated
-            // (yaw +41 and -139), so the old axis-aligned form (a rect
-            // varying with z) cannot express them.
-            public float SlopeOriginX, SlopeOriginZ, SlopeYaw;
-            public float SlopeLength, SlopeWidth, SlopeYBottom, SlopeYTop;
+            // BankedArc only, in PLAN coords: the arc runs around
+            // (BankedCentreX, BankedCentreZ) at BankedRadius, width
+            // BankedWidth, from BankedStartAngle to BankedEndAngle
+            // (degrees, atan2 in the x/z plane). The centreline sits
+            // at BankedBaseY; the road banks by BankedTan (outer edge
+            // higher). BankedBaseY is set so the INNER edge is exactly
+            // at the arena floor — the car rolls onto the pad, never
+            // under it.
+            public float BankedCentreX, BankedCentreZ, BankedRadius, BankedWidth;
+            public float BankedBaseY, BankedTan;
+            public float BankedStartAngle, BankedEndAngle;
+            // Helix only, in PLAN coords: the spiral runs around
+            // (HelixCentreX, HelixCentreZ) at HelixRadius, width
+            // HelixWidth, from HelixStartAngle sweeping
+            // HelixTotalAngle degrees, climbing HelixBottomY ->
+            // HelixTopY.
+            public float HelixCentreX, HelixCentreZ, HelixRadius, HelixWidth;
+            public float HelixBottomY, HelixTopY;
+            public float HelixStartAngle, HelixTotalAngle;
         }
 
         private static List<Surface> s_surfaces;
         private static List<Surface> s_loops; // loop / half-loop surfaces only
+
+        private static Surface ParkRamp(float originPlanX, float originPlanY, float originPlanZ,
+            float yaw, float minX, float maxY, float maxZ, Vector2[] profile)
+        {
+            Surface s = new Surface();
+            s.Kind = SurfaceKind.Ramp;
+            s.Origin = new Vector3(WorldX(originPlanX), WorldY(originPlanY), WorldZ(originPlanZ));
+            s.Yaw = yaw;
+            s.Scale = Vector3.one;
+            s.Min = new Vector3(minX, 0f, 0f);
+            s.Max = new Vector3(-minX, maxY, maxZ);
+            s.Profile = profile;
+            return s;
+        }
 
         private static void EnsureSurfaces()
         {
@@ -182,63 +223,117 @@ namespace Groundfire
             }
             s_surfaces = new List<Surface>();
             s_loops = new List<Surface>();
-            foreach (StuntPlacement p in StuntPlacements.All)
+            float floorY = StuntParkLayout.FloorY;
+
+            // --- 1. Loop-the-loop (driving): full torus road, R 15.
+            // Local frame: origin at the loop's plan origin, yaw 180
+            // (travel north). The circle centre is local (15, 15);
+            // the road is 8 wide (local x 11..19), the tube 30 tall.
+            Surface loop = new Surface();
+            loop.Kind = SurfaceKind.Loop;
+            loop.Origin = new Vector3(WorldX(StuntParkLayout.LoopOriginX), floorY, WorldZ(StuntParkLayout.LoopOriginZ));
+            loop.Yaw = StuntParkLayout.LoopYaw;
+            loop.Scale = Vector3.one;
+            loop.Min = new Vector3(11f, 0f, 0f);
+            loop.Max = new Vector3(19f, 30f, 30f);
+            loop.LoopCy = StuntParkLayout.LoopRadius;
+            loop.LoopCz = StuntParkLayout.LoopRadius;
+            loop.LoopR = StuntParkLayout.LoopRadius;
+            s_surfaces.Add(loop);
+            s_loops.Add(loop);
+
+            // --- 2. Half-loop (driving): same radius, half torus.
+            Surface halfLoop = new Surface();
+            halfLoop.Kind = SurfaceKind.HalfLoop;
+            halfLoop.Origin = new Vector3(WorldX(StuntParkLayout.HalfLoopOriginX), floorY, WorldZ(StuntParkLayout.HalfLoopOriginZ));
+            halfLoop.Yaw = StuntParkLayout.HalfLoopYaw;
+            halfLoop.Scale = Vector3.one;
+            halfLoop.Min = new Vector3(11f, 0f, 0f);
+            halfLoop.Max = new Vector3(19f, 30f, 30f);
+            halfLoop.LoopCy = StuntParkLayout.HalfLoopRadius;
+            halfLoop.LoopCz = StuntParkLayout.HalfLoopRadius;
+            halfLoop.LoopR = StuntParkLayout.HalfLoopRadius;
+            s_surfaces.Add(halfLoop);
+            s_loops.Add(halfLoop);
+
+            // --- 3. Big-air jump (driving): launch ramp facing west
+            // (30 deg takeoff), 30 m gap, landing ramp descending west.
+            s_surfaces.Add(ParkRamp(
+                StuntParkLayout.JumpLaunchOriginX, floorY, StuntParkLayout.JumpLaunchOriginZ,
+                StuntParkLayout.JumpLaunchYaw,
+                -StuntParkLayout.JumpLaunchWidth * 0.5f, 10.5f, 30f,
+                new Vector2[] { new Vector2(0f, 0f), new Vector2(8f, 0.8f), new Vector2(16f, 3.2f), new Vector2(24f, 7.0f), new Vector2(30f, 10.5f) }));
+            s_surfaces.Add(ParkRamp(
+                StuntParkLayout.JumpLandingOriginX, floorY, StuntParkLayout.JumpLandingOriginZ,
+                StuntParkLayout.JumpLandingYaw,
+                -StuntParkLayout.JumpLandingWidth * 0.5f, 8f, 30f,
+                new Vector2[] { new Vector2(0f, 8f), new Vector2(10f, 5f), new Vector2(20f, 2f), new Vector2(30f, 0f) }));
+
+            // --- 4. Banked turn (driving): 90 deg arc, R 60, banking
+            // 20 deg. Base Y puts the inner edge exactly at the floor.
+            Surface banked = new Surface();
+            banked.Kind = SurfaceKind.BankedArc;
+            banked.BankedCentreX = StuntParkLayout.BankedCentreX;
+            banked.BankedCentreZ = StuntParkLayout.BankedCentreZ;
+            banked.BankedRadius = StuntParkLayout.BankedRadius;
+            banked.BankedWidth = StuntParkLayout.BankedWidth;
+            banked.BankedTan = Mathf.Tan(Mathf.Deg2Rad * StuntParkLayout.BankedDegrees);
+            banked.BankedBaseY = floorY + banked.BankedTan * StuntParkLayout.BankedWidth * 0.5f;
+            banked.BankedStartAngle = StuntParkLayout.BankedStartAngle;
+            banked.BankedEndAngle = StuntParkLayout.BankedEndAngle;
+            s_surfaces.Add(banked);
+
+            // --- 5. Half-pipe (driving): two quarter-circle walls,
+            // R 8.5, H 8.5, 10 m flat bottom, 40 m long. West wall
+            // faces east (yaw 90), east wall faces west (yaw 270).
+            // Profile is the quarter circle (x along travel, y up):
+            // flat at the bottom, vertical at the lip.
+            Vector2[] pipeProfile = new Vector2[]
             {
-                if (!p.Surface)
-                {
-                    continue;
-                }
-                StuntPropSpec spec = StuntPropSpecs.Get(p.Type);
-                if (spec == null)
-                {
-                    Debug.LogWarning("[StuntArea] No spec for placed type " + p.Type);
-                    continue;
-                }
-                Surface s = new Surface();
-                s.Origin = new Vector3(WorldX(p.X), WorldY(p.Y), WorldZ(p.Z));
-                s.Yaw = p.Yaw;
-                s.Scale = p.Scale;
-                s.Min = spec.Min;
-                s.Max = spec.Max;
-                s.Profile = spec.Profile;
-                s.LoopCy = spec.LoopCy;
-                s.LoopCz = spec.LoopCz;
-                s.LoopR = spec.LoopR;
-                s.DeckY = float.IsNaN(p.DeckY) ? spec.Max.y : p.DeckY;
-                switch (spec.Kind)
-                {
-                    case StuntSurfaceKind.Ramp: s.Kind = SurfaceKind.Ramp; break;
-                    case StuntSurfaceKind.Loop: s.Kind = SurfaceKind.Loop; break;
-                    case StuntSurfaceKind.HalfLoop: s.Kind = SurfaceKind.HalfLoop; break;
-                    case StuntSurfaceKind.Flat: s.Kind = SurfaceKind.Deck; break;
-                    default: s.Kind = SurfaceKind.Deck; break;
-                }
-                // big_straight decks are Flat/None kinds placed as decks:
-                // a flat rect at the slab's top. Ramps/loops keep their
-                // measured kind.
-                if (p.Type == "big_straight")
-                {
-                    s.Kind = SurfaceKind.Deck;
-                }
-                s_surfaces.Add(s);
-                if (s.Kind == SurfaceKind.Loop || s.Kind == SurfaceKind.HalfLoop)
-                {
-                    s_loops.Add(s);
-                }
-            }
-            foreach (StuntSlope slope in StuntPlacements.Slopes)
-            {
-                Surface s = new Surface();
-                s.Kind = SurfaceKind.Slope;
-                s.SlopeOriginX = slope.OriginX;
-                s.SlopeOriginZ = slope.OriginZ;
-                s.SlopeYaw = slope.Yaw;
-                s.SlopeLength = slope.Length;
-                s.SlopeWidth = slope.Width;
-                s.SlopeYBottom = slope.YBottom;
-                s.SlopeYTop = slope.YTop;
-                s_surfaces.Add(s);
-            }
+                new Vector2(0f, 0f), new Vector2(2f, 0.24f), new Vector2(4f, 0.98f),
+                new Vector2(6f, 2.37f), new Vector2(8f, 4.79f), new Vector2(8.5f, 8.5f),
+            };
+            s_surfaces.Add(ParkRamp(
+                StuntParkLayout.PipeCentreX - StuntParkLayout.PipeFlatHalfWidth - StuntParkLayout.PipeRadius,
+                floorY, StuntParkLayout.PipeCentreZ - StuntParkLayout.PipeLength * 0.5f,
+                90f, -StuntParkLayout.PipeLength * 0.5f, 8.5f, 8.5f, pipeProfile));
+            s_surfaces.Add(ParkRamp(
+                StuntParkLayout.PipeCentreX + StuntParkLayout.PipeFlatHalfWidth + StuntParkLayout.PipeRadius,
+                floorY, StuntParkLayout.PipeCentreZ - StuntParkLayout.PipeLength * 0.5f,
+                270f, -StuntParkLayout.PipeLength * 0.5f, 8.5f, 8.5f, pipeProfile));
+
+            // --- 7. Spiral ramp / corkscrew (driving): banked helix,
+            // R 25, width 10, 1.5 turns (540 deg), climbing 10 -> 30.
+            Surface helix = new Surface();
+            helix.Kind = SurfaceKind.Helix;
+            helix.HelixCentreX = StuntParkLayout.HelixCentreX;
+            helix.HelixCentreZ = StuntParkLayout.HelixCentreZ;
+            helix.HelixRadius = StuntParkLayout.HelixRadius;
+            helix.HelixWidth = StuntParkLayout.HelixWidth;
+            helix.HelixBottomY = StuntParkLayout.HelixBottomY;
+            helix.HelixTopY = StuntParkLayout.HelixTopY;
+            helix.HelixStartAngle = 0f;
+            helix.HelixTotalAngle = StuntParkLayout.HelixTurns * 360f;
+            s_surfaces.Add(helix);
+
+            // Spiral exit deck: 30x30 m flat deck at y = 30.
+            Surface deck = new Surface();
+            deck.Kind = SurfaceKind.Deck;
+            deck.Origin = new Vector3(WorldX(StuntParkLayout.DeckMinX), 0f, WorldZ(StuntParkLayout.DeckMinZ));
+            deck.Yaw = 0f;
+            deck.Scale = Vector3.one;
+            deck.Min = new Vector3(0f, 0f, 0f);
+            deck.Max = new Vector3(StuntParkLayout.DeckMaxX - StuntParkLayout.DeckMinX, StuntParkLayout.DeckY, StuntParkLayout.DeckMaxZ - StuntParkLayout.DeckMinZ);
+            deck.DeckY = StuntParkLayout.DeckY;
+            s_surfaces.Add(deck);
+
+            // Deck kicker: off the deck's north edge, launching the
+            // car back to the ground. Origin Y is the deck height.
+            s_surfaces.Add(ParkRamp(
+                StuntParkLayout.KickerOriginX, StuntParkLayout.DeckY, StuntParkLayout.KickerOriginZ,
+                StuntParkLayout.KickerYaw,
+                -5f, 3f, 8f,
+                new Vector2[] { new Vector2(0f, 0f), new Vector2(4f, 1f), new Vector2(8f, 3f) }));
         }
 
         // World -> a surface's local frame (plan SU, before the area factor):
@@ -285,7 +380,7 @@ namespace Groundfire
         // One surface's height at a world point, or null when the point is
         // outside the surface's footprint. `y` is the vehicle's height
         // (world); a surface the vehicle is far below does not count
-        // (ramps/slopes: RampTolerance; decks: 0.5 m, the deck rule).
+        // (ramps: RampTolerance; decks/helix: 0.5 m, the deck rule).
         // Loops are NOT answered here — the loop lock in VehicleController
         // owns them (see LoopHeight); a vehicle under a loop stays on the
         // ground, it must never snap up onto the tube.
@@ -297,26 +392,74 @@ namespace Groundfire
             {
                 return false;
             }
-            if (s.Kind == SurfaceKind.Slope)
+            if (s.Kind == SurfaceKind.BankedArc)
             {
-                // Rotated slope (build #103): translate to the slope
-                // origin in plan coords, rotate by -yaw into the slope's
-                // frame — lz along the ascent (0..Length), lx across
-                // (-Width/2..Width/2) — then lerp the height.
+                // Arc in plan coords: radial distance to the centre
+                // + angle in the arc's range. Height = base + banking
+                // x radial offset (outer edge higher). The arc runs
+                // 270 -> 180 deg (decreasing), i.e. angles 180..270.
                 float px = PlanX(x), pz = PlanZ(z);
-                float dx = px - s.SlopeOriginX, dz = pz - s.SlopeOriginZ;
-                float th = s.SlopeYaw * Mathf.Deg2Rad;
-                float c = Mathf.Cos(th), sn = Mathf.Sin(th);
-                float lx = dx * c - dz * sn;
-                float lz = dx * sn + dz * c;
-                if (lx < -s.SlopeWidth * 0.5f || lx > s.SlopeWidth * 0.5f
-                    || lz < 0f || lz > s.SlopeLength)
+                float dx = px - s.BankedCentreX, dz = pz - s.BankedCentreZ;
+                float r = Mathf.Sqrt(dx * dx + dz * dz);
+                if (r < s.BankedRadius - s.BankedWidth * 0.5f
+                    || r > s.BankedRadius + s.BankedWidth * 0.5f)
                 {
                     return false;
                 }
-                float t = lz / s.SlopeLength;
-                height = WorldY(Mathf.Lerp(s.SlopeYBottom, s.SlopeYTop, t));
+                float ang = Mathf.Atan2(dz, dx) * Mathf.Rad2Deg;
+                if (ang < 0f)
+                {
+                    ang += 360f;
+                }
+                float lo = Mathf.Min(s.BankedStartAngle, s.BankedEndAngle);
+                float hi = Mathf.Max(s.BankedStartAngle, s.BankedEndAngle);
+                if (ang < lo || ang > hi)
+                {
+                    return false;
+                }
+                height = s.BankedBaseY + s.BankedTan * (r - s.BankedRadius);
                 return y >= height - RampTolerance;
+            }
+            if (s.Kind == SurfaceKind.Helix)
+            {
+                // The helix passes each angle twice (1.5 turns) — pick
+                // the highest turn the vehicle is at (within the tight
+                // 0.5 m tolerance, so a floor driver under the helix
+                // never snaps up onto it).
+                float px = PlanX(x), pz = PlanZ(z);
+                float dx = px - s.HelixCentreX, dz = pz - s.HelixCentreZ;
+                float r = Mathf.Sqrt(dx * dx + dz * dz);
+                if (r < s.HelixRadius - s.HelixWidth * 0.5f
+                    || r > s.HelixRadius + s.HelixWidth * 0.5f)
+                {
+                    return false;
+                }
+                float ang = Mathf.Atan2(dz, dx) * Mathf.Rad2Deg;
+                if (ang < 0f)
+                {
+                    ang += 360f;
+                }
+                // Turn 0 covers angles [start, start+360), turn 1
+                // covers the same angles again one turn up.
+                bool found = false;
+                float best = 0f;
+                for (int turn = 0; turn < 2; turn++)
+                {
+                    float total = ang - s.HelixStartAngle + turn * 360f;
+                    if (total < 0f || total > s.HelixTotalAngle)
+                    {
+                        continue;
+                    }
+                    float h = Mathf.Lerp(s.HelixBottomY, s.HelixTopY,
+                        total / s.HelixTotalAngle);
+                    if (y >= h - HelixTolerance && (!found || h > best))
+                    {
+                        best = h;
+                        found = true;
+                    }
+                }
+                height = best;
+                return found;
             }
             float planX = PlanX(x), planZ = PlanZ(z);
             float lx2, lz2;
@@ -330,8 +473,7 @@ namespace Groundfire
                 height = s.Origin.y + ProfileHeight(s.Profile, lz2) * Scale * s.Scale.y;
                 return y >= height - RampTolerance;
             }
-            // Deck: flat rect at the deck's local height (spec Max.y,
-            // unless the placement overrides it — big_corner_top).
+            // Deck: flat rect at the deck's local height.
             height = s.Origin.y + s.DeckY * Scale * s.Scale.y;
             return y >= height - 0.5f;
         }
@@ -371,8 +513,11 @@ namespace Groundfire
         }
 
         /// <summary>2D stunt height (GroundHeight.At(x, z)): the highest
-        /// ramp/deck/slope surface in the footprint, no y test. Loops are
-        /// excluded (see TryStuntHeight).</summary>
+        /// ramp/deck/banked-arc surface in the footprint, no y test.
+        /// Loops AND the helix are excluded — a vehicle under a loop
+        /// stays on the ground (the loop lock owns the tube), and a
+        /// vehicle on the floor under the helix stays on the floor
+        /// (the helix is answered only y-aware, at its own height).</summary>
         public static bool TryStuntHeight(float x, float z, out float height)
         {
             height = 0f;
@@ -393,7 +538,8 @@ namespace Groundfire
             for (int i = 0; i < s_surfaces.Count; i++)
             {
                 Surface s = s_surfaces[i];
-                if (s.Kind == SurfaceKind.Loop || s.Kind == SurfaceKind.HalfLoop)
+                if (s.Kind == SurfaceKind.Loop || s.Kind == SurfaceKind.HalfLoop
+                    || s.Kind == SurfaceKind.Helix)
                 {
                     continue;
                 }
@@ -586,7 +732,7 @@ namespace Groundfire
             // wall) the world->plan->local rotation round-trip can leave
             // |dz| a hair over R, which would make the sqrt NaN and drop
             // the vehicle off the loop mid-climb. A 1 SU margin is
-            // negligible against the 64 SU tube.
+            // negligible against the 30 SU tube.
             dz = Mathf.Clamp(dz, -s.LoopR, s.LoopR);
             float root = Mathf.Sqrt(s.LoopR * s.LoopR - dz * dz);
             // Upper half while cos(t) < 0 (t in 90..270), lower otherwise.
@@ -645,14 +791,12 @@ namespace Groundfire
 
         private static readonly string[] s_stepNames = new string[]
         {
-            "Terrain", "Town", "Nature", "Ramps", "Loops", "Gaps",
-            "Gates", "Train", "Markers",
+            "Terrain", "Floor", "Park", "Bones", "Rocks", "GapMarkers",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
         {
-            BuildTerrain, BuildTown, BuildNature, BuildRamps, BuildLoops,
-            BuildGaps, BuildGates, BuildTrain, BuildMarkers,
+            BuildTerrain, BuildFloor, BuildPark, BuildBones, BuildRocks, BuildGapMarkers,
         };
 
         public static void EnsureBuilt()
@@ -681,9 +825,9 @@ namespace Groundfire
             SpaceVisibility.Reapply();
             // 2026-12-07 (build #213): the parents were just created
             // active — force the mode now, or a Mars build would show
-            // the CD2 meshes until the mode next changed.
+            // the park meshes until the mode next changed.
             ApplyStuntMode(true);
-            Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
+            Debug.Log("[StuntArea] Stunt park built.");
         }
 
         public static IEnumerator EnsureBuiltAsync()
@@ -729,10 +873,10 @@ namespace Groundfire
             // 2026-12-07 (build #213): see EnsureBuilt — force the
             // mode now, the parents were just created active.
             ApplyStuntMode(true);
-            Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
+            Debug.Log("[StuntArea] Stunt park built.");
         }
 
-        // --- stunt mode (build #213) ---
+        // --- stunt mode (build #213, extended #221) ---
         //
         // 2026-12-07 (build #213, Jesse — "get rid of all the crash
         // drive meshes from mars except for the bones" + "keep all
@@ -747,6 +891,16 @@ namespace Groundfire
         // patch) and the stunt return gate, and gates the analytic
         // drive surfaces above — so a removed ramp leaves no
         // invisible wall, and a Mars driver never snaps onto one.
+        //
+        // 2026-12-07 (build #221): the park replaces the CD2 town —
+        // the same two modes, now with the "StuntPark" parent (floor
+        // + all stunt meshes + gap markers) instead of the CD2
+        // parents, and the TerrainStunt mesh hidden while in the
+        // area (the LVL1 terrain rises to 162 m in the park rect —
+        // the flat arena floor replaces it; GroundHeight.At returns
+        // the floor while in the area, so nothing samples the LVL1
+        // heights there). TerrainGenerator.cs is untouched: the
+        // hiding is done here, from the cached GameObject.
         //
         // The mode is the gate flag AND the current world. The flag
         // alone is stale after a Kahdor jump out of the area
@@ -766,6 +920,7 @@ namespace Groundfire
 
         private static bool s_modeApplied;
         private static bool s_modeInStunt;
+        private static GameObject s_terrainStuntObj;
 
         private static void SetParentActive(string parentName, bool active)
         {
@@ -777,7 +932,7 @@ namespace Groundfire
             parent.SetActive(active);
         }
 
-        /// <summary>Applies the current stunt mode to every CD2
+        /// <summary>Applies the current stunt mode to every stunt-park
         /// object. Cached: a no-op unless the mode changed, so the
         /// per-frame poll in StuntGate.Update is free. Pass force to
         /// re-apply after a (re)build, when the parents were just
@@ -787,26 +942,20 @@ namespace Groundfire
             bool inStunt = PlayerInStuntArea();
             if (!force && s_modeApplied && inStunt == s_modeInStunt)
             {
+                ApplyTerrainStuntHide();
                 return;
             }
             s_modeApplied = true;
             s_modeInStunt = inStunt;
             // Bones + rocks stay in both modes (Mars keeps them);
-            // every other parent is CD2 content, visible only for
+            // the park parent is stunt content, visible only for
             // a stunt-area player. A hidden parent hides its
-            // children's BoxColliders with it (Unity disables
+            // children's colliders with it (Unity disables
             // colliders on inactive GameObjects), so no invisible
             // wall is left behind.
             SetParentActive("StuntBones", true);
             SetParentActive("StuntRocks", true);
-            SetParentActive("StuntTown", inStunt);
-            SetParentActive("StuntNature", inStunt);
-            SetParentActive("StuntRamps", inStunt);
-            SetParentActive("StuntLoops", inStunt);
-            SetParentActive("StuntGaps", inStunt);
-            SetParentActive("StuntGates", inStunt);
-            SetParentActive("StuntTrain", inStunt);
-            SetParentActive("StuntMarkers", inStunt);
+            SetParentActive("StuntPark", inStunt);
             // The terrain pair + the return gate follow the same
             // mode (the Terran gate is Terran land, never touched).
             TerrainGenerator.SetStuntRectMode(inStunt);
@@ -814,16 +963,215 @@ namespace Groundfire
             {
                 StuntGate.ReturnGateRoot.SetActive(inStunt);
             }
+            ApplyTerrainStuntHide();
         }
 
-        // --- build steps (build #103: LVL1, one step per frame) ---
+        // 2026-12-07 (build #221): in the stunt area the LVL1
+        // TerrainStunt mesh is hidden — the arena floor replaces
+        // it (it rises to 162 m in the park rect). SetStuntRectMode
+        // turns it ON in-stunt, so this runs after it, every poll,
+        // and keeps it off while the mode is in-stunt. Out of the
+        // area this does nothing: SetStuntRectMode owns the mesh
+        // there (off on Mars, where the Mars patch shows instead).
+        // The ref is found lazily — the terrain builds lazily too,
+        // so the first polls may find nothing and retry.
+        private static void ApplyTerrainStuntHide()
+        {
+            if (!s_modeInStunt)
+            {
+                return;
+            }
+            if (s_terrainStuntObj == null)
+            {
+                s_terrainStuntObj = GameObject.Find("TerrainStunt");
+            }
+            if (s_terrainStuntObj != null)
+            {
+                s_terrainStuntObj.SetActive(false);
+            }
+        }
+
+        // --- build steps (build #221: the stunt park) ---
 
         private static void BuildTerrain()
         {
             TerrainGenerator.EnsureStunt();
         }
 
+        // The arena floor: a flat quad at FloorY over the park
+        // bounds (dark asphalt). The physics floor is
+        // GroundHeight.At's FloorY fallback while in the area —
+        // this mesh is the visible floor.
+        private static void BuildFloor()
+        {
+            float floorY = StuntParkLayout.FloorY;
+            float cx = (StuntParkLayout.ParkMinX + StuntParkLayout.ParkMaxX) * 0.5f;
+            float cz = (StuntParkLayout.ParkMinZ + StuntParkLayout.ParkMaxZ) * 0.5f;
+            float sx = StuntParkLayout.ParkMaxX - StuntParkLayout.ParkMinX;
+            float sz = StuntParkLayout.ParkMaxZ - StuntParkLayout.ParkMinZ;
+            Mesh floor = StuntParkMeshes.FlatQuad(sx, sz);
+            AddParkMesh("ArenaFloor", floor,
+                StuntParkMeshes.GetMaterial("ParkFloor", StuntParkMeshes.FloorAsphalt, 0f, 0.6f),
+                new Vector3(WorldX(cx), floorY, WorldZ(cz)), 0f, Vector3.one);
+        }
+
+        // Every stunt mesh, from StuntParkLayout via StuntParkMeshes.
+        // The mesh GameObject is placed at the same origin + yaw as
+        // its analytic surface, so mesh and surface agree.
+        private static void BuildPark()
+        {
+            float floorY = StuntParkLayout.FloorY;
+
+            // 1. Loop-the-loop: vertical circle, R 15, road 8 wide.
+            Mesh loopMesh = StuntParkMeshes.SweepVerticalLoop(
+                15f, 15f, 15f, 15f, 8f, 1f, 0f, 360f, 48);
+            AddParkMesh("Loop", loopMesh,
+                StuntParkMeshes.GetMaterial("ParkLoop", StuntParkMeshes.LoopOrange, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.LoopOriginX), floorY, WorldZ(StuntParkLayout.LoopOriginZ)),
+                StuntParkLayout.LoopYaw, Vector3.one);
+
+            // 2. Half-loop: same radius, half the circle.
+            Mesh halfMesh = StuntParkMeshes.SweepVerticalLoop(
+                15f, 15f, 15f, 15f, 8f, 1f, 0f, 180f, 24);
+            AddParkMesh("HalfLoop", halfMesh,
+                StuntParkMeshes.GetMaterial("ParkHalfLoop", StuntParkMeshes.LoopYellow, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.HalfLoopOriginX), floorY, WorldZ(StuntParkLayout.HalfLoopOriginZ)),
+                StuntParkLayout.HalfLoopYaw, Vector3.one);
+
+            // 3. Big-air jump: launch ramp (west) + landing ramp.
+            Mesh launchMesh = StuntParkMeshes.ExtrudeProfile(
+                new Vector2[] { new Vector2(0f, 0f), new Vector2(8f, 0.8f), new Vector2(16f, 3.2f), new Vector2(24f, 7.0f), new Vector2(30f, 10.5f) },
+                StuntParkLayout.JumpLaunchWidth);
+            AddParkMesh("JumpLaunch", launchMesh,
+                StuntParkMeshes.GetMaterial("ParkJumpLaunch", StuntParkMeshes.RampBlue, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.JumpLaunchOriginX), floorY, WorldZ(StuntParkLayout.JumpLaunchOriginZ)),
+                StuntParkLayout.JumpLaunchYaw, Vector3.one);
+            Mesh landMesh = StuntParkMeshes.ExtrudeProfile(
+                new Vector2[] { new Vector2(0f, 8f), new Vector2(10f, 5f), new Vector2(20f, 2f), new Vector2(30f, 0f) },
+                StuntParkLayout.JumpLandingWidth);
+            AddParkMesh("JumpLanding", landMesh,
+                StuntParkMeshes.GetMaterial("ParkJumpLanding", StuntParkMeshes.RampRed, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.JumpLandingOriginX), floorY, WorldZ(StuntParkLayout.JumpLandingOriginZ)),
+                StuntParkLayout.JumpLandingYaw, Vector3.one);
+
+            // 4. Banked turn: horizontal arc, R 60, banking 20 deg.
+            // The mesh GameObject sits at the arc centre, one slab
+            // thickness below the surface base, so the mesh's top
+            // (banked) surface lands exactly on the analytic surface.
+            float bankTan = Mathf.Tan(Mathf.Deg2Rad * StuntParkLayout.BankedDegrees);
+            float bankBaseY = floorY + bankTan * StuntParkLayout.BankedWidth * 0.5f;
+            Mesh bankMesh = StuntParkMeshes.SweepHorizontalArc(
+                Vector2.zero, StuntParkLayout.BankedRadius, StuntParkLayout.BankedWidth, 1f,
+                StuntParkLayout.BankedStartAngle, StuntParkLayout.BankedEndAngle,
+                0f, 0f, StuntParkLayout.BankedDegrees, 24);
+            AddParkMesh("BankedTurn", bankMesh,
+                StuntParkMeshes.GetMaterial("ParkBanked", StuntParkMeshes.AsphaltLight, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.BankedCentreX), bankBaseY - 1f, WorldZ(StuntParkLayout.BankedCentreZ)),
+                0f, Vector3.one);
+
+            // 5. Half-pipe: two quarter-circle walls, R 8.5.
+            Vector2[] pipeProfile = new Vector2[]
+            {
+                new Vector2(0f, 0f), new Vector2(2f, 0.24f), new Vector2(4f, 0.98f),
+                new Vector2(6f, 2.37f), new Vector2(8f, 4.79f), new Vector2(8.5f, 8.5f),
+            };
+            Mesh westWall = StuntParkMeshes.ExtrudeProfile(pipeProfile, StuntParkLayout.PipeLength);
+            AddParkMesh("PipeWestWall", westWall,
+                StuntParkMeshes.GetMaterial("ParkPipe", StuntParkMeshes.PipeGreen, 0.1f, 0.4f),
+                new Vector3(
+                    WorldX(StuntParkLayout.PipeCentreX - StuntParkLayout.PipeFlatHalfWidth - StuntParkLayout.PipeRadius),
+                    floorY,
+                    WorldZ(StuntParkLayout.PipeCentreZ - StuntParkLayout.PipeLength * 0.5f)),
+                90f, Vector3.one);
+            Mesh eastWall = StuntParkMeshes.ExtrudeProfile(pipeProfile, StuntParkLayout.PipeLength);
+            AddParkMesh("PipeEastWall", eastWall,
+                StuntParkMeshes.GetMaterial("ParkPipe", StuntParkMeshes.PipeGreen, 0.1f, 0.4f),
+                new Vector3(
+                    WorldX(StuntParkLayout.PipeCentreX + StuntParkLayout.PipeFlatHalfWidth + StuntParkLayout.PipeRadius),
+                    floorY,
+                    WorldZ(StuntParkLayout.PipeCentreZ - StuntParkLayout.PipeLength * 0.5f)),
+                270f, Vector3.one);
+
+            // 6. Slalom: 6 cone markers, alternating +/- 8 m.
+            Mesh coneMesh = StuntParkMeshes.Cone(0.6f, 1.5f, 12);
+            Material coneMat = StuntParkMeshes.GetMaterial("ParkCone", StuntParkMeshes.ConeOrange, 0f, 0.5f);
+            for (int i = 0; i < StuntParkLayout.SlalomConeCount; i++)
+            {
+                float cx = StuntParkLayout.SlalomStartX + i * StuntParkLayout.SlalomSpacing;
+                float cz = StuntParkLayout.SlalomLaneZ + ((i % 2 == 0) ? -StuntParkLayout.SlalomOffset : StuntParkLayout.SlalomOffset);
+                AddParkMesh("SlalomCone" + i, coneMesh, coneMat,
+                    new Vector3(WorldX(cx), floorY, WorldZ(cz)), 0f, Vector3.one);
+            }
+
+            // 7. Spiral ramp / corkscrew: helix, R 25, 1.5 turns,
+            // climbing 10 -> 30. The mesh GameObject sits at the
+            // helix centre, one slab thickness below the floor, so
+            // the mesh's top lands exactly on the analytic helix.
+            float climbPerDegree = (StuntParkLayout.HelixTopY - StuntParkLayout.HelixBottomY)
+                / (StuntParkLayout.HelixTurns * 360f);
+            Mesh helixMesh = StuntParkMeshes.SweepHorizontalArc(
+                Vector2.zero, StuntParkLayout.HelixRadius, StuntParkLayout.HelixWidth, 1f,
+                0f, StuntParkLayout.HelixTurns * 360f,
+                0f, climbPerDegree, 0f, 72);
+            AddParkMesh("Helix", helixMesh,
+                StuntParkMeshes.GetMaterial("ParkHelix", StuntParkMeshes.HelixPurple, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.HelixCentreX), StuntParkLayout.HelixBottomY - 1f, WorldZ(StuntParkLayout.HelixCentreZ)),
+                0f, Vector3.one);
+
+            // Spiral exit deck: 30x30 m flat deck at y = 30.
+            Mesh deckMesh = StuntParkMeshes.FlatBox(
+                StuntParkLayout.DeckMaxX - StuntParkLayout.DeckMinX, 1f,
+                StuntParkLayout.DeckMaxZ - StuntParkLayout.DeckMinZ);
+            AddParkMesh("SpiralDeck", deckMesh,
+                StuntParkMeshes.GetMaterial("ParkDeck", StuntParkMeshes.DeckGrey, 0.1f, 0.5f),
+                new Vector3(
+                    WorldX((StuntParkLayout.DeckMinX + StuntParkLayout.DeckMaxX) * 0.5f),
+                    StuntParkLayout.DeckY,
+                    WorldZ((StuntParkLayout.DeckMinZ + StuntParkLayout.DeckMaxZ) * 0.5f)),
+                0f, Vector3.one);
+
+            // Deck kicker: off the deck's north edge.
+            Mesh kickerMesh = StuntParkMeshes.ExtrudeProfile(
+                new Vector2[] { new Vector2(0f, 0f), new Vector2(4f, 1f), new Vector2(8f, 3f) },
+                10f);
+            AddParkMesh("DeckKicker", kickerMesh,
+                StuntParkMeshes.GetMaterial("ParkKicker", StuntParkMeshes.RampBlue, 0.1f, 0.4f),
+                new Vector3(WorldX(StuntParkLayout.KickerOriginX), StuntParkLayout.DeckY, WorldZ(StuntParkLayout.KickerOriginZ)),
+                StuntParkLayout.KickerYaw, Vector3.one);
+        }
+
+        // Bones piles (3) — kept on Mars per #213 (Jesse: "except
+        // for the bones"). They are landscape props, not stunt
+        // content, and their CD2 mesh stays.
+        private static void BuildBones()
+        {
+            PlaceTypes("StuntBones", "Bones");
+        }
+
+        // Rock meshes (59) — kept on Mars per #213 (Jesse: "keep
+        // all the rock meshes"). Landscape props, not stunt content.
+        private static void BuildRocks()
+        {
+            PlaceTypes("StuntRocks", "Rock_06", "Rock_06_Grp");
+        }
+
+        // Gap markers: a flat gold-ring torus on the arena floor at
+        // each named gap's landing zone (cyan until first hit, gold
+        // after — RecolorGapCorona, the old gap_corona behaviour).
+        private static void BuildGapMarkers()
+        {
+            Mesh markerMesh = StuntParkMeshes.Torus(5f, 0.5f, 28, 10);
+            Material markerMat = StuntParkMeshes.GetMaterial("ParkGapMarker", StuntParkMeshes.RingCyan, 0f, 0.4f);
+            foreach (StuntParkLayout.GapDef gap in StuntParkLayout.Gaps)
+            {
+                AddParkMesh("GapMarker_" + gap.Name, markerMesh, markerMat,
+                    new Vector3(WorldX(gap.X), StuntParkLayout.FloorY + 0.5f, WorldZ(gap.Z)),
+                    0f, Vector3.one);
+            }
+        }
+
         // Place every placement whose type is in the set, under one parent.
+        // (Bones + rocks only — the only CD2 meshes left.)
         private static void PlaceTypes(string parentName, params string[] types)
         {
             foreach (StuntPlacement p in StuntPlacements.All)
@@ -837,74 +1185,6 @@ namespace Groundfire
                     }
                 }
             }
-        }
-
-        // Western town (two clusters): buildings, fences, chests, gallows,
-        // mine, campfires, firepoints, graveyard props.
-        // 2026-12-07 (build #213, Jesse — CD2 meshes off Mars except
-        // the bones): the Bones pile is NOT town content for the
-        // mode — it gets its own parent ("StuntBones") below, so it
-        // stays on Mars while the town hides.
-        private static void BuildTown()
-        {
-            PlaceTypes("StuntTown",
-                "house", "hotel", "bank", "salloon", "jail", "tipi",
-                "water_tower", "windmill", "mine", "galgen", "WoodChest",
-                "Fence_04", "Fence_06", "campfire", "firepoint",
-                "Cow_Head", "Skeleton02", "Skull01", "Scythe01",
-                "Throne_01");
-            PlaceTypes("StuntBones", "Bones");
-        }
-
-        // Scattered nature: cacti and rocks.
-        // 2026-12-07 (build #213, Jesse — "keep all the rock
-        // meshes"): the rocks get their own parent ("StuntRocks"),
-        // so they stay on Mars while the cacti hide with the rest.
-        private static void BuildNature()
-        {
-            PlaceTypes("StuntRocks", "Rock_06", "Rock_06_Grp");
-            PlaceTypes("StuntNature", "polySurface8");
-        }
-
-        // Every drivable surface and its ramps: ramps, loops' approach
-        // ramps, decks (big_straight), corners, the HugeRamp staircase
-        // steps (their surface is the rotated Slope, the slabs are visual).
-        private static void BuildRamps()
-        {
-            PlaceTypes("StuntRamps",
-                "big_ramp", "big_ramp_half", "small_ramp", "small_ramp_half",
-                "inverse_small_ramp", "mine_cart_ramp", "mine_cart_tilt",
-                "big_straight", "big_corner", "big_corner_top");
-        }
-
-        private static void BuildLoops()
-        {
-            PlaceTypes("StuntLoops", "big_looping", "big_half_loop");
-        }
-
-        private static void BuildGaps()
-        {
-            PlaceTypes("StuntGaps", "gap_corona");
-        }
-
-        private static void BuildGates()
-        {
-            PlaceTypes("StuntGates", "checkpoint_plane");
-        }
-
-        // Train line: rails, tunnels, the train itself, mine carts, wagons.
-        private static void BuildTrain()
-        {
-            PlaceTypes("StuntTrain",
-                "rail", "train_tunnel", "train", "mine_cart",
-                "wagon", "wagon_burned", "wagon_crashed");
-        }
-
-        // Flat markers: the ShadyDealer path planes, the WallOfFame plaque
-        // and the M2H logo (all single quads / a thin plaque).
-        private static void BuildMarkers()
-        {
-            PlaceTypes("StuntMarkers", "Plane", "plane_walloffame", "rounded_corner_logo");
         }
 
         // --- prop instantiation (PropPlacer pattern) ---
@@ -942,18 +1222,6 @@ namespace Groundfire
                 Debug.LogWarning("[StuntArea] Albedo texture not found at Resources/CD2Stunts/"
                     + type + "/" + type + " — flat colour used.");
             }
-            // Single quads must read from both sides (the race-gate
-            // banners face the drivers; the gap coronas lie flat; the
-            // path/dealer markers and the WallOfFame plaque are vertical
-            // quads seen from either side; the firepoint glow patches
-            // lie flat on the ground). The M2H logo is a closed rounded
-            // box, not a quad — it needs no double-siding.
-            if (type == "checkpoint_plane" || type == "gap_corona"
-                || type == "Plane" || type == "plane_walloffame"
-                || type == "firepoint")
-            {
-                mat.SetFloat("_CullMode", 0f);
-            }
             s_propMaterials[type] = mat;
             return mat;
         }
@@ -990,27 +1258,9 @@ namespace Groundfire
             mr.sharedMaterial = PropMaterial(p.Type);
             // Build #120: every Solid prop gets a BoxCollider sized
             // from the MESH's own bounds — never a MeshCollider, never
-            // the spec bounds. (#119: Jesse drives straight through
-            // the stunt meshes. The #115 data was right — 347 Solid —
-            // but the runtime path was not: a non-convex MeshCollider
-            // plus the single 2.4 m ClosestPoint push-out never proved
-            // solid on device, and a hollow CD2 shell with door/window
-            // openings gives the push-out nothing to push against.
-            // A box is Unity's most robust collider path: no cooking,
-            // exact ClosestPoint, correct under non-uniform scale.
-            // The spec bounds must NOT be used here: they are
-            // X-mirrored vs the OBJs (54/79 specs — the converter
-            // mirrors X), so a spec-centred box lands on the wrong
-            // side for asymmetric meshes (a house box would sit ~9 m
-            // off its mesh); mesh.bounds is measured from the mesh
-            // itself, so it is always right. Thin quads (the WallOfFame
-            // plaque) get a 0.1 m minimum thickness so the box has
-            // volume. Ramps, loops, decks and slopes carry NO collider:
-            // the analytic drive surfaces own them, and a box there
-            // would shove the car off the slope. Triggers stay
-            // triggers (they are not placed as props). The push-out
-            // lives in VehicleController.ResolveCollisions (same
-            // pattern as TownBuilder / HangarExterior).
+            // the spec bounds. (Bones/rocks are non-solid per CD2's
+            // own collider set, so this branch never fires for them —
+            // it stays for safety if a kept prop is ever Solid.)
             if (p.Solid)
             {
                 BoxCollider box = go.AddComponent<BoxCollider>();
@@ -1023,16 +1273,49 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Build #29: recolors the gap_corona prop nearest
-        /// a world position (a first gap hit turns it gold, §4.4).
-        /// The material is shared per type, so the prop gets its own
-        /// cloned material — the other corona keeps its colour. The
-        /// gold tints the corona's texture (URP Lit multiplies
-        /// _BaseColor over _BaseMap).</summary>
+        // --- park mesh instantiation (procedural meshes) ---
+
+        // Adds one procedural park mesh under the "StuntPark" parent.
+        // Ramps/loops/decks carry NO collider: the analytic drive
+        // surfaces own them (a box would fight the surface — the
+        // #103/#120 rule). Cones and gap markers are non-solid
+        // markers by design.
+        private static void AddParkMesh(string name, Mesh mesh, Material material,
+            Vector3 position, float yaw, Vector3 scale)
+        {
+            if (s_root == null)
+            {
+                s_root = new GameObject("StuntArea");
+            }
+            GameObject parent;
+            if (!s_parents.TryGetValue("StuntPark", out parent))
+            {
+                parent = new GameObject("StuntPark");
+                parent.transform.SetParent(s_root.transform, false);
+                s_parents["StuntPark"] = parent;
+            }
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent.transform, false);
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            go.transform.localScale = scale;
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+        }
+
+        /// <summary>Build #29: recolors the gap marker nearest a
+        /// world position (a first gap hit turns it gold, §4.4).
+        /// The material is shared per gap, so the marker gets its
+        /// own cloned material — the other markers keep their
+        /// colour. (Build #221: the old gap_corona props are gone;
+        /// the markers are the "GapMarker_*" tori under
+        /// "StuntPark".)</summary>
         public static void RecolorGapCorona(Vector3 worldPos, Color color)
         {
             GameObject parent;
-            if (!s_parents.TryGetValue("StuntGaps", out parent) || parent == null)
+            if (!s_parents.TryGetValue("StuntPark", out parent) || parent == null)
             {
                 return;
             }
@@ -1040,7 +1323,7 @@ namespace Groundfire
             float bestDist = float.MaxValue;
             foreach (Transform child in parent.transform)
             {
-                if (child.name != "gap_corona")
+                if (!child.name.StartsWith("GapMarker_"))
                 {
                     continue;
                 }

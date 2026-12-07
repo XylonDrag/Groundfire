@@ -1961,7 +1961,7 @@ namespace Groundfire
                 // block above for why the poll does this instead of
                 // a forced SetActive).
                 bool hasBooster = (EquipmentEffects.HasFittedBooster()
-                    || StuntGate.IsInStuntArea) && !ButtonsHidden;
+                    || StuntArea.PlayerInStuntArea()) && !ButtonsHidden;
                 if (hasBooster != boostButtonsVisible
                     || boostButtonImage.gameObject.activeSelf != hasBooster
                     || boostBarObj.activeSelf != hasBooster)

@@ -59,21 +59,15 @@ namespace Groundfire
     ///      gap, which would make a pure jump score nothing. A combo
     ///      opens on the first trick of ANY kind (air, skid, gap,
     ///      reverse), so jumps score.
-    ///   5. GAPS (build #103 — the real LVL1 gaps, from the level3
-    ///      manifest: 7 named + 3 loop = 10 total). The 7 gap_corona
-    ///      markers in the stunt area are the named jump gaps, with
-    ///      names/points/radii verbatim from the manifest (the trigger
-    ///      sphere radius is the Gap GO's scale x 0.5): GAP_DIZZY 1000
-    ///      r 13.178, GAP_THEDROP 2500 r 12.825, GAP_WALLRIDER 1500
-    ///      r 15.963, GAP_SKY 1500 r 15.963, GAP_TRAINHOP 2000
-    ///      r 13.178, GAP_SIGHTSEEING 2500 r 19.262, GAP_TRAIN 1500
-    ///      r 10.0. All can_trigger_on_ground: false — airborne only.
-    ///      The three big_looping loops each carry a GAP_LOOP 250
-    ///      trigger at the top (15 s per-loop cooldown, §4.1). 2 s
-    ///      global gap cooldown (§4.3). The #28 invented gaps
-    ///      (GAP_LEAPOFFAITH, GAP_CROSSTHERIVER) are GONE — they were
-    ///      never in Level One (LEAPOFFAITH and CROSSTHERIVER are
-    ///      LVL3 Forest gaps).
+    ///   5. GAPS (build #221 — the park's 3 named gaps, replacing
+    ///      the real LVL1 gaps, which are gone with the CD2 meshes:
+    ///      3 named + 2 loop = 5 total). The 3 gap markers in the
+    ///      stunt area are the named jump gaps: GAP_BIGAIR 1500
+    ///      r 15, GAP_HALFLOOP 2500 r 22, GAP_DECKJUMP 2000 r 12.
+    ///      All can_trigger_on_ground: false — airborne only.
+    ///      The two park loops each carry a GAP_LOOP 250 trigger
+    ///      at the top (15 s per-loop cooldown, §4.1). 2 s global
+    ///      gap cooldown (§4.3).
     ///   6. CLEAN LANDING (§3.6, thresholds CONFIRMED, vector mapping
     ///      PARTIAL): speed > 10 m/s, tilt from upright <= 25 deg (or
     ///      within 35 deg of fully inverted), yaw misalignment <= 35
@@ -161,27 +155,28 @@ namespace Groundfire
             public int Score;
         }
 
-        // --- named gap triggers (plan coords, from StuntPlacements) ---
+        // --- named gap triggers (plan coords, from the stunt park) ---
         private struct NamedGapDef
         {
             public float PlanX, PlanZ;
+            public float PlanY; // trigger sphere centre height (world Y)
             public string Name;
             public int Points;
-            public float Radius; // trigger sphere radius, metres (manifest)
+            public float Radius; // trigger sphere radius, metres
         }
 
-        // The 7 real LVL1 named gaps (level3 manifest, verbatim — names,
-        // points, radii, and the corona plan positions, which match the
-        // gap positions to 0.01 m). All airborne-only.
+        // 2026-12-07 (build #221): the park's 3 named gaps — the
+        // LVL1 gaps are gone with the CD2 meshes. Trigger spheres
+        // sit mid-flight above the landing zones (the player must
+        // be airborne inside the sphere): big-air (y 22), the
+        // half-loop exit (y 25), the deck jump (y 20). All
+        // airborne-only. The table mirrors StuntParkLayout.Gaps
+        // (the markers) — keep the two in sync.
         private static readonly NamedGapDef[] NamedGaps = new NamedGapDef[]
         {
-            new NamedGapDef { PlanX = 434.15f, PlanZ = 1007.42f, Name = "GAP_DIZZY", Points = 1000, Radius = 13.178f },
-            new NamedGapDef { PlanX = 1114.63f, PlanZ = 858.06f, Name = "GAP_THEDROP", Points = 2500, Radius = 12.825f },
-            new NamedGapDef { PlanX = 592.35f, PlanZ = 178.94f, Name = "GAP_WALLRIDER", Points = 1500, Radius = 15.963f },
-            new NamedGapDef { PlanX = 829.76f, PlanZ = 836.69f, Name = "GAP_SKY", Points = 1500, Radius = 15.963f },
-            new NamedGapDef { PlanX = 359.94f, PlanZ = 1131.83f, Name = "GAP_TRAINHOP", Points = 2000, Radius = 13.178f },
-            new NamedGapDef { PlanX = 973.23f, PlanZ = 536.76f, Name = "GAP_SIGHTSEEING", Points = 2500, Radius = 19.262f },
-            new NamedGapDef { PlanX = 661.29f, PlanZ = 845.55f, Name = "GAP_TRAIN", Points = 1500, Radius = 10.0f },
+            new NamedGapDef { PlanX = 885f, PlanZ = 300f, PlanY = 22f, Name = "GAP_BIGAIR", Points = 1500, Radius = 15f },
+            new NamedGapDef { PlanX = 300f, PlanZ = 960f, PlanY = 32f, Name = "GAP_HALFLOOP", Points = 2500, Radius = 22f },
+            new NamedGapDef { PlanX = 1275f, PlanZ = 775f, PlanY = 28f, Name = "GAP_DECKJUMP", Points = 2000, Radius = 12f },
         };
 
         private struct NamedGapRuntime
@@ -248,14 +243,14 @@ namespace Groundfire
             get { return courseRunActive ? GetRealtimeScore() - courseRunBaseline : 0; }
         }
 
-        /// <summary>Build #103: the 7 named gap centres in world
+        /// <summary>Build #103: the named gap centres in world
         /// (x, z) for stunt NPCs — a ground NPC whose course takes
         /// it near a gap steers for the gap's ground position at
         /// speed (NpcAI.UpdateStuntCourse). The gaps themselves
         /// stay airborne-only and unscored for NPCs (see the
-        /// header): the trigger spheres sit 57–209 m up, no ground
-        /// vehicle can reach them. A fresh array each call, so
-        /// callers may cache it.</summary>
+        /// header): the trigger spheres sit 20-25 m up, reachable
+        /// only mid-jump. A fresh array each call, so callers may
+        /// cache it.</summary>
         public static Vector2[] NamedGapCentresWorld()
         {
             Vector2[] centres = new Vector2[NamedGaps.Length];
@@ -311,45 +306,23 @@ namespace Groundfire
 
         private void BuildGapTriggers()
         {
-            // Named gaps: match the gap_corona placements in the
-            // stunt area to the table above by plan coordinates. A
-            // corona with no table entry is skipped (warned), never
-            // given invented points.
+            // 2026-12-07 (build #221): the gaps come straight from
+            // the table above (which mirrors StuntParkLayout.Gaps —
+            // the markers StuntArea builds). The old gap_corona
+            // matching is gone with the CD2 meshes.
             var runs = new List<NamedGapRuntime>();
-            if (StuntPlacements.All != null)
+            for (int i = 0; i < NamedGaps.Length; i++)
             {
-                foreach (StuntPlacement p in StuntPlacements.All)
+                runs.Add(new NamedGapRuntime
                 {
-                    if (p.Type != "gap_corona")
-                    {
-                        continue;
-                    }
-                    bool matched = false;
-                    for (int i = 0; i < NamedGaps.Length; i++)
-                    {
-                        if (Mathf.Abs(p.X - NamedGaps[i].PlanX) < 1f
-                            && Mathf.Abs(p.Z - NamedGaps[i].PlanZ) < 1f)
-                        {
-                            runs.Add(new NamedGapRuntime
-                            {
-                                Centre = new Vector3(
-                                    StuntArea.WorldX(p.X), StuntArea.WorldY(p.Y),
-                                    StuntArea.WorldZ(p.Z)),
-                                Name = NamedGaps[i].Name,
-                                Points = NamedGaps[i].Points,
-                                Radius = NamedGaps[i].Radius,
-                                Inside = false,
-                            });
-                            matched = true;
-                            break;
-                        }
-                    }
-                    if (!matched)
-                    {
-                        Debug.LogWarning("[StuntScoring] gap_corona at plan ("
-                            + p.X + ", " + p.Z + ") has no gap table entry — skipped.");
-                    }
-                }
+                    Centre = new Vector3(
+                        StuntArea.WorldX(NamedGaps[i].PlanX), NamedGaps[i].PlanY,
+                        StuntArea.WorldZ(NamedGaps[i].PlanZ)),
+                    Name = NamedGaps[i].Name,
+                    Points = NamedGaps[i].Points,
+                    Radius = NamedGaps[i].Radius,
+                    Inside = false,
+                });
             }
             namedGapRuns = runs.ToArray();
             loopGapLastHit = new float[StuntArea.LoopCount];
@@ -486,7 +459,10 @@ namespace Groundfire
                 }
 
                 // --- gaps (stunt area only) ---
-                if (StuntGate.IsInStuntArea && StuntArea.IsBuilt)
+                // 2026-12-07 (build #221, Part A): the world check
+                // — a stale flag on Mars must not score gaps (see
+                // StuntCourses.UpdateRingVisibility).
+                if (StuntArea.PlayerInStuntArea() && StuntArea.IsBuilt)
                 {
                     UpdateNamedGaps(pos, airborne);
                 }
@@ -595,7 +571,7 @@ namespace Groundfire
             PlayerPrefs.Save();
             if (centre != Vector3.zero)
             {
-                // First hit recolors the corona gold (§4.4).
+                // First hit recolors the gap marker gold (§4.4).
                 StuntArea.RecolorGapCorona(centre, new Color(1f, 0.8f, 0.25f));
             }
             UpdateHUD();
@@ -869,7 +845,10 @@ namespace Groundfire
             }
 
             string gaps = "";
-            if (StuntGate.IsInStuntArea && StuntArea.IsBuilt && TotalGaps > 0)
+            // 2026-12-07 (build #221, Part A): the world check —
+            // a stale flag on Mars must not show the gap counter
+            // (see StuntCourses.UpdateRingVisibility).
+            if (StuntArea.PlayerInStuntArea() && StuntArea.IsBuilt && TotalGaps > 0)
             {
                 gaps = "GAPS " + GapsHit + "/" + TotalGaps;
             }

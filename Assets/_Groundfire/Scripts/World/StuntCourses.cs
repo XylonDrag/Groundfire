@@ -21,20 +21,22 @@ namespace Groundfire
     /// StuntScoring (spins, flips, airtime, drift, gaps, clean
     /// landings — banked continuously at banked / 50 cash).
     ///
-    /// COURSES (build #103, 2026-12-04, Jesse): the 9 invented #28
-    /// courses are GONE — replaced by CD2 Level One's own two race
-    /// tracks (plan SU; world = origin + plan*1; north = -Z):
-    ///   RaceTrack1 — 11 gates, starting near Spawnpoint1 (1052, 332).
-    ///   RaceTrack2 — 12 gates, starting at (510, 426).
-    /// Gate order: First CheckPoint first, then greedy nearest-neighbour
-    /// (a RECONSTRUCTION — the hierarchy's RaceTrack children order is
-    /// not the race order: First CheckPoint 1 is 4th in it). Gate jumps
-    /// 93-355 m, a coherent track. Each gate's trigger is CD2's own
-    /// BoxCollider: centre (0, 27.5, 0), size (40, 71.9, 4.5) — 40 wide
-    /// x 71.9 tall x 4.5 deep, centred 27.5 m above the cube origin —
-    /// plus the child Plane banner (40 x 56.8). Start = gate 1 moved
-    /// back ~40 m along the gate-1 -> gate-2 direction, on the ground,
-    /// facing gate 1.
+    /// COURSES (build #221, 2026-12-07, Jesse — the CD2 tracks are
+    /// gone with the CD2 meshes): the stunt park's own two courses
+    /// (plan coords; world = origin + plan*1; north = -Z):
+    ///   "Park Loop" — 9 gates, driving, starting on the east leg
+    ///   (1200, 1100) heading north: spiral entry -> deck jump ->
+    ///   big-air -> banked turn exit -> loop top -> half-loop top ->
+    ///   half-pipe -> slalom -> finish. 5:00, target 2,500/gate.
+    ///   "Sky Loop" — 14 rings, FLYING, starting above the west leg
+    ///   (300, 1150, y 90) heading north: 8 rings climbing 90 ->
+    ///   210 m then diving 210 -> 90 m, then 6 slalom rings
+    ///   alternating +/- 30 m lateral at 120-180 m. 1:15, NO score
+    ///   target (a flying run earns no ground tricks — the clean
+    ///   run itself is the win, +10,000 flat, the old sky course's
+    ///   pattern). NOT a true vertical loop: the gate normals are
+    ///   horizontal-only (YawNormal), so a vertical loop would need
+    ///   the plane-crossing pass rule — a follow-up if Jesse wants it.
     ///
     /// GATE PASS RULE (build #103 — a DELIBERATE change from #28's
     /// plane-crossing rule, to be read with it): the gate counts when
@@ -43,21 +45,21 @@ namespace Groundfire
     /// at most 1.4 m/frame at 84 m/s). A plane crossing outside the box
     /// does NOT fail the run — the player can circle back and jump
     /// through it. Rationale: half the gates' box bottoms are above
-    /// ground level (cube_y up to 49.4 m), so high gates REQUIRE ramp
-    /// launches — that IS the stunt-race design. The run still fails
-    /// on takeoff / leaving the area / docking / timer out.
+    /// ground level, so high gates REQUIRE ramp launches — that IS
+    /// the stunt-race design. The run still fails on takeoff /
+    /// landing (mode change) / leaving the area / docking / timer out.
     ///
-    /// GATE HEIGHTS: each gate carries a plan Y — the trigger CUBE's
-    /// y (the box centre is cube_y + 27.5, the box spans
+    /// GATE HEIGHTS: each gate carries a plan Y — the trigger box's
+    /// cube y (the box centre is cube_y + 27.5, the box spans
     /// centre +/- 35.95). The ring visual is a vertical torus (the sky
-    /// course's BuildTorusMesh): radius = half-width (20 m), centre at
-    /// the box centre — it sits inside the banner's span. Next gate
-    /// gold, upcoming cyan, passed green.
+    /// course's BuildTorusMesh): radius = half-width, centre at the
+    /// box centre. Next gate gold, upcoming cyan, passed green.
     ///
-    /// POPUP GATING: the popup only opens in the stunt area, on the
-    /// ground (not flying, not diving), with the area built. The
-    /// player reaches the area through the StuntGate; a fly-in without
-    /// the gate never sees a popup.
+    /// POPUP GATING: the popup only opens in the stunt area, with
+    /// the area built, for a course whose mode matches the player's
+    /// (driving player -> driving course, flying player -> flying
+    /// course). The player reaches the area through the StuntGate;
+    /// a fly-in without the gate never sees a popup.
     /// </summary>
     public class StuntCourses : MonoBehaviour
     {
@@ -79,6 +81,35 @@ namespace Groundfire
         public static int CourseCount
         {
             get { return Courses.Length; }
+        }
+
+        // 2026-12-07 (build #221): NPCs drive — they must never be
+        // given the flying course (they cannot fly rings at 90-210 m).
+        // The driving courses are the FIRST DrivingCourseCount entries
+        // of Courses, so NpcAI picks Random.Range(0, DrivingCourseCount).
+        public static int DrivingCourseCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Courses.Length; i++)
+                {
+                    if (!Courses[i].Flying)
+                    {
+                        n++;
+                    }
+                }
+                return n;
+            }
+        }
+
+        public static bool CourseIsFlying(int courseIndex)
+        {
+            if (courseIndex < 0 || courseIndex >= Courses.Length)
+            {
+                return false;
+            }
+            return Courses[courseIndex].Flying;
         }
 
         public static string CourseName(int courseIndex)
@@ -130,17 +161,16 @@ namespace Groundfire
         // box-entry test in RunUpdate.
         private const float TriggerBoxHalfDepth = 2.25f;
 
-        private const float CourseTimeSeconds = 300f;
         private const int TargetPointsPerGate = 2500;
         private const int BonusScoreStep = 10000;
         private const int BonusCashPerStep = 1000;
 
-        // --- course definitions (plan SU) ---
+        // --- course definitions (plan coords) ---
 
         private struct GateDef
         {
             public float X, Z;      // plan position
-            public float PlanY;     // trigger cube y (SU); box centre = PlanY + 27.5
+            public float PlanY;     // trigger cube y; box centre = PlanY + 27.5
             public float Yaw;       // travel direction (0 S, 90 E, 180 N, 270 W)
             public float HalfWidth; // corridor half-width (m) == ring radius
         }
@@ -149,48 +179,70 @@ namespace Groundfire
         {
             public string Name;
             public float StartX, StartZ, StartYaw;
+            public float StartY;    // absolute world Y of the start (10 = arena floor, 90 = sky)
+            public bool Flying;     // true = a flying course (rings in the air)
+            public float TimeSeconds;
+            public bool HasScoreTarget; // false = clean run pays flat, no target
             public GateDef[] Gates;
         }
 
         // Yaw 180 = north (-Z), 90 = east (+X), 0 = south (+Z), 270 = west.
-        // Gate order is the reconstruction (see the header).
+        // Park Loop gate order follows the driving circuit clockwise
+        // (see StuntParkLayout): spiral entry -> deck jump -> big-air
+        // -> banked turn exit -> loop top -> half-loop top -> half-pipe
+        // -> slalom -> finish. Sky Loop gates run north above the west
+        // leg: climb 90 -> 210, dive 210 -> 90, then slalom.
         private static readonly CourseDef[] Courses = new CourseDef[]
         {
             new CourseDef
             {
-                Name = "RaceTrack1", StartX = 1092.49f, StartZ = 327.09f, StartYaw = -82.56f,
+                Name = "Park Loop", StartX = 1200f, StartZ = 1100f, StartYaw = 180f,
+                StartY = 10f, Flying = false, TimeSeconds = 300f, HasScoreTarget = true,
                 Gates = new GateDef[]
                 {
-                    new GateDef { X = 1052.83f, Z = 332.27f, PlanY = 34.81f, Yaw = -82.56f, HalfWidth = 20f },
-                    new GateDef { X = 933.75f, Z = 347.82f, PlanY = 30.19f, Yaw = 58.50f, HalfWidth = 20f },
-                    new GateDef { X = 1156.41f, Z = 484.26f, PlanY = 29.19f, Yaw = 21.79f, HalfWidth = 20f },
-                    new GateDef { X = 1221.73f, Z = 647.62f, PlanY = 34.91f, Yaw = -38.71f, HalfWidth = 20f },
-                    new GateDef { X = 1098.72f, Z = 801.12f, PlanY = 34.91f, Yaw = -37.72f, HalfWidth = 20f },
-                    new GateDef { X = 889.37f, Z = 1071.79f, PlanY = 33.96f, Yaw = -81.63f, HalfWidth = 20f },
-                    new GateDef { X = 648.60f, Z = 1107.19f, PlanY = 30.86f, Yaw = -122.42f, HalfWidth = 20f },
-                    new GateDef { X = 349.24f, Z = 917.10f, PlanY = 14.10f, Yaw = -161.18f, HalfWidth = 20f },
-                    new GateDef { X = 300.64f, Z = 774.52f, PlanY = 28.59f, Yaw = 146.72f, HalfWidth = 20f },
-                    new GateDef { X = 388.32f, Z = 640.95f, PlanY = 27.26f, Yaw = 117.14f, HalfWidth = 20f },
-                    new GateDef { X = 689.29f, Z = 486.68f, PlanY = 28.26f, Yaw = 117.14f, HalfWidth = 20f },
+                    // Spiral entry (1325, 850): heading south into the helix.
+                    new GateDef { X = 1325f, Z = 850f, PlanY = -7.5f, Yaw = 0f, HalfWidth = 12f },
+                    // Deck jump (1275, 795): mid-air off the 30 m deck, y ~ 33.
+                    new GateDef { X = 1275f, Z = 795f, PlanY = 5.5f, Yaw = 180f, HalfWidth = 10f },
+                    // Big-air (885, 300): mid-gap, y ~ 25.
+                    new GateDef { X = 885f, Z = 300f, PlanY = -2.5f, Yaw = 270f, HalfWidth = 12f },
+                    // Banked turn exit (300, 360): heading south.
+                    new GateDef { X = 300f, Z = 360f, PlanY = -7.5f, Yaw = 0f, HalfWidth = 12f },
+                    // Loop top (300, 700): y = 40.
+                    new GateDef { X = 300f, Z = 700f, PlanY = 12.5f, Yaw = 0f, HalfWidth = 10f },
+                    // Half-loop top (300, 1000): y = 40, exits flying south.
+                    new GateDef { X = 300f, Z = 1000f, PlanY = 12.5f, Yaw = 0f, HalfWidth = 10f },
+                    // Half-pipe (600, 1200): heading east across the pipe.
+                    new GateDef { X = 600f, Z = 1200f, PlanY = -7.5f, Yaw = 90f, HalfWidth = 12f },
+                    // Slalom (950, 1200): mid-slalom, heading east.
+                    new GateDef { X = 950f, Z = 1200f, PlanY = -7.5f, Yaw = 90f, HalfWidth = 8f },
+                    // Finish (1200, 1100): back at the start, heading north.
+                    new GateDef { X = 1200f, Z = 1100f, PlanY = -7.5f, Yaw = 180f, HalfWidth = 12f },
                 }
             },
             new CourseDef
             {
-                Name = "RaceTrack2", StartX = 528.52f, StartZ = 461.93f, StartYaw = -152.41f,
+                Name = "Sky Loop", StartX = 300f, StartZ = 1150f, StartYaw = 180f,
+                StartY = 90f, Flying = true, TimeSeconds = 75f, HasScoreTarget = false,
                 Gates = new GateDef[]
                 {
-                    new GateDef { X = 509.99f, Z = 426.48f, PlanY = 27.87f, Yaw = -152.41f, HalfWidth = 20f },
-                    new GateDef { X = 443.49f, Z = 299.24f, PlanY = 21.12f, Yaw = -99.82f, HalfWidth = 20f },
-                    new GateDef { X = 351.61f, Z = 283.34f, PlanY = 21.12f, Yaw = -16.19f, HalfWidth = 20f },
-                    new GateDef { X = 285.85f, Z = 509.77f, PlanY = 21.12f, Yaw = -27.60f, HalfWidth = 20f },
-                    new GateDef { X = 195.54f, Z = 682.55f, PlanY = 26.65f, Yaw = 34.69f, HalfWidth = 20f },
-                    new GateDef { X = 338.56f, Z = 889.14f, PlanY = 13.18f, Yaw = 54.45f, HalfWidth = 20f },
-                    new GateDef { X = 609.27f, Z = 1082.57f, PlanY = 35.63f, Yaw = 78.02f, HalfWidth = 20f },
-                    new GateDef { X = 743.43f, Z = 1111.04f, PlanY = 29.62f, Yaw = 125.49f, HalfWidth = 20f },
-                    new GateDef { X = 908.83f, Z = 993.10f, PlanY = 49.44f, Yaw = 169.83f, HalfWidth = 20f },
-                    new GateDef { X = 940.08f, Z = 818.83f, PlanY = 31.25f, Yaw = -131.89f, HalfWidth = 20f },
-                    new GateDef { X = 777.93f, Z = 673.37f, PlanY = 22.58f, Yaw = -128.90f, HalfWidth = 20f },
-                    new GateDef { X = 626.58f, Z = 551.26f, PlanY = 27.18f, Yaw = -128.90f, HalfWidth = 20f },
+                    // Climb: 90 -> 210 m (PlanY = ringY - 27.5).
+                    new GateDef { X = 300f, Z = 1050f, PlanY = 92.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 950f, PlanY = 122.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 850f, PlanY = 152.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 750f, PlanY = 182.5f, Yaw = 180f, HalfWidth = 12f },
+                    // Dive: 210 -> 90 m.
+                    new GateDef { X = 300f, Z = 650f, PlanY = 152.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 550f, PlanY = 122.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 450f, PlanY = 92.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 300f, Z = 350f, PlanY = 62.5f, Yaw = 180f, HalfWidth = 12f },
+                    // Slalom: alternating +/- 30 m lateral, 120-180 m.
+                    new GateDef { X = 270f, Z = 300f, PlanY = 92.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 330f, Z = 260f, PlanY = 122.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 270f, Z = 220f, PlanY = 92.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 330f, Z = 180f, PlanY = 122.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 270f, Z = 140f, PlanY = 92.5f, Yaw = 180f, HalfWidth = 12f },
+                    new GateDef { X = 330f, Z = 100f, PlanY = 122.5f, Yaw = 180f, HalfWidth = 12f },
                 }
             },
         };
@@ -216,19 +268,16 @@ namespace Groundfire
         private Material matPassed;
 
         // Build #209 (Jesse — "remove all the blue rings from
-        // mars"): the 23 race gates sit at x 60196..61222, z
-        // 283..1111 — inside the CD2 rect, which is ALSO Mars
-        // land (Mars = Terran +60000 X, WorldForX(x >= 50000)
-        // = Mars). The rings are built once in Awake, so a
-        // player flying over Mars saw all 23 cyan rings. They
-        // are NOT deleted: a Terran player who entered through
-        // the StuntGate still needs them (they are the only gate
+        // mars"): the race gates sit inside the CD2 rect, which is
+        // ALSO Mars land (Mars = Terran +60000 X, WorldForX(x >=
+        // 50000) = Mars). The rings are built once in Awake, so a
+        // player flying over Mars saw all the cyan rings. They are
+        // NOT deleted: a Terran player who entered through the
+        // StuntGate still needs them (they are the only gate
         // visuals). Instead they render only for a stunt-area
-        // player physically inside the rect — IsInStuntArea is
-        // set only by the Terran gate transit / a Terran save in
-        // the rect, never by flying in from Mars — so on Mars
-        // they are never rendered. Cached so SetActive runs
-        // only on a change, not every frame.
+        // player physically inside the rect — and (build #221) only
+        // on Terran (see UpdateRingVisibility). Cached so SetActive
+        // runs only on a change, not every frame.
         private bool ringsVisible;
 
         // --- run state ---
@@ -282,8 +331,9 @@ namespace Groundfire
             if (popupOpen)
             {
                 // Auto-dismiss if the player drives away, leaves the
-                // stunt area, docks, pauses, or another modal takes over.
-                bool dismiss = vc == null || !CanPrompt()
+                // stunt area, docks, pauses, changes mode (lands /
+                // takes off), or another modal takes over.
+                bool dismiss = vc == null || popupCourse < 0 || !CanPrompt(popupCourse)
                     || Vector3.Distance(vc.transform.position, courseStarts[popupCourse])
                         > PopupDismissDistance;
                 if (dismiss)
@@ -305,14 +355,24 @@ namespace Groundfire
             {
                 declinedCourse = -1;
             }
-            if (vc == null || !CanPrompt())
+            if (vc == null)
             {
                 return;
             }
+            // Nearest course whose mode matches the player's
+            // (driving player -> driving course, flying player ->
+            // flying course) — a driving player on the ground
+            // below the Sky Loop start must never be offered it,
+            // and a flying player above the Park Loop start must
+            // never be offered that one.
             int nearest = -1;
             float nearestDist = PopupRadius;
             for (int i = 0; i < Courses.Length; i++)
             {
+                if (!CanPrompt(i))
+                {
+                    continue;
+                }
                 float d = Vector3.Distance(vc.transform.position, courseStarts[i]);
                 if (d <= nearestDist)
                 {
@@ -343,8 +403,12 @@ namespace Groundfire
                 CourseDef def = Courses[c];
                 float sx = StuntArea.WorldX(def.StartX);
                 float sz = StuntArea.WorldZ(def.StartZ);
-                float sy = GroundHeight.At(sx, sz, 0f);
-                courseStarts[c] = new Vector3(sx, sy, sz);
+                // 2026-12-07 (build #221): the start Y is explicit
+                // in the def — the arena floor (10) for a driving
+                // course, the sky (90) for a flying one. GroundHeight
+                // would return the floor for both (the flying start
+                // is in the air, not on the ground).
+                courseStarts[c] = new Vector3(sx, def.StartY, sz);
                 Gate[] gates = new Gate[def.Gates.Length];
                 for (int g = 0; g < def.Gates.Length; g++)
                 {
@@ -355,7 +419,7 @@ namespace Groundfire
                     // BoxCollider, centre (0, 27.5, 0), size (40, 71.9,
                     // 4.5): 40 wide x 71.9 tall x 4.5 deep, centred
                     // 27.5 m above the cube origin (PlanY). The ring
-                    // visual sits at the box centre (radius 20 m).
+                    // visual sits at the box centre (radius = half-width).
                     float centreY = StuntArea.WorldY(gd.PlanY + 27.5f);
                     Gate gate = new Gate();
                     gate.Normal = YawNormal(gd.Yaw);
@@ -473,7 +537,18 @@ namespace Groundfire
 
         private void UpdateRingVisibility(VehicleController vc)
         {
-            bool show = vc != null && StuntGate.IsInStuntArea
+            // 2026-12-07 (build #221, Part A — the #209 fix did not
+            // hold): the world check. #209 gated on the flag + the
+            // rect, but the flag is set by the Terran gate transit
+            // and cleared ONLY by the return gate — a player who
+            // gates in, then travels to Mars (jumpgate/Khador never
+            // clears the flag), then stands on Mars land inside the
+            // rect satisfied all three #209 conditions and the rings
+            // rendered on Mars. PlayerInStuntArea is flag AND
+            // CurrentWorld == Terran (the #213 pattern), so the
+            // rings render only for a Terran player actually in
+            // the stunt area.
+            bool show = vc != null && StuntArea.PlayerInStuntArea()
                 && StuntArea.Contains(vc.transform.position.x, vc.transform.position.z);
             if (show == ringsVisible)
             {
@@ -497,8 +572,10 @@ namespace Groundfire
             // The courses live in the stunt area — a YES tap from
             // anywhere else (it cannot normally happen: the popup
             // only opens there) is refused, not teleported into the
-            // wrong world.
-            if (!StuntGate.IsInStuntArea || !StuntArea.IsBuilt)
+            // wrong world. 2026-12-07 (build #221, Part A): the
+            // world check — a stale flag on Mars must not start a
+            // run (see UpdateRingVisibility).
+            if (!StuntArea.PlayerInStuntArea() || !StuntArea.IsBuilt)
             {
                 ShowToast("The course is in the stunt area", 2f);
                 return;
@@ -511,7 +588,7 @@ namespace Groundfire
                 controls.ClosePickers();
             }
             LoadoutPanel.HideIfOpen();
-            // The player drives the course manually — drop any
+            // The player drives/flies the course manually — drop any
             // autopilot + station lock first, and clear a latched
             // STOP so the drive cannot stall on it.
             if (vc.IsAutopilotActive)
@@ -524,25 +601,46 @@ namespace Groundfire
                 lockSystem.ClearLock();
             }
             MobileControls.ClearStopLatch();
-            // Ground courses: land first if somehow flying (the popup
-            // never opens while flying — this is belt and braces).
-            if (vc.IsDiving)
+            CourseDef def = Courses[course];
+            if (def.Flying)
             {
-                vc.ExitDiveToFly();
+                // Flying course: be flying at the start (the popup
+                // only opens while flying — this is belt and braces).
+                // TeleportPlayer does not snap to ground, so the
+                // player stays airborne at the start altitude.
+                if (vc.IsDiving)
+                {
+                    vc.ExitDiveToFly();
+                }
+                if (!vc.IsFlying)
+                {
+                    vc.ToggleFly();
+                }
             }
-            if (vc.IsFlying)
+            else
             {
-                vc.ToggleFly();
+                // Ground course: land first if somehow flying (the popup
+                // never opens while flying — this is belt and braces).
+                if (vc.IsDiving)
+                {
+                    vc.ExitDiveToFly();
+                }
+                if (vc.IsFlying)
+                {
+                    vc.ToggleFly();
+                }
             }
             Vector3 start = courseStarts[course];
-            float yaw = Courses[course].StartYaw;
+            float yaw = def.StartYaw;
             JumpGateSystem.TeleportPlayer(start, yaw, false);
             runActive = true;
             activeCourse = course;
             nextGate = 0;
-            runTimeLeft = CourseTimeSeconds;
+            runTimeLeft = def.TimeSeconds;
             lastStatusString = null;
-            int target = courseGates[course].Length * TargetPointsPerGate;
+            int target = def.HasScoreTarget
+                ? courseGates[course].Length * TargetPointsPerGate
+                : 0;
             if (StuntScoring.Instance != null)
             {
                 StuntScoring.Instance.BeginCourseRun(target);
@@ -554,8 +652,18 @@ namespace Groundfire
                 statusText.gameObject.SetActive(true);
             }
             UpdateStatusText();
-            ShowToast(Courses[course].Name + " — " + courseGates[course].Length
-                + " gates, 5:00 — score " + target.ToString("N0") + " stunt points!", 3f);
+            if (def.HasScoreTarget)
+            {
+                ShowToast(def.Name + " — " + courseGates[course].Length
+                    + " gates, " + FormatTime(def.TimeSeconds) + " — score "
+                    + target.ToString("N0") + " stunt points!", 3f);
+            }
+            else
+            {
+                ShowToast(def.Name + " — " + courseGates[course].Length
+                    + " rings, " + FormatTime(def.TimeSeconds)
+                    + " — fly through every ring in order!", 3f);
+            }
         }
 
         private void RunUpdate()
@@ -580,18 +688,31 @@ namespace Groundfire
                 FailRun("Course failed — left the stunt area");
                 return;
             }
-            if (vc.IsFlying)
+            CourseDef def = Courses[activeCourse];
+            if (def.Flying)
             {
-                // Driving courses: taking off is not driving them.
-                FailRun("Course failed — took off");
-                return;
+                // Flying course: landing is not flying it.
+                if (!vc.IsFlying)
+                {
+                    FailRun("Course failed — landed");
+                    return;
+                }
+            }
+            else
+            {
+                // Driving course: taking off is not driving it.
+                if (vc.IsFlying)
+                {
+                    FailRun("Course failed — took off");
+                    return;
+                }
             }
             if (JumpGateSystem.IsInSpace || MineGateway.IsUnderground)
             {
                 FailRun("Course failed");
                 return;
             }
-            // Build #29: 5-minute timer — running out fails the run.
+            // Build #29: run timer — running out fails the run.
             runTimeLeft -= Time.deltaTime;
             if (runTimeLeft <= 0f)
             {
@@ -602,7 +723,7 @@ namespace Groundfire
             }
             UpdateStatusText();
             // Box entry for the next gate only (gates are sequential
-            // — the player must drive through them in order). The gate
+            // — the player must drive/fly through them in order). The gate
             // counts when the player's position is INSIDE the real
             // trigger box (40 wide x 71.9 tall x 4.5 deep): lateral
             // distance from the centre at most the half-width, along
@@ -644,6 +765,20 @@ namespace Groundfire
             {
                 // AddCredits plays the reward chime.
                 gameManager.AddCredits(RewardCredits);
+            }
+            CourseDef def = Courses[activeCourse];
+            if (!def.HasScoreTarget)
+            {
+                // Flying course: no score target (a flying run earns
+                // no ground tricks) — the clean run itself is the
+                // win, +10,000 flat, the old sky course's pattern.
+                if (StuntScoring.Instance != null)
+                {
+                    StuntScoring.Instance.EndCourseRun(true);
+                }
+                ShowToast("COURSE COMPLETE — +10,000 credits!", 4f);
+                EndRun();
+                return;
             }
             // Build #29: the run's stunt score settles here — the
             // open sequence banks at once so the score is final.
@@ -714,7 +849,7 @@ namespace Groundfire
             string text = Courses[activeCourse].Name + " — GATE "
                 + (nextGate + 1) + "/" + courseGates[activeCourse].Length
                 + "  —  " + FormatTime(runTimeLeft);
-            if (StuntScoring.Instance != null)
+            if (Courses[activeCourse].HasScoreTarget && StuntScoring.Instance != null)
             {
                 text += "  —  " + StuntScoring.Instance.CourseRunScore.ToString("N0")
                     + "/" + StuntScoring.Instance.CourseRunTarget.ToString("N0");
@@ -742,7 +877,7 @@ namespace Groundfire
             }
         }
 
-        private bool CanPrompt()
+        private bool CanPrompt(int courseIndex)
         {
             VehicleController vc = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle
@@ -776,13 +911,26 @@ namespace Groundfire
             {
                 return false;
             }
-            // Ground courses, in the stunt area only: the player must
-            // be driving (not flying, not diving) and the area built.
-            if (vc.IsFlying || vc.IsDiving)
+            // 2026-12-07 (build #221): the course's mode must match
+            // the player's — a driving course needs a driving player,
+            // a flying course needs a flying player. Diving prompts
+            // for neither (underwater is not the stunt area).
+            if (vc.IsDiving)
             {
                 return false;
             }
-            if (!StuntGate.IsInStuntArea || !StuntArea.IsBuilt)
+            if (courseIndex < 0 || courseIndex >= Courses.Length)
+            {
+                return false;
+            }
+            if (Courses[courseIndex].Flying != vc.IsFlying)
+            {
+                return false;
+            }
+            // 2026-12-07 (build #221, Part A): the world check —
+            // a stale flag on Mars must not offer a run (see
+            // UpdateRingVisibility).
+            if (!StuntArea.PlayerInStuntArea() || !StuntArea.IsBuilt)
             {
                 return false;
             }
@@ -804,12 +952,25 @@ namespace Groundfire
             popupOpen = true;
             if (questionText != null)
             {
-                int target = courseGates[courseIndex].Length * TargetPointsPerGate;
-                questionText.text = Courses[courseIndex].Name + "\n"
-                    + courseGates[courseIndex].Length
-                    + " gates — 10,000 credits for a clean run.\n5:00 on the clock, target "
-                    + target.ToString("N0")
-                    + " stunt points.\nDrive through every gate in order — miss one and the run fails.";
+                CourseDef def = Courses[courseIndex];
+                if (def.HasScoreTarget)
+                {
+                    int target = courseGates[courseIndex].Length * TargetPointsPerGate;
+                    questionText.text = def.Name + "\n"
+                        + courseGates[courseIndex].Length
+                        + " gates — 10,000 credits for a clean run.\n"
+                        + FormatTime(def.TimeSeconds) + " on the clock, target "
+                        + target.ToString("N0")
+                        + " stunt points.\nDrive through every gate in order — miss one and the run fails.";
+                }
+                else
+                {
+                    questionText.text = def.Name + "\n"
+                        + courseGates[courseIndex].Length
+                        + " rings — 10,000 credits for a clean run.\n"
+                        + FormatTime(def.TimeSeconds)
+                        + " on the clock.\nFly through every ring in order — miss one and the run fails.";
+                }
             }
             if (popupObj != null)
             {

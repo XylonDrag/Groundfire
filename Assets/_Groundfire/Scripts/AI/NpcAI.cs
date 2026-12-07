@@ -760,7 +760,7 @@ namespace Groundfire
         /// the crash drive area): true for a stunt-area NPC
         /// (NpcSpawner's stunt manifest). A stunt NPC prioritises
         /// stunts while wandering in the area — ground NPCs drive
-        /// the real RaceTrack1/2 courses (UpdateStuntCourse),
+        /// the real Park Loop course (UpdateStuntCourse),
         /// flyers orbit over the area and run the air maneuvers
         /// (UpdateOrbit's maneuver state) — instead of the land
         /// wander. Combat is unchanged: a stunt NPC that turns
@@ -911,9 +911,10 @@ namespace Groundfire
         }
 
         // --- stunt-area state (build #103) ---
-        // Course driving: which real track (0 = RaceTrack1,
-        // 1 = RaceTrack2) and which gate of it the NPC is
-        // steering for; the gate positions are cached per
+        // Course driving: which real track (0 = Park Loop, the
+        // only driving course — the flying Sky Loop is never
+        // picked, see PickStuntCourse) and which gate of it the
+        // NPC is steering for; the gate positions are cached per
         // course pick (StuntCourses.RaceGatePositions allocates).
         private int stuntCourseIndex = -1;
         private int stuntGateIndex;
@@ -2267,7 +2268,7 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-04 (build #103, Jesse — NPCs do the stunts):
         /// the stunt course drive — a ground stunt NPC's Wander
-        /// priority. It picks a real track (RaceTrack1/2) and
+        /// priority. It picks a real track (the Park Loop) and
         /// steers through its gates in order (gate (x,z) from
         /// StuntCourses.RaceGatePositions — cached per course
         /// pick), advancing when within StuntGateReachDistance
@@ -2406,10 +2407,15 @@ namespace Groundfire
         /// <summary>Pick a random real track and cache its gate
         /// positions (world x,z, in order). A null / empty result
         /// (courses not built yet) is kept, so the caller falls
-        /// back to a roam point until the gates arrive.</summary>
+        /// back to a roam point until the gates arrive. 2026-12-07
+        /// (build #221): driving courses ONLY — the flying course
+        /// ("Sky Loop", rings at 90-210 m) is not drivable, and a
+        /// ground NPC given it would steer at rings it can never
+        /// reach. DrivingCourseCount counts the driving courses
+        /// (the first N entries of Courses).</summary>
         private void PickStuntCourse()
         {
-            stuntCourseIndex = UnityEngine.Random.Range(0, StuntCourses.CourseCount);
+            stuntCourseIndex = UnityEngine.Random.Range(0, StuntCourses.DrivingCourseCount);
             stuntGateIndex = 0;
             stuntGatePositions = StuntCourses.RaceGatePositions(stuntCourseIndex);
         }

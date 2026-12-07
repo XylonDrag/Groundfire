@@ -427,13 +427,15 @@ namespace Groundfire
             brakingAfterArrival = true;
         }
 
-        // The new arrival with its ground height (terrain ~12.7 m at
-        // Spawnpoint1) — used by the #103 save migration, so a moved save
-        // lands on the ground even if the restore path never snaps it.
+        // The new arrival with its ground height — the arena floor
+        // (FloorY), not the LVL1 terrain (which rises to 162 m in
+        // the rect and is hidden while in the area). Used by the
+        // #103 save migration, so a moved save lands on the ground
+        // even if the restore path never snaps it.
         private static Vector3 NewArrivalPosition()
         {
             return new Vector3(StuntArrivalPosition.x,
-                TerrainGenerator.SampleHeight(StuntArrivalPosition.x, StuntArrivalPosition.z),
+                StuntParkLayout.FloorY,
                 StuntArrivalPosition.z);
         }
 
@@ -522,7 +524,13 @@ namespace Groundfire
         private void BuildGate(Vector2 gateXZ, float yaw, string name, bool isReturn,
             out Material discMat)
         {
-            float groundY = TerrainGenerator.SampleHeight(gateXZ.x, gateXZ.y);
+            // 2026-12-07 (build #221): the return gate sits on the
+            // arena floor (FloorY), not the LVL1 terrain — the
+            // terrain is hidden while in the area and rises to 162 m
+            // in the rect. The Terran gate is Terran land, unchanged.
+            float groundY = isReturn
+                ? StuntParkLayout.FloorY
+                : TerrainGenerator.SampleHeight(gateXZ.x, gateXZ.y);
             GameObject root = new GameObject(name);
             root.transform.position = new Vector3(gateXZ.x, groundY, gateXZ.y);
             root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);

@@ -4700,7 +4700,12 @@ namespace Groundfire
             // area the Groundfire boost below is untouched. The
             // stunt drain never starts a lockout: leaving the area
             // mid-boost just stops boosting (stuntBoostWasActive).
-            bool inStuntArea = IsPlayerVehicle && StuntGate.IsInStuntArea;
+            // 2026-12-07 (build #221, Part A): the world check —
+            // a stale flag on Mars must not grant the CD2 boost
+            // (no booster needed) on Mars land. PlayerInStuntArea
+            // is flag AND CurrentWorld == Terran (the #213
+            // pattern — see StuntCourses.UpdateRingVisibility).
+            bool inStuntArea = IsPlayerVehicle && StuntArea.PlayerInStuntArea();
             bool wantBoost = IsPlayerVehicle && InputProvider.BoostHeld
                 // 2026-12-01 (Jesse): BOOST only works with a
                 // booster fitted — a GoF2 booster (Linear +60% up
