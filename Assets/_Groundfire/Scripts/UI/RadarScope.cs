@@ -530,11 +530,18 @@ namespace Groundfire
         // N'arrki (Vossk), Zhar'vox (Void), matching the DEST /
         // KAHDOR long names and the garage headers. The Void
         // station reuses the Vossk mesh re-skinned pink.
+        // 2026-12-07 (build #210): Mars reads "Lowell" — the
+        // Mars station is the Binon mesh, but Binon is the
+        // Terran station's name.
         private static string StationNameFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
                 return "Zhar'vox";
+            }
+            if (world == WorldId.Mars)
+            {
+                return "Lowell";
             }
             return world == WorldId.Vossk ? "N'arrki" : "Binon Station";
         }

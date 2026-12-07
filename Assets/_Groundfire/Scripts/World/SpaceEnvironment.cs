@@ -1949,8 +1949,8 @@ namespace Groundfire
             gz.Radius = StationMaterials.DockZoneRadiusFor(world);
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // twin — Town = MarsDusthaven, so the station shows as
-            // "Space Station" in the DEST/KAHDOR pickers
-            // (TargetLockSystem) and on the radar (RadarScope).
+            // "Lowell" in the DEST/KAHDOR pickers (TargetLockSystem,
+            // build #210) and on the radar (RadarScope).
             gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : TownId.Dusthaven;
         }
     }

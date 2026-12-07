@@ -5305,57 +5305,56 @@ namespace Groundfire
                     return "Dusk'ral";
                 case TownId.VoidMineEastDrift:
                     return "Mirr'shak";
-                // 2026-12-06 (build #186 — Martian Prime): the
-                // Mars mirror towns carry their Terran display
-                // names (no invented Mars names — a #174-style
-                // rename is a follow-up for Jesse to call). Without
-                // these the default below read "Dusthaven" for
-                // EVERY Mars town in the garage header and the
+                // 2026-12-07 (build #210 — Jesse: all-new Martian
+                // names): the Mars mirror towns carry invented
+                // Martian names (real Mars features / mythology).
+                // Without these the default below read "Dusthaven"
+                // for EVERY Mars town in the garage header and the
                 // best-buy / best-sell rows.
                 case TownId.MarsDusthaven:
-                    return "Dusthaven";
+                    return "Ares";
                 case TownId.MarsIronFlats:
-                    return "Iron Flats";
+                    return "Tharsis";
                 case TownId.MarsRustport:
-                    return "Rustport";
+                    return "Syrtis";
                 case TownId.MarsOilRig:
-                    return "Oil Rig";
+                    return "Utopia";
                 case TownId.MarsSkyStation:
-                    return "Sky Station";
+                    return "Phobos";
                 case TownId.MarsWaterStation:
-                    return "Water Station";
+                    return "Acidalia";
                 case TownId.MarsWaterStationNorth:
-                    return "North Water Station";
+                    return "Chryse";
                 case TownId.MarsWaterStationEast:
-                    return "East Water Station";
+                    return "Xanthe";
                 case TownId.MarsWaterStationWest:
-                    return "West Water Station";
+                    return "Arabia";
                 case TownId.MarsDeepStationNorth:
-                    return "North Deep Station";
+                    return "Erebus";
                 case TownId.MarsDeepStationEast:
-                    return "East Deep Station";
+                    return "Jezero";
                 case TownId.MarsDeepStationWest:
-                    return "West Deep Station";
+                    return "Gale";
                 case TownId.MarsDeepStationSouth:
-                    return "South Deep Station";
+                    return "Gusev";
                 case TownId.MarsDeepStationAbyss:
-                    return "Abyss Deep Station";
+                    return "Valles";
                 case TownId.MarsTimberfall:
-                    return "Timberfall";
+                    return "Elysium";
                 case TownId.MarsGoldfield:
-                    return "Goldfield";
+                    return "Hellas";
                 case TownId.MarsCanopy:
-                    return "Canopy";
+                    return "Argyre";
                 case TownId.MarsFrostholm:
-                    return "Frostholm";
+                    return "Meridiani";
                 case TownId.MarsStonepeak:
-                    return "Stonepeak";
+                    return "Olympus";
                 case TownId.MarsMineCentral:
-                    return "Mine Central";
+                    return "Schiaparelli";
                 case TownId.MarsMineWestDrift:
-                    return "West Drift";
+                    return "Noctis";
                 case TownId.MarsMineEastDrift:
-                    return "East Drift";
+                    return "Tartarus";
                 default:
                     return "Dusthaven";
             }
@@ -5422,9 +5421,11 @@ namespace Groundfire
             }
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // space dock's zone carries Town = MarsDusthaven too —
-            // x > 64000 (the Mars space box) reads "Space Station",
-            // otherwise the real Dusthaven. No moon on Mars, so no
-            // moon-pad branch.
+            // x > 64000 (the Mars space box) reads "Lowell" (build
+            // #210 — the Mars space station's name; the mesh is
+            // Binon, but Binon is the Terran station's name),
+            // otherwise the real town (Ares). No moon on Mars, so
+            // no moon-pad branch.
             if (town == TownId.MarsDusthaven)
             {
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
@@ -5432,7 +5433,7 @@ namespace Groundfire
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
                     if (pos.x > 64000f)
                     {
-                        return "Space Station";
+                        return "Lowell";
                     }
                 }
                 return TownName(town);

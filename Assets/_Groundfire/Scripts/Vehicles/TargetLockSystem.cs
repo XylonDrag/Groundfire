@@ -624,11 +624,14 @@ namespace Groundfire
                         dest.Name = "Mirr'shak";
                         dest.Kind = StationKind.Mine;
                         break;
-                    // 2026-12-06 (build #186 — Martian Prime):
-                    // the 22 Mars mirror towns — same kinds as
-                    // their Terran twins, Terran display names
-                    // (no invented Mars names — a #174-style
-                    // rename is a follow-up for Jesse to call).
+                    // 2026-12-07 (build #210 — Jesse: all-new Martian
+                    // names): the 22 Mars mirror towns — same kinds as
+                    // their Terran twins, invented Martian names
+                    // (real Mars features / mythology), matching the
+                    // garage header and the mission board. The Mars
+                    // space dock reads "Lowell" (Percival Lowell —
+                    // the Mars space station is the Binon mesh, but
+                    // Binon is the Terran station's name).
                     // Only the 8 ground towns + SkyStation are
                     // ever BUILT — the water/deep/mine/oil-rig
                     // cases below are dormant until a builder
@@ -643,97 +646,97 @@ namespace Groundfire
                     case TownId.MarsDusthaven:
                         if (pos.x > 64000f)
                         {
-                            dest.Name = "Space Station";
+                            dest.Name = "Lowell";
                             dest.Kind = StationKind.Space;
                         }
                         else
                         {
-                            dest.Name = "Dusthaven";
+                            dest.Name = "Ares";
                             dest.Kind = StationKind.Ground;
                         }
                         break;
                     case TownId.MarsIronFlats:
-                        dest.Name = "Iron Flats";
+                        dest.Name = "Tharsis";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsRustport:
-                        dest.Name = "Rustport";
+                        dest.Name = "Syrtis";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsOilRig:
-                        dest.Name = "Oil Rig";
+                        dest.Name = "Utopia";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsSkyStation:
-                        dest.Name = "Sky Station";
+                        dest.Name = "Phobos";
                         dest.Kind = StationKind.Sky;
                         break;
                     case TownId.MarsWaterStation:
-                        dest.Name = "Water Station";
+                        dest.Name = "Acidalia";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsWaterStationNorth:
-                        dest.Name = "North Water Station";
+                        dest.Name = "Chryse";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsWaterStationEast:
-                        dest.Name = "East Water Station";
+                        dest.Name = "Xanthe";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsWaterStationWest:
-                        dest.Name = "West Water Station";
+                        dest.Name = "Arabia";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsDeepStationNorth:
-                        dest.Name = "North Deep Station";
+                        dest.Name = "Erebus";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsDeepStationEast:
-                        dest.Name = "East Deep Station";
+                        dest.Name = "Jezero";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsDeepStationWest:
-                        dest.Name = "West Deep Station";
+                        dest.Name = "Gale";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsDeepStationSouth:
-                        dest.Name = "South Deep Station";
+                        dest.Name = "Gusev";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsDeepStationAbyss:
-                        dest.Name = "Abyss Deep Station";
+                        dest.Name = "Valles";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.MarsTimberfall:
-                        dest.Name = "Timberfall";
+                        dest.Name = "Elysium";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsGoldfield:
-                        dest.Name = "Goldfield";
+                        dest.Name = "Hellas";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsCanopy:
-                        dest.Name = "Canopy";
+                        dest.Name = "Argyre";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsFrostholm:
-                        dest.Name = "Frostholm";
+                        dest.Name = "Meridiani";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsStonepeak:
-                        dest.Name = "Stonepeak";
+                        dest.Name = "Olympus";
                         dest.Kind = StationKind.Ground;
                         break;
                     case TownId.MarsMineCentral:
-                        dest.Name = "Mine Central";
+                        dest.Name = "Schiaparelli";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.MarsMineWestDrift:
-                        dest.Name = "West Drift";
+                        dest.Name = "Noctis";
                         dest.Kind = StationKind.Mine;
                         break;
                     case TownId.MarsMineEastDrift:
-                        dest.Name = "East Drift";
+                        dest.Name = "Tartarus";
                         dest.Kind = StationKind.Mine;
                         break;
                     default:
