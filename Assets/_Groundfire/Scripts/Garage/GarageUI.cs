@@ -410,11 +410,13 @@ namespace Groundfire
             // 2026-12-04 (build #110 — Jesse): the touch canvas
             // must be back at its normal order when the garage
             // closes. A picker opened over the garage raises it to
-            // 120 (SetTouchCanvasAboveGarage); only the picker
-            // closes restored it, so a garage closed by any other
-            // path left the HUD buttons rendering over the panel —
-            // the overlap in Jesse's screenshot. Restore it here,
-            // unconditionally, on every close.
+            // 120 (SetTouchCanvasAboveGarage — KAHDOR picker,
+            // galaxy map, world map; the DEST picker has its own
+            // canvas since build #205 and never raises it); only
+            // the picker closes restored it, so a garage closed
+            // by any other path left the HUD buttons rendering
+            // over the panel — the overlap in Jesse's screenshot.
+            // Restore it here, unconditionally, on every close.
             if (MobileControls.IsCreated)
             {
                 MobileControls.Instance.SetTouchCanvasAboveGarage(false);

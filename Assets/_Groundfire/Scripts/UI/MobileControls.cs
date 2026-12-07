@@ -436,12 +436,14 @@ namespace Groundfire
         // destination from TargetLockSystem's live list (stations
         // nearest-first + Jumpgate last); tapping one engages the
         // autopilot through the same path AUTO uses. The picker
-        // is a plain child of the touch canvas (build 85 revert
-        // — see BuildDestPicker); it hides with the rest of the
-        // touch controls because every hide path calls
-        // CloseDestPicker explicitly (pause / garage / main menu
-        // / photo mode).
+        // lives on its own runtime canvas (sortingOrder 120, see
+        // BuildDestPicker) — NOT a child of the touch canvas, so
+        // it survives the hangar hiding the touch controls (build
+        // #205). It still hides with the rest of the controls
+        // because every hide path calls CloseDestPicker explicitly
+        // (pause / garage / main menu / photo mode).
         private Button destButton;
+        private GameObject destPickerCanvasObj;
         private GameObject destPickerObj;
         private Transform destPickerContent;
         private ScrollRect destPickerScroll;
@@ -452,18 +454,21 @@ namespace Groundfire
         // clears it (CloseDestPicker).
         private bool destPickerFromGarage;
         // 2026-12-02 (Jesse): KAHDOR picker — the same modal
-        // shape as the DEST picker (a plain child of the touch
-        // canvas, build 85 revert — see BuildDestPicker),
-        // listing the same live destinations; a row tap opens
-        // the portal and jumps instead of engaging the
-        // autopilot. No from-garage flag: the KAHDOR button
-        // never shows in the garage.
+        // shape as the DEST picker (dim blocker, centred panel,
+        // title, X, scrollable rows). It is still a plain child
+        // of the touch canvas (build 85 revert — see
+        // BuildDestPicker), unlike DEST since build #205, which
+        // has its own canvas. A row tap opens the portal and
+        // jumps instead of engaging the autopilot. No
+        // from-garage flag: the KAHDOR button never shows in
+        // the garage.
         private GameObject kahdorPickerObj;
         private Transform kahdorPickerContent;
         private ScrollRect kahdorPickerScroll;
         // 2026-12-02 (Jesse): galaxy map (build 19) — a plain
-        // child of the touch canvas like the pickers (build 85
-        // revert — see BuildDestPicker), data-driven rows from
+        // child of the touch canvas like the KAHDOR picker
+        // (build 85 revert — see BuildDestPicker; DEST has its
+        // own canvas since build #205), data-driven rows from
         // GalaxyTravel.Homeworlds, so the third, fourth, …
         // homeworlds slot in by appending to that list. The map
         // buttons (GALAXY MAP + WORLD MAP) are poll-gated like
@@ -5605,8 +5610,10 @@ namespace Groundfire
             catch (System.Exception e)
             {
                 Debug.LogException(e);
+                destPickerCanvasObj = null;
                 destPickerObj = null;
                 destPickerContent = null;
+                destPickerScroll = null;
             }
             try { BuildKahdorPicker(); }
             catch (System.Exception e)
@@ -5699,9 +5706,11 @@ namespace Groundfire
         // built fresh on every open from TargetLockSystem's live
         // list, so stations added while playing show up. Built
         // hidden; OpenDestPicker shows it.
-        /// <summary>Build 85: the touch canvas root — the pickers
-        /// and the world map parent to it (no own canvas, see
-        /// BuildDestPicker). Null until BuildUI runs.</summary>
+        /// <summary>Build 85: the touch canvas root — the KAHDOR
+        /// picker, galaxy map and world map parent to it (no own
+        /// canvas, see BuildDestPicker). The DEST picker has its
+        /// own canvas since build #205. Null until BuildUI
+        /// runs.</summary>
         public Transform TouchCanvasTransform
         {
             get { return canvasObj != null ? canvasObj.transform : null; }
@@ -5710,13 +5719,15 @@ namespace Groundfire
         /// <summary>Build 85: raise the touch canvas above the
         /// garage canvas (100) while a picker / map is open over
         /// the garage, so the garage panel cannot hide it (the
-        /// pickers are touch-canvas children again — see
-        /// BuildDestPicker). From the HUD the garage is closed
-        /// and no raise is needed; the touch canvas is already
-        /// the top gameplay canvas. Restored to 50 on close.
-        /// The picker's own dim blocker is a later sibling on
-        /// the same canvas, so it sits above the HUD buttons
-        /// and eats their touches while the picker is open.</summary>
+        /// KAHDOR picker, galaxy map and world map are
+        /// touch-canvas children — see BuildDestPicker). The DEST
+        /// picker no longer uses this (build #205: it has its own
+        /// canvas). From the HUD the garage is closed and no raise
+        /// is needed; the touch canvas is already the top gameplay
+        /// canvas. Restored to 50 on close. The picker's own dim
+        /// blocker is a later sibling on the same canvas, so it
+        /// sits above the HUD buttons and eats their touches
+        /// while the picker is open.</summary>
         public void SetTouchCanvasAboveGarage(bool above)
         {
             if (touchCanvas == null)
@@ -5728,144 +5739,181 @@ namespace Groundfire
 
         private void BuildDestPicker()
         {
-            // 2026-12-04 (build 85): REGRESSION REVERT — the
-            // picker is a plain child of the touch canvas
-            // (sortingOrder 50) again, the shape it had on
-            // 2026-12-01 when DEST provably worked on Jesse's
-            // phone (video: picker opened, Water Station tap
-            // engaged). Build 23 moved it to its own runtime
-            // canvas (sortingOrder 120) and the pickers have
-            // failed to build with the same "…unavailable"
-            // toast ever since — in BuildUI and on the on-demand
-            // retry, through the build-24 X-button fix and the
-            // build-83/84 hardening. The own-canvas move is the
-            // only structural change to the picker construction
-            // in that window, and every call in it also appears
-            // in working builders (garage canvas + scroll, HUD
-            // canvas), so the failure is in the own-canvas
-            // configuration itself, not in any one call. The
-            // garage-covering problem build 23 was solving
-            // (garage canvas 100 hides the touch canvas 50) is
-            // solved differently now: OpenDestPicker raises the
-            // touch canvas to 120 while the picker is open over
-            // the garage (SetTouchCanvasAboveGarage).
-            destPickerObj = new GameObject("DestPicker");
-            destPickerObj.transform.SetParent(canvasObj.transform, false);
-            RectTransform pickerRect = destPickerObj.AddComponent<RectTransform>();
-            pickerRect.anchorMin = Vector2.zero;
-            pickerRect.anchorMax = Vector2.one;
-            pickerRect.offsetMin = Vector2.zero;
-            pickerRect.offsetMax = Vector2.zero;
-
-            // Dim blocker: taps outside the panel close the popup.
-            // It is a sibling UNDER the panel (added first), so
-            // taps on the panel never reach it.
-            TryBuildChrome("DestPicker blocker", () =>
+            // 2026-12-07 (build #205, Jesse): the picker lives on
+            // its OWN runtime canvas (sortingOrder 120) again —
+            // the SaveSlotPicker shape (separate canvas GameObject,
+            // Canvas + CanvasScaler 1280x720 / match 0.5 +
+            // GraphicRaycaster, ScreenSpaceOverlay). Build 85
+            // reverted it to a plain child of the touch canvas to
+            // fix the "…unavailable" build failures, but that
+            // shape broke the garage path completely: opening a
+            // hangar calls HangarView.Show, which calls
+            // MobileControls.SetVisible(false), which deactivates
+            // the WHOLE touch canvas — so the picker, as its
+            // child, could never show from any hangar, however
+            // high the canvas was raised (the build-85 raise only
+            // fixes sorting order, not a deactivated canvas).
+            // Tapping garage DEST did nothing at all, with no
+            // toast, because every guard in OpenDestPicker passed.
+            // The own canvas is never deactivated by SetVisible,
+            // so the picker survives the hangar; the touch canvas
+            // stays inactive in the garage, so no gameplay control
+            // can leak over the hangar. Build 85's correlation
+            // claim (the own-canvas move itself broke the builds)
+            // named no mechanism, and the identical shape works
+            // today in SaveSlotPicker / LoadoutPanel / SkyRingCourse
+            // — and if this build ever fails, the on-demand retry
+            // in OpenDestPicker still reports "DEST unavailable"
+            // instead of failing silently. The picker itself is
+            // built hidden; OpenDestPicker shows it.
+            GameObject canvasGO = new GameObject("DestPickerCanvas");
+            canvasGO.transform.SetParent(transform, false);
+            Canvas pickerCanvas = canvasGO.AddComponent<Canvas>();
+            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            pickerCanvas.sortingOrder = 120;
+            CanvasScaler pickerScaler = canvasGO.AddComponent<CanvasScaler>();
+            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
+            pickerScaler.matchWidthOrHeight = 0.5f;
+            canvasGO.AddComponent<GraphicRaycaster>();
+            destPickerCanvasObj = canvasGO;
+            try
             {
-                GameObject blockerObj = new GameObject("DestPickerBlocker");
-                blockerObj.transform.SetParent(destPickerObj.transform, false);
-                Image blockerImage = blockerObj.AddComponent<Image>();
-                blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
-                RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
-                blockerRect.anchorMin = Vector2.zero;
-                blockerRect.anchorMax = Vector2.one;
-                blockerRect.offsetMin = Vector2.zero;
-                blockerRect.offsetMax = Vector2.zero;
-                Button blockerButton = blockerObj.AddComponent<Button>();
-                blockerButton.onClick.AddListener(CloseDestPicker);
-            });
+                destPickerObj = new GameObject("DestPicker");
+                destPickerObj.transform.SetParent(canvasGO.transform, false);
+                RectTransform pickerRect = destPickerObj.AddComponent<RectTransform>();
+                pickerRect.anchorMin = Vector2.zero;
+                pickerRect.anchorMax = Vector2.one;
+                pickerRect.offsetMin = Vector2.zero;
+                pickerRect.offsetMax = Vector2.zero;
 
-            // Centred panel.
-            GameObject panelObj = new GameObject("DestPickerPanel");
-            panelObj.transform.SetParent(destPickerObj.transform, false);
-            Image panelImage = panelObj.AddComponent<Image>();
-            panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
-            RectTransform panelRect = panelObj.GetComponent<RectTransform>();
-            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
-            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            panelRect.pivot = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(560f, 600f);
-            panelRect.anchoredPosition = Vector2.zero;
+                // Dim blocker: taps outside the panel close the popup.
+                // It is a sibling UNDER the panel (added first), so
+                // taps on the panel never reach it.
+                TryBuildChrome("DestPicker blocker", () =>
+                {
+                    GameObject blockerObj = new GameObject("DestPickerBlocker");
+                    blockerObj.transform.SetParent(destPickerObj.transform, false);
+                    Image blockerImage = blockerObj.AddComponent<Image>();
+                    blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                    RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                    blockerRect.anchorMin = Vector2.zero;
+                    blockerRect.anchorMax = Vector2.one;
+                    blockerRect.offsetMin = Vector2.zero;
+                    blockerRect.offsetMax = Vector2.zero;
+                    Button blockerButton = blockerObj.AddComponent<Button>();
+                    blockerButton.onClick.AddListener(CloseDestPicker);
+                });
 
-            // Title.
-            TryBuildChrome("DestPicker title", () =>
+                // Centred panel.
+                GameObject panelObj = new GameObject("DestPickerPanel");
+                panelObj.transform.SetParent(destPickerObj.transform, false);
+                Image panelImage = panelObj.AddComponent<Image>();
+                panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+                RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+                panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                panelRect.pivot = new Vector2(0.5f, 0.5f);
+                panelRect.sizeDelta = new Vector2(560f, 600f);
+                panelRect.anchoredPosition = Vector2.zero;
+
+                // Title.
+                TryBuildChrome("DestPicker title", () =>
+                {
+                    Text titleText = CreateLabel(panelObj.transform, "SELECT DESTINATION", 22);
+                    RectTransform titleRect = titleText.rectTransform;
+                    titleRect.anchorMin = new Vector2(0f, 1f);
+                    titleRect.anchorMax = new Vector2(1f, 1f);
+                    titleRect.pivot = new Vector2(0.5f, 1f);
+                    titleRect.anchoredPosition = new Vector2(0f, -14f);
+                    titleRect.sizeDelta = new Vector2(0f, 36f);
+                });
+
+                // X button, top-LEFT of the panel (build 24: plain
+                // builder — see CreatePickerCloseButton). 2026-12-04
+                // (build #97, Jesse): moved from top-right — the top
+                // row's WORLD MAP button now sits where the X was
+                // (no button may cover any other button); the
+                // title is centred, so the top-left corner is free.
+                TryBuildChrome("DestPicker close button", () =>
+                {
+                    Button closeButton = CreatePickerCloseButton(panelObj.transform, "DestPickerClose");
+                    RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                    closeRect.anchorMin = new Vector2(0f, 1f);
+                    closeRect.anchorMax = new Vector2(0f, 1f);
+                    closeRect.pivot = new Vector2(0f, 1f);
+                    closeRect.anchoredPosition = new Vector2(10f, -10f);
+                    closeButton.onClick.AddListener(CloseDestPicker);
+                });
+
+                // Scrollable row list (GarageUI pattern).
+                GameObject scrollObj = new GameObject("DestPickerScroll",
+                    typeof(RectTransform), typeof(ScrollRect));
+                scrollObj.transform.SetParent(panelObj.transform, false);
+                RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
+                scrollRectT.anchorMin = new Vector2(0f, 0f);
+                scrollRectT.anchorMax = new Vector2(1f, 1f);
+                scrollRectT.offsetMin = new Vector2(10f, 10f);
+                scrollRectT.offsetMax = new Vector2(-10f, -58f);
+                ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
+                scroll.horizontal = false;
+                scroll.vertical = true;
+                scroll.movementType = ScrollRect.MovementType.Clamped;
+
+                GameObject viewportObj = new GameObject("DestPickerViewport",
+                    typeof(RectTransform));
+                viewportObj.transform.SetParent(scrollObj.transform, false);
+                RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
+                viewportRect.anchorMin = Vector2.zero;
+                viewportRect.anchorMax = Vector2.one;
+                viewportRect.offsetMin = Vector2.zero;
+                viewportRect.offsetMax = Vector2.zero;
+                Image viewportImage = viewportObj.AddComponent<Image>();
+                viewportImage.color = new Color(1f, 1f, 1f, 0f);
+                viewportObj.AddComponent<RectMask2D>();
+
+                GameObject contentObj = new GameObject("DestPickerContent",
+                    typeof(RectTransform));
+                contentObj.transform.SetParent(viewportObj.transform, false);
+                RectTransform contentRect = contentObj.GetComponent<RectTransform>();
+                contentRect.anchorMin = new Vector2(0f, 1f);
+                contentRect.anchorMax = new Vector2(1f, 1f);
+                contentRect.pivot = new Vector2(0.5f, 1f);
+                contentRect.anchoredPosition = Vector2.zero;
+                contentRect.sizeDelta = new Vector2(0f, 0f);
+                VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
+                contentLayout.spacing = 8f;
+                contentLayout.padding = new RectOffset(4, 4, 4, 4);
+                contentLayout.childControlWidth = true;
+                contentLayout.childControlHeight = true;
+                contentLayout.childForceExpandWidth = true;
+                contentLayout.childForceExpandHeight = false;
+                ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
+                fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+                scroll.viewport = viewportRect;
+                scroll.content = contentRect;
+                destPickerScroll = scroll;
+                destPickerContent = contentObj.transform;
+                destPickerObj.SetActive(false);
+            }
+            catch (System.Exception)
             {
-                Text titleText = CreateLabel(panelObj.transform, "SELECT DESTINATION", 22);
-                RectTransform titleRect = titleText.rectTransform;
-                titleRect.anchorMin = new Vector2(0f, 1f);
-                titleRect.anchorMax = new Vector2(1f, 1f);
-                titleRect.pivot = new Vector2(0.5f, 1f);
-                titleRect.anchoredPosition = new Vector2(0f, -14f);
-                titleRect.sizeDelta = new Vector2(0f, 36f);
-            });
-
-            // X button, top-LEFT of the panel (build 24: plain
-            // builder — see CreatePickerCloseButton). 2026-12-04
-            // (build #97, Jesse): moved from top-right — the top
-            // row's WORLD MAP button now sits where the X was
-            // (no button may cover any other button); the
-            // title is centred, so the top-left corner is free.
-            TryBuildChrome("DestPicker close button", () =>
-            {
-                Button closeButton = CreatePickerCloseButton(panelObj.transform, "DestPickerClose");
-                RectTransform closeRect = closeButton.GetComponent<RectTransform>();
-                closeRect.anchorMin = new Vector2(0f, 1f);
-                closeRect.anchorMax = new Vector2(0f, 1f);
-                closeRect.pivot = new Vector2(0f, 1f);
-                closeRect.anchoredPosition = new Vector2(10f, -10f);
-                closeButton.onClick.AddListener(CloseDestPicker);
-            });
-
-            // Scrollable row list (GarageUI pattern).
-            GameObject scrollObj = new GameObject("DestPickerScroll",
-                typeof(RectTransform), typeof(ScrollRect));
-            scrollObj.transform.SetParent(panelObj.transform, false);
-            RectTransform scrollRectT = scrollObj.GetComponent<RectTransform>();
-            scrollRectT.anchorMin = new Vector2(0f, 0f);
-            scrollRectT.anchorMax = new Vector2(1f, 1f);
-            scrollRectT.offsetMin = new Vector2(10f, 10f);
-            scrollRectT.offsetMax = new Vector2(-10f, -58f);
-            ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-
-            GameObject viewportObj = new GameObject("DestPickerViewport",
-                typeof(RectTransform));
-            viewportObj.transform.SetParent(scrollObj.transform, false);
-            RectTransform viewportRect = viewportObj.GetComponent<RectTransform>();
-            viewportRect.anchorMin = Vector2.zero;
-            viewportRect.anchorMax = Vector2.one;
-            viewportRect.offsetMin = Vector2.zero;
-            viewportRect.offsetMax = Vector2.zero;
-            Image viewportImage = viewportObj.AddComponent<Image>();
-            viewportImage.color = new Color(1f, 1f, 1f, 0f);
-            viewportObj.AddComponent<RectMask2D>();
-
-            GameObject contentObj = new GameObject("DestPickerContent",
-                typeof(RectTransform));
-            contentObj.transform.SetParent(viewportObj.transform, false);
-            RectTransform contentRect = contentObj.GetComponent<RectTransform>();
-            contentRect.anchorMin = new Vector2(0f, 1f);
-            contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.pivot = new Vector2(0.5f, 1f);
-            contentRect.anchoredPosition = Vector2.zero;
-            contentRect.sizeDelta = new Vector2(0f, 0f);
-            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
-            contentLayout.spacing = 8f;
-            contentLayout.padding = new RectOffset(4, 4, 4, 4);
-            contentLayout.childControlWidth = true;
-            contentLayout.childControlHeight = true;
-            contentLayout.childForceExpandWidth = true;
-            contentLayout.childForceExpandHeight = false;
-            ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            scroll.viewport = viewportRect;
-            scroll.content = contentRect;
-            destPickerScroll = scroll;
-            destPickerContent = contentObj.transform;
-            destPickerObj.SetActive(false);
+                // A half-built picker must not leave a stray
+                // empty canvas behind (the on-demand retry
+                // would stack another one). Destroy the canvas
+                // — the picker is its child, so it goes too —
+                // null the fields, and let the caller log it.
+                if (destPickerCanvasObj != null)
+                {
+                    Destroy(destPickerCanvasObj);
+                    destPickerCanvasObj = null;
+                }
+                destPickerObj = null;
+                destPickerContent = null;
+                destPickerScroll = null;
+                throw;
+            }
         }
 
         // DEST tap: toggle the picker (same tap pattern as the
@@ -5916,8 +5964,20 @@ namespace Groundfire
                 // 2026-12-02 (Jesse): self-heal — if BuildUI
                 // failed to build the picker, build it on demand
                 // instead of refusing silently. DEST must never do
-                // nothing with no message.
-                if (destPickerObj != null)
+                // nothing with no message. Destroy the canvas
+                // root (build #205), not just the picker — the
+                // picker is its child, so it goes too, and no
+                // empty canvas is left behind to stack on the
+                // rebuild.
+                if (destPickerCanvasObj != null)
+                {
+                    Destroy(destPickerCanvasObj);
+                    destPickerCanvasObj = null;
+                    destPickerObj = null;
+                    destPickerContent = null;
+                    destPickerScroll = null;
+                }
+                else if (destPickerObj != null)
                 {
                     Destroy(destPickerObj);
                     destPickerObj = null;
@@ -5972,11 +6032,11 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("DEST unavailable", 1.5f);
                 }
             }
-            // 2026-12-04 (build 85): the picker is a touch-canvas
-            // child — over the garage the touch canvas must sort
-            // above the garage canvas (100), or the garage panel
-            // hides it. From the HUD no raise is needed.
-            SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
+            // 2026-12-07 (build #205): no canvas raise here any
+            // more — the picker lives on its own canvas at 120
+            // (see BuildDestPicker), above the garage (100) and
+            // the hangar view (110), whether the touch canvas is
+            // active or not. From the HUD no raise was ever needed.
             destPickerObj.SetActive(true);
             if (destPickerScroll != null)
             {
@@ -5999,10 +6059,10 @@ namespace Groundfire
             {
                 destPickerObj.SetActive(false);
             }
-            // 2026-12-04 (build 85): the picker raised the touch
-            // canvas over the garage — put it back (see
-            // SetTouchCanvasAboveGarage).
-            SetTouchCanvasAboveGarage(false);
+            // 2026-12-07 (build #205): no canvas restore here any
+            // more — the picker has its own canvas (see
+            // BuildDestPicker); closing it never touched the touch
+            // canvas, so there is nothing to put back.
         }
 
         // 2026-11-30 (Jesse): SELF-DESTRUCT confirm dialog — the
@@ -6746,9 +6806,9 @@ namespace Groundfire
                 }
             }
             // 2026-12-04 (build 85): touch-canvas child — raise
-            // over the garage like the DEST picker (see
-            // OpenDestPicker). The KAHDOR button never shows in
-            // the garage, so this is normally a no-op.
+            // over the garage (see SetTouchCanvasAboveGarage).
+            // The KAHDOR button never shows in the garage, so
+            // this is normally a no-op.
             SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             kahdorPickerObj.SetActive(true);
             if (kahdorPickerScroll != null)
@@ -6768,14 +6828,15 @@ namespace Groundfire
                 kahdorPickerObj.SetActive(false);
             }
             // 2026-12-04 (build 85): restore the touch canvas
-            // (see CloseDestPicker).
+            // (see SetTouchCanvasAboveGarage).
             SetTouchCanvasAboveGarage(false);
         }
 
         // 2026-12-02 (Jesse): galaxy map (build 19) — the DEST
         // picker's shape (dim blocker, centred panel, title, X),
-        // a plain child of the touch canvas like DEST (build 85
-        // revert — see BuildDestPicker). 2026-12-04 (build 96,
+        // a plain child of the touch canvas (build 85 revert —
+        // see BuildDestPicker; DEST has its own canvas since
+        // build #205). 2026-12-04 (build 96,
         // Jesse): drawn star map — two points, Terran +
         // Vossk, instead of the row list. Data-driven from
         // GalaxyTravel.Homeworlds (first = left, second =
@@ -7011,8 +7072,7 @@ namespace Groundfire
                 }
             }
             // 2026-12-04 (build 85): touch-canvas child — raise
-            // over the garage like the DEST picker (see
-            // OpenDestPicker).
+            // over the garage (see SetTouchCanvasAboveGarage).
             SetTouchCanvasAboveGarage(GarageUI.GarageOpen);
             galaxyMapPicker.SetActive(true);
             // 2026-12-04 (build 84): open-success line — the
@@ -7028,7 +7088,7 @@ namespace Groundfire
                 galaxyMapPicker.SetActive(false);
             }
             // 2026-12-04 (build 85): restore the touch canvas
-            // (see CloseDestPicker).
+            // (see SetTouchCanvasAboveGarage).
             SetTouchCanvasAboveGarage(false);
             // One modal at a time — every CloseGalaxyMap call
             // site (garage/pause/photo mode, the pickers, the
@@ -7192,10 +7252,17 @@ namespace Groundfire
             // 2026-12-05 (build #151 — Void homeworld): the Void
             // disc reads pink (the Void accent, build #147) — it
             // used to fall through to Terran steel blue.
+            // 2026-12-07 (build #207 — Jesse): Mars reads the
+            // same rust as its label — the disc uses the world's
+            // AccentColor (the label colour itself), so the two
+            // can never drift apart. Mars used to fall through
+            // to Terran steel blue.
             discImage.color = world.Id == WorldId.Void
                 ? new Color(0.75f, 0.13f, 0.50f, 1f)
                 : world.Id == WorldId.Vossk
                 ? new Color(0.15f, 0.70f, 0.30f, 1f)
+                : world.Id == WorldId.Mars
+                ? world.AccentColor
                 : new Color(0.25f, 0.55f, 0.85f, 1f);
             discImage.raycastTarget = false;
             RectTransform discRect = discObj.GetComponent<RectTransform>();
@@ -8286,13 +8353,18 @@ namespace Groundfire
         // hardening (this TryBuildChrome guard, per-row guards,
         // open-even-on-rebuild-failure) did not fix it either,
         // so the X-button theory is DISPROVEN. 2026-12-04
-        // (build 85): the regression is the build-23 own-canvas
-        // move itself — the pickers worked as plain children of
-        // the touch canvas on 2026-12-01 and broke when moved
-        // to their own runtime canvases (see BuildDestPicker).
-        // The picker X buttons stay plain (no measuring, no
-        // baked style) — that part of the build-24 change was
-        // harmless and is kept.
+        // (build 85): the regression was blamed on the build-23
+        // own-canvas move itself — the pickers worked as plain
+        // children of the touch canvas on 2026-12-01 and broke
+        // when moved to their own runtime canvases (see
+        // BuildDestPicker). That blame named no mechanism, and
+        // the identical shape works today in SaveSlotPicker /
+        // LoadoutPanel / SkyRingCourse; build #205 restores the
+        // DEST picker's own canvas (build 85's touch-canvas
+        // revert is what broke the garage path — see
+        // BuildDestPicker). The picker X buttons stay plain (no
+        // measuring, no baked style) — that part of the build-24
+        // change was harmless and is kept.
         // 2026-12-04 (build 84): each picker chrome piece
         // (blocker, title, X button) builds in its own guard —
         // a failure in one piece must not kill the whole picker.
