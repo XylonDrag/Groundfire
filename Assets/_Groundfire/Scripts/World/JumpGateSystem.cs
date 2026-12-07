@@ -1387,7 +1387,7 @@ namespace Groundfire
             discMat = MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
             // 2026-12-05 (build #152 — jumpgate images as gate
             // visuals): the world's jumpgate image becomes the disc
-            // texture (per-world: Terran / Vossk / Void). A missing
+            // texture (per-world: Terran / Vossk / Void / Mars). A missing
             // texture leaves the plain coloured disc — the gate
             // still works, it just shows the old visual.
             ApplyGateDiscTexture(discMat, world);
@@ -1615,11 +1615,11 @@ namespace Groundfire
 
         // --- jumpgate disc images (build #152) ---
         //
-        // The three jumpgate renders (Resources/JumpGates/) are the
+        // The four jumpgate renders (Resources/JumpGates/) are the
         // in-game space jumpgate visuals: each world's image is the
         // energy disc of every gate standing in that world. The
         // texture is looked up by the world the gate stands in, so
-        // all ten BuildGate rings (3 ground + 3 return + 4
+        // all twenty BuildGate rings (4 ground + 4 return + 12
         // inter-world) take their picture from the one call in
         // BuildGate, and the mine return discs take theirs from
         // MineGateway. The torus, beacons, trigger, portal hold
@@ -1629,7 +1629,7 @@ namespace Groundfire
         // the picture reads: the old faint pulse (0.08–0.32) would
         // wash it out to a ghost. Its colour is white, so the
         // picture shows true — the picture itself carries the
-        // world's colour (blue / green / pink). A missing texture
+        // world's colour (blue / green / pink / rust). A missing texture
         // falls back to the plain coloured disc with the old pulse.
 
         public const float TexturedDiscBaseAlpha = 0.88f;
@@ -1638,9 +1638,11 @@ namespace Groundfire
         private static Texture2D s_discTexTerran;
         private static Texture2D s_discTexVossk;
         private static Texture2D s_discTexVoid;
+        private static Texture2D s_discTexMars;
         private static bool s_discTexTriedTerran;
         private static bool s_discTexTriedVossk;
         private static bool s_discTexTriedVoid;
+        private static bool s_discTexTriedMars;
 
         /// <summary>
         /// The world's jumpgate image, loaded once from Resources
@@ -1668,6 +1670,21 @@ namespace Groundfire
                     s_discTexTriedVoid = true;
                 }
                 return s_discTexVoid;
+            }
+            // 2026-12-06 (build #197, Jesse — the Mars jumpgate
+            // image on the Mars gates): Mars had no branch, so
+            // it fell through to the Terran image — the #195
+            // agent flagged it. The Mars image is staged as
+            // JumpGateDiscMars.png, same pattern as the other
+            // three worlds.
+            if (world == WorldId.Mars)
+            {
+                if (!s_discTexTriedMars)
+                {
+                    s_discTexMars = Resources.Load<Texture2D>("JumpGates/JumpGateDiscMars");
+                    s_discTexTriedMars = true;
+                }
+                return s_discTexMars;
             }
             if (!s_discTexTriedTerran)
             {
@@ -1876,7 +1893,7 @@ namespace Groundfire
         // image (Resources/JumpGates/JumpGateEmblem… — Jesse's
         // own emblem art, cropped from the gate renders, not a
         // download). One plaque per BuildGate gate, per-world like
-        // the disc texture, so all ten gates carry their world's
+        // the disc texture, so all twenty gates carry their world's
         // emblem.
         //
         // PLACEMENT (build #153, ring restored build #196): the
@@ -1914,9 +1931,11 @@ namespace Groundfire
         private static Texture2D s_emblemTexTerran;
         private static Texture2D s_emblemTexVossk;
         private static Texture2D s_emblemTexVoid;
+        private static Texture2D s_emblemTexMars;
         private static bool s_emblemTexTriedTerran;
         private static bool s_emblemTexTriedVossk;
         private static bool s_emblemTexTriedVoid;
+        private static bool s_emblemTexTriedMars;
 
         /// <summary>
         /// The world's emblem crop, loaded once from Resources
@@ -1943,6 +1962,22 @@ namespace Groundfire
                     s_emblemTexTriedVoid = true;
                 }
                 return s_emblemTexVoid;
+            }
+            // 2026-12-06 (build #197, Jesse — the Mars jumpgate
+            // image on the Mars gates): Mars had no branch, so
+            // it fell through to the Terran emblem. The Mars
+            // emblem crop (350x214, the flame-diamond plaque at
+            // the top of the Mars image) is staged as
+            // JumpGateEmblemMars.png, same pattern as the other
+            // three worlds.
+            if (world == WorldId.Mars)
+            {
+                if (!s_emblemTexTriedMars)
+                {
+                    s_emblemTexMars = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemMars");
+                    s_emblemTexTriedMars = true;
+                }
+                return s_emblemTexMars;
             }
             if (!s_emblemTexTriedTerran)
             {
