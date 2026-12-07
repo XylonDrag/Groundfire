@@ -1302,7 +1302,11 @@ namespace Groundfire
         /// (0, 1.3, −0.3); Bulwark (0, 1.50, 1.40) — inside the cab
         /// cube; Mammoth (0, 1.90, 2.00) — inside the cab cube. Mod /
         /// unknown vehicles use the root BoxCollider proxy: upper part
-        /// of the box, a little forward of centre. 2026-12-01 (Jesse):
+        /// of the box, a little forward of centre. Build #216
+        /// (2026-12-07): the proxy put the eye above the hull, outside
+        /// it, or behind the engines on 174 vehicles — each now has a
+        /// measured seat from its own mesh (see the cases below; audit
+        /// in ~/workspace/gof2_ground/build216/). 2026-12-01 (Jesse):
         /// the seat alone was not enough — nose/spine parts ahead of
         /// it blocked the view — so in cockpit mode the vehicle's own
         /// opaque hull renderers are hidden too (UpdateOwnShipVisibility;
@@ -1325,6 +1329,198 @@ namespace Groundfire
                         return new Vector3(0f, 1.50f, 1.40f);
                     case VehicleId.Mammoth:
                         return new Vector3(0f, 1.90f, 2.00f);
+// Build #216 (2026-12-07): measured cockpit seats. The BoxCollider
+// proxy (0, c.y + s.y*0.25, c.z + s.z*0.18) put the eye above the
+// hull, outside it, or behind the engines on these vehicles; each
+// seat below was measured from the vehicle's own mesh (highest
+// centreline hull-top in the front half of the body, eye 0.08 m
+// below the crown, forward of the engine mounts). Submarines use
+// the collider tube (their Deep OBJs are fragmented M3G ribbons,
+// not closed hulls): eye just under the tube top, 0.5 m forward
+// of amidships. Audit: ~/workspace/gof2_ground/build216/
+            // --- gof2 ---
+            case VehicleId.Gof2Aegir: return new Vector3(0f, 1.26f, -1.20f);
+            case VehicleId.Gof2Amboss: return new Vector3(0f, 4.09f, 0.50f);
+            case VehicleId.Gof2Azov: return new Vector3(0f, 1.40f, 0.20f);
+            case VehicleId.Gof2BergerCrossSpecial: return new Vector3(0f, 2.46f, -0.50f);
+            case VehicleId.Gof2BergerCrossXT: return new Vector3(0f, 2.46f, -0.60f);
+            case VehicleId.Gof2BlueFyre: return new Vector3(0f, 1.50f, 0.10f);
+            case VehicleId.Gof2Dace: return new Vector3(0f, 0.98f, 0.30f);
+            case VehicleId.Gof2Darkzov: return new Vector3(0f, 1.24f, 0.20f);
+            case VehicleId.Gof2Furious: return new Vector3(0f, 1.04f, 0.20f);
+            case VehicleId.Gof2Ghost: return new Vector3(0f, 1.48f, -1.40f);
+            case VehicleId.Gof2Groza: return new Vector3(0f, 1.06f, 0.30f);
+            case VehicleId.Gof2GrozaMkII: return new Vector3(0f, 1.55f, 0.00f);
+            case VehicleId.Gof2Gryphon: return new Vector3(0f, 0.47f, 1.57f);
+            case VehicleId.Gof2Hiro: return new Vector3(0f, 1.18f, -0.30f);
+            case VehicleId.Gof2Inflict: return new Vector3(0f, 0.97f, 0.00f);
+            case VehicleId.Gof2Kinzer: return new Vector3(0f, 0.95f, -1.10f);
+            case VehicleId.Gof2KinzerRS: return new Vector3(0f, 1.17f, -1.00f);
+            case VehicleId.Gof2Nemesis: return new Vector3(0f, 0.97f, -0.80f);
+            case VehicleId.Gof2Phantom: return new Vector3(0f, 1.97f, -0.10f);
+            case VehicleId.Gof2PhantomXT: return new Vector3(0f, 1.70f, -0.10f);
+            case VehicleId.Gof2Salvhn: return new Vector3(0f, 0.75f, 0.80f);
+            case VehicleId.Gof2Scimitar: return new Vector3(0f, 1.52f, -0.80f);
+            case VehicleId.Gof2Specter: return new Vector3(0f, 1.04f, -1.90f);
+            case VehicleId.Gof2Type43: return new Vector3(0f, 1.56f, -1.70f);
+            case VehicleId.Gof2Velasco: return new Vector3(0f, 1.11f, 0.30f);
+            case VehicleId.Gof2VoidX: return new Vector3(0f, 0.86f, -1.80f);
+            case VehicleId.Gof2VolNoor: return new Vector3(0f, 0.82f, -0.80f);
+            case VehicleId.Gof2Wraith: return new Vector3(0f, 0.92f, -1.50f);
+            // --- gof3 ---
+            case VehicleId.Gof3Inouac600: return new Vector3(0f, 1.48f, 0.61f);
+            case VehicleId.Gof3Inouac601: return new Vector3(0f, 1.23f, 0.08f);
+            case VehicleId.Gof3Nivelian201: return new Vector3(0f, 1.01f, -0.32f);
+            case VehicleId.Gof3Nivelian201Blackred: return new Vector3(0f, 1.01f, -0.32f);
+            case VehicleId.Gof3Nivelian201Gold: return new Vector3(0f, 1.01f, -0.32f);
+            case VehicleId.Gof3Nivelian201Grgath: return new Vector3(0f, 1.01f, -0.32f);
+            case VehicleId.Gof3Nivelian205: return new Vector3(0f, 1.13f, -1.01f);
+            case VehicleId.Gof3Nivelian205Gold: return new Vector3(0f, 1.13f, -1.01f);
+            case VehicleId.Gof3Nivelian206: return new Vector3(0f, 0.87f, -0.01f);
+            case VehicleId.Gof3Nivelian206Gold: return new Vector3(0f, 0.87f, -0.01f);
+            case VehicleId.Gof3Nivelian206Moornta2: return new Vector3(0f, 0.87f, -0.01f);
+            case VehicleId.Gof3Nivelian207: return new Vector3(0f, 1.80f, -1.16f);
+            case VehicleId.Gof3Nivelian207Gold: return new Vector3(0f, 1.80f, -1.16f);
+            case VehicleId.Gof3Nivelian208: return new Vector3(0f, 0.67f, -0.56f);
+            case VehicleId.Gof3Nivelian208Gold: return new Vector3(0f, 0.67f, -0.56f);
+            case VehicleId.Gof3Nivelian208Mkktbkkt: return new Vector3(0f, 0.67f, -0.56f);
+            case VehicleId.Gof3Nivelian208Sutoeshii: return new Vector3(0f, 0.67f, -0.56f);
+            case VehicleId.Gof3Nivelian209: return new Vector3(0f, 1.47f, -0.32f);
+            case VehicleId.Gof3Nivelian209Gold: return new Vector3(0f, 1.47f, -0.32f);
+            case VehicleId.Gof3Nivelian210: return new Vector3(0f, 1.08f, -1.75f);
+            case VehicleId.Gof3Nivelian210Gold: return new Vector3(0f, 1.08f, -1.75f);
+            case VehicleId.Gof3Nivelian220: return new Vector3(0f, 2.37f, -1.28f);
+            case VehicleId.Gof3Nivelian221: return new Vector3(0f, 3.29f, -1.42f);
+            case VehicleId.Gof3Nivelian222: return new Vector3(0f, 1.94f, -1.17f);
+            case VehicleId.Gof3Nivelian222Gold: return new Vector3(0f, 1.94f, -1.17f);
+            case VehicleId.Gof3Nivelian222KhadorE2017s03: return new Vector3(0f, 1.94f, -1.17f);
+            case VehicleId.Gof3Terran000: return new Vector3(0f, 1.04f, 0.10f);
+            case VehicleId.Gof3Terran000Gold: return new Vector3(0f, 1.04f, 0.10f);
+            case VehicleId.Gof3Terran000Grgath: return new Vector3(0f, 1.04f, 0.10f);
+            case VehicleId.Gof3Terran000Red: return new Vector3(0f, 1.04f, 0.10f);
+            case VehicleId.Gof3Terran001: return new Vector3(0f, 1.05f, 0.11f);
+            case VehicleId.Gof3Terran001Gold: return new Vector3(0f, 1.05f, 0.11f);
+            case VehicleId.Gof3Terran001Grgath: return new Vector3(0f, 1.05f, 0.11f);
+            case VehicleId.Gof3Terran004: return new Vector3(0f, 1.07f, 0.34f);
+            case VehicleId.Gof3Terran004Acheron2: return new Vector3(0f, 1.07f, 0.34f);
+            case VehicleId.Gof3Terran004Gold: return new Vector3(0f, 1.07f, 0.34f);
+            case VehicleId.Gof3Terran005: return new Vector3(0f, 0.88f, 0.11f);
+            case VehicleId.Gof3Terran005Gold: return new Vector3(0f, 0.88f, 0.11f);
+            case VehicleId.Gof3Terran008: return new Vector3(0f, 0.72f, 0.32f);
+            case VehicleId.Gof3Terran008Goldgorgon: return new Vector3(0f, 0.72f, 0.32f);
+            case VehicleId.Gof3Terran009: return new Vector3(0f, 2.43f, 0.12f);
+            case VehicleId.Gof3Terran009Gold: return new Vector3(0f, 2.43f, 0.12f);
+            case VehicleId.Gof3Vossk100: return new Vector3(0f, 1.34f, -0.23f);
+            case VehicleId.Gof3Vossk100Gold: return new Vector3(0f, 1.34f, -0.23f);
+            case VehicleId.Gof3Vossk101: return new Vector3(0f, 1.67f, -0.46f);
+            case VehicleId.Gof3Vossk101Gold: return new Vector3(0f, 1.67f, -0.46f);
+            case VehicleId.Gof3Vossk102: return new Vector3(0f, 0.74f, -0.30f);
+            case VehicleId.Gof3Vossk102Greyshadow: return new Vector3(0f, 0.74f, -0.30f);
+            case VehicleId.Gof3Vossk108: return new Vector3(0f, 1.41f, -0.78f);
+            case VehicleId.Gof3Vossk108Gold: return new Vector3(0f, 1.41f, -0.78f);
+            case VehicleId.Gof3Vossk108Mardk2: return new Vector3(0f, 1.41f, -0.78f);
+            // --- sc ---
+            case VehicleId.SCBlackSwan: return new Vector3(0f, 1.29f, 0.30f);
+            case VehicleId.SCBrutus: return new Vector3(0f, 2.02f, 0.00f);
+            case VehicleId.SCEagle: return new Vector3(0f, 1.63f, 0.65f);
+            case VehicleId.SCExecutor: return new Vector3(0f, 1.72f, 0.50f);
+            case VehicleId.SCExecutorEmber: return new Vector3(0f, 1.72f, 0.50f);
+            case VehicleId.SCExecutorSlate: return new Vector3(0f, 1.72f, 0.50f);
+            case VehicleId.SCGidorah: return new Vector3(0f, 1.58f, 1.75f);
+            case VehicleId.SCGodzilla: return new Vector3(0f, 1.71f, 1.55f);
+            case VehicleId.SCGodzillaSolar: return new Vector3(0f, 1.71f, 1.55f);
+            case VehicleId.SCGodzillaVerdant: return new Vector3(0f, 1.71f, 1.55f);
+            case VehicleId.SCHawk: return new Vector3(0f, 1.03f, 0.15f);
+            case VehicleId.SCHornet: return new Vector3(0f, 1.39f, -0.05f);
+            case VehicleId.SCManta: return new Vector3(0f, 1.55f, 0.20f);
+            case VehicleId.SCMech: return new Vector3(0f, 4.68f, 4.85f);
+            case VehicleId.SCMule: return new Vector3(0f, 2.15f, 3.30f);
+            case VehicleId.SCMuleSlate: return new Vector3(0f, 2.15f, 3.30f);
+            case VehicleId.SCQuad: return new Vector3(0f, 4.33f, 1.00f);
+            case VehicleId.SCQuadAzure: return new Vector3(0f, 4.33f, 1.00f);
+            case VehicleId.SCQuadCrimson: return new Vector3(0f, 4.33f, 1.00f);
+            case VehicleId.SCQuadGold: return new Vector3(0f, 4.33f, 1.00f);
+            case VehicleId.SCQuadJade: return new Vector3(0f, 4.33f, 1.00f);
+            case VehicleId.SCRex: return new Vector3(0f, 2.22f, 0.10f);
+            case VehicleId.SCRodan: return new Vector3(0f, 2.04f, 0.25f);
+            case VehicleId.SCRodanCopper: return new Vector3(0f, 2.04f, 0.25f);
+            case VehicleId.SCRodanSolar: return new Vector3(0f, 2.04f, 0.25f);
+            case VehicleId.SCViper: return new Vector3(0f, 1.10f, 0.20f);
+            case VehicleId.SCVulture: return new Vector3(0f, 1.50f, 0.15f);
+            case VehicleId.SCVultureEmber: return new Vector3(0f, 1.50f, 0.15f);
+            case VehicleId.SCVultureGhost: return new Vector3(0f, 1.50f, 0.15f);
+            case VehicleId.SCVultureJade: return new Vector3(0f, 1.50f, 0.15f);
+            case VehicleId.SCVultureShadow: return new Vector3(0f, 1.50f, 0.15f);
+            // --- cd2 ---
+            case VehicleId.CD2BlueIndustrialTruck: return new Vector3(0f, 3.41f, 0.06f);
+            case VehicleId.CD2DiabloTruck: return new Vector3(0f, 3.88f, 0.18f);
+            case VehicleId.CD2EnergyCar: return new Vector3(0f, 2.60f, 0.06f);
+            case VehicleId.CD2GreenBuggy: return new Vector3(0f, 1.93f, 0.14f);
+            case VehicleId.CD2IcecreamVan: return new Vector3(0f, 3.06f, 1.64f);
+            case VehicleId.CD2Jeep: return new Vector3(0f, 3.01f, 0.33f);
+            case VehicleId.CD2MonsterTruck: return new Vector3(0f, 3.88f, 0.28f);
+            case VehicleId.CD2MuscleHazard: return new Vector3(0f, 1.41f, -0.02f);
+            case VehicleId.CD2NewsVan: return new Vector3(0f, 3.54f, 1.07f);
+            case VehicleId.CD2Pimpmobile: return new Vector3(0f, 1.67f, 1.58f);
+            case VehicleId.CD2PoliceCar: return new Vector3(0f, 1.54f, 0.07f);
+            case VehicleId.CD2RallyCar: return new Vector3(0f, 1.65f, 0.07f);
+            case VehicleId.CD2RedBuggy: return new Vector3(0f, 1.93f, 0.14f);
+            case VehicleId.CD2RedIndustrialTruck: return new Vector3(0f, 3.41f, 0.06f);
+            case VehicleId.CD2RustyTruck: return new Vector3(0f, 3.88f, 0.38f);
+            case VehicleId.CD2Snowplow: return new Vector3(0f, 2.96f, 0.13f);
+            case VehicleId.CD2Tank: return new Vector3(0f, 2.48f, -0.02f);
+            case VehicleId.CD2TankFastfire: return new Vector3(0f, 3.39f, -0.05f);
+            case VehicleId.CD2TankLight: return new Vector3(0f, 2.34f, 0.13f);
+            case VehicleId.CD2TankRegular: return new Vector3(0f, 2.53f, 0.07f);
+            case VehicleId.CD2TankSmasher: return new Vector3(0f, 4.16f, 0.27f);
+            case VehicleId.CD2Taxi: return new Vector3(0f, 1.88f, 0.07f);
+            // --- imported ---
+            case VehicleId.CyberpunkCar: return new Vector3(0f, 1.50f, 0.10f);
+            case VehicleId.CyberpunkHovercar: return new Vector3(0f, 1.69f, 0.20f);
+            case VehicleId.FlyingCar: return new Vector3(0f, 1.20f, -0.20f);
+            case VehicleId.Fury: return new Vector3(0f, 0.92f, -0.60f);
+            case VehicleId.Groza: return new Vector3(0f, 2.36f, 1.10f);
+            case VehicleId.Gryphon: return new Vector3(0f, 0.73f, 2.00f);
+            case VehicleId.Hawk: return new Vector3(0f, 1.93f, 0.00f);
+            case VehicleId.MercHovercar: return new Vector3(0f, 1.21f, 0.05f);
+            case VehicleId.MoonRover: return new Vector3(0f, 4.00f, 0.90f);
+            case VehicleId.Phantom: return new Vector3(0f, 1.62f, -0.10f);
+            case VehicleId.PoliceCar: return new Vector3(0f, 0.84f, 1.80f);
+            case VehicleId.SciFiCar: return new Vector3(0f, 0.95f, 0.00f);
+            case VehicleId.VolNoor: return new Vector3(0f, 0.97f, -0.80f);
+            case VehicleId.Ward: return new Vector3(0f, 1.51f, 1.60f);
+            case VehicleId.Wraith: return new Vector3(0f, 0.91f, -1.60f);
+            // --- jesse ---
+            case VehicleId.Batwing1989: return new Vector3(0f, 1.44f, 0.20f);
+            case VehicleId.BatwingArkhamAsylum: return new Vector3(0f, 1.12f, 0.00f);
+            case VehicleId.BatwingArkhamKnight: return new Vector3(0f, 1.09f, 0.30f);
+            case VehicleId.BatwingBatplane1985: return new Vector3(0f, 0.59f, 0.80f);
+            case VehicleId.BatwingFlash: return new Vector3(0f, 0.85f, 0.00f);
+            case VehicleId.BatwingForever: return new Vector3(0f, 0.70f, 0.10f);
+            case VehicleId.BatwingShadowbot: return new Vector3(0f, 1.42f, 0.10f);
+            case VehicleId.BatwingTAS: return new Vector3(0f, 0.62f, 0.00f);
+            case VehicleId.InnerspaceXForm: return new Vector3(0f, 1.54f, 0.20f);
+            case VehicleId.ShadowShip: return new Vector3(0f, 2.60f, 1.20f);
+            case VehicleId.StarFury: return new Vector3(0f, 3.14f, 1.50f);
+            case VehicleId.VoidCommandShip: return new Vector3(0f, 1.61f, 2.20f);
+            case VehicleId.VoidNecro: return new Vector3(0f, 1.76f, -1.20f);
+            // --- sub ---
+            case VehicleId.SubAquarius: return new Vector3(0f, 1.97f, 0.50f);
+            case VehicleId.SubDagon: return new Vector3(0f, 1.39f, 0.50f);
+            case VehicleId.SubHyperion: return new Vector3(0f, 0.89f, 0.50f);
+            case VehicleId.SubIno: return new Vector3(0f, 1.48f, 0.50f);
+            case VehicleId.SubLir: return new Vector3(0f, 1.03f, 0.50f);
+            case VehicleId.SubNymphe: return new Vector3(0f, 0.93f, 0.50f);
+            case VehicleId.SubOkeanos: return new Vector3(0f, 1.54f, 0.50f);
+            case VehicleId.SubPontos: return new Vector3(0f, 2.44f, 0.50f);
+            case VehicleId.SubTriops: return new Vector3(0f, 1.53f, 0.50f);
+            // --- driveships2 ---
+            case VehicleId.VoidCarrierV2: return new Vector3(0f, 2.88f, 1.55f);
+            // --- tumbler ---
+            case VehicleId.Batpod: return new Vector3(0f, 0.55f, -0.20f);
+            case VehicleId.Tumbler: return new Vector3(0f, 1.34f, -0.21f);
+            case VehicleId.TumblerRigged: return new Vector3(0f, 1.67f, 0.20f);
+            case VehicleId.TumblerTracks: return new Vector3(0f, 0.84f, 1.49f);
                 }
             }
             BoxCollider box = target != null ? target.GetComponent<BoxCollider>() : null;
