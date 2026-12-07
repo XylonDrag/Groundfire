@@ -2215,8 +2215,27 @@ namespace Groundfire
             for (int i = 0; i < EquipmentCatalogue.All.Length; i++)
             {
                 EquipmentDef def = EquipmentCatalogue.All[i];
-                if (def == null || !EquipmentLoadoutStore.IsOwned(def.Id)
-                    || EquipmentLoadoutStore.IsFitted(equipKey, def.Id))
+                if (def == null)
+                {
+                    continue;
+                }
+                // Build #236: the cargo list is "owned, with a spare
+                // copy to fit" — the same equipment may sit in more
+                // than one slot, so a fitted item stays in cargo
+                // while owned copies outnumber fitted ones and the
+                // slot cap allows another copy.
+                int ownedCount = EquipmentLoadoutStore.OwnedCount(def.Id);
+                int fittedCount = 0;
+                List<string> fittedIds = EquipmentLoadoutStore.FittedIds(equipKey);
+                for (int j = 0; j < fittedIds.Count; j++)
+                {
+                    if (fittedIds[j] == def.Id)
+                    {
+                        fittedCount++;
+                    }
+                }
+                if (ownedCount <= fittedCount
+                    || !EquipmentLoadoutStore.CanFit(equipKey, def.Id))
                 {
                     continue;
                 }
@@ -2256,7 +2275,19 @@ namespace Groundfire
             string stats;
             if (fitted != null)
             {
-                stats = slotLabel + ": " + fitted.Name + "  ·  " + ItemOrigin.ForWeapon(fitted)
+                // Build #236: the slot's quantity — ×N guns mounted
+                // (primary) or ×N ammo (secondary); turrets carry
+                // no quantity.
+                string qtyText = "";
+                if (role == WeaponRole.Primary)
+                {
+                    qtyText = " ×" + WeaponLoadoutStore.FittedPrimaryCopies(key, fitted.Id);
+                }
+                else if (role == WeaponRole.Secondary)
+                {
+                    qtyText = " ×" + WeaponLoadoutStore.FittedSecondaryCopies(key, fitted.Id);
+                }
+                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted)
                     + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
             }
             else if (role == WeaponRole.Primary && slot == 0)
@@ -2296,9 +2327,12 @@ namespace Groundfire
         /// to the Weapons tab shop.</summary>
         private void AddStatsCargoWeaponRow(WeaponDef def, string key)
         {
+            // Build #236: the cargo row shows how many copies are
+            // owned (a turret in one slot still shows its owned
+            // count — the same copy fits the other slot too).
             string stats = def.Name + "  ·  " + ItemOrigin.ForWeapon(def)
                 + "\nDmg " + def.Damage + "   Rate " + def.FireRate.ToString("F2") + "/s"
-                + "\nOwned — in cargo";
+                + "\nOwned ×" + WeaponLoadoutStore.OwnedCount(def.Id) + " — in cargo";
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "   " + def.Notes;
@@ -2330,8 +2364,10 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, 0, key); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                // Build #232: FIT is live while the role still has a
-                // free slot — the same weapon may be fitted again.
+                // Build #236: FIT is live while the role still has a
+                // free slot. The row itself is hidden once the weapon
+                // is fitted (IsCargoWeaponHidden), so this gate only
+                // ever sees unfitted weapons.
                 fitButton.interactable = def.Role == WeaponRole.Primary
                     ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
                     : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
@@ -2344,13 +2380,29 @@ namespace Groundfire
         /// tab shop.</summary>
         private void AddStatsCargoEquipmentRow(EquipmentDef def, string key)
         {
+            // Build #236: the cargo row shows the SPARE copies —
+            // owned minus fitted (a fitted item stays in cargo while
+            // a spare copy remains to fit).
+            int spareCount = EquipmentLoadoutStore.OwnedCount(def.Id);
+            List<string> fittedIds = EquipmentLoadoutStore.FittedIds(key);
+            for (int i = 0; i < fittedIds.Count; i++)
+            {
+                if (fittedIds[i] == def.Id)
+                {
+                    spareCount--;
+                }
+            }
+            if (spareCount < 1)
+            {
+                spareCount = 1;
+            }
             string stats = def.Name + "  ·  " + ItemOrigin.ForEquipment(def)
                 + ": " + EquipmentEffectSummary(def);
             if (!string.IsNullOrEmpty(def.Notes))
             {
                 stats += "\n" + def.Notes;
             }
-            stats += "\nOwned — in cargo";
+            stats += "\nOwned ×" + spareCount + " — in cargo";
 
             GameObject rowGO = AddRow(96f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
@@ -2362,8 +2414,11 @@ namespace Groundfire
             Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                 delegate { FitEquipmentForKey(fitDef, key); });
             AddFixedSize(fitButton.gameObject, 130f, 64f);
-            fitButton.interactable = !EquipmentLoadoutStore.IsFitted(key, def.Id)
-                && EquipmentLoadoutStore.CanFit(key, def.Id);
+            // Build #236: the row is only drawn while a spare copy
+            // remains (see the cargo loop), so FIT is live whenever
+            // the slot cap allows another copy — including a second
+            // copy of an already-fitted item.
+            fitButton.interactable = EquipmentLoadoutStore.CanFit(key, def.Id);
         }
 
         private void ShowVehiclesTab()
@@ -2997,7 +3052,7 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             AddInfoRow("Weapons for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Galaxy on Fire weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Every fitted gun fires on FIRE and every fitted missile launches on MISSILE / SEC FIRE — the same weapon can be fitted more than once.");
+            AddInfoRow("Galaxy on Fire weapons — buy as many copies as you want and fit them to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Every fitted gun fires on FIRE and every fitted missile type launches once per MISSILE / SEC FIRE. A weapon's copies all live in one slot: a primary slot's quantity is how many guns are mounted, a secondary slot's quantity is its ammo — one launch spends one.");
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
             // shows only that role's fitted slots.
@@ -3130,7 +3185,19 @@ namespace Groundfire
             {
                 // 2026-11-30 (Jesse): origin tag on the fitted row too
                 // (ItemOrigin.cs — same tag as the catalogue row).
-                stats = slotLabel + ": " + fitted.Name + "  ·  " + ItemOrigin.ForWeapon(fitted)
+                // Build #236: the slot's quantity — ×N guns mounted
+                // (primary) or ×N ammo (secondary); turrets carry
+                // no quantity.
+                string qtyText = "";
+                if (role == WeaponRole.Primary)
+                {
+                    qtyText = " ×" + WeaponLoadoutStore.FittedPrimaryCopies(key, fitted.Id);
+                }
+                else if (role == WeaponRole.Secondary)
+                {
+                    qtyText = " ×" + WeaponLoadoutStore.FittedSecondaryCopies(key, fitted.Id);
+                }
+                stats = slotLabel + ": " + fitted.Name + qtyText + "  ·  " + ItemOrigin.ForWeapon(fitted)
                     + "\nDmg " + fitted.Damage + "   Rate " + fitted.FireRate.ToString("F2") + "/s";
             }
             else if (role == WeaponRole.Primary && slot == 0)
@@ -3175,12 +3242,14 @@ namespace Groundfire
             {
                 return;
             }
-            bool owned = WeaponLoadoutStore.IsOwned(def.Id);
-            // Build #232: how many copies of this weapon are fitted
-            // (the same id may sit in more than one slot now) — the
-            // row shows "FITTED ×N" and FIT stays live while the
-            // role still has a free slot. Turrets stay 0/1: one
-            // turret cannot sit in both slots.
+            // Build #236: ownership is a COUNT — the row shows
+            // "Owned ×N" and BUY stays live while the player can
+            // afford another copy (hold keeps buying). fittedCopies
+            // is the SLOT's quantity for primaries/secondaries
+            // (one slot per id); turrets stay 0/1 — one turret per
+            // slot, and the same id may sit in both slots.
+            int ownedCount = WeaponLoadoutStore.OwnedCount(def.Id);
+            bool owned = ownedCount > 0;
             int fittedCopies = def.Role == WeaponRole.Primary
                 ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id)
                 : def.Role == WeaponRole.Secondary
@@ -3197,13 +3266,14 @@ namespace Groundfire
             {
                 stats += "   " + def.Notes;
             }
-            if (!owned)
+            if (owned)
             {
-                stats += "\nPrice: " + def.Price + " cr";
+                stats += fitted ? "\nOwned ×" + ownedCount + " — FITTED ×" + fittedCopies + " on this vehicle"
+                    : "\nOwned ×" + ownedCount;
             }
             else
             {
-                stats += fitted ? "\nFITTED ×" + fittedCopies + " on this vehicle" : "\nOwned";
+                stats += "\nPrice: " + def.Price + " cr";
             }
 
             GameObject rowGO = AddRow(96f);
@@ -3212,37 +3282,33 @@ namespace Groundfire
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
 
-            if (!owned)
-            {
-                WeaponDef buyDef = def;
-                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-                // 2026-12-07 (Jesse, build #233): hold to buy — the
-                // trigger owns the purchase (one on tap, repeated on
-                // hold); the button's onClick keeps only the click
-                // SFX. Repeats stop once the weapon is owned (the
-                // store is own-once) or the credits run out.
-                AttachHoldToBuy(buyButton,
-                    () => BuyWeapon(buyDef),
-                    () => !WeaponLoadoutStore.IsOwned(buyDef.Id)
-                        && GameManager.Instance != null
-                        && GameManager.Instance.Credits >= buyDef.Price);
-                AddFixedSize(buyButton.gameObject, 200f, 64f);
-                buyButton.interactable = gameManager.Credits >= def.Price;
-                return;
-            }
+            // Build #236: BUY is always shown — a second copy costs
+            // the full price again. The hold repeats while the
+            // player can afford it, and stops at the credits, not
+            // at "already owned".
+            WeaponDef buyDef = def;
+            Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
+            AttachHoldToBuy(buyButton,
+                () => BuyWeapon(buyDef),
+                () => GameManager.Instance != null
+                    && GameManager.Instance.Credits >= buyDef.Price);
+            AddFixedSize(buyButton.gameObject, 200f, 64f);
+            buyButton.interactable = gameManager.Credits >= def.Price;
             if (def.Role == WeaponRole.Turret)
             {
                 WeaponDef fitDef = def;
                 Button fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 1); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = WeaponLoadoutStore.FittedTurret(key, 1) == null
-                    || WeaponLoadoutStore.FittedTurret(key, 1).Id != fitDef.Id;
+                fit1Button.interactable = owned
+                    && (WeaponLoadoutStore.FittedTurret(key, 1) == null
+                        || WeaponLoadoutStore.FittedTurret(key, 1).Id != fitDef.Id);
                 Button fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 2); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
-                fit2Button.interactable = WeaponLoadoutStore.FittedTurret(key, 2) == null
-                    || WeaponLoadoutStore.FittedTurret(key, 2).Id != fitDef.Id;
+                fit2Button.interactable = owned
+                    && (WeaponLoadoutStore.FittedTurret(key, 2) == null
+                        || WeaponLoadoutStore.FittedTurret(key, 2).Id != fitDef.Id);
             }
             else
             {
@@ -3250,13 +3316,17 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 0); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                // Build #232: FIT is live while the role still has a
-                // free slot — the same weapon may be fitted again
-                // into another slot (multiples). FIT is not gated on
-                // "already fitted" any more.
-                fitButton.interactable = def.Role == WeaponRole.Primary
-                    ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
-                    : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
+                // Build #236: FIT is live only while the weapon is
+                // owned, NOT fitted, and the role still has a free
+                // slot — a fitted weapon's quantity grows by buying
+                // more, not by fitting again (one slot per id,
+                // GoF2). The owned gate matters: the button is now
+                // drawn on unowned rows too, and fitting must never
+                // hand out a weapon that was never bought.
+                fitButton.interactable = owned && !fitted
+                    && (def.Role == WeaponRole.Primary
+                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
+                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
             }
         }
 
@@ -3272,15 +3342,25 @@ namespace Groundfire
             {
                 return true;
             }
+            // Build #236 (GoF2 slot-quantity model): the cargo list
+            // is "owned, not fitted" — a fitted primary/secondary
+            // lives in its one slot already (its quantity grows by
+            // buying, not by fitting again), so it hides once
+            // fitted; a turret hides only once it sits in BOTH
+            // slots, since the same id may be fitted in the other
+            // one. An unfitted weapon hides only when its role has
+            // no free slot left to fit it into.
             if (def.Role == WeaponRole.Turret)
             {
-                return IsWeaponFitted(def, key);
+                return WeaponLoadoutStore.FittedTurretCopies(key, def.Id) >= 2;
             }
             if (def.Role == WeaponRole.Primary)
             {
-                return WeaponLoadoutStore.FittedPrimaryCount(key) >= WeaponLoadoutStore.MaxPrimarySlots;
+                return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id) > 0
+                    || WeaponLoadoutStore.FittedPrimaryCount(key) >= WeaponLoadoutStore.MaxPrimarySlots;
             }
-            return WeaponLoadoutStore.FittedSecondaryCount(key) >= WeaponLoadoutStore.MaxSecondarySlots;
+            return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id) > 0
+                || WeaponLoadoutStore.FittedSecondaryCount(key) >= WeaponLoadoutStore.MaxSecondarySlots;
         }
 
         private bool IsWeaponFitted(WeaponDef def, string key)
@@ -3306,11 +3386,9 @@ namespace Groundfire
             {
                 return;
             }
-            if (WeaponLoadoutStore.IsOwned(def.Id))
-            {
-                ShowMessage(def.Name + " is already owned — use FIT.");
-                return;
-            }
+            // Build #236: ownership is a COUNT — buying the same id
+            // again buys another copy at the full price (no
+            // already-owned refusal any more).
             if (!gameManager.SpendCredits(def.Price))
             {
                 ShowMessage("Not enough credits for " + def.Name + ".");
@@ -3318,21 +3396,30 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             WeaponLoadoutStore.Own(def.Id);
-            // Buying fits at once into the first free slot of its role:
-            // primary / secondary straight in (a full role leaves the
-            // weapon owned but unfitted — the player frees a slot and
-            // FITs it after); a turret takes the first free slot
-            // (slot 1 if both are free, slot 2 if 1 is taken, slot 1
-            // again — replacing — if both are taken; FIT 1 / FIT 2
-            // rearranges after).
+            // Buying a fitted weapon grows its slot's quantity
+            // (GoF2: one slot per id — primaries mount another gun,
+            // secondaries refill the ammo); buying an unfitted one
+            // fits it at once into the first free slot of its role
+            // (a full role leaves the weapon owned but unfitted —
+            // the player frees a slot and FITs it after, which
+            // mounts all owned copies); a turret takes the first
+            // free slot (slot 1 if both are free, slot 2 if 1 is
+            // taken, slot 1 again — replacing — if both are taken;
+            // FIT 1 / FIT 2 rearranges after).
             bool fittedNow = true;
             if (def.Role == WeaponRole.Primary)
             {
-                fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id);
+                if (!WeaponLoadoutStore.AddPrimaryCopy(key, def.Id))
+                {
+                    fittedNow = WeaponLoadoutStore.FitPrimary(key, def.Id);
+                }
             }
             else if (def.Role == WeaponRole.Secondary)
             {
-                fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
+                if (!WeaponLoadoutStore.AddSecondaryCopy(key, def.Id))
+                {
+                    fittedNow = WeaponLoadoutStore.FitSecondary(key, def.Id);
+                }
             }
             else if (WeaponLoadoutStore.FittedTurret(key, 1) == null)
             {
@@ -4023,8 +4110,24 @@ namespace Groundfire
 
         private void AddEquipmentCatalogueRow(EquipmentDef def, string key, GameManager gameManager)
         {
-            bool owned = EquipmentLoadoutStore.IsOwned(def.Id);
-            bool fitted = EquipmentLoadoutStore.IsFitted(key, def.Id);
+            // Build #236: ownership is a COUNT — the row shows
+            // "Owned ×N" and BUY stays live while the player can
+            // afford another copy (hold keeps buying). fittedCount
+            // is how many copies of this id are fitted on this
+            // vehicle (the same equipment may sit in more than
+            // one slot).
+            int ownedCount = EquipmentLoadoutStore.OwnedCount(def.Id);
+            bool owned = ownedCount > 0;
+            int fittedCount = 0;
+            List<string> fittedIds = EquipmentLoadoutStore.FittedIds(key);
+            for (int i = 0; i < fittedIds.Count; i++)
+            {
+                if (fittedIds[i] == def.Id)
+                {
+                    fittedCount++;
+                }
+            }
+            bool fitted = fittedCount > 0;
             // 2026-11-30 (Jesse): origin tag on the name line — the
             // game the equipment data came from (ItemOrigin.cs: gof2_ /
             // gof1_ / deep_ id prefix).
@@ -4034,13 +4137,14 @@ namespace Groundfire
             {
                 stats += "\n" + def.Notes;
             }
-            if (!owned)
+            if (owned)
             {
-                stats += "\nPrice: " + def.Price + " cr";
+                stats += fitted ? "\nOwned ×" + ownedCount + " — FITTED ×" + fittedCount + " on this vehicle"
+                    : "\nOwned ×" + ownedCount;
             }
             else
             {
-                stats += fitted ? "\nFITTED on this vehicle" : "\nOwned";
+                stats += "\nPrice: " + def.Price + " cr";
             }
 
             GameObject rowGO = AddRow(96f);
@@ -4049,32 +4153,30 @@ namespace Groundfire
             LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
             infoSize.flexibleWidth = 1f;
 
-            if (!owned)
-            {
-                EquipmentDef buyDef = def;
-                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-                // 2026-12-07 (Jesse, build #233): hold to buy — the
-                // trigger owns the purchase (one on tap, repeated on
-                // hold); the button's onClick keeps only the click
-                // SFX. Repeats stop once the item is owned (the
-                // store is own-once) or the credits run out.
-                AttachHoldToBuy(buyButton,
-                    () => BuyEquipment(buyDef),
-                    () => !EquipmentLoadoutStore.IsOwned(buyDef.Id)
-                        && GameManager.Instance != null
-                        && GameManager.Instance.Credits >= buyDef.Price);
-                AddFixedSize(buyButton.gameObject, 200f, 64f);
-                buyButton.interactable = gameManager.Credits >= def.Price;
-                return;
-            }
+            // Build #236: BUY is always shown — a second copy costs
+            // the full price again. The hold repeats while the
+            // player can afford it, and stops at the credits, not
+            // at "already owned".
+            EquipmentDef buyDef = def;
+            Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
+            AttachHoldToBuy(buyButton,
+                () => BuyEquipment(buyDef),
+                () => GameManager.Instance != null
+                    && GameManager.Instance.Credits >= buyDef.Price);
+            AddFixedSize(buyButton.gameObject, 200f, 64f);
+            buyButton.interactable = gameManager.Credits >= def.Price;
             EquipmentDef fitDef = def;
             Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                 delegate { FitEquipment(fitDef); });
             AddFixedSize(fitButton.gameObject, 130f, 64f);
-            // FIT is live while the item is not fitted AND the 20-slot
-            // cap allows it (a same-category replacement is always
-            // allowed — see EquipmentLoadoutStore.CanFit).
-            fitButton.interactable = !fitted
+            // FIT is live while the item is owned AND the 20-slot
+            // cap allows another copy (a same-category replacement
+            // is always allowed — see EquipmentLoadoutStore.CanFit;
+            // the same id may be fitted again into another slot).
+            // The owned gate matters: the button is now drawn on
+            // unowned rows too, and fitting must never hand out an
+            // item that was never bought.
+            fitButton.interactable = owned
                 && EquipmentLoadoutStore.CanFit(key, def.Id);
         }
 
@@ -4171,11 +4273,9 @@ namespace Groundfire
             {
                 return;
             }
-            if (EquipmentLoadoutStore.IsOwned(def.Id))
-            {
-                ShowMessage(def.Name + " is already owned — use FIT.");
-                return;
-            }
+            // Build #236: ownership is a COUNT — buying the same id
+            // again buys another copy at the full price (no
+            // already-owned refusal any more).
             if (!gameManager.SpendCredits(def.Price))
             {
                 ShowMessage("Not enough credits for " + def.Name + ".");
@@ -4186,16 +4286,24 @@ namespace Groundfire
             // fitted item (except Compressor / Cabin, which stack) —
             // capture it BEFORE the fit so the message can name what
             // was swapped out. The replaced item stays owned, in the
-            // pool, and can be fitted again later.
+            // pool, and can be fitted again later. Build #236: the
+            // same id never "replaces" itself — buying a second copy
+            // of an already-fitted item adds another copy alongside
+            // it, so only a DIFFERENT id of the same category counts
+            // as replaced.
             EquipmentDef replaced = null;
             if (def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
                 List<EquipmentDef> sameCategory =
                     EquipmentLoadoutStore.FittedOfCategory(key, def.Category);
-                if (sameCategory.Count > 0)
+                for (int i = 0; i < sameCategory.Count; i++)
                 {
-                    replaced = sameCategory[0];
+                    if (sameCategory[i].Id != def.Id)
+                    {
+                        replaced = sameCategory[i];
+                        break;
+                    }
                 }
             }
             EquipmentLoadoutStore.Own(def.Id);

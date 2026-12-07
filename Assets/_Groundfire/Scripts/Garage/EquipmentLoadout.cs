@@ -118,9 +118,34 @@ namespace Groundfire
             return !string.IsNullOrEmpty(equipmentId) && owned.Contains(equipmentId);
         }
 
+        /// <summary>How many copies of one equipment id are owned
+        /// (build #236, Jesse: own multiple copies — ownership is
+        /// a COUNT per id, stored as one list entry per copy. Old
+        /// saves carry one entry per id, so they load as count 1.)</summary>
+        public static int OwnedCount(string equipmentId)
+        {
+            if (string.IsNullOrEmpty(equipmentId))
+            {
+                return 0;
+            }
+            int count = 0;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                if (owned[i] == equipmentId)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>Buys another copy: adds one list entry per
+        /// copy (build #236 — the old own-once refusal is gone, so
+        /// buying the same id again always succeeds). Returns
+        /// false only for a null / empty id.</summary>
         public static bool Own(string equipmentId)
         {
-            if (string.IsNullOrEmpty(equipmentId) || owned.Contains(equipmentId))
+            if (string.IsNullOrEmpty(equipmentId))
             {
                 return false;
             }
@@ -129,12 +154,15 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>True when Fit(key, id) would succeed: the item
-        /// is already fitted (no-op), or the fit would not grow the
-        /// list past the 20-slot cap. A same-category replacement
-        /// never grows the list, so it is allowed even at the cap;
-        /// a stacking Compressor / Cabin always grows it, so it is
-        /// blocked at the cap.</summary>
+        /// <summary>True when Fit(key, id) would succeed: the fit
+        /// would add another copy (or replace a same-category
+        /// item) without growing the list past the 20-slot cap.
+        /// Build #236: fitting the same id again ADDS another
+        /// copy, so "already fitted" is no longer a no-op — it
+        /// only matters at the cap. At the cap a fit is allowed
+        /// only when a DIFFERENT item of the same (non-stacking)
+        /// category can be replaced (the list does not grow); a
+        /// stacking Compressor / Cabin at the cap is blocked.</summary>
         public static bool CanFit(string key, string equipmentId)
         {
             EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
@@ -143,10 +171,6 @@ namespace Groundfire
                 return false;
             }
             List<string> fitted = FittedIds(key);
-            if (fitted.Contains(equipmentId))
-            {
-                return true;
-            }
             if (fitted.Count < MaxEquipmentSlots)
             {
                 return true;
@@ -159,7 +183,12 @@ namespace Groundfire
             for (int i = 0; i < fitted.Count; i++)
             {
                 EquipmentDef old = EquipmentCatalogue.Find(fitted[i]);
-                if (old != null && old.Category == def.Category)
+                // A same-category replacement never grows the
+                // list — but replacing the item with itself would
+                // (the copy is kept, not swapped), so only a
+                // DIFFERENT id of the category counts here.
+                if (old != null && old.Category == def.Category
+                    && old.Id != equipmentId)
                 {
                     return true;
                 }
@@ -169,9 +198,20 @@ namespace Groundfire
 
         /// <summary>Equips an owned item on a vehicle. Same-category items
         /// are replaced, except Compressor and Cabin, which stack (GoF2).
-        /// Returns false when the 20-slot cap blocks the fit (the caller
-        /// reports it); a replacement never grows the list, so it is
-        /// always allowed even at the cap.</summary>
+        /// Build #236 (Jesse: fit multiples of equipment too): the
+        /// same item id may now be fitted more than once — each
+        /// Fit adds another copy to the fitted list (the
+        /// replacement step skips the item itself, so a second
+        /// copy does not evict the first). Fitting does not
+        /// consume copies: one owned copy fits many slots, and
+        /// the copies are a stockpile. Effects sum over the
+        /// fitted list (EquipmentEffects.ForVehicle), so two
+        /// copies of one item double its bonus — except
+        /// AntiCollision (highest tier wins) and Lava Shield
+        /// (a bool). Returns false when the 20-slot cap blocks
+        /// the fit (the caller reports it); a replacement never
+        /// grows the list, so it is always allowed even at the
+        /// cap.</summary>
         public static bool Fit(string key, string equipmentId)
         {
             EquipmentDef def = EquipmentCatalogue.Find(equipmentId);
@@ -199,16 +239,17 @@ namespace Groundfire
                 for (int i = fitted.Count - 1; i >= 0; i--)
                 {
                     EquipmentDef old = EquipmentCatalogue.Find(fitted[i]);
-                    if (old != null && old.Category == def.Category)
+                    // Same-category items are replaced — except
+                    // the item itself (build #236): a second copy
+                    // of one id keeps the first.
+                    if (old != null && old.Category == def.Category
+                        && old.Id != equipmentId)
                     {
                         fitted.RemoveAt(i);
                     }
                 }
             }
-            if (!fitted.Contains(equipmentId))
-            {
-                fitted.Add(equipmentId);
-            }
+            fitted.Add(equipmentId);
             Version++;
             return true;
         }
@@ -305,6 +346,25 @@ namespace Groundfire
                         continue;
                     }
                     if (nowFitted.Contains(def.Id))
+                    {
+                        continue;
+                    }
+                    // Build #236: ownership is a COUNT, so the
+                    // same id can appear twice in owned — the
+                    // candidates stay distinct, or the duplicate
+                    // would fail TryFitWithoutReplacing ("already
+                    // fitted") and break this loop before the
+                    // later items.
+                    bool alreadyCandidate = false;
+                    for (int k = 0; k < candidates.Count; k++)
+                    {
+                        if (candidates[k].Id == def.Id)
+                        {
+                            alreadyCandidate = true;
+                            break;
+                        }
+                    }
+                    if (alreadyCandidate)
                     {
                         continue;
                     }
@@ -461,7 +521,11 @@ namespace Groundfire
                 for (int i = 0; i < data.ownedEquipmentIds.Count; i++)
                 {
                     string id = data.ownedEquipmentIds[i];
-                    if (!string.IsNullOrEmpty(id) && !owned.Contains(id))
+                    // Build #236: ownership is a COUNT — one list
+                    // entry per copy, so duplicates are kept (old
+                    // saves carry one entry per id and load as
+                    // count 1, as before).
+                    if (!string.IsNullOrEmpty(id))
                     {
                         owned.Add(id);
                     }
@@ -485,8 +549,11 @@ namespace Groundfire
                             // 2026-11-30 (slot caps): a save can never
                             // legitimately hold more than 20 fitted
                             // items; truncate defensively (keep the
-                            // first 20, in slot order).
-                            if (!string.IsNullOrEmpty(id) && !fitted.Contains(id)
+                            // first 20, in slot order). Build #236:
+                            // the same id may be fitted more than
+                            // once, so duplicates are kept (old
+                            // saves never carry them).
+                            if (!string.IsNullOrEmpty(id)
                                 && fitted.Count < MaxEquipmentSlots)
                             {
                                 fitted.Add(id);

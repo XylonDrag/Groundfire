@@ -682,6 +682,12 @@ namespace Groundfire
             // The first occurrence fires; later duplicates are
             // skipped. The set is local to this call, so the next
             // volley (after the cooldown) fires one of each again.
+            // Build #236 (Jesse, 2026-12-07): a secondary is AMMO
+            // — each launch that actually fires consumes one from
+            // its slot (ConsumeSecondaryAmmo, below the dedup, so a
+            // skipped duplicate consumes nothing); the slot empties
+            // at 0. The stock-Edo fallback (null def) consumes
+            // nothing — it is the vehicle's own gun, not ammo.
             List<WeaponDef> fitted = FittedSecondaryDefs();
             if (cooldownTimer > 0f)
             {
@@ -728,6 +734,12 @@ namespace Groundfire
                     continue;
                 }
                 FireSecondary(def);
+                // Build #236: the launch consumed one ammo from
+                // the slot (and the owned stockpile) — see the
+                // comment above. A duplicate skipped by the #237
+                // dedup never reaches here.
+                WeaponLoadoutStore.ConsumeSecondaryAmmo(
+                    WeaponLoadoutStore.KeyForCurrentVehicle(), def.Id);
                 anyFired = true;
             }
             if (!anyFired && anyHomingSkippedNoLock)

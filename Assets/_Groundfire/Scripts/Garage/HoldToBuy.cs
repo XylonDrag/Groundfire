@@ -14,9 +14,9 @@ namespace Groundfire
     /// cargoed, UI refreshed). Repeating stops at once when the finger
     /// lifts, the pointer drags far enough to scroll the list, the
     /// garage closes, or the buy path can no longer buy (no credits,
-    /// cargo full, item already owned) — the repeat gate is checked
-    /// before every repeat, so a stopped hold never calls the buy
-    /// action and cannot spam "already owned" / "cannot buy" messages.
+    /// cargo full) — the repeat gate is checked before every repeat,
+    /// so a stopped hold never calls the buy action and cannot spam
+    /// "cannot buy" messages.
     ///
     /// Why two pieces: every purchase rebuilds the tab (RefreshTab
     /// destroys the row — and its button — synchronously, via
@@ -26,14 +26,19 @@ namespace Groundfire
     /// pointer-exit; the controller lives on the garage root
     /// (DontDestroyOnLoad) and owns the timing, polling the finger
     /// state itself, so the release is still seen after the refresh.
-    /// For own-once items the hold ends after the first purchase
-    /// regardless (the repeat gate goes false once the item is owned);
-    /// the persistent trading-bar button is the one that keeps
-    /// repeating while the finger is down. Same tap-vs-drag rule as
-    /// the chips (ChipTapHandler, build #33) and the save picker
-    /// (#220): a drag past 24 px × canvas scaleFactor scrolls and
-    /// buys nothing. The button's onClick keeps only the click SFX;
-    /// the trigger owns the purchase, so a tap can never double-buy.</summary>
+    /// Build #236: ownership is a COUNT, so the hold keeps buying
+    /// copies of a weapon / turret / equipment item while the player
+    /// can afford them — the repeat gate is credits-only for those
+    /// rows (see GarageUI), not "already owned". The controller
+    /// tracks the press with a plain bool (holding), NOT the button
+    /// reference: the button is destroyed by the first purchase's
+    /// refresh, and a null-button gate would kill the hold after one
+    /// repeat (the #233 flaw — a hold on a rebuilt button bought
+    /// exactly once). Same tap-vs-drag rule as the chips
+    /// (ChipTapHandler, build #33) and the save picker (#220): a drag
+    /// past 24 px × canvas scaleFactor scrolls and buys nothing. The
+    /// button's onClick keeps only the click SFX; the trigger owns
+    /// the purchase, so a tap can never double-buy.</summary>
     public class HoldToBuyController : MonoBehaviour
     {
         /// <summary>Hold this long before the first repeat purchase.</summary>
@@ -55,10 +60,16 @@ namespace Groundfire
         private float tapMaxMovePx;
         private bool hasRepeated;
 
+        /// <summary>True while a press is being tracked. Build #236:
+        /// a plain bool, NOT the button reference — the button is
+        /// destroyed by the first purchase's refresh, so gating on
+        /// it would kill the hold after one repeat.</summary>
+        private bool holding;
+
         /// <summary>True while a press is being tracked.</summary>
         public bool IsHolding
         {
-            get { return activeButton != null; }
+            get { return holding; }
         }
 
         /// <summary>Starts tracking a press. A second finger while a
@@ -70,10 +81,11 @@ namespace Groundfire
             {
                 return;
             }
-            if (activeButton != null)
+            if (holding)
             {
                 return;
             }
+            holding = true;
             activeButton = button;
             onBuy = buy;
             canBuy = canRepeat;
@@ -89,10 +101,17 @@ namespace Groundfire
         /// same call the plain onClick used to make, so the buy path
         /// itself reports "cannot buy" when it cannot (tap behaviour
         /// unchanged). A hold that already repeated buys nothing
-        /// extra on release.</summary>
+        /// extra on release. The identity check skips a destroyed
+        /// button (Unity-null after the refresh) — the release is
+        /// then detected by the controller's own mouse poll, and a
+        /// tap that never repeated still buys once.</summary>
         public void EndHold(HoldToBuyButton button)
         {
-            if (activeButton == null || activeButton != button)
+            if (!holding)
+            {
+                return;
+            }
+            if (activeButton != null && activeButton != button)
             {
                 return;
             }
@@ -107,7 +126,11 @@ namespace Groundfire
         /// press is dead, nothing is bought.</summary>
         public void CancelHold(HoldToBuyButton button)
         {
-            if (activeButton == null || activeButton != button)
+            if (!holding)
+            {
+                return;
+            }
+            if (activeButton != null && activeButton != button)
             {
                 return;
             }
@@ -121,6 +144,7 @@ namespace Groundfire
 
         private void ClearHold()
         {
+            holding = false;
             activeButton = null;
             onBuy = null;
             canBuy = null;
@@ -129,7 +153,7 @@ namespace Groundfire
 
         private void Update()
         {
-            if (activeButton == null)
+            if (!holding)
             {
                 return;
             }
@@ -144,11 +168,12 @@ namespace Groundfire
             // The press's button is rebuilt (and its trigger
             // destroyed) by every purchase — the finger state is
             // polled here, not from the trigger, so the release is
-            // still seen after the refresh. (For own-once items the
-            // hold ends after the first purchase regardless: the
-            // repeat gate below goes false once the item is owned.
-            // The persistent trading-bar button is what keeps
-            // repeating.)
+            // still seen after the refresh. (Build #236: the hold
+            // itself survives the refresh too — it is tracked by
+            // the holding flag, not the button reference, so a hold
+            // on a rebuilt button keeps buying copies while the
+            // repeat gate stays true. The persistent trading-bar
+            // button is the one case whose button is never rebuilt.)
             if (!Input.GetMouseButton(0))
             {
                 EndHold(activeButton);
@@ -168,10 +193,11 @@ namespace Groundfire
                 return;
             }
             // Repeat gate: the buy path itself decides whether
-            // another purchase is possible (credits, cargo room,
-            // already-owned). A false answer ends this press quietly
-            // — the buy action is never called, so it cannot spam
-            // "already owned" / "cannot buy" messages.
+            // another purchase is possible (credits, cargo room —
+            // build #236: ownership is a count, so "already owned"
+            // no longer stops a repeat). A false answer ends this
+            // press quietly — the buy action is never called, so it
+            // cannot spam "cannot buy" messages.
             if (canBuy != null && !canBuy())
             {
                 ClearHold();

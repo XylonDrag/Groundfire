@@ -484,7 +484,12 @@ namespace Groundfire
     /// EquipmentLoadoutStore (so a fit / unequip takes effect without a
     /// reload). One fitted item per category, except Compressor and Cabin,
     /// which stack — so every bonus below is a sum over the fitted items of
-    /// that kind. All values are 0 when nothing of that kind is fitted.
+    /// that kind. Build #236 (Jesse: fit multiples of equipment): the
+    /// same id may now be fitted more than once, and each copy adds
+    /// its bonus again — two copies of one shield double its bonus
+    /// health. AntiCollision is the exception (highest tier wins,
+    /// the tiers do not stack) and Lava Shield is a bool. All values
+    /// are 0 when nothing of that kind is fitted.
     /// Applied by VehicleData.WithEquipment (hull / cargo / turn rate), by
     /// VehicleController (boost speed), by TargetLockSystem (lock range) and
     /// by VehicleWeapon (gun damage / fire rate). NPCs never read this —

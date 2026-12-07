@@ -305,20 +305,44 @@ namespace Groundfire
             }
 
             // IN CARGO section: owned but not fitted on this vehicle.
+            // Build #236: ownership is a COUNT — one row per distinct
+            // id, showing its SPARE copies (owned minus fitted). An
+            // item fitted once but owned twice still shows one cargo
+            // row for the spare copy; duplicates never render as
+            // duplicate rows.
             List<EquipmentDef> cargo = new List<EquipmentDef>();
+            List<int> cargoCounts = new List<int>();
+            int cargoTotal = 0;
+            List<string> seenIds = new List<string>();
             for (int i = 0; i < owned.Count; i++)
             {
-                if (fitted.Contains(owned[i]))
+                string id = owned[i];
+                if (seenIds.Contains(id))
                 {
                     continue;
                 }
-                EquipmentDef def = EquipmentCatalogue.Find(owned[i]);
+                seenIds.Add(id);
+                int spare = EquipmentLoadoutStore.OwnedCount(id);
+                for (int j = 0; j < fitted.Count; j++)
+                {
+                    if (fitted[j] == id)
+                    {
+                        spare--;
+                    }
+                }
+                if (spare < 1)
+                {
+                    continue;
+                }
+                EquipmentDef def = EquipmentCatalogue.Find(id);
                 if (def != null)
                 {
                     cargo.Add(def);
+                    cargoCounts.Add(spare);
+                    cargoTotal += spare;
                 }
             }
-            AddSectionHeader("IN CARGO — " + cargo.Count);
+            AddSectionHeader("IN CARGO — " + cargoTotal);
             if (cargo.Count == 0)
             {
                 AddEmptyRow("Cargo hold is empty.");
@@ -329,8 +353,9 @@ namespace Groundfire
                 {
                     EquipmentDef def = cargo[i];
                     string id = def.Id;
+                    int count = cargoCounts[i];
                     AddItemRow(def, "FIT", new Color(0.16f, 0.45f, 0.20f, 0.95f),
-                        delegate { OnFitClicked(id); });
+                        delegate { OnFitClicked(id); }, count);
                 }
             }
         }
@@ -370,7 +395,7 @@ namespace Groundfire
         }
 
         private void AddItemRow(EquipmentDef def, string actionLabel, Color actionColor,
-            UnityEngine.Events.UnityAction onAction)
+            UnityEngine.Events.UnityAction onAction, int count = 0)
         {
             GameObject row = new GameObject("LoadoutRow", typeof(RectTransform));
             row.transform.SetParent(contentTransform, false);
@@ -379,7 +404,11 @@ namespace Groundfire
             LayoutElement element = row.AddComponent<LayoutElement>();
             element.preferredHeight = 52f;
 
-            Text nameText = CreateLabel(row.transform, def.Name, 16);
+            // Build #236: a cargo row shows its spare-copy count
+            // ("×3"); fitted rows pass no count and show the plain
+            // name (one row per fitted copy).
+            Text nameText = CreateLabel(row.transform,
+                count > 1 ? def.Name + " ×" + count : def.Name, 16);
             nameText.alignment = TextAnchor.MiddleLeft;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0f, 0.5f);

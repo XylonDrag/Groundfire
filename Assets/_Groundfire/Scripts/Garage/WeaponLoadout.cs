@@ -40,8 +40,23 @@ namespace Groundfire
         /// secondary weapon") — EVERY fitted slot fires: the gun
         /// fires all fitted primaries per trigger pull and the
         /// missiles launch all fitted secondaries per tap/hold,
-        /// each with its own stats. The same weapon id may sit in
-        /// more than one slot (buy once, fit many times).</summary>
+        /// each with its own stats.
+        /// (2026-12-07, Jesse, build #236: the GoF2 SLOT-QUANTITY
+        /// model — each fitted slot holds ONE weapon id + a
+        /// QUANTITY; all quantities of one weapon live in that
+        /// one slot, never spread across slots. A primary slot's
+        /// quantity is how many of that gun are mounted (ALL fire
+        /// per pull, #232, and the quantity never depletes — GoF2
+        /// primaries are energy weapons). A secondary slot's
+        /// quantity is AMMO: each launch consumes one, and the
+        /// slot empties at 0. Buying more of a fitted weapon adds
+        /// to its slot's quantity; buying an unfitted one stocks
+        /// it in cargo. Ownership is a COUNT per id (build #236):
+        /// the owned stockpile feeds the slots, and firing a
+        /// secondary draws the stockpile down too, so spent ammo
+        /// cannot be remounted for free. The same turret id may
+        /// sit in BOTH turret slots at once — one turret per slot,
+        /// no quantity.)</summary>
         public const int MaxPrimarySlots = 10;
         public const int MaxSecondarySlots = 4;
         public const int MaxTurretSlots = 2;
@@ -113,9 +128,34 @@ namespace Groundfire
             return !string.IsNullOrEmpty(weaponId) && owned.Contains(weaponId);
         }
 
+        /// <summary>How many copies of one weapon id are owned
+        /// (build #236, Jesse: own multiple copies — ownership is
+        /// a COUNT per id, stored as one list entry per copy. Old
+        /// saves carry one entry per id, so they load as count 1.)</summary>
+        public static int OwnedCount(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return 0;
+            }
+            int count = 0;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                if (owned[i] == weaponId)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>Buys another copy: adds one list entry per
+        /// copy (build #236 — the old own-once refusal is gone, so
+        /// buying the same id again always succeeds). Returns
+        /// false only for a null / empty id.</summary>
         public static bool Own(string weaponId)
         {
-            if (string.IsNullOrEmpty(weaponId) || owned.Contains(weaponId))
+            if (string.IsNullOrEmpty(weaponId))
             {
                 return false;
             }
@@ -133,29 +173,58 @@ namespace Groundfire
             return FittedPrimary(key, 0);
         }
 
-        /// <summary>Fitted primary in one slot (0-based, 0-9).</summary>
+        /// <summary>Fitted primary in one SLOT (0-based, 0-9) —
+        /// the slot's weapon, not one copy of it (build #236:
+        /// one slot holds one id + a quantity).</summary>
         public static WeaponDef FittedPrimary(string key, int slot)
         {
-            List<string> primaries = FittedPrimaries(key);
-            if (slot < 0 || slot >= primaries.Count)
+            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            if (slot < 0 || slot >= slots.Count)
             {
                 return null;
             }
-            return WeaponCatalogue.Find(primaries[slot]);
+            return WeaponCatalogue.Find(slots[slot].id);
         }
 
-        /// <summary>Fitted primary ids for a key (a copy — never null).</summary>
+        /// <summary>Fitted primary ids for a key — the EXPANDED
+        /// list, one entry per mounted copy, in slot order (a copy
+        /// — never null). Build #236: the gun volley
+        /// (VehicleWeapon) and the range scalers read this list,
+        /// so a slot with quantity 3 appears here 3 times and
+        /// fires 3 shots per pull, exactly as #232's three
+        /// separate slots did. VehicleWeapon.cs is untouched.</summary>
         public static List<string> FittedPrimaries(string key)
         {
-            WeaponLoadout loadout = GetLoadout(key);
-            return loadout.primaries != null
-                ? new List<string>(loadout.primaries)
-                : new List<string>();
+            List<string> expanded = new List<string>();
+            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                for (int q = 0; q < slots[i].qty; q++)
+                {
+                    expanded.Add(slots[i].id);
+                }
+            }
+            return expanded;
         }
 
+        /// <summary>Fitted primary SLOTS for a key (a copy — never
+        /// null). One entry per slot: the id + its quantity.</summary>
+        public static List<WeaponSlot> FittedPrimarySlots(string key)
+        {
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.primaries == null)
+            {
+                return new List<WeaponSlot>();
+            }
+            return new List<WeaponSlot>(loadout.primaries);
+        }
+
+        /// <summary>How many primary SLOTS are used (0-10) — the
+        /// FIT gate and the slot-cap check. Not the copy count:
+        /// one slot with quantity 3 uses 1 slot.</summary>
         public static int FittedPrimaryCount(string key)
         {
-            return FittedPrimaries(key).Count;
+            return FittedPrimarySlots(key).Count;
         }
 
         /// <summary>First fitted secondary — slot 0. The missiles
@@ -167,70 +236,207 @@ namespace Groundfire
             return FittedSecondary(key, 0);
         }
 
-        /// <summary>Fitted secondary in one slot (0-based, 0-3).</summary>
+        /// <summary>Fitted secondary in one SLOT (0-based, 0-3) —
+        /// the slot's weapon, not one copy of it (build #236:
+        /// one slot holds one id + a quantity, the ammo).</summary>
         public static WeaponDef FittedSecondary(string key, int slot)
         {
-            List<string> secondaries = FittedSecondaries(key);
-            if (slot < 0 || slot >= secondaries.Count)
+            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            if (slot < 0 || slot >= slots.Count)
             {
                 return null;
             }
-            return WeaponCatalogue.Find(secondaries[slot]);
+            return WeaponCatalogue.Find(slots[slot].id);
         }
 
-        /// <summary>Fitted secondary ids for a key (a copy — never null).</summary>
+        /// <summary>Fitted secondary ids for a key — the EXPANDED
+        /// list, one entry per copy of ammo, in slot order (a copy
+        /// — never null). Build #236: the missile volley
+        /// (VehicleMissileSystem) reads this list; the #237 dedup
+        /// fires one per DISTINCT id per volley, and the depletion
+        /// then consumes one ammo from that id's slot. A slot with
+        /// quantity 5 appears here 5 times, fires 1 per tap, and
+        /// drops to 4.</summary>
         public static List<string> FittedSecondaries(string key)
         {
-            WeaponLoadout loadout = GetLoadout(key);
-            return loadout.secondaries != null
-                ? new List<string>(loadout.secondaries)
-                : new List<string>();
+            List<string> expanded = new List<string>();
+            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                for (int q = 0; q < slots[i].qty; q++)
+                {
+                    expanded.Add(slots[i].id);
+                }
+            }
+            return expanded;
         }
 
+        /// <summary>Fitted secondary SLOTS for a key (a copy —
+        /// never null). One entry per slot: the id + its ammo.</summary>
+        public static List<WeaponSlot> FittedSecondarySlots(string key)
+        {
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.secondaries == null)
+            {
+                return new List<WeaponSlot>();
+            }
+            return new List<WeaponSlot>(loadout.secondaries);
+        }
+
+        /// <summary>How many secondary SLOTS are used (0-4) — the
+        /// FIT gate and the slot-cap check. Not the ammo count:
+        /// one slot with quantity 5 uses 1 slot.</summary>
         public static int FittedSecondaryCount(string key)
         {
-            return FittedSecondaries(key).Count;
+            return FittedSecondarySlots(key).Count;
         }
 
-        /// <summary>How many copies of one weapon id sit in the
-        /// fitted primary slots (build #232: the same id may be
-        /// fitted more than once — the garage shows "FITTED ×N").</summary>
+        /// <summary>The QUANTITY of one weapon id in its fitted
+        /// primary slot (build #236: one slot per id, so this is
+        /// the slot's qty — 0 when not fitted). The garage shows
+        /// "FITTED ×N" from this.</summary>
         public static int FittedPrimaryCopies(string key, string weaponId)
         {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return 0;
             }
-            int count = 0;
-            List<string> primaries = FittedPrimaries(key);
-            for (int i = 0; i < primaries.Count; i++)
+            List<WeaponSlot> slots = FittedPrimarySlots(key);
+            for (int i = 0; i < slots.Count; i++)
             {
-                if (primaries[i] == weaponId)
+                if (slots[i].id == weaponId)
                 {
-                    count++;
+                    return slots[i].qty;
                 }
             }
-            return count;
+            return 0;
         }
 
-        /// <summary>How many copies of one weapon id sit in the
-        /// fitted secondary slots (build #232).</summary>
+        /// <summary>The QUANTITY (ammo) of one weapon id in its
+        /// fitted secondary slot (build #236) — 0 when not fitted.</summary>
         public static int FittedSecondaryCopies(string key, string weaponId)
         {
             if (string.IsNullOrEmpty(weaponId))
             {
                 return 0;
             }
-            int count = 0;
-            List<string> secondaries = FittedSecondaries(key);
-            for (int i = 0; i < secondaries.Count; i++)
+            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            for (int i = 0; i < slots.Count; i++)
             {
-                if (secondaries[i] == weaponId)
+                if (slots[i].id == weaponId)
                 {
-                    count++;
+                    return slots[i].qty;
                 }
             }
-            return count;
+            return 0;
+        }
+
+        /// <summary>Adds one bought copy to an already-fitted
+        /// primary slot (build #236: buying more of a fitted
+        /// weapon grows its slot's quantity). Returns false when
+        /// the weapon has no slot on this vehicle — the caller
+        /// fits it instead (FitPrimary, which mounts all owned).</summary>
+        public static bool AddPrimaryCopy(string key, string weaponId)
+        {
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.primaries == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < loadout.primaries.Count; i++)
+            {
+                if (loadout.primaries[i].id == weaponId)
+                {
+                    loadout.primaries[i].qty++;
+                    Version++;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Adds one bought copy to an already-fitted
+        /// secondary slot (build #236: buying more ammo refills
+        /// the slot). Returns false when the weapon has no slot
+        /// on this vehicle — the caller fits it instead.</summary>
+        public static bool AddSecondaryCopy(string key, string weaponId)
+        {
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.secondaries == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < loadout.secondaries.Count; i++)
+            {
+                if (loadout.secondaries[i].id == weaponId)
+                {
+                    loadout.secondaries[i].qty++;
+                    Version++;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Consumes ONE ammo from a fitted secondary
+        /// slot (build #236, GoF2: each launch costs one). The
+        /// slot's quantity drops by one and the slot empties at 0
+        /// — and the owned stockpile drops by one too, so spent
+        /// ammo cannot be remounted for free by re-fitting (the
+        /// fleet stock is the remaining total; each ship's slot
+        /// is its own ammo, so firing on one ship draws the stock
+        /// down for the fleet). Returns false when the weapon has
+        /// no fitted slot. Called by VehicleMissileSystem after a
+        /// launch that actually fired (after the #237 dedup), so a
+        /// skipped duplicate consumes nothing.</summary>
+        public static bool ConsumeSecondaryAmmo(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return false;
+            }
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.secondaries == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < loadout.secondaries.Count; i++)
+            {
+                if (loadout.secondaries[i].id != weaponId)
+                {
+                    continue;
+                }
+                if (loadout.secondaries[i].qty > 1)
+                {
+                    loadout.secondaries[i].qty--;
+                }
+                else
+                {
+                    loadout.secondaries.RemoveAt(i);
+                }
+                DisownOne(weaponId);
+                Version++;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Removes one owned copy from the stockpile
+        /// (build #236: the other half of ConsumeSecondaryAmmo).
+        /// No-op when nothing is owned — the slot and the stock
+        /// can drift apart across vehicles (one purchase's copies
+        /// mount on several vehicles at once, the #232 rule), so
+        /// the stockpile is never driven below zero by firing.</summary>
+        private static void DisownOne(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return;
+            }
+            if (owned.Remove(weaponId))
+            {
+                Version++;
+            }
         }
 
         public static WeaponDef FittedTurret(string key, int slot)
@@ -240,12 +446,15 @@ namespace Groundfire
             return WeaponCatalogue.Find(id);
         }
 
-        /// <summary>Equips an owned primary in the first free slot
+        /// <summary>Mounts an owned primary in a free slot
         /// (null/empty id = clear all primaries, back to the stock
-        /// gun). The same weapon id may be fitted in more than one
-        /// slot (build #232, Jesse: multiples of every weapon —
-        /// buy once, fit many times). Returns false only when all
-        /// 10 slots are full — the caller reports it.</summary>
+        /// gun). Build #236 (GoF2 slot-quantity model): one slot
+        /// per weapon id — fitting mounts ALL owned copies into
+        /// that one slot (quantity = OwnedCount). Fitting a weapon
+        /// that already has a slot is a no-op (its quantity grows
+        /// only by buying more, through AddPrimaryCopy). Returns
+        /// false only when all 10 slots are full and the weapon
+        /// has no slot — the caller reports it.</summary>
         public static bool FitPrimary(string key, string weaponId)
         {
             WeaponLoadout loadout = GetLoadout(key);
@@ -261,22 +470,38 @@ namespace Groundfire
             }
             if (loadout.primaries == null)
             {
-                loadout.primaries = new List<string>();
+                loadout.primaries = new List<WeaponSlot>();
+            }
+            for (int i = 0; i < loadout.primaries.Count; i++)
+            {
+                if (loadout.primaries[i].id == weaponId)
+                {
+                    return true;
+                }
             }
             if (loadout.primaries.Count >= MaxPrimarySlots)
             {
                 return false;
             }
-            loadout.primaries.Add(weaponId);
+            int qty = OwnedCount(weaponId);
+            if (qty < 1)
+            {
+                qty = 1;
+            }
+            loadout.primaries.Add(new WeaponSlot(weaponId, qty));
             Version++;
             return true;
         }
 
-        /// <summary>Equips an owned secondary in the first free slot
-        /// (null/empty id = clear all secondaries, back to the stock
-        /// missiles). The same weapon id may be fitted in more than
-        /// one slot (build #232, Jesse: multiples of every weapon).
-        /// Returns false only when all 4 slots are full.</summary>
+        /// <summary>Mounts an owned secondary in a free slot
+        /// (null/empty id = clear all secondaries, back to the
+        /// stock missiles). Build #236 (GoF2 slot-quantity model):
+        /// one slot per weapon id — fitting mounts ALL owned
+        /// copies into that one slot as its ammo (quantity =
+        /// OwnedCount). Fitting a weapon that already has a slot
+        /// is a no-op (its ammo grows only by buying more, through
+        /// AddSecondaryCopy). Returns false only when all 4 slots
+        /// are full and the weapon has no slot.</summary>
         public static bool FitSecondary(string key, string weaponId)
         {
             WeaponLoadout loadout = GetLoadout(key);
@@ -292,13 +517,25 @@ namespace Groundfire
             }
             if (loadout.secondaries == null)
             {
-                loadout.secondaries = new List<string>();
+                loadout.secondaries = new List<WeaponSlot>();
+            }
+            for (int i = 0; i < loadout.secondaries.Count; i++)
+            {
+                if (loadout.secondaries[i].id == weaponId)
+                {
+                    return true;
+                }
             }
             if (loadout.secondaries.Count >= MaxSecondarySlots)
             {
                 return false;
             }
-            loadout.secondaries.Add(weaponId);
+            int qty = OwnedCount(weaponId);
+            if (qty < 1)
+            {
+                qty = 1;
+            }
+            loadout.secondaries.Add(new WeaponSlot(weaponId, qty));
             Version++;
             return true;
         }
@@ -327,26 +564,49 @@ namespace Groundfire
             Version++;
         }
 
-        /// <summary>Equips an owned turret in slot 1 or 2. Fitting
-        /// the same turret into the other slot moves it (one turret
-        /// cannot sit in both slots at once).</summary>
+        /// <summary>How many copies of one turret id sit in the
+        /// two turret slots (build #236: the same turret may sit
+        /// in both slots at once).</summary>
+        public static int FittedTurretCopies(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return 0;
+            }
+            int count = 0;
+            WeaponDef slot1 = FittedTurret(key, 1);
+            WeaponDef slot2 = FittedTurret(key, 2);
+            if (slot1 != null && slot1.Id == weaponId)
+            {
+                count++;
+            }
+            if (slot2 != null && slot2.Id == weaponId)
+            {
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>Equips an owned turret in slot 1 or 2. Build
+        /// #236 (Jesse: fit multiples of turrets too): the same
+        /// turret id may now sit in BOTH slots at once — setting
+        /// a slot only sets that slot, it no longer clears the
+        /// other one. Fitting does not consume copies: one owned
+        /// copy fits both slots. (The auto-equip helpers still
+        /// keep distinct-fill — TryFitTurretWithoutReplacing skips
+        /// an id that is already fitted anywhere, so the player
+        /// chooses turret duplicates manually; primaries and
+        /// secondaries mount all owned copies into one slot each,
+        /// build #236.)</summary>
         public static void FitTurret(string key, int slot, string weaponId)
         {
             WeaponLoadout loadout = GetLoadout(key);
             if (slot == 1)
             {
-                if (loadout.turretSlot2 == weaponId)
-                {
-                    loadout.turretSlot2 = null;
-                }
                 loadout.turretSlot1 = weaponId;
             }
             else
             {
-                if (loadout.turretSlot1 == weaponId)
-                {
-                    loadout.turretSlot1 = null;
-                }
                 loadout.turretSlot2 = weaponId;
             }
             Version++;
@@ -582,7 +842,11 @@ namespace Groundfire
                 for (int i = 0; i < data.ownedWeaponIds.Count; i++)
                 {
                     string id = data.ownedWeaponIds[i];
-                    if (!string.IsNullOrEmpty(id) && !owned.Contains(id))
+                    // Build #236: ownership is a COUNT — one list
+                    // entry per copy, so duplicates are kept (old
+                    // saves carry one entry per id and load as
+                    // count 1, as before).
+                    if (!string.IsNullOrEmpty(id))
                     {
                         owned.Add(id);
                     }
@@ -601,43 +865,45 @@ namespace Groundfire
                     // 2026-11-30 (slot caps): primaries/secondaries are
                     // lists now (10/4). Old saves carry only the single
                     // primary/secondary — they migrate into slot 0.
+                    // Build #236 (slot-quantity model): the save
+                    // still carries the EXPANDED list (one entry per
+                    // copy), and the load collapses it into slots —
+                    // one slot per id, quantity = occurrences, in
+                    // first-occurrence order. A #232 save with the
+                    // same id in three slots loads as one slot with
+                    // quantity 3; an old single-weapon save loads
+                    // as one slot with quantity 1.
                     if (saved.primaries != null && saved.primaries.Count > 0)
                     {
-                        for (int j = 0; j < saved.primaries.Count
-                            && loadout.primaries.Count < MaxPrimarySlots; j++)
+                        for (int j = 0; j < saved.primaries.Count; j++)
                         {
                             string id = saved.primaries[j];
-                            // Build #232: duplicates round-trip — the
-                            // same id may sit in more than one slot,
-                            // so no Contains dedupe here (old saves
-                            // never carry duplicates anyway).
-                            if (!string.IsNullOrEmpty(id))
+                            if (string.IsNullOrEmpty(id))
                             {
-                                loadout.primaries.Add(id);
+                                continue;
                             }
+                            AddLoadedCopy(loadout.primaries, id, MaxPrimarySlots);
                         }
                     }
                     else if (!string.IsNullOrEmpty(saved.primary))
                     {
-                        loadout.primaries.Add(saved.primary);
+                        loadout.primaries.Add(new WeaponSlot(saved.primary, 1));
                     }
                     if (saved.secondaries != null && saved.secondaries.Count > 0)
                     {
-                        for (int j = 0; j < saved.secondaries.Count
-                            && loadout.secondaries.Count < MaxSecondarySlots; j++)
+                        for (int j = 0; j < saved.secondaries.Count; j++)
                         {
                             string id = saved.secondaries[j];
-                            // Build #232: duplicates round-trip (see
-                            // primaries above).
-                            if (!string.IsNullOrEmpty(id))
+                            if (string.IsNullOrEmpty(id))
                             {
-                                loadout.secondaries.Add(id);
+                                continue;
                             }
+                            AddLoadedCopy(loadout.secondaries, id, MaxSecondarySlots);
                         }
                     }
                     else if (!string.IsNullOrEmpty(saved.secondary))
                     {
-                        loadout.secondaries.Add(saved.secondary);
+                        loadout.secondaries.Add(new WeaponSlot(saved.secondary, 1));
                     }
                     if (saved.turrets != null && saved.turrets.Count > 0)
                     {
@@ -651,6 +917,28 @@ namespace Groundfire
                 }
             }
             Version++;
+        }
+
+        /// <summary>Collapse helper for LoadFromSave (build #236):
+        /// one loaded copy goes into its id's slot (new slot at the
+        /// cap when the id has none yet, quantity 1). A #232 save
+        /// with the same id in three slots becomes one slot with
+        /// quantity 3; ids past the slot cap are dropped, as
+        /// before.</summary>
+        private static void AddLoadedCopy(List<WeaponSlot> slots, string id, int maxSlots)
+        {
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].id == id)
+                {
+                    slots[i].qty++;
+                    return;
+                }
+            }
+            if (slots.Count < maxSlots)
+            {
+                slots.Add(new WeaponSlot(id, 1));
+            }
         }
 
         public static void WriteToSave(SaveData data)
@@ -670,12 +958,13 @@ namespace Groundfire
                 }
                 WeaponLoadoutSave saved = new WeaponLoadoutSave();
                 saved.vehicleKey = pair.Key;
-                saved.primaries = loadout.primaries != null
-                    ? new List<string>(loadout.primaries)
-                    : new List<string>();
-                saved.secondaries = loadout.secondaries != null
-                    ? new List<string>(loadout.secondaries)
-                    : new List<string>();
+                // Build #236: the save keeps the EXPANDED shape
+                // (one entry per copy) — the slots are expanded
+                // back out, so old readers and old saves still
+                // round-trip. A slot with quantity 3 writes three
+                // entries.
+                saved.primaries = ExpandSlots(loadout.primaries);
+                saved.secondaries = ExpandSlots(loadout.secondaries);
                 // Legacy single fields carry slot 0 (old saves read
                 // these; see LoadFromSave).
                 saved.primary = saved.primaries.Count > 0 ? saved.primaries[0] : null;
@@ -686,18 +975,57 @@ namespace Groundfire
                 data.weaponLoadouts.Add(saved);
             }
         }
+
+        /// <summary>Expands slots back to the save's expanded list
+        /// (build #236): each slot contributes its id once per
+        /// quantity, in slot order.</summary>
+        private static List<string> ExpandSlots(List<WeaponSlot> slots)
+        {
+            List<string> expanded = new List<string>();
+            if (slots == null)
+            {
+                return expanded;
+            }
+            for (int i = 0; i < slots.Count; i++)
+            {
+                for (int q = 0; q < slots[i].qty; q++)
+                {
+                    expanded.Add(slots[i].id);
+                }
+            }
+            return expanded;
+        }
+    }
+
+    /// <summary>One fitted slot (build #236, GoF2 slot-quantity
+    /// model): a weapon id + its QUANTITY. A primary slot's
+    /// quantity is how many of that gun are mounted (all fire per
+    /// pull); a secondary slot's quantity is its ammo (one per
+    /// launch). Quantity is always >= 1 while the slot exists.</summary>
+    public class WeaponSlot
+    {
+        public string id;
+        public int qty;
+
+        public WeaponSlot(string id, int qty)
+        {
+            this.id = id;
+            this.qty = qty < 1 ? 1 : qty;
+        }
     }
 
     /// <summary>Runtime fitted-weapon state for one vehicle: up to
-    /// 10 primaries, 4 secondaries, 2 turrets (WeaponLoadoutStore
-    /// caps, 2026-11-30). Build #232 (Jesse, 2026-12-07): EVERY
-    /// fitted primary fires and EVERY fitted secondary launches —
-    /// the lists are the volley, not slot 0 plus spares. The same
-    /// weapon id may appear more than once in a list.</summary>
+    /// 10 primary slots, 4 secondary slots, 2 turrets
+    /// (WeaponLoadoutStore caps, 2026-11-30). Build #232 (Jesse,
+    /// 2026-12-07): EVERY fitted primary fires and EVERY fitted
+    /// secondary launches — the volley is the expanded list, not
+    /// slot 0 plus spares. Build #236 (Jesse, 2026-12-07): each
+    /// list holds one WeaponSlot per weapon id (quantity in the
+    /// slot); the same id never appears twice in a list.</summary>
     public class WeaponLoadout
     {
-        public List<string> primaries = new List<string>();
-        public List<string> secondaries = new List<string>();
+        public List<WeaponSlot> primaries = new List<WeaponSlot>();
+        public List<WeaponSlot> secondaries = new List<WeaponSlot>();
         public string turretSlot1;
         public string turretSlot2;
     }
