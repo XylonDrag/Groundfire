@@ -92,6 +92,21 @@ namespace Groundfire
         public const float AtmosphereRadius = 2260f;
         public const float StarShellRadius = 3500f;
 
+        // 2026-12-06 (build #198 — Jesse): each world's space wears
+        // the background of its jumpgate image — a procedural
+        // nebula shell, one per world, just outside the star shell
+        // (3500 m) and well inside the 6000 m space far plane.
+        public const float NebulaShellRadius = 3800f;
+        // The shell follows the camera while the camera is within
+        // this distance of the station, so the backdrop is a pure
+        // direction field — no far-plane clipping of the far cap
+        // however far the player flies from the station inside
+        // the zone. Past it the shell snaps back to its station
+        // (the next world's shell is 20,000 m away, so at most one
+        // shell can follow at a time); the corridor between worlds
+        // keeps its sparse stars on black, exactly as today.
+        public const float NebulaFollowRadius = 6000f;
+
         // --- moon (2026-11-30, Jesse: landable moon in space) ---
         // Fixed layout shared with the moon station / rover agents:
         // centre (8750, 0, 650) — 750 m east, 650 m north of the
@@ -452,6 +467,15 @@ namespace Groundfire
         private System.Collections.Generic.List<WorldId> interWorldGateDiscWorlds =
             new System.Collections.Generic.List<WorldId>();
 
+        // 2026-12-06 (build #198 — Jesse): the per-world nebula
+        // shells (parallel lists — the shell transform and its
+        // station, so Update can follow / snap back per shell).
+        private System.Collections.Generic.List<Transform> nebulaShells =
+            new System.Collections.Generic.List<Transform>();
+        private System.Collections.Generic.List<Vector3> nebulaStations =
+            new System.Collections.Generic.List<Vector3>();
+        private Camera cachedNebulaCam;
+
         public static void Ensure()
         {
             if (instance != null)
@@ -492,6 +516,7 @@ namespace Groundfire
         private void BuildVossk()
         {
             BuildStarShell(WorldId.Vossk);
+            BuildNebulaShell(WorldId.Vossk);
             BuildPlanet(WorldId.Vossk);
             BuildMoon(WorldId.Vossk);
             BuildStation(WorldId.Vossk);
@@ -568,6 +593,7 @@ namespace Groundfire
         private void BuildVoid()
         {
             BuildStarShell(WorldId.Void);
+            BuildNebulaShell(WorldId.Void);
             BuildPlanet(WorldId.Void);
             BuildStation(WorldId.Void);
             BuildReturnGate(WorldId.Void);
@@ -633,6 +659,7 @@ namespace Groundfire
         private void BuildMars()
         {
             BuildStarShell(WorldId.Mars);
+            BuildNebulaShell(WorldId.Mars);
             BuildPlanet(WorldId.Mars);
             BuildStation(WorldId.Mars);
             BuildReturnGate(WorldId.Mars);
@@ -649,6 +676,7 @@ namespace Groundfire
         {
             instance = this;
             BuildStarShell(WorldId.Terran);
+            BuildNebulaShell(WorldId.Terran);
             // 2026-12-02 (galaxy map, build 19): sparse stars
             // along the corridor, so the 18,000 m between the two
             // space boxes is not a featureless black stretch (the
@@ -761,6 +789,170 @@ namespace Groundfire
             mf.sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
+        }
+
+        // --- nebula shell (2026-12-06, build #198 — Jesse): each
+        // world's space wears the BACKGROUND of its jumpgate image.
+        // The four 4K gate images were measured (sky regions only —
+        // the ring masked out, and the desert foreground masked out
+        // for Terran / Vossk / Void; the Mars image is all space).
+        // For every world the sky's luminance percentiles land on
+        // the same five colours — 10th / 50th / 70th / 90th / 98th:
+        //   Terran floor (0,7,18)   base (5,24,44)   mid (10,33,61)   bright (19,51,90)   hot (33,78,126)
+        //   Vossk  floor (6,13,16)  base (16,33,34)  mid (23,45,44)   bright (36,68,62)   hot (59,103,86)
+        //   Void   floor (8,7,18)   base (26,18,40)  mid (41,27,54)   bright (73,44,84)   hot (128,76,124)
+        //   Mars   floor (27,9,6)   base (74,26,18)  mid (100,38,26)  bright (149,61,40)  hot (195,92,65)
+        // (e.g. Terran luminance: p10 6, p50 21, p70 30, p90 47,
+        // p98 71 — the floor/base/mid/bright/hot luminances are
+        // 7 / 21 / 30 / 47 / 73.) So one ramp shape serves all four
+        // worlds and only the palette changes: the noise field's
+        // own percentiles (p10 0.306, p50 0.483, p70 0.562, p90
+        // 0.675, p98 0.772, measured on the 512x256 grid) are the
+        // gradient stops. The nebula character follows from the
+        // palettes: Terran a blue wash with sparse clouds, Vossk a
+        // green wash with broad clouds, Void a pink nebula over
+        // dark purple space, Mars a rust-orange haze that fills
+        // most of the sky (its floor alone is brighter than
+        // Terran's mid).
+        private struct NebulaPalette
+        {
+            public Color floorCol;
+            public Color baseCol;
+            public Color mid;
+            public Color bright;
+            public Color hot;
+        }
+
+        private static NebulaPalette NebulaPaletteFor(WorldId world)
+        {
+            NebulaPalette p = new NebulaPalette();
+            if (world == WorldId.Vossk)
+            {
+                p.floorCol = new Color(0.02f, 0.05f, 0.06f);
+                p.baseCol = new Color(0.06f, 0.13f, 0.13f);
+                p.mid = new Color(0.09f, 0.18f, 0.17f);
+                p.bright = new Color(0.14f, 0.27f, 0.24f);
+                p.hot = new Color(0.23f, 0.40f, 0.34f);
+            }
+            else if (world == WorldId.Void)
+            {
+                p.floorCol = new Color(0.03f, 0.03f, 0.07f);
+                p.baseCol = new Color(0.10f, 0.07f, 0.16f);
+                p.mid = new Color(0.16f, 0.11f, 0.21f);
+                p.bright = new Color(0.29f, 0.17f, 0.33f);
+                p.hot = new Color(0.50f, 0.30f, 0.49f);
+            }
+            else if (world == WorldId.Mars)
+            {
+                p.floorCol = new Color(0.11f, 0.04f, 0.02f);
+                p.baseCol = new Color(0.29f, 0.10f, 0.07f);
+                p.mid = new Color(0.39f, 0.15f, 0.10f);
+                p.bright = new Color(0.58f, 0.24f, 0.16f);
+                p.hot = new Color(0.76f, 0.36f, 0.25f);
+            }
+            else
+            {
+                p.floorCol = new Color(0.00f, 0.03f, 0.07f);
+                p.baseCol = new Color(0.02f, 0.09f, 0.17f);
+                p.mid = new Color(0.04f, 0.13f, 0.24f);
+                p.bright = new Color(0.07f, 0.20f, 0.35f);
+                p.hot = new Color(0.13f, 0.31f, 0.49f);
+            }
+            return p;
+        }
+
+        private Texture2D BuildNebulaTexture(WorldId world)
+        {
+            // 512 x 256 — nebula clouds are soft gradients, so half
+            // the Void planet's resolution is plenty (and the build
+            // cost stays near the planet's: 131k pixels, 4 noise
+            // evals each, once per world, lazily).
+            const int w = 512;
+            const int h = 256;
+            NebulaPalette p = NebulaPaletteFor(world);
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            Color[] pixels = new Color[w * h];
+            // The noise is wrapped on a circle in u (cos/sin), so
+            // the texture tiles seamlessly around the sphere — no
+            // vertical seam where u = 0 meets u = 1.
+            float[] cosT = new float[w];
+            float[] sinT = new float[w];
+            for (int x = 0; x < w; x++)
+            {
+                float theta = (float)x / w * Mathf.PI * 2f;
+                cosT[x] = Mathf.Cos(theta);
+                sinT[x] = Mathf.Sin(theta);
+            }
+            // Five-stop gradient on the noise field: the stops sit
+            // at the noise field's own percentiles (p10 0.306, p50
+            // 0.483, p70 0.562, p90 0.675, p98 0.772), so the
+            // texture's brightness percentiles land on the image's
+            // measured colours by construction — the darkest tenth
+            // of the sky is the floor, the median pixel the base,
+            // the brightest tenth the bright/hot knots (see the
+            // palette comment above; checked by verify_build198).
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / (h - 1); // 0 = south pole, 1 = north pole
+                for (int x = 0; x < w; x++)
+                {
+                    float n = 0.62f * Noise2(cosT[x] * 2f + 11f, sinT[x] * 2f + v * 5f)
+                            + 0.38f * Noise2(cosT[x] * 5f + 3f, sinT[x] * 5f + v * 11f);
+                    Color c = Color.Lerp(p.floorCol, p.baseCol, Mathf.SmoothStep(0.306f, 0.483f, n));
+                    c = Color.Lerp(c, p.mid, Mathf.SmoothStep(0.483f, 0.562f, n));
+                    c = Color.Lerp(c, p.bright, Mathf.SmoothStep(0.562f, 0.675f, n));
+                    c = Color.Lerp(c, p.hot, Mathf.SmoothStep(0.675f, 0.772f, n));
+                    pixels[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private void BuildNebulaShell(WorldId world)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] No URP shader found; nebula shell skipped for " + world + ".");
+                return;
+            }
+            Vector3 station = JumpGateSystem.StationPositionFor(world);
+            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : "NebulaShell");
+            shell.transform.SetParent(transform, false);
+            shell.transform.position = station;
+            Mesh mesh = BuildSphereMesh(NebulaShellRadius, 48, 24);
+            mesh.name = "NebulaShell";
+            MeshFilter mf = shell.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            MeshRenderer mr = shell.AddComponent<MeshRenderer>();
+            // Unlit — the nebula is its own light, like the stars
+            // (the space ambient is near-black, so a Lit material
+            // would render the texture almost black). Double-sided
+            // (Cull Off) so the inside of the sphere renders.
+            // Rendered FIRST (Background queue) with no depth
+            // write, like a skybox: the planet, station, gates,
+            // stars and NPCs — all drawn later — paint over it
+            // wherever they are, so the shell can follow the
+            // camera without ever hiding a nearer object. It is
+            // NOT registered with WorldMaterials' glow list, so
+            // the day/night cycle never scales it (space has no
+            // day/night cycle — it is frozen while in space).
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetTexture("_BaseMap", BuildNebulaTexture(world));
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Background;
+            mr.sharedMaterial = mat;
+            nebulaShells.Add(shell.transform);
+            nebulaStations.Add(station);
         }
 
         /// <summary>
@@ -1751,6 +1943,35 @@ namespace Groundfire
             for (int i = 0; i < interWorldGateDiscMats.Count; i++)
             {
                 JumpGateSystem.PulseGateDisc(interWorldGateDiscMats[i], interWorldGateDiscWorlds[i], Time.time, 1.3f);
+            }
+            // 2026-12-06 (build #198 — Jesse): the nebula shells
+            // follow the camera while it is inside their world's
+            // space zone, so the backdrop is a pure direction
+            // field — no far-plane clipping of the far cap however
+            // far the player flies from the station, and no
+            // parallax against the stars. Past the follow radius
+            // the shell snaps back to its station (the next
+            // world's shell is 20,000 m away, so at most one shell
+            // can follow at a time); the corridor between worlds
+            // keeps its sparse stars on black, exactly as today.
+            // On the ground the shells sit beyond the 1000 m far
+            // plane and are never drawn, so this is skipped there.
+            if (JumpGateSystem.IsInSpace && nebulaShells.Count > 0)
+            {
+                if (cachedNebulaCam == null)
+                {
+                    cachedNebulaCam = Camera.main;
+                }
+                if (cachedNebulaCam != null)
+                {
+                    Vector3 camPos = cachedNebulaCam.transform.position;
+                    float followSq = NebulaFollowRadius * NebulaFollowRadius;
+                    for (int i = 0; i < nebulaShells.Count; i++)
+                    {
+                        nebulaShells[i].position = (camPos - nebulaStations[i]).sqrMagnitude < followSq
+                            ? camPos : nebulaStations[i];
+                    }
+                }
             }
         }
 
