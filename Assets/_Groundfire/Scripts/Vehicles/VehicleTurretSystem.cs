@@ -50,6 +50,26 @@ namespace Groundfire
     /// turrets auto lock, keep them firing at nearby targets") —
     /// the lock is for the gun's aim assist and the missiles only.
     ///
+    /// Build #206 (2026-12-07, Jesse: two separate auto-target
+    /// toggles) supersedes the never-follow-the-lock rule, gated
+    /// by the toggles (AutoTargetSettings, Options): with AUTO
+    /// TARGET — DESTINATION on, the locked NPC joins the scan as
+    /// a candidate — even when neutral, because the player locked
+    /// it on purpose — and nearest wins across kinds, so a
+    /// hostile on top of the ship still beats a distant lock
+    /// (self-defence is never switched off by the toggle). With
+    /// AUTO TARGET — MINING ASTEROIDS on, the nearest intact rock
+    /// in the crosshairs (15° arc, same as the gun's aim assist)
+    /// joins the scan the same way — nearest wins, so a rock dead
+    /// ahead beats a hostile 3 km away and a hostile on top of
+    /// the ship beats a rock 500 m out; rocks being drilled are
+    /// skipped (#190). A gate / station lock is never followed
+    /// (nothing to damage there). Both toggles OFF is exactly the
+    /// behaviour above (hostile NPCs only, lock ignored).
+    /// Turrets already auto-fire at whatever they acquire — that
+    /// is their design, not something #206 adds; the toggles only
+    /// change WHAT they acquire.
+    ///
     /// VISUALS (build #155, 2026-12-05, Jesse: "get rid of the coded
     /// turret meshes"): an equipped turret shows its own source-game
     /// mesh + texture (TurretModelCatalogue — GoF2 turret models
@@ -534,7 +554,7 @@ namespace Groundfire
             Fire(turret, target);
         }
 
-        /// <summary>Nearest live hostile in range that this turret may
+        /// <summary>Nearest live target in range that this turret may
         /// engage (hostile/police, or any NPC when TargetNeutrals).
         /// Range is per-turret: the fitted turret's GoF2 range
         /// (TurretRangeFor — 3800 m for the stock Hammerhead D1).
@@ -544,10 +564,16 @@ namespace Groundfire
         /// spawn — the population a driving player meets; they are
         /// NOT NpcAI, so the old NPC-only scan never saw them and the
         /// turret sat silent while they attacked, 2026-11-30).
-        /// Dead/destroyed targets are never returned. The player's
-        /// NPC lock is deliberately IGNORED here (2026-11-30,
-        /// Jesse): turrets fire at nearby targets, never at the
-        /// locked one. No environment gate anywhere in this scan:
+        /// Dead/destroyed targets are never returned. Build #206:
+        /// the player's NPC lock joins the scan when AUTO TARGET —
+        /// DESTINATION is on (even when neutral — the player locked
+        /// it on purpose), and the nearest intact rock in the
+        /// crosshairs joins it when AUTO TARGET — MINING ASTEROIDS
+        /// is on; nearest wins across kinds, so self-defence is
+        /// never switched off by either toggle. The lock used to
+        /// be deliberately ignored here (2026-11-30, Jesse) —
+        /// that is now the destination-toggle-OFF behaviour, not a
+        /// hard rule. No environment gate anywhere in this scan:
         /// distance is 3D, so the same code engages hostiles on the
         /// ground, in the air, underwater and in space wherever a
         /// live hostile exists.</summary>
@@ -556,6 +582,35 @@ namespace Groundfire
             Transform best = null;
             float bestDist = float.MaxValue;
             float range = TurretRangeFor(turret);
+            // Build #206 (Jesse): AUTO TARGET — DESTINATION. The
+            // locked NPC joins the scan as a candidate — even when
+            // neutral, because the player locked it on purpose —
+            // and nearest wins across kinds, so a hostile on top
+            // of the ship still beats a distant lock. A gate or
+            // station lock is not a candidate (nothing to damage
+            // there); the guns aim at those instead.
+            if (AutoTargetSettings.Destination)
+            {
+                TargetLockSystem targetLock = TargetLockSystem.Instance;
+                if (targetLock != null && targetLock.HasNpcLock)
+                {
+                    NpcAI locked = targetLock.LockedNpc;
+                    if (locked != null && locked.CurrentState != NpcState.Dead)
+                    {
+                        VehicleHealth health = locked.GetComponent<VehicleHealth>();
+                        if (health == null || !health.Destroyed)
+                        {
+                            float dist = Vector3.Distance(transform.position,
+                                locked.transform.position);
+                            if (dist <= range && dist < bestDist)
+                            {
+                                best = locked.transform;
+                                bestDist = dist;
+                            }
+                        }
+                    }
+                }
+            }
             // 2026-12-02 (galaxy map, build 18): both worlds' live
             // NPCs — turrets in Vossk must see Vossk NPCs.
             List<NpcAI> npcs = NpcSpawner.GetAllLiveNpcs();
@@ -613,6 +668,25 @@ namespace Groundfire
                     bestDist = dist;
                 }
             }
+            // Build #206 (Jesse): AUTO TARGET — MINING ASTEROIDS.
+            // The nearest intact rock in the crosshairs (15° arc,
+            // the gun's aim-assist angle — one definition of "in
+            // the crosshairs") competes on distance with the
+            // nearest hostile: a rock dead ahead beats a hostile
+            // 3 km away, a hostile on top of the ship beats a rock
+            // 500 m out. Rocks being drilled are skipped (#190).
+            if (AutoTargetSettings.Mining)
+            {
+                Vector3 forward = Camera.main != null
+                    ? Camera.main.transform.forward : transform.forward;
+                Asteroid rock = AutoTargetSettings.NearestAsteroidInArc(
+                    transform.position, forward, range,
+                    VehicleWeapon.AimAssistMaxAngle, bestDist);
+                if (rock != null)
+                {
+                    best = rock.transform;
+                }
+            }
             return best;
         }
 
@@ -629,16 +703,34 @@ namespace Groundfire
             // RaiderAI raider the AI polls the VehicleHealth delta in
             // SyncHealthFromController and dies at 0 — so a turret
             // hit damages a raider exactly like a gun hit.
-            VehicleHealth victim = target.GetComponent<VehicleHealth>();
-            if (victim == null)
+            // Build #206 (Jesse): an asteroid target takes the hit
+            // through Asteroid.ApplyDamage — one hit toward the
+            // 3-hit shatter (build #188), byPlayer so a fitted
+            // tractor beam collects the ore from the pieces. A rock
+            // has no VehicleHealth, so the victim branch below
+            // would no-op on it. The aim point is the rock centre
+            // (no +1.2 m up — rocks are not vehicles); the tracer,
+            // flash and sound below are shared with the NPC path.
+            Vector3 aimPoint;
+            Asteroid rock = target.GetComponent<Asteroid>();
+            if (rock != null)
             {
-                return;
+                aimPoint = target.position;
+                rock.ApplyDamage(def.Damage, true);
+            }
+            else
+            {
+                VehicleHealth victim = target.GetComponent<VehicleHealth>();
+                if (victim == null)
+                {
+                    return;
+                }
+                aimPoint = target.position + Vector3.up * 1.2f;
+                victim.ApplyDamage(def.Damage);
             }
             Vector3 muzzlePos = turret.BarrelTip != null
                 ? turret.BarrelTip.position
                 : turret.Head.transform.position;
-            Vector3 aimPoint = target.position + Vector3.up * 1.2f;
-            victim.ApplyDamage(def.Damage);
             if (turret.Tracer != null)
             {
                 turret.Tracer.SetPosition(0, muzzlePos);

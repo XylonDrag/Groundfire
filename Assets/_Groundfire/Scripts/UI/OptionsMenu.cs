@@ -40,6 +40,13 @@ namespace Groundfire
     /// AudioManager.MusicGameDefault; it applies live in-game and
     /// never touches the menu track.
     ///
+    /// Auto target (build #206, Jesse): two independent toggles,
+    /// DESTINATION (the lock target) and MINING ASTEROIDS, each
+    /// ON / OFF on its own via AutoTargetSettings; both default
+    /// ON. They apply live to the turrets' acquire and the main
+    /// guns' aim assist — see AutoTargetSettings for what each
+    /// one does.
+    ///
     /// Control scheme (2026-12-02, build #49, Jesse): a picker
     /// with one preset per source game — Groundfire (today's
     /// scheme, the default), Galaxy on Fire 1, Galaxy on Fire 2,
@@ -101,6 +108,13 @@ namespace Groundfire
         // music (see AudioManager.MusicGameDefault).
         private Button musicSourceButton;
         private Text musicSourceLabel;
+        // 2026-12-07 (Jesse, build #206): auto-target toggles —
+        // DESTINATION (the lock target) and MINING ASTEROIDS,
+        // each on/off on its own (see AutoTargetSettings).
+        private Button autoTargetDestButton;
+        private Text autoTargetDestLabel;
+        private Button autoTargetMiningButton;
+        private Text autoTargetMiningLabel;
         // 2026-12-02 (build #50): last gyro-ready state seen, so
         // Update can flip the status line the moment calibration
         // lands instead of waiting for the next tap.
@@ -280,6 +294,21 @@ namespace Groundfire
             Refresh();
         }
 
+        // 2026-12-07 (Jesse, build #206): flip one auto-target
+        // toggle. Persists in PlayerPrefs and applies live (the
+        // turrets' next acquire and the guns' next shot read it).
+        private void OnAutoTargetDestClicked()
+        {
+            AutoTargetSettings.Destination = !AutoTargetSettings.Destination;
+            Refresh();
+        }
+
+        private void OnAutoTargetMiningClicked()
+        {
+            AutoTargetSettings.Mining = !AutoTargetSettings.Mining;
+            Refresh();
+        }
+
         private void Refresh()
         {
             bool gyroSupported = MobileControls.GyroscopeSupported;
@@ -375,6 +404,18 @@ namespace Groundfire
             {
                 musicSourceLabel.text = "MUSIC: " + (AudioManager.MusicGameDefault ? "GAME DEFAULT" : "VEHICLE");
             }
+            // 2026-12-07 (Jesse, build #206): the auto-target
+            // toggles name their own state — DESTINATION (the lock
+            // target) and MINING ASTEROIDS, each ON or OFF on its
+            // own. Both default ON.
+            if (autoTargetDestLabel != null)
+            {
+                autoTargetDestLabel.text = "DESTINATION: " + (AutoTargetSettings.Destination ? "ON" : "OFF");
+            }
+            if (autoTargetMiningLabel != null)
+            {
+                autoTargetMiningLabel.text = "MINING ASTEROIDS: " + (AutoTargetSettings.Mining ? "ON" : "OFF");
+            }
             // 2026-12-02 (build #50): keep the Update flip in sync
             // so opening the panel never triggers a spurious refresh.
             lastGyroReady = MobileControls.GyroReady;
@@ -443,28 +484,32 @@ namespace Groundfire
             // scheme section (build #49) needed the room, and the
             // audio rows below it are 38 px instead of 46 with
             // 6 px gaps (build #177 needed the room for the
-            // music-source row); CLOSE ends at 684, 6 px from the
-            // panel bottom.
+            // music-source row). Build #206 tightened every row
+            // again to make room for the AUTO TARGET section at
+            // the bottom: title 40, controls rows 40, gyro status
+            // 24, scheme label 20, scheme rows 38, scheme desc 24,
+            // audio label 20, audio rows 34 — all gaps still 6 px;
+            // CLOSE ends at 684, 6 px from the panel bottom.
             Text title = CreateText(panelGO.transform, "OPTIONS", 34, titleColor, TextAnchor.MiddleCenter);
-            PlaceTop(title.rectTransform, 16f, 464f, 12f, 60f);
+            PlaceTop(title.rectTransform, 16f, 464f, 12f, 52f);
 
             Text controlsLabel = CreateText(panelGO.transform, "CONTROLS", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(controlsLabel.rectTransform, 16f, 464f, 66f, 90f);
+            PlaceTop(controlsLabel.rectTransform, 16f, 464f, 58f, 78f);
 
             buttonsButton = CreateButton(panelGO.transform, "BUTTONS", 22);
-            PlaceTop(buttonsButton.GetComponent<RectTransform>(), 16f, 228f, 96f, 142f);
+            PlaceTop(buttonsButton.GetComponent<RectTransform>(), 16f, 228f, 84f, 124f);
             buttonsButton.onClick.AddListener(OnMovementButtonsClicked);
 
             gyroButton = CreateButton(panelGO.transform, "GYROSCOPE", 22);
-            PlaceTop(gyroButton.GetComponent<RectTransform>(), 232f, 464f, 96f, 142f);
+            PlaceTop(gyroButton.GetComponent<RectTransform>(), 232f, 464f, 84f, 124f);
             gyroButton.onClick.AddListener(OnMovementGyroClicked);
 
             calibrateButton = CreateButton(panelGO.transform, "CALIBRATE GYRO", 22);
-            PlaceTop(calibrateButton.GetComponent<RectTransform>(), 16f, 464f, 148f, 194f);
+            PlaceTop(calibrateButton.GetComponent<RectTransform>(), 16f, 464f, 130f, 170f);
             calibrateButton.onClick.AddListener(OnCalibrateClicked);
 
             gyroStatusText = CreateText(panelGO.transform, string.Empty, 16, mutedColor, TextAnchor.UpperLeft);
-            PlaceTop(gyroStatusText.rectTransform, 16f, 464f, 200f, 230f);
+            PlaceTop(gyroStatusText.rectTransform, 16f, 464f, 176f, 200f);
 
             // 2026-12-02 (build #49): CONTROL SCHEME picker — one
             // preset per source game, two rows of three (144 px
@@ -472,46 +517,46 @@ namespace Groundfire
             // the longest and fits). The selected button reads
             // orange; the line under the grid describes it.
             Text schemeLabel = CreateText(panelGO.transform, "CONTROL SCHEME", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(schemeLabel.rectTransform, 16f, 464f, 236f, 260f);
+            PlaceTop(schemeLabel.rectTransform, 16f, 464f, 206f, 226f);
 
             schemeButtons = new Button[6];
             schemeButtons[0] = CreateButton(panelGO.transform, "GROUNDFIRE", 16);
-            PlaceTop(schemeButtons[0].GetComponent<RectTransform>(), 16f, 160f, 266f, 308f);
+            PlaceTop(schemeButtons[0].GetComponent<RectTransform>(), 16f, 160f, 232f, 270f);
             schemeButtons[0].onClick.AddListener(OnSchemeGroundfireClicked);
             schemeButtons[1] = CreateButton(panelGO.transform, "GOF 1", 16);
-            PlaceTop(schemeButtons[1].GetComponent<RectTransform>(), 168f, 312f, 266f, 308f);
+            PlaceTop(schemeButtons[1].GetComponent<RectTransform>(), 168f, 312f, 232f, 270f);
             schemeButtons[1].onClick.AddListener(OnSchemeGof1Clicked);
             schemeButtons[2] = CreateButton(panelGO.transform, "GOF 2", 16);
-            PlaceTop(schemeButtons[2].GetComponent<RectTransform>(), 320f, 464f, 266f, 308f);
+            PlaceTop(schemeButtons[2].GetComponent<RectTransform>(), 320f, 464f, 232f, 270f);
             schemeButtons[2].onClick.AddListener(OnSchemeGof2Clicked);
             schemeButtons[3] = CreateButton(panelGO.transform, "GOF 3", 16);
-            PlaceTop(schemeButtons[3].GetComponent<RectTransform>(), 16f, 160f, 314f, 356f);
+            PlaceTop(schemeButtons[3].GetComponent<RectTransform>(), 16f, 160f, 276f, 314f);
             schemeButtons[3].onClick.AddListener(OnSchemeGof3Clicked);
             schemeButtons[4] = CreateButton(panelGO.transform, "SPACE CMDR", 16);
-            PlaceTop(schemeButtons[4].GetComponent<RectTransform>(), 168f, 312f, 314f, 356f);
+            PlaceTop(schemeButtons[4].GetComponent<RectTransform>(), 168f, 312f, 276f, 314f);
             schemeButtons[4].onClick.AddListener(OnSchemeSpaceCommanderClicked);
             schemeButtons[5] = CreateButton(panelGO.transform, "CRASH DRIVE 2", 16);
-            PlaceTop(schemeButtons[5].GetComponent<RectTransform>(), 320f, 464f, 314f, 356f);
+            PlaceTop(schemeButtons[5].GetComponent<RectTransform>(), 320f, 464f, 276f, 314f);
             schemeButtons[5].onClick.AddListener(OnSchemeCrashDrive2Clicked);
 
             schemeDescText = CreateText(panelGO.transform, string.Empty, 14, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(schemeDescText.rectTransform, 16f, 464f, 362f, 392f);
+            PlaceTop(schemeDescText.rectTransform, 16f, 464f, 320f, 344f);
 
             Text audioLabel = CreateText(panelGO.transform, "AUDIO", 20, mutedColor, TextAnchor.MiddleLeft);
-            PlaceTop(audioLabel.rectTransform, 16f, 464f, 398f, 420f);
+            PlaceTop(audioLabel.rectTransform, 16f, 464f, 350f, 370f);
 
-            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 426f, 464f, out musicValueText);
+            musicSlider = CreateSliderRow(panelGO.transform, "MUSIC", 376f, 410f, out musicValueText);
             musicSlider.onValueChanged.AddListener(OnMusicSliderChanged);
-            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 470f, 508f, out sfxValueText);
+            sfxSlider = CreateSliderRow(panelGO.transform, "SOUND", 416f, 450f, out sfxValueText);
             sfxSlider.onValueChanged.AddListener(OnSfxSliderChanged);
 
             muteMusicButton = CreateButton(panelGO.transform, "MUTE MUSIC: OFF", 22);
-            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 514f, 552f);
+            PlaceTop(muteMusicButton.GetComponent<RectTransform>(), 16f, 464f, 456f, 490f);
             muteMusicLabel = muteMusicButton.GetComponentInChildren<Text>();
             muteMusicButton.onClick.AddListener(OnMuteMusicClicked);
 
             muteSfxButton = CreateButton(panelGO.transform, "MUTE SOUND: OFF", 22);
-            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 558f, 596f);
+            PlaceTop(muteSfxButton.GetComponent<RectTransform>(), 16f, 464f, 496f, 530f);
             muteSfxLabel = muteSfxButton.GetComponentInChildren<Text>();
             muteSfxButton.onClick.AddListener(OnMuteSfxClicked);
 
@@ -522,9 +567,29 @@ namespace Groundfire
             // GAME DEFAULT = the world's default track even when
             // the vehicle has its own.
             musicSourceButton = CreateButton(panelGO.transform, "MUSIC: VEHICLE", 22);
-            PlaceTop(musicSourceButton.GetComponent<RectTransform>(), 16f, 464f, 602f, 640f);
+            PlaceTop(musicSourceButton.GetComponent<RectTransform>(), 16f, 464f, 536f, 570f);
             musicSourceLabel = musicSourceButton.GetComponentInChildren<Text>();
             musicSourceButton.onClick.AddListener(OnMusicSourceClicked);
+
+            // 2026-12-07 (Jesse, build #206): AUTO TARGET — two
+            // independent toggles, one row, half-width each (the
+            // BUTTONS / GYROSCOPE pattern): DESTINATION (the lock
+            // target) and MINING ASTEROIDS. 16 pt like the scheme
+            // buttons — "MINING ASTEROIDS: OFF" is the longest
+            // label and fits the half-width slot. Each names its
+            // own state (ON / OFF); both default ON.
+            Text autoTargetLabel = CreateText(panelGO.transform, "AUTO TARGET", 20, mutedColor, TextAnchor.MiddleLeft);
+            PlaceTop(autoTargetLabel.rectTransform, 16f, 464f, 576f, 596f);
+
+            autoTargetDestButton = CreateButton(panelGO.transform, "DESTINATION: ON", 16);
+            PlaceTop(autoTargetDestButton.GetComponent<RectTransform>(), 16f, 228f, 602f, 640f);
+            autoTargetDestLabel = autoTargetDestButton.GetComponentInChildren<Text>();
+            autoTargetDestButton.onClick.AddListener(OnAutoTargetDestClicked);
+
+            autoTargetMiningButton = CreateButton(panelGO.transform, "MINING ASTEROIDS: ON", 16);
+            PlaceTop(autoTargetMiningButton.GetComponent<RectTransform>(), 232f, 464f, 602f, 640f);
+            autoTargetMiningLabel = autoTargetMiningButton.GetComponentInChildren<Text>();
+            autoTargetMiningButton.onClick.AddListener(OnAutoTargetMiningClicked);
 
             Button closeButton = CreateButton(panelGO.transform, "CLOSE", 22);
             PlaceTop(closeButton.GetComponent<RectTransform>(), 16f, 464f, 646f, 684f);

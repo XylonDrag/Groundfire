@@ -449,7 +449,15 @@ namespace Groundfire
         /// (TargetLockSystem), the ray bends onto the locked target
         /// when it is within 15° of the crosshair AND inside the
         /// gun's range (CurrentRange — the fitted primary's own
-        /// range since build #127).
+        /// range since build #127). Build #206 (2026-12-07, Jesse:
+        /// two separate auto-target toggles): with AUTO TARGET —
+        /// DESTINATION on, the assist bends onto a gate or station
+        /// lock too (whatever the TARGET readout shows); with AUTO
+        /// TARGET — MINING ASTEROIDS on and no lock assist applied,
+        /// it bends onto the nearest intact rock in the crosshairs
+        /// (same 15°, rocks being drilled skipped, #190). The NPC
+        /// lock assist itself is baseline — both toggles OFF is
+        /// exactly today's behaviour.
         /// 2026-11-30 (Jesse): primaries ALWAYS shoot in front of
         /// the vehicle, never behind it. The camera can point
         /// backward — free-look orbits it around the vehicle and
@@ -488,19 +496,86 @@ namespace Groundfire
             }
             Vector3 dir = ray.direction;
             TargetLockSystem targetLock = TargetLockSystem.Instance;
-            if (!MobileControls.ManualAimOn && targetLock != null && targetLock.HasNpcLock)
+            bool aimAssisted = false;
+            if (!MobileControls.ManualAimOn && targetLock != null)
             {
-                NpcAI locked = targetLock.LockedNpc;
-                if (locked != null)
+                // NPC lock — baseline, today's behaviour (both
+                // toggles OFF): the ray bends onto the locked NPC
+                // when it is within 15° of the crosshair AND inside
+                // the gun's range. This branch is NOT gated by the
+                // destination toggle — it predates it.
+                if (targetLock.HasNpcLock)
                 {
-                    Vector3 aimPoint = locked.transform.position + Vector3.up * 1.2f;
-                    Vector3 toTarget = aimPoint - ray.origin;
-                    float dist = toTarget.magnitude;
-                    if (dist > 0.001f && dist <= CurrentRange
-                        && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle
-                        && Vector3.Dot(toTarget, transform.forward) > 0f)
+                    NpcAI locked = targetLock.LockedNpc;
+                    if (locked != null)
                     {
-                        dir = toTarget / dist;
+                        Vector3 aimPoint = locked.transform.position + Vector3.up * 1.2f;
+                        Vector3 toTarget = aimPoint - ray.origin;
+                        float dist = toTarget.magnitude;
+                        if (dist > 0.001f && dist <= CurrentRange
+                            && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle
+                            && Vector3.Dot(toTarget, transform.forward) > 0f)
+                        {
+                            dir = toTarget / dist;
+                            aimAssisted = true;
+                        }
+                    }
+                }
+                // Build #206 (Jesse): AUTO TARGET — DESTINATION.
+                // With the toggle ON, the aim assist bends onto a
+                // gate or station lock too — whatever the TARGET
+                // readout shows — under the same 15° / range /
+                // forward-hemisphere gates as the NPC lock. With it
+                // OFF, a gate / station lock never bends the shot
+                // (the NPC lock above still does — that is today's
+                // behaviour, not the toggle's).
+                if (!aimAssisted && AutoTargetSettings.Destination)
+                {
+                    Vector3 lockPosition = Vector3.zero;
+                    bool hasLockPosition = false;
+                    if (targetLock.HasGateLock)
+                    {
+                        lockPosition = targetLock.LockedGatePosition;
+                        hasLockPosition = true;
+                    }
+                    else if (targetLock.HasStationLock)
+                    {
+                        lockPosition = targetLock.StationTargetPosition;
+                        hasLockPosition = true;
+                    }
+                    if (hasLockPosition)
+                    {
+                        Vector3 toTarget = lockPosition - ray.origin;
+                        float dist = toTarget.magnitude;
+                        if (dist > 0.001f && dist <= CurrentRange
+                            && Vector3.Angle(dir, toTarget / dist) <= AimAssistMaxAngle
+                            && Vector3.Dot(toTarget, transform.forward) > 0f)
+                        {
+                            dir = toTarget / dist;
+                            aimAssisted = true;
+                        }
+                    }
+                }
+            }
+            // Build #206 (Jesse): AUTO TARGET — MINING ASTEROIDS.
+            // With no lock assist applied, bend the ray onto the
+            // nearest intact rock in the crosshairs (same 15° as
+            // the lock assist — one definition of "in the
+            // crosshairs") so a mining shot lands without
+            // pixel-perfect aim. Rocks being drilled are skipped
+            // (#190). Manual aim skips it too — the dragged
+            // crosshair is the authority, same as the lock assist.
+            if (!MobileControls.ManualAimOn && !aimAssisted && AutoTargetSettings.Mining)
+            {
+                Asteroid rock = AutoTargetSettings.NearestAsteroidInArc(
+                    ray.origin, ray.direction, CurrentRange,
+                    AimAssistMaxAngle, float.MaxValue);
+                if (rock != null)
+                {
+                    Vector3 toRock = rock.transform.position - ray.origin;
+                    if (toRock.sqrMagnitude > 0.001f)
+                    {
+                        dir = toRock.normalized;
                     }
                 }
             }
@@ -617,7 +692,8 @@ namespace Groundfire
                     // is behind it (GoF2: any weapon breaks asteroids;
                     // NPC shots use this same path, so they break rocks
                     // too). Missiles cannot target rocks: they only chase
-                    // a locked NPC, and turrets only engage hostiles.
+                    // a locked NPC. Turrets engage rocks too, when AUTO
+                    // TARGET — MINING ASTEROIDS is on (build #206).
                     Asteroid asteroid = nearestHit.collider.GetComponentInParent<Asteroid>();
                     if (asteroid != null)
                     {
