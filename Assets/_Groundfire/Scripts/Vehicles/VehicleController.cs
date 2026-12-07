@@ -6362,6 +6362,25 @@ namespace Groundfire
                 // near miss). Buildings / props / terrain have no
                 // NpcAI / RaiderAI and are ignored here.
                 HandleShipCollision(col);
+                // Build #190 (Jesse: "I want it shatter when Bumped
+                // too"): this contact is also a bump on an asteroid
+                // when the collider belongs to a rock — the push-out
+                // firing IS the bump, so it counts toward the 3-hit
+                // shatter exactly when the ship genuinely touches
+                // the rock (never on a near miss). Player only, like
+                // HandleShipCollision above: NPC controllers are
+                // disabled and never reach this method. The
+                // per-bump cooldown and the drilling suppression
+                // live in Asteroid.RegisterBump.
+                if (IsPlayerVehicle)
+                {
+                    Asteroid bumpedRock =
+                        col.GetComponentInParent<Asteroid>();
+                    if (bumpedRock != null)
+                    {
+                        bumpedRock.RegisterBump(true);
+                    }
+                }
             }
             if (hit)
             {

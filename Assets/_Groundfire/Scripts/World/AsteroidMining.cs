@@ -92,6 +92,13 @@ namespace Groundfire
     ///     and the ore is lost with them. The class-A core stays
     ///     drill-only: a shattered class-A rock yields ore, never
     ///     its core.
+    ///   - Bumps (build #190, Jesse: "I want it shatter when
+    ///     Bumped too"): a bump counts as a hit toward the 3-hit
+    ///     shatter, one per distinct bump (2 s cooldown per
+    ///     rock), never while the rock is being drilled — see
+    ///     Asteroid.RegisterBump. Only the player's bumps count:
+    ///     NPC controllers are disabled and never reach the
+    ///     push-out that reports them.
     ///   - Ore is banked while drilling and enters cargo when the
     ///     operation ends (GoF2: ore reaches the hold only when you
     ///     stop or finish), so a stability collapse loses it all.
@@ -112,15 +119,28 @@ namespace Groundfire
         public const float RespawnDelay = 120f;
 
         /// <summary>Build #188 (Jesse): a rock shatters after this
-        /// many weapon hits land on it — 3 shots, whatever the HP
-        /// says. A "hit" is one weapon shot landing (VehicleWeapon
-        /// .Shoot → ApplyDamage; player and NPC shots share the
-        /// path; twin guns count per barrel). Collision is NOT a
-        /// hit: the controller's push-out shoves the ship out with
-        /// no damage anywhere in the game, so a ship resting
-        /// against a rock (like Jesse's drilling screenshot) never
-        /// shatters it.</summary>
+        /// many hits land on it — 3 shots, whatever the HP says. A
+        /// "hit" is one weapon shot landing (VehicleWeapon.Shoot
+        /// → ApplyDamage; player and NPC shots share the path;
+        /// twin guns count per barrel). Build #190 (Jesse: "I
+        /// want it shatter when Bumped too"): a bump counts as a
+        /// hit too — 3 bumps, or any mix of shots + bumps,
+        /// shatters the rock. See RegisterBump for the per-bump
+        /// cooldown and the drilling suppression.</summary>
         public const int HitsToShatter = 3;
+
+        /// <summary>Build #190: minimum seconds between two
+        /// counted bumps on the same rock. The push-out fires
+        /// every frame while the ship is in contact, so without
+        /// this a ship pressed against a rock would rack up 3
+        /// hits in one second; with it, one long press counts at
+        /// most once per 2 s (3 hits in ~4 s of leaning), while
+        /// three deliberate rams — approach, hit, back off,
+        /// repeat — count at once. 2 s, a Groundfire number: a
+        /// deliberate ram cycle takes longer than that at any
+        /// speed, and a 4 s lean-to-shatter still feels like
+        /// "bumped it three times".</summary>
+        public const float BumpCooldown = 2f;
 
         private const float CollapseDuration = 0.55f;
         private const float ShotsToBreak = 10f;
@@ -173,6 +193,12 @@ namespace Groundfire
         private Vector3 collapseStartScale;
         private float collapseTimer;
         private float respawnTimer;
+
+        /// <summary>Build #190: Time.time of the last bump that
+        /// counted toward the shatter on this rock (-100 until
+        /// the first one, so the first bump always counts).
+        /// Reset on respawn with the hit count.</summary>
+        private float lastBumpTime;
 
         /// <summary>Class ore maximum in tons. A = 62 is the wiki's
         /// number (Gunant's Drill, 100% yield); B/C/D are the
@@ -245,6 +271,7 @@ namespace Groundfire
             MaxHp = ShotsToBreak * PlayerGunDamage() * baseScale.x;
             Hp = MaxHp;
             HitCount = 0;
+            lastBumpTime = -100f;
             Stability = 100f;
             IsIntact = true;
             IsCollapsing = false;
@@ -295,6 +322,47 @@ namespace Groundfire
             {
                 Collapse(true, byPlayer);
             }
+        }
+
+        /// <summary>Build #190 (Jesse: "I want it shatter when
+        /// Bumped too"): register one bump — the player's ship
+        /// touching this rock — as a hit toward the 3-hit
+        /// shatter. Called from the player's VehicleController
+        /// push-out, exactly when the push-out fires on this
+        /// rock's collider; NPC controllers are disabled and
+        /// never reach ResolveCollisions, so only the player's
+        /// bumps count. One count per distinct bump: a bump only
+        /// counts when BumpCooldown seconds have passed since the
+        /// last counted bump on this rock, so a ship pressed
+        /// against it (drilling, or just leaning on it) cannot
+        /// rack up 3 hits in one second. Bumps never count while
+        /// the rock is being drilled (AsteroidMining.IsDrilling),
+        /// so the rock cannot shatter out from under the drill.
+        /// A counted bump shatters the rock at 3 hits through
+        /// the same Collapse path as a shot (byDamage = true, so
+        /// a fitted tractor beam collects the ore from the
+        /// pieces). Returns true when the bump counted.</summary>
+        public bool RegisterBump(bool byPlayer)
+        {
+            if (!IsIntact || IsCollapsing)
+            {
+                return false;
+            }
+            if (AsteroidMining.IsDrilling(this))
+            {
+                return false;
+            }
+            if (Time.time - lastBumpTime < BumpCooldown)
+            {
+                return false;
+            }
+            lastBumpTime = Time.time;
+            HitCount++;
+            if (HitCount >= HitsToShatter)
+            {
+                Collapse(true, byPlayer);
+            }
+            return true;
         }
 
         /// <summary>Breaks the rock apart into 5-6 pieces (build
@@ -677,7 +745,34 @@ namespace Groundfire
 
         private void Awake()
         {
+            Instance = this;
             BuildBeam();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        /// <summary>Build #190: the single manager instance —
+        /// SpaceEnvironment builds exactly one ("no AsteroidMining
+        /// second instance"). The bump path asks it whether a rock
+        /// is mid-drill.</summary>
+        public static AsteroidMining Instance { get; private set; }
+
+        /// <summary>Build #190: is a drill operation in progress
+        /// on this rock right now? Bumps never count while
+        /// drilling it, so the rock cannot shatter out from
+        /// under the drill. Null-safe: with no manager instance
+        /// (or no target) this is false and bumps count
+        /// normally.</summary>
+        public static bool IsDrilling(Asteroid rock)
+        {
+            return rock != null && Instance != null
+                && Instance.drillingTarget == rock;
         }
 
         /// <summary>Toast helper (HUD.ShowMessage) for this system
