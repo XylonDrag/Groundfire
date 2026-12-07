@@ -94,20 +94,27 @@ namespace Groundfire
             // (48250, 250, -180), 308 m from the station centre,
             // sits INSIDE the 5x crown disc (691 m wide at Y
             // 211-258) — the gate torus would be buried in solid
-            // station geometry. The offset from the station is
+            // station geometry. The offset from the station was
             // scaled x5, (250, 0, -180) -> (1250, 0, -900), so the
-            // gate sits 1540 m out on the SAME bearing: yaw -54
-            // still faces the station, and every caller routes
-            // through here (DEST/KAHDOR rows, radar, Kahdor, the
-            // gate build itself, the creature anchors), so they all
-            // follow. New position (49250, 250, -900): 673 m clear
-            // of the nearest inter-world ring (48800, 250, -400).
-            // Terran/Vossk/Mars are untouched — their gates stay
-            // where they were. This move is REPORTED, not silent:
-            // see BUILD189_NOTES.md.
+            // gate sat 1540 m out on the SAME bearing.
+            // 2026-12-06 (build #200 — Jesse): #189's spot
+            // (49250, 250, -900) sat 250 m OUTSIDE the space box
+            // (Void x <= 49000), so the r14 trigger could never
+            // fire and the gate was unreachable — and a Khador
+            // portal opened facing it landed beyond the wall too.
+            // The gate is pulled back in on the SAME bearing to
+            // 950 m out, (48771, 250, -555): inside the box with
+            // 229 m to the east wall, 604.5 m clear of the crown
+            // edge (345.5 m radius), 157.7 m clear of the nearest
+            // inter-world ring (48800, 250, -400). Yaw -54 still
+            // faces the station (the bearing is unchanged), and
+            // every caller routes through here (DEST/KAHDOR rows,
+            // radar, Kahdor, the gate build itself, the creature
+            // anchors), so they all follow. Terran/Vossk/Mars are
+            // untouched — their gates stay where they were.
             if (world == WorldId.Void)
             {
-                return StationPositionFor(world) + new Vector3(1250f, 0f, -900f);
+                return StationPositionFor(world) + new Vector3(771f, 0f, -555f);
             }
             return ReturnGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
         }
@@ -187,23 +194,27 @@ namespace Groundfire
             // 2026-12-06 (build #186 — Martian Prime, Jesse: every
             // world gates to every other world): the Mars links —
             // Mars's THREE rings share its X (68800): -400 to
-            // Terran (pair A), +400 to Vossk, +1200 to Void. The
-            // other worlds' THIRD rings sit at +1200 on their own
-            // X (8800 / 28800 / 48800), 800 m past the second ring
-            // like the second sits 800 m past the first. Same-world
-            // (from == to) is degenerate and never called; it
-            // returns the world's pair-A ring.
+            // Terran (pair A), +400 to Vossk, +900 to Void. The
+            // other worlds' THIRD rings sit at +900 on their own
+            // X (8800 / 28800 / 48800), 500 m past the second ring.
+            // 2026-12-06 (build #200 — Jesse): the third rings
+            // were at +1200 — 200 m OUTSIDE the space box
+            // (z <= 1000), so no Mars ring's trigger could ever
+            // fire. +900 leaves 100 m to the wall, still 500 m
+            // clear of the +400 ring. Same-world (from == to) is
+            // degenerate and never called; it returns the world's
+            // pair-A ring.
             if (from == WorldId.Mars)
             {
                 float z = to == WorldId.Vossk ? 400f
-                    : to == WorldId.Void ? 1200f : -400f;
+                    : to == WorldId.Void ? 900f : -400f;
                 return new Vector3(InterWorldGatePosition.x + WorldData.MarsOffsetX,
                     SpaceCenterY, z);
             }
             if (to == WorldId.Mars)
             {
                 return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetFor(from),
-                    SpaceCenterY, 1200f);
+                    SpaceCenterY, 900f);
             }
             if (from == WorldId.Terran && to == WorldId.Void)
             {
@@ -279,8 +290,9 @@ namespace Groundfire
         /// east ring (to Void, build #172), Void's east ring
         /// (to Terran, build #172) — "…Void" for the Void ring.
         /// 2026-12-06 (build #186 — Martian Prime): "…Far" for a
-        /// world's third ring (z +1200, to Mars / from Mars to
-        /// Void) — TerranFar, VosskFar, VoidFar, MarsFar — and
+        /// world's third ring (z +900 — build #200 moved it from
+        /// +1200, which sat outside the space box — to Mars /
+        /// from Mars to Void) — TerranFar, VosskFar, VoidFar,
         /// "InterWorldGateMars" / "InterWorldGateMarsEast" for
         /// Mars's first two rings (to Terran / to Vossk).
         /// </summary>
@@ -345,11 +357,11 @@ namespace Groundfire
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first: Terran [(8800, -400) to Vossk, (8800, +400)
-        /// to Void, (8800, +1200) to Mars], Vossk [(28800, -400)
-        /// to Terran, (28800, +400) to Void, (28800, +1200) to
+        /// to Void, (8800, +900) to Mars], Vossk [(28800, -400)
+        /// to Terran, (28800, +400) to Void, (28800, +900) to
         /// Mars], Void [(48800, -400) to Vossk, (48800, +400) to
-        /// Terran, (48800, +1200) to Mars], Mars [(68800, -400)
-        /// to Terran, (68800, +400) to Vossk, (68800, +1200) to
+        /// Terran, (48800, +900) to Mars], Mars [(68800, -400)
+        /// to Terran, (68800, +400) to Vossk, (68800, +900) to
         /// Void]. The radar plots all of them (one ring per world
         /// was the pre-#172 shape).
         /// </summary>
@@ -575,8 +587,10 @@ namespace Groundfire
         // / ReturnGatePositionFor already route through
         // WorldOffsetFor, so the Void positions are the Terran
         // positions +40,000 m X with no new constants: ground
-        // gate (40000, 300, 0), return gate (49250, 250, -900)
-        // (build #189 — moved out x5 with the 5x Void station).
+        // gate (40000, 300, 0), return gate (48771, 250, -555)
+        // (build #189 moved it out x5 with the 5x Void station;
+        // build #200 pulled it back inside the space box on the
+        // same bearing).
         private static bool s_voidBuilt;
 
         public static void EnsureVoid()
