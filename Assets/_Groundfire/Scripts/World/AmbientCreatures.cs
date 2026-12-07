@@ -368,7 +368,13 @@ namespace Groundfire
         // manifest's per-material sRGB base colours, in submesh order
         // (== the OBJ group order Unity imports). Metallic is capped at
         // 0.35 (no reflection probes — high metallic reads black) and
-        // smoothness floored at 0.5, same rule as the vehicles.
+        // smoothness is 0.5 by default, same rule as the vehicles —
+        // EXCEPT fur/feather/skin (2026-12-07, build #217: the land
+        // animals rendered as smooth silver/white capsules in Jesse's
+        // screenshots — the 0.5 gloss put a broad white specular wash
+        // over the flat colours in the desert sun; fur is rough, so
+        // those kinds set Smoothness 0.15 and read in their true
+        // colours instead).
         // YawOffset: degrees added to the travel yaw. Most models are
         // nose +Z (verified by eye in the three.js previews); the gull
         // is the exception — its head is at -X, tail +X, wings span Z
@@ -387,6 +393,7 @@ namespace Groundfire
             public Color Emissive;       // Color.clear = none, else _EmissionColor
             public float YawOffset;      // deg added to the travel yaw
             public float Height;         // bbox height in metres
+            public float Smoothness;     // URP Lit _Smoothness (0.5 default; 0.15 fur)
         }
 
         public static CreatureModelSpec GetCreatureModelSpec(string name)
@@ -396,6 +403,7 @@ namespace Groundfire
             s.TextureIndex = -1;
             s.Emissive = Color.clear;
             s.YawOffset = 0f;
+            s.Smoothness = 0.5f;
             switch (name)
             {
                 case "Deer": // Quaternius, Ultimate Animated Animals, CC0 1.0
@@ -410,6 +418,7 @@ namespace Groundfire
                         new Color(0.8667f, 0.8667f, 0.8667f), // Eye_White
                     };
                     s.DoubleSided = new bool[] { true, true, true, true, true, true, true };
+                    s.Smoothness = 0.15f; // fur — rough, not glossy (build #217)
                     break;
                 case "Wolf": // Quaternius, Ultimate Animated Animals, CC0 1.0
                     s.Name = "Wolf"; s.Folder = "Creatures/Wolf"; s.Height = 0.77f;
@@ -420,6 +429,7 @@ namespace Groundfire
                         new Color(0.0933f, 0.0933f, 0.0933f), // Eyes_Black
                     };
                     s.DoubleSided = new bool[] { true, true, true, true };
+                    s.Smoothness = 0.15f; // fur — rough, not glossy (build #217)
                     break;
                 case "Fox": // Quaternius, Ultimate Animated Animals, CC0 1.0
                     s.Name = "Fox"; s.Folder = "Creatures/Fox"; s.Height = 0.46f;
@@ -431,6 +441,7 @@ namespace Groundfire
                         new Color(0.3467f, 0.3467f, 0.3467f), // Grey
                     };
                     s.DoubleSided = new bool[] { true, true, true, true, true };
+                    s.Smoothness = 0.15f; // fur — rough, not glossy (build #217)
                     break;
                 // 2026-12-05 (build #139 — Jesse: green alien
                 // animals in the Vossk homeworld only). The six
@@ -454,6 +465,7 @@ namespace Groundfire
                         new Color(0.1255f, 0.9412f, 0.3765f), // Red (crest) -> bright green
                     };
                     s.DoubleSided = new bool[] { true, true, true, true };
+                    s.Smoothness = 0.15f; // skin — rough, not glossy (build #217)
                     break;
                 case "VosskPredator": // Velociraptor by Quaternius, CC0 1.0
                     s.Name = "VosskPredator"; s.Folder = "Creatures/VosskPredator"; s.Height = 0.664f;
@@ -463,6 +475,7 @@ namespace Groundfire
                         new Color(0.1804f, 0.4353f, 0.1529f), // Black (belly/claws) -> dark green
                     };
                     s.DoubleSided = new bool[] { true, true, true };
+                    s.Smoothness = 0.15f; // skin — rough, not glossy (build #217)
                     break;
                 case "VosskScuttler": // Frog by jeremy, CC-BY 3.0
                     s.Name = "VosskScuttler"; s.Folder = "Creatures/VosskScuttler"; s.Height = 1.078f;
@@ -476,6 +489,7 @@ namespace Groundfire
                         new Color(0.9593f, 0.2478f, 0.1897f), // F44336 (mouth) kept red
                     };
                     s.DoubleSided = new bool[] { false, false, false, false };
+                    s.Smoothness = 0.15f; // skin — rough, not glossy (build #217)
                     break;
                 case "VosskFish": // Fish (tuna) by Quaternius, CC0 1.0
                     s.Name = "VosskFish"; s.Folder = "Creatures/VosskFish"; s.Height = 0.501f;
@@ -507,6 +521,44 @@ namespace Groundfire
                     };
                     s.DoubleSided = new bool[] { false, false, false };
                     break;
+                // 2026-12-07 (build #217 — Jesse: the Terran sea animals
+                // render as cylinders — the Fish/Shark/Whale are stretched
+                // spheres by design). The Terran kinds now load real models
+                // through the same LoadModelKind path as the Vossk kinds.
+                // TerranFish/TerranWhale REUSE the already-staged Vossk
+                // meshes (same tuna / same jeremy whale) with NATURAL
+                // colours — so Name/Folder stay the Vossk file; only the
+                // spec colours change. TerranShark is a new model (below).
+                // The primitive Combine() blocks stay in BuildPrototypes
+                // as fallback: LoadModelKind overwrites meshes[kind] only
+                // when the mesh actually loads, so a missing mesh can never
+                // silently delete the animals.
+                case "TerranFish": // Fish (tuna) by Quaternius, CC0 1.0
+                    s.Name = "VosskFish"; s.Folder = "Creatures/VosskFish"; s.Height = 0.501f;
+                    s.Colors = new Color[] {
+                        new Color(0.8500f, 0.8700f, 0.8800f), // Bottom (belly) silver-white
+                        new Color(0.1600f, 0.2300f, 0.3300f), // Top (back) dark slate blue
+                        new Color(0.2000f, 0.2200f, 0.2500f), // Fins dark grey
+                    };
+                    s.DoubleSided = new bool[] { true, true, true };
+                    break;
+                case "TerranWhale": // Whale by jeremy, CC-BY 3.0
+                    s.Name = "VosskWhale"; s.Folder = "Creatures/VosskWhale"; s.Height = 2.645f;
+                    s.Colors = new Color[] {
+                        new Color(0.3000f, 0.4200f, 0.5500f), // 039BE5 (body) blue-grey
+                        new Color(0.9000f, 0.9200f, 0.9300f), // FFFFFF (belly) near-white
+                        new Color(0.1000f, 0.1000f, 0.1000f), // 1A1A1A (eye) kept black
+                    };
+                    s.DoubleSided = new bool[] { false, false, false };
+                    break;
+                case "TerranShark": // Shark by Quaternius, CC0 1.0
+                    s.Name = "TerranShark"; s.Folder = "Creatures/TerranShark"; s.Height = 1.31f;
+                    s.Colors = new Color[] {
+                        new Color(0.8800f, 0.8900f, 0.9000f), // Bottom (belly) near-white
+                        new Color(0.2500f, 0.3300f, 0.4200f), // Top (back) slate blue-grey
+                    };
+                    s.DoubleSided = new bool[] { true, true };
+                    break;
                 case "FlyingEagle": // Google Data Arts Team, CC-BY 3.0
                     s.Name = "FlyingEagle"; s.Folder = "Creatures/FlyingEagle"; s.Height = 1.37f;
                     // The model carries its brown/white pattern in vertex
@@ -515,11 +567,13 @@ namespace Groundfire
                     // is eagle brown sampled from those vertex colours.
                     s.Colors = new Color[] { new Color(0.48f, 0.24f, 0.05f) };
                     s.DoubleSided = new bool[] { false };
+                    s.Smoothness = 0.15f; // feathers — rough, not glossy (build #217)
                     break;
                 case "FlyingGull": // Poly by Google, CC-BY 3.0
                     s.Name = "FlyingGull"; s.Folder = "Creatures/FlyingGull"; s.Height = 0.80f;
                     s.Colors = new Color[] { Color.white };
                     s.DoubleSided = new bool[] { false };
+                    s.Smoothness = 0.15f; // feathers — rough, not glossy (build #217)
                     s.TexturePath = "Creatures/FlyingGull/FlyingGull_tex0";
                     s.TextureIndex = 0;
                     s.YawOffset = 90f; // head at -X, tail +X (previews)
@@ -542,6 +596,7 @@ namespace Groundfire
                         new Color(0.8118f, 0.8471f, 0.8627f), // CFD8DC pale feet/tail
                     };
                     s.DoubleSided = new bool[] { false, false, false, false };
+                    s.Smoothness = 0.15f; // fur — rough, not glossy (build #217)
                     break;
                 case "GiantMole": // Gobkit, free animal pack Vol.5, CC0 1.0
                     // Manifest (~/workspace/mine_work/GiantMole/MANIFEST.md):
@@ -556,6 +611,7 @@ namespace Groundfire
                     s.Name = "GiantMole"; s.Folder = "Creatures/GiantMole"; s.Height = 0.353f;
                     s.Colors = new Color[] { Color.white }; // texture carries the colour
                     s.DoubleSided = new bool[] { false };
+                    s.Smoothness = 0.15f; // fur — rough, not glossy (build #217)
                     s.TexturePath = "Creatures/GiantMole/GiantMole_tex0";
                     s.TextureIndex = 0;
                     break;
@@ -563,9 +619,37 @@ namespace Groundfire
                     s.Name = "SpaceWhale"; s.Folder = "Creatures/SpaceWhale"; s.Height = 9.37f;
                     s.Colors = new Color[] {
                         new Color(0.4230f, 0.4270f, 0.5904f), // Top (blue-grey)
-                        new Color(0.7119f, 0.5729f, 0.2848f), // Bottom (tan belly)
+                        // 2026-12-07 (build #217): belly deepened 0.71 -> 0.58
+                        // — the pale tan clipped to flat white in direct sun.
+                        new Color(0.5800f, 0.4500f, 0.2200f), // Bottom (tan belly)
                     };
                     s.DoubleSided = new bool[] { false, false };
+                    // 2026-12-07 (build #217 — Jesse: the space whales render
+                    // as featureless white or black capsules): the mesh is a
+                    // real whale (side/top renders prove it) — the harsh space
+                    // light blows the lit side to white and crushes the shadow
+                    // side to near-black. A dim blue-grey self-glow floors the
+                    // shadow side so the shape keeps definition, same mechanism
+                    // as the jellyfish below. Not glow-registered — space has
+                    // no day/night cycle to rescale it.
+                    s.Emissive = new Color(0.10f, 0.11f, 0.14f);
+                    break;
+                case "SkyFlyer": // Dragonfly by Poly by Google, CC-BY 3.0
+                    s.Name = "SkyFlyer"; s.Folder = "Creatures/SkyFlyer"; s.Height = 0.96f;
+                    // 2026-12-07 (build #217): the SkyFlyer was a cube dart
+                    // (emissive cyan) — now a real dragonfly, keeping the old
+                    // traffic identity: the model's own vivid colours plus a
+                    // cyan emissive lift so it still reads against the sky
+                    // and glows at night. Double-sided: the wings are thin
+                    // membranes. Nose +Z verified (head/wings at glTF +Z).
+                    s.Colors = new Color[] {
+                        new Color(0.3750f, 0.3740f, 0.3760f), // Black (body)
+                        new Color(0.0000f, 0.6620f, 0.9440f), // Blue (wings)
+                        new Color(0.0000f, 1.0000f, 0.9390f), // Aqua (abdomen)
+                        new Color(0.5210f, 0.0000f, 0.9440f), // Purple (wings)
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true };
+                    s.Emissive = new Color(0.10f, 0.35f, 0.50f);
                     break;
                 case "VoidJellyfish": // Poly by Google, CC-BY 3.0
                     s.Name = "VoidJellyfish"; s.Folder = "Creatures/VoidJellyfish"; s.Height = 11.03f;
@@ -641,7 +725,10 @@ namespace Groundfire
                 Material mat = new Material(shader);
                 mat.SetColor("_BaseColor", spec.Colors[ci]);
                 mat.SetFloat("_Metallic", 0f);
-                mat.SetFloat("_Smoothness", 0.5f);
+                // 2026-12-07 (build #217): per-spec smoothness — fur/
+                // feather/skin kinds set 0.15 (rough), everything else
+                // keeps the 0.5 default (wet/shiny sea + space animals).
+                mat.SetFloat("_Smoothness", spec.Smoothness);
                 if (albedo != null && i == spec.TextureIndex)
                 {
                     mat.SetTexture("_BaseMap", albedo);
@@ -1006,6 +1093,20 @@ namespace Groundfire
             LoadModelKind(Kind.FlyingGull, "FlyingGull");
             LoadModelKind(Kind.GiantRat, "GiantRat");
             LoadModelKind(Kind.GiantMole, "GiantMole");
+            // 2026-12-07 (build #217 — Jesse: the sea animals render as
+            // cylinders, the sky animals as capsules): the Terran sea
+            // kinds + Bird + SkyFlyer load real models here. The primitive
+            // Combine() blocks above STAY as fallback — LoadModelKind only
+            // overwrites a kind's mesh when the model actually loads, so a
+            // missing mesh can never silently delete the animals.
+            // Pterodactyl keeps its primitive: no good artist-made
+            // pterodactyl was found (see BUILD217_NOTES.md) — reported,
+            // not replaced with a wrong animal or an AI model.
+            LoadModelKind(Kind.Fish, "TerranFish");
+            LoadModelKind(Kind.Shark, "TerranShark");
+            LoadModelKind(Kind.Whale, "TerranWhale");
+            LoadModelKind(Kind.Bird, "FlyingGull");
+            LoadModelKind(Kind.SkyFlyer, "SkyFlyer");
             // 2026-12-05 (build #139 — Jesse: green alien animals
             // in the Vossk homeworld only): the Vossk kinds load in
             // both worlds like every other real-model kind — only
@@ -1206,11 +1307,14 @@ namespace Groundfire
             for (int i = 0; i < 10; i++)
             {
                 Vector3 home = birdHomes[i % birdHomes.Length];
+                // 2026-12-07 (build #217): Bird now loads the FlyingGull
+                // mesh — the gull's head is at -X, so +90 deg yaw (same
+                // offset the FlyingGull spawns pass below).
                 Spawn(Kind.Bird, home,
                     60f + (float)rng.NextDouble() * 40f,
                     0.12f + (float)rng.NextDouble() * 0.08f,
                     home.y - 10f + (float)rng.NextDouble() * 20f,
-                    3f, 0.6f, rng);
+                    3f, 0.6f, rng, 90f);
             }
             // Pterodactyls: mainland + a pair orbiting the sky station.
             Spawn(Kind.Pterodactyl, new Vector3(0f, 120f, 0f),

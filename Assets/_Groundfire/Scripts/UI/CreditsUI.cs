@@ -564,6 +564,19 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Void Jellyfish (space creature)", "Poly by Google", "CC-BY 3.0",
                 "https://poly.pizza/m/dA5osnS0Rzj", ""),
+            // 2026-12-07 (build #217 — Jesse: the Terran sea animals
+            // render as cylinders, the sky animals as capsules). The
+            // Terran fish and whale REUSE the already-credited Vossk
+            // models above (same Quaternius tuna / same jeremy whale,
+            // natural colours instead of Vossk green) and the Bird reuses
+            // the already-credited Flying Gull — no new entries for those.
+            // Two NEW models land here:
+            new CreditEntry("DOWNLOADED MODELS",
+                "Shark (Terran sea creature)", "Quaternius", "CC0 1.0",
+                "https://poly.pizza/m/AyHTK3zUSG", ""),
+            new CreditEntry("DOWNLOADED MODELS",
+                "Dragonfly (Sky Flyer)", "Poly by Google", "CC-BY 3.0",
+                "https://poly.pizza/m/1W4laTqRGyC", ""),
             new CreditEntry("DOWNLOADED MODELS",
                 "Rocky Space Asteroid (space asteroid belt)", "Mint", "CC0 1.0",
                 "https://mint.gg/free-3d-models/rocky-space-asteroid", ""),
