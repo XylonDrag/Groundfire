@@ -86,6 +86,25 @@ namespace Groundfire
         // (Vossk -68.9, Binon -63.8).
         public const float StationTopLocalY = 8f;
 
+        // 2026-12-07 (build #222 — Jesse: remove the black
+        // cylinder above the Void station): the Void mesh's top
+        // spike (model Y 0.84..1.047, the dark column rising
+        // from the crown) is removed from the staged
+        // VoidStation.obj, so bounds.max.y is now the cap
+        // (0.85) instead of the spike tip (1.0472). The sink
+        // MUST still reference the original tip, or the whole
+        // station would rise 138 m (meshY -725 -> -587).
+        // VoidStationSpikeTipModelY is that original tip height.
+        public const float VoidStationSpikeTipModelY = 1.0472f;
+
+        // 2026-12-07 (build #222 — Jesse: dock at the glowing
+        // platform): the Void dock platform is the crown-top
+        // cap (model Y 0.85) — local y = meshY + 0.85*700 =
+        // -725 + 595 = -130, world Y 120. BuildDockZone puts
+        // the Void dock zone there instead of at the station
+        // root (world Y 250).
+        public const float VoidDockPlatformLocalY = -130f;
+
         private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
 

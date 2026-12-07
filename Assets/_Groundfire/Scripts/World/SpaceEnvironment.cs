@@ -1692,8 +1692,15 @@ namespace Groundfire
                 // sink formula is unchanged (the crown stays at
                 // local y 8), so the meshY adapts with the scale.
                 float stationScale = StationMaterials.StationScaleFor(world);
+                // 2026-12-07 (build #222 — Jesse): the Void spike
+                // is removed from the staged mesh, so its bounds
+                // top is now the cap (0.85) — the sink must still
+                // reference the original spike tip (1.0472) or the
+                // whole station rises 138 m. See StationMaterials.
+                float meshTopY = isVoid ? StationMaterials.VoidStationSpikeTipModelY
+                    : baseMesh.bounds.max.y;
                 float meshY = StationMaterials.StationTopLocalY
-                    - baseMesh.bounds.max.y * stationScale;
+                    - meshTopY * stationScale;
                 GameObject meshRoot = new GameObject("StationMesh");
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
@@ -1936,7 +1943,17 @@ namespace Groundfire
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
             GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : "StationDockZone");
-            zone.transform.position = JumpGateSystem.StationPositionFor(world);
+            // 2026-12-07 (build #222 — Jesse: dock at the glowing
+            // platform): the Void dock zone sits on the crown-top
+            // platform (world Y 120, where the spike was removed)
+            // instead of at the station root (world Y 250). The
+            // radius stays 125 m; DEST/KAHDOR autopilot arrivals
+            // and the DOCK prompt follow the zone position, so
+            // they now bring the ship to the platform too. The
+            // other worlds keep the station centre.
+            zone.transform.position = world == WorldId.Void
+                ? JumpGateSystem.StationPositionFor(world) + new Vector3(0f, StationMaterials.VoidDockPlatformLocalY, 0f)
+                : JumpGateSystem.StationPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #189): the Void dock zone is 125 m
             // (25 m x 5) to match the 5x station — the setter
