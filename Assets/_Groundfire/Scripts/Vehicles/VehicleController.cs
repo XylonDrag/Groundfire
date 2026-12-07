@@ -5179,9 +5179,15 @@ namespace Groundfire
                 // Vossk<->Void trip 27000..49000, a Terran<->Void
                 // trip the whole span 7000..49000. A player who
                 // took over mid-corridor with no trip active gets
-                // the WIDEST span (7000..49000) — the pair is
+                // the WIDEST span (7000..69000) — the pair is
                 // unknowable then, and the widest span can never
                 // snap them back to either box.
+                // 2026-12-07 (build #204 — Jesse: check all the
+                // gates): the widest span was still 7000..49000 —
+                // the Void<->Mars corridor (49000..67000) was not
+                // covered, so taking over mid-corridor there
+                // snapped the player back to x = 49000, up to
+                // 18 km. Mars extends the span to 69000.
                 float spaceMinX, spaceMaxX;
                 if (GalaxyTravel.InTransit)
                 {
@@ -5191,7 +5197,7 @@ namespace Groundfire
                 else if (GalaxyTravel.IsInCorridor(pos))
                 {
                     spaceMinX = GalaxyTravel.TransitClampMinX;
-                    spaceMaxX = GalaxyTravel.TransitClampMaxXVoid;
+                    spaceMaxX = GalaxyTravel.TransitClampMaxXMars;
                 }
                 else
                 {

@@ -57,6 +57,12 @@ public class KahdorJump : MonoBehaviour
     private const float PortalThroughDistance = 5f;
     private const float PortalTimeout = 8f;
 
+    // 2026-12-07 (build #204, Jesse — the Khador Drive does not
+    // work for space gates): the portal's margin inside the
+    // flyable box. The ring is 8 m in radius, so a 10 m margin
+    // keeps the whole ring inside the box, not just its centre.
+    private const float PortalBoxMargin = 10f;
+
     // 2026-12-05 (build #143, Jesse): the portal shows for five
     // seconds before the vehicle travels. The hold is exactly
     // PortalHoldDuration; the portal scales in from
@@ -317,6 +323,15 @@ public class KahdorJump : MonoBehaviour
         forward.Normalize();
         Vector3 centre = vc.transform.position + forward * PortalDistance;
         centre.y = vc.transform.position.y;
+        // 2026-12-07 (build #204, Jesse — the Khador Drive does
+        // not work for space gates): the 10 m-ahead point can sit
+        // beyond a wall — a player at the space-box wall facing
+        // outward opened the portal outside the box and could
+        // never fly into it before the 8 s timeout (it spun and
+        // disappeared). Clamp the centre into the flyable box
+        // (see ClampPortalCentre) so the portal can never open
+        // where the ship cannot go.
+        centre = ClampPortalCentre(centre, vc);
         BuildPortal(centre, forward);
         JumpInProgress = true;
         // 2026-12-04 (build #98, Jesse): Khador-jump wormhole
@@ -332,6 +347,100 @@ public class KahdorJump : MonoBehaviour
             HUD.Instance.ShowMessage("Opening Khador portal — " + target.Name, PortalHoldDuration);
         }
         StartCoroutine(JumpSequence());
+    }
+
+    /// <summary>
+    /// 2026-12-07 (build #204, Jesse — the Khador Drive does not
+    /// work for space gates): the portal centre, kept inside the
+    /// flyable box. Mirrors VehicleController's effective box
+    /// branch-for-branch (same constants, same tests, on the
+    /// SHIP's position — the ship is already clamped there every
+    /// frame, so the portal's box is the ship's box):
+    /// in space the x span is the transit pair span while a trip
+    /// is active, the widest span (7000..69000) while the ship
+    /// sits in any corridor, else the current world's box; z is
+    /// always +/-1000 and y the 60..500 band. Driving on the moon
+    /// skips the clamp entirely, like the controller (the moon
+    /// wrap is the boundary there — a box clamp would drag the
+    /// portal up to 100 m from a limb driver). Underground the
+    /// tunnel clamp is the boundary; on the surface the stunt /
+    /// ocean / land rect the ship is already fenced to. The
+    /// 10 m margin keeps the whole 8 m ring inside the box, and
+    /// a centre inside the box is always reachable: the flight's
+    /// arrival rule fires past the portal plane within 8 m
+    /// laterally, so a portal clamped just inside the wall behind
+    /// a wall-facing ship completes on the first flight frame.
+    /// A centre already inside the box is untouched — normal
+    /// jumps are byte-identical.
+    /// </summary>
+    private static Vector3 ClampPortalCentre(Vector3 centre, VehicleController vc)
+    {
+        Vector3 shipPos = vc.transform.position;
+        if (JumpGateSystem.IsInSpace)
+        {
+            // Moon-driving: no box clamp here either (see above).
+            if (!vc.IsFlying && !vc.IsDiving
+                && SpaceEnvironment.TryMoonHeight(shipPos.x, shipPos.z, out _))
+            {
+                return centre;
+            }
+            float spaceMinX, spaceMaxX;
+            if (GalaxyTravel.InTransit)
+            {
+                spaceMinX = GalaxyTravel.TransitClampMinXFor(GalaxyTravel.TransitFrom, GalaxyTravel.TransitTo);
+                spaceMaxX = GalaxyTravel.TransitClampMaxXFor(GalaxyTravel.TransitFrom, GalaxyTravel.TransitTo);
+            }
+            else if (GalaxyTravel.IsInCorridor(shipPos))
+            {
+                spaceMinX = GalaxyTravel.TransitClampMinX;
+                spaceMaxX = GalaxyTravel.TransitClampMaxXMars;
+            }
+            else
+            {
+                float spaceCenterX = JumpGateSystem.SpaceCenterXFor(GameManager.CurrentWorld);
+                spaceMinX = spaceCenterX - JumpGateSystem.SpaceHalfExtent;
+                spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
+            }
+            centre.x = Mathf.Clamp(centre.x, spaceMinX + PortalBoxMargin, spaceMaxX - PortalBoxMargin);
+            centre.z = Mathf.Clamp(centre.z,
+                -JumpGateSystem.SpaceHalfExtent + PortalBoxMargin,
+                JumpGateSystem.SpaceHalfExtent - PortalBoxMargin);
+            centre.y = Mathf.Clamp(centre.y,
+                JumpGateSystem.SpaceMinY + PortalBoxMargin,
+                JumpGateSystem.SpaceMaxY - PortalBoxMargin);
+            return centre;
+        }
+        if (MineGateway.IsUnderground)
+        {
+            UndergroundMine.ClampToTunnels(ref centre);
+            return centre;
+        }
+        WorldId world = WorldData.WorldForX(shipPos.x);
+        float minX, maxX, minZ, maxZ;
+        if (StuntArea.Contains(shipPos.x, shipPos.z))
+        {
+            minX = StuntArea.RectMinX;
+            maxX = StuntArea.RectMaxX;
+            minZ = StuntArea.RectMinZ;
+            maxZ = StuntArea.RectMaxZ;
+        }
+        else if (OceanBuilder.IsOutsideLandRect(shipPos))
+        {
+            minX = OceanBuilder.OceanWestLimitFor(world);
+            maxX = OceanBuilder.OceanEastLimitFor(world);
+            minZ = OceanBuilder.OceanSouthLimit;
+            maxZ = OceanBuilder.OceanNorthLimit;
+        }
+        else
+        {
+            minX = WorldData.LandMinXFor(world);
+            maxX = WorldData.LandMaxXFor(world);
+            minZ = WorldData.LandMinZ;
+            maxZ = WorldData.LandMaxZ;
+        }
+        centre.x = Mathf.Clamp(centre.x, minX + PortalBoxMargin, maxX - PortalBoxMargin);
+        centre.z = Mathf.Clamp(centre.z, minZ + PortalBoxMargin, maxZ - PortalBoxMargin);
+        return centre;
     }
 
     /// <summary>
@@ -848,6 +957,29 @@ public class KahdorJump : MonoBehaviour
             // points at the station (ReturnGateYaw −54°), so the
             // approach is gate + axis*40 and the facing is the
             // yaw + 180°.
+            // 2026-12-07 (build #204 — Jesse: the Khador Drive
+            // does not work for space gates): two gaps the
+            // inter-world row does not have. (1) The arrival is a
+            // space arrival — a ground-origin jump (the other
+            // worlds' gate rows are offered from the ground)
+            // arrived here in drive mode; ensure flying first,
+            // like the Space / InterWorldGate arrivals. (2) 40 m
+            // short is not enough on its own: the ship cruises
+            // forward at the slider fraction and enters the r14
+            // trigger ~1 s later, and TeleportPlayer never arms
+            // the jump cooldown — so it jumped straight back to
+            // the ground. Re-arm it here, like the inter-world
+            // arrival does (#83/#84: 10 s covers down to
+            // 2.6 m/s; a deliberate return through the ring
+            // after 10 s still jumps back, as designed).
+            if (vc.IsDiving)
+            {
+                vc.ExitDiveToFly();
+            }
+            if (!vc.IsFlying)
+            {
+                vc.ToggleFly();
+            }
             Vector3 gateForward = new Vector3(
                 Mathf.Sin(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad), 0f,
                 Mathf.Cos(JumpGateSystem.ReturnGateYaw * Mathf.Deg2Rad));
@@ -860,6 +992,7 @@ public class KahdorJump : MonoBehaviour
             Vector3 pos = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                 + gateForward * 40f;
             JumpGateSystem.TeleportPlayer(pos, JumpGateSystem.ReturnGateYaw + 180f, true);
+            JumpGateSystem.RearmInterWorldCooldown();
             return true;
         }
         if (target.IsMineExit)

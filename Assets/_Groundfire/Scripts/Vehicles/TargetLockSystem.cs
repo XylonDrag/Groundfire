@@ -2124,26 +2124,33 @@ namespace Groundfire
                 }
                 // Return-gate row for this other world: always
                 // offered (the cross-world teleport leaves the
-                // zone by definition) — once the world is built.
-                if (otherBuilt)
+                // zone by definition) — whether or not the world
+                // is built yet. The gate positions are pure
+                // arithmetic (ReturnGatePositionFor /
+                // InterWorldGatePositionForPair need no built
+                // world), and BeginJump builds the destination
+                // world on demand — so the drive reaches every
+                // space gate from the start, not just after the
+                // first visit (2026-12-07, build #204, Jesse:
+                // the Khador Drive must reach every space gate).
+                // The STATION rows above stay behind the built
+                // check — they read live GarageZones.
+                AddKahdorJumpgateRow(list, otherWorld, true);
+                // The inter-world gate itself, other world's
+                // end: arrive 40 m short of it, facing it
+                // (see KahdorJump.TeleportToDestination) — the
+                // ring on the pair from the current world.
+                list.Add(new AutopilotDestination
                 {
-                    AddKahdorJumpgateRow(list, otherWorld, true);
-                    // The inter-world gate itself, other world's
-                    // end: arrive 40 m short of it, facing it
-                    // (see KahdorJump.TeleportToDestination) — the
-                    // ring on the pair from the current world.
-                    list.Add(new AutopilotDestination
-                    {
-                        Name = InterWorldGateDestinationNameForPair(GameManager.CurrentWorld, otherWorld),
-                        Position = JumpGateSystem.InterWorldGatePositionForPair(otherWorld, GameManager.CurrentWorld),
-                        IsJumpgate = false,
-                        IsInterWorldGate = true,
-                        InterWorldDestination = otherWorld,
-                        Kind = StationKind.Space,
-                        World = otherWorld,
-                        IsMineExit = false
-                    });
-                }
+                    Name = InterWorldGateDestinationNameForPair(GameManager.CurrentWorld, otherWorld),
+                    Position = JumpGateSystem.InterWorldGatePositionForPair(otherWorld, GameManager.CurrentWorld),
+                    IsJumpgate = false,
+                    IsInterWorldGate = true,
+                    InterWorldDestination = otherWorld,
+                    Kind = StationKind.Space,
+                    World = otherWorld,
+                    IsMineExit = false
+                });
             }
             // 2026-12-04 (build #90, Jesse: Kahdor must reach
             // the Terran homeworld AND the Vossk homeworld, both
