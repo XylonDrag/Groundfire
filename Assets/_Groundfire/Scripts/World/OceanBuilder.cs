@@ -140,6 +140,19 @@ namespace Groundfire
             {
                 return moonY;
             }
+            // 2026-12-07 (build #213, Jesse — CD2 meshes off Mars):
+            // inside the CD2 rect, a Mars player drives on Mars land,
+            // not the CD2 ground. The rect's SampleHeight reads the
+            // baked LVL1 grid for every world, so the Mars height
+            // comes from the Mars pipeline instead — the analytic
+            // surfaces below are gated the same way, so this branch
+            // is what a Mars driver, flyer or NPC actually stands on
+            // in the rect. A stunt-area player falls through to the
+            // ramps/decks/slopes + LVL1 below, exactly as before.
+            if (StuntArea.Contains(x, z) && !StuntArea.PlayerInStuntArea())
+            {
+                return TerrainGenerator.SampleMarsHeight(x, z);
+            }
             // 2026-12-02 (build #27 — CD2 stunt area): stunt ramps /
             // decks / slopes win over the flat terrain. Loops are NOT
             // answered here — the loop lock in VehicleController owns
@@ -180,6 +193,13 @@ namespace Groundfire
             if (SpaceEnvironment.TryMoonHeight(x, z, out moonY))
             {
                 return moonY;
+            }
+            // 2026-12-07 (build #213): see the 2D overload — on
+            // Mars the rect is Mars land at Mars heights; a stunt
+            // player falls through to the y-aware surfaces below.
+            if (StuntArea.Contains(x, z) && !StuntArea.PlayerInStuntArea())
+            {
+                return TerrainGenerator.SampleMarsHeight(x, z);
             }
             // 2026-12-02 (build #27 — CD2 stunt area): the y-aware
             // stunt surfaces (ramps/decks/slopes). A ramp counts only

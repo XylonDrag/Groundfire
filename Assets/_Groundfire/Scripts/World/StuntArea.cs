@@ -342,6 +342,14 @@ namespace Groundfire
         public static bool TryStuntHeight(float x, float z, float y, out float height)
         {
             height = 0f;
+            // 2026-12-07 (build #213): the analytic surfaces are CD2
+            // content — on Mars (not in the stunt area) the rect is
+            // Mars land, so no ramp/deck/slope may answer here; the
+            // caller falls through to the Mars terrain height.
+            if (!PlayerInStuntArea())
+            {
+                return false;
+            }
             if (!Contains(x, z))
             {
                 return false;
@@ -368,6 +376,13 @@ namespace Groundfire
         public static bool TryStuntHeight(float x, float z, out float height)
         {
             height = 0f;
+            // 2026-12-07 (build #213): see the y-aware overload —
+            // the analytic surfaces answer only for a stunt-area
+            // player; on Mars the rect is Mars land.
+            if (!PlayerInStuntArea())
+            {
+                return false;
+            }
             if (!Contains(x, z))
             {
                 return false;
@@ -425,6 +440,12 @@ namespace Groundfire
         /// the loop list (see LoopCount / LoopIsHalf), or -1.</summary>
         public static int TryLoopEntry(Vector3 pos, Vector3 forward, float speed)
         {
+            // 2026-12-07 (build #213): loop entry is CD2 content —
+            // no loop may engage on Mars.
+            if (!PlayerInStuntArea())
+            {
+                return -1;
+            }
             if (!Contains(pos.x, pos.z) || speed < 5f)
             {
                 return -1;
@@ -469,6 +490,11 @@ namespace Groundfire
         {
             entry = Vector3.zero;
             forward = Vector3.forward;
+            // 2026-12-07 (build #213): no loop to steer for on Mars.
+            if (!PlayerInStuntArea())
+            {
+                return false;
+            }
             EnsureSurfaces();
             float best = float.MaxValue;
             bool found = false;
@@ -537,6 +563,12 @@ namespace Groundfire
             out float height)
         {
             height = 0f;
+            // 2026-12-07 (build #213): the loop lock owns Mars
+            // land, not the loop tube, when not in the stunt area.
+            if (!PlayerInStuntArea())
+            {
+                return false;
+            }
             EnsureSurfaces();
             Surface s = s_loops[loopIndex];
             float lx, lz;
@@ -647,6 +679,10 @@ namespace Groundfire
             // 2026-12-02 (build #37): a world built while the player
             // is in space starts hidden (same rule as VosskWorld).
             SpaceVisibility.Reapply();
+            // 2026-12-07 (build #213): the parents were just created
+            // active — force the mode now, or a Mars build would show
+            // the CD2 meshes until the mode next changed.
+            ApplyStuntMode(true);
             Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
         }
 
@@ -690,7 +726,94 @@ namespace Groundfire
             // 2026-12-02 (build #37): see EnsureBuilt — a world
             // built while the player is in space starts hidden.
             SpaceVisibility.Reapply();
+            // 2026-12-07 (build #213): see EnsureBuilt — force the
+            // mode now, the parents were just created active.
+            ApplyStuntMode(true);
             Debug.Log("[StuntArea] Stunt area built (" + StuntPlacements.All.Length + " props).");
+        }
+
+        // --- stunt mode (build #213) ---
+        //
+        // 2026-12-07 (build #213, Jesse — "get rid of all the crash
+        // drive meshes from mars except for the bones" + "keep all
+        // the rock meshes"): the CD2 rect (x 60000..61500, z 0..1500)
+        // is ALSO Mars land (Mars = Terran +60,000 X), and the area
+        // is built exactly once at fixed coordinates — there is no
+        // separate Mars copy to delete. So the area is one set of
+        // objects with two modes: a stunt-area player sees all of
+        // it; a Mars player sees bare rust land with only the Bones
+        // piles and the rock meshes. The mode flips the prop
+        // parents, the terrain pair (TerrainStunt vs the Mars rect
+        // patch) and the stunt return gate, and gates the analytic
+        // drive surfaces above — so a removed ramp leaves no
+        // invisible wall, and a Mars driver never snaps onto one.
+        //
+        // The mode is the gate flag AND the current world. The flag
+        // alone is stale after a Kahdor jump out of the area
+        // (NpcSpawner's note: the flag is only set/cleared by the
+        // gate teleports, so a Kahdor jump to a Mars town leaves it
+        // true) — CurrentWorld is the authority on which world the
+        // player is actually in (the gate transit never changes it:
+        // a CD2 run records Terran; every Kahdor/gate jump sets
+        // it). A stale-true flag on Mars still reads "not in the
+        // stunt area". (This also closes the same hole for #209's
+        // rings, which read the flag alone.)
+        public static bool PlayerInStuntArea()
+        {
+            return StuntGate.IsInStuntArea
+                && GameManager.CurrentWorld == WorldId.Terran;
+        }
+
+        private static bool s_modeApplied;
+        private static bool s_modeInStunt;
+
+        private static void SetParentActive(string parentName, bool active)
+        {
+            GameObject parent;
+            if (!s_parents.TryGetValue(parentName, out parent) || parent == null)
+            {
+                return;
+            }
+            parent.SetActive(active);
+        }
+
+        /// <summary>Applies the current stunt mode to every CD2
+        /// object. Cached: a no-op unless the mode changed, so the
+        /// per-frame poll in StuntGate.Update is free. Pass force to
+        /// re-apply after a (re)build, when the parents were just
+        /// created active and the cache cannot know that.</summary>
+        public static void ApplyStuntMode(bool force = false)
+        {
+            bool inStunt = PlayerInStuntArea();
+            if (!force && s_modeApplied && inStunt == s_modeInStunt)
+            {
+                return;
+            }
+            s_modeApplied = true;
+            s_modeInStunt = inStunt;
+            // Bones + rocks stay in both modes (Mars keeps them);
+            // every other parent is CD2 content, visible only for
+            // a stunt-area player. A hidden parent hides its
+            // children's BoxColliders with it (Unity disables
+            // colliders on inactive GameObjects), so no invisible
+            // wall is left behind.
+            SetParentActive("StuntBones", true);
+            SetParentActive("StuntRocks", true);
+            SetParentActive("StuntTown", inStunt);
+            SetParentActive("StuntNature", inStunt);
+            SetParentActive("StuntRamps", inStunt);
+            SetParentActive("StuntLoops", inStunt);
+            SetParentActive("StuntGaps", inStunt);
+            SetParentActive("StuntGates", inStunt);
+            SetParentActive("StuntTrain", inStunt);
+            SetParentActive("StuntMarkers", inStunt);
+            // The terrain pair + the return gate follow the same
+            // mode (the Terran gate is Terran land, never touched).
+            TerrainGenerator.SetStuntRectMode(inStunt);
+            if (StuntGate.ReturnGateRoot != null)
+            {
+                StuntGate.ReturnGateRoot.SetActive(inStunt);
+            }
         }
 
         // --- build steps (build #103: LVL1, one step per frame) ---
@@ -718,20 +841,29 @@ namespace Groundfire
 
         // Western town (two clusters): buildings, fences, chests, gallows,
         // mine, campfires, firepoints, graveyard props.
+        // 2026-12-07 (build #213, Jesse — CD2 meshes off Mars except
+        // the bones): the Bones pile is NOT town content for the
+        // mode — it gets its own parent ("StuntBones") below, so it
+        // stays on Mars while the town hides.
         private static void BuildTown()
         {
             PlaceTypes("StuntTown",
                 "house", "hotel", "bank", "salloon", "jail", "tipi",
                 "water_tower", "windmill", "mine", "galgen", "WoodChest",
                 "Fence_04", "Fence_06", "campfire", "firepoint",
-                "Bones", "Cow_Head", "Skeleton02", "Skull01", "Scythe01",
+                "Cow_Head", "Skeleton02", "Skull01", "Scythe01",
                 "Throne_01");
+            PlaceTypes("StuntBones", "Bones");
         }
 
         // Scattered nature: cacti and rocks.
+        // 2026-12-07 (build #213, Jesse — "keep all the rock
+        // meshes"): the rocks get their own parent ("StuntRocks"),
+        // so they stay on Mars while the cacti hide with the rest.
         private static void BuildNature()
         {
-            PlaceTypes("StuntNature", "polySurface8", "Rock_06", "Rock_06_Grp");
+            PlaceTypes("StuntRocks", "Rock_06", "Rock_06_Grp");
+            PlaceTypes("StuntNature", "polySurface8");
         }
 
         // Every drivable surface and its ramps: ramps, loops' approach

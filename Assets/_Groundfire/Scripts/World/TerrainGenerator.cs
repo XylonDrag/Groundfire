@@ -125,6 +125,22 @@ namespace Groundfire
             return h;
         }
 
+        // 2026-12-07 (build #213, Jesse — CD2 meshes off Mars):
+        // the Mars land height inside the CD2 rect — the normal Mars
+        // pipeline (local coords, ruggedness, craters, town/road
+        // flattening) with NO LVL1 grid. SampleHeight reads the baked
+        // LVL1 grid inside the rect for every world, which is the CD2
+        // ground; Mars land needs its own heights. Used by the Mars
+        // rect patch build below and by GroundHeight.At when the
+        // player is on Mars (not in the stunt area).
+        public static float SampleMarsHeight(float worldX, float worldZ)
+        {
+            float x = worldX - WorldData.WorldOffsetFor(WorldId.Mars);
+            float h = LandHeight(x, worldZ, WorldId.Mars);
+            h = OceanCarve(x, worldZ, h, WorldId.Mars);
+            return h;
+        }
+
         // Land height: everything except the ocean carve (raw hills,
         // town/road flattening, shore berm). OceanCarve calls this
         // for the shore height at (x, ShoreZ), so the beach ramp
@@ -699,17 +715,29 @@ namespace Groundfire
                     // SampleHeight reads the baked LVL1 grid there
                     // — so the Mars mesh would be coincident with
                     // the CD2 TerrainStunt mesh and z-fight wherever
-                    // they overlap. Sink the Mars mesh 10 m below
-                    // the LVL1 surface inside the rect: the CD2
-                    // mesh stays the visible surface, the seam at
-                    // the rect edge is 10 m (the same order as the
-                    // existing LVL1/Terran seam), and SampleHeight
+                    // they overlap. Sink the Mars mesh below the
+                    // LVL1 surface inside the rect: the CD2 mesh
+                    // stays the visible surface, and SampleHeight
                     // still returns the LVL1 heights there, so the
                     // vehicle drives on the CD2 ground exactly as
                     // before. The CD2 area itself never moves.
+                    // 2026-12-07 (build #213): the sink is 250 m,
+                    // not 10 m — the Mars rect patch now covers the
+                    // rect on Mars, and the sunk mesh must stay
+                    // below the PATCH everywhere too. Measured
+                    // (build213/measure_heights.py, exact mirror of
+                    // the height math over the 257x257 LVL1 grid):
+                    // max(LVL1 - Mars) = 195.51 m, so 250 m leaves
+                    // 54.49 m of margin. The cliff at the rect edge
+                    // is never visible: the patch covers it on Mars
+                    // and TerrainStunt covers it in a CD2 run, and
+                    // deepening it changes no push-out behaviour
+                    // (the cliff face's top edge is in the same
+                    // place as with the 10 m sink — only the floor
+                    // below it is deeper).
                     if (world == WorldId.Mars && StuntArea.Contains(worldX, worldZ))
                     {
-                        h -= 10f;
+                        h -= 250f;
                     }
                     heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
                 }
@@ -808,9 +836,10 @@ namespace Groundfire
         // textures (same recipe as the _Void textures, hue toward
         // #c1440e — see build186/make_mars_ground_textures.py).
         // The CD2 stunt rect inside the Mars land rect sinks the
-        // Mars mesh 10 m below the LVL1 surface there (see
+        // Mars mesh 250 m below the LVL1 surface there (see
         // GenerateForWorld), so the CD2 mesh stays the visible
-        // surface with no z-fighting.
+        // surface with no z-fighting — and the Mars rect patch
+        // (build #213) covers the rect on Mars.
         private static bool s_marsBuilt;
         public static void EnsureMars()
         {
@@ -825,6 +854,12 @@ namespace Groundfire
             }
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(WorldId.Mars, Instance.transform, "Mars");
+            // 2026-12-07 (build #213): the Mars ground inside the
+            // CD2 rect — the patch covers the rect on Mars (see
+            // BuildMarsRectPatch), so Mars land is bare rust desert
+            // there with only the Bones piles and the rock meshes.
+            BuildMarsRectPatch();
+            SetStuntRectMode(StuntArea.PlayerInStuntArea());
             s_marsBuilt = true;
         }
 
@@ -841,6 +876,8 @@ namespace Groundfire
         // single desert layer (Groundfire desert sand; CD2's own terrain
         // textures were named but not extracted — the look does not
         // justify a second extraction pass).
+        private static GameObject s_stuntTerrainObject;
+        private static GameObject s_marsRectPatchObject;
         private static bool s_stuntBuilt;
         public static void EnsureStunt()
         {
@@ -902,7 +939,151 @@ namespace Groundfire
             terrain.heightmapPixelError = 5f;
             terrain.basemapDistance = 500f;
             terrainObject.AddComponent<TerrainCollider>().terrainData = data;
+            s_stuntTerrainObject = terrainObject;
+            // 2026-12-07 (build #213): the rect shows exactly one
+            // ground — apply the current mode now, so the LVL1 mesh
+            // does not flash visible on Mars before the first poll.
+            SetStuntRectMode(StuntArea.PlayerInStuntArea());
             s_stuntBuilt = true;
+        }
+
+        /// <summary>Which ground the CD2 rect shows: the LVL1
+        /// TerrainStunt mesh while a CD2 run is on, the Mars rust
+        /// patch while the player is on Mars. Null-safe — either
+        /// object may not be built yet (both build lazily).</summary>
+        public static void SetStuntRectMode(bool inStunt)
+        {
+            if (s_stuntTerrainObject != null)
+            {
+                s_stuntTerrainObject.SetActive(inStunt);
+            }
+            if (s_marsRectPatchObject != null)
+            {
+                s_marsRectPatchObject.SetActive(!inStunt);
+            }
+        }
+
+        // 2026-12-07 (build #213, Jesse — CD2 meshes off Mars):
+        // the Mars ground inside the CD2 rect, as its own Terrain
+        // (1500x1500 m, 257x257 heights, the same recipe as
+        // EnsureStunt): Mars heights from SampleMarsHeight (no LVL1
+        // grid) with the Mars rust splat. Built lazily with the Mars
+        // terrain (EnsureMars); visible only while the player is on
+        // Mars — the TerrainStunt mesh takes the rect during a CD2
+        // run. The main Mars mesh stays sunk 250 m under the LVL1
+        // surface inside the rect (see GenerateForWorld), so it
+        // never pokes through the patch. The patch is Mars land, so
+        // like the main Mars terrain it is NOT in SpaceVisibility's
+        // hide list (TerrainMars isn't either).
+        private static void BuildMarsRectPatch()
+        {
+            if (s_marsRectPatchObject != null)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] BuildMarsRectPatch before the Terran terrain exists.");
+                return;
+            }
+            float width = StuntArea.RectMaxX - StuntArea.RectMinX;
+            float depth = StuntArea.RectMaxZ - StuntArea.RectMinZ;
+            TerrainData data = new TerrainData();
+            data.heightmapResolution = StuntTerrainData.GridSize;
+            data.size = new Vector3(width, TerrainHeight, depth);
+            data.alphamapResolution = StuntTerrainData.GridSize - 1;
+            data.baseMapResolution = StuntTerrainData.GridSize - 1;
+            data.SetDetailResolution(StuntTerrainData.GridSize - 1, 8);
+            int res = StuntTerrainData.GridSize;
+            float[,] heights = new float[res, res];
+            for (int z = 0; z < res; z++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    float worldX = (x / (float)(res - 1)) * width + StuntArea.RectMinX;
+                    float worldZ = (z / (float)(res - 1)) * depth + StuntArea.RectMinZ;
+                    float h = SampleMarsHeight(worldX, worldZ);
+                    heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
+                }
+            }
+            data.SetHeights(0, 0, heights);
+            ApplyMarsRectSplat(data);
+            GameObject terrainObject = new GameObject("TerrainMarsRect");
+            terrainObject.transform.SetParent(Instance.transform, false);
+            terrainObject.transform.position = new Vector3(StuntArea.RectMinX, -HeightOffset, StuntArea.RectMinZ);
+            Terrain terrain = terrainObject.AddComponent<Terrain>();
+            terrain.terrainData = data;
+            terrain.drawInstanced = false;
+            Shader terrainShader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
+            if (terrainShader != null)
+            {
+                terrain.materialTemplate = new Material(terrainShader);
+            }
+            terrain.heightmapPixelError = 5f;
+            terrain.basemapDistance = 500f;
+            terrainObject.AddComponent<TerrainCollider>().terrainData = data;
+            s_marsRectPatchObject = terrainObject;
+        }
+
+        // The patch's splat: an exact mirror of ApplySplatmap's Mars
+        // branch (same 7 _Mars layers, same region rects, same dirt
+        // noise + road behaviour, winter weight zeroed per build
+        // #211), sampled over the patch's own 1500x1500 footprint —
+        // so the patch joins the main Mars mesh seamlessly at the
+        // rect edge. Kept as a separate loop because ApplySplatmap
+        // hardcodes the main terrain's size and splat resolution.
+        private static void ApplyMarsRectSplat(TerrainData data)
+        {
+            WorldId world = WorldId.Mars;
+            TerrainLayer dust = MakeTextureLayer("DesertDust" + VosskTextureSuffix(world), GroundFallback(new Color(0.20f, 0.17f, 0.16f), world), new Vector2(200f, 200f));
+            TerrainLayer dirt = MakeTextureLayer("Dirt" + VosskTextureSuffix(world), GroundFallback(new Color(0.12f, 0.10f, 0.10f), world), new Vector2(200f, 200f));
+            TerrainLayer forest = MakeTextureLayer("ForestFloor" + VosskTextureSuffix(world), GroundFallback(new Color(0.11f, 0.16f, 0.09f), world), new Vector2(200f, 200f));
+            TerrainLayer savanna = MakeTextureLayer("SavannaGround" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.26f, 0.12f), world), new Vector2(200f, 100f));
+            TerrainLayer jungle = MakeTextureLayer("JungleGrass" + VosskTextureSuffix(world), GroundFallback(new Color(0.07f, 0.18f, 0.08f), world), new Vector2(200f, 200f));
+            TerrainLayer winter = MakeTextureLayer("Snow" + VosskTextureSuffix(world), GroundFallback(new Color(0.85f, 0.87f, 0.90f), world), new Vector2(200f, 200f));
+            TerrainLayer mountains = MakeTextureLayer("MountainRock" + VosskTextureSuffix(world), GroundFallback(new Color(0.32f, 0.32f, 0.34f), world), new Vector2(200f, 200f));
+            data.terrainLayers = new TerrainLayer[] { dust, dirt, forest, savanna, jungle, winter, mountains };
+            int splatRes = StuntTerrainData.GridSize - 1;
+            float offsetX = WorldData.WorldOffsetFor(world);
+            float[,,] alphamap = new float[splatRes, splatRes, 7];
+            for (int z = 0; z < splatRes; z++)
+            {
+                for (int x = 0; x < splatRes; x++)
+                {
+                    float worldX = (x / (float)(splatRes - 1)) * (StuntArea.RectMaxX - StuntArea.RectMinX) + StuntArea.RectMinX;
+                    float worldZ = (z / (float)(splatRes - 1)) * (StuntArea.RectMaxZ - StuntArea.RectMinZ) + StuntArea.RectMinZ;
+                    float localX = worldX - offsetX;
+                    float roadDist = RoadBuilder.DistanceToRoad(new Vector3(worldX, 0f, worldZ));
+                    float dirtWeight = 0.12f + ValueNoise(localX, worldZ, 90f) * 0.18f;
+                    if (roadDist < 12f)
+                    {
+                        dirtWeight = Mathf.Max(dirtWeight, 0.9f - roadDist * 0.05f);
+                    }
+                    dirtWeight = Mathf.Clamp01(dirtWeight);
+                    float ground = 1f - dirtWeight;
+                    float wDesert = RegionWeight(localX, worldZ, -1000f, 1000f, -1000f, 1000f);
+                    float wForest = RegionWeight(localX, worldZ, -3000f, -1000f, -1000f, 1000f);
+                    float wSavanna = RegionWeight(localX, worldZ, 1000f, 3000f, -1000f, 1000f);
+                    float wJungle = RegionWeight(localX, worldZ, -1000f, 1000f, 1000f, 3000f);
+                    float wWinter = 0f;
+                    float wMountains = RegionWeight(localX, worldZ, 1000f, 3000f, 1000f, 3000f);
+                    float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
+                    if (sum <= 0f)
+                    {
+                        wDesert = 1f;
+                        sum = 1f;
+                    }
+                    float inv = 1f / sum;
+                    alphamap[z, x, 0] = wDesert * inv * ground;
+                    alphamap[z, x, 1] = dirtWeight;
+                    alphamap[z, x, 2] = wForest * inv * ground;
+                    alphamap[z, x, 3] = wSavanna * inv * ground;
+                    alphamap[z, x, 4] = wJungle * inv * ground;
+                    alphamap[z, x, 5] = wWinter * inv * ground;
+                    alphamap[z, x, 6] = wMountains * inv * ground;
+                }
+            }
+            data.SetAlphamaps(0, 0, alphamap);
         }
 
         /// <summary>Flat-colour terrain layer: 1x1 white texture, remap = colour.</summary>

@@ -151,6 +151,13 @@ namespace Groundfire
 
         public static bool IsInStuntArea { get; private set; }
 
+        // 2026-12-07 (build #213): the stunt return gate's root,
+        // kept as a direct reference so StuntArea can hide it on
+        // Mars — GameObject.Find cannot find an inactive object,
+        // so a Find-based handle would be lost the first time the
+        // gate hid and could never show it again.
+        public static GameObject ReturnGateRoot { get; private set; }
+
         private static StuntGate instance;
 
         private bool jumpInProgress;
@@ -268,6 +275,14 @@ namespace Groundfire
                     brakeVehicle = null;
                 }
             }
+
+            // 2026-12-07 (build #213): the CD2 area's meshes follow
+            // the stunt mode — shown for a stunt-area player, hidden
+            // on Mars (bones + rocks stay). Cached inside
+            // ApplyStuntMode, so this is a no-op unless the mode
+            // changed; polling here covers every transition (gate,
+            // Kahdor, save load) with no call-site hunting.
+            StuntArea.ApplyStuntMode();
         }
 
         /// <summary>Called by StuntGateTrigger at the Terran ring.</summary>
@@ -511,6 +526,14 @@ namespace Groundfire
             GameObject root = new GameObject(name);
             root.transform.position = new Vector3(gateXZ.x, groundY, gateXZ.y);
             root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // 2026-12-07 (build #213): keep the return gate's root
+            // (see the property above) — it sits on Mars land and
+            // hides with the rest of the CD2 area when the player
+            // is on Mars.
+            if (isReturn)
+            {
+                ReturnGateRoot = root;
+            }
 
             // 2026-12-06 (build #196, Jesse — the black mesh back
             // on every jump gate): the torus ring is restored,
