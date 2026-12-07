@@ -88,6 +88,27 @@ namespace Groundfire
 
         public static Vector3 ReturnGatePositionFor(WorldId world)
         {
+            // 2026-12-06 (build #189 — Jesse): the Void station is
+            // 5x — its return gate moved out by the same factor so
+            // it stays clear of the 700 m station. The old spot
+            // (48250, 250, -180), 308 m from the station centre,
+            // sits INSIDE the 5x crown disc (691 m wide at Y
+            // 211-258) — the gate torus would be buried in solid
+            // station geometry. The offset from the station is
+            // scaled x5, (250, 0, -180) -> (1250, 0, -900), so the
+            // gate sits 1540 m out on the SAME bearing: yaw -54
+            // still faces the station, and every caller routes
+            // through here (DEST/KAHDOR rows, radar, Kahdor, the
+            // gate build itself, the creature anchors), so they all
+            // follow. New position (49250, 250, -900): 673 m clear
+            // of the nearest inter-world ring (48800, 250, -400).
+            // Terran/Vossk/Mars are untouched — their gates stay
+            // where they were. This move is REPORTED, not silent:
+            // see BUILD189_NOTES.md.
+            if (world == WorldId.Void)
+            {
+                return StationPositionFor(world) + new Vector3(1250f, 0f, -900f);
+            }
             return ReturnGatePosition + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
         }
 
@@ -526,7 +547,8 @@ namespace Groundfire
         // / ReturnGatePositionFor already route through
         // WorldOffsetFor, so the Void positions are the Terran
         // positions +40,000 m X with no new constants: ground
-        // gate (40000, 300, 0), return gate (48250, 250, -180).
+        // gate (40000, 300, 0), return gate (49250, 250, -900)
+        // (build #189 — moved out x5 with the 5x Void station).
         private static bool s_voidBuilt;
 
         public static void EnsureVoid()

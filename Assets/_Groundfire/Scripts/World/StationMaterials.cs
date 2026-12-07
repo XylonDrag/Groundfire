@@ -47,6 +47,34 @@ namespace Groundfire
         // against the ships as the station it replaces.
         public const float StationScale = 140f;
 
+        // 2026-12-06 (build #189 — Jesse): the Void station is 5x
+        // the size of the other stations. The scale AND the dock
+        // zone both grow by the same factor, so the garage opens
+        // 125 m out instead of 25 m — a ship never has to fly to
+        // the dead centre of a 700 m station to dock. These two
+        // helpers are the single source of truth: BuildStation
+        // (mesh scale + sink), BuildDockZone (GarageZone radius)
+        // and StationDockEnvironment (hangar Space/Ground flip)
+        // all read them, so the three can never drift apart.
+        // Measured Void mesh (build189/measurements_before.md):
+        // 138 x 293 x 140 m at 140 scale, 691 x 1466 x 700 m at
+        // 700 — the wide part is the crown disc at the top (local
+        // y 8, world Y 258, unchanged by the scale: the sink
+        // formula keeps the crown at the same height and the
+        // station grows down and out, its stalk disappearing
+        // into the planet below).
+        public const float VoidStationScaleMultiplier = 5f;
+
+        public static float StationScaleFor(WorldId world)
+        {
+            return world == WorldId.Void ? StationScale * VoidStationScaleMultiplier : StationScale;
+        }
+
+        public static float DockZoneRadiusFor(WorldId world)
+        {
+            return world == WorldId.Void ? WorldData.GarageRadius * VoidStationScaleMultiplier : WorldData.GarageRadius;
+        }
+
         // The GoF2 mesh top sits at local y 8 (world Y 258).
         // Before build #187 it sat 2 m inside the coded dock pad
         // (the pad spanned local y 6..12, top surface Y = 262);

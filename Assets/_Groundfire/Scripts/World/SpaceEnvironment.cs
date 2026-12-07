@@ -76,7 +76,9 @@ namespace Groundfire
     /// seas / dark magenta land, build #148), the Void space
     /// station (Vossk station mesh re-skinned pink — no GoF2
     /// Void station mesh exists in-tree), the return gate
-    /// (48250, 250, -180), the Void inter-world ring (48800,
+    /// (49250, 250, -900 — build #189: moved out x5 with the
+    /// 5x station; the old (48250, 250, -180) sat inside the
+    /// 700 m crown disc), the Void inter-world ring (48800,
     /// 250, -400, yaw 270°), and the dock zone + hangar
     /// environment on the pad. The Vossk end of the pair (the
     /// east ring at 28800, 250, +400, yaw 90°) builds with the
@@ -1553,12 +1555,17 @@ namespace Groundfire
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
             if (baseMesh != null && emissiveMesh != null && lightsMesh != null)
             {
+                // 2026-12-06 (build #189): per-world scale — 700 m
+                // for the Void station, 140 m everywhere else. The
+                // sink formula is unchanged (the crown stays at
+                // local y 8), so the meshY adapts with the scale.
+                float stationScale = StationMaterials.StationScaleFor(world);
                 float meshY = StationMaterials.StationTopLocalY
-                    - baseMesh.bounds.max.y * StationMaterials.StationScale;
+                    - baseMesh.bounds.max.y * stationScale;
                 GameObject meshRoot = new GameObject("StationMesh");
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
-                meshRoot.transform.localScale = Vector3.one * StationMaterials.StationScale;
+                meshRoot.transform.localScale = Vector3.one * stationScale;
                 Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : StationMaterials.BinonStationBase;
                 Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : StationMaterials.BinonStationEmissive;
                 Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : StationMaterials.BinonStationLights;
@@ -1570,6 +1577,14 @@ namespace Groundfire
             {
                 Debug.LogWarning("[SpaceEnvironment] GoF2 station mesh missing for " + world + " — falling back to the code-built station.");
                 BuildCodeStation(root.transform, world);
+                // 2026-12-06 (build #189): the fallback is built at
+                // 140 m absolute sizes — scale the root for the Void
+                // world so a missing Void mesh still leaves a 700 m
+                // station under the 125 m dock zone.
+                if (world == WorldId.Void)
+                {
+                    root.transform.localScale = Vector3.one * StationMaterials.VoidStationScaleMultiplier;
+                }
             }
 
             // 2026-12-06 (build #187 — Jesse): NO dock pad here
@@ -1601,6 +1616,18 @@ namespace Groundfire
         // them before. 2026-12-06 (build #187): the coded dock pad
         // + dock lights are gone from both paths — ships dock at
         // the station centre now.
+        //
+        // 2026-12-06 (build #189 — Jesse): the Void station is
+        // 5x the size of the other stations — 700 m scale
+        // (StationMaterials.StationScaleFor), so the GoF2 Void
+        // mesh reads 691 x 1466 x 700 m against the 140 m
+        // stations. The crown stays at local y 8 (world Y 258):
+        // the sink formula keeps the top at the same height and
+        // the station grows down and out — its stalk disappears
+        // into the planet 808 m below the surface at the axis.
+        // The dock zone grows by the same factor (125 m), so a
+        // ship never has to fly to the dead centre of a 700 m
+        // station to dock.
         private void BuildCodeStation(Transform root, WorldId world)
         {
             // 2026-11-29 graphics pass: no reflection probes in
@@ -1738,7 +1765,8 @@ namespace Groundfire
             // Town = Dusthaven — any town works; the garage UI is
             // identical at every location, and no per-town stock
             // exists. GarageZone creates its own trigger collider
-            // (radius = WorldData.GarageRadius = 25 m) on this
+            // (radius = DockZoneRadiusFor(world): 25 m, 125 m for
+            // the 5x Void station — build #189) on this
             // GameObject, centred on the station. Vossk: the Vossk
             // twin, so the station shows as "N'arrki"
             // in the lists and docks as the Vossk town.
@@ -1749,6 +1777,15 @@ namespace Groundfire
             GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : "StationDockZone");
             zone.transform.position = JumpGateSystem.StationPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
+            // 2026-12-06 (build #189): the Void dock zone is 125 m
+            // (25 m x 5) to match the 5x station — the setter
+            // updates the live collider (Awake already ran on
+            // AddComponent) and Start re-applies it. GarageZone.
+            // Radius is what TargetLockSystem reads for the station
+            // ArriveRadius, so DEST/KAHDOR/autopilot follow
+            // automatically; IsReadyToDock is distance-free in
+            // space, so there is no distance there to resize.
+            gz.Radius = StationMaterials.DockZoneRadiusFor(world);
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // twin — Town = MarsDusthaven, so the station shows as
             // "Space Station" in the DEST/KAHDOR pickers
@@ -3001,7 +3038,12 @@ namespace Groundfire
                 return;
             }
             Vector3 p = GameManager.Instance.PlayerVehicle.transform.position;
-            if (Vector3.Distance(p, PadPosition) <= WorldData.GarageRadius)
+            // 2026-12-06 (build #189): the same per-world dock
+            // radius as the zone itself (125 m for the 5x Void
+            // station) — the hangar reads Space as soon as the
+            // ship is inside the dock zone, not only within 25 m
+            // of the centre.
+            if (Vector3.Distance(p, PadPosition) <= StationMaterials.DockZoneRadiusFor(World))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Space);
                 setSpace = true;

@@ -354,9 +354,10 @@ namespace Groundfire
         // = 48000, 250, 0), ±800 m in X/Z, y 200–300 m. No
         // authoritative space-box Z limit exists in the tree
         // (the #148 box is X-only, 47000–49000), so the extents
-        // are a build decision: the station, return gate
-        // (48250, -180) and Void ring (48800, -400) all sit
-        // within |z| <= 400, and SpaceTraffic flies a 2000 m
+        // are a build decision: the station and Void ring
+        // (48800, -400) sit within |z| <= 400 (the return gate
+        // moved to (49250, -900) in build #189, outside this
+        // box), and SpaceTraffic flies a 2000 m
         // box around the station — ±800 m keeps the NPCs in the
         // station's neighbourhood without reaching the ring
         // triggers. Y brackets the station altitude (250 m):
