@@ -326,6 +326,33 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-12-07 (build #223, Jesse): True while
+        /// the secondary-fire button is held — the hold twin of
+        /// the MISSILE tap. Touch: MobileControls.SecondaryFireHeld.
+        /// Editor-only convenience: N (free; F is primary fire,
+        /// M is the missile tap). A hold, not a consumed press —
+        /// VehicleMissileSystem reads it every frame and its 2 s
+        /// cooldown paces the launches. Read by
+        /// VehicleMissileSystem only; the primaries never see it
+        /// (they read Fire, above).</summary>
+        public static bool SecondaryFire
+        {
+            get
+            {
+                if (UsingTouch)
+                {
+                    MobileControls controls = TouchControls;
+                    return controls != null && controls.SecondaryFireHeld;
+                }
+#if UNITY_EDITOR
+                Keyboard keyboard = Keyboard.current;
+                return keyboard != null && keyboard.nKey.isPressed;
+#else
+                return false;
+#endif
+            }
+        }
+
         public static bool InteractPressed
         {
             get

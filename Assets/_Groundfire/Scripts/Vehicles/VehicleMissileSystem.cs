@@ -214,6 +214,19 @@ namespace Groundfire
             {
                 TryFireMissile();
             }
+            // 2026-12-07 (build #223, Jesse): secondary fire hold
+            // button — fires the FITTED secondary repeatedly while
+            // held, through the same TryFireMissile path (same 2 s
+            // cooldown, same lock rules, same per-weapon
+            // behaviour). Nothing fitted = the button does nothing
+            // (the MISSILE tap still fires the stock Edo —
+            // unchanged); a homing secondary with no lock stays
+            // silent while held (the NO LOCK toast belongs to the
+            // tap, not a hold — see TryFireMissileHeld).
+            if (InputProvider.SecondaryFire && !garageOpen)
+            {
+                TryFireMissileHeld();
+            }
         }
 
         private void UpdateLock(Camera cam, float dt)
@@ -481,6 +494,52 @@ namespace Groundfire
                 lockMarker.SetActive(false);
             }
             ClearLockHud();
+        }
+
+        /// <summary>Hold-to-fire gate for the secondary fire
+        /// button (build #223): pure decision — nothing fitted =
+        /// no fire; cooling down = no fire; a homing secondary
+        /// with no lock = no fire, SILENT (the NO LOCK toast in
+        /// TryFireMissile belongs to the MISSILE tap — a hold
+        /// would re-show it every frame). Anything else = fire
+        /// through TryFireMissile, which re-validates the lock
+        /// and the cooldown itself. Kept static + pure so the
+        /// build verifier can execute it verbatim in a harness.
+        /// </summary>
+        internal static bool SecondaryHoldShouldFire(WeaponDef fitted, bool hasLock, float cooldownTimer)
+        {
+            if (fitted == null)
+            {
+                return false;
+            }
+            if (cooldownTimer > 0f)
+            {
+                return false;
+            }
+            if (fitted.Behaviour == SecondaryBehaviour.Homing && !hasLock)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Secondary fire hold (build #223): the gate
+        /// above, then the same TryFireMissile the MISSILE tap
+        /// uses — same cooldown, same lock re-validation, same
+        /// per-weapon behaviour (homing volley / dumb-fire /
+        /// mine / shock blast / sentry) and the same stock-Edo
+        /// fallback is NOT reached here: with nothing fitted the
+        /// gate above returns false, so the hold button does
+        /// nothing, exactly as Jesse asked.</summary>
+        private void TryFireMissileHeld()
+        {
+            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            if (!SecondaryHoldShouldFire(fittedSecondary, lockedTarget != null, cooldownTimer))
+            {
+                return;
+            }
+            TryFireMissile();
         }
 
         private void TryFireMissile()

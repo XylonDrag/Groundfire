@@ -171,6 +171,14 @@ namespace Groundfire
         public bool FireHeld { get { return fireHeld || autoFireOn; } private set { fireHeld = value; } }
         private bool fireHeld;
 
+        /// <summary>2026-12-07 (build #223, Jesse): InputProvider
+        /// reads this — the SEC FIRE hold button. The twin of
+        /// FireHeld, but for the fitted secondary: no AUTO FIRE
+        /// latch on this one (Jesse asked for a hold button, not
+        /// a latch), and it never drives the primaries.</summary>
+        public bool SecondaryFireHeld { get { return secondaryFireHeld; } private set { secondaryFireHeld = value; } }
+        private bool secondaryFireHeld;
+
         /// <summary>2026-12-01 (Jesse): manual aim — VehicleWeapon
         /// and HUD read this. While on, the crosshair follows a
         /// drag anywhere on empty screen (ManualAimViewport) and
@@ -1001,6 +1009,14 @@ namespace Groundfire
             {
                 fireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
             }
+            // 2026-12-07 (build #223, Jesse): SEC FIRE hides in
+            // GoF3 with FIRE — GoF3 fires from the sticks, so
+            // both hold-fire buttons go together (the MISSILE tap
+            // stays, as it always has).
+            if (secFireButtonObj != null)
+            {
+                secFireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
+            }
             // Space Commander: swipe to look — free-look on when the
             // scheme is picked (the LOOK button still toggles it
             // afterwards). Only on pick, not on Awake restore: the
@@ -1241,6 +1257,12 @@ namespace Groundfire
         private bool hasSavedAutoFire;
         private bool autoFireButtonVisible;
         private GameObject fireButtonObj;
+        // 2026-12-07 (build #223, Jesse): SEC FIRE — the hold
+        // twin of FIRE for the fitted secondary. Hidden in GoF3
+        // with FIRE (same block below); stays visible with FIRE
+        // when buttons are hidden (not in hideableButtons — the
+        // fire buttons stay by design, same as FIRE).
+        private GameObject secFireButtonObj;
         private RectTransform schemeFireRect;
         private RectTransform schemeBrakeRect;
         private RectTransform schemeLockRect;
@@ -4081,6 +4103,20 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-07 (build #223, Jesse): SEC FIRE hold — the
+        // secondary twin of OnFireChanged above, without any of
+        // the scheme auto-fire behaviour (no tap-to-toggle, no
+        // double-tap latch: this button only ever holds fire).
+        // One click on hold-down, like FIRE.
+        internal void OnSecondaryFireChanged(bool held)
+        {
+            SecondaryFireHeld = held;
+            if (held)
+            {
+                AudioManager.PlayClick();
+            }
+        }
+
         // 2026-12-02 (build #49): REAR tap — jump the camera to
         // the HighRear view (GoF2's rear-view button, attached to
         // FIRE). CAM still cycles; this only ever goes to rear.
@@ -4630,6 +4666,36 @@ namespace Groundfire
             fireRect.anchoredPosition = new Vector2(-(safeRight + 55f), safeBottom + 50f);
             HoldButtonHandler fireHold = fireObj.AddComponent<HoldButtonHandler>();
             fireHold.onHoldChanged = OnFireChanged;
+
+            // 2026-12-07 (build #223, Jesse): SEC FIRE — hold
+            // button, 84x80, directly above FIRE in the same
+            // bottom-right column (centre (1225, 150) in the
+            // layout script's 1280x720 coords; code anchor
+            // (-(safeRight + 55), safeBottom + 150)): 15 px clear
+            // of FIRE's top edge (+95) and 16 px clear of AUTO
+            // FIRE's bottom edge (+206, as the checker models
+            // the strip), clear of BOOST / STOP / TARGET /
+            // SELF-DESTRUCT. Held = fire the FITTED secondary
+            // repeatedly (2 s cooldown paces it); nothing fitted
+            // = nothing (no toast, no error). Label "SEC FIRE"
+            // at 14 pt (64.6 px in the 73.9 px round fill — it
+            // does not fit at FIRE's 22 pt). Warm orange-red
+            // fill, red-orange rim — the secondary family, same
+            // rim as MISSILE. No auto-fire latch on this one.
+            // Stays visible with FIRE when buttons are hidden
+            // (not in hideableButtons) and hides in GoF3 with
+            // FIRE (same block as fireButtonObj below).
+            GameObject secFireObj = CreateHoldButton("SecFireButton", "SEC FIRE", 84f,
+                new Color(0.85f, 0.38f, 0.10f, 0.85f), 14);
+            RectTransform secFireRect = secFireObj.GetComponent<RectTransform>();
+            secFireButtonObj = secFireObj;
+            secFireRect.anchorMin = new Vector2(1f, 0f);
+            secFireRect.anchorMax = new Vector2(1f, 0f);
+            secFireRect.anchoredPosition = new Vector2(-(safeRight + 55f), safeBottom + 150f);
+            HoldButtonHandler secFireHold = secFireObj.AddComponent<HoldButtonHandler>();
+            secFireHold.onHoldChanged = OnSecondaryFireChanged;
+            FitButtonToLabel(secFireObj, 92f, ButtonLabelPad);
+            SetRimColor(secFireObj, RimRedOrange);
 
             // 2026-12-01 (Jesse): AUTO FIRE — tap toggle, 90x36,
             // directly above FIRE in the same bottom-right column
