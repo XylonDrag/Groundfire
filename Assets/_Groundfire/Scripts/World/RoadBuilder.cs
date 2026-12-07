@@ -501,7 +501,7 @@ namespace Groundfire
             List<Vector2> uvs = new List<Vector2>();
             foreach (Vector2[] poly in polylines)
             {
-                AddStrip(poly, verts, tris, uvs);
+                AddStrip(poly, verts, tris, uvs, world);
             }
 
             Mesh mesh = new Mesh();
@@ -558,8 +558,8 @@ namespace Groundfire
             foreach (TownId town in towns)
             {
                 Vector2[] points = DrivewayPoints(town);
-                AddStrip(points, DrivewayWidth, verts, tris, uvs);
-                AddGlowStrip(points, DrivewayWidth, glowVerts, glowTris, glowUvs);
+                AddStrip(points, DrivewayWidth, verts, tris, uvs, world);
+                AddGlowStrip(points, DrivewayWidth, glowVerts, glowTris, glowUvs, world);
             }
 
             Mesh mesh = new Mesh();
@@ -594,7 +594,7 @@ namespace Groundfire
             List<Vector2> uvs = new List<Vector2>();
             foreach (Vector2[] poly in polylines)
             {
-                AddGlowStrip(poly, verts, tris, uvs);
+                AddGlowStrip(poly, verts, tris, uvs, world);
             }
 
             Mesh mesh = new Mesh();
@@ -645,8 +645,8 @@ namespace Groundfire
                         }
                         Vector2 p0 = a + dir * s;
                         Vector2 p1 = a + dir * (s + 1f);
-                        float y0 = TerrainGenerator.SampleHeight(p0.x, p0.y) + RoadLift + 0.03f;
-                        float y1 = TerrainGenerator.SampleHeight(p1.x, p1.y) + RoadLift + 0.03f;
+                        float y0 = RoadHeight(p0.x, p0.y, world) + RoadLift + 0.03f;
+                        float y1 = RoadHeight(p1.x, p1.y, world) + RoadLift + 0.03f;
                         int baseIndex = verts.Count;
                         verts.Add(new Vector3(p0.x - perp.x * 0.15f, y0, p0.y - perp.y * 0.15f));
                         verts.Add(new Vector3(p0.x + perp.x * 0.15f, y0, p0.y + perp.y * 0.15f));
@@ -720,7 +720,7 @@ namespace Groundfire
                     }
                     dir.Normalize();
                     Vector2 perp = new Vector2(-dir.y, dir.x);
-                    Vector3 centre = new Vector3(p.x, TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift, p.y);
+                    Vector3 centre = new Vector3(p.x, RoadHeight(p.x, p.y, world) + RoadLift, p.y);
                     Vector3 perp3 = new Vector3(perp.x, 0f, perp.y);
                     // Posts at +-4.6 m, 6 m tall.
                     foreach (float side in new float[] { -4.6f, 4.6f })
@@ -795,8 +795,8 @@ namespace Groundfire
                         if (ok && hasPrev)
                         {
                             Vector2 prev = prevPoint;
-                            float y0 = TerrainGenerator.SampleHeight(prev.x, prev.y) + RoadLift;
-                            float y1 = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                            float y0 = RoadHeight(prev.x, prev.y, world) + RoadLift;
+                            float y1 = RoadHeight(p.x, p.y, world) + RoadLift;
                             Vector2 perp = PerpOf(samples, i);
                             Vector3 a0 = new Vector3(prev.x + perp.x * side, y0 + 0.3f, prev.y + perp.y * side);
                             Vector3 a1 = new Vector3(prev.x + perp.x * side, y0 + 1.1f, prev.y + perp.y * side);
@@ -815,7 +815,7 @@ namespace Groundfire
                         if (ok && i % 2 == 0)
                         {
                             Vector2 perp = PerpOf(samples, i);
-                            float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                            float y = RoadHeight(p.x, p.y, world) + RoadLift;
                             posts.Add(Matrix4x4.TRS(
                                 new Vector3(p.x + perp.x * side, y + 0.7f, p.y + perp.y * side),
                                 Quaternion.identity, new Vector3(0.25f, 1.1f, 0.25f)));
@@ -873,7 +873,7 @@ namespace Groundfire
                     float side = (counter % 2 == 0) ? -5.4f : 5.4f;
                     counter++;
                     Vector2 perp = PerpOf(samples, i);
-                    float y = TerrainGenerator.SampleHeight(p.x, p.y);
+                    float y = RoadHeight(p.x, p.y, world);
                     // 2026-11-30 (Jesse): no trees in the ocean — skip any
                     // planter whose ground is below the waterline. The
                     // roads all stay north of the shore today, so this is
@@ -989,14 +989,34 @@ namespace Groundfire
             return false;
         }
 
-        // Two 0.5 m emissive ribbons at ±(half width − 0.35 m) along a
-        // polyline, following the terrain like the road ribbon.
-        private void AddGlowStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        // 2026-12-07 (build #226 — Jesse: Mars roads in the sky):
+        // every road-following mesh (ribbon, glow, dashes, arches,
+        // guardrails, planters, driveways) heights itself from the
+        // terrain — but inside the CD2 rect SampleHeight returns the
+        // baked LVL1 stunt-terrain heights (up to 200 m), which is
+        // the CD2 ground, not Mars land. Mars roads inside the rect
+        // climbed the LVL1 terrain (2,810 m of road up to 188 m
+        // above the Mars ground — the sky road in Jesse's
+        // screenshot). Mars callers use SampleMarsHeight (#213);
+        // every other world is unchanged (SampleMarsHeight ==
+        // SampleHeight outside the rect, and Vossk/Void never reach
+        // the rect). SampleHeight itself stays untouched — the
+        // Terran stunt area still needs the LVL1 heights there.
+        private static float RoadHeight(float x, float z, WorldId world)
         {
-            AddGlowStrip(points, RoadWidth, verts, tris, uvs);
+            return world == WorldId.Mars
+                ? TerrainGenerator.SampleMarsHeight(x, z)
+                : TerrainGenerator.SampleHeight(x, z);
         }
 
-        private void AddGlowStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        // Two 0.5 m emissive ribbons at ±(half width − 0.35 m) along a
+        // polyline, following the terrain like the road ribbon.
+        private void AddGlowStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs, WorldId world)
+        {
+            AddGlowStrip(points, RoadWidth, verts, tris, uvs, world);
+        }
+
+        private void AddGlowStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs, WorldId world)
         {
             List<Vector2> samples = new List<Vector2>();
             for (int i = 0; i < points.Length - 1; i++)
@@ -1035,7 +1055,7 @@ namespace Groundfire
                     }
                     dir.Normalize();
                     Vector2 perp = new Vector2(-dir.y, dir.x);
-                    float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift + 0.03f;
+                    float y = RoadHeight(p.x, p.y, world) + RoadLift + 0.03f;
                     Vector3 left = new Vector3(p.x + perp.x * (offset - 0.125f), y, p.y + perp.y * (offset - 0.125f));
                     Vector3 right = new Vector3(p.x + perp.x * (offset + 0.125f), y, p.y + perp.y * (offset + 0.125f));
                     if (i > 0)
@@ -1062,12 +1082,12 @@ namespace Groundfire
         }
 
         // Samples a polyline every ~10 m and emits a triangle strip ribbon.
-        private void AddStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        private void AddStrip(Vector2[] points, List<Vector3> verts, List<int> tris, List<Vector2> uvs, WorldId world)
         {
-            AddStrip(points, RoadWidth, verts, tris, uvs);
+            AddStrip(points, RoadWidth, verts, tris, uvs, world);
         }
 
-        private void AddStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs)
+        private void AddStrip(Vector2[] points, float width, List<Vector3> verts, List<int> tris, List<Vector2> uvs, WorldId world)
         {
             List<Vector2> samples = new List<Vector2>();
             for (int i = 0; i < points.Length - 1; i++)
@@ -1096,7 +1116,7 @@ namespace Groundfire
                 }
                 dir.Normalize();
                 Vector2 perp = new Vector2(-dir.y, dir.x) * (width * 0.5f);
-                float y = TerrainGenerator.SampleHeight(p.x, p.y) + RoadLift;
+                float y = RoadHeight(p.x, p.y, world) + RoadLift;
                 Vector3 left = new Vector3(p.x - perp.x, y, p.y - perp.y);
                 Vector3 right = new Vector3(p.x + perp.x, y, p.y + perp.y);
                 if (i > 0)
