@@ -635,7 +635,13 @@ namespace Groundfire
             // 2026-12-05 (build #151 — Void homeworld): the loop
             // stopped at 44 — the 22 Void towns (44..65) never
             // got dots, so the Void map showed no towns at all.
-            for (int t = 0; t < 66; t++)
+            // 2026-12-07 (build #228): the same bug for Mars —
+            // the loop stopped at 66, so the 22 Mars towns
+            // (66..87) never got dots and the Mars map showed no
+            // towns at all. The loop now covers all 88 TownIds;
+            // the Mars built-town skip below keeps dots to the
+            // towns that actually exist there.
+            for (int t = 0; t < 88; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -648,6 +654,16 @@ namespace Groundfire
                 // them to travel to. Terran keeps its mine dots.
                 if ((shownWorld == WorldId.Void || shownWorld == WorldId.Vossk)
                     && WorldData.IsMineTown(town))
+                {
+                    continue;
+                }
+                // 2026-12-07 (build #228): Mars only builds its
+                // 8 ground towns + SkyStation (WorldData: no
+                // ocean, no water/deep stations, no oil rig, no
+                // mine) — a dot for any other Mars town would
+                // point at empty rock, the same reason #202
+                // skips the Void/Vossk mine towns above.
+                if (shownWorld == WorldId.Mars && !IsMarsBuiltTown(town))
                 {
                     continue;
                 }
@@ -741,6 +757,28 @@ namespace Groundfire
             }
 
             DeoverlapLabels();
+        }
+
+        /// <summary>2026-12-07 (build #228): the Mars towns
+        /// that are actually built — the 8 ground towns plus
+        /// SkyStation (Phobos). Everything else in the Mars
+        /// mirror (oil rig, water/deep stations, mine towns)
+        /// has no zone, no garage and no building.</summary>
+        private static bool IsMarsBuiltTown(TownId town)
+        {
+            if (town == TownId.MarsSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Mars);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void AddDot(Vector3 worldPos, string name, Color color, TownId town)
