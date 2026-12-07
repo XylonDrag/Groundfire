@@ -99,6 +99,25 @@ namespace Groundfire
     ///     Asteroid.RegisterBump. Only the player's bumps count:
     ///     NPC controllers are disabled and never reach the
     ///     push-out that reports them.
+    ///   - Tractor beam ray (build #193, Jesse: "Show the mining
+    ///     tractor beam ray for each tractor beam from each game"):
+    ///     while a fragment is homing to the ship it carries its
+    ///     own ray (a LineRenderer from the ship's muzzle to the
+    ///     fragment, same additive URP/Unlit recipe as the drill
+    ///     beam). One treatment per beam item — colour + width by
+    ///     fitted beam (see TractorBeamRayColor /
+    ///     TractorBeamRayWidth); GoF2 publishes no beam colours,
+    ///     so the four hues are Groundfire choices, none of them
+    ///     the drill beam's gold. The ray follows the actual
+    ///     collection: the lock-time / automatic differences are
+    ///     still NOT modelled (#188), so all four beams show the
+    ///     ray while fragments home and differ only in colour /
+    ///     width. No beam fitted, or nothing homing, means no ray.
+    ///     The catalogue has exactly four tractor beams, all
+    ///     GoF2 (AB-1 Retractor, AB-2 Glue Gun, AB-3 Kingfisher,
+    ///     AB-4 Octopus) — no Deep / Space Commander tractor beam
+    ///     exists in the catalogue, so there is no per-game
+    ///     distinction to make.
     ///   - Ore is banked while drilling and enters cargo when the
     ///     operation ends (GoF2: ore reaches the hold only when you
     ///     stop or finish), so a stability collapse loses it all.
@@ -521,6 +540,12 @@ namespace Groundfire
         private Vector3 startScale;
         private bool resolved;
 
+        /// <summary>Build #193: this fragment's tractor beam ray
+        /// (created lazily on the first homing frame, destroyed
+        /// with the fragment). Null until the fragment first
+        /// homes — a fragment that never homes never gets one.</summary>
+        private LineRenderer ray;
+
         public CommodityId Ore { get; private set; }
         public int OreTons { get; private set; }
         public ShatterBatch Batch { get; private set; }
@@ -593,6 +618,66 @@ namespace Groundfire
                 float f = Mathf.Clamp01(life / FadeSeconds);
                 transform.localScale = startScale * f;
             }
+            // Build #193: the ray follows the fragment while it
+            // homes to the ship, and goes dark the moment it
+            // stops homing. Collect()/Expire() destroy the whole
+            // GameObject, ray included, so there is nothing to
+            // clean up here.
+            UpdateRay(homing);
+        }
+
+        /// <summary>Build #193: keep this fragment's tractor beam
+        /// ray on the ship-to-fragment line while it homes, off
+        /// otherwise. The ray is created lazily on the first
+        /// homing frame so a fragment that never homes (no beam,
+        /// out of reach, mining-finish / stability pieces) never
+        /// builds one.</summary>
+        private void UpdateRay(bool homing)
+        {
+            if (!homing)
+            {
+                if (ray != null)
+                {
+                    ray.enabled = false;
+                }
+                return;
+            }
+            if (ray == null)
+            {
+                BuildRay();
+            }
+            if (ray == null)
+            {
+                return;
+            }
+            ray.enabled = true;
+            ray.SetPosition(0, AsteroidMining.BeamOrigin());
+            ray.SetPosition(1, transform.position);
+        }
+
+        /// <summary>Build #193: build this fragment's ray — a
+        /// 2-point additive LineRenderer in the fitted beam's
+        /// colour and width (see AsteroidMining
+        /// .TractorBeamRayColor / .TractorBeamRayWidth), same
+        /// recipe as the drill beam. The ray is a child of the
+        /// fragment with world-space positions, so the
+        /// fragment's tumble never bends it.</summary>
+        private void BuildRay()
+        {
+            EquipmentDef beam = AsteroidMining.FittedTractorBeam();
+            string beamId = beam != null ? beam.Id : null;
+            GameObject rayObj = new GameObject("TractorBeamRay");
+            rayObj.transform.SetParent(transform, false);
+            ray = rayObj.AddComponent<LineRenderer>();
+            ray.positionCount = 2;
+            float width = AsteroidMining.TractorBeamRayWidth(beamId);
+            ray.startWidth = width;
+            ray.endWidth = width;
+            ray.useWorldSpace = true;
+            ray.enabled = false;
+            ray.material =
+                AsteroidMining.CreateBeamMaterial(
+                    AsteroidMining.TractorBeamRayColor(beamId));
         }
 
         private void Collect()
@@ -796,25 +881,8 @@ namespace Groundfire
             beam.endWidth = 0.15f;
             beam.useWorldSpace = true;
             beam.enabled = false;
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null)
-            {
-                shader = Shader.Find("Universal Render Pipeline/Lit");
-            }
-            if (shader == null)
-            {
-                return;
-            }
-            Material mat = new Material(shader);
-            mat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.3f, 1f));
-            mat.SetFloat("_Surface", 1f);
-            mat.SetFloat("_Blend", 2f);
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-            mat.SetInt("_ZWrite", 0);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            beam.material = mat;
+            beam.material =
+                CreateBeamMaterial(new Color(1f, 0.85f, 0.3f, 1f));
         }
 
         private void Update()
@@ -907,21 +975,106 @@ namespace Groundfire
             return fitted[0];
         }
 
-        /// <summary>Build #188: any tractor beam fitted on the
-        /// current vehicle (AB-1 Retractor / AB-2 Glue Gun / AB-3
-        /// Kingfisher / AB-4 Octopus — EquipmentCategory
-        /// .TractorBeam)? Used by the shatter path (ore collection
-        /// from the pieces) and the "no ore" lesson toast. The
-        /// lock-time / automatic differences between the four beams
-        /// are GoF2 data (items_42 fid 23 automatic, fid 24 lock
-        /// time) but are NOT modelled: any fitted beam collects.
-        /// </summary>
-        public static bool TractorBeamFitted()
+        /// <summary>Build #188: the tractor beam fitted on the
+        /// current vehicle, or null (AB-1 Retractor / AB-2 Glue
+        /// Gun / AB-3 Kingfisher / AB-4 Octopus —
+        /// EquipmentCategory.TractorBeam). One item per category
+        /// can be fitted, so the first (only) entry is the beam.
+        /// Used by the shatter path (ore collection from the
+        /// pieces), the "no ore" lesson toast, and the #193 ray
+        /// (colour / width follow the fitted beam). The
+        /// lock-time / automatic differences between the four
+        /// beams are GoF2 data (items_42 fid 23 automatic, fid
+        /// 24 lock time) but are NOT modelled: any fitted beam
+        /// collects.</summary>
+        public static EquipmentDef FittedTractorBeam()
         {
             List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
                 EquipmentLoadoutStore.KeyForCurrentVehicle(),
                 EquipmentCategory.TractorBeam);
-            return fitted != null && fitted.Count > 0;
+            return fitted != null && fitted.Count > 0 ? fitted[0] : null;
+        }
+
+        /// <summary>Build #188: any tractor beam fitted on the
+        /// current vehicle? See FittedTractorBeam.</summary>
+        public static bool TractorBeamFitted()
+        {
+            return FittedTractorBeam() != null;
+        }
+
+        /// <summary>Build #193: the tractor beam ray's colour
+        /// for a fitted beam id. GoF2 publishes no beam colours,
+        /// so these are Groundfire choices: four distinct hues,
+        /// none of them the drill beam's gold (1, 0.85, 0.3), so
+        /// a tractor ray never reads as a drill beam. Unknown /
+        /// null id falls back to the Retractor cyan.</summary>
+        public static Color TractorBeamRayColor(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_068": // AB-1 Retractor — classic cyan
+                    return new Color(0.30f, 0.85f, 1.00f, 1f);
+                case "gof2_069": // AB-2 Glue Gun — green
+                    return new Color(0.40f, 1.00f, 0.50f, 1f);
+                case "gof2_070": // AB-3 Kingfisher — orange
+                    return new Color(1.00f, 0.55f, 0.15f, 1f);
+                case "gof2_194": // AB-4 Octopus — violet
+                    return new Color(0.75f, 0.40f, 1.00f, 1f);
+                default:
+                    return new Color(0.30f, 0.85f, 1.00f, 1f);
+            }
+        }
+
+        /// <summary>Build #193: the tractor beam ray's width for
+        /// a fitted beam id — it rises with the beam's tier
+        /// (Retractor thinnest, Octopus widest), so the ray reads
+        /// as that beam even at a glance. Unknown / null id falls
+        /// back to the middle width.</summary>
+        public static float TractorBeamRayWidth(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_068": // AB-1 Retractor
+                    return 0.12f;
+                case "gof2_069": // AB-2 Glue Gun
+                    return 0.15f;
+                case "gof2_070": // AB-3 Kingfisher
+                    return 0.18f;
+                case "gof2_194": // AB-4 Octopus
+                    return 0.22f;
+                default:
+                    return 0.15f;
+            }
+        }
+
+        /// <summary>Build #193: the additive URP/Unlit beam
+        /// material, shared by the drill beam and the tractor
+        /// rays (extracted from BuildBeam unchanged — the drill
+        /// beam keeps its gold). Null when no URP shader is
+        /// found; a ray with a null material simply does not
+        /// draw, the same as the weapon tracer's fallback.</summary>
+        public static Material CreateBeamMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                Debug.LogWarning("[AsteroidMining] No URP shader found; beam disabled.");
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return mat;
         }
 
         private Asteroid NearestRockInRange(Vector3 playerPos)
@@ -1306,7 +1459,15 @@ namespace Groundfire
             beam.SetPosition(1, target.transform.position);
         }
 
-        private Vector3 BeamOrigin()
+        /// <summary>Build #193: the beam origin for the drill
+        /// beam AND the tractor rays — the ship's nose
+        /// (VehicleWeapon.Muzzle, else 2 m ahead of the hull).
+        /// No separate tractor mount exists in the game, so the
+        /// muzzle is the mount point for both beams; the drill
+        /// beam's gold and the tractor rays' four hues are what
+        /// tell them apart. Static so a homing fragment can ask
+        /// for it without a manager reference.</summary>
+        public static Vector3 BeamOrigin()
         {
             GameManager gm = GameManager.Instance;
             if (gm != null && gm.PlayerVehicle != null)
