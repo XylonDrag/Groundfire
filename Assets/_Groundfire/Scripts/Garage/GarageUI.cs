@@ -880,8 +880,15 @@ namespace Groundfire
             qtyMaxButton = CreateButton(tradingBar.transform, "MAX", 22, buttonNormal, delegate { SetQtyMode(QtyMax); });
             AddFixedSize(qtyMaxButton.gameObject, 80f, 64f);
 
-            tradeBuyButton = CreateButton(tradingBar.transform, "BUY", 24, buyColor, TradeBuy);
+            tradeBuyButton = CreateButton(tradingBar.transform, "BUY", 24, buyColor, null);
             AddFixedSize(tradeBuyButton.gameObject, 110f, 64f);
+            // 2026-12-07 (Jesse, build #233): hold to buy — the
+            // trigger owns the purchase (one on tap, repeated on
+            // hold); the button's onClick keeps only the click SFX.
+            // Each repeat buys the selected quantity (x1 / x5 / MAX);
+            // repeats stop when TradeQtyForBuy() hits 0 (no credits
+            // or no cargo room).
+            AttachHoldToBuy(tradeBuyButton, TradeBuy, () => TradeQtyForBuy() > 0);
             tradeSellButton = CreateButton(tradingBar.transform, "SELL", 24, sellColor, TradeSell);
             AddFixedSize(tradeSellButton.gameObject, 110f, 64f);
 
@@ -3197,8 +3204,17 @@ namespace Groundfire
             if (!owned)
             {
                 WeaponDef buyDef = def;
-                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor,
-                    delegate { BuyWeapon(buyDef); });
+                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
+                // 2026-12-07 (Jesse, build #233): hold to buy — the
+                // trigger owns the purchase (one on tap, repeated on
+                // hold); the button's onClick keeps only the click
+                // SFX. Repeats stop once the weapon is owned (the
+                // store is own-once) or the credits run out.
+                AttachHoldToBuy(buyButton,
+                    () => BuyWeapon(buyDef),
+                    () => !WeaponLoadoutStore.IsOwned(buyDef.Id)
+                        && GameManager.Instance != null
+                        && GameManager.Instance.Credits >= buyDef.Price);
                 AddFixedSize(buyButton.gameObject, 200f, 64f);
                 buyButton.interactable = gameManager.Credits >= def.Price;
                 return;
@@ -3999,8 +4015,17 @@ namespace Groundfire
             if (!owned)
             {
                 EquipmentDef buyDef = def;
-                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor,
-                    delegate { BuyEquipment(buyDef); });
+                Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
+                // 2026-12-07 (Jesse, build #233): hold to buy — the
+                // trigger owns the purchase (one on tap, repeated on
+                // hold); the button's onClick keeps only the click
+                // SFX. Repeats stop once the item is owned (the
+                // store is own-once) or the credits run out.
+                AttachHoldToBuy(buyButton,
+                    () => BuyEquipment(buyDef),
+                    () => !EquipmentLoadoutStore.IsOwned(buyDef.Id)
+                        && GameManager.Instance != null
+                        && GameManager.Instance.Credits >= buyDef.Price);
                 AddFixedSize(buyButton.gameObject, 200f, 64f);
                 buyButton.interactable = gameManager.Credits >= def.Price;
                 return;
@@ -5627,6 +5652,34 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             return button;
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #233): press-and-hold
+        /// to buy — attaches the hold trigger to a purchase button
+        /// (see HoldToBuy.cs). The button's onClick keeps only the
+        /// click SFX; the trigger owns the purchase (one on tap,
+        /// repeated on hold), so a tap can never double-buy. The
+        /// controller lives on this GameObject (DontDestroyOnLoad),
+        /// so the hold state outlives the button each purchase
+        /// destroys (the controller, not the trigger, owns the timing
+        /// and the release detection).</summary>
+        private void AttachHoldToBuy(Button button, System.Action onBuy, System.Func<bool> canBuy)
+        {
+            if (button == null || onBuy == null)
+            {
+                return;
+            }
+            HoldToBuyController controller = GetComponent<HoldToBuyController>();
+            if (controller == null)
+            {
+                controller = gameObject.AddComponent<HoldToBuyController>();
+            }
+            HoldToBuyButton hold = button.gameObject.GetComponent<HoldToBuyButton>();
+            if (hold == null)
+            {
+                hold = button.gameObject.AddComponent<HoldToBuyButton>();
+            }
+            hold.Setup(controller, onBuy, canBuy);
         }
 
         private ColorBlock ButtonColorBlock(Color normal)
