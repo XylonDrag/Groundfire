@@ -14,8 +14,9 @@ namespace Groundfire
     /// opened this picker on the garage canvas; the pause menu's SAVE
     /// button needed the same chooser during gameplay, and the picker
     /// must exist exactly once — so it lives here, on its own canvas
-    /// (sortingOrder 120: above the pause menu 40, the slot-select
-    /// screen 70, the garage 100 and the mod browser 110), and both
+    /// (sortingOrder 130: above the pause menu 40, the slot-select
+    /// screen 70, the garage 100, the mod browser 110 and the whole
+    /// sortingOrder 120 group), and both
     /// callers use it through Show(onSaved).
     ///
     /// Behaviour: 15 rows (slots 1–15), each showing occupancy from
@@ -53,6 +54,24 @@ namespace Groundfire
     /// and no save happened). Same fix the DEST picker got on
     /// 2026-12-01 and the mission board copied in build 30. The
     /// row Button stays for its pressed-state visuals only.
+    ///
+    /// 2026-12-07 (build 220, Jesse): saving over a slot STILL
+    /// did not work on the phone, in the hangar or in gameplay,
+    /// with #203's fix in the build (red Mars sky proves v214+).
+    /// The harness proves the flow is correct when driven — so the
+    /// failure is in the runtime tap delivery, and two things were
+    /// wrong with it. (1) The 24 px threshold is SCREEN pixels,
+    /// but the canvas scales 1280x720 up ~2.2x on Jesse's phone,
+    /// so 24 px is only ~11 UI px there (~1.2 mm of thumb drift)
+    /// — far tighter than the 24 UI px the DEST fix was tuned for.
+    /// The threshold is now 24 UI px times the canvas scale factor
+    /// (see TapThresholdPx), so the tolerance is the same physical
+    /// distance on every screen. (2) The picker canvas sat at
+    /// sortingOrder 120, tied with the touch canvas (when raised),
+    /// the LoadoutPanel and the DEST picker — any of those sitting
+    /// at 120 could intercept the picker's taps. The picker is
+    /// modal, so its canvas is now 130: above the whole 120 group,
+    /// below StuntCourses 140 and the LoadingScreen 200.
     /// </summary>
     public class SaveSlotPicker : MonoBehaviour
     {
@@ -92,6 +111,7 @@ namespace Groundfire
 
         private GameObject pickerObj;
         private Transform pickerCanvasTransform;
+        private CanvasScaler pickerScaler;
         private Transform pickerContent;
         private Text pickerTitleText;
         private Text pickerStatusText;
@@ -123,6 +143,27 @@ namespace Groundfire
             BuildUI();
             pickerObj.SetActive(false);
             IsShowing = false;
+        }
+
+        /// <summary>
+        /// 2026-12-07 (build 220, Jesse): the tap-drift allowance
+        /// in SCREEN pixels. The 24 px in build 203 was meant as
+        /// 24 UI/reference pixels, but the canvas scales the UI up
+        /// (about 2.2x on Jesse's phone), so a flat 24 px is only
+        /// ~11 UI px there — about 1.2 mm of thumb drift, and a
+        /// tap that drifts past it silently does nothing. Multiply
+        /// by the canvas scale factor so the tolerance is 24 UI px
+        /// on every screen (about 53 px on his phone). Read fresh
+        /// from the scaler on every row build, so a resolution
+        /// change between builds is picked up.
+        /// </summary>
+        private float TapThresholdPx()
+        {
+            if (pickerScaler != null && pickerScaler.scaleFactor > 0f)
+            {
+                return 24f * pickerScaler.scaleFactor;
+            }
+            return 24f;
         }
 
         /// <summary>
@@ -201,11 +242,20 @@ namespace Groundfire
             canvasObj.transform.SetParent(transform, false);
             Canvas canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 120;
+            // 2026-12-07 (build 220, Jesse): sortingOrder 130.
+            // Above the pause menu (40), the slot-select screen
+            // (70), the garage (100) and the mod browser (110) —
+            // and above the whole sortingOrder 120 group (touch
+            // canvas when raised, LoadoutPanel, DEST picker), so
+            // no tied canvas can intercept this modal picker's
+            // taps. Still below StuntCourses 140 and the
+            // LoadingScreen 200.
+            canvas.sortingOrder = 130;
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.matchWidthOrHeight = 0.5f;
+            pickerScaler = scaler;
             canvasObj.AddComponent<GraphicRaycaster>();
 
             pickerObj = new GameObject("SavePicker", typeof(RectTransform));
@@ -385,6 +435,9 @@ namespace Groundfire
             // plays from the tap (once per tap, never on a scroll).
             SaveSlotRowTapHandler tapHandler =
                 rowGO.AddComponent<SaveSlotRowTapHandler>();
+            // 2026-12-07 (build 220, Jesse): the tap threshold
+            // scales with the canvas — see TapThresholdPx.
+            tapHandler.tapMaxMovementPx = TapThresholdPx();
             tapHandler.onTap = () =>
             {
                 AudioManager.PlayClick();
@@ -658,7 +711,14 @@ namespace Groundfire
             private Vector2 downPosition;
             private bool down;
 
-            private const float TapMaxMovementPx = 24f;
+            // 2026-12-07 (build 220, Jesse): was a const 24f —
+            // 24 SCREEN pixels, only ~11 UI px on a phone whose
+            // canvas scales 2.2x, so a thumb tap drifting more
+            // than ~1.2 mm silently did nothing. Set from the
+            // picker's TapThresholdPx (24 UI px times the canvas
+            // scale factor) when the row is built; the 24f default
+            // keeps the behaviour at reference resolution.
+            public float tapMaxMovementPx = 24f;
 
             public void OnPointerDown(PointerEventData eventData)
             {
@@ -674,7 +734,7 @@ namespace Groundfire
                 }
                 down = false;
                 if (onTap != null
-                    && Vector2.Distance(downPosition, eventData.position) <= TapMaxMovementPx)
+                    && Vector2.Distance(downPosition, eventData.position) <= tapMaxMovementPx)
                 {
                     onTap();
                 }

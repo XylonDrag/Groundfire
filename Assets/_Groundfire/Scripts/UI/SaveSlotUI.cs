@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -52,6 +53,20 @@ namespace Groundfire
     /// empty slot asks once, an occupied slot asks TWICE, and any
     /// No cancels with nothing written. A successful import makes
     /// the target slot active, like SaveGameToSlot.
+    /// 2026-12-07 (build 220, Jesse): the slot, autosave and
+    /// import rows are tapped through SlotRowTapHandler
+    /// (pointer-down / pointer-up within the tap threshold), NOT
+    /// Button.onClick — the rows live in ScrollRects and a thumb
+    /// tap that drifts a few pixels scrolls the list under the
+    /// finger, so pointer-up lands on another row and the click
+    /// never fires. This is the same defect build 203 fixed in
+    /// SaveSlotPicker.cs (and that Jesse reported again in
+    /// 2026-12-07: saving over a slot "still not working" in the
+    /// hangar and in gameplay) — the load-screen rows were never
+    /// fixed, only the save picker was. The row Button stays for
+    /// its pressed-state visuals only. The threshold is 24 UI px
+    /// times the canvas scale factor (see TapThresholdPx), so the
+    /// tolerance is the same physical distance on every screen.
     /// </summary>
     public class SaveSlotUI : MonoBehaviour
     {
@@ -76,6 +91,7 @@ namespace Groundfire
         public bool IsShowing { get; private set; }
 
         private GameObject canvasObj;
+        private CanvasScaler canvasScaler;
         private GameObject contentObj;
         private GameObject confirmObj;
         private Text confirmText;
@@ -194,6 +210,27 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-07 (build 220, Jesse): the tap-drift allowance
+        /// in SCREEN pixels. The 24 px in build 203 was meant as
+        /// 24 UI/reference pixels, but the canvas scales the UI up
+        /// (about 2.2x on Jesse's phone), so a flat 24 px is only
+        /// ~11 UI px there — about 1.2 mm of thumb drift, and a
+        /// tap that drifts past it silently does nothing. Multiply
+        /// by the canvas scale factor so the tolerance is 24 UI px
+        /// on every screen (about 53 px on his phone). Read fresh
+        /// from the scaler on every row build, so a resolution
+        /// change between builds is picked up.
+        /// </summary>
+        private float TapThresholdPx()
+        {
+            if (canvasScaler != null && canvasScaler.scaleFactor > 0f)
+            {
+                return 24f * canvasScaler.scaleFactor;
+            }
+            return 24f;
+        }
+
         private void RebuildRows()
         {
             for (int i = contentObj.transform.childCount - 1; i >= 0; i--)
@@ -232,7 +269,12 @@ namespace Groundfire
             colors.highlightedColor = new Color(0.22f, 0.30f, 0.42f, 1.0f);
             colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
             button.colors = colors;
-            button.onClick.AddListener(AudioManager.PlayClick);
+            // 2026-12-07 (build 220, Jesse): no onClick — the row
+            // lives in a ScrollRect and a tap that drifts scrolls
+            // the list, so the click never fires. Tapped through
+            // SlotRowTapHandler below; the Button keeps its
+            // pressed-state visuals only. The click SFX plays from
+            // the tap, once per tap, never on a scroll.
             LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
             rowSize.minHeight = 64f;
             rowSize.flexibleWidth = 1f;
@@ -254,7 +296,14 @@ namespace Groundfire
             detailRect.offsetMin = new Vector2(14f, 2f);
             detailRect.offsetMax = new Vector2(-14f, 0f);
 
-            button.onClick.AddListener(() => OnAutosaveClicked(occupied));
+            SlotRowTapHandler tapHandler =
+                rowGO.AddComponent<SlotRowTapHandler>();
+            tapHandler.tapMaxMovementPx = TapThresholdPx();
+            tapHandler.onTap = () =>
+            {
+                AudioManager.PlayClick();
+                OnAutosaveClicked(occupied);
+            };
         }
 
         private void OnAutosaveClicked(bool occupied)
@@ -287,7 +336,12 @@ namespace Groundfire
             colors.highlightedColor = new Color(0.26f, 0.28f, 0.33f, 1.0f);
             colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
             button.colors = colors;
-            button.onClick.AddListener(AudioManager.PlayClick);
+            // 2026-12-07 (build 220, Jesse): no onClick — the row
+            // lives in a ScrollRect and a tap that drifts scrolls
+            // the list, so the click never fires. Tapped through
+            // SlotRowTapHandler below; the Button keeps its
+            // pressed-state visuals only. The click SFX plays from
+            // the tap, once per tap, never on a scroll.
             LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
             rowSize.minHeight = 64f;
             rowSize.flexibleWidth = 1f;
@@ -312,7 +366,14 @@ namespace Groundfire
             detailRect.offsetMin = new Vector2(14f, 2f);
             detailRect.offsetMax = new Vector2(-14f, 0f);
 
-            button.onClick.AddListener(() => OnSlotClicked(capturedSlot, occupied));
+            SlotRowTapHandler tapHandler =
+                rowGO.AddComponent<SlotRowTapHandler>();
+            tapHandler.tapMaxMovementPx = TapThresholdPx();
+            tapHandler.onTap = () =>
+            {
+                AudioManager.PlayClick();
+                OnSlotClicked(capturedSlot, occupied);
+            };
         }
 
         private void OnSlotClicked(int slot, bool occupied)
@@ -628,7 +689,13 @@ namespace Groundfire
                 colors.highlightedColor = new Color(0.26f, 0.28f, 0.33f, 1.0f);
                 colors.pressedColor = new Color(0.10f, 0.11f, 0.13f, 1.0f);
                 button.colors = colors;
-                button.onClick.AddListener(AudioManager.PlayClick);
+                // 2026-12-07 (build 220, Jesse): no onClick — the
+                // rows live in a ScrollRect and a tap that drifts
+                // scrolls the list, so the click never fires.
+                // Tapped through SlotRowTapHandler below; the
+                // Button keeps its pressed-state visuals only.
+                // The click SFX plays from the tap, once per tap,
+                // never on a scroll.
                 LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
                 rowSize.minHeight = 56f;
                 rowSize.flexibleWidth = 1f;
@@ -640,7 +707,14 @@ namespace Groundfire
                 fileRect.offsetMin = new Vector2(14f, 0f);
                 fileRect.offsetMax = new Vector2(-14f, 0f);
 
-                button.onClick.AddListener(() => OnImportFilePicked(captured));
+                SlotRowTapHandler tapHandler =
+                    rowGO.AddComponent<SlotRowTapHandler>();
+                tapHandler.tapMaxMovementPx = TapThresholdPx();
+                tapHandler.onTap = () =>
+                {
+                    AudioManager.PlayClick();
+                    OnImportFilePicked(captured);
+                };
             }
         }
 
@@ -808,6 +882,7 @@ namespace Groundfire
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.matchWidthOrHeight = 0.5f;
+            canvasScaler = scaler;
             canvasObj.AddComponent<GraphicRaycaster>();
 
             // Full-screen dim that blocks touches from reaching the menu.
@@ -1164,6 +1239,51 @@ namespace Groundfire
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             return button;
+        }
+
+        /// <summary>
+        /// 2026-12-07 (build 220, Jesse): the tap handler for the
+        /// slot, autosave and import-file rows — the same pattern
+        /// build 203 put in SaveSlotPicker.cs, copied here so the
+        /// load-screen rows do not depend on that private nested
+        /// class. A thumb tap drifts a few pixels; a scroll moves
+        /// far more. Pointer-up is always delivered to the object
+        /// that took pointer-down, so this records the down
+        /// position and fires on up whenever the finger barely
+        /// moved — a tap, not a scroll — however far the list
+        /// glided underneath. A real scroll (finger moved past
+        /// the threshold) fires nothing. The threshold is 24 UI
+        /// px times the canvas scale factor (see TapThresholdPx),
+        /// set on the handler when the row is built; the 24f
+        /// default keeps the behaviour at reference resolution.
+        /// </summary>
+        private class SlotRowTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPosition;
+            private bool down;
+
+            public float tapMaxMovementPx = 24f;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPosition = eventData.position;
+                down = true;
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!down)
+                {
+                    return;
+                }
+                down = false;
+                if (onTap != null
+                    && Vector2.Distance(downPosition, eventData.position) <= tapMaxMovementPx)
+                {
+                    onTap();
+                }
+            }
         }
     }
 }
