@@ -2426,7 +2426,17 @@ namespace Groundfire
                 Vector2 arriveDir = ArriveDir(town);
                 Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
                 Vector2 garage2D = GarageCentre2D(town);
-                float garageGroundY = TerrainGenerator.SampleHeight(garage2D.x, garage2D.y);
+                // 2026-12-07 (build #234 — Jesse: Syrtis hangar floats):
+                // SampleHeight reads the baked LVL1 grid inside the CD2
+                // rect, so a Mars garage in the rect floated on the
+                // grid height (Syrtis garage centre (60048, 558) reads
+                // 133.3 m while the visible Mars terrain is at 8.0 m —
+                // the hangar sat ~125 m up). SampleMarsHeight is the
+                // Mars pipeline with no LVL1 grid — the same fix #226
+                // applied to the roads, and the height GroundHeight.At
+                // returns on Mars. Only Syrtis's garage is in the
+                // rect; the other seven read identically either way.
+                float garageGroundY = TerrainGenerator.SampleMarsHeight(garage2D.x, garage2D.y);
                 float garageYaw = Mathf.Atan2(-right.x, -right.y) * Mathf.Rad2Deg;
                 Vector3 shelterPos = new Vector3(garage2D.x, garageGroundY, garage2D.y)
                     + new Vector3(right.x, 0f, right.y) * HangarExterior.SetbackFromCentre;
