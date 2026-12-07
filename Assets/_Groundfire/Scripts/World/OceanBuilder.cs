@@ -731,13 +731,34 @@ namespace Groundfire
         // 2026-12-06 (build #186 — Martian Prime): Mars has NO
         // sea at all — no water plane, no lava, no seabed, no
         // bridge, no oil rig, no sky station, no water/deep
-        // station, no guide beacons and no fishing. The terrain
-        // IS the whole surface (TerrainGenerator.EnsureMars), so
-        // this step deliberately builds nothing: it exists so the
-        // MarsWorld step list stays explicit and the flag means
-        // "the no-sea state is settled", and so a future
-        // Mars-sea feature has the hook. Idempotent; called by
-        // MarsWorld.EnsureBuilt on first travel, never at startup.
+        // station, no guide beacons and no fishing.
+        // 2026-12-07 (build #212 — Jesse: "The mars water area
+        // should look and act like land"): the Mars terrain mesh
+        // only covers x -3300..3300, z -1000..3300, but the old
+        // ocean rect runs to x -5000..5000, z -2700..5000 — and
+        // on Terran/Vossk that ring is covered by the water plane
+        // + seabed meshes, neither of which Mars builds. So beyond
+        // the terrain edge the player saw the procedural skybox's
+        // below-horizon hemisphere — flat warm brown (groundColor
+        // 0.45,0.42,0.38; (0.51,0.47,0.37) after exposure,
+        // measured from Jesse's screenshot) — reading as a flat
+        // grey lakebed. The terrain heights there are already
+        // rolling rust land (SampleHeight is a pure function; the
+        // build-212 mirror measured ocean-region heights
+        // -8..+51 m, mean 18.5 m, vs land -33..+52 m, mean
+        // 17.5 m, and the splat is desert dust) — only the MESH
+        // was missing. So this step builds four land bands over
+        // the ocean ring, mirroring BuildSeabedExtension/Band:
+        // same rects, same ~7.8 m grid, vertices from
+        // SampleHeight (the bands meet the terrain edge at exactly
+        // the terrain's heights), but textured with the Mars
+        // desert-dust texture at the terrain's 200 m tile instead
+        // of the dark seabed colour. No collider: ground-follow
+        // reads SampleHeight (VehicleController), the same as the
+        // seabed bands. The player is clamped 20 m inside the
+        // ocean rect (WorldBounds), so the bands cover everywhere
+        // reachable. Idempotent; called by MarsWorld.EnsureBuilt
+        // on first travel, never at startup.
         private static bool s_marsBuilt;
         public static void EnsureMars()
         {
@@ -745,10 +766,122 @@ namespace Groundfire
             {
                 return;
             }
-            // Build 24: flag AFTER the (empty) build, so a throw
-            // stays retryable.
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureMars before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMarsLandExtension();
             s_marsBuilt = true;
-            Debug.Log("[OceanBuilder] Mars has no sea — nothing built.");
+            Debug.Log("[OceanBuilder] Mars land extension built (old ocean ring is land).");
+        }
+
+        // Four land meshes over the old ocean ring (the terrain
+        // rect's complement inside the ocean rect), at the Mars
+        // offset. Same rects as BuildSeabedExtension's bands.
+        private void BuildMarsLandExtension()
+        {
+            float offsetX = WorldData.WorldOffsetFor(WorldId.Mars);
+            Material landMat = MarsLandMaterial();
+            BuildMarsLandBand("MarsLandSouth", -5000f + offsetX, 5000f + offsetX,
+                WorldData.OceanMinZ, -1000f, landMat);
+            BuildMarsLandBand("MarsLandNorth", -5000f + offsetX, 5000f + offsetX,
+                3300f, WorldData.OceanMaxZ, landMat);
+            BuildMarsLandBand("MarsLandWest", WorldData.OceanMinX + offsetX, -3300f + offsetX,
+                -1000f, 3300f, landMat);
+            BuildMarsLandBand("MarsLandEast", 3300f + offsetX, WorldData.OceanMaxX + offsetX,
+                -1000f, 3300f, landMat);
+        }
+
+        // The Mars desert-dust ground texture as a plain URP Lit
+        // material (same recipe as PropPlacer.PropTexturedMat).
+        // White base colour: the texture carries the rust. If the
+        // texture is missing, fall back to the terrain's own dust
+        // fallback colour (flat rust), mirroring
+        // TerrainGenerator.MakeTextureLayer's fallback.
+        private static Material MarsLandMaterial()
+        {
+            Texture2D tex = Resources.Load<Texture2D>("GroundTextures/DesertDust_Mars");
+            if (tex == null)
+            {
+                Debug.LogWarning("[OceanBuilder] Ground texture missing: GroundTextures/DesertDust_Mars — Mars land bands use flat rust.");
+                return WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.20f, 0.17f, 0.16f), WorldId.Mars));
+            }
+            tex.wrapMode = TextureWrapMode.Repeat;
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            Material mat = new Material(shader);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Metallic", 0f);
+            mat.SetFloat("_Smoothness", 0.5f);
+            mat.SetTexture("_BaseMap", tex);
+            return mat;
+        }
+
+        // One land mesh over (xMin..xMax, zMin..zMax), sampled
+        // from TerrainGenerator.SampleHeight at ~7.8 m grid density
+        // (the same grid as BuildSeabedBand, so the band meets the
+        // terrain edge at the terrain's own heights). UVs are world
+        // coords / 200 m — the terrain's desert-dust tile — so the
+        // texture repeats exactly like the terrain's dust layer and
+        // the seam at the terrain edge is continuous. Winding faces
+        // +Y (up), IndexFormat.UInt32: the south/north bands are
+        // ~281k verts, past the 65k UInt16 limit.
+        private void BuildMarsLandBand(string name, float xMin, float xMax,
+            float zMin, float zMax, Material landMat)
+        {
+            int cols = Mathf.RoundToInt((xMax - xMin) / 7.8f) + 1;
+            int rows = Mathf.RoundToInt((zMax - zMin) / 7.8f) + 1;
+            float stepX = (xMax - xMin) / (cols - 1);
+            float stepZ = (zMax - zMin) / (rows - 1);
+            Vector3[] verts = new Vector3[cols * rows];
+            Vector2[] uvs = new Vector2[cols * rows];
+            for (int r = 0; r < rows; r++)
+            {
+                float z = zMin + stepZ * r;
+                for (int c = 0; c < cols; c++)
+                {
+                    float x = xMin + stepX * c;
+                    int i = r * cols + c;
+                    verts[i] = new Vector3(x, TerrainGenerator.SampleHeight(x, z), z);
+                    uvs[i] = new Vector2(x / 200f, z / 200f);
+                }
+            }
+            int[] tris = new int[(cols - 1) * (rows - 1) * 6];
+            int t = 0;
+            for (int r = 0; r < rows - 1; r++)
+            {
+                for (int c = 0; c < cols - 1; c++)
+                {
+                    int a = r * cols + c;
+                    int b = a + 1;
+                    int d = a + cols;
+                    int e = d + 1;
+                    tris[t++] = a;
+                    tris[t++] = d;
+                    tris[t++] = b;
+                    tris[t++] = b;
+                    tris[t++] = d;
+                    tris[t++] = e;
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = landMat;
         }
 
         // 2026-12-05 (build #146 — Void homeworld): the lava
