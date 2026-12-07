@@ -1919,7 +1919,19 @@ namespace Groundfire
             // the gate position as its own waypoint at engagement,
             // and the list is only consulted when picking a new
             // destination.
-            if (!MineGateway.IsUnderground && JumpGateSystem.IsInSpace)
+            // 2026-12-07 (build #229 — Jesse: "The Mars jump gate
+            // should be available with the destination button"):
+            // Mars is the exception to the land rule — on Mars the
+            // gate rows show on land too (not underground), so the
+            // player can pick a gate from the DEST list where he
+            // stands. Terran / Vossk / Void keep the space-only
+            // rule. The Jumpgate row points at the ground gate
+            // on land (the ring the autopilot flies through to
+            // reach space) and at the return gate in space, as
+            // before; the inter-world rows point at the rings
+            // either way, pair-A first.
+            if (!MineGateway.IsUnderground
+                && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars))
             {
                 list.Add(new AutopilotDestination
                 {
@@ -1927,7 +1939,13 @@ namespace Groundfire
                     // 2026-12-02 (galaxy map, build 18): the return
                     // gate of THIS world's space — Terran (8250,
                     // 250, -180) or Vossk (28250, 250, -180).
-                    Position = JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld),
+                    // 2026-12-07 (build #229): on Mars land the
+                    // row points at the ground gate instead
+                    // (60000, 300, 0) — the ring the autopilot
+                    // flies through to reach space.
+                    Position = JumpGateSystem.IsInSpace
+                        ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
+                        : JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld),
                     IsJumpgate = true,
                     Kind = StationKind.Space,
                     World = GameManager.CurrentWorld
@@ -2853,9 +2871,12 @@ namespace Groundfire
         /// on the row name) but NO gate leg — the ring itself is
         /// the destination, and flying through it fires the jump
         /// directly (the trigger calls RequestInterWorldJump).
-        /// The row only exists while in space, so the only route
-        /// here is the in-space one; the guards are defensive.
-        /// The lock HUD reads "TARGET — Vossk Gate N m" while it flies.
+        /// In space the only route is the in-space one (the
+        /// guards are defensive there); on Mars land (build
+        /// #229) the route runs the ground-gate leg first, like
+        /// a Space station from land — see the Mars branch
+        /// below. The lock HUD reads "TARGET — Vossk Gate N m"
+        /// while it flies.
         /// 2026-12-05 (build #145 — Void homeworld): the row
         /// carries its pair (InterWorldDestination), so this
         /// flies to the right ring — the Vossk west ring for a
@@ -2881,6 +2902,52 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
                 }
+                return;
+            }
+            // 2026-12-07 (build #229 — Jesse: "The Mars jump gate
+            // should be available with the destination button"):
+            // on Mars the gate rows exist on land too, so the
+            // refusal below cannot stand there. From land the
+            // route is EngageStuntGate's proven shape: a synthetic
+            // Space destination at the ring, BuildWaypoints (which
+            // prefixes the ground gate from a land start), 6 m
+            // past the ring so the 14 m trigger fires mid-route,
+            // gateIndex 0 / gateExpectSpace true (the ground-gate
+            // leg advances when the space flag flips — same as a
+            // Space station from land). Arrive radius 5 m. No
+            // teleport — the autopilot flies the whole route.
+            // Other worlds keep the refusal: their rows only
+            // exist in space, so a land tap there can only be a
+            // stale row.
+            if (!JumpGateSystem.IsInSpace && GameManager.CurrentWorld == WorldId.Mars)
+            {
+                WorldId marsWorld = GameManager.CurrentWorld;
+                Vector3 marsGatePos = JumpGateSystem.InterWorldGatePositionForPair(
+                    marsWorld, destination.InterWorldDestination);
+                string marsName = InterWorldGateDestinationNameForPair(
+                    marsWorld, destination.InterWorldDestination);
+                StationDestination gate = new StationDestination
+                {
+                    Name = marsName,
+                    Position = marsGatePos,
+                    Kind = StationKind.Space,
+                    Town = TownId.MarsDusthaven,
+                    ArriveRadius = 5f
+                };
+                bool startGrounded = !controller.IsFlying && !controller.IsDiving;
+                Vector3[] waypoints = BuildWaypoints(gate, false, controller.IsDiving,
+                    startGrounded, controller.transform.position);
+                waypoints = AppendMineExitDriveThrough(waypoints, controller.transform.position);
+                controller.EngageAutopilot(waypoints, 5f, 0, true);
+                if (!controller.IsAutopilotActive)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                    }
+                    return;
+                }
+                SetStationLock(marsName, waypoints[waypoints.Length - 1]);
                 return;
             }
             if (!JumpGateSystem.IsInSpace)
