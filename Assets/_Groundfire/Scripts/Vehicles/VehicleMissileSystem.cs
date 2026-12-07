@@ -676,6 +676,12 @@ namespace Groundfire
             // when nothing fired at all (one toast per tap, not
             // one per skipped weapon). Nothing fitted = the stock
             // Edo path below, exactly as before.
+            // Build #237 (Jesse, 2026-12-07): one quantity of
+            // EACH weapon per volley — a duplicate copy of an
+            // already-fired secondary id sits this volley out.
+            // The first occurrence fires; later duplicates are
+            // skipped. The set is local to this call, so the next
+            // volley (after the cooldown) fires one of each again.
             List<WeaponDef> fitted = FittedSecondaryDefs();
             if (cooldownTimer > 0f)
             {
@@ -689,6 +695,7 @@ namespace Groundfire
             }
             bool anyFired = false;
             bool anyHomingSkippedNoLock = false;
+            HashSet<string> firedIds = new HashSet<string>();
             for (int i = 0; i < fitted.Count; i++)
             {
                 WeaponDef def = fitted[i];
@@ -711,6 +718,14 @@ namespace Groundfire
                     {
                         continue;
                     }
+                }
+                // Build #237: the dedup sits AFTER the homing
+                // validation on purpose — a duplicate that fails
+                // validation never fired, so it must not consume
+                // the first occurrence's slot.
+                if (!firedIds.Add(def.Id))
+                {
+                    continue;
                 }
                 FireSecondary(def);
                 anyFired = true;
@@ -735,8 +750,9 @@ namespace Groundfire
 
         /// <summary>
         /// One secondary's launch (build #232: called once per
-        /// fitted secondary in the volley, or once with null for
-        /// the stock-Edo fallback). Behaviour routing — only
+        /// DISTINCT fitted secondary in the volley — build #237
+        /// skips duplicate copies of an id already fired in this
+        /// volley — or once with null for the stock-Edo fallback). Behaviour routing — only
         /// guided (homing) missiles need a lock (validated by the
         /// caller). Mines drop behind the ship, Shock Blast
         /// detonates in place, a sentry gun deploys, dumb-fire
