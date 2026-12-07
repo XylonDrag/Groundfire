@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Groundfire
@@ -42,6 +43,16 @@ namespace Groundfire
     /// 2026-12-01 (Jesse): pick-only mode for save import —
     /// ShowPickSlot(onPicked) reports the tapped slot and saves
     /// nothing; the caller owns the overwrite confirmations.
+    ///
+    /// 2026-12-07 (build 203, Jesse): rows are tapped through
+    /// SaveSlotRowTapHandler (pointer-down / pointer-up within
+    /// 24 px), NOT Button.onClick — the rows live in a ScrollRect
+    /// and a thumb tap that drifts a few pixels scrolls the list
+    /// under the finger, so pointer-up lands on another row and
+    /// the click never fires (the overwrite dialog never appeared
+    /// and no save happened). Same fix the DEST picker got on
+    /// 2026-12-01 and the mission board copied in build 30. The
+    /// row Button stays for its pressed-state visuals only.
     /// </summary>
     public class SaveSlotPicker : MonoBehaviour
     {
@@ -328,9 +339,11 @@ namespace Groundfire
             rowGO.transform.SetParent(pickerContent, false);
             Image rowImage = rowGO.AddComponent<Image>();
             rowImage.color = rowBg;
+            // The row Button stays for its pressed-state visuals
+            // only (no onClick listener — see the tap handler at
+            // the end of this method).
             Button button = rowGO.AddComponent<Button>();
             button.colors = ButtonColorBlock(rowBg);
-            button.onClick.AddListener(AudioManager.PlayClick);
             LayoutElement rowSize = rowGO.AddComponent<LayoutElement>();
             rowSize.minHeight = 64f;
             rowSize.flexibleWidth = 1f;
@@ -355,7 +368,28 @@ namespace Groundfire
             detailRect.offsetMin = new Vector2(14f, 2f);
             detailRect.offsetMax = new Vector2(-14f, 0f);
 
-            button.onClick.AddListener(() => OnSlotPicked(capturedSlot));
+            // 2026-12-07 (build 203, Jesse): the rows live in a
+            // ScrollRect, and a thumb tap that drifts a few pixels
+            // scrolls the list under the finger, so pointer-up
+            // lands on another row (or empty space) and the
+            // Button's click never fires — the overwrite dialog
+            // never appeared and no save happened at all. The tap
+            // handler below fires on the row that took
+            // pointer-down whenever the finger barely moved — a
+            // tap, not a scroll — however far the list glided
+            // underneath. The Button keeps its pressed-state
+            // visuals only (no onClick listener, so nothing
+            // double-fires). Same pattern the DEST picker uses
+            // (MobileControls.DestRowTapHandler, 2026-12-01) and
+            // the mission board copied (build 30). The click SFX
+            // plays from the tap (once per tap, never on a scroll).
+            SaveSlotRowTapHandler tapHandler =
+                rowGO.AddComponent<SaveSlotRowTapHandler>();
+            tapHandler.onTap = () =>
+            {
+                AudioManager.PlayClick();
+                OnSlotPicked(capturedSlot);
+            };
         }
 
         private void OnSlotPicked(int slot)
@@ -601,6 +635,50 @@ namespace Groundfire
             colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.1f;
             return colors;
+        }
+
+        /// <summary>
+        /// 2026-12-07 (build 203): tap (not scroll) detection for
+        /// save-picker rows inside the picker's ScrollRect — the
+        /// same pointer-down / pointer-up within 24 px pattern the
+        /// DEST picker uses (MobileControls.DestRowTapHandler,
+        /// 2026-12-01) and the mission board copied (build 30),
+        /// copied here so the picker does not depend on that
+        /// private nested class. A thumb tap drifts a few pixels;
+        /// a scroll moves far more. Pointer-up is always delivered
+        /// to the object that took pointer-down, so this records
+        /// the down position and fires on up whenever the finger
+        /// barely moved — a tap, not a scroll — however far the
+        /// list glided underneath. A real scroll (finger moved
+        /// past the threshold) fires nothing.
+        /// </summary>
+        private class SaveSlotRowTapHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            public System.Action onTap;
+            private Vector2 downPosition;
+            private bool down;
+
+            private const float TapMaxMovementPx = 24f;
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                downPosition = eventData.position;
+                down = true;
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                if (!down)
+                {
+                    return;
+                }
+                down = false;
+                if (onTap != null
+                    && Vector2.Distance(downPosition, eventData.position) <= TapMaxMovementPx)
+                {
+                    onTap();
+                }
+            }
         }
     }
 }
