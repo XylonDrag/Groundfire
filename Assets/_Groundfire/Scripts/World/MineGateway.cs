@@ -701,12 +701,33 @@ namespace Groundfire
             // + rim beacons + tall light column at tunnel scale,
             // the disc centred 3.2 m up so its foot sits on the
             // -500 m floor and its crown clears the tunnel roof.
-            // 2026-12-05 (build #154, Jesse — remove the black
-            // ring mesh from every gate in the game): the torus
-            // ring that used to frame the disc is gone. The disc
-            // is the jump zone; the 3.5 m trigger sphere below
-            // fires the return. Cyan disc and beacons — the space
+            // 2026-12-06 (build #196, Jesse — the black mesh back
+            // on every jump gate): the torus ring that frames the
+            // disc is restored, exactly as it was before build
+            // #154 removed it — same geometry (3.2 m / 0.35 m),
+            // same position, same material (the mid-grey silver
+            // that reads dark in-game, no reflection probes).
+            // The disc is the jump zone; the 3.5 m trigger sphere
+            // below fires the return. Silver metallic ring, cyan
+            // disc and beacons — the space gates' colours, so it
+            // reads as a jumpgate.
+
+            // 2026-11-30 (Jesse): jumpgate ring — the way home.
+            // Same build as the space gates (torus ring + energy
+            // disc + rim beacons), at tunnel scale: ring radius
+            // 3.2 m centred 3.2 m up, so its foot sits on the
+            // -500 m floor and its crown clears the tunnel roof.
+            // The ring is visual only (no collider); the 3.5 m
+            // trigger sphere below fires the return. Silver
+            // metallic ring, cyan disc and beacons — the space
             // gates' colours, so it reads as a jumpgate.
+            GameObject ring = new GameObject("ReturnGateRing");
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localPosition = new Vector3(0f, 3.2f, 0f);
+            MeshFilter ringMf = ring.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = JumpGateSystem.BuildTorusMesh(3.2f, 0.35f, 28, 10);
+            MeshRenderer ringMr = ring.AddComponent<MeshRenderer>();
+            ringMr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
 
             // Cyan energy disc across the opening — the jump zone.
             // Own material instance, pulsed in Update.

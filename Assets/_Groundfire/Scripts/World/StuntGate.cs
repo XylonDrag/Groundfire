@@ -13,8 +13,11 @@
 // and the gates wear the Terran jumpgate image + Terran emblem
 // plaque, like the other Terran gates — both gates are the Terran
 // link (the stunt area is Terran-only; there is no Vossk stunt
-// area or Vossk stunt gate — StuntArea.cs). The beacons + column
-// stay magenta so the gate never reads as a cyan space gate.
+// area or Vossk stunt gate — StuntArea.cs). 2026-12-06 (build
+// #196, Jesse): the black torus ring is back on every gate in
+// the game, exactly as it was before build #154 removed it.
+// The beacons + column stay magenta so the gate never reads as
+// a cyan space gate.
 // 2026-12-04 (build #90, Jesse): the gate fires on a FLY-through
 // too (a second trigger at the ring centre — see BuildGate), and it
 // is a DEST / KAHDOR destination ("Stunt Area", listed by
@@ -479,11 +482,12 @@ namespace Groundfire
         }
 
         // --- gate construction (JumpGateSystem.BuildGate recipe, ground scale) ---
-        // 2026-12-05 (build #154, Jesse): the black torus ring is
-        // gone from every gate in the game, and the gates wear the
-        // Terran jumpgate image + Terran emblem plaque, like the
-        // other Terran gates — both gates are the Terran link
-        // (there is no Vossk stunt area or gate).
+        // 2026-12-06 (build #196, Jesse — the black mesh back on
+        // every jump gate): the black torus ring is restored here
+        // too, exactly as it was before build #154 removed it.
+        // The gates wear the Terran jumpgate image + Terran emblem
+        // plaque, like the other Terran gates — both gates are the
+        // Terran link (there is no Vossk stunt area or gate).
 
         private void BuildGate(Vector2 gateXZ, float yaw, string name, bool isReturn,
             out Material discMat)
@@ -493,12 +497,25 @@ namespace Groundfire
             root.transform.position = new Vector3(gateXZ.x, groundY, gateXZ.y);
             root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            // 2026-12-05 (build #154, Jesse — remove the black
-            // ring mesh from every gate in the game): the torus
-            // ring is gone. The gate is the energy disc + the rim
-            // beacons + the emblem plaque above it; the disc is
-            // the jump zone, and the beacons float on the rim
-            // where the torus used to be.
+            // 2026-12-06 (build #196, Jesse — the black mesh back
+            // on every jump gate): the torus ring is restored,
+            // exactly as it was before build #154 removed it —
+            // same geometry (r12/tube 1.5), same position, same
+            // material (the mid-grey silver that reads dark
+            // in-game, no reflection probes). Visual only, no
+            // collider; the disc, plaque, beacons, column,
+            // label and triggers below are untouched.
+
+            // Torus ring, r12/tube 1.5, built in the XY plane (axis = local
+            // Z) so it stands vertical and the player drives through along
+            // local Z. Centre 12 m up, so its foot sits on the ground.
+            GameObject ring = new GameObject("Ring");
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localPosition = new Vector3(0f, GateRingRadius, 0f);
+            MeshFilter mf = ring.AddComponent<MeshFilter>();
+            mf.sharedMesh = JumpGateSystem.BuildTorusMesh(GateRingRadius, GateTubeRadius, 28, 10);
+            MeshRenderer mr = ring.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = WorldMaterials.Get(new Color(0.55f, 0.58f, 0.62f), 0.35f, 0.65f);
 
             // Magenta energy disc across the opening — the jump zone.
             // 2026-12-05 (build #154): the Terran jumpgate image on
