@@ -33,7 +33,7 @@
 //     (-170..-600 m) and very-deep (-600..-1000 m) centres by the
 //     west water station and in the trench (#201).
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
-//   Pterodactyls (4): soaring over the mainland, 60-150 m; one pair
+//   Pteranodons (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
 //     animals outside the doors, as Jesse asked.
 //   Sky flyers (4): ships/vehicles circling the sky station at
@@ -55,7 +55,7 @@
 //     the terrain height (grounded). Models by Quaternius, CC0.
 //   Sky birds (2026-11-30, Jesse: sky creatures, real 3D
 //     models): FlyingEagle (3) and FlyingGull (6) — soaring over
-//     the mainland + sky station like the pterodactyls. Eagle by
+//     the mainland + sky station like the pteranodons. Eagle by
 //     Google Data Arts Team (CC-BY 3.0), gull by Poly by Google
 //     (CC-BY 3.0). See CreatureModelSpec below for sources;
 //     every model is credited in CreditsUI.cs.
@@ -81,7 +81,7 @@
 // steering, no collision. They keep swimming/flying while the player
 // is in a garage (Update runs regardless), so the hangar views stay
 // alive: rig sees ocean + bridge (+ fish/sharks below the deck),
-// sky sees flyers + pterodactyls, water sees submersibles + fish.
+// sky sees flyers + pteranodons, water sees submersibles + fish.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -254,7 +254,7 @@ namespace Groundfire
                 case Kind.Shark: return "Shark";
                 case Kind.Whale: return "Whale";
                 case Kind.Bird: return "Bird";
-                case Kind.Pterodactyl: return "Pterodactyl";
+                case Kind.Pterodactyl: return "Pteranodon";
                 case Kind.SkyFlyer: return "Sky Flyer";
                 case Kind.Submersible: return "Submersible";
                 case Kind.Deer: return "Deer";
@@ -650,6 +650,31 @@ namespace Groundfire
                     };
                     s.DoubleSided = new bool[] { true, true, true, true };
                     s.Emissive = new Color(0.10f, 0.35f, 0.50f);
+                    break;
+                case "Pteranodon": // Pteranodon by polyfork.dev, CC BY 4.0
+                    s.Name = "Pteranodon"; s.Folder = "Creatures/Pteranodon"; s.Height = 3.1817f;
+                    // 2026-12-07 (build #218 — Jesse: use a different
+                    // flying reptile): the Pterodactyl kind is now a real
+                    // Pteranodon — no artist-made pterodactyl exists free,
+                    // and Jesse chose a different flying reptile rather
+                    // than the paid Voxel Dinosaurs Pack. Spread soaring
+                    // pose baked from the model's own .mjs; 8 vertex-colour
+                    // clusters split into 8 groups, OBJ group order, colours
+                    // are the model's own (linear COLOR_0 -> sRGB).
+                    // Double-sided throughout: the source material is
+                    // double-sided and the wing membrane is thin.
+                    s.Colors = new Color[] {
+                        new Color(0.0000f, 0.0000f, 0.0000f), // 0 eye black
+                        new Color(0.2773f, 0.0000f, 0.0000f), // 1 eye mask very dark red
+                        new Color(0.6461f, 0.5948f, 0.4702f), // 2 claws brown
+                        new Color(0.6926f, 0.3886f, 0.2773f), // 3 membrane dark rust
+                        new Color(0.7354f, 0.3886f, 0.3886f), // 4 crest rust red
+                        new Color(0.7751f, 0.4702f, 0.3886f), // 5 crest-base red-brown
+                        new Color(0.9429f, 0.8475f, 0.7751f), // 6 body cream tan
+                        new Color(0.9429f, 0.8808f, 0.8124f), // 7 bill light cream
+                    };
+                    s.DoubleSided = new bool[] { true, true, true, true, true, true, true, true };
+                    s.Smoothness = 0.15f; // skin — rough, not glossy (build #218)
                     break;
                 case "VoidJellyfish": // Poly by Google, CC-BY 3.0
                     s.Name = "VoidJellyfish"; s.Folder = "Creatures/VoidJellyfish"; s.Height = 11.03f;
@@ -1099,14 +1124,15 @@ namespace Groundfire
             // Combine() blocks above STAY as fallback — LoadModelKind only
             // overwrites a kind's mesh when the model actually loads, so a
             // missing mesh can never silently delete the animals.
-            // Pterodactyl keeps its primitive: no good artist-made
-            // pterodactyl was found (see BUILD217_NOTES.md) — reported,
-            // not replaced with a wrong animal or an AI model.
+            // 2026-12-07 (build #218 — Jesse: use a different flying
+            // reptile): the Pterodactyl kind loads the real Pteranodon
+            // (polyfork.dev, CC BY 4.0) — see BUILD218_NOTES.md.
             LoadModelKind(Kind.Fish, "TerranFish");
             LoadModelKind(Kind.Shark, "TerranShark");
             LoadModelKind(Kind.Whale, "TerranWhale");
             LoadModelKind(Kind.Bird, "FlyingGull");
             LoadModelKind(Kind.SkyFlyer, "SkyFlyer");
+            LoadModelKind(Kind.Pterodactyl, "Pteranodon");
             // 2026-12-05 (build #139 — Jesse: green alien animals
             // in the Vossk homeworld only): the Vossk kinds load in
             // both worlds like every other real-model kind — only
@@ -1316,7 +1342,7 @@ namespace Groundfire
                     home.y - 10f + (float)rng.NextDouble() * 20f,
                     3f, 0.6f, rng, 90f);
             }
-            // Pterodactyls: mainland + a pair orbiting the sky station.
+            // Pteranodons: mainland + a pair orbiting the sky station.
             Spawn(Kind.Pterodactyl, new Vector3(0f, 120f, 0f),
                 100f, 0.05f, 120f, 6f, 0.25f, rng);
             Spawn(Kind.Pterodactyl, new Vector3(0f, 210f, 0f),

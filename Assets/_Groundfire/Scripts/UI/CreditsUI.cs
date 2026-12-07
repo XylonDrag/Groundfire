@@ -577,6 +577,11 @@ namespace Groundfire
             new CreditEntry("DOWNLOADED MODELS",
                 "Dragonfly (Sky Flyer)", "Poly by Google", "CC-BY 3.0",
                 "https://poly.pizza/m/1W4laTqRGyC", ""),
+            // 2026-12-07 (build #218 — Jesse: use a different flying
+            // reptile for the Pterodactyl). One NEW model lands here:
+            new CreditEntry("DOWNLOADED MODELS",
+                "Pteranodon (Pterodactyl)", "polyfork.dev", "CC BY 4.0",
+                "https://polyfork.dev/asset/pteranodon-base", ""),
             new CreditEntry("DOWNLOADED MODELS",
                 "Rocky Space Asteroid (space asteroid belt)", "Mint", "CC0 1.0",
                 "https://mint.gg/free-3d-models/rocky-space-asteroid", ""),
