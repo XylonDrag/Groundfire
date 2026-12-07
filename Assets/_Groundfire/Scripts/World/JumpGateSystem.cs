@@ -520,6 +520,34 @@ namespace Groundfire
         // (orange, see WorldTheme.GateDiscColor).
         private Material marsGateDiscMat;
 
+        // 2026-12-06 (build #195, Jesse — pulsing glow on every
+        // jump gate, in the gate's own colour): one additive halo
+        // quad per gate, 54 m across (1.5x the ring diameter),
+        // billboarded to the camera and pulsed in Update. Alpha
+        // 0.10 (dim) to 0.50 (bright) on a 2.4 s sine.
+        public const float GateGlowSize = 54f;
+        public const float GateGlowPulsePeriod = 2.4f;
+        public const float GateGlowPulseSpeed = 2f * Mathf.PI / GateGlowPulsePeriod;
+        public const float GateGlowBaseAlpha = 0.30f;
+        public const float GateGlowPulseAmp = 0.20f;
+
+        /// <summary>Every jump gate's glow, registered by
+        /// BuildGate (ground gates in Awake, return /
+        /// inter-world gates in SpaceEnvironment) and pulsed by
+        /// Update — one list, one updater, so a lazily built
+        /// world can never miss the effect. Cleared in Awake (a
+        /// scene reload rebuilds every gate).</summary>
+        private struct GlowEntry
+        {
+            public Transform transform;
+            public Material material;
+            public WorldId world;
+            public float phase;
+        }
+
+        private static System.Collections.Generic.List<GlowEntry> s_glowEntries =
+            new System.Collections.Generic.List<GlowEntry>();
+
         public static void Ensure()
         {
             if (instance != null)
@@ -621,6 +649,10 @@ namespace Groundfire
         {
             instance = this;
 
+            // 2026-12-06 (build #195): a scene reload rebuilds
+            // every gate — drop any glow registrations from the
+            // old scene (their GameObjects are gone with it).
+            s_glowEntries.Clear();
             // Ground gate: vertical ring at 300 m + cyan column to
             // the ground so it can be found from anywhere.
             BuildGate(GroundGatePosition, GroundGateYaw, "JumpGateGround", false, out groundGateDiscMat);
@@ -673,6 +705,11 @@ namespace Groundfire
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // ground gate's disc, same pulse.
             PulseGateDisc(marsGateDiscMat, WorldId.Mars, Time.time, 0f);
+
+            // 2026-12-06 (build #195): pulse every jump gate's
+            // glow — ground gates here, return / inter-world
+            // gates registered by BuildGate the same way.
+            PulseGateGlows(Time.time);
 
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
@@ -1294,9 +1331,10 @@ namespace Groundfire
         /// Builds a vertical jump gate: translucent energy disc
         /// across the opening, 4 emissive beacons floating on the
         /// rim, the world's emblem plaque as a floating sign
-        /// above the disc, and a trigger that fires when the
-        /// player flies through. Returns the disc material (own
-        /// instance, pulsed in Update).
+        /// above the disc, a pulsing additive glow halo in the
+        /// gate's own colour (build #195), and a trigger that
+        /// fires when the player flies through. Returns the disc
+        /// material (own instance, pulsed in Update).
         /// 2026-12-05 (build #154, Jesse): the black torus ring
         /// is gone from every gate in the game — the gate is the
         /// disc + beacons + plaque now. BuildTorusMesh stays for
@@ -1364,6 +1402,35 @@ namespace Groundfire
             // as the disc texture. A missing emblem texture means
             // no plaque — never a broken gate.
             BuildEmblemPlaque(root, world);
+
+            // 2026-12-06 (build #195, Jesse — pulsing glow on
+            // every jump gate, in the gate's own colour): a soft
+            // halo quad around the ring, additive, billboarded to
+            // the camera and pulsed in Update. The annulus texture
+            // leaves the disc's centre clear, so the gate image
+            // reads untouched; the plaque is opaque and writes
+            // depth, so the glow can never paint over it. Visual
+            // only — no collider, and the trigger and jump code
+            // below are untouched. Phase follows the disc
+            // convention (ground 0, space 1.3).
+            Material glowMat = MakeAdditiveGlow(WorldTheme.GateDiscColor(world, GateGlowBaseAlpha));
+            if (glowMat != null)
+            {
+                GameObject glow = new GameObject("Glow");
+                glow.transform.SetParent(root.transform, false);
+                glow.transform.localScale = new Vector3(GateGlowSize, GateGlowSize, 1f);
+                MeshFilter glowMf = glow.AddComponent<MeshFilter>();
+                glowMf.sharedMesh = BuildPlaqueMesh();
+                MeshRenderer glowMr = glow.AddComponent<MeshRenderer>();
+                glowMr.sharedMaterial = glowMat;
+                s_glowEntries.Add(new GlowEntry
+                {
+                    transform = glow.transform,
+                    material = glowMat,
+                    world = world,
+                    phase = (isReturnGate || isInterWorldGate) ? 1.3f : 0f,
+                });
+            }
 
             // Trigger: a sphere at the ring centre. The player only
             // needs to pass near the middle of the opening.
@@ -1633,6 +1700,144 @@ namespace Groundfire
             {
                 float a = plainBase + plainAmp * Mathf.Sin(time * 1.6f + phase);
                 discMat.SetColor("_BaseColor", WorldTheme.GateDiscColor(world, a));
+            }
+        }
+
+        // --- jump gate glow (build #195) ---
+        //
+        // One additive halo quad per gate, built by BuildGate and
+        // pulsed by Update. The halo is a radial annulus: bright
+        // at the 18 m ring, transparent over the disc image's
+        // centre and fading out past the ring, so the glow hugs
+        // the rim and never washes out the picture or the plaque.
+        // The quad is billboarded to the camera (a static quad in
+        // the gate plane would vanish edge-on, and the gates are
+        // navigation landmarks that must read from every angle).
+        // The colour is the gate's own colour — GateDiscColor for
+        // the world the gate stands in — and only the alpha
+        // pulses, so the hue never drifts.
+
+        private static Texture2D s_glowTexture;
+
+        /// <summary>
+        /// The glow halo texture, generated once and shared by
+        /// every gate (only the material colour differs per
+        /// world): white, alpha = the annulus profile in
+        /// GlowTextureAlpha. Mipmapped + bilinear so the halo
+        /// stays soft at range instead of shimmering.
+        /// </summary>
+        public static Texture2D GetGlowTexture()
+        {
+            if (s_glowTexture != null)
+            {
+                return s_glowTexture;
+            }
+            const int size = 256;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size - 0.5f;
+                    float dy = (y + 0.5f) / size - 0.5f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    px[y * size + x] = new Color(1f, 1f, 1f, GlowTextureAlpha(d));
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(true, false);
+            s_glowTexture = tex;
+            return tex;
+        }
+
+        /// <summary>
+        /// The halo's radial profile (d = distance from the quad
+        /// centre in UV units; 0.5 = the quad edge = 27 m, so
+        /// d 0.333 is the 18 m ring): transparent inside 8.1 m
+        /// (the disc image's centre is never touched), full
+        /// strength across the rim band 15.1–21.6 m, fading to
+        /// transparent at the 27 m edge.
+        /// </summary>
+        internal static float GlowTextureAlpha(float d)
+        {
+            return Mathf.SmoothStep(0.15f, 0.28f, d)
+                * (1f - Mathf.SmoothStep(0.40f, 0.50f, d));
+        }
+
+        /// <summary>
+        /// Fresh additive URP Unlit material for a gate glow (own
+        /// instance — Update mutates the alpha every frame, so it
+        /// must NOT come from the shared WorldMaterials cache).
+        /// Additive (SrcAlpha / One) so the halo brightens what
+        /// is behind it without ever hiding it; ZWrite off,
+        /// depth test on (the opaque plaque occludes it); drawn
+        /// one queue step after the disc so the order is fixed.
+        /// </summary>
+        public static Material MakeAdditiveGlow(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (shader == null)
+            {
+                return null;
+            }
+            Material mat = new Material(shader);
+            mat.SetTexture("_BaseMap", GetGlowTexture());
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 1;
+            return mat;
+        }
+
+        /// <summary>
+        /// The glow's pulse: a 2.4 s sine, alpha 0.10 (dim) to
+        /// 0.50 (bright) around the 0.30 base. Same phase
+        /// convention as the disc pulse (ground 0, space 1.3).
+        /// </summary>
+        public static float GateGlowAlpha(float time, float phase)
+        {
+            return GateGlowBaseAlpha + GateGlowPulseAmp * Mathf.Sin(time * GateGlowPulseSpeed + phase);
+        }
+
+        /// <summary>
+        /// Pulses every registered gate glow: the material alpha
+        /// from GateGlowAlpha (the RGB stays the gate's own colour
+        /// from GateDiscColor) and the quad billboarded to face
+        /// the main camera, so the halo reads from every angle.
+        /// Dead entries (a destroyed gate) are pruned.
+        /// </summary>
+        private static void PulseGateGlows(float time)
+        {
+            Camera cam = Camera.main;
+            for (int i = s_glowEntries.Count - 1; i >= 0; i--)
+            {
+                GlowEntry e = s_glowEntries[i];
+                if (e.transform == null || e.material == null)
+                {
+                    s_glowEntries.RemoveAt(i);
+                    continue;
+                }
+                e.material.SetColor("_BaseColor",
+                    WorldTheme.GateDiscColor(e.world, GateGlowAlpha(time, e.phase)));
+                if (cam != null)
+                {
+                    Vector3 toCam = cam.transform.position - e.transform.position;
+                    if (toCam.sqrMagnitude > 0.01f)
+                    {
+                        e.transform.rotation = Quaternion.LookRotation(toCam);
+                    }
+                }
             }
         }
 
