@@ -108,16 +108,31 @@ namespace Groundfire
     ///     fitted beam (see TractorBeamRayColor /
     ///     TractorBeamRayWidth); GoF2 publishes no beam colours,
     ///     so the four hues are Groundfire choices, none of them
-    ///     the drill beam's gold. The ray follows the actual
-    ///     collection: the lock-time / automatic differences are
-    ///     still NOT modelled (#188), so all four beams show the
-    ///     ray while fragments home and differ only in colour /
-    ///     width. No beam fitted, or nothing homing, means no ray.
-    ///     The catalogue has exactly four tractor beams, all
-    ///     GoF2 (AB-1 Retractor, AB-2 Glue Gun, AB-3 Kingfisher,
-    ///     AB-4 Octopus) — no Deep / Space Commander tractor beam
-    ///     exists in the catalogue, so there is no per-game
-    ///     distinction to make.
+    ///     the drill beam's gold. No beam fitted, or nothing
+    ///     homing, means no ray. The catalogue has exactly four
+    ///     tractor beams, all GoF2 (AB-1 Retractor, AB-2 Glue
+    ///     Gun, AB-3 Kingfisher, AB-4 Octopus) — no Deep / Space
+    ///     Commander tractor beam exists in the catalogue, so
+    ///     there is no per-game distinction to make.
+    ///   - Tractor beam collection speed (build #194, Jesse:
+    ///     "Ok have them differ in speed for collecting the
+    ///     ore"): the lock-time / automatic differences are now
+    ///     modelled — manual beams take their GoF2 lock time
+    ///     (items_42 fid 24: Retractor 4.0 s, Glue Gun 1.8 s)
+    ///     before the pieces start homing, and the pieces home
+    ///     at a per-beam speed (Retractor 0.5x, Glue Gun 0.75x,
+    ///     Kingfisher 1.0x, Octopus 1.5x — Groundfire numbers,
+    ///     GoF2 publishes no homing speed, so the ladder follows
+    ///     the beams' tier/price order). Automatic beams lock
+    ///     instantly. The arcs are enforced (items_42 fid 23:
+    ///     Kingfisher front arc only, Octopus 360°; manual beams
+    ///     have no arc in the GoF2 data — fid 23 = 0 is
+    ///     "manual", not an arc — so their only limit is the
+    ///     lock + speed). The ray follows each beam's own timing:
+    ///     a manual beam's ray is up during its lock, an auto
+    ///     beam's ray starts at once, and every ray stays up
+    ///     while its fragment homes. Ordering: Retractor slowest,
+    ///     Octopus fastest. Amounts and cargo rules unchanged.
     ///   - Ore is banked while drilling and enters cargo when the
     ///     operation ends (GoF2: ore reaches the hold only when you
     ///     stop or finish), so a stability collapse loses it all.
@@ -449,6 +464,9 @@ namespace Groundfire
             }
             int pieceCount = Random.Range(5, 7);
             bool beam = byDamage && AsteroidMining.TractorBeamFitted();
+            EquipmentDef beamDef = beam
+                ? AsteroidMining.FittedTractorBeam() : null;
+            string beamId = beamDef != null ? beamDef.Id : null;
             int collectable = beam ? Mathf.FloorToInt(OreRemaining) : 0;
             GameManager gm = GameManager.Instance;
             bool playerNear = gm != null && gm.PlayerVehicle != null
@@ -464,7 +482,8 @@ namespace Groundfire
                 int share = batch != null
                     ? baseShare + (i < remainder ? 1 : 0) : 0;
                 AsteroidFragment.Spawn(mesh, mat,
-                    transform.position, baseScale, share, Ore, batch);
+                    transform.position, baseScale, share, Ore, batch,
+                    beamId);
             }
         }
 
@@ -540,6 +559,18 @@ namespace Groundfire
         private Vector3 startScale;
         private bool resolved;
 
+        /// <summary>Build #194: this fragment's beam profile,
+        /// snapshotted from the beam fitted when the rock
+        /// shattered — changing the fitted beam mid-flight does
+        /// not re-time pieces already in the air. lockTimer
+        /// counts the beam's GoF2 lock time down (manual beams
+        /// only; automatic beams start at 0); homingSpeedFactor
+        /// scales the homing speed + acceleration; arcHalfAngleDeg
+        /// is the collection cone around the ship's nose.</summary>
+        private float lockTimer;
+        private float homingSpeedFactor = 1f;
+        private float arcHalfAngleDeg = 180f;
+
         /// <summary>Build #193: this fragment's tractor beam ray
         /// (created lazily on the first homing frame, destroyed
         /// with the fragment). Null until the fragment first
@@ -552,7 +583,7 @@ namespace Groundfire
 
         public static AsteroidFragment Spawn(Mesh mesh, Material material,
             Vector3 centre, Vector3 parentScale, int oreTons,
-            CommodityId ore, ShatterBatch batch)
+            CommodityId ore, ShatterBatch batch, string beamId)
         {
             GameObject go = new GameObject("AsteroidFragment");
             go.transform.position = centre
@@ -573,6 +604,14 @@ namespace Groundfire
             frag.Ore = ore;
             frag.OreTons = oreTons;
             frag.Batch = batch;
+            // Build #194: the beam profile is snapshotted here,
+            // from the beam fitted when the rock shattered.
+            frag.lockTimer =
+                AsteroidMining.TractorBeamLockSeconds(beamId);
+            frag.homingSpeedFactor =
+                AsteroidMining.TractorBeamHomingSpeedFactor(beamId);
+            frag.arcHalfAngleDeg =
+                AsteroidMining.TractorBeamArcHalfAngleDeg(beamId);
             return frag;
         }
 
@@ -586,7 +625,21 @@ namespace Groundfire
             GameManager gm = GameManager.Instance;
             Transform ship = gm != null && gm.PlayerVehicle != null
                 ? gm.PlayerVehicle.transform : null;
+            // Build #194: the beam locks first, then the fragment
+            // homes — manual beams (Retractor 4.0 s, Glue Gun
+            // 1.8 s) sit out their GoF2 lock time drifting before
+            // they start homing; automatic beams start at once.
+            // The lock ticks whenever a batch exists (a beam is
+            // fitted and the player was in reach at the shatter),
+            // even while the fragment is out of the beam's arc.
+            bool locking = Batch != null && lockTimer > 0f;
+            if (locking)
+            {
+                lockTimer -= Time.deltaTime;
+            }
             bool homing = Batch != null && ship != null
+                && lockTimer <= 0f
+                && InBeamArc(ship)
                 && Vector3.Distance(transform.position, ship.position)
                     <= CollectRange;
             if (homing)
@@ -598,10 +651,16 @@ namespace Groundfire
                     Collect();
                     return;
                 }
+                // Build #194: homing speed + acceleration scale
+                // with the fitted beam (Retractor 0.5x, Glue Gun
+                // 0.75x, Kingfisher 1.0x — the #188 speed —,
+                // Octopus 1.5x), so the four beams collect at
+                // visibly different speeds.
                 Vector3 desired = toShip.normalized
-                    * Mathf.Min(120f, 25f + dist * 0.6f);
+                    * Mathf.Min(120f, 25f + dist * 0.6f)
+                    * homingSpeedFactor;
                 velocity = Vector3.MoveTowards(velocity, desired,
-                    60f * Time.deltaTime);
+                    60f * homingSpeedFactor * Time.deltaTime);
             }
             transform.position += velocity * Time.deltaTime;
             transform.Rotate(spinAxis, spinSpeed * Time.deltaTime,
@@ -618,23 +677,47 @@ namespace Groundfire
                 float f = Mathf.Clamp01(life / FadeSeconds);
                 transform.localScale = startScale * f;
             }
-            // Build #193: the ray follows the fragment while it
-            // homes to the ship, and goes dark the moment it
-            // stops homing. Collect()/Expire() destroy the whole
+            // Build #193 + #194: the ray follows the fragment's
+            // beam — up while the beam is locking onto it (manual
+            // beams) and while it homes, dark the moment it
+            // stops. Collect()/Expire() destroy the whole
             // GameObject, ray included, so there is nothing to
             // clean up here.
-            UpdateRay(homing);
+            UpdateRay(locking || homing);
         }
 
-        /// <summary>Build #193: keep this fragment's tractor beam
-        /// ray on the ship-to-fragment line while it homes, off
-        /// otherwise. The ray is created lazily on the first
-        /// homing frame so a fragment that never homes (no beam,
-        /// out of reach, mining-finish / stability pieces) never
-        /// builds one.</summary>
-        private void UpdateRay(bool homing)
+        /// <summary>Build #194: is this fragment inside the fitted
+        /// beam's collection arc? The angle is measured from the
+        /// ship's nose to the fragment; 180° (manual beams,
+        /// Octopus) is every direction, so only Kingfisher's 60°
+        /// front cone ever answers false. A fragment at the ship
+        /// itself counts as in arc.</summary>
+        private bool InBeamArc(Transform ship)
         {
-            if (!homing)
+            if (arcHalfAngleDeg >= 180f || ship == null)
+            {
+                return true;
+            }
+            Vector3 toFrag = transform.position - ship.position;
+            if (toFrag.sqrMagnitude < 0.01f)
+            {
+                return true;
+            }
+            return Vector3.Angle(ship.forward, toFrag)
+                <= arcHalfAngleDeg;
+        }
+
+        /// <summary>Build #193 + #194: keep this fragment's
+        /// tractor beam ray on the ship-to-fragment line while
+        /// the beam is locking onto it (manual beams) or homing
+        /// it in, off otherwise. The ray is created lazily on
+        /// the first frame it is needed, so a fragment that
+        /// never locks or homes (no beam, out of reach, mining-
+        /// finish / stability pieces, or out of Kingfisher's
+        /// front arc) never builds one.</summary>
+        private void UpdateRay(bool rayOn)
+        {
+            if (!rayOn)
             {
                 if (ray != null)
                 {
@@ -985,8 +1068,9 @@ namespace Groundfire
         /// (colour / width follow the fitted beam). The
         /// lock-time / automatic differences between the four
         /// beams are GoF2 data (items_42 fid 23 automatic, fid
-        /// 24 lock time) but are NOT modelled: any fitted beam
-        /// collects.</summary>
+        /// 24 lock time) and ARE modelled since build #194: see
+        /// TractorBeamLockSeconds / TractorBeamHomingSpeedFactor
+        /// / TractorBeamArcHalfAngleDeg.</summary>
         public static EquipmentDef FittedTractorBeam()
         {
             List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
@@ -1025,7 +1109,7 @@ namespace Groundfire
             }
         }
 
-        /// <summary>Build #193: the tractor beam ray's width for
+        /// <summary>Build #194: the tractor beam ray's width for
         /// a fitted beam id — it rises with the beam's tier
         /// (Retractor thinnest, Octopus widest), so the ray reads
         /// as that beam even at a glance. Unknown / null id falls
@@ -1044,6 +1128,89 @@ namespace Groundfire
                     return 0.22f;
                 default:
                     return 0.15f;
+            }
+        }
+
+        /// <summary>Build #194 (Jesse: "Ok have them differ in
+        /// speed for collecting the ore"): the lock time a fitted
+        /// tractor beam takes before shattered pieces start
+        /// homing to the ship, in seconds. GoF2 data, items_42
+        /// fid 24 (milliseconds): Retractor 4000, Glue Gun
+        /// 1800, Kingfisher 0, Octopus 0 — the two automatic
+        /// beams lock instantly. The lock is per shatter: every
+        /// fragment of one shattered rock starts homing together
+        /// once the lock completes. Unknown / null id locks
+        /// instantly (a fragment never homes without a fitted
+        /// beam anyway, so the value is unreachable then).</summary>
+        public static float TractorBeamLockSeconds(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_068": // AB-1 Retractor — manual, 4.0 s
+                    return 4.0f;
+                case "gof2_069": // AB-2 Glue Gun — manual, 1.8 s
+                    return 1.8f;
+                case "gof2_070": // AB-3 Kingfisher — automatic
+                case "gof2_194": // AB-4 Octopus — automatic
+                default:
+                    return 0f;
+            }
+        }
+
+        /// <summary>Build #194: the homing-speed factor for a
+        /// fitted tractor beam — it multiplies the fragment's
+        /// homing speed and acceleration (base: 120 m/s max,
+        /// 60 /s accel, the #188 values). Groundfire numbers:
+        /// GoF2 publishes no homing speed, so the ladder follows
+        /// the beams' tier / price order — Retractor slowest,
+        /// Octopus fastest — with Kingfisher at today's speed so
+        /// the #188 behaviour is the middle of the ladder, not
+        /// the top. Retractor 150,000 cr → 0.5x; Glue Gun
+        /// 450,000 cr → 0.75x; Kingfisher 1,125,000 cr → 1.0x;
+        /// Octopus 3,093,750 cr → 1.5x. Unknown / null id is
+        /// 1.0x (unreachable without a fitted beam).</summary>
+        public static float TractorBeamHomingSpeedFactor(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_068": // AB-1 Retractor
+                    return 0.5f;
+                case "gof2_069": // AB-2 Glue Gun
+                    return 0.75f;
+                case "gof2_070": // AB-3 Kingfisher
+                    return 1.0f;
+                case "gof2_194": // AB-4 Octopus
+                    return 1.5f;
+                default:
+                    return 1.0f;
+            }
+        }
+
+        /// <summary>Build #194: the collection arc half-angle in
+        /// degrees for a fitted tractor beam — a fragment only
+        /// homes when it sits within this angle of the ship's
+        /// nose. GoF2 data, items_42 fid 23: Kingfisher = 1
+        /// (automatic, front arc) → 60° half-angle, a 120°
+        /// forward cone (the cone width is a Groundfire number —
+        /// GoF2 names the arc but publishes no angle); Octopus
+        /// = 2 (automatic, 360°) → 180°, every direction. The
+        /// manual beams are 180° too: fid 23 = 0 is "manual",
+        /// not an arc — the GoF2 data gives them no arc limit,
+        /// so their only limit is the lock + speed. A fragment
+        /// outside the arc keeps drifting (and its lock keeps
+        /// ticking); it starts homing the moment it drifts into
+        /// the arc. Unknown / null id is 180°.</summary>
+        public static float TractorBeamArcHalfAngleDeg(string beamId)
+        {
+            switch (beamId)
+            {
+                case "gof2_070": // AB-3 Kingfisher — front arc
+                    return 60f;
+                case "gof2_068": // AB-1 Retractor — manual
+                case "gof2_069": // AB-2 Glue Gun — manual
+                case "gof2_194": // AB-4 Octopus — 360°
+                default:
+                    return 180f;
             }
         }
 
