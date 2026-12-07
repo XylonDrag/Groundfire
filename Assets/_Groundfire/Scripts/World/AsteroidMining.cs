@@ -84,9 +84,14 @@ namespace Groundfire
     ///     missiles only chase a locked NPC and turrets only engage
     ///     hostile NPCs, so primaries are the weapon path (GoF1's
     ///     "any weapon or missile" line is noted, not followed).
-    ///   - No tractor beam: shooting a class-A rock to destruction
-    ///     yields no core (GoF2's ~50% core drop needs a tractor
-    ///     beam to collect it) — a follow-up, not built here.
+    ///   - Tractor beam (build #188, Jesse): shooting a rock to
+    ///     destruction shatters it into 5-6 pieces and a fitted
+    ///     tractor beam pulls the pieces' ore into cargo (GoF2:
+    ///     a destroyed rock "sometimes leav[es] a piece for the
+    ///     tractor beam"). Without a beam the pieces drift away
+    ///     and the ore is lost with them. The class-A core stays
+    ///     drill-only: a shattered class-A rock yields ore, never
+    ///     its core.
     ///   - Ore is banked while drilling and enters cargo when the
     ///     operation ends (GoF2: ore reaches the hold only when you
     ///     stop or finish), so a stability collapse loses it all.
@@ -105,6 +110,17 @@ namespace Groundfire
         /// <summary>Destroyed rocks come back after this long, with a
         /// fresh class and ore, so the belt stays at 24.</summary>
         public const float RespawnDelay = 120f;
+
+        /// <summary>Build #188 (Jesse): a rock shatters after this
+        /// many weapon hits land on it — 3 shots, whatever the HP
+        /// says. A "hit" is one weapon shot landing (VehicleWeapon
+        /// .Shoot → ApplyDamage; player and NPC shots share the
+        /// path; twin guns count per barrel). Collision is NOT a
+        /// hit: the controller's push-out shoves the ship out with
+        /// no damage anywhere in the game, so a ship resting
+        /// against a rock (like Jesse's drilling screenshot) never
+        /// shatters it.</summary>
+        public const int HitsToShatter = 3;
 
         private const float CollapseDuration = 0.55f;
         private const float ShotsToBreak = 10f;
@@ -141,6 +157,11 @@ namespace Groundfire
 
         public float MaxHp { get; private set; }
         public float Hp { get; private set; }
+
+        /// <summary>Build #188: weapon hits landed on this rock
+        /// since it spawned (or respawned). At HitsToShatter the
+        /// rock shatters into 5-6 pieces.</summary>
+        public int HitCount { get; private set; }
         public float Stability { get; set; }
         public bool IsIntact { get; private set; }
         public bool IsCollapsing { get; private set; }
@@ -223,6 +244,7 @@ namespace Groundfire
             // use the same path, so NPCs break rocks too (GoF2).
             MaxHp = ShotsToBreak * PlayerGunDamage() * baseScale.x;
             Hp = MaxHp;
+            HitCount = 0;
             Stability = 100f;
             IsIntact = true;
             IsCollapsing = false;
@@ -255,28 +277,41 @@ namespace Groundfire
         }
 
         /// <summary>Weapon hit (VehicleWeapon.Shoot — player and NPC
-        /// shots share the path). byPlayer gates the "no ore" toast:
-        /// NPCs breaking a rock the player never saw say nothing.</summary>
+        /// shots share the path). One call is one hit: each shot
+        /// that lands counts, twin guns per barrel. At 3 hits the
+        /// rock shatters into 5-6 pieces (build #188, Jesse),
+        /// whatever the HP says; emptying the HP first shatters it
+        /// the same way. byPlayer gates the "no ore" toast: NPCs
+        /// breaking a rock the player never saw say nothing.</summary>
         public void ApplyDamage(float amount, bool byPlayer)
         {
             if (!IsIntact || IsCollapsing || amount <= 0f)
             {
                 return;
             }
+            HitCount++;
             Hp -= amount;
-            if (Hp <= 0f)
+            if (HitCount >= HitsToShatter || Hp <= 0f)
             {
                 Collapse(true, byPlayer);
             }
         }
 
-        /// <summary>Breaks the rock apart: the collider goes off at
-        /// once (no more push-out, no more raycast hits), the mesh
-        /// shrinks away over half a second, then the rock is gone
-        /// until its respawn timer fires. byDamage + byPlayer shows
-        /// the "no ore" lesson once — shooting a rock yields nothing
-        /// without a drill (GoF2 needs a tractor beam for the piece
-        /// a destroyed rock leaves behind).</summary>
+        /// <summary>Breaks the rock apart into 5-6 pieces (build
+        /// #188, Jesse): the collider goes off at once (no more
+        /// push-out, no more raycast hits), the mesh shrinks away
+        /// over half a second, then the rock is gone until its
+        /// respawn timer fires. The pieces fly out of the collapse
+        /// on every path — shot apart, mined out, or stability
+        /// collapsed — so a mined asteroid explodes into pieces
+        /// just like a shot one. Only a damage-shatter with a
+        /// tractor beam fitted puts ore in the pieces (see
+        /// SpawnFragments): mining-finish pieces carry nothing
+        /// (the ore is already in cargo) and stability-collapse
+        /// pieces carry nothing (the banked ore is lost). byDamage
+        /// + byPlayer shows the "no ore" lesson once, and only
+        /// when no tractor beam is fitted — with a beam the ore
+        /// IS recovered, so the lesson would be wrong.</summary>
         public void Collapse(bool byDamage, bool byPlayer)
         {
             if (!IsIntact || IsCollapsing)
@@ -288,16 +323,61 @@ namespace Groundfire
             DestroyedByDamage = byDamage;
             collapseTimer = CollapseDuration;
             collapseStartScale = transform.localScale;
+            SpawnFragments(byDamage);
             if (sphereCollider != null)
             {
                 sphereCollider.enabled = false;
             }
             AudioManager.PlayExplosion();
-            if (byDamage && byPlayer && !playerDestroyToastShown)
+            if (byDamage && byPlayer && !playerDestroyToastShown
+                && !AsteroidMining.TractorBeamFitted())
             {
                 playerDestroyToastShown = true;
                 AsteroidMining.ShowToast(
-                    "Asteroid destroyed — no ore recovered. Fit a mining drill to extract ore.", 4f);
+                    "Asteroid destroyed — no ore recovered. Fit a mining drill to extract ore, or a tractor beam to collect the pieces.", 4f);
+            }
+        }
+
+        /// <summary>Spawns the 5-6 fragments of a collapse (build
+        /// #188). The count is rolled per collapse (5 or 6). A
+        /// damage-shatter with a tractor beam fitted puts the
+        /// rock's remaining ore in the pieces, split as evenly as
+        /// possible (whole tons; the remainder goes one ton each
+        /// to the first pieces), but only when the player's ship
+        /// is close enough for the beam to reach (1500 m) — an NPC
+        /// breaking a rock the player never saw leaves visual-only
+        /// pieces, no cross-map collection. The drill's yield cap
+        /// does NOT apply here: the pieces hold whatever ore is
+        /// still in the rock, drilled or not. The class-A core is
+        /// never in the pieces (drill-only).</summary>
+        private void SpawnFragments(bool byDamage)
+        {
+            MeshFilter mf = GetComponent<MeshFilter>();
+            Mesh mesh = mf != null ? mf.sharedMesh : null;
+            Material mat = meshRenderer != null
+                ? meshRenderer.sharedMaterial : null;
+            if (mesh == null || mat == null)
+            {
+                return;
+            }
+            int pieceCount = Random.Range(5, 7);
+            bool beam = byDamage && AsteroidMining.TractorBeamFitted();
+            int collectable = beam ? Mathf.FloorToInt(OreRemaining) : 0;
+            GameManager gm = GameManager.Instance;
+            bool playerNear = gm != null && gm.PlayerVehicle != null
+                && Vector3.Distance(transform.position,
+                    gm.PlayerVehicle.transform.position)
+                    <= AsteroidFragment.CollectRange;
+            ShatterBatch batch = (beam && collectable > 0 && playerNear)
+                ? new ShatterBatch(Ore, pieceCount) : null;
+            int baseShare = batch != null ? collectable / pieceCount : 0;
+            int remainder = batch != null ? collectable % pieceCount : 0;
+            for (int i = 0; i < pieceCount; i++)
+            {
+                int share = batch != null
+                    ? baseShare + (i < remainder ? 1 : 0) : 0;
+                AsteroidFragment.Spawn(mesh, mat,
+                    transform.position, baseScale, share, Ore, batch);
             }
         }
 
@@ -335,6 +415,213 @@ namespace Groundfire
             float shrink = MinShrinkScale + (1f - MinShrinkScale)
                 * Mathf.Clamp01(OreRemaining / OreMax);
             transform.localScale = baseScale * shrink;
+        }
+    }
+
+    /// <summary>
+    /// One shattered-rock fragment (build #188, Jesse): 5-6 of
+    /// these fly out whenever a rock collapses — shot apart (3
+    /// hits), mined out, or stability-collapsed. Visual only: no
+    /// collider, so the gun raycast and the ship push-out both pass
+    /// straight through them, and flying into one collects
+    /// nothing. A fragment carries a share of the rock's remaining
+    /// ore, but only a damage-shatter with a tractor beam fitted
+    /// collects it: the pieces home to the player's ship (the beam
+    /// pulls them in) and each one banks its share into cargo on
+    /// arrival, under the usual capacity rule (what fits goes in,
+    /// the rest is left behind). Without a beam the pieces drift
+    /// and fade with the ore still in them (GoF2: the piece is
+    /// "for the tractor beam" — no beam, no pickup). Mining-finish
+    /// and stability-collapse pieces carry no ore: the ore is
+    /// already in cargo, or lost with the collapse (GoF2).
+    /// </summary>
+    public class AsteroidFragment : MonoBehaviour
+    {
+        /// <summary>Beam reach for collection: beyond this the
+        /// pieces never home (an NPC breaking a rock far from the
+        /// player leaves visual-only pieces).</summary>
+        public const float CollectRange = 1500f;
+
+        private const float LifeSeconds = 10f;
+        private const float CollectRadius = 6f;
+        private const float FadeSeconds = 1.5f;
+
+        private Vector3 velocity;
+        private Vector3 spinAxis;
+        private float spinSpeed;
+        private float life;
+        private Vector3 startScale;
+        private bool resolved;
+
+        public CommodityId Ore { get; private set; }
+        public int OreTons { get; private set; }
+        public ShatterBatch Batch { get; private set; }
+
+        public static AsteroidFragment Spawn(Mesh mesh, Material material,
+            Vector3 centre, Vector3 parentScale, int oreTons,
+            CommodityId ore, ShatterBatch batch)
+        {
+            GameObject go = new GameObject("AsteroidFragment");
+            go.transform.position = centre
+                + Random.insideUnitSphere * parentScale.x * 9f;
+            go.transform.rotation = Random.rotation;
+            float s = parentScale.x * Random.Range(0.22f, 0.42f);
+            go.transform.localScale = Vector3.one * s;
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            AsteroidFragment frag = go.AddComponent<AsteroidFragment>();
+            frag.startScale = go.transform.localScale;
+            frag.velocity = Random.onUnitSphere * Random.Range(4f, 10f);
+            frag.spinAxis = Random.onUnitSphere;
+            frag.spinSpeed = Random.Range(20f, 90f);
+            frag.life = LifeSeconds;
+            frag.Ore = ore;
+            frag.OreTons = oreTons;
+            frag.Batch = batch;
+            return frag;
+        }
+
+        private void Update()
+        {
+            if (resolved)
+            {
+                return;
+            }
+            life -= Time.deltaTime;
+            GameManager gm = GameManager.Instance;
+            Transform ship = gm != null && gm.PlayerVehicle != null
+                ? gm.PlayerVehicle.transform : null;
+            bool homing = Batch != null && ship != null
+                && Vector3.Distance(transform.position, ship.position)
+                    <= CollectRange;
+            if (homing)
+            {
+                Vector3 toShip = ship.position - transform.position;
+                float dist = toShip.magnitude;
+                if (dist <= CollectRadius)
+                {
+                    Collect();
+                    return;
+                }
+                Vector3 desired = toShip.normalized
+                    * Mathf.Min(120f, 25f + dist * 0.6f);
+                velocity = Vector3.MoveTowards(velocity, desired,
+                    60f * Time.deltaTime);
+            }
+            transform.position += velocity * Time.deltaTime;
+            transform.Rotate(spinAxis, spinSpeed * Time.deltaTime,
+                Space.Self);
+            if (life <= 0f)
+            {
+                Expire();
+                return;
+            }
+            // Shrink away in the last stretch of life (drifters
+            // fade; homing pieces are collected long before this).
+            if (life < FadeSeconds)
+            {
+                float f = Mathf.Clamp01(life / FadeSeconds);
+                transform.localScale = startScale * f;
+            }
+        }
+
+        private void Collect()
+        {
+            resolved = true;
+            int added = 0;
+            int lost = 0;
+            EconomyManager economy = EconomyManager.Instance;
+            if (economy != null && OreTons > 0)
+            {
+                int free = economy.CargoCapacity - economy.CargoUsed;
+                if (free < 0)
+                {
+                    free = 0;
+                }
+                added = Mathf.Min(OreTons, free);
+                lost = OreTons - added;
+                if (added > 0)
+                {
+                    economy.AddCargo(Ore, added);
+                }
+            }
+            else
+            {
+                lost = OreTons;
+            }
+            if (Batch != null)
+            {
+                Batch.Resolve(added, lost, 0);
+            }
+            Destroy(gameObject);
+        }
+
+        private void Expire()
+        {
+            resolved = true;
+            if (Batch != null)
+            {
+                Batch.Resolve(0, 0, OreTons);
+            }
+            Destroy(gameObject);
+        }
+    }
+
+    /// <summary>
+    /// One shatter's collection tally (build #188): the fragments
+    /// of a single damage-shattered rock report back here, and the
+    /// batch toasts once when the last fragment resolves — ore
+    /// recovered, cargo-full leftovers, and pieces that drifted
+    /// away. One batch per shatter; a rock shattered far from the
+    /// player gets no batch at all (visual-only pieces).
+    /// </summary>
+    public class ShatterBatch
+    {
+        public CommodityId Ore { get; private set; }
+        private int remaining;
+        private int collected;
+        private int lostFull;
+        private int lostDrifted;
+        private bool toasted;
+
+        public ShatterBatch(CommodityId ore, int pieceCount)
+        {
+            Ore = ore;
+            remaining = pieceCount;
+        }
+
+        public void Resolve(int added, int lostCapacity, int lostDrift)
+        {
+            if (toasted)
+            {
+                return;
+            }
+            collected += added;
+            lostFull += lostCapacity;
+            lostDrifted += lostDrift;
+            remaining--;
+            if (remaining > 0)
+            {
+                return;
+            }
+            toasted = true;
+            if (collected <= 0 && lostFull <= 0 && lostDrifted <= 0)
+            {
+                return;
+            }
+            string msg = "Tractor beam recovered +" + collected + " t "
+                + CommodityData.DisplayName(Ore) + ".";
+            if (lostFull > 0)
+            {
+                msg += " Cargo full — " + lostFull + " t left behind.";
+            }
+            if (lostDrifted > 0)
+            {
+                msg += " " + lostDrifted + " t drifted away.";
+            }
+            AsteroidMining.ShowToast(msg, 5f);
         }
     }
 
@@ -523,6 +810,23 @@ namespace Groundfire
                 return null;
             }
             return fitted[0];
+        }
+
+        /// <summary>Build #188: any tractor beam fitted on the
+        /// current vehicle (AB-1 Retractor / AB-2 Glue Gun / AB-3
+        /// Kingfisher / AB-4 Octopus — EquipmentCategory
+        /// .TractorBeam)? Used by the shatter path (ore collection
+        /// from the pieces) and the "no ore" lesson toast. The
+        /// lock-time / automatic differences between the four beams
+        /// are GoF2 data (items_42 fid 23 automatic, fid 24 lock
+        /// time) but are NOT modelled: any fitted beam collects.
+        /// </summary>
+        public static bool TractorBeamFitted()
+        {
+            List<EquipmentDef> fitted = EquipmentLoadoutStore.FittedOfCategory(
+                EquipmentLoadoutStore.KeyForCurrentVehicle(),
+                EquipmentCategory.TractorBeam);
+            return fitted != null && fitted.Count > 0;
         }
 
         private Asteroid NearestRockInRange(Vector3 playerPos)

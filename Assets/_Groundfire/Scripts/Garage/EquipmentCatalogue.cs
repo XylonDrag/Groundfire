@@ -267,8 +267,12 @@ namespace Groundfire
     ///   Mining laser handling / yield % -> drill stats (read by
     ///     AsteroidMining: handling steadies the drill and sets the
     ///     extraction rate, yield caps the ore per rock).
+    ///   Tractor beams collect ore from shattered asteroids (build
+    ///     #188): shoot a rock 3 times to shatter it into 5-6
+    ///     pieces; a fitted beam pulls the pieces' ore into cargo.
+    ///     No ship-loot pickup in Groundfire.
     ///   No Groundfire equivalent (buyable, fittable, no stat effect — the
-    ///     reason is in Notes): tractor beams (no loot pickup), repair bots
+    ///     reason is in Notes): repair bots
     ///     (no repair-over-time; rate is in neither the data nor the wiki),
     ///     Khador drive (gates need no drive),
     ///     cabins (no passenger missions), cloaks (no stealth), time extender
@@ -300,9 +304,9 @@ namespace Groundfire
             new EquipmentDef("gof2_065", 65, "Ultracompact", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 40, 0, 260, 13000, "GoF2 cargo +40%. In Groundfire: +40% cargo capacity (stacks)."),
             new EquipmentDef("gof2_066", 66, "Shrinker BT", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 75, 0, 500, 24800, "GoF2 cargo +75%. In Groundfire: +75% cargo capacity (stacks)."),
             new EquipmentDef("gof2_067", 67, "Rhoda Blackhole", EquipmentCategory.Compressor, EquipmentEffectKind.Compressor, 100, 0, 2090, 104550, "GoF2 cargo +100% (blueprint item). In Groundfire: +100% cargo capacity (stacks)."),
-            new EquipmentDef("gof2_068", 68, "AB-1 \"Retractor\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 3000, 150000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 4.0 s). No loot pickup in Groundfire: no effect."),
-            new EquipmentDef("gof2_069", 69, "AB-2 \"Glue Gun\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 9000, 450000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 1.8 s). No loot pickup in Groundfire: no effect."),
-            new EquipmentDef("gof2_070", 70, "AB-3 \"Kingfisher\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 1125000, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, front arc, instant lock). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_068", 68, "AB-1 \"Retractor\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 3000, 150000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 4.0 s). In Groundfire: collects ore from shattered asteroids into cargo — shoot a rock 3 times to shatter it into 5-6 pieces and the beam pulls the ore in. No ship-loot pickup in Groundfire."),
+            new EquipmentDef("gof2_069", 69, "AB-2 \"Glue Gun\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 9000, 450000, "GoF2 tractor beam — pulls loot from destroyed ships (manual, lock 1.8 s). In Groundfire: collects ore from shattered asteroids into cargo — shoot a rock 3 times to shatter it into 5-6 pieces and the beam pulls the ore in. No ship-loot pickup in Groundfire."),
+            new EquipmentDef("gof2_070", 70, "AB-3 \"Kingfisher\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 1125000, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, front arc, instant lock). In Groundfire: collects ore from shattered asteroids into cargo — shoot a rock 3 times to shatter it into 5-6 pieces and the beam pulls the ore in. No ship-loot pickup in Groundfire."),
             new EquipmentDef("gof2_071", 71, "Linear Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 60, 0, 100, 4800, "GoF2 +60% speed for 3.0 s (recharge 8 s). In Groundfire: +60% top speed while BOOST is held."),
             new EquipmentDef("gof2_072", 72, "Cyclotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 80, 0, 210, 10400, "GoF2 +80% speed for 4.4 s (recharge 10 s). In Groundfire: +80% top speed while BOOST is held."),
             new EquipmentDef("gof2_073", 73, "Synchrotron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 160, 0, 410, 20300, "GoF2 +160% speed for 5.6 s (recharge 12 s). In Groundfire: +160% top speed while BOOST is held."),
@@ -338,7 +342,7 @@ namespace Groundfire
             new EquipmentDef("gof2_190", 190, "Signature: Vossk", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
             new EquipmentDef("gof2_191", 191, "Signature: Nivelian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
             new EquipmentDef("gof2_192", 192, "Signature: Midorian", EquipmentCategory.Signature, EquipmentEffectKind.None, 0, 0, 10000, 500000, "GoF2 faction ID for the Supernova Vossk-base infiltration — single use, destroyed if discovered. No disguise mechanic in Groundfire: no effect."),
-            new EquipmentDef("gof2_194", 194, "AB-4 \"Octopus\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 3093750, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, 360-degree, instant lock). No loot pickup in Groundfire: no effect."),
+            new EquipmentDef("gof2_194", 194, "AB-4 \"Octopus\"", EquipmentCategory.TractorBeam, EquipmentEffectKind.None, 0, 0, 20000, 3093750, "GoF2 tractor beam — pulls loot from destroyed ships (automatic, 360-degree, instant lock). In Groundfire: collects ore from shattered asteroids into cargo — shoot a rock 3 times to shatter it into 5-6 pieces and the beam pulls the ore in. No ship-loot pickup in Groundfire."),
             new EquipmentDef("gof2_195", 195, "Polytron Boost", EquipmentCategory.Booster, EquipmentEffectKind.Booster, 300, 0, 1450, 72500, "GoF2 +300% speed for 6.0 s (recharge 16 s). In Groundfire: +300% top speed while BOOST is held."),
             new EquipmentDef("gof2_196", 196, "Spectral Filter SA-1", EquipmentCategory.SpectralFilter, EquipmentEffectKind.None, 0, 0, 100, 2300, "GoF2 shows plasma clouds. No plasma clouds or radar in Groundfire: no effect."),
             new EquipmentDef("gof2_205", 205, "Gamma Shield I", EquipmentCategory.GammaShield, EquipmentEffectKind.None, 0, 0, 500, 25000, "GoF2 blocks 40% of gamma radiation. No radiation mechanic in Groundfire: no effect."),
