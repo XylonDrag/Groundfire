@@ -2272,13 +2272,6 @@ namespace Groundfire
         // gives exactly the t=0 pose — shuttle parked on its pad,
         // astronauts and vehicles at their start spots. Baking the
         // static frame IS the animation verdict, not a fallback.
-        private const float MarsOutpostScale = 3.75f;
-        // Recenter the diorama on the town centre, in Unity file
-        // space (after the loader's z-flip): the file centre (12,
-        // 0, +12) moves to the origin, so the town centre lands in
-        // the middle of the outpost. Applied inside the town
-        // scale, so it lands at (-45, 0, -45) in world units.
-        private static readonly Vector3 MarsOutpostRecenter = new Vector3(-12f, 0f, -12f);
         // Skipped by node name (whole subtree): the floating island
         // slab + crystal (Y -14..0, underground) and all six
         // floating rocks (mesh rock9, Y down to -14, outside the
@@ -2299,6 +2292,10 @@ namespace Groundfire
         // the 2 MB file is parsed a single time. Returns false (and
         // logs) when the asset is missing or unparsable — the towns
         // then have garages but no outpost bodies, never a crash.
+        // 2026-12-07 (build #225): retained as the GLB source path
+        // only — the towns now load the baked OBJs (see
+        // BuildMarsOutpostBakedTowns / MarsOutpostBaked.cs), so this
+        // is no longer called from BuildMarsTowns.
         private static bool LoadMarsOutpostParts()
         {
             if (s_marsOutpostParts != null)
@@ -2322,56 +2319,73 @@ namespace Groundfire
             return true;
         }
 
-        // One material group = one combined mesh for the whole Mars
-        // world (all 8 towns baked in world space, so the towns cost
-        // one draw call per distinct outpost material, not one per
-        // part per town). The GLB carries 83 flat baseColorFactor
-        // materials and no textures — grouping by resolved value
-        // (base colour + emissive + metal / smoothness + alpha /
-        // double-sided) collapses the duplicates.
-        private struct MarsOutpostMaterialGroup
+        // 2026-12-07 (build #225): the Mars outpost towns from the
+        // BAKED meshes (MarsOutpostBaked.cs + Assets/Resources/Mars/
+        // Towns/*.obj) — one GameObject + MeshFilter + MeshRenderer
+        // per material group, all 8 towns baked in world space, plus
+        // one combined MeshCollider. The meshes are Unity-editor
+        // imported Mesh assets, loaded exactly like the hangar and
+        // vehicle OBJs (Resources.Load<Mesh>), so the device does no
+        // GLB parsing and no runtime Mesh.CombineMeshes for the
+        // towns. Materials are rebuilt from the baked table values
+        // through HangarView.BuildHangarMaterial, the same call the
+        // old runtime path made from the parsed GlbMaterial (Terran
+        // set, untinted — the outpost is already rust). A missing
+        // mesh logs an ERROR per group (never silent garages-only),
+        // so a packaging failure shows in the device log.
+        private void BuildMarsOutpostBakedTowns(Transform parent)
         {
-            public Material Material;
-            public List<CombineInstance> Instances;
-            public List<CombineInstance> ColliderInstances;
-        }
-
-        private static string MarsOutpostMaterialKey(GlbMaterial g)
-        {
-            if (g == null)
+            int loaded = 0;
+            int failed = 0;
+            foreach (MarsOutpostBaked.Group entry in MarsOutpostBaked.Groups)
             {
-                return "null";
+                Mesh mesh = Resources.Load<Mesh>("Mars/Towns/" + entry.File);
+                if (mesh == null)
+                {
+                    Debug.LogError("[TownBuilder] Mars outpost baked mesh missing (Resources/Mars/Towns/" + entry.File + ".obj) — that material group will be absent.");
+                    failed++;
+                    continue;
+                }
+                GlbMaterial g = new GlbMaterial();
+                g.BaseColor = new Color(entry.BaseR, entry.BaseG, entry.BaseB, entry.BaseA);
+                g.Metallic = entry.Metallic;
+                g.Smoothness = entry.Smoothness;
+                g.Emissive = new Color(entry.EmisR, entry.EmisG, entry.EmisB);
+                g.Transparent = entry.Transparent;
+                g.DoubleSided = entry.DoubleSided;
+                // BaseMap / NormalMap / EmissiveMap stay null — the
+                // diorama carries no textures (all 83 materials are
+                // flat baseColorFactor only).
+                Material mat = HangarView.BuildHangarMaterial(g, entry.FirstPartName, WorldId.Terran);
+                if (mat == null)
+                {
+                    Debug.LogError("[TownBuilder] Mars outpost material failed for " + entry.File + " — that material group will be absent.");
+                    failed++;
+                    continue;
+                }
+                GameObject go = new GameObject("MarsOutpost_" + entry.File);
+                go.transform.SetParent(parent, false);
+                MeshFilter filter = go.AddComponent<MeshFilter>();
+                filter.sharedMesh = mesh;
+                MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = mat;
+                loaded++;
             }
-            return g.BaseColor.r.ToString("F3") + "," + g.BaseColor.g.ToString("F3") + "," + g.BaseColor.b.ToString("F3") + "," + g.BaseColor.a.ToString("F3")
-                + "|" + g.Metallic.ToString("F3") + "|" + g.Smoothness.ToString("F3")
-                + "|" + g.Emissive.r.ToString("F3") + "," + g.Emissive.g.ToString("F3") + "," + g.Emissive.b.ToString("F3")
-                + "|" + (g.Transparent ? "T" : "O") + "|" + (g.DoubleSided ? "D" : "S")
-                + "|" + (g.BaseMap != null ? g.BaseMap.GetInstanceID().ToString() : "0")
-                + "|" + (g.NormalMap != null ? g.NormalMap.GetInstanceID().ToString() : "0");
-        }
-
-        // Tall parts only, so pebbles never block the vehicle:
-        // the ground slab, roads / road edges / road lines and all
-        // rocks are flat (or low) and stay out; below-ground parts
-        // (the mine pit, max y <= 0) stay out too — the flattened
-        // town terrain is the floor there. Everything taller than
-        // 1 m with its top above 0.5 m collides: habs, bio-dome,
-        // rocket, shuttle, rig, mast, solar arrays, vehicles.
-        private static bool IsMarsOutpostColliderPart(GlbPart part)
-        {
-            if (part == null || part.Mesh == null)
+            Mesh colliderMesh = Resources.Load<Mesh>("Mars/Towns/MarsOutpostCollider");
+            if (colliderMesh != null)
             {
-                return false;
+                GameObject colliderGo = new GameObject("MarsOutpostCollider");
+                colliderGo.transform.SetParent(parent, false);
+                MeshFilter colliderFilter = colliderGo.AddComponent<MeshFilter>();
+                colliderFilter.sharedMesh = colliderMesh;
+                MeshCollider collider = colliderGo.AddComponent<MeshCollider>();
+                collider.sharedMesh = colliderMesh;
             }
-            string name = part.Name ?? "";
-            if (name.Equals("ground", System.StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase)
-                || name.StartsWith("rock", System.StringComparison.OrdinalIgnoreCase))
+            else
             {
-                return false;
+                Debug.LogError("[TownBuilder] Mars outpost baked collider missing (Resources/Mars/Towns/MarsOutpostCollider.obj) — towns will have no collision.");
             }
-            Bounds b = part.Mesh.bounds;
-            return b.size.y > 1.0f && b.max.y > 0.5f;
+            Debug.Log("[TownBuilder] Mars outpost towns built (baked): " + loaded + " material groups loaded, " + failed + " failed.");
         }
 
         private void BuildMarsTowns(Transform parent)
@@ -2379,110 +2393,25 @@ namespace Groundfire
             float offsetX = WorldData.MarsOffsetX;
             TownId[] towns = WorldData.GroundTownsFor(WorldId.Mars);
 
-            // The outpost bodies: one combined mesh per material
-            // group for the WHOLE Mars world (all 8 towns baked in
-            // world space — the same shape as BuildTownsForWorld's
-            // per-material combined meshes). Per-town rotation
-            // (townIdx x 45 deg) is baked into the instance matrices,
-            // so the towns still vary while sharing meshes.
-            if (LoadMarsOutpostParts())
-            {
-                Dictionary<string, MarsOutpostMaterialGroup> groups = new Dictionary<string, MarsOutpostMaterialGroup>();
-                for (int ti = 0; ti < towns.Length; ti++)
-                {
-                    TownId town = towns[ti];
-                    int townIdx = (int)town % 22;
-                    Vector3 centre = WorldData.TownPos(town);
-                    float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
-                    // Town root: position + yaw + scale, with the
-                    // recenter inside the scale — so the diorama's
-                    // file centre lands on the town centre and the
-                    // 24 m footprint becomes 90 m across. Per-town
-                    // yaw townIdx x 45 deg. (A per-town yaw table
-                    // was tried first for the shelter clearance and
-                    // ABANDONED: the corrected overlap test showed
-                    // no yaw clears IronFlats at all, and the other
-                    // towns only cleared by ~1 m — see
-                    // build186/pick_town_yaws.py. The fix that
-                    // ships is the Mars garage back-distance, 60 m
-                    // in GarageCentre2D, which clears every town
-                    // at townIdx x 45 with ~10 m to spare.)
-                    Matrix4x4 townMatrix = Matrix4x4.TRS(
-                        new Vector3(centre.x, groundY, centre.z),
-                        Quaternion.Euler(0f, townIdx * 45f, 0f),
-                        new Vector3(MarsOutpostScale, MarsOutpostScale, MarsOutpostScale))
-                        * Matrix4x4.TRS(MarsOutpostRecenter, Quaternion.identity, Vector3.one);
-                    for (int pi = 0; pi < s_marsOutpostParts.Count; pi++)
-                    {
-                        GlbPart part = s_marsOutpostParts[pi];
-                        if (part == null || part.Mesh == null)
-                        {
-                            continue;
-                        }
-                        string key = MarsOutpostMaterialKey(part.Material);
-                        MarsOutpostMaterialGroup group;
-                        if (!groups.TryGetValue(key, out group))
-                        {
-                            group = new MarsOutpostMaterialGroup();
-                            // Terran set, untinted — the outpost is
-                            // already rust (BuildHangarMaterial's
-                            // default world is Terran).
-                            group.Material = HangarView.BuildHangarMaterial(part.Material, part.Name);
-                            group.Instances = new List<CombineInstance>();
-                            group.ColliderInstances = new List<CombineInstance>();
-                            groups[key] = group;
-                        }
-                        Matrix4x4 instanceMatrix = townMatrix;
-                        group.Instances.Add(new CombineInstance { mesh = part.Mesh, transform = instanceMatrix });
-                        if (IsMarsOutpostColliderPart(part))
-                        {
-                            group.ColliderInstances.Add(new CombineInstance { mesh = part.Mesh, transform = instanceMatrix });
-                        }
-                        groups[key] = group;
-                    }
-                }
-                // One combined mesh + one MeshCollider per group,
-                // world-space (the GameObject sits at the origin —
-                // the matrices already carry the town transforms).
-                // UInt32 index format: the ground group alone
-                // exceeds 65,535 verts across 8 towns.
-                List<CombineInstance> allCollider = new List<CombineInstance>();
-                foreach (KeyValuePair<string, MarsOutpostMaterialGroup> kv in groups)
-                {
-                    MarsOutpostMaterialGroup group = kv.Value;
-                    if (group.Instances.Count == 0)
-                    {
-                        continue;
-                    }
-                    Mesh mesh = new Mesh();
-                    mesh.name = "MarsOutpost_" + kv.Key.GetHashCode().ToString("X8");
-                    mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                    mesh.CombineMeshes(group.Instances.ToArray(), true, true);
-                    mesh.RecalculateBounds();
-                    GameObject go = new GameObject(mesh.name);
-                    go.transform.SetParent(parent, false);
-                    MeshFilter filter = go.AddComponent<MeshFilter>();
-                    filter.sharedMesh = mesh;
-                    MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial = group.Material;
-                    allCollider.AddRange(group.ColliderInstances);
-                }
-                if (allCollider.Count > 0)
-                {
-                    Mesh colliderMesh = new Mesh();
-                    colliderMesh.name = "MarsOutpostCollider";
-                    colliderMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                    colliderMesh.CombineMeshes(allCollider.ToArray(), true, true);
-                    colliderMesh.RecalculateBounds();
-                    GameObject colliderGo = new GameObject(colliderMesh.name);
-                    colliderGo.transform.SetParent(parent, false);
-                    MeshFilter colliderFilter = colliderGo.AddComponent<MeshFilter>();
-                    colliderFilter.sharedMesh = colliderMesh;
-                    MeshCollider collider = colliderGo.AddComponent<MeshCollider>();
-                    collider.sharedMesh = colliderMesh;
-                }
-                Debug.Log("[TownBuilder] Mars outpost towns built: " + groups.Count + " material groups, " + allCollider.Count + " collider parts.");
-            }
+            // The outpost bodies: baked static meshes (build #225).
+            // The old path parsed the diorama GLB at runtime and ran
+            // Mesh.CombineMeshes on the device — and set each town's
+            // groundY = SampleHeight(centre), which is the ROAD height
+            // (every town centre is a road vertex, so the road
+            // flattening overrides the town flattening there), while
+            // the flattened pad around the town sits at townPos.y.
+            // Towns whose pad is higher than the road sat in a pit
+            // (Dusthaven 7.9 m, IronFlats 5.5 m, Frostholm 5.3 m,
+            // Stonepeak 35.3 m — the whole town below the rim) and
+            // Rustport's centre is inside the CD2 rect, so its
+            // groundY came from the LVL1 grid (119.8 m) while the
+            // visible Mars patch terrain is at -2.1 m — it floated
+            // ~122 m up. The baked meshes carry groundY = townPos.y
+            // (the pad height), so every town sits ON its pad, and
+            // the device just loads Mesh assets — no GLB parse, no
+            // runtime combine. The GLB stays the source of truth
+            // (see MarsOutpostBaked.cs, generated by the baker).
+            BuildMarsOutpostBakedTowns(parent);
 
             // Garages: the exact BuildTown placement math — shelter
             // + zone per town, so the driveway / road math, the
