@@ -1139,6 +1139,14 @@ namespace Groundfire
         /// world change is already bright pink sky, with the
         /// night-dark ambient and dim moon unchanged so the ground
         /// stays dark.
+        /// 2026-12-07 (build #214 — Jesse: "Make mars sky red"):
+        /// the Mars values below are the red-sky keyframe values
+        /// — the first frame after a world change is already red
+        /// sky. Only the three sky colours branch for Mars; the
+        /// ambient, sun and exposure fall through to the Terran
+        /// values, which are identical to the Mars keyframes'
+        /// copied u = 0 light fields, so the ground is lit exactly
+        /// as it was.
         /// </summary>
         public static void Apply(WorldId world)
         {
@@ -1149,6 +1157,11 @@ namespace Groundfire
             // build it fell through to the Terran set (no crash,
             // Terran look).
             bool voidWorld = world == WorldId.Void;
+            // 2026-12-07 (build #214 — Jesse: "Make mars sky
+            // red"): Mars gets its own red sunset state — before
+            // this build it fell through to the Terran set (blue
+            // sky, no crash).
+            bool marsWorld = world == WorldId.Mars;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1165,9 +1178,11 @@ namespace Groundfire
                 sky.SetFloat("_AtmosphereThickness", 1.8f);
                 sky.SetColor("_SkyTint", voidWorld
                     ? new Color(0.72f, 0.28f, 0.62f)
+                    : marsWorld ? new Color(0.76f, 0.27f, 0.05f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
+                    : marsWorld ? new Color(0.55f, 0.20f, 0.08f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1188,6 +1203,7 @@ namespace Groundfire
             RenderSettings.fog = true;
             RenderSettings.fogColor = voidWorld
                 ? new Color(0.28f, 0.10f, 0.24f)
+                : marsWorld ? new Color(0.30f, 0.11f, 0.05f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1521,6 +1537,7 @@ namespace Groundfire
         // washes them out.
         private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
         private static readonly Keyframe[] voidKeys = VoidBrightSkyKeys(keys);
+        private static readonly Keyframe[] marsKeys = MarsRedSkyKeys(keys);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -1580,6 +1597,44 @@ namespace Groundfire
             return bright;
         }
 
+        // 2026-12-07 (build #214 — Jesse: "Make mars sky red"):
+        // the Mars keyframe set — every keyframe carries the same
+        // red SKY fields (skyTint, groundColor, fogColor,
+        // cloudTint), re-stamped at each of the source set's u
+        // positions, so the sky is red at ALL times, day and night
+        // alike, in Auto and in either day/night lock. The LIGHT
+        // fields are copied verbatim from the source keyframe at
+        // each u — sun/moon colour and intensity, ambient,
+        // exposure, fog distances, cloudAlpha and starAlpha do not
+        // move — so the ground reads exactly as it does today and
+        // the day/night rhythm of light is unchanged; only the sky
+        // dome, clouds and fog change colour. Sky colours are
+        // explicit #c1440e-family reds (hue ~14-20 deg,
+        // R-dominant, no cyan, no pink): zenith is MarsRustMid
+        // itself, horizon a deeper rust, fog a dark rust, clouds
+        // a pale salmon-rust. (Unlike Void's bright-sky set, the
+        // light is NOT frozen to night — Mars keeps its day/night
+        // cycle; the red holds at every u while its brightness
+        // follows the exposure, dimmer at night, brightest at day.)
+        private static Keyframe[] MarsRedSkyKeys(Keyframe[] source)
+        {
+            Keyframe[] red = new Keyframe[source.Length];
+            for (int i = 0; i < source.Length; i++)
+            {
+                Keyframe k = source[i];
+                red[i] = new Keyframe(k.u, k.lightElevDeg, k.lightAzimDeg, k.sunSize,
+                    k.exposure, k.atmosphere,
+                    new Color(0.76f, 0.27f, 0.05f),
+                    new Color(0.55f, 0.20f, 0.08f),
+                    new Color(0.30f, 0.11f, 0.05f),
+                    k.ambSky, k.ambEquator, k.ambGround,
+                    k.sunColor, k.sunIntensity, k.glowLevel,
+                    new Color(0.95f, 0.62f, 0.45f),
+                    k.cloudAlpha, k.starAlpha, k.fogStart, k.fogEnd);
+            }
+            return red;
+        }
+
         // The world this cycle's keyframes belong to. Set from
         // WorldTheme.CurrentWorld in Start() and by SetWorld() on
         // travel — the keyframe set switches, the time of day does
@@ -1594,6 +1649,7 @@ namespace Groundfire
             get
             {
                 if (world == WorldId.Void) return voidKeys;
+                if (world == WorldId.Mars) return marsKeys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
         }
@@ -1688,7 +1744,8 @@ namespace Groundfire
             // wraps to the sunset keyframe (keys[0], u = 1.00) so the
             // final 30 s warm back into sunset instead of freezing.
             // 2026-12-02 (galaxy map, build 21): the active set is
-            // the current world's — Terran or Vossk.
+            // the current world's — Terran, Vossk, Void or Mars
+            // (build #214: Mars has its own red-sky set).
             Keyframe[] active = ActiveKeys;
             Keyframe a;
             Keyframe b;
