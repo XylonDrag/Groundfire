@@ -158,11 +158,13 @@ namespace Groundfire
             // the default track has no title tag (same Suno session,
             // same name by its filename), and Jesse asked to be
             // credited as the author of both.
+            // 2026-12-07 (Jesse, build #215): he asked that both
+            // entries say the music was made by AI with Suno.
             new CreditEntry("MUSIC",
-                "Ground Fire — main menu music", "Jesse", "Made with Suno", "",
+                "Ground Fire — main menu music", "Jesse", "Made by AI with Suno", "",
                 "\"Ground Fire\" by Jesse, played on the main menu"),
             new CreditEntry("MUSIC",
-                "Ground Fire — default gameplay music", "Jesse", "Made with Suno", "",
+                "Ground Fire — default gameplay music", "Jesse", "Made by AI with Suno", "",
                 "\"Ground Fire\" by Jesse, played during gameplay for every vehicle without its own track"),
             // 2026-12-05 (Jesse, build #119): his track — "Methodic
             // Hum", made with Suno, supplied by Jesse for the Vossk
