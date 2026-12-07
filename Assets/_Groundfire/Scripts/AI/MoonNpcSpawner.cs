@@ -460,6 +460,11 @@ namespace Groundfire
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth,
                 true, loopRadius, loopSpeed);
+            // 2026-12-06 (build #191): dark glow — the moon is
+            // always dark (space ambient), so a rover's glow
+            // never toggles off. Moon rovers never had the #181
+            // Void glow (separate spawner).
+            npcAI.ApplyDarkGlow(World);
             // Lunar station crew — Terran Federation on the Terran
             // moon, VosskEmpire on the Vossk moon (Jesse: only Vossk
             // NPCs in the Vossk world). The faction dresses the

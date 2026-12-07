@@ -349,6 +349,9 @@ namespace Groundfire
 
             raiderAI.Setup(spawnPosition, pointIndex, false,
                 NpcAI.HullForNpcVehicle(VehicleId.Duster));
+            // 2026-12-06 (build #191): dark glow — a raider at
+            // night reads against the dark ground (Terran-only).
+            raiderAI.ApplyDarkGlow(WorldId.Terran);
             activeRaiders.Add(raiderAI);
             if (garageHidden)
             {
@@ -389,6 +392,9 @@ namespace Groundfire
 
             raiderAI.Setup(spawnPosition, -1, true,
                 NpcAI.HullForNpcVehicle(VehicleId.Mammoth));
+            // 2026-12-06 (build #191): dark glow — Vex at night
+            // reads against the dark ground (Terran-only).
+            raiderAI.ApplyDarkGlow(WorldId.Terran);
             activeRaiders.Add(raiderAI);
             if (garageHidden)
             {

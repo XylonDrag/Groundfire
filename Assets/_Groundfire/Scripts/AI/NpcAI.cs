@@ -813,6 +813,65 @@ namespace Groundfire
         /// </summary>
         public bool IsSpaceNpc { get; private set; }
 
+        // 2026-12-06 (build #191 — Jesse: NPCs visible in every
+        // dark place): dark-glow state. ApplyDarkGlow clones the
+        // hull materials (NpcDarkGlow) and stores the world so the
+        // ~1 Hz toggle in Update can follow the day/night cycle
+        // on the planet; space/water/moon/Void NPCs are always
+        // dark, so their glow never toggles off. The materials
+        // are the per-NPC clones — never shared, never mutated
+        // in place.
+        private Material[] darkGlowMaterials;
+        private WorldId darkGlowWorld;
+        private bool darkGlowOn;
+        private float darkGlowTimer;
+
+        /// <summary>
+        /// 2026-12-06 (build #191): apply the dark glow for this
+        /// NPC's world — clones the textured hull materials and
+        /// sets the initial state from the darkness rule (space /
+        /// water / moon / Void: on at once; planet: on only in the
+        /// night segment). Call once, right after Setup (after
+        /// MarkSpaceNpc for a space NPC, so the first state is
+        /// right). Safe to call on any NPC — a ship with no
+        /// textured hull material simply gets no glow.
+        /// </summary>
+        public void ApplyDarkGlow(WorldId world)
+        {
+            darkGlowWorld = world;
+            darkGlowOn = NpcDarkGlow.IsDark(world, IsSpaceNpc, IsWater, IsMoonNpc);
+            darkGlowMaterials = NpcDarkGlow.CloneGlowMaterials(gameObject, world, darkGlowOn);
+            darkGlowTimer = UnityEngine.Random.Range(0f, 1f);
+        }
+
+        /// <summary>
+        /// 2026-12-06 (build #191): ~1 Hz staggered toggle — a
+        /// planet NPC's glow follows the day/night cycle (on at
+        /// night, off by day). Staggered by a random phase per
+        /// NPC so the whole population never flips on one frame.
+        /// Space/water/moon/Void NPCs are always dark, so the
+        /// state never changes and this is a no-op for them.
+        /// </summary>
+        private void UpdateDarkGlowTick(float dt)
+        {
+            if (darkGlowMaterials == null || darkGlowMaterials.Length == 0)
+            {
+                return;
+            }
+            darkGlowTimer -= dt;
+            if (darkGlowTimer > 0f)
+            {
+                return;
+            }
+            darkGlowTimer = 1f;
+            bool dark = NpcDarkGlow.IsDark(darkGlowWorld, IsSpaceNpc, IsWater, IsMoonNpc);
+            if (dark != darkGlowOn)
+            {
+                darkGlowOn = dark;
+                NpcDarkGlow.SetGlow(darkGlowMaterials, dark);
+            }
+        }
+
         /// <summary>
         /// 2026-12-05 (build #149 — Void homeworld): flag this
         /// NPC as a Void space NPC. Call right after Setup,
@@ -1598,6 +1657,7 @@ namespace Groundfire
             UpdateFarTimer(dt);
             DecayEffects(dt);
             UpdateMarker(dt);
+            UpdateDarkGlowTick(dt);
             if (IsPolice)
             {
                 UpdateLights(dt);

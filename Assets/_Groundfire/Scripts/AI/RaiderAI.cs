@@ -373,6 +373,56 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-06 (build #191 — Jesse: NPCs visible in every
+        // dark place): dark-glow state. RaiderAI is NOT an NpcAI
+        // (separate MonoBehaviour), so this mirrors NpcAI's block
+        // — same helper, same toggle. Raiders are Terran-only
+        // (RaiderSpawner is a single global singleton, Terran
+        // spawn), so the toggle follows the Terran day/night cycle.
+        private Material[] darkGlowMaterials;
+        private bool darkGlowOn;
+        private float darkGlowTimer;
+
+        /// <summary>
+        /// 2026-12-06 (build #191): apply the dark glow for this
+        /// raider's world — clones the textured hull materials
+        /// and sets the initial state from the darkness rule
+        /// (a planet raider glows only in the night segment).
+        /// Call once, right after Setup.
+        /// </summary>
+        public void ApplyDarkGlow(WorldId world)
+        {
+            darkGlowOn = NpcDarkGlow.IsDark(world, false, false, false);
+            darkGlowMaterials = NpcDarkGlow.CloneGlowMaterials(gameObject, world, darkGlowOn);
+            darkGlowTimer = UnityEngine.Random.Range(0f, 1f);
+        }
+
+        /// <summary>
+        /// 2026-12-06 (build #191): ~1 Hz staggered toggle — a
+        /// raider's glow follows the day/night cycle (on at night,
+        /// off by day). Staggered by a random phase per raider so
+        /// the population never flips on one frame.
+        /// </summary>
+        private void UpdateDarkGlowTick(float dt)
+        {
+            if (darkGlowMaterials == null || darkGlowMaterials.Length == 0)
+            {
+                return;
+            }
+            darkGlowTimer -= dt;
+            if (darkGlowTimer > 0f)
+            {
+                return;
+            }
+            darkGlowTimer = 1f;
+            bool dark = NpcDarkGlow.IsDark(WorldId.Terran, false, false, false);
+            if (dark != darkGlowOn)
+            {
+                darkGlowOn = dark;
+                NpcDarkGlow.SetGlow(darkGlowMaterials, dark);
+            }
+        }
+
         /// <summary>
         /// Direct damage path (defender hits only — the player's own
         /// weapons go through VehicleController.ApplyDamage and are
@@ -453,6 +503,7 @@ namespace Groundfire
             {
                 return;
             }
+            UpdateDarkGlowTick(dt);
 
             ResolvePendingShots();
             DecayEffects(dt);

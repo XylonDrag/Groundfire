@@ -348,6 +348,9 @@ namespace Groundfire
                 ? FactionId.VosskEmpire
                 : FactionId.TerranFederation);
             npcAI.MarkPracticeTarget();
+            // 2026-12-06 (build #191): dark glow — a practice
+            // target at night reads against the dark ground.
+            npcAI.ApplyDarkGlow(World);
             slots[index].npc = npcAI;
         }
 

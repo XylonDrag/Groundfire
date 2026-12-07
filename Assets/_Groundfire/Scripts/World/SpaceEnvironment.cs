@@ -2136,21 +2136,39 @@ namespace Groundfire
         {
             GameObject root = new GameObject(name);
             Material hull = WorldMaterials.Get(hullTint, 0.5f, 0.6f);
+            // 2026-12-06 (build #191 — Jesse: NPCs visible in
+            // space): space is always dark (ambient ~0.05, black
+            // backdrop) and the ambient traffic ships had NO glow
+            // — only the cockpit and engines were emissive, so a
+            // traffic ship read as two floating dots. The hull
+            // glows in its own tint x 1.5 (the NpcDarkGlow
+            // strength) so the ship reads as a ship. WorldMaterials
+            // .Get returns a SHARED cache entry, so the hull is
+            // cloned per ship — never mutated in place, or every
+            // town prop sharing that colour would glow too.
+            // Always on: space never gets bright, so it cannot
+            // leak into a bright environment.
+            Material glowHull = new Material(hull);
+            glowHull.SetColor("_EmissionColor",
+                new Color(hullTint.r * NpcDarkGlow.EmissionStrength,
+                          hullTint.g * NpcDarkGlow.EmissionStrength,
+                          hullTint.b * NpcDarkGlow.EmissionStrength));
+            glowHull.EnableKeyword("_EMISSION");
             Material accent = WorldMaterials.GetEmissive(new Color(0.3f, 1.2f, 1.5f), false);
             Material engine = WorldMaterials.GetEmissive(new Color(0.8f, 1.4f, 2.0f), false);
 
             // Fuselage (8 m long, nose +Z).
             AddShipPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0f, 0f),
-                new Vector3(2.2f, 1.8f, 8f), hull, "Fuselage");
+                new Vector3(2.2f, 1.8f, 8f), glowHull, "Fuselage");
             // Nose cone.
             AddShipPart(root.transform, PrimitiveType.Sphere, new Vector3(0f, 0f, 4.5f),
-                new Vector3(2.0f, 1.5f, 2.5f), hull, "Nose");
+                new Vector3(2.0f, 1.5f, 2.5f), glowHull, "Nose");
             // Wings.
             AddShipPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 0.1f, 0.5f),
-                new Vector3(9f, 0.25f, 2.2f), hull, "Wings");
+                new Vector3(9f, 0.25f, 2.2f), glowHull, "Wings");
             // Tail fin.
             AddShipPart(root.transform, PrimitiveType.Cube, new Vector3(0f, 1.2f, -3.5f),
-                new Vector3(0.3f, 2.0f, 1.8f), hull, "TailFin");
+                new Vector3(0.3f, 2.0f, 1.8f), glowHull, "TailFin");
             // Cockpit glass.
             AddShipPart(root.transform, PrimitiveType.Sphere, new Vector3(0f, 0.9f, 2.2f),
                 new Vector3(1.4f, 0.8f, 2.0f), accent, "Cockpit");
