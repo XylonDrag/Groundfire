@@ -35,9 +35,13 @@ namespace Groundfire
         /// weapons, four secondary weapons, and two turrets"). One
         /// rule for every vehicle — no per-vehicle data. Turrets
         /// were already 2; primaries / secondaries were 1 each and
-        /// are now lists. Only slot 0 of each list drives the gun /
-        /// missiles — the extra slots are fitted, saved and shown,
-        /// without changing how the vehicle fires.</summary>
+        /// are now lists. (2026-12-07, Jesse, build #232: "Allow
+        /// the user to equip multiples of every primary and
+        /// secondary weapon") — EVERY fitted slot fires: the gun
+        /// fires all fitted primaries per trigger pull and the
+        /// missiles launch all fitted secondaries per tap/hold,
+        /// each with its own stats. The same weapon id may sit in
+        /// more than one slot (buy once, fit many times).</summary>
         public const int MaxPrimarySlots = 10;
         public const int MaxSecondarySlots = 4;
         public const int MaxTurretSlots = 2;
@@ -120,9 +124,10 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>First fitted primary — the one the gun fires
-        /// (VehicleWeapon). Slots 2-10 are fitted and saved but do
-        /// not change the gun: one gun, one shot, as before.</summary>
+        /// <summary>First fitted primary — slot 0. The gun fires
+        /// EVERY fitted primary (VehicleWeapon, build #232), slot 0
+        /// first; slot 0 is also the one CurrentDamage /
+        /// CurrentRange read for the NPC-health and mining scaling.</summary>
         public static WeaponDef FittedPrimary(string key)
         {
             return FittedPrimary(key, 0);
@@ -153,10 +158,10 @@ namespace Groundfire
             return FittedPrimaries(key).Count;
         }
 
-        /// <summary>First fitted secondary — the one the missiles
-        /// launch (VehicleMissileSystem). Slots 2-4 are fitted and
-        /// saved but do not change the launch: one missile type per
-        /// launch, as before.</summary>
+        /// <summary>First fitted secondary — slot 0. The missiles
+        /// launch EVERY fitted secondary (VehicleMissileSystem,
+        /// build #232), slot 0 first; slot 0 is also the one the
+        /// lock range reads when only one is fitted.</summary>
         public static WeaponDef FittedSecondary(string key)
         {
             return FittedSecondary(key, 0);
@@ -187,6 +192,47 @@ namespace Groundfire
             return FittedSecondaries(key).Count;
         }
 
+        /// <summary>How many copies of one weapon id sit in the
+        /// fitted primary slots (build #232: the same id may be
+        /// fitted more than once — the garage shows "FITTED ×N").</summary>
+        public static int FittedPrimaryCopies(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return 0;
+            }
+            int count = 0;
+            List<string> primaries = FittedPrimaries(key);
+            for (int i = 0; i < primaries.Count; i++)
+            {
+                if (primaries[i] == weaponId)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>How many copies of one weapon id sit in the
+        /// fitted secondary slots (build #232).</summary>
+        public static int FittedSecondaryCopies(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return 0;
+            }
+            int count = 0;
+            List<string> secondaries = FittedSecondaries(key);
+            for (int i = 0; i < secondaries.Count; i++)
+            {
+                if (secondaries[i] == weaponId)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
         public static WeaponDef FittedTurret(string key, int slot)
         {
             WeaponLoadout loadout = GetLoadout(key);
@@ -196,8 +242,10 @@ namespace Groundfire
 
         /// <summary>Equips an owned primary in the first free slot
         /// (null/empty id = clear all primaries, back to the stock
-        /// gun). Returns false when the weapon is already fitted or
-        /// all 10 slots are full — the caller reports it.</summary>
+        /// gun). The same weapon id may be fitted in more than one
+        /// slot (build #232, Jesse: multiples of every weapon —
+        /// buy once, fit many times). Returns false only when all
+        /// 10 slots are full — the caller reports it.</summary>
         public static bool FitPrimary(string key, string weaponId)
         {
             WeaponLoadout loadout = GetLoadout(key);
@@ -215,10 +263,6 @@ namespace Groundfire
             {
                 loadout.primaries = new List<string>();
             }
-            if (loadout.primaries.Contains(weaponId))
-            {
-                return false;
-            }
             if (loadout.primaries.Count >= MaxPrimarySlots)
             {
                 return false;
@@ -230,8 +274,9 @@ namespace Groundfire
 
         /// <summary>Equips an owned secondary in the first free slot
         /// (null/empty id = clear all secondaries, back to the stock
-        /// missiles). Returns false when already fitted or all 4
-        /// slots are full.</summary>
+        /// missiles). The same weapon id may be fitted in more than
+        /// one slot (build #232, Jesse: multiples of every weapon).
+        /// Returns false only when all 4 slots are full.</summary>
         public static bool FitSecondary(string key, string weaponId)
         {
             WeaponLoadout loadout = GetLoadout(key);
@@ -248,10 +293,6 @@ namespace Groundfire
             if (loadout.secondaries == null)
             {
                 loadout.secondaries = new List<string>();
-            }
-            if (loadout.secondaries.Contains(weaponId))
-            {
-                return false;
             }
             if (loadout.secondaries.Count >= MaxSecondarySlots)
             {
@@ -359,8 +400,8 @@ namespace Groundfire
             }
             // (1) The last vehicle's loadout first, in slot order.
             // FitPrimary / FitSecondary only ever append into a
-            // free slot (false when already fitted or full), so the
-            // new vehicle's own fitted weapons are never displaced.
+            // free slot (false when full), so the new vehicle's own
+            // fitted weapons are never displaced.
             List<string> lastPrimaries = FittedPrimaries(oldKey);
             for (int i = 0; i < lastPrimaries.Count; i++)
             {
@@ -566,7 +607,11 @@ namespace Groundfire
                             && loadout.primaries.Count < MaxPrimarySlots; j++)
                         {
                             string id = saved.primaries[j];
-                            if (!string.IsNullOrEmpty(id) && !loadout.primaries.Contains(id))
+                            // Build #232: duplicates round-trip — the
+                            // same id may sit in more than one slot,
+                            // so no Contains dedupe here (old saves
+                            // never carry duplicates anyway).
+                            if (!string.IsNullOrEmpty(id))
                             {
                                 loadout.primaries.Add(id);
                             }
@@ -582,7 +627,9 @@ namespace Groundfire
                             && loadout.secondaries.Count < MaxSecondarySlots; j++)
                         {
                             string id = saved.secondaries[j];
-                            if (!string.IsNullOrEmpty(id) && !loadout.secondaries.Contains(id))
+                            // Build #232: duplicates round-trip (see
+                            // primaries above).
+                            if (!string.IsNullOrEmpty(id))
                             {
                                 loadout.secondaries.Add(id);
                             }
@@ -643,9 +690,10 @@ namespace Groundfire
 
     /// <summary>Runtime fitted-weapon state for one vehicle: up to
     /// 10 primaries, 4 secondaries, 2 turrets (WeaponLoadoutStore
-    /// caps, 2026-11-30). Only slot 0 of each list drives the gun /
-    /// missiles — the rest are fitted, saved and shown, as the caps
-    /// require, without changing how the vehicle fires.</summary>
+    /// caps, 2026-11-30). Build #232 (Jesse, 2026-12-07): EVERY
+    /// fitted primary fires and EVERY fitted secondary launches —
+    /// the lists are the volley, not slot 0 plus spares. The same
+    /// weapon id may appear more than once in a list.</summary>
     public class WeaponLoadout
     {
         public List<string> primaries = new List<string>();

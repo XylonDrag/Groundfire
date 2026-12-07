@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,6 +22,22 @@ namespace Groundfire
     /// sets Muzzle2, each shot ALSO draws a tracer + flash from the
     /// second muzzle — one raycast, one damage application; the second
     /// gun is visual only. Every other vehicle leaves Muzzle2 null.
+    /// VOLLEY (2026-12-07, Jesse, build #232: "Allow the user to
+    /// equip multiples of every primary and secondary weapon"): the
+    /// player fires EVERY fitted primary — one shot per fitted
+    /// weapon per trigger pull, each with its own damage / range /
+    /// projectiles / beam behaviour and its own fire-rate cooldown,
+    /// each drawing its own tracer + flash from the pool below.
+    /// The stock gun (no primary fitted) and NPCs keep the old
+    /// single shot. GoF2 ships fire ONE primary — a 10-gun volley
+    /// is NOT original-game behaviour; Jesse ordered it anyway,
+    /// so this deliberately overrides the build #127 fidelity rule
+    /// for the player's gun. There is no energy cost either way:
+    /// primaries never cost energy in Groundfire (no energy pool,
+    /// no per-shot drain — WeaponDef.Gof2Load is audit-only data),
+    /// so a 10-gun volley costs exactly what one gun costs:
+    /// nothing. The consequence is damage, not energy — ten guns
+    /// deal ten guns' damage per trigger pull.
     /// BEAM weapons (2026-12-05, Jesse, build #127): the M6 series
     /// are continuous beam lasers in GoF2 (wiki Category:Primary
     /// Weapons — "the M6 series of continuous beam lasers"), so a
@@ -99,7 +116,11 @@ namespace Groundfire
         /// false, so the player's loadout never leaks into them).
         /// The missile system (4x gun damage) and the NPC health
         /// scaling (8x gun damage) both read this, so a fitted gun
-        /// changes them together.
+        /// changes them together. Build #232: this stays SLOT 0 —
+        /// the volley deals each weapon's own damage per shot, but
+        /// the scalers above still read the first fitted primary
+        /// only (changing them to the volley total would re-scale
+        /// every NPC and the mining damage with it — out of scope).
         /// </summary>
         public float CurrentDamage
         {
@@ -129,7 +150,9 @@ namespace Groundfire
 
         /// <summary>Live fire rate — fitted primary's GoF2 rate
         /// when one is fitted (player only), else the vehicle's
-        /// own rate. See CurrentDamage.</summary>
+        /// own rate. See CurrentDamage. Build #232: SLOT 0 only —
+        /// the stock / NPC single shot uses this; the volley gives
+        /// each fitted primary its own cooldown from its own rate.</summary>
         public float CurrentFireRate
         {
             get
@@ -162,7 +185,9 @@ namespace Groundfire
         /// ProjectilesPerShot) when one is fitted, else 1. NPCs
         /// always fire 1 (their VehicleData carries no such field).
         /// A twin volley costs one trigger pull at the weapon's
-        /// fire rate and applies damage per projectile.</summary>
+        /// fire rate and applies damage per projectile. Build #232:
+        /// SLOT 0 only — the volley reads each weapon's own
+        /// ProjectilesPerShot in its own shot.</summary>
         public int CurrentProjectilesPerShot
         {
             get
@@ -184,7 +209,9 @@ namespace Groundfire
         /// BEAM weapon (M6 series, WeaponDef.IsBeam) — the shot's
         /// tracer stays up for the weapon's loading time instead
         /// of fading in 0.08 s. Player only; NPCs always fire
-        /// pulsed bolts (their VehicleData carries no beam flag).</summary>
+        /// pulsed bolts (their VehicleData carries no beam flag).
+        /// Build #232: SLOT 0 only — the volley reads each
+        /// weapon's own IsBeam in its own shot.</summary>
         public bool CurrentIsBeam
         {
             get
@@ -211,18 +238,31 @@ namespace Groundfire
         /// a GoF1 Mercury 2917 m. NPCs return DefaultRange
         /// uncapped here; their fire is gated at 20 m in their AI
         /// instead (untouched). The raycast, the aim assist and
-        /// the falloff all read this. See CurrentDamage.</summary>
+        /// the falloff all read this. See CurrentDamage. Build
+        /// #232: the LONGEST fitted primary's range — the aim
+        /// assist and the mining arc use the volley's reach, while
+        /// each shot still raycasts at its own weapon's range.
+        /// One fitted weapon = that weapon's range, as before.</summary>
         public float CurrentRange
         {
             get
             {
                 if (IsPlayerControlled)
                 {
-                    WeaponDef fitted = WeaponLoadoutStore.FittedPrimary(
+                    float best = 0f;
+                    List<string> ids = WeaponLoadoutStore.FittedPrimaries(
                         WeaponLoadoutStore.KeyForCurrentVehicle());
-                    if (fitted != null)
+                    for (int i = 0; i < ids.Count; i++)
                     {
-                        return fitted.Range;
+                        WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                        if (def != null && def.Range > best)
+                        {
+                            best = def.Range;
+                        }
+                    }
+                    if (best > 0f)
+                    {
+                        return best;
                     }
                     return DefaultRange;
                 }
@@ -246,35 +286,42 @@ namespace Groundfire
 
         private VehicleController controller;
         private VehicleHealth ownHealth;
-        private LineRenderer tracer;
-        private Material tracerMaterial;
-        private LineRenderer tracer2;
-        private Material tracerMaterial2;
-        private MeshRenderer flashRenderer;
-        private GameObject flashQuad;
-        private MeshRenderer flashRenderer2;
-        private GameObject flashQuad2;
+        // Build #232: one tracer + flash pair per volley shot — 2
+        // per primary slot (first projectile + twin second /
+        // Batmobile second muzzle), so a 10-gun volley draws 10
+        // tracers at once instead of sharing one line. NPCs and the
+        // stock gun use pair 0/1, as before. Each pool entry has
+        // its own fade timer, so a beam's long hold and a bolt's
+        // 0.08 s flicker do not share a clock.
+        private const int TracerPoolSize = WeaponLoadoutStore.MaxPrimarySlots * 2;
+        private LineRenderer[] tracerPool;
+        private Material[] tracerPoolMats;
+        private float[] tracerPoolTimers;
+        private GameObject[] flashPool;
+        private float[] flashPoolTimers;
+        // Build #232: one cooldown per fitted primary slot — each
+        // weapon fires at its own GoF2 fire rate. The shared
+        // cooldownTimer below is kept for the NPC / stock single
+        // shot only.
+        private readonly float[] primarySlotCooldowns =
+            new float[WeaponLoadoutStore.MaxPrimarySlots];
         private float cooldownTimer;
-        private float tracerTimer;
-        private float flashTimer;
-        // 2026-12-05 (Jesse, build #127): how long the current
-        // shot's tracer stays up — TracerLifetime (0.08 s) for
-        // pulsed bolts, the weapon's loading time (1 / fire rate)
-        // for a continuous BEAM (M6 series, WeaponDef.IsBeam), so
-        // the beam reads as sustained, not a flicker. Set per shot
-        // in Shoot; the Update fade divides by TracerLifetime, so
-        // a beam holds full alpha until its last 0.08 s.
-        private float tracerHoldTime = TracerLifetime;
         private readonly RaycastHit[] hitBuffer = new RaycastHit[8];
 
         private void Awake()
         {
             controller = GetComponent<VehicleController>();
             ownHealth = GetComponent<VehicleHealth>();
-            BuildTracer();
-            BuildTracer2();
-            BuildMuzzleFlash();
-            BuildMuzzleFlash2();
+            tracerPool = new LineRenderer[TracerPoolSize];
+            tracerPoolMats = new Material[TracerPoolSize];
+            tracerPoolTimers = new float[TracerPoolSize];
+            flashPool = new GameObject[TracerPoolSize];
+            flashPoolTimers = new float[TracerPoolSize];
+            for (int i = 0; i < TracerPoolSize; i++)
+            {
+                BuildTracerSet("Tracer" + i, out tracerPool[i], out tracerPoolMats[i]);
+                flashPool[i] = BuildFlashSet("MuzzleFlash" + i);
+            }
         }
 
         private void Start()
@@ -332,16 +379,6 @@ namespace Groundfire
             return mat;
         }
 
-        private void BuildTracer()
-        {
-            BuildTracerSet("Tracer", out tracer, out tracerMaterial);
-        }
-
-        private void BuildTracer2()
-        {
-            BuildTracerSet("Tracer2", out tracer2, out tracerMaterial2);
-        }
-
         private void BuildTracerSet(string name, out LineRenderer lr, out Material mat)
         {
             GameObject tracerObj = new GameObject(name);
@@ -356,23 +393,13 @@ namespace Groundfire
             lr.material = mat;
         }
 
-        private void BuildMuzzleFlash()
+        private GameObject BuildFlashSet(string name)
         {
-            BuildFlashSet("MuzzleFlash", out flashQuad, out flashRenderer);
-        }
-
-        private void BuildMuzzleFlash2()
-        {
-            BuildFlashSet("MuzzleFlash2", out flashQuad2, out flashRenderer2);
-        }
-
-        private void BuildFlashSet(string name, out GameObject quad, out MeshRenderer renderer)
-        {
-            quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = name;
             quad.transform.SetParent(transform, false);
             quad.transform.localScale = new Vector3(0.6f, 0.6f, 0.6f);
-            renderer = quad.GetComponent<MeshRenderer>();
+            MeshRenderer renderer = quad.GetComponent<MeshRenderer>();
             renderer.sharedMaterial =
                 CreateUnlitMaterial(new Color(1f, 0.8f, 0.3f, 1f), true);
             // The quad is a visual only — it must never block raycasts
@@ -383,6 +410,7 @@ namespace Groundfire
                 Destroy(flashCollider);
             }
             quad.SetActive(false);
+            return quad;
         }
 
         private void Update()
@@ -392,38 +420,43 @@ namespace Groundfire
             {
                 cooldownTimer -= dt;
             }
-            if (tracerTimer > 0f)
+            // Build #232: per-slot cooldowns tick down with the
+            // shared one (read only on the player path).
+            for (int s = 0; s < primarySlotCooldowns.Length; s++)
             {
-                tracerTimer -= dt;
-                // Both tracers fire together and share one lifetime.
-                float alpha = Mathf.Clamp01(tracerTimer / TracerLifetime);
-                SetTracerAlpha(tracerMaterial, alpha);
-                SetTracerAlpha(tracerMaterial2, alpha);
-                if (tracerTimer <= 0f)
+                if (primarySlotCooldowns[s] > 0f)
                 {
-                    tracer.enabled = false;
-                    tracer2.enabled = false;
+                    primarySlotCooldowns[s] -= dt;
                 }
             }
-            if (flashTimer > 0f)
+            // Build #232: each tracer / flash pair fades on its own
+            // timer — a beam holds full alpha until its last 0.08 s
+            // (the Update fade divides by TracerLifetime), a bolt
+            // flickers for 0.08 s. Pairs share nothing any more.
+            for (int i = 0; i < TracerPoolSize; i++)
             {
-                flashTimer -= dt;
-                // Both flashes fire together and share one lifetime.
-                if (Camera.main != null)
+                if (tracerPoolTimers[i] > 0f)
                 {
-                    if (flashQuad.activeSelf)
+                    tracerPoolTimers[i] -= dt;
+                    float alpha = Mathf.Clamp01(tracerPoolTimers[i] / TracerLifetime);
+                    SetTracerAlpha(tracerPoolMats[i], alpha);
+                    if (tracerPoolTimers[i] <= 0f)
                     {
-                        flashQuad.transform.LookAt(Camera.main.transform.position);
-                    }
-                    if (flashQuad2.activeSelf)
-                    {
-                        flashQuad2.transform.LookAt(Camera.main.transform.position);
+                        tracerPool[i].enabled = false;
                     }
                 }
-                if (flashTimer <= 0f)
+                if (flashPoolTimers[i] > 0f)
                 {
-                    flashQuad.SetActive(false);
-                    flashQuad2.SetActive(false);
+                    flashPoolTimers[i] -= dt;
+                    // The flash faces the camera while it is up.
+                    if (Camera.main != null && flashPool[i].activeSelf)
+                    {
+                        flashPool[i].transform.LookAt(Camera.main.transform.position);
+                    }
+                    if (flashPoolTimers[i] <= 0f)
+                    {
+                        flashPool[i].SetActive(false);
+                    }
                 }
             }
 
@@ -605,7 +638,65 @@ namespace Groundfire
             Shoot(origin, dir.normalized);
         }
 
+        /// <summary>
+        /// The shot dispatcher (build #232): NPCs — and the player
+        /// with no primary fitted (stock gun) — take the old single
+        /// shot on the shared cooldown. The player with fitted
+        /// primaries fires the VOLLEY: every fitted primary whose
+        /// own cooldown has expired fires one shot, each with its
+        /// own damage / range / projectiles / beam behaviour and its
+        /// own fire sound, each drawing its own tracer pair
+        /// (slot * 2). A weapon still cooling down sits this pull
+        /// out and fires on a later pull at its own rate — holding
+        /// FIRE keeps every weapon firing as fast as it can.
+        /// </summary>
         private void Shoot(Vector3 rayOrigin, Vector3 rayDir)
+        {
+            if (!IsPlayerControlled)
+            {
+                ShootSingle(rayOrigin, rayDir, 0);
+                return;
+            }
+            List<string> fittedIds = WeaponLoadoutStore.FittedPrimaries(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            if (fittedIds.Count == 0)
+            {
+                ShootSingle(rayOrigin, rayDir, 0);
+                return;
+            }
+            bool anyFired = false;
+            for (int slot = 0; slot < fittedIds.Count
+                && slot < primarySlotCooldowns.Length; slot++)
+            {
+                if (primarySlotCooldowns[slot] > 0f)
+                {
+                    continue;
+                }
+                WeaponDef def = WeaponCatalogue.Find(fittedIds[slot]);
+                if (def == null)
+                {
+                    continue;
+                }
+                float rate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
+                primarySlotCooldowns[slot] = rate > 0f ? 1f / rate : 1f;
+                ShootWeaponShot(def, rayOrigin, rayDir, slot * 2);
+                anyFired = true;
+            }
+            if (anyFired)
+            {
+                AudioManager.NotifyPlayerFired();
+            }
+        }
+
+        /// <summary>
+        /// Single shot — the pre-#232 path, unchanged: one raycast
+        /// volley (plus twin projectiles / Batmobile second muzzle)
+        /// from the slot-0 fitted primary, or the stock gun when
+        /// none is fitted, on the shared cooldown. NPCs and the
+        /// stock gun still use this. tracerBase is the pool pair
+        /// (0 for the single shot).
+        /// </summary>
+        private void ShootSingle(Vector3 rayOrigin, Vector3 rayDir, int tracerBase)
         {
             if (cooldownTimer > 0f)
             {
@@ -613,13 +704,13 @@ namespace Groundfire
             }
             float damage = CurrentDamage;
             float fireRate = CurrentFireRate;
-            cooldownTimer = 1f / fireRate;
+            cooldownTimer = fireRate > 0f ? 1f / fireRate : 1f;
 
             // 2026-12-05 (Jesse, build #127): a continuous BEAM
             // (M6 series, WeaponDef.IsBeam) stays up for the
             // weapon's loading time — one tracer hold per shot, not
             // the 0.08 s bolt flicker. Pulsed bolts keep 0.08 s.
-            tracerHoldTime = CurrentIsBeam && fireRate > 0f
+            float holdTime = CurrentIsBeam && fireRate > 0f
                 ? 1f / fireRate : TracerLifetime;
 
             // v6: weapon fire SFX — player shots full volume (and hold
@@ -637,6 +728,43 @@ namespace Groundfire
                 AudioManager.PlayPrimaryFire(null, 0.18f);
             }
 
+            FireProjectiles(rayOrigin, rayDir, damage, CurrentRange,
+                CurrentProjectilesPerShot, holdTime, tracerBase);
+        }
+
+        /// <summary>
+        /// One fitted primary's shot in the #232 volley: its own
+        /// damage / range / projectiles / beam hold, its own fire
+        /// sound, its own tracer pair (tracerBase = slot * 2).
+        /// The caller owns the per-slot cooldown; the battle-music
+        /// hold is notified once per volley in Shoot, not per shot.
+        /// </summary>
+        private void ShootWeaponShot(WeaponDef def, Vector3 rayOrigin,
+            Vector3 rayDir, int tracerBase)
+        {
+            float damage = def.Damage * EquipmentEffects.GunDamageMultiplier();
+            float fireRate = def.FireRate * EquipmentEffects.GunFireRateMultiplier();
+            float holdTime = def.IsBeam && fireRate > 0f
+                ? 1f / fireRate : TracerLifetime;
+            AudioManager.PlayPrimaryFire(def, 1f);
+            FireProjectiles(rayOrigin, rayDir, damage, def.Range,
+                Mathf.Max(1, def.ProjectilesPerShot), holdTime, tracerBase);
+        }
+
+        /// <summary>
+        /// The raycast volley shared by the single shot and the
+        /// per-weapon shot: one raycast per projectile (GoF1 twin
+        /// primaries fire 2), each applying the damage; the first
+        /// projectile draws through tracerBase, the second (twin
+        /// shot, or the Batmobile's second muzzle) through
+        /// tracerBase + 1. Range, falloff, damage and projectiles
+        /// are the caller's — per weapon in the #232 volley, slot
+        /// 0's in the single shot.
+        /// </summary>
+        private void FireProjectiles(Vector3 rayOrigin, Vector3 rayDir,
+            float damage, float range, int projectiles, float holdTime,
+            int tracerBase)
+        {
             Vector3 muzzlePos = Muzzle != null ? Muzzle.position : transform.position;
             // 2026-12-05 (Jesse, build #127): twin-shot primaries
             // (GoF1 Mercury / Onyx / Omega / Xenon / Vulcan) fire
@@ -646,10 +774,8 @@ namespace Groundfire
             // the Batmobile's second muzzle when one is set) and
             // draws through the second tracer/flash set, so the
             // Muzzle2 visual block below is skipped for twin shots.
-            // One trigger pull, one cooldown, one fire sound.
-            int projectiles = CurrentProjectilesPerShot;
             Vector3 lateral = transform.right * 0.6f;
-            Vector3 firstEndPoint = rayOrigin + rayDir * CurrentRange;
+            Vector3 firstEndPoint = rayOrigin + rayDir * range;
             for (int shot = 0; shot < projectiles; shot++)
             {
                 Vector3 shotOrigin = shot == 0 ? rayOrigin : rayOrigin + lateral;
@@ -658,8 +784,8 @@ namespace Groundfire
                 {
                     shotMuzzle = Muzzle2 != null ? Muzzle2.position : muzzlePos + lateral;
                 }
-                Vector3 endPoint = shotOrigin + rayDir * CurrentRange;
-                int count = Physics.RaycastNonAlloc(shotOrigin, rayDir, hitBuffer, CurrentRange);
+                Vector3 endPoint = shotOrigin + rayDir * range;
+                int count = Physics.RaycastNonAlloc(shotOrigin, rayDir, hitBuffer, range);
                 float nearest = float.MaxValue;
                 RaycastHit nearestHit = default(RaycastHit);
                 bool found = false;
@@ -681,7 +807,7 @@ namespace Groundfire
                 if (found)
                 {
                     endPoint = nearestHit.point;
-                    float applied = nearest > CurrentRange ? damage * FalloffFactor : damage;
+                    float applied = nearest > range ? damage * FalloffFactor : damage;
                     VehicleHealth victim = nearestHit.collider.GetComponentInParent<VehicleHealth>();
                     if (victim != null && victim != ownHealth)
                     {
@@ -704,13 +830,13 @@ namespace Groundfire
                 if (shot == 0)
                 {
                     firstEndPoint = endPoint;
-                    ShowTracer(muzzlePos, endPoint);
-                    ShowMuzzleFlash(muzzlePos);
+                    ShowTracer(tracerBase, muzzlePos, endPoint, holdTime);
+                    ShowMuzzleFlash(tracerBase, muzzlePos);
                 }
                 else
                 {
-                    ShowTracer(tracer2, tracerMaterial2, shotMuzzle, endPoint);
-                    ShowMuzzleFlash(flashQuad2, shotMuzzle);
+                    ShowTracer(tracerBase + 1, shotMuzzle, endPoint, holdTime);
+                    ShowMuzzleFlash(tracerBase + 1, shotMuzzle);
                 }
             }
             // Twin guns (Batmobile only): the same shot also draws a
@@ -721,8 +847,8 @@ namespace Groundfire
             if (Muzzle2 != null && projectiles <= 1)
             {
                 Vector3 muzzle2Pos = Muzzle2.position;
-                ShowTracer(tracer2, tracerMaterial2, muzzle2Pos, firstEndPoint);
-                ShowMuzzleFlash(flashQuad2, muzzle2Pos);
+                ShowTracer(tracerBase + 1, muzzle2Pos, firstEndPoint, holdTime);
+                ShowMuzzleFlash(tracerBase + 1, muzzle2Pos);
             }
         }
 
@@ -736,13 +862,15 @@ namespace Groundfire
             }
         }
 
-        private void ShowTracer(Vector3 from, Vector3 to)
+        /// <summary>Draw one tracer from the pool (build #232):
+        /// poolIndex is the volley slot's pair (slot * 2 for the
+        /// first projectile, + 1 for the twin second / Batmobile
+        /// second muzzle). holdTime is the tracer's life — 0.08 s
+        /// for a pulsed bolt, the weapon's loading time for a beam.</summary>
+        private void ShowTracer(int poolIndex, Vector3 from, Vector3 to, float holdTime)
         {
-            ShowTracer(tracer, tracerMaterial, from, to);
-        }
-
-        private void ShowTracer(LineRenderer tr, Material mat, Vector3 from, Vector3 to)
-        {
+            LineRenderer tr = tracerPool[poolIndex];
+            Material mat = tracerPoolMats[poolIndex];
             tr.SetPosition(0, from);
             tr.SetPosition(1, to);
             if (mat != null)
@@ -752,19 +880,17 @@ namespace Groundfire
                 mat.SetColor("_BaseColor", c);
             }
             tr.enabled = true;
-            tracerTimer = tracerHoldTime;
+            tracerPoolTimers[poolIndex] = holdTime;
         }
 
-        private void ShowMuzzleFlash(Vector3 muzzlePos)
+        /// <summary>Flash one muzzle quad from the pool (build
+        /// #232): same poolIndex as the tracer it belongs to.</summary>
+        private void ShowMuzzleFlash(int poolIndex, Vector3 muzzlePos)
         {
-            ShowMuzzleFlash(flashQuad, muzzlePos);
-        }
-
-        private void ShowMuzzleFlash(GameObject quad, Vector3 muzzlePos)
-        {
+            GameObject quad = flashPool[poolIndex];
             quad.transform.position = muzzlePos;
             quad.SetActive(true);
-            flashTimer = FlashLifetime;
+            flashPoolTimers[poolIndex] = FlashLifetime;
         }
     }
 }

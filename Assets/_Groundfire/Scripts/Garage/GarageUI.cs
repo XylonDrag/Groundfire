@@ -2199,7 +2199,7 @@ namespace Groundfire
             bool anyCargoWeapon = false;
             foreach (WeaponDef def in WeaponCatalogue.All)
             {
-                if (def == null || !WeaponLoadoutStore.IsOwned(def.Id) || IsWeaponFitted(def, weaponKey))
+                if (def == null || !WeaponLoadoutStore.IsOwned(def.Id) || IsCargoWeaponHidden(def, weaponKey))
                 {
                     continue;
                 }
@@ -2330,10 +2330,11 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeaponForKey(fitDef, 0, key); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                fitButton.interactable = !IsWeaponFitted(fitDef, key)
-                    && (def.Role == WeaponRole.Primary
-                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
-                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
+                // Build #232: FIT is live while the role still has a
+                // free slot — the same weapon may be fitted again.
+                fitButton.interactable = def.Role == WeaponRole.Primary
+                    ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
+                    : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
             }
         }
 
@@ -2996,7 +2997,7 @@ namespace Groundfire
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             AddInfoRow("Weapons for the current vehicle: " + gameManager.EffectiveVehicleData().DisplayName);
-            AddInfoRow("Galaxy on Fire weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Only the first fitted gun / missile type fires.");
+            AddInfoRow("Galaxy on Fire weapons — buy once, fit to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Every fitted gun fires on FIRE and every fitted missile launches on MISSILE / SEC FIRE — the same weapon can be fitted more than once.");
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
             // shows only that role's fitted slots.
@@ -3175,7 +3176,17 @@ namespace Groundfire
                 return;
             }
             bool owned = WeaponLoadoutStore.IsOwned(def.Id);
-            bool fitted = IsWeaponFitted(def, key);
+            // Build #232: how many copies of this weapon are fitted
+            // (the same id may sit in more than one slot now) — the
+            // row shows "FITTED ×N" and FIT stays live while the
+            // role still has a free slot. Turrets stay 0/1: one
+            // turret cannot sit in both slots.
+            int fittedCopies = def.Role == WeaponRole.Primary
+                ? WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id)
+                : def.Role == WeaponRole.Secondary
+                    ? WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id)
+                    : (IsWeaponFitted(def, key) ? 1 : 0);
+            bool fitted = fittedCopies > 0;
             // 2026-11-30 (Jesse): origin tag on the name line — the
             // game the weapon data came from (ItemOrigin.cs: gof2_ /
             // gof1_ / deep_ id prefix). Turrets are WeaponDefs too, so
@@ -3192,7 +3203,7 @@ namespace Groundfire
             }
             else
             {
-                stats += fitted ? "\nFITTED on this vehicle" : "\nOwned";
+                stats += fitted ? "\nFITTED ×" + fittedCopies + " on this vehicle" : "\nOwned";
             }
 
             GameObject rowGO = AddRow(96f);
@@ -3239,13 +3250,37 @@ namespace Groundfire
                 Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 0); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                // FIT is live while the weapon is not fitted AND its
-                // role still has a free slot (10 primary / 4 secondary).
-                fitButton.interactable = !fitted
-                    && (def.Role == WeaponRole.Primary
-                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
-                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
+                // Build #232: FIT is live while the role still has a
+                // free slot — the same weapon may be fitted again
+                // into another slot (multiples). FIT is not gated on
+                // "already fitted" any more.
+                fitButton.interactable = def.Role == WeaponRole.Primary
+                    ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
+                    : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
             }
+        }
+
+        /// <summary>Build #232: whether an owned weapon hides from
+        /// the SHIP STATS cargo list. A fitted primary / secondary
+        /// stays listed while its role still has a free slot — that
+        /// is how a second copy gets fitted from this panel. A
+        /// fitted turret hides (one turret cannot sit in both
+        /// slots — FIT 1 / FIT 2 rearranges it instead).</summary>
+        private bool IsCargoWeaponHidden(WeaponDef def, string key)
+        {
+            if (def == null)
+            {
+                return true;
+            }
+            if (def.Role == WeaponRole.Turret)
+            {
+                return IsWeaponFitted(def, key);
+            }
+            if (def.Role == WeaponRole.Primary)
+            {
+                return WeaponLoadoutStore.FittedPrimaryCount(key) >= WeaponLoadoutStore.MaxPrimarySlots;
+            }
+            return WeaponLoadoutStore.FittedSecondaryCount(key) >= WeaponLoadoutStore.MaxSecondarySlots;
         }
 
         private bool IsWeaponFitted(WeaponDef def, string key)
@@ -3382,15 +3417,17 @@ namespace Groundfire
         {
             if (role == WeaponRole.Primary)
             {
-                // Unequip one primary slot; slot 0 empty = back to the
-                // stock gun (the next fitted primary, if any, becomes
-                // slot 0 and drives the gun).
+                // Unequip one primary slot; the remaining fitted
+                // primaries keep firing (build #232 — every fitted
+                // slot fires, not just slot 0). No primaries left
+                // = back to the stock gun.
                 WeaponLoadoutStore.UnequipPrimary(key, slot);
             }
             else if (role == WeaponRole.Secondary)
             {
-                // Unequip one secondary slot; slot 0 empty = back to
-                // the stock missiles.
+                // Unequip one secondary slot; the remaining fitted
+                // secondaries keep launching. No secondaries left
+                // = back to the stock missiles.
                 WeaponLoadoutStore.UnequipSecondary(key, slot);
             }
             else

@@ -43,6 +43,17 @@ namespace Groundfire
     /// and destroying a neutral NPC still calls the police. The
     /// lock is kept after firing, so the next missile (after the
     /// cooldown) goes to the same target.
+    /// VOLLEY (2026-12-07, Jesse, build #232: "Allow the user to
+    /// equip multiples of every primary and secondary weapon"):
+    /// one tap / hold launches EVERY fitted secondary — each with
+    /// its own behaviour, damage, range, speed and lifetime —
+    /// then the same shared 2 s cooldown. A homing secondary with
+    /// no lock sits the volley out (silent on hold; the NO LOCK
+    /// toast shows on the tap only when nothing fired at all).
+    /// GoF2 ships launch ONE secondary — a 4-secondary volley is
+    /// NOT original-game behaviour; Jesse ordered it anyway, so
+    /// this deliberately overrides the build #127 fidelity rule
+    /// for the player's secondaries.
     ///
     /// (2026-11-30) UNIFIED LOCK: TargetLockSystem's player-held NPC
     /// lock (LOCK / T) is used as-is — no cone, no 0.8 s re-acquire,
@@ -74,20 +85,36 @@ namespace Groundfire
         public const float MissileCooldown = 2f;
         public const float DamageMultiplier = 4f;
 
-        /// <summary>Live missile lock range — the fitted
-        /// secondary's GoF2 range, else the Edo stock range.</summary>
+        /// <summary>Live missile lock range — the LONGEST fitted
+        /// secondary's GoF2 range (build #232: the lock must reach
+        /// as far as the longest fitted missile, or the long-range
+        /// weapon could never acquire a target), else the Edo stock
+        /// range. One fitted secondary = that weapon's range, as
+        /// before. Each homing launch still validates the target
+        /// against its OWN weapon's range at fire time.</summary>
         public float CurrentLockRange
         {
             get
             {
-                WeaponDef fitted = WeaponLoadoutStore.FittedSecondary(
+                float best = 0f;
+                List<string> ids = WeaponLoadoutStore.FittedSecondaries(
                     WeaponLoadoutStore.KeyForCurrentVehicle());
-                return fitted != null && fitted.Range > 0f ? fitted.Range : EdoLockRange;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                    if (def != null && def.Range > best)
+                    {
+                        best = def.Range;
+                    }
+                }
+                return best > 0f ? best : EdoLockRange;
             }
         }
 
         /// <summary>Live missile speed — the fitted secondary's
-        /// GoF2 projectile speed, else the Edo stock speed.</summary>
+        /// GoF2 projectile speed, else the Edo stock speed.
+        /// Build #232: SLOT 0 only — the volley reads each
+        /// weapon's own speed through MissileSpeedFor below.</summary>
         public float CurrentMissileSpeed
         {
             get
@@ -100,7 +127,9 @@ namespace Groundfire
         }
 
         /// <summary>Live missile lifetime — the fitted secondary's
-        /// GoF2 shot lifetime, else the Edo stock lifetime.</summary>
+        /// GoF2 shot lifetime, else the Edo stock lifetime.
+        /// Build #232: SLOT 0 only — the volley reads each
+        /// weapon's own lifetime through MissileLifetimeFor.</summary>
         public float CurrentMissileLifetime
         {
             get
@@ -110,6 +139,31 @@ namespace Groundfire
                 return fitted != null && fitted.ShotLifetimeSec > 0f
                     ? fitted.ShotLifetimeSec : EdoMissileLifetime;
             }
+        }
+
+        /// <summary>Per-weapon missile speed for the #232 volley:
+        /// the weapon's own GoF2 projectile speed, else the Edo
+        /// stock speed (null def = the stock-Edo fallback path).</summary>
+        private static float MissileSpeedFor(WeaponDef def)
+        {
+            return def != null && def.ProjectileSpeedMs > 0f
+                ? def.ProjectileSpeedMs : EdoMissileSpeed;
+        }
+
+        /// <summary>Per-weapon missile lifetime for the #232 volley:
+        /// the weapon's own GoF2 shot lifetime, else the Edo stock
+        /// lifetime (null def = the stock-Edo fallback path).</summary>
+        private static float MissileLifetimeFor(WeaponDef def)
+        {
+            return def != null && def.ShotLifetimeSec > 0f
+                ? def.ShotLifetimeSec : EdoMissileLifetime;
+        }
+
+        /// <summary>Per-weapon lock range for the #232 volley: the
+        /// weapon's own GoF2 range, else the Edo stock range.</summary>
+        private static float LockRangeFor(WeaponDef def)
+        {
+            return def != null && def.Range > 0f ? def.Range : EdoLockRange;
         }
 
         /// <summary>
@@ -338,6 +392,15 @@ namespace Groundfire
 
         private bool IsTargetStillValid(Camera cam, NpcAI npc)
         {
+            return IsTargetStillValid(cam, npc, CurrentLockRange);
+        }
+
+        /// <summary>Build #232: the same check against one
+        /// weapon's own range — a homing launch validates its
+        /// target against the launching weapon, not the volley's
+        /// longest range.</summary>
+        private bool IsTargetStillValid(Camera cam, NpcAI npc, float range)
+        {
             if (npc == null || npc.CurrentState == NpcState.Dead)
             {
                 return false;
@@ -349,7 +412,7 @@ namespace Groundfire
             }
             Vector3 toNpc = npc.transform.position - cam.transform.position;
             float distance = toNpc.magnitude;
-            if (distance > CurrentLockRange || distance < 0.001f)
+            if (distance > range || distance < 0.001f)
             {
                 return false;
             }
@@ -368,6 +431,13 @@ namespace Groundfire
         /// </summary>
         private bool IsTargetAliveAndInRange(NpcAI npc)
         {
+            return IsTargetAliveAndInRange(npc, CurrentLockRange);
+        }
+
+        /// <summary>Build #232: the same check against one
+        /// weapon's own range (see IsTargetStillValid above).</summary>
+        private bool IsTargetAliveAndInRange(NpcAI npc, float range)
+        {
             if (npc == null || npc.CurrentState == NpcState.Dead)
             {
                 return false;
@@ -383,7 +453,7 @@ namespace Groundfire
             {
                 return false;
             }
-            return Vector3.Distance(transform.position, npc.transform.position) <= CurrentLockRange;
+            return Vector3.Distance(transform.position, npc.transform.position) <= range;
         }
 
         private void UpdateLockMarker()
@@ -523,19 +593,73 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>Secondary fire hold (build #223): the gate
-        /// above, then the same TryFireMissile the MISSILE tap
-        /// uses — same cooldown, same lock re-validation, same
-        /// per-weapon behaviour (homing volley / dumb-fire /
-        /// mine / shock blast / sentry) and the same stock-Edo
-        /// fallback is NOT reached here: with nothing fitted the
-        /// gate above returns false, so the hold button does
-        /// nothing, exactly as Jesse asked.</summary>
+        /// <summary>Hold-to-fire gate for the whole fitted volley
+        /// (build #232): nothing fitted = no fire; cooling down =
+        /// no fire; every fitted secondary homing with no lock = no
+        /// fire, SILENT (the NO LOCK toast in TryFireMissile
+        /// belongs to the MISSILE tap — a hold would re-show it
+        /// every frame). Anything else = fire through
+        /// TryFireMissile, which re-validates each weapon's lock
+        /// and the cooldown itself. Kept static + pure so the
+        /// build verifier can execute it verbatim in a harness.
+        /// </summary>
+        internal static bool SecondaryHoldShouldFireAny(List<WeaponDef> fitted,
+            bool hasLock, float cooldownTimer)
+        {
+            if (fitted == null || fitted.Count == 0)
+            {
+                return false;
+            }
+            if (cooldownTimer > 0f)
+            {
+                return false;
+            }
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                if (fitted[i] == null)
+                {
+                    continue;
+                }
+                if (fitted[i].Behaviour != SecondaryBehaviour.Homing || hasLock)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>All fitted secondaries as defs, slot order,
+        /// nulls skipped (build #232). An id with no catalogue
+        /// entry cannot launch — it is skipped, not crashed on.</summary>
+        private List<WeaponDef> FittedSecondaryDefs()
+        {
+            List<string> ids = WeaponLoadoutStore.FittedSecondaries(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            List<WeaponDef> defs = new List<WeaponDef>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                WeaponDef def = WeaponCatalogue.Find(ids[i]);
+                if (def != null)
+                {
+                    defs.Add(def);
+                }
+            }
+            return defs;
+        }
+
+        /// <summary>Secondary fire hold (build #223): the gate,
+        /// then the same TryFireMissile the MISSILE tap uses —
+        /// same cooldown, same lock re-validation, same per-weapon
+        /// behaviour (homing volley / dumb-fire / mine / shock
+        /// blast / sentry) and the same stock-Edo fallback is NOT
+        /// reached here: with nothing fitted the gate returns
+        /// false, so the hold button does nothing, exactly as Jesse
+        /// asked. Build #232: the gate is now the whole volley —
+        /// any fitted secondary that can fire, fires.</summary>
         private void TryFireMissileHeld()
         {
-            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
-                WeaponLoadoutStore.KeyForCurrentVehicle());
-            if (!SecondaryHoldShouldFire(fittedSecondary, lockedTarget != null, cooldownTimer))
+            List<WeaponDef> fitted = FittedSecondaryDefs();
+            if (!SecondaryHoldShouldFireAny(fitted, lockedTarget != null, cooldownTimer))
             {
                 return;
             }
@@ -544,18 +668,54 @@ namespace Groundfire
 
         private void TryFireMissile()
         {
-            // 2026-12-05 (Jesse, build #127): behaviour routing —
-            // only guided (homing) missiles need a lock. Mines drop
-            // behind the ship, Shock Blast detonates in place, a
-            // sentry gun deploys, dumb-fire rockets fly straight —
-            // none of them needs a target, so the MISSILE button
-            // fires them with no lock at all, exactly as GoF2 does.
-            WeaponDef fittedSecondary = WeaponLoadoutStore.FittedSecondary(
-                WeaponLoadoutStore.KeyForCurrentVehicle());
-            SecondaryBehaviour behaviour = fittedSecondary != null
-                ? fittedSecondary.Behaviour : SecondaryBehaviour.Homing;
-            bool needsLock = behaviour == SecondaryBehaviour.Homing;
-            if (needsLock && lockedTarget == null)
+            // Build #232 (Jesse): the VOLLEY — one tap launches
+            // EVERY fitted secondary, each with its own behaviour,
+            // damage, range, speed and lifetime, then the same
+            // shared 2 s cooldown. A homing secondary with no lock
+            // sits the volley out; the NO LOCK toast shows only
+            // when nothing fired at all (one toast per tap, not
+            // one per skipped weapon). Nothing fitted = the stock
+            // Edo path below, exactly as before.
+            List<WeaponDef> fitted = FittedSecondaryDefs();
+            if (cooldownTimer > 0f)
+            {
+                return;
+            }
+            if (fitted.Count == 0)
+            {
+                FireSecondary(null);
+                cooldownTimer = MissileCooldown;
+                return;
+            }
+            bool anyFired = false;
+            bool anyHomingSkippedNoLock = false;
+            for (int i = 0; i < fitted.Count; i++)
+            {
+                WeaponDef def = fitted[i];
+                if (def.Behaviour == SecondaryBehaviour.Homing)
+                {
+                    if (lockedTarget == null)
+                    {
+                        anyHomingSkippedNoLock = true;
+                        continue;
+                    }
+                    // 2026-11-30: a unified lock fires on alive + in
+                    // range only — no cone check, since the lock
+                    // itself never required the target to be in front
+                    // of the camera. A cone-acquired lock keeps the
+                    // cone check. The range is THIS weapon's own.
+                    bool stillValid = lockedFromUnified
+                        ? IsTargetAliveAndInRange(lockedTarget, LockRangeFor(def))
+                        : IsTargetStillValid(Camera.main, lockedTarget, LockRangeFor(def));
+                    if (!stillValid)
+                    {
+                        continue;
+                    }
+                }
+                FireSecondary(def);
+                anyFired = true;
+            }
+            if (!anyFired && anyHomingSkippedNoLock)
             {
                 if (HUD.IsCreated)
                 {
@@ -564,24 +724,33 @@ namespace Groundfire
                 }
                 return;
             }
-            if (cooldownTimer > 0f)
+            if (anyFired)
             {
-                return;
+                // The lock is kept: the next volley (after the
+                // cooldown) goes to the same target without
+                // re-acquiring.
+                cooldownTimer = MissileCooldown;
             }
-            // 2026-11-30: a unified lock fires on alive + in range
-            // only — no cone check, since the lock itself never
-            // required the target to be in front of the camera.
-            // A cone-acquired lock keeps the cone check.
-            if (needsLock)
-            {
-                bool stillValid = lockedFromUnified
-                    ? IsTargetAliveAndInRange(lockedTarget)
-                    : IsTargetStillValid(Camera.main, lockedTarget);
-                if (!stillValid)
-                {
-                    return;
-                }
-            }
+        }
+
+        /// <summary>
+        /// One secondary's launch (build #232: called once per
+        /// fitted secondary in the volley, or once with null for
+        /// the stock-Edo fallback). Behaviour routing — only
+        /// guided (homing) missiles need a lock (validated by the
+        /// caller). Mines drop behind the ship, Shock Blast
+        /// detonates in place, a sentry gun deploys, dumb-fire
+        /// rockets fly straight — none of them needs a target, so
+        /// the MISSILE button fires them with no lock at all,
+        /// exactly as GoF2 does. Damage is the weapon's own GoF2
+        /// damage (null = the stock Edo, 70, with the old 4x gun
+        /// damage only as the fallback if the Edo ever leaves the
+        /// catalogue).
+        /// </summary>
+        private void FireSecondary(WeaponDef fittedSecondary)
+        {
+            SecondaryBehaviour behaviour = fittedSecondary != null
+                ? fittedSecondary.Behaviour : SecondaryBehaviour.Homing;
 
             float gunDamage = 8f;
             if (weapon != null)
@@ -639,10 +808,6 @@ namespace Groundfire
                     AudioManager.PlayMissileLaunch(fittedSecondary);
                     break;
             }
-
-            cooldownTimer = MissileCooldown;
-            // The lock is kept: the next missile (after the cooldown)
-            // goes to the same target without re-acquiring.
         }
 
         /// <summary>Shock Blast (build #127): no projectile, no
@@ -703,7 +868,7 @@ namespace Groundfire
             Missile missile = missileObj.AddComponent<Missile>();
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
             missile.Launch(null, damage,
-                CurrentMissileSpeed, CurrentMissileLifetime,
+                MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                 SecondaryBehaviour.DumbFire, blastRadius);
         }
 
@@ -747,9 +912,10 @@ namespace Groundfire
                 // 2026-11-30: the missile flies at the fitted
                 // secondary's GoF2 speed and lifetime (Edo stock when
                 // none is fitted) — the speed and life are what let it
-                // cross its GoF2 lock range.
+                // cross its GoF2 lock range. Build #232: THIS
+                // weapon's own speed and lifetime, not slot 0's.
                 missile.Launch(targetAhead ? lockedTarget : null, damage,
-                    CurrentMissileSpeed, CurrentMissileLifetime,
+                    MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                     SecondaryBehaviour.Homing, blastRadius);
             }
         }
