@@ -12,19 +12,26 @@
 // wants them hostile it is a deliberate new system, not a flip.
 //
 // What lives where (all code-built from primitives, one combined mesh
-// + one material per kind, shared across instances — 175 creatures
-// (the old "~143" was the pre-#118 count — #118 tripled the land
-// animals to 48),
-// ~175 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
+// + one material per kind, shared across instances — 255 creatures
+// (the old "175" was the pre-#201 count — #201 added 80 sea creatures
+// so fish/sharks/whales live at all depths, see below),
+// ~255 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
 // neutral population in the ocean — fish/sharks/whales/submersibles
 // x5, sky kinds unchanged):
-//   Fish (60, 3 schools of 20): shallow water by the bridge, over the
-//     trench, open ocean east. Dive band -3..-70 m (2026-12-03,
-//     build #75 — Jesse: NPCs that dive and ascend in the water).
-//   Sharks (15, 5 per patrol home): patrolling the bridge line, dive
-//     band -5..-45 m (build #75).
-//   Whales (10, 5 per deep centre): deep water over the trench / south-east,
-//     dive band -50..-170 m, slow (build #75).
+//   Fish (120, 6 schools of 20): shallow water by the bridge, over the
+//     trench, open ocean east — and mid, deep and very-deep schools by
+//     the east/west water stations and in the trench, so fish live at
+//     every depth from -3 m to -1000 m (2026-12-06, build #201 —
+//     Jesse: fish at all depths). Each school owns one depth zone;
+//     the roamer school follows the player in depth too, so there
+//     are fish at any depth he dives to, down to the seabed.
+//   Sharks (25, 5 per patrol home): patrolling the bridge line
+//     (-5..-45 m, build #75) plus mid (-45..-250 m) and deep
+//     (-250..-600 m) homes by the north/east water stations (#201).
+//   Whales (20, 5 per deep centre): deep water over the trench /
+//     south-east (-50..-170 m, slow, build #75) plus deep
+//     (-170..-600 m) and very-deep (-600..-1000 m) centres by the
+//     west water station and in the trench (#201).
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
 //   Pterodactyls (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
@@ -685,6 +692,12 @@ namespace Groundfire
             // diveVerticalRate is m/s this frame, for the pitch.
             public float diveTopY;
             public float diveBottomY;
+            // 2026-12-06 (build #201): the band the creature
+            // spawned with — a sea roamer's live band follows the
+            // player's depth, and this is what it goes back to
+            // when he flies over the ocean.
+            public float diveTopY0;
+            public float diveBottomY0;
             public float diveTargetY;
             public float diveY;
             public float diveSpeed;
@@ -729,12 +742,21 @@ namespace Groundfire
         private const float LandRoamMinDistance = 100f;
         private const float LandRoamMaxDistance = 220f;
         // Sea roamers (one fish school, one shark patrol) re-home
-        // when further than this from the player, and only while
-        // the player is over water; the new centre lands 60-150 m
-        // away, still over water, depth band unchanged.
+        // when further than this from the player — horizontally
+        // OR vertically (#201: diving straight down counts) — and
+        // only while the player is over water; the new centre
+        // lands 25-60 m away, still over water and deep enough
+        // for his depth. 25-60 m, not 60-150 m: the underwater
+        // fog ends at 55 m (OceanBuilder), so a school re-homed
+        // 60-150 m away would be invisible — the sonar would show
+        // it and the player would never see it (#201). At 60 m
+        // worst case the nearest fish is still 36 m out (60 m
+        // centre minus the 24 m orbit radius), inside the fog.
+        // The dive band follows the player's depth too (see
+        // SetSeaRoamerDepth), so the school swims where he is.
         private const float SeaRoamFarDistance = 250f;
-        private const float SeaRoamMinDistance = 60f;
-        private const float SeaRoamMaxDistance = 150f;
+        private const float SeaRoamMinDistance = 25f;
+        private const float SeaRoamMaxDistance = 60f;
         // Never teleport an animal the player can see: within this
         // range and inside this half-angle of the camera forward.
         private const float RoamVisibleDistance = 500f;
@@ -1038,11 +1060,35 @@ namespace Groundfire
             float predatorHeight = GetCreatureModelSpec(vossk ? "VosskPredator" : "Wolf").Height;
             float scuttlerHeight = GetCreatureModelSpec(vossk ? "VosskScuttler" : "Fox").Height;
             // Fish schools: by the bridge, over the trench, open ocean.
+            // 2026-12-06 (build #201 — Jesse: fish at all depths):
+            // three more schools, one per deeper zone — mid by the
+            // east water station, deep by the west water station,
+            // very-deep in the trench by the main water station —
+            // so the six schools together cover -3..-1000 m with
+            // no gap. Each school's band is its own zone (Vector2
+            // x = shallow end, y = deep end); the roamer school
+            // (school 1) additionally follows the player in depth,
+            // so there are fish below -1000 m too, wherever he
+            // dives. All six homes sit over the -30000 m floor
+            // (900 m out from the land rect, or 150+ m down the
+            // trench), so no band ever meets the seabed.
             Vector3[] schools = new Vector3[]
             {
                 new Vector3(0f, -6f, -760f),
                 new Vector3(-150f, -40f, -800f),
                 new Vector3(300f, -8f, -900f),
+                new Vector3(3900f, -150f, 900f),
+                new Vector3(-3900f, -450f, 900f),
+                new Vector3(-150f, -850f, -880f),
+            };
+            Vector2[] schoolBands = new Vector2[]
+            {
+                new Vector2(-3f, -70f),
+                new Vector2(-3f, -70f),
+                new Vector2(-3f, -70f),
+                new Vector2(-70f, -300f),
+                new Vector2(-300f, -700f),
+                new Vector2(-700f, -1000f),
             };
             for (int s = 0; s < schools.Length; s++)
             {
@@ -1051,7 +1097,8 @@ namespace Groundfire
                 for (int i = 0; i < 20; i++)
                 {
                     // 2026-12-03 (build #75 — Jesse: NPCs that dive
-                    // and ascend in the water): shallow band -3..-70 m.
+                    // and ascend in the water): the school's own
+                    // depth zone (see schoolBands above).
                     // 2026-12-05 (build #123): school 1 is the roamer
                     // school — it follows the player over water.
                     Spawn(fishKind, school,
@@ -1059,25 +1106,44 @@ namespace Groundfire
                         0.10f + (float)rng.NextDouble() * 0.08f,
                         school.y - 4f + (float)rng.NextDouble() * 8f,
                         1.5f, 0.5f, rng,
-                        diveTopY: -3f, diveBottomY: -70f,
+                        diveTopY: schoolBands[s].x, diveBottomY: schoolBands[s].y,
                         diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
                         diveHoldMin: 2f, diveHoldMax: 6f, roamer: s == 1);
                 }
             }
             // Sharks patrolling the bridge line — 5 per home
             // (2026-11-30, Jesse: 5x neutral population).
+            // 2026-12-06 (build #201 — Jesse: fish at all depths):
+            // two more homes, one per deeper zone — mid by the
+            // north water station, deep by the east water station —
+            // so the five homes together cover -5..-600 m with no
+            // gap (the mid band starts at -45 m, touching the
+            // shallow band). Same pattern as the fish schools:
+            // one zone per home (Vector2 x = shallow end,
+            // y = deep end).
             Vector3[] sharkHomes = new Vector3[]
             {
                 new Vector3(0f, -12f, -780f),
                 new Vector3(100f, -15f, -850f),
                 new Vector3(-100f, -12f, -820f),
+                new Vector3(100f, -120f, 3900f),
+                new Vector3(4100f, -400f, 1100f),
+            };
+            Vector2[] sharkBands = new Vector2[]
+            {
+                new Vector2(-5f, -45f),
+                new Vector2(-5f, -45f),
+                new Vector2(-5f, -45f),
+                new Vector2(-45f, -250f),
+                new Vector2(-250f, -600f),
             };
             for (int h = 0; h < sharkHomes.Length; h++)
             {
                 Vector3 home = sharkHomes[h];
                 for (int s = 0; s < 5; s++)
                 {
-                    // 2026-12-03 (build #75): patrol band -5..-45 m.
+                    // 2026-12-03 (build #75): the home's own depth
+                    // zone (see sharkBands above).
                     // 2026-12-05 (build #123): patrol 1 is the roamer
                     // patrol — it follows the player over water.
                     Spawn(sharkKind, home,
@@ -1085,7 +1151,7 @@ namespace Groundfire
                         0.06f + (float)rng.NextDouble() * 0.03f,
                         home.y - 3f + (float)rng.NextDouble() * 6f,
                         1f, 0.3f, rng,
-                        diveTopY: -5f, diveBottomY: -45f,
+                        diveTopY: sharkBands[h].x, diveBottomY: sharkBands[h].y,
                         diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
                         diveHoldMin: 2f, diveHoldMax: 6f, roamer: h == 1);
                 }
@@ -1093,22 +1159,38 @@ namespace Groundfire
             // Whales, deep — 5 per centre (2026-11-30, Jesse:
             // 5x neutral population). Speed/bob jitter covers the
             // two original whales' values (0.03/4/0.15, 0.025/5/0.12).
+            // 2026-12-06 (build #201 — Jesse: fish at all depths):
+            // two more centres — deep by the west water station,
+            // very-deep in the trench — so the four centres
+            // together cover -50..-1000 m with no gap (the deep
+            // band starts at -170 m, touching the shallow band).
             Vector3[] whaleHomes = new Vector3[]
             {
                 new Vector3(-150f, -80f, -850f),
                 new Vector3(200f, -100f, -900f),
+                new Vector3(-4100f, -350f, 1100f),
+                new Vector3(-250f, -800f, -870f),
             };
-            foreach (Vector3 home in whaleHomes)
+            Vector2[] whaleBands = new Vector2[]
             {
+                new Vector2(-50f, -170f),
+                new Vector2(-50f, -170f),
+                new Vector2(-170f, -600f),
+                new Vector2(-600f, -1000f),
+            };
+            for (int ci = 0; ci < whaleHomes.Length; ci++)
+            {
+                Vector3 home = whaleHomes[ci];
                 for (int w = 0; w < 5; w++)
                 {
-                    // 2026-12-03 (build #75): deep band -50..-170 m,
-                    // slow — a whale does not dart up and down.
+                    // 2026-12-03 (build #75): the centre's own depth
+                    // zone (see whaleBands above), slow — a whale
+                    // does not dart up and down.
                     Spawn(whaleKind, home,
                         60f, 0.025f + (float)rng.NextDouble() * 0.005f,
                         home.y, 4f + (float)rng.NextDouble() * 1f,
                         0.12f + (float)rng.NextDouble() * 0.03f, rng,
-                        diveTopY: -50f, diveBottomY: -170f,
+                        diveTopY: whaleBands[ci].x, diveBottomY: whaleBands[ci].y,
                         diveSpeed: 0.5f + (float)rng.NextDouble() * 0.5f,
                         diveHoldMin: 4f, diveHoldMax: 10f);
                 }
@@ -1361,6 +1443,8 @@ namespace Groundfire
             // through the water column within seconds of spawning.
             c.diveTopY = diveTopY;
             c.diveBottomY = diveBottomY;
+            c.diveTopY0 = diveTopY;
+            c.diveBottomY0 = diveBottomY;
             c.diveSpeed = diveSpeed;
             c.diveHoldMin = diveHoldMin;
             c.diveHoldMax = diveHoldMax;
@@ -1584,7 +1668,17 @@ namespace Groundfire
                 bool isSea = c.kind == Kind.Fish || c.kind == Kind.Shark
                     || c.kind == Kind.VosskFish || c.kind == Kind.VosskAngler;
                 float far = isSea ? SeaRoamFarDistance : LandRoamFarDistance;
-                if (dxz < far)
+                // 2026-12-06 (build #201 — Jesse: fish at all
+                // depths): a sea roamer also re-homes on vertical
+                // separation — diving 600 m straight down leaves
+                // dxz ~ 0, so a horizontal-only trigger would
+                // strand the school in the shallows while the
+                // player dives deep. Land roamers stay horizontal
+                // (their world is flat).
+                float separation = isSea
+                    ? Mathf.Max(dxz, Mathf.Abs(cur.y - playerPos.y))
+                    : dxz;
+                if (separation < far)
                 {
                     continue;
                 }
@@ -1698,9 +1792,63 @@ namespace Groundfire
                 {
                     continue;
                 }
+                // 2026-12-06 (build #201): the new home must be
+                // deep enough for the player's depth — a centre
+                // over the shelf while the player is 600 m down
+                // would put the school inside the terrain. The
+                // seabed at the new centre must sit at least 3 m
+                // below the player (the dive band's own floor).
+                if (playerPos.y < OceanBuilder.WaterY
+                    && TerrainGenerator.SampleHeight(nx, nz) + 3f > playerPos.y)
+                {
+                    continue;
+                }
                 SetRoamerCentre(ref c, new Vector3(nx, 0f, nz));
+                // 2026-12-06 (build #201): follow the player in
+                // depth too — the band brackets his depth while
+                // he dives, and goes back to the school's own
+                // shallow band when he flies over the ocean.
+                SetSeaRoamerDepth(ref c, playerPos, nx, nz);
                 return;
             }
+        }
+
+        /// <summary>
+        /// 2026-12-06 (build #201 — Jesse: fish at all depths):
+        /// a sea roamer's dive band follows the player's depth.
+        /// While he dives the band brackets his depth (+/- 40 m,
+        /// clamped to WaterY - 2 m above and the seabed + 3 m
+        /// below), so the school is always swimming where he is
+        /// — at any depth, down to the seabed. While he flies
+        /// over the ocean the band goes back to the school's own
+        /// shallow band. The depth snaps at once (invisible: a
+        /// re-home only fires far away and off-screen); the cycle
+        /// then carries on inside the new band.
+        /// </summary>
+        private void SetSeaRoamerDepth(ref Creature c, Vector3 playerPos, float centreX, float centreZ)
+        {
+            if (c.diveBottomY0 >= c.diveTopY0)
+            {
+                return;
+            }
+            float seabedFloor = TerrainGenerator.SampleHeight(centreX, centreZ) + 3f;
+            if (playerPos.y < OceanBuilder.WaterY)
+            {
+                c.diveTopY = Mathf.Min(playerPos.y + 40f, OceanBuilder.WaterY - 2f);
+                c.diveBottomY = Mathf.Max(playerPos.y - 40f, seabedFloor);
+                if (c.diveBottomY >= c.diveTopY)
+                {
+                    c.diveBottomY = c.diveTopY - 1f;
+                }
+            }
+            else
+            {
+                c.diveTopY = c.diveTopY0;
+                c.diveBottomY = c.diveBottomY0;
+            }
+            c.diveY = Mathf.Clamp(Random.Range(c.diveBottomY, c.diveTopY), seabedFloor, c.diveTopY);
+            c.diveTargetY = c.diveY;
+            c.diveHoldTimer = Random.value * 2f;
         }
 
         private void SetRoamerCentre(ref Creature c, Vector3 worldPos)
