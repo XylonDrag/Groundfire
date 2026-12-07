@@ -33,13 +33,14 @@ namespace Groundfire
     /// picker never touches the autosave file or any slot but the one
     /// tapped; story completion still calls AutosaveGame() only.
     ///
-    /// 2026-12-06 (Jesse): tapping an OCCUPIED slot asks first —
-    /// a confirmation dialog shows the slot's detail line and
-    /// OVERWRITE / CANCEL buttons (same pattern as the New Game
-    /// overwrite confirm on SaveSlotUI). The active slot counts as
-    /// occupied, so re-saving to it asks too. CANCEL writes nothing
-    /// and leaves the picker open; an empty slot still saves at
-    /// once with no dialog.
+    /// 2026-12-06 (Jesse): tapping an OCCUPIED slot asked first —
+    /// a confirmation dialog showed the slot's detail line and
+    /// OVERWRITE / CANCEL buttons (build #192). 2026-12-07
+    /// (build 231, Jesse): the dialog never appeared on the
+    /// phone, so the flow is reverted — tapping any slot saves
+    /// over it at once, no dialog, no second tap. The active
+    /// slot counts as occupied, so re-saving to it overwrites
+    /// it directly too.
     ///
     /// 2026-12-01 (Jesse): pick-only mode for save import —
     /// ShowPickSlot(onPicked) reports the tapped slot and saves
@@ -106,25 +107,13 @@ namespace Groundfire
         private static readonly Color buttonPressed = new Color(0.15f, 0.17f, 0.21f, 1.0f);
         private static readonly Color buttonDisabled = new Color(0.13f, 0.13f, 0.14f, 1.0f);
         private static readonly Color closeColor = new Color(0.50f, 0.18f, 0.16f, 1.0f);
-        private static readonly Color overwriteColor = new Color(0.75f, 0.20f, 0.12f, 1.0f);
-        private static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
 
         private GameObject pickerObj;
-        private Transform pickerCanvasTransform;
         private CanvasScaler pickerScaler;
         private Transform pickerContent;
         private Text pickerTitleText;
         private Text pickerStatusText;
         private Action<int> onSaved;
-        // 2026-12-06 (Jesse): overwrite confirmation — same pattern
-        // as SaveSlotUI's confirm box. The Yes action runs AFTER the
-        // box hides, so a Yes that saves never stacks UI.
-        private GameObject confirmObj;
-        private Text confirmText;
-        private Text confirmYesLabel;
-        private Text confirmNoLabel;
-        private Action pendingConfirmYes;
-        private Action pendingConfirmNo;
         // 2026-12-01 (Jesse, save import): pick-only mode — the
         // picker reports the tapped slot through onPicked and saves
         // nothing. Set by ShowPickSlot, cleared by Hide.
@@ -176,7 +165,6 @@ namespace Groundfire
             onSaved = onSavedCallback;
             pickOnly = false;
             onPicked = null;
-            HideConfirm();
             if (pickerTitleText != null)
             {
                 pickerTitleText.text = "SAVE GAME — CHOOSE SLOT";
@@ -204,7 +192,6 @@ namespace Groundfire
             onPicked = onPickedCallback;
             pickOnly = true;
             onSaved = null;
-            HideConfirm();
             if (pickerTitleText != null)
             {
                 pickerTitleText.text = "IMPORT — CHOOSE TARGET SLOT";
@@ -224,7 +211,6 @@ namespace Groundfire
         /// <summary>Hides the picker with nothing written.</summary>
         public void Hide()
         {
-            HideConfirm();
             if (pickerObj != null)
             {
                 pickerObj.SetActive(false);
@@ -238,7 +224,6 @@ namespace Groundfire
         private void BuildUI()
         {
             GameObject canvasObj = new GameObject("SaveSlotPickerCanvas");
-            pickerCanvasTransform = canvasObj.transform;
             canvasObj.transform.SetParent(transform, false);
             Canvas canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -358,8 +343,6 @@ namespace Groundfire
             LayoutElement statusSize = statusText.gameObject.AddComponent<LayoutElement>();
             statusSize.minHeight = 26f;
             statusSize.flexibleWidth = 1f;
-
-            BuildConfirmPanel();
         }
 
         private void RebuildRows()
@@ -459,23 +442,10 @@ namespace Groundfire
                 }
                 return;
             }
-            // 2026-12-06 (Jesse): an occupied slot asks first —
-            // the dialog shows what is in the slot, OVERWRITE saves
-            // over it, CANCEL writes nothing and leaves the picker
-            // open. The active slot counts as occupied, so re-saving
-            // to it asks too. An empty slot saves at once.
-            SaveData existing = SaveSystem.PeekSlot(slot);
-            if (existing != null)
-            {
-                int capturedSlot = slot;
-                ShowConfirm("Slot " + slot + " already has a save:\n"
-                    + SaveSlotUI.SlotDetailLine(existing)
-                    + "\n\nOverwrite it with the current game?",
-                    "OVERWRITE", "CANCEL",
-                    () => SaveToSlot(capturedSlot),
-                    null);
-                return;
-            }
+            // 2026-12-07 (build 231, Jesse): no confirmation —
+            // tapping a slot saves over it at once, occupied or
+            // empty (the #192 overwrite dialog is removed; it
+            // never appeared on the phone, so the flow was stuck).
             SaveToSlot(slot);
         }
 
@@ -501,123 +471,6 @@ namespace Groundfire
             {
                 callback(slot);
             }
-        }
-
-        // ---------- overwrite confirmation (2026-12-06, Jesse) ----------
-        // One confirm box, caller-supplied labels and actions. The
-        // Yes action runs AFTER the box hides, so a Yes that saves
-        // never stacks UI. Either action may be null — the box just
-        // closes. Same pattern as SaveSlotUI's confirm box.
-
-        private void ShowConfirm(string text, string yesLabel, string noLabel, Action onYes, Action onNo)
-        {
-            pendingConfirmYes = onYes;
-            pendingConfirmNo = onNo;
-            if (confirmText != null)
-            {
-                confirmText.text = text;
-            }
-            if (confirmYesLabel != null)
-            {
-                confirmYesLabel.text = yesLabel;
-            }
-            if (confirmNoLabel != null)
-            {
-                confirmNoLabel.text = noLabel;
-            }
-            if (confirmObj != null)
-            {
-                confirmObj.SetActive(true);
-            }
-        }
-
-        private void HideConfirm()
-        {
-            if (confirmObj != null)
-            {
-                confirmObj.SetActive(false);
-            }
-            pendingConfirmYes = null;
-            pendingConfirmNo = null;
-        }
-
-        private void OnConfirmYesClicked()
-        {
-            Action yes = pendingConfirmYes;
-            HideConfirm();
-            if (yes != null)
-            {
-                yes();
-            }
-        }
-
-        private void OnConfirmNoClicked()
-        {
-            Action no = pendingConfirmNo;
-            HideConfirm();
-            if (no != null)
-            {
-                no();
-            }
-        }
-
-        private void BuildConfirmPanel()
-        {
-            confirmObj = new GameObject("ConfirmPanel", typeof(RectTransform));
-            confirmObj.transform.SetParent(pickerCanvasTransform, false);
-            RectTransform confirmRect = confirmObj.GetComponent<RectTransform>();
-            confirmRect.anchorMin = Vector2.zero;
-            confirmRect.anchorMax = Vector2.one;
-            confirmRect.offsetMin = Vector2.zero;
-            confirmRect.offsetMax = Vector2.zero;
-            Image confirmDim = confirmObj.AddComponent<Image>();
-            confirmDim.color = new Color(0f, 0f, 0f, 0.60f);
-
-            GameObject panelGO = CreatePanel(confirmObj.transform, panelColor, "ConfirmBox");
-            RectTransform panelRect = panelGO.GetComponent<RectTransform>();
-            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
-            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-            // 620x300 (same as SaveSlotUI's confirm box): the detail
-            // line plus the warning must not truncate.
-            panelRect.sizeDelta = new Vector2(620f, 300f);
-            VerticalLayoutGroup panelLayout = panelGO.AddComponent<VerticalLayoutGroup>();
-            panelLayout.spacing = 10f;
-            panelLayout.padding = new RectOffset(16, 16, 16, 16);
-            panelLayout.childControlWidth = true;
-            panelLayout.childControlHeight = true;
-            panelLayout.childForceExpandWidth = true;
-            panelLayout.childForceExpandHeight = false;
-
-            confirmText = CreateText(panelGO.transform, string.Empty, 20, textColor, TextAnchor.MiddleCenter);
-            LayoutElement textSize = confirmText.gameObject.AddComponent<LayoutElement>();
-            textSize.flexibleHeight = 1f;
-            textSize.flexibleWidth = 1f;
-
-            GameObject buttonsGO = new GameObject("Buttons", typeof(RectTransform));
-            buttonsGO.transform.SetParent(panelGO.transform, false);
-            HorizontalLayoutGroup buttonsLayout = buttonsGO.AddComponent<HorizontalLayoutGroup>();
-            buttonsLayout.spacing = 12f;
-            buttonsLayout.childControlWidth = true;
-            buttonsLayout.childControlHeight = true;
-            buttonsLayout.childForceExpandWidth = true;
-            buttonsLayout.childForceExpandHeight = false;
-            LayoutElement buttonsSize = buttonsGO.AddComponent<LayoutElement>();
-            buttonsSize.minHeight = 56f;
-            buttonsSize.flexibleWidth = 1f;
-
-            Button yesButton = CreateButton(buttonsGO.transform, "OVERWRITE", 20, overwriteColor, OnConfirmYesClicked);
-            confirmYesLabel = yesButton.GetComponentInChildren<Text>();
-            LayoutElement overwriteSize = yesButton.gameObject.AddComponent<LayoutElement>();
-            overwriteSize.flexibleWidth = 1f;
-            overwriteSize.minHeight = 56f;
-
-            Button noButton = CreateButton(buttonsGO.transform, "CANCEL", 20, buttonNormal, OnConfirmNoClicked);
-            confirmNoLabel = noButton.GetComponentInChildren<Text>();
-            LayoutElement cancelSize = noButton.gameObject.AddComponent<LayoutElement>();
-            cancelSize.flexibleWidth = 1f;
-            cancelSize.minHeight = 56f;
-
-            confirmObj.SetActive(false);
         }
 
         private void OnCloseClicked()
