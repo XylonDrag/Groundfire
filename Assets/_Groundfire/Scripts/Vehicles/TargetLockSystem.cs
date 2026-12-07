@@ -1631,13 +1631,19 @@ namespace Groundfire
         /// 2026-12-05 (build #145 — Void homeworld): the
         /// single-world form is the pair-A name (Terran ->
         /// "Vossk Gate", Vossk -> "Terran Gate", Void -> "Vossk
-        /// Gate") — the world-map edge marker and the radar use
-        /// it, and Vossk's pair-A ring is the one the map marks.
+        /// Gate", Mars -> "Terran Gate") — the world-map edge
+        /// marker and the radar use it, and Vossk's pair-A ring
+        /// is the one the map marks.
+        /// 2026-12-07 (build #230 — Jesse): Mars's pair-A ring
+        /// goes to Terran, so Mars -> "Terran Gate" (was
+        /// "Vossk Gate" — the else branch's Terran answer
+        /// leaked into Mars).
         /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
             return world == WorldId.Void ? "Vossk Gate"
-                : world == WorldId.Vossk ? "Terran Gate" : "Vossk Gate";
+                : world == WorldId.Vossk ? "Terran Gate"
+                : world == WorldId.Mars ? "Terran Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
