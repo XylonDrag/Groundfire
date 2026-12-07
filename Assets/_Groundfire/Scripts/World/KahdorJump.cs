@@ -311,6 +311,20 @@ public class KahdorJump : MonoBehaviour
         {
             vc.ExitDiveToFly();
         }
+        // 2026-12-07 (build #224 — Jesse: Khador portal circling):
+        // a running stunt maneuver zeroes the steering and owns
+        // flyPitch while it runs (AdvanceManeuver), and a speed
+        // override beats the hold brake — a jump that starts
+        // mid-maneuver can never steer into its portal, so the ship
+        // loops around the ring until the 8 s timeout. The jump
+        // owns the ship: cancel any running maneuver here (like the
+        // autopilot, STOP latch and dive above), and again every
+        // frame of the hold/flight below, so a stunt tapped
+        // mid-jump cannot take the ship back.
+        if (vc.IsSpecialManeuverRunning)
+        {
+            vc.CancelManeuver();
+        }
         target = dest;
         // Portal: 10 m ahead, horizontal forward, at the
         // vehicle's y. The ring axis is the travel direction.
@@ -493,6 +507,15 @@ public class KahdorJump : MonoBehaviour
             {
                 EndJump(JumpEnd.Cancelled);
                 yield break;
+            }
+            // 2026-12-07 (build #224): a stunt tapped during the
+            // 5 s hold would own the ship (see BeginJumpNow) — the
+            // hold brake and the flight steering both lose to it.
+            // Cancel it the frame it starts, so the hold always
+            // parks the ship at the portal.
+            if (vc.IsSpecialManeuverRunning)
+            {
+                vc.CancelManeuver();
             }
             vc.SetExternalInput(0f, 0f, true);
             AnimatePortal(Time.deltaTime);
@@ -786,6 +809,15 @@ public class KahdorJump : MonoBehaviour
             {
                 // Aborted (AbortJump destroyed the portal).
                 break;
+            }
+            // 2026-12-07 (build #224): a stunt tapped during the
+            // flight would zero the steering and own flyPitch (see
+            // BeginJumpNow) — the ship would loop around the ring
+            // instead of threading it. Cancel it the frame it
+            // starts, so the flight steering always owns the ship.
+            if (vc.IsSpecialManeuverRunning)
+            {
+                vc.CancelManeuver();
             }
             // 2026-12-05 (build #143): shared with the hold —
             // the vortex animates identically in both phases.

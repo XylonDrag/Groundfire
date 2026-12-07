@@ -1443,6 +1443,28 @@ namespace Groundfire
             get { return maneuverTimer > 0f || barrelRollTimer > 0f; }
         }
 
+        /// <summary>
+        /// 2026-12-07 (build #224 — Jesse: Khador portal circling):
+        /// cancel a running stunt maneuver from outside (the Khador
+        /// jump). A maneuver zeroes the steering and owns flyPitch
+        /// while it runs (AdvanceManeuver), and a speed override
+        /// beats the hold brake — so a jump that starts mid-maneuver
+        /// can never steer into its portal: the ship loops/spins
+        /// around the ring until the 8 s timeout. The jump owns the
+        /// ship (like it already owns the autopilot, the STOP latch
+        /// and a dive), so it cancels the maneuver at jump start and
+        /// again every frame of the hold/flight. Safe no-op when
+        /// nothing runs. The barrel roll is visual-only (it never
+        /// touches steering) and is left alone.
+        /// </summary>
+        public void CancelManeuver()
+        {
+            if (maneuverTimer > 0f)
+            {
+                EndManeuver();
+            }
+        }
+
         /// <summary>True while an AIR or SPACE maneuver runs —
         /// the chase camera's roll-with-the-ship blend
         /// (ChaseCamera). Ground maneuvers never move the camera
