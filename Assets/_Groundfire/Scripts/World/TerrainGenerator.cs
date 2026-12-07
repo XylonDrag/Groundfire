@@ -1188,6 +1188,20 @@ namespace Groundfire
                         float wSavanna = RegionWeight(localX, worldZ, 1000f, 3000f, -1000f, 1000f);
                         float wJungle = RegionWeight(localX, worldZ, -1000f, 1000f, 1000f, 3000f);
                         float wWinter = RegionWeight(localX, worldZ, -3000f, -1000f, 1000f, 3000f);
+                        // 2026-12-07 (build #211, Jesse): no frost on
+                        // Mars — the winter region's white snow layer
+                        // painted a 2000x2000 m white rect over the
+                        // north-west of Mars (Snow_Mars.jpg is 100%
+                        // near-white), so the winter weight is zeroed
+                        // here at the source. The rect interior falls
+                        // back to desert dust below (all other region
+                        // weights are 0 there) and the feathered edges
+                        // blend into the neighbouring rust _Mars
+                        // layers. Terran/Vossk keep the winter layer.
+                        if (world == WorldId.Mars)
+                        {
+                            wWinter = 0f;
+                        }
                         float wMountains = RegionWeight(localX, worldZ, 1000f, 3000f, 1000f, 3000f);
                         float sum = wDesert + wForest + wSavanna + wJungle + wWinter + wMountains;
                         if (sum <= 0f)
