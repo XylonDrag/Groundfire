@@ -477,7 +477,22 @@ namespace Groundfire
             {
                 return;
             }
-            IsInStuntArea = true;
+            // Build #209 (Jesse — "remove all the blue rings from
+            // mars"): only a Terran save restores the stunt flag.
+            // The CD2 rect (x 60000+) is Mars land now, so a save
+            // made on Mars inside the rect is a Mars save, not a
+            // stunt-area save — restoring the flag would show the
+            // race rings (and course popups) on Mars after the
+            // load. SaveData.currentWorld is the source of truth:
+            // a CD2 save records Terran (the gate transit never
+            // changes CurrentWorld) and old saves default to
+            // Terran, so both restore exactly as before. The area
+            // itself still builds for any save in the rect (the
+            // player is standing in it) — only the flag changes.
+            if (data.currentWorld == WorldId.Terran)
+            {
+                IsInStuntArea = true;
+            }
             StuntArea.EnsureBuilt();
         }
 

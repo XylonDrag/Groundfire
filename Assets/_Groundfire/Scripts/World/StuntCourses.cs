@@ -215,6 +215,22 @@ namespace Groundfire
         private Material matNext;
         private Material matPassed;
 
+        // Build #209 (Jesse — "remove all the blue rings from
+        // mars"): the 23 race gates sit at x 60196..61222, z
+        // 283..1111 — inside the CD2 rect, which is ALSO Mars
+        // land (Mars = Terran +60000 X, WorldForX(x >= 50000)
+        // = Mars). The rings are built once in Awake, so a
+        // player flying over Mars saw all 23 cyan rings. They
+        // are NOT deleted: a Terran player who entered through
+        // the StuntGate still needs them (they are the only gate
+        // visuals). Instead they render only for a stunt-area
+        // player physically inside the rect — IsInStuntArea is
+        // set only by the Terran gate transit / a Terran save in
+        // the rect, never by flying in from Mars — so on Mars
+        // they are never rendered. Cached so SetActive runs
+        // only on a change, not every frame.
+        private bool ringsVisible;
+
         // --- run state ---
         private bool runActive;
         private int activeCourse = -1;
@@ -238,6 +254,11 @@ namespace Groundfire
             matPassed = WorldMaterials.GetEmissive(new Color(0.25f, 1.0f, 0.35f));
             BuildGates();
             BuildRings();
+            // Build #209: rings start hidden — Update() shows
+            // them only for a stunt-area player inside the rect,
+            // so a Mars fly-over never sees them.
+            ringsVisible = false;
+            SetRingsActive(false);
             BuildUI();
             if (statusText != null)
             {
@@ -254,6 +275,10 @@ namespace Groundfire
             VehicleController vc = GameManager.Instance != null
                 ? GameManager.Instance.PlayerVehicle
                 : null;
+            // Build #209: evaluated every frame, in every state
+            // (popup open, run active, idle) — the rings follow
+            // the stunt-area state, not the run state.
+            UpdateRingVisibility(vc);
             if (popupOpen)
             {
                 // Auto-dismiss if the player drives away, leaves the
@@ -410,6 +435,52 @@ namespace Groundfire
                     ringRenderers[c][g].sharedMaterial = mat;
                 }
             }
+        }
+
+        // Build #209: the rings render only for a stunt-area
+        // player physically inside the CD2 rect. Both halves
+        // are load-bearing — the flag alone would still show
+        // the rings to a gate entrant who flew out over Mars
+        // (the flag is sticky until the return gate), and the
+        // rect alone would show them to any Mars player flying
+        // over it (the rect IS Mars land). Together: a Mars
+        // fly-over never sees them; a Terran CD2 entrant always
+        // does; a gate entrant who leaves the rect sees them go
+        // out and come back on re-entry. Material updates keep
+        // running on the hidden rings (UpdateRingMaterials),
+        // so a re-activated ring shows the right colour.
+        private void SetRingsActive(bool active)
+        {
+            if (ringObjects == null)
+            {
+                return;
+            }
+            for (int c = 0; c < ringObjects.Length; c++)
+            {
+                if (ringObjects[c] == null)
+                {
+                    continue;
+                }
+                for (int g = 0; g < ringObjects[c].Length; g++)
+                {
+                    if (ringObjects[c][g] != null)
+                    {
+                        ringObjects[c][g].SetActive(active);
+                    }
+                }
+            }
+        }
+
+        private void UpdateRingVisibility(VehicleController vc)
+        {
+            bool show = vc != null && StuntGate.IsInStuntArea
+                && StuntArea.Contains(vc.transform.position.x, vc.transform.position.z);
+            if (show == ringsVisible)
+            {
+                return;
+            }
+            ringsVisible = show;
+            SetRingsActive(show);
         }
 
         // --- run ---
@@ -712,6 +783,15 @@ namespace Groundfire
                 return false;
             }
             if (!StuntGate.IsInStuntArea || !StuntArea.IsBuilt)
+            {
+                return false;
+            }
+            // Build #209: and physically inside the rect — the
+            // flag is sticky until the return gate, so a gate
+            // entrant who flew out over Mars and landed within
+            // 500 m of a course start would otherwise be
+            // re-prompted on Mars land.
+            if (!StuntArea.Contains(vc.transform.position.x, vc.transform.position.z))
             {
                 return false;
             }
