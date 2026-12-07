@@ -787,6 +787,26 @@ namespace Groundfire
                 "Crash Drive 2 — vehicles", "M2H — Matt Hergaarden, Mike Hergaarden, Glenn Comis", "No license stated",
                 "https://www.m2h.nl/games/crash-drive-2/",
                 "All 30 garage cars + 5 tank variants from Crash Drive 2 (© M2H B.V.). A Game By: Matt Hergaarden, Mike Hergaarden, Glenn Comis; Development Support: RageSquid (Roel Ezendam, Gabrian van Houdt, Lex Decrauw); GUI Design: Berend van Gorkom; Music & Sound Design: Bart Delissen, Hessel van Hoorn, Bas Welling; Publisher: M2H; Thanks to: Dutch Game Garden, Anouk Roemer, Pieter Nieman, Gamedrive."),
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // outpost diorama that shapes every town in the
+            // Martian Prime homeworld. Sketchfab "Low-poly Mars
+            // Diorama (animated)" by Jungle Jim (@jungle_jim),
+            // CC Attribution, published Nov 22, 2026 — verified
+            // from the Sketchfab page itself (the GLB carries no
+            // author/license metadata). The page's own description
+            // says "Made with Claude and Blender" — flagged, not
+            // hidden: Jesse supplied this file himself and the
+            // brief names it as the Mars town mesh, so it ships;
+            // the 2026-11-30 artist-created preference is noted
+            // here for him to weigh. Animation is baked static
+            // (t = 0 frame — the stored node transforms equal the
+            // first keyframe, so the loader's static import IS the
+            // t = 0 pose); the floating rocks, island slab and
+            // crystal are skipped, only the outpost is built.
+            new CreditEntry("DOWNLOADED MODELS",
+                "Low-poly Mars Diorama (animated)", "Jungle Jim", "CC-BY-4.0",
+                "https://sketchfab.com/3d-models/low-poly-mars-diorama-animated-7d90ecf094534cdf84f3f2c6ab5ad123",
+                "Isometric Mars diorama scene (habitats, biodome, rocket, shuttle, drill rig, solar farm, astronauts, rovers) — the town mesh for every town in the Martian Prime homeworld (build #186). Made with Claude and Blender per the author's own description; 27,322 triangles in the shipped GLB, animation baked to its static t = 0 frame."),
             // 2026-11-30 (Jesse: ground textures from online, credit
             // each). All seven terrain layers now use real CC0 textures
             // from ambientCG (verified from the source pages' own HTML:

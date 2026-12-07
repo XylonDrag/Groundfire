@@ -498,6 +498,13 @@ namespace Groundfire
             // player who reaches Vossk before ever travelling
             // finds both rings in place.
             BuildInterWorldGate(WorldId.Vossk, WorldId.Void);
+            // 2026-12-06 (build #186 — Martian Prime): Vossk's
+            // THIRD inter-world ring — the east-facing ring for
+            // the Vossk<->Mars link (28800, 250, +1200), same
+            // shape as the second ring. The fully connected
+            // six-pair gate graph (Jesse 2026-12-06) is complete
+            // once all three Mars pairs land.
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Mars);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -564,8 +571,72 @@ namespace Groundfire
             // ring for the direct Terran<->Void link (48800,
             // 250, +400), same shape as the Vossk second ring.
             BuildInterWorldGate(WorldId.Void, WorldId.Terran);
+            // 2026-12-06 (build #186 — Martian Prime): Void's
+            // THIRD inter-world ring — the east-facing ring for
+            // the Void<->Mars link (48800, 250, +1200), same
+            // shape as the second ring.
+            BuildInterWorldGate(WorldId.Void, WorldId.Mars);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): the whole
+        // Mars space zone — star shell, planet, station, return
+        // gate, the three Mars inter-world rings (68800, facing
+        // west) and dock zone — built lazily by MarsWorld.
+        // EnsureBuilt (same shape as EnsureVoid, called from the
+        // same step position in the Mars step list).
+        //
+        // What Mars space CONTAINS: the Mars space station (the
+        // Binon mesh — the Terran template falls through to it,
+        // see BuildStation), the return gate (68250, 250, -180),
+        // the Mars rings of the Terran<->Mars pair (68800, 250,
+        // -400, yaw 270°), the Vossk<->Mars pair (68800, 250,
+        // +400, yaw 270°) and the Void<->Mars pair (68800, 250,
+        // +1200, yaw 270°), the rust planet below, space traffic
+        // + asteroids (Terran template — Mars space is alive
+        // like Terran's, not empty like Void's), and the dock
+        // zone / hangar environment on the pad.
+        //
+        // DELIBERATELY OMITTED (per spec / task): no moon (no
+        // BuildMoon, no moon station/lander/rovers — Mars has
+        // no moon), no space creatures (no SpaceCreatures —
+        // the brief names no Mars wildlife, same reasoning as
+        // Void build #151; land animals on Mars are a follow-up
+        // if Jesse wants them). Corridor stars for the
+        // 49000..67000 gap land in BuildCorridorStars (built
+        // once at startup, world-independent) — see below.
+        private static bool s_marsBuilt;
+
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureMars called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMars();
+            s_marsBuilt = true;
+        }
+
+        private void BuildMars()
+        {
+            BuildStarShell(WorldId.Mars);
+            BuildPlanet(WorldId.Mars);
+            BuildStation(WorldId.Mars);
+            BuildReturnGate(WorldId.Mars);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Void);
+            BuildDockZone(WorldId.Mars);
+            SpaceTraffic.EnsureMars();
+            SpaceAsteroids.EnsureMars();
+            StationDockEnvironment.EnsureMars();
         }
 
         private void Awake()
@@ -590,6 +661,11 @@ namespace Groundfire
             // so a player who reaches Terran space before ever
             // travelling finds both rings in place.
             BuildInterWorldGate(WorldId.Terran, WorldId.Void);
+            // 2026-12-06 (build #186 — Martian Prime): Terran's
+            // THIRD inter-world ring — the east-facing ring for
+            // the Terran<->Mars link (8800, 250, +1200), same
+            // shape as the second ring.
+            BuildInterWorldGate(WorldId.Terran, WorldId.Mars);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -613,7 +689,7 @@ namespace Groundfire
 
         private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : "StarShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : "StarShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
@@ -718,6 +794,14 @@ namespace Groundfire
                 WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightVoid", 29000f, 47000f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
                 WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimVoid", 29000f, 47000f);
+            // 2026-12-06 (build #186 — Martian Prime): the third
+            // gap — Void<->Mars (49000..67000), same recipe, so
+            // the 18,000 m between the Void and Mars space boxes
+            // is not a featureless black stretch either.
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightMars", 49000f, 67000f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimMars", 49000f, 67000f);
         }
 
         private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
@@ -786,7 +870,7 @@ namespace Groundfire
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : "Planet");
+            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -819,7 +903,7 @@ namespace Groundfire
             // cyan in Terran, green in Vossk. Double-sided, no
             // depth write (the planet shows through; the shell
             // just tints the limb).
-            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : "PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -1067,6 +1151,37 @@ namespace Groundfire
                         eVoid.b = Mathf.Min(1f, eVoid.b);
                         pixels[y * w + x] = cVoid;
                         emissPixels[y * w + x] = eVoid;
+                        continue;
+                    }
+                    // 2026-12-06 (build #186 — Martian Prime): the
+                    // Mars planet from orbit — rust desert in
+                    // shades of #c1440e, no ocean at all: darker
+                    // rust lowlands, brighter rust highlands, white
+                    // polar caps, faint dust clouds. Same noise
+                    // continents as Terran/Vossk, rust palette.
+                    if (world == WorldId.Mars)
+                    {
+                        float nMars = 0.6f * Noise2(u * 6f, v * 6f)
+                            + 0.4f * Noise2(u * 14f + 3.7f, v * 14f + 1.3f);
+                        Color cMars = nMars > 0.72f
+                            ? new Color(0.85f, 0.42f, 0.16f)
+                            : nMars > 0.55f
+                                ? new Color(0.76f, 0.27f, 0.05f)
+                                : new Color(0.55f, 0.20f, 0.06f);
+                        if (v > 0.92f || v < 0.08f)
+                        {
+                            cMars = ice;
+                        }
+                        else if (v > 0.88f || v < 0.12f)
+                        {
+                            cMars = Color.Lerp(cMars, ice, 0.5f);
+                        }
+                        float cnMars = Noise2(u * 9f + 8.2f, v * 18f + 4.4f);
+                        if (cnMars > 0.68f)
+                        {
+                            cMars = Color.Lerp(cMars, new Color(0.95f, 0.85f, 0.75f), Mathf.Clamp01((cnMars - 0.68f) * 4f) * 0.6f);
+                        }
+                        pixels[y * w + x] = cMars;
                         continue;
                     }
                     // Cheap value-noise continents: two octaves of
@@ -1402,7 +1517,7 @@ namespace Groundfire
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
-            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : "SpaceStation");
+            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : "SpaceStation");
             root.transform.position = s;
 
             // 2026-12-05 (build #160 — Void mothership): the
@@ -1557,7 +1672,7 @@ namespace Groundfire
         {
             Material discMat;
             JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
-                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : "JumpGateSpace", true, out discMat, world);
+                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : "JumpGateSpace", true, out discMat, world);
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
@@ -1635,10 +1750,14 @@ namespace Groundfire
             // VoidDusthaven, so the station shows as "Zhar'vox"
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
-            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : "StationDockZone");
+            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : "StationDockZone");
             zone.transform.position = new Vector3(JumpGateSystem.StationPositionFor(world).x, 262f, JumpGateSystem.StationPositionFor(world).z);
             GarageZone gz = zone.AddComponent<GarageZone>();
-            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : TownId.Dusthaven;
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // twin — Town = MarsDusthaven, so the station shows as
+            // "Space Station" in the DEST/KAHDOR pickers
+            // (TargetLockSystem) and on the radar (RadarScope).
+            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : TownId.Dusthaven;
         }
     }
 
@@ -1705,6 +1824,19 @@ namespace Groundfire
             }
             s_createWorld = WorldId.Vossk;
             GameObject go = new GameObject("SpaceTrafficVossk");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): one traffic
+        // population for Mars (same pattern as EnsureVossk).
+        public static void EnsureMars()
+        {
+            if (InstanceFor(WorldId.Mars) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Mars;
+            GameObject go = new GameObject("SpaceTrafficMars");
             go.AddComponent<SpaceTraffic>();
         }
 
@@ -1853,7 +1985,7 @@ namespace Groundfire
             System.Random rng = new System.Random(777);
             for (int i = 0; i < ShipCount; i++)
             {
-                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : ""), HullTints[i % HullTints.Length]);
+                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : ""), HullTints[i % HullTints.Length]);
                 ships[i].transform.SetParent(transform, false);
                 RespawnShip(i, rng, true);
             }
@@ -2078,6 +2210,22 @@ namespace Groundfire
             s_vosskBuilt = true;
         }
 
+        // 2026-12-06 (build #186 — Martian Prime): one belt for
+        // Mars (same pattern as EnsureVossk).
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Mars;
+            GameObject go = new GameObject("SpaceAsteroidsMars");
+            go.AddComponent<SpaceAsteroids>();
+            s_marsBuilt = true;
+        }
+
         // 2026-12-05 (build #130): a read-only snapshot of one
         // world's live asteroids for the radar scope. Read-only by
         // construction — it copies class + position into the
@@ -2158,7 +2306,7 @@ namespace Groundfire
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : ""));
+                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -2808,6 +2956,24 @@ namespace Groundfire
             GameObject go = new GameObject("StationDockEnvironmentVoid");
             go.AddComponent<StationDockEnvironment>();
             s_voidBuilt = true;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): the Mars dock
+        // environment — one per world, each watching its own pad,
+        // so the hangar reads Space at the Mars station pad
+        // (68000, 262, 0) and Ground everywhere else.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Mars;
+            GameObject go = new GameObject("StationDockEnvironmentMars");
+            go.AddComponent<StationDockEnvironment>();
+            s_marsBuilt = true;
         }
 
         private void Awake()

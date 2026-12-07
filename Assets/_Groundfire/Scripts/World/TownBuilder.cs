@@ -1009,20 +1009,30 @@ namespace Groundfire
         public static readonly Color VoidPinkDeep = new Color(0.75f, 0.13f, 0.50f);  // == VoidPinkAccent
         public static readonly Color VoidPinkPale = new Color(1.00f, 0.55f, 0.85f);  // pale pink
 
+        // 2026-12-06 (build #186 — Martian Prime): canonical Mars
+        // rusts, from the brief's #c1440e (burnt orange/rust) —
+        // mid is the brief colour itself, accent is the same hue
+        // lifted for beacons/discs, dark is the shadow rust.
+        public static readonly Color MarsRustMid = new Color(0.76f, 0.27f, 0.05f);    // #c1440e
+        public static readonly Color MarsRustAccent = new Color(1.00f, 0.45f, 0.12f); // bright rust
+        public static readonly Color MarsRustDark = new Color(0.45f, 0.16f, 0.04f);   // dark rust
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
-        /// 120 deg, Void pink 320 deg) by 75% of the shortest
-        /// angular distance; saturation and value are kept, so a
-        /// bright orange becomes a bright green in Vossk / a bright
-        /// pink in Void and a dark blue becomes a dark teal-green /
-        /// dark magenta. Near-neutrals (saturation below 0.20) and
-        /// near-black (value below 0.12) pass through unchanged —
-        /// steel, deck, white and shadow stay steel, deck, white
-        /// and shadow. HDR colours (emissive values above 1) shift
-        /// the same way: hue and saturation come from the channel
-        /// ratios and value is the max channel, so the brightness
-        /// survives the shift. Terran is returned unchanged.
+        /// 120 deg, Void pink 320 deg, Mars rust 18 deg) by 75% of
+        /// the shortest angular distance; saturation and value are
+        /// kept, so a bright orange becomes a bright green in
+        /// Vossk / a bright pink in Void / a rust orange in Mars
+        /// and a dark blue becomes a dark teal-green / dark
+        /// magenta / dark rust. Near-neutrals (saturation below
+        /// 0.20) and near-black (value below 0.12) pass through
+        /// unchanged — steel, deck, white and shadow stay steel,
+        /// deck, white and shadow. HDR colours (emissive values
+        /// above 1) shift the same way: hue and saturation come
+        /// from the channel ratios and value is the max channel,
+        /// so the brightness survives the shift. Terran is
+        /// returned unchanged.
         /// 2026-12-05 (build #147 — Void homeworld): the old form
         /// rotated EVERY non-Terran colour toward green, so Void
         /// skies / fog / seabed read green until this build.
@@ -1038,7 +1048,8 @@ namespace Groundfire
             {
                 return color;
             }
-            float target = world == WorldId.Void ? 320f / 360f : 120f / 360f;
+            float target = world == WorldId.Void ? 320f / 360f
+                : world == WorldId.Mars ? 18f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1052,7 +1063,7 @@ namespace Groundfire
 
         /// The pulsing gate-disc colour for a world (alpha set by
         /// the pulsing caller): cyan in Terran, accent green in
-        /// Vossk, accent pink in Void. One helper so the disc
+        /// Vossk, accent pink in Void, rust accent in Mars. One helper so the disc
         /// pulsers (ground gates, return / inter-world gates, mine
         /// return disc) can never drift apart.
         /// 2026-12-05 (build #147 — Void homeworld): Void discs
@@ -1061,6 +1072,10 @@ namespace Groundfire
         /// </summary>
         public static Color GateDiscColor(WorldId world, float alpha)
         {
+            if (world == WorldId.Mars)
+            {
+                return new Color(MarsRustAccent.r, MarsRustAccent.g, MarsRustAccent.b, alpha);
+            }
             if (world == WorldId.Void)
             {
                 return new Color(VoidPinkAccent.r, VoidPinkAccent.g, VoidPinkAccent.b, alpha);
@@ -2077,8 +2092,387 @@ namespace Groundfire
             s_voidBuilt = true;
         }
 
-        // 2026-12-05 (build #147 — Void homeworld): the Void Sky
-        // Station (TownId.VoidSkyStation, the 9th built station).
+        // 2026-12-06 (build #186 — Martian Prime): builds the
+        // eight Mars ground towns from the low-poly Mars outpost
+        // GLB + the Mars SkyStation. Idempotent; called by
+        // MarsWorld.EnsureBuilt on first travel (build 3), never
+        // at startup. NOT BuildTownsForWorld: the glass-tower /
+        // city pipeline is wrong for Mars (no towers, no terrace
+        // trees, no neon — the outpost IS the town), and the
+        // neonByTown length-66 array would index out of range
+        // for the Mars town ids (66-87) anyway. Same layouts as
+        // Terran/Vossk (GroundTownsFor(Mars) + TownPos already
+        // route +60,000 m X); only the town bodies change: one
+        // outpost instance per town, scaled x3.75 (90 m across,
+        // astronauts ~1.8 m), centred on the town centre, rotated
+        // townIdx x 45 deg. The garage shelter + zone use the
+        // exact BuildTown placement math (GarageCentre2D /
+        // ArriveDir / 12 m setback / 25 m zone). Clouds + stars
+        // are the shared builders at the Mars offset.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureMars before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderMars");
+            instance.BuildMarsTowns(go.transform);
+            instance.BuildMarsSkyStation(go.transform);
+            s_marsBuilt = true;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // SkyStation (TownId.MarsSkyStation, the 9th built
+        // station). A line-for-line mirror of BuildVoidSkyStation
+        // (same 36 m disc, neon rim, CupolaTurret, mast + beacon
+        // + beam, 8 rim lights, GarageZone radius 15) parented
+        // under the TownBuilderMars root, with Mars materials:
+        // dark rust platform, rust-accent rim / lights / beacon /
+        // beam (the Void pink is NOT reused, and NeonBlueFor has
+        // no Mars branch — it would read cyan). SkyStationCentre
+        // is the shared (0, 200, 0) + MarsOffsetX, so the pad sits
+        // at (60000, 200, 0) like its Terran/Vossk/Void twins.
+        private void BuildMarsSkyStation(Transform parent)
+        {
+            WorldId world = WorldId.Mars;
+            GameObject skyRoot = new GameObject("SkyStationMars");
+            skyRoot.transform.SetParent(parent, false);
+            Vector3 c = OceanBuilder.SkyStationCentre + new Vector3(WorldData.MarsOffsetX, 0f, 0f);
+
+            // Platform disc, 36 m across, 2 m thick, top at 200 m.
+            List<Matrix4x4> disc = new List<Matrix4x4>();
+            disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f, 2f, OceanBuilder.SkyPadRadius * 2f)));
+            PropMeshUtil.CreateCombined("SkyPlatformMars", skyRoot.transform, PropMeshUtil.Cylinder,
+                disc, WorldMaterials.Get(new Color(0.10f, 0.05f, 0.03f), 0.4f, 0.6f), false);
+
+            // Rust rim ring (thin cylinder, slightly wider than the disc).
+            List<Matrix4x4> rim = new List<Matrix4x4>();
+            rim.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 0.1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f + 0.6f, 0.4f, OceanBuilder.SkyPadRadius * 2f + 0.6f)));
+            PropMeshUtil.CreateCombined("SkyRimMars", skyRoot.transform, PropMeshUtil.Cylinder,
+                rim, WorldMaterials.GetEmissive(WorldTheme.MarsRustAccent), false);
+
+            // Control tower at the north rim (same CupolaTurret model
+            // as the Terran/Vossk/Void sky stations).
+            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTowerMars",
+                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f, world);
+
+            // Beacon mast at the south rim + beacon + a faint vertical
+            // beam so the station is findable from the ground.
+            List<Matrix4x4> mast = new List<Matrix4x4>();
+            mast.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 6f, c.z - 15f),
+                Quaternion.identity, new Vector3(0.6f, 12f, 0.6f)));
+            PropMeshUtil.CreateCombined("SkyMastMars", skyRoot.transform, PropMeshUtil.Cylinder,
+                mast, WorldMaterials.ArchSilverFor(world), false);
+            List<Matrix4x4> beacon = new List<Matrix4x4>();
+            beacon.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 12.6f, c.z - 15f),
+                Quaternion.identity, new Vector3(1.2f, 1.2f, 1.2f)));
+            PropMeshUtil.CreateCombined("SkyBeaconMars", skyRoot.transform, PropMeshUtil.Sphere,
+                beacon, WorldMaterials.GetEmissive(WorldTheme.MarsRustAccent, false), false);
+            List<Matrix4x4> beam = new List<Matrix4x4>();
+            beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
+                Quaternion.identity, new Vector3(3f, 80f, 3f)));
+            PropMeshUtil.CreateCombined("SkyBeamMars", skyRoot.transform, PropMeshUtil.Cylinder,
+                beam, WorldMaterials.GetTransparentUnlit(new Color(1.00f, 0.45f, 0.12f, 0.10f)), false);
+
+            // Perimeter lights around the rim.
+            List<Matrix4x4> rimLights = new List<Matrix4x4>();
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 2f / 8f;
+                rimLights.Add(Matrix4x4.TRS(
+                    new Vector3(c.x + Mathf.Cos(a) * 17f, c.y + 0.5f, c.z + Mathf.Sin(a) * 17f),
+                    Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
+            }
+            PropMeshUtil.CreateCombined("SkyRimLightsMars", skyRoot.transform, PropMeshUtil.Sphere,
+                rimLights, WorldMaterials.GetEmissive(WorldTheme.MarsRustAccent), false);
+
+            // Garage trigger on the pad (dock: fly into the pad zone
+            // and INTERACT — same garage, same roster).
+            GameObject zoneObject = new GameObject("GarageZone_" + TownId.MarsSkyStation);
+            zoneObject.transform.SetParent(skyRoot.transform, false);
+            zoneObject.transform.position = new Vector3(c.x, c.y, c.z);
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = TownId.MarsSkyStation;
+            zone.Radius = 15f;
+        }
+
+        // The Mars outpost GLB, as loaded: one outpost instance is
+        // 24 x 24 m in file space (footprint X 0..24, Z -24..0,
+        // centre (12, 0, -12) — Unity (12, 0, +12) after the
+        // loader's z-flip), Y 0..4.24. The animation ("Animation",
+        // 36.03 s, 109 channels) is NOT used: it is a closed loop
+        // whose stored node TRS already equals the t=0 keyframe on
+        // every channel, so LoadGlbParts (which uses stored TRS)
+        // gives exactly the t=0 pose — shuttle parked on its pad,
+        // astronauts and vehicles at their start spots. Baking the
+        // static frame IS the animation verdict, not a fallback.
+        private const float MarsOutpostScale = 3.75f;
+        // Recenter the diorama on the town centre, in Unity file
+        // space (after the loader's z-flip): the file centre (12,
+        // 0, +12) moves to the origin, so the town centre lands in
+        // the middle of the outpost. Applied inside the town
+        // scale, so it lands at (-45, 0, -45) in world units.
+        private static readonly Vector3 MarsOutpostRecenter = new Vector3(-12f, 0f, -12f);
+        // Skipped by node name (whole subtree): the floating island
+        // slab + crystal (Y -14..0, underground) and all six
+        // floating rocks (mesh rock9, Y down to -14, outside the
+        // footprint). The mine pit stays (Y -1.53..0, inside the
+        // footprint, with its rig / conveyor / cable / base / ore).
+        private static readonly string[] MarsOutpostSkipNodes = new string[]
+        {
+            "Island", "Crystal",
+            "FloatRock", "FloatRock.001", "FloatRock.002",
+            "FloatRock.003", "FloatRock.004", "FloatRock.005",
+        };
+
+        private static List<GlbPart> s_marsOutpostParts;
+
+        // Loads the outpost GLB once (Resources/Mars/
+        // mars_outpost.glb.bytes, staged as a TextAsset) and keeps
+        // the parts — every town instances the same part meshes, so
+        // the 2 MB file is parsed a single time. Returns false (and
+        // logs) when the asset is missing or unparsable — the towns
+        // then have garages but no outpost bodies, never a crash.
+        private static bool LoadMarsOutpostParts()
+        {
+            if (s_marsOutpostParts != null)
+            {
+                return s_marsOutpostParts.Count > 0;
+            }
+            TextAsset asset = Resources.Load<TextAsset>("Mars/mars_outpost");
+            if (asset == null || asset.bytes == null || asset.bytes.Length < 20)
+            {
+                Debug.LogWarning("[TownBuilder] Mars outpost GLB missing (Resources/Mars/mars_outpost.glb.bytes) — Mars towns will have garages only.");
+                s_marsOutpostParts = new List<GlbPart>();
+                return false;
+            }
+            s_marsOutpostParts = RuntimeGlbLoader.LoadGlbParts(asset.bytes, "", MarsOutpostSkipNodes);
+            if (s_marsOutpostParts.Count == 0)
+            {
+                Debug.LogWarning("[TownBuilder] Mars outpost GLB parsed to zero parts — Mars towns will have garages only.");
+                return false;
+            }
+            Debug.Log("[TownBuilder] Mars outpost GLB loaded: " + s_marsOutpostParts.Count + " parts.");
+            return true;
+        }
+
+        // One material group = one combined mesh for the whole Mars
+        // world (all 8 towns baked in world space, so the towns cost
+        // one draw call per distinct outpost material, not one per
+        // part per town). The GLB carries 83 flat baseColorFactor
+        // materials and no textures — grouping by resolved value
+        // (base colour + emissive + metal / smoothness + alpha /
+        // double-sided) collapses the duplicates.
+        private struct MarsOutpostMaterialGroup
+        {
+            public Material Material;
+            public List<CombineInstance> Instances;
+            public List<CombineInstance> ColliderInstances;
+        }
+
+        private static string MarsOutpostMaterialKey(GlbMaterial g)
+        {
+            if (g == null)
+            {
+                return "null";
+            }
+            return g.BaseColor.r.ToString("F3") + "," + g.BaseColor.g.ToString("F3") + "," + g.BaseColor.b.ToString("F3") + "," + g.BaseColor.a.ToString("F3")
+                + "|" + g.Metallic.ToString("F3") + "|" + g.Smoothness.ToString("F3")
+                + "|" + g.Emissive.r.ToString("F3") + "," + g.Emissive.g.ToString("F3") + "," + g.Emissive.b.ToString("F3")
+                + "|" + (g.Transparent ? "T" : "O") + "|" + (g.DoubleSided ? "D" : "S")
+                + "|" + (g.BaseMap != null ? g.BaseMap.GetInstanceID().ToString() : "0")
+                + "|" + (g.NormalMap != null ? g.NormalMap.GetInstanceID().ToString() : "0");
+        }
+
+        // Tall parts only, so pebbles never block the vehicle:
+        // the ground slab, roads / road edges / road lines and all
+        // rocks are flat (or low) and stay out; below-ground parts
+        // (the mine pit, max y <= 0) stay out too — the flattened
+        // town terrain is the floor there. Everything taller than
+        // 1 m with its top above 0.5 m collides: habs, bio-dome,
+        // rocket, shuttle, rig, mast, solar arrays, vehicles.
+        private static bool IsMarsOutpostColliderPart(GlbPart part)
+        {
+            if (part == null || part.Mesh == null)
+            {
+                return false;
+            }
+            string name = part.Name ?? "";
+            if (name.Equals("ground", System.StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("rock", System.StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            Bounds b = part.Mesh.bounds;
+            return b.size.y > 1.0f && b.max.y > 0.5f;
+        }
+
+        private void BuildMarsTowns(Transform parent)
+        {
+            float offsetX = WorldData.MarsOffsetX;
+            TownId[] towns = WorldData.GroundTownsFor(WorldId.Mars);
+
+            // The outpost bodies: one combined mesh per material
+            // group for the WHOLE Mars world (all 8 towns baked in
+            // world space — the same shape as BuildTownsForWorld's
+            // per-material combined meshes). Per-town rotation
+            // (townIdx x 45 deg) is baked into the instance matrices,
+            // so the towns still vary while sharing meshes.
+            if (LoadMarsOutpostParts())
+            {
+                Dictionary<string, MarsOutpostMaterialGroup> groups = new Dictionary<string, MarsOutpostMaterialGroup>();
+                for (int ti = 0; ti < towns.Length; ti++)
+                {
+                    TownId town = towns[ti];
+                    int townIdx = (int)town % 22;
+                    Vector3 centre = WorldData.TownPos(town);
+                    float groundY = TerrainGenerator.SampleHeight(centre.x, centre.z);
+                    // Town root: position + yaw + scale, with the
+                    // recenter inside the scale — so the diorama's
+                    // file centre lands on the town centre and the
+                    // 24 m footprint becomes 90 m across. Per-town
+                    // yaw townIdx x 45 deg. (A per-town yaw table
+                    // was tried first for the shelter clearance and
+                    // ABANDONED: the corrected overlap test showed
+                    // no yaw clears IronFlats at all, and the other
+                    // towns only cleared by ~1 m — see
+                    // build186/pick_town_yaws.py. The fix that
+                    // ships is the Mars garage back-distance, 60 m
+                    // in GarageCentre2D, which clears every town
+                    // at townIdx x 45 with ~10 m to spare.)
+                    Matrix4x4 townMatrix = Matrix4x4.TRS(
+                        new Vector3(centre.x, groundY, centre.z),
+                        Quaternion.Euler(0f, townIdx * 45f, 0f),
+                        new Vector3(MarsOutpostScale, MarsOutpostScale, MarsOutpostScale))
+                        * Matrix4x4.TRS(MarsOutpostRecenter, Quaternion.identity, Vector3.one);
+                    for (int pi = 0; pi < s_marsOutpostParts.Count; pi++)
+                    {
+                        GlbPart part = s_marsOutpostParts[pi];
+                        if (part == null || part.Mesh == null)
+                        {
+                            continue;
+                        }
+                        string key = MarsOutpostMaterialKey(part.Material);
+                        MarsOutpostMaterialGroup group;
+                        if (!groups.TryGetValue(key, out group))
+                        {
+                            group = new MarsOutpostMaterialGroup();
+                            // Terran set, untinted — the outpost is
+                            // already rust (BuildHangarMaterial's
+                            // default world is Terran).
+                            group.Material = HangarView.BuildHangarMaterial(part.Material, part.Name);
+                            group.Instances = new List<CombineInstance>();
+                            group.ColliderInstances = new List<CombineInstance>();
+                            groups[key] = group;
+                        }
+                        Matrix4x4 instanceMatrix = townMatrix;
+                        group.Instances.Add(new CombineInstance { mesh = part.Mesh, transform = instanceMatrix });
+                        if (IsMarsOutpostColliderPart(part))
+                        {
+                            group.ColliderInstances.Add(new CombineInstance { mesh = part.Mesh, transform = instanceMatrix });
+                        }
+                        groups[key] = group;
+                    }
+                }
+                // One combined mesh + one MeshCollider per group,
+                // world-space (the GameObject sits at the origin —
+                // the matrices already carry the town transforms).
+                // UInt32 index format: the ground group alone
+                // exceeds 65,535 verts across 8 towns.
+                List<CombineInstance> allCollider = new List<CombineInstance>();
+                foreach (KeyValuePair<string, MarsOutpostMaterialGroup> kv in groups)
+                {
+                    MarsOutpostMaterialGroup group = kv.Value;
+                    if (group.Instances.Count == 0)
+                    {
+                        continue;
+                    }
+                    Mesh mesh = new Mesh();
+                    mesh.name = "MarsOutpost_" + kv.Key.GetHashCode().ToString("X8");
+                    mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    mesh.CombineMeshes(group.Instances.ToArray(), true, true);
+                    mesh.RecalculateBounds();
+                    GameObject go = new GameObject(mesh.name);
+                    go.transform.SetParent(parent, false);
+                    MeshFilter filter = go.AddComponent<MeshFilter>();
+                    filter.sharedMesh = mesh;
+                    MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = group.Material;
+                    allCollider.AddRange(group.ColliderInstances);
+                }
+                if (allCollider.Count > 0)
+                {
+                    Mesh colliderMesh = new Mesh();
+                    colliderMesh.name = "MarsOutpostCollider";
+                    colliderMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    colliderMesh.CombineMeshes(allCollider.ToArray(), true, true);
+                    colliderMesh.RecalculateBounds();
+                    GameObject colliderGo = new GameObject(colliderMesh.name);
+                    colliderGo.transform.SetParent(parent, false);
+                    MeshFilter colliderFilter = colliderGo.AddComponent<MeshFilter>();
+                    colliderFilter.sharedMesh = colliderMesh;
+                    MeshCollider collider = colliderGo.AddComponent<MeshCollider>();
+                    collider.sharedMesh = colliderMesh;
+                }
+                Debug.Log("[TownBuilder] Mars outpost towns built: " + groups.Count + " material groups, " + allCollider.Count + " collider parts.");
+            }
+
+            // Garages: the exact BuildTown placement math — shelter
+            // + zone per town, so the driveway / road math, the
+            // garage prompt and the dock all work the same as in
+            // Terran/Vossk/Void. The shelter wears the Terran set
+            // (HangarExterior falls through to it for Mars).
+            foreach (TownId town in towns)
+            {
+                GameObject townRoot = new GameObject(town.ToString());
+                townRoot.transform.SetParent(parent, false);
+                Vector3 centre = WorldData.TownPos(town);
+                Vector2 arriveDir = ArriveDir(town);
+                Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
+                Vector2 garage2D = GarageCentre2D(town);
+                float garageGroundY = TerrainGenerator.SampleHeight(garage2D.x, garage2D.y);
+                float garageYaw = Mathf.Atan2(-right.x, -right.y) * Mathf.Rad2Deg;
+                Vector3 shelterPos = new Vector3(garage2D.x, garageGroundY, garage2D.y)
+                    + new Vector3(right.x, 0f, right.y) * HangarExterior.SetbackFromCentre;
+                Quaternion shelterRot = Quaternion.Euler(0f,
+                    HangarExterior.ShelterYawDegrees(garageYaw), 0f);
+                HangarExterior.Build(townRoot.transform, town.ToString() + "_Garage",
+                    shelterPos, shelterRot, WorldData.WorldOf(town));
+
+                GameObject zoneObject = new GameObject("GarageZone");
+                zoneObject.transform.SetParent(townRoot.transform, false);
+                zoneObject.transform.position = new Vector3(garage2D.x, garageGroundY, garage2D.y);
+                GarageZone zone = zoneObject.AddComponent<GarageZone>();
+                zone.Town = town;
+            }
+
+            // Clouds + stars at the Mars offset — the shared
+            // builders, same shapes as Terran/Vossk/Void.
+            List<Matrix4x4> cloudLow = new List<Matrix4x4>();
+            List<Matrix4x4> cloudMid = new List<Matrix4x4>();
+            List<Matrix4x4> cloudHigh = new List<Matrix4x4>();
+            BuildClouds(cloudLow, cloudMid, cloudHigh, offsetX);
+            PropMeshUtil.CreateCombined("SunsetCloudLowMars", parent, PropMeshUtil.Sphere,
+                cloudLow, WorldMaterials.CloudLowMaterial, false);
+            PropMeshUtil.CreateCombined("SunsetCloudsMars", parent, PropMeshUtil.Sphere,
+                cloudMid, WorldMaterials.CloudMidMaterial, false);
+            PropMeshUtil.CreateCombined("SunsetCloudHighMars", parent, PropMeshUtil.Sphere,
+                cloudHigh, WorldMaterials.CloudHighMaterial, false);
+            List<Matrix4x4> stars = new List<Matrix4x4>();
+            BuildStars(stars, offsetX);
+            PropMeshUtil.CreateCombined("CityStarsMars", parent, PropMeshUtil.Cube,
+                stars, WorldMaterials.StarMaterial, false);
+        }
         // Resolves the #146 flag: OceanBuilder.BuildSkyStation is
         // private and OceanBuilder.cs is owned by #146, so the Void
         // sky station is built here instead — a line-for-line mirror
@@ -2863,19 +3257,24 @@ namespace Groundfire
             {
                 case TownId.Timberfall:
                 case TownId.VosskTimberfall:
-                case TownId.VoidTimberfall: return new Vector2(-1f, 0f);
+                case TownId.VoidTimberfall:
+                case TownId.MarsTimberfall: return new Vector2(-1f, 0f);
                 case TownId.Goldfield:
                 case TownId.VosskGoldfield:
-                case TownId.VoidGoldfield: return new Vector2(1700f, -50f).normalized;
+                case TownId.VoidGoldfield:
+                case TownId.MarsGoldfield: return new Vector2(1700f, -50f).normalized;
                 case TownId.Canopy:
                 case TownId.VosskCanopy:
-                case TownId.VoidCanopy: return new Vector2(0f, 1f);
+                case TownId.VoidCanopy:
+                case TownId.MarsCanopy: return new Vector2(0f, 1f);
                 case TownId.Frostholm:
                 case TownId.VosskFrostholm:
-                case TownId.VoidFrostholm: return new Vector2(0f, 1f);
+                case TownId.VoidFrostholm:
+                case TownId.MarsFrostholm: return new Vector2(0f, 1f);
                 case TownId.Stonepeak:
                 case TownId.VosskStonepeak:
-                case TownId.VoidStonepeak: return new Vector2(70f, 270f).normalized;
+                case TownId.VoidStonepeak:
+                case TownId.MarsStonepeak: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
@@ -2893,11 +3292,19 @@ namespace Groundfire
                 // default below read VosskIronFlats and every Void
                 // garage driveway landed ~20 km off its road.
                 case TownId.VoidDusthaven: from = WorldData.TownPos(TownId.VoidRustport); break;
+                // 2026-12-06 (build #186 — Martian Prime): the Mars
+                // towns mirror the same loop — without these the
+                // default below read VosskIronFlats and every Mars
+                // garage driveway landed ~40 km off its road (the
+                // arriveDir pointed +X instead of along the loop).
+                case TownId.MarsDusthaven: from = WorldData.TownPos(TownId.MarsRustport); break;
                 case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
                 case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
                 case TownId.VoidIronFlats: from = WorldData.TownPos(TownId.VoidDusthaven); break;
+                case TownId.MarsIronFlats: from = WorldData.TownPos(TownId.MarsDusthaven); break;
                 case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
                 case TownId.VoidRustport: from = WorldData.TownPos(TownId.VoidIronFlats); break;
+                case TownId.MarsRustport: from = WorldData.TownPos(TownId.MarsIronFlats); break;
                 default: from = WorldData.TownPos(TownId.VosskIronFlats); break; // VosskRustport
             }
             Vector2 d = new Vector2(to.x - from.x, to.z - from.z);
@@ -2919,8 +3326,29 @@ namespace Groundfire
             Vector3 centre = WorldData.TownPos(town);
             Vector2 arriveDir = ArriveDir(town);
             Vector2 right = new Vector2(arriveDir.y, -arriveDir.x);
-            return new Vector2(centre.x, centre.z) + right * 22f - arriveDir * 25f;
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // garage sits 60 m back from the town centre instead
+            // of 25 m — the outpost diorama is 90 m across and the
+            // 30.6 x 45.9 m shelter's near corner reaches ~11 m
+            // from the centre at the Terran 25 m, so the shelter
+            // clipped a tall outpost part in 6 of 8 towns (and no
+            // per-town outpost yaw clears IronFlats at all). At
+            // 60 m the shelter's near corner sits ~45 m out — at
+            // the diorama's edge, ~10 m clear of the nearest tall
+            // part — and the driveway never enters the disc either
+            // (build186/check_garage_distance.py: D=60 is the
+            // smallest back-distance with zero conflicts in all 8
+            // towns). The zone moves with the garage (it is built
+            // from garage2D), and DrivewayPoints scales its P0/P1
+            // from the same back-distance, so the driveway still
+            // branches from the road and ends at the door.
+            float back = WorldData.WorldOf(town) == WorldId.Mars ? MarsGarageBackDistance : 25f;
+            return new Vector2(centre.x, centre.z) + right * 22f - arriveDir * back;
         }
+
+        // 2026-12-06 (build #186 — Martian Prime): see
+        // GarageCentre2D — the Mars garage back-distance.
+        private const float MarsGarageBackDistance = 60f;
 
         public static Vector2 GarageDoorFace2D(TownId town)
         {

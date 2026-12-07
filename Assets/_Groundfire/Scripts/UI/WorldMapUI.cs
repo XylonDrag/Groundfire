@@ -594,6 +594,8 @@ namespace Groundfire
                 ? "VOID HOMEWORLD — tap a dot to travel"
                 : shownWorld == WorldId.Vossk
                 ? "VOSSK HOMEWORLD — tap a dot to travel"
+                : shownWorld == WorldId.Mars
+                ? "MARTIAN PRIME HOMEWORLD — tap a dot to travel"
                 : "TERRAN HOMEWORLD — tap a dot to travel";
         }
 
@@ -674,7 +676,11 @@ namespace Groundfire
             // EnsureVoid; the DEST row is withheld for the same
             // reason, build #145), and the dot would mark an empty
             // field at (41800, -300).
-            if (shownWorld != WorldId.Void)
+            // 2026-12-06 (build #186 — Martian Prime): NO dot in
+            // Mars either — there is no Mars range (no TargetRange
+            // EnsureMars). A Mars range is a follow-up, not part
+            // of this build.
+            if (shownWorld != WorldId.Void && shownWorld != WorldId.Mars)
             {
                 AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor, TapKind.Place);
             }
@@ -1200,6 +1206,7 @@ namespace Groundfire
             WorldId stationWorld = WorldData.WorldForX(position.x);
             bool isVossk = stationWorld == WorldId.Vossk;
             bool isVoid = stationWorld == WorldId.Void;
+            bool isMars = stationWorld == WorldId.Mars;
             string baseName = name;
             if (isVossk)
             {
@@ -1208,6 +1215,12 @@ namespace Groundfire
             if (isVoid)
             {
                 return new Color(0.75f, 0.13f, 0.50f, 1f);
+            }
+            // 2026-12-06 (build #186 — Martian Prime): every Mars
+            // station marker reads rust orange, whatever its kind.
+            if (isMars)
+            {
+                return new Color(1.00f, 0.45f, 0.12f, 1f);
             }
             if (baseName == "Moon Station")
             {

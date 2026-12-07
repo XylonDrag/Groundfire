@@ -318,11 +318,16 @@ namespace Groundfire
                 // 2026-12-05 (build #151 — Void homeworld): the
                 // same rule for Void (44..49) — before this fix a
                 // Void board delivered to a Terran town (base 0).
+                // 2026-12-06 (build #186 — Martian Prime): the
+                // same rule for Mars (66..71) — before this fix a
+                // Mars board delivered to a Terran town (base 0).
                 WorldId boardWorld = WorldData.WorldOf(town);
                 int baseTown = boardWorld == WorldId.Void
                     ? WorldData.VoidTownOffset
                     : boardWorld == WorldId.Vossk
-                    ? WorldData.VosskTownOffset : 0;
+                    ? WorldData.VosskTownOffset
+                    : boardWorld == WorldId.Mars
+                    ? WorldData.MarsTownOffset : 0;
                 dest = (TownId)(baseTown + rng.Next(0, 6));
             }
             // 2026-11-30: deliberately 0..8, NOT 0..CommodityCount.

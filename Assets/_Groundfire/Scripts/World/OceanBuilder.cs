@@ -728,6 +728,29 @@ namespace Groundfire
             BuildSeabedExtension(offsetX, "Void");
         }
 
+        // 2026-12-06 (build #186 — Martian Prime): Mars has NO
+        // sea at all — no water plane, no lava, no seabed, no
+        // bridge, no oil rig, no sky station, no water/deep
+        // station, no guide beacons and no fishing. The terrain
+        // IS the whole surface (TerrainGenerator.EnsureMars), so
+        // this step deliberately builds nothing: it exists so the
+        // MarsWorld step list stays explicit and the flag means
+        // "the no-sea state is settled", and so a future
+        // Mars-sea feature has the hook. Idempotent; called by
+        // MarsWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the (empty) build, so a throw
+            // stays retryable.
+            s_marsBuilt = true;
+            Debug.Log("[OceanBuilder] Mars has no sea — nothing built.");
+        }
+
         // 2026-12-05 (build #146 — Void homeworld): the lava
         // surface — the same four quads as the Terran ocean
         // (BuildWaterBand, same rect +40,000 m X, same y = WaterY
@@ -961,6 +984,15 @@ namespace Groundfire
         /// </summary>
         public static bool IsInOcean(Vector3 pos)
         {
+            // 2026-12-06 (build #186 — Martian Prime): no ocean
+            // on Mars — a low flyer over a Mars valley or the outer
+            // skirt is over land, never in an ocean. Position-routed
+            // so the dive-entry, fishing and sonar readers all get
+            // the same answer.
+            if (WorldData.WorldForX(pos.x) == WorldId.Mars)
+            {
+                return false;
+            }
             return !JumpGateSystem.IsInSpace && pos.y < WaterY && IsOutsideLandRect(pos);
         }
 
@@ -2078,9 +2110,15 @@ namespace Groundfire
             // alone — which is why a sub-lava flyer got the
             // underwater treatment; Terran/Vossk are unchanged,
             // where below the surface still means diving.)
+            // 2026-12-06 (build #186 — Martian Prime): no
+            // underwater look on Mars either — there is no water
+            // there, so a low camera in a Mars valley (below the
+            // -1 m plane, outside the land rect) is in air, not
+            // underwater.
             if (camPos.y < WaterY && !MineGateway.IsUnderground
                 && !overLand && !JumpGateSystem.IsInSpace
-                && WorldData.WorldForX(camPos.x) != WorldId.Void)
+                && WorldData.WorldForX(camPos.x) != WorldId.Void
+                && WorldData.WorldForX(camPos.x) != WorldId.Mars)
             {
                 // 2026-12-02 (galaxy map, build 21 — Vossk green
                 // theme): the fog follows the CAMERA's world — the

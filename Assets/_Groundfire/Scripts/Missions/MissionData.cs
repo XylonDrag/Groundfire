@@ -379,6 +379,36 @@ namespace Groundfire
                 case TownId.VoidMineCentral: return "Oxx'vane";
                 case TownId.VoidMineWestDrift: return "Dusk'ral";
                 case TownId.VoidMineEastDrift: return "Mirr'shak";
+                // 2026-12-06 (build #186 — Martian Prime): the 22
+                // Mars mirror towns carry their Terran display names
+                // (no invented Mars names — a #174-style rename is
+                // a follow-up for Jesse to call), matching the
+                // garage header and the DEST list. No story on Mars
+                // (free-roam + boards only, like Vossk/Void), so
+                // these names are all the board and mission text
+                // ever need there.
+                case TownId.MarsDusthaven: return "Dusthaven";
+                case TownId.MarsIronFlats: return "Iron Flats";
+                case TownId.MarsRustport: return "Rustport";
+                case TownId.MarsOilRig: return "Oil Rig";
+                case TownId.MarsSkyStation: return "Sky Station";
+                case TownId.MarsWaterStation: return "Water Station";
+                case TownId.MarsWaterStationNorth: return "North Water Station";
+                case TownId.MarsWaterStationEast: return "East Water Station";
+                case TownId.MarsWaterStationWest: return "West Water Station";
+                case TownId.MarsDeepStationNorth: return "North Deep Station";
+                case TownId.MarsDeepStationEast: return "East Deep Station";
+                case TownId.MarsDeepStationWest: return "West Deep Station";
+                case TownId.MarsDeepStationSouth: return "South Deep Station";
+                case TownId.MarsDeepStationAbyss: return "Abyss Deep Station";
+                case TownId.MarsTimberfall: return "Timberfall";
+                case TownId.MarsGoldfield: return "Goldfield";
+                case TownId.MarsCanopy: return "Canopy";
+                case TownId.MarsFrostholm: return "Frostholm";
+                case TownId.MarsStonepeak: return "Stonepeak";
+                case TownId.MarsMineCentral: return "Mine Central";
+                case TownId.MarsMineWestDrift: return "West Drift";
+                case TownId.MarsMineEastDrift: return "East Drift";
                 default: return town.ToString();
             }
         }

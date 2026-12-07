@@ -572,9 +572,11 @@ namespace Groundfire
             // No moon in Void, so no Moon Station contact there
             // either — PadPositionFor(Void) is arithmetic only,
             // no station object exists at it.
+            // 2026-12-06 (build #186 — Martian Prime): no moon
+            // in Mars either — same exclusion.
             AddContact(StationNameFor(world),
                 JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
-            if (world != WorldId.Void)
+            if (world != WorldId.Void && world != WorldId.Mars)
             {
                 AddContact("Moon Station",
                     MoonStation.PadPositionFor(world), TownColor, playerPos);
@@ -621,9 +623,11 @@ namespace Groundfire
             // 2026-12-05 (build #148 — Void homeworld): "Void
             // Station" — see the CollectLand note above. No moon
             // in Void, so no Moon Station contact here either.
+            // 2026-12-06 (build #186 — Martian Prime): no moon
+            // in Mars either.
             AddContact(StationNameFor(world),
                 JumpGateSystem.StationPositionFor(world), TownColor, playerPos);
-            if (world != WorldId.Void)
+            if (world != WorldId.Void && world != WorldId.Mars)
             {
                 AddContact("Moon Station",
                     MoonStation.PadPositionFor(world), TownColor, playerPos);

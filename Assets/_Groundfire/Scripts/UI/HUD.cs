@@ -1547,6 +1547,7 @@ namespace Groundfire
             WorldId stationWorld = WorldData.WorldForX(position.x);
             bool isVossk = stationWorld == WorldId.Vossk;
             bool isVoid = stationWorld == WorldId.Void;
+            bool isMars = stationWorld == WorldId.Mars;
             string baseName = name;
             // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
             // every Vossk station marker reads green, whatever its
@@ -1559,6 +1560,12 @@ namespace Groundfire
             if (isVoid)
             {
                 return new Color(0.75f, 0.13f, 0.50f, 1f);
+            }
+            // 2026-12-06 (build #186 — Martian Prime): every Mars
+            // station marker reads rust orange, whatever its kind.
+            if (isMars)
+            {
+                return new Color(1.00f, 0.45f, 0.12f, 1f);
             }
             if (baseName == "Moon Station")
             {

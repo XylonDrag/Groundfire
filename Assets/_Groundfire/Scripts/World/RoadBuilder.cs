@@ -148,6 +148,11 @@ namespace Groundfire
         private static readonly Vector2[][] VoidRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.VoidOffsetX);
 
+        // 2026-12-06 (build #186 — Martian Prime): the same road
+        // graph at +60,000 m X — every polyline offset, same shapes.
+        private static readonly Vector2[][] MarsRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.MarsOffsetX);
+
         private static Vector2[][] OffsetPolylines(Vector2[][] source, float offsetX)
         {
             Vector2[][] result = new Vector2[source.Length][];
@@ -179,6 +184,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return VoidRoadPolylines;
+            }
+            if (world == WorldId.Mars)
+            {
+                return MarsRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -256,6 +265,30 @@ namespace Groundfire
             s_voidBuilt = true;
         }
 
+        // 2026-12-06 (build #186 — Martian Prime): builds the Mars
+        // roads (same graph, rust palette through the Mars branches
+        // of the WorldMaterials For(world) methods). Idempotent;
+        // called by MarsWorld.EnsureBuilt on first travel (build 3),
+        // never at startup.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureMars before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderMars");
+            instance.BuildRoadsForWorld(go.transform, MarsRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Mars), "Mars", WorldId.Mars);
+            s_marsBuilt = true;
+        }
+
         public static bool IsOnRoad(Vector3 pos)
         {
             return DistanceToRoad(pos) <= RoadWidth * 0.5f;
@@ -284,8 +317,17 @@ namespace Groundfire
         {
             Vector3 centre = WorldData.TownPos(town);
             Vector2 arriveDir = TownBuilder.ArriveDir(town);
-            Vector2 p0 = new Vector2(centre.x, centre.z) - arriveDir * 55f;
-            Vector2 p1 = new Vector2(centre.x, centre.z) - arriveDir * 25f;
+            // 2026-12-06 (build #186 — Martian Prime): the branch
+            // and control points scale from the garage's
+            // back-distance — Terran 25 m gives the historical
+            // P0 55 / P1 25 exactly; Mars 60 m (see
+            // GarageCentre2D) branches at 90 m and corners at
+            // 60 m, so the longer Mars driveway still leaves the
+            // road along the direction of travel and ends aligned
+            // with the door.
+            float back = WorldData.WorldOf(town) == WorldId.Mars ? 60f : 25f;
+            Vector2 p0 = new Vector2(centre.x, centre.z) - arriveDir * (back + 30f);
+            Vector2 p1 = new Vector2(centre.x, centre.z) - arriveDir * back;
             Vector2 p2 = TownBuilder.GarageDoorFace2D(town);
             Vector2[] points = new Vector2[DrivewaySegments + 1];
             for (int i = 0; i <= DrivewaySegments; i++)
@@ -346,6 +388,23 @@ namespace Groundfire
             DrivewayPoints(TownId.VoidStonepeak),
         };
 
+        // 2026-12-06 (build #186 — Martian Prime): the same 8
+        // driveways for the Mars towns — DrivewayPoints is
+        // world-aware (TownPos + the fixed ArriveDir, which #186
+        // extended with the Mars cases), so these resolve at
+        // +60,000 m X.
+        private static readonly Vector2[][] MarsDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.MarsDusthaven),
+            DrivewayPoints(TownId.MarsIronFlats),
+            DrivewayPoints(TownId.MarsRustport),
+            DrivewayPoints(TownId.MarsTimberfall),
+            DrivewayPoints(TownId.MarsGoldfield),
+            DrivewayPoints(TownId.MarsCanopy),
+            DrivewayPoints(TownId.MarsFrostholm),
+            DrivewayPoints(TownId.MarsStonepeak),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -374,6 +433,12 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // driveways — same nearest-wins rule.
+            foreach (Vector2[] poly in MarsDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
@@ -397,6 +462,12 @@ namespace Groundfire
             // road graph — same nearest-wins rule as the other two
             // worlds.
             foreach (Vector2[] poly in VoidRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // road graph — same nearest-wins rule.
+            foreach (Vector2[] poly in MarsRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }

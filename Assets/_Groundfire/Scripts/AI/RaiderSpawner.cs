@@ -232,7 +232,14 @@ namespace Groundfire
                 // in gameplay. Terran/Vossk behaviour is unchanged
                 // (the churn of Terran raiders spawning 20 km from
                 // a Vossk player is pre-existing, not touched here).
-                if (GameManager.CurrentWorld == WorldId.Void)
+                // 2026-12-06 (build #186 — Martian Prime): same
+                // deferral in Mars — the raider spawn points are
+                // Terran positions, so a Mars raider would spawn
+                // 60 km from the player and churn; the Mars
+                // population already covers hostiles through the
+                // NpcSpawner raider roll.
+                if (GameManager.CurrentWorld == WorldId.Void
+                    || GameManager.CurrentWorld == WorldId.Mars)
                 {
                     pending.DueTime = Time.time + 5f;
                     pendingRespawns.Add(pending);
@@ -280,10 +287,14 @@ namespace Groundfire
         /// Update drain's deferral (no raider ever spawns in Void;
         /// see the drain comment for why). Vex is untouched: the
         /// story ambush only ever runs in Terran.
+        /// 2026-12-06 (build #186 — Martian Prime): no raider
+        /// ever spawns in Mars either (same reason — Terran spawn
+        /// points, 60 km away).
         /// </summary>
         public GameObject SpawnOne(int excludePointIndex = -1)
         {
-            if (GameManager.CurrentWorld == WorldId.Void)
+            if (GameManager.CurrentWorld == WorldId.Void
+                || GameManager.CurrentWorld == WorldId.Mars)
             {
                 return null;
             }

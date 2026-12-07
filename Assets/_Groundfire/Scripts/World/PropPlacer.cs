@@ -222,6 +222,153 @@ namespace Groundfire
             s_voidBuilt = true;
         }
 
+        // 2026-12-06 (build #186 — Martian Prime): scatters the
+        // Mars props. Idempotent; called by MarsWorld.EnsureBuilt
+        // on first travel (build 3), never at startup. A rust
+        // desert has NO trees, NO coral / kelp and NO region
+        // vegetation — only rocks (the same 80 as Terran, placed
+        // on Mars terrain) and road signs / crates, all rust-shifted
+        // through ThemeColor's Mars 18-degree hue. Placement runs
+        // in Terran-local coords like EnsureVossk (same seed, same
+        // checks) but heights are sampled at the Mars world
+        // positions, so every rock sits on Mars terrain, not on the
+        // Terran height it was laid out over.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureMars before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerMars");
+            instance.ScatterMars(go.transform, WorldData.MarsOffsetX, "Mars");
+            s_marsBuilt = true;
+        }
+
+        private void ScatterMars(Transform parent, float offsetX, string nameSuffix)
+        {
+            System.Random rng = new System.Random(WorldData.TerrainSeed);
+            List<Matrix4x4> rocks = new List<Matrix4x4>();
+            List<Matrix4x4> crates = new List<Matrix4x4>();
+            List<Matrix4x4> signPosts = new List<Matrix4x4>();
+            List<Matrix4x4> signBoards = new List<Matrix4x4>();
+
+            ScatterMarsRocks(rng, rocks, offsetX);
+            ScatterMarsSignsAndCrates(rng, crates, signPosts, signBoards, offsetX);
+
+            // Rust palette via ThemeColor's Mars hue — the same base
+            // colours as Terran, shifted to burnt orange.
+            PropMeshUtil.CreateCombined("PropRocks" + nameSuffix, parent,
+                PropModel("Rock", PropMeshUtil.Sphere),
+                rocks, PropTexturedMat(WorldTheme.ThemeColor(new Color(0.35f, 0.36f, 0.40f), WorldId.Mars), "Props/Rock/Rock_tex0", false, false), true);
+            PropMeshUtil.CreateCombined("PropCrates" + nameSuffix, parent,
+                PropModel("Crate", PropMeshUtil.Cube),
+                crates, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.58f, 0.44f, 0.24f), WorldId.Mars)), false);
+            PropMeshUtil.CreateCombined("PropSignPosts" + nameSuffix, parent,
+                PropModel("SignPost", PropMeshUtil.Cylinder),
+                signPosts, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.49f, 0.33f, 0.16f), WorldId.Mars)), false);
+            PropMeshUtil.CreateCombined("PropSignBoards" + nameSuffix, parent,
+                PropModel("SignBoard", PropMeshUtil.Cube),
+                signBoards, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.69f, 0.50f, 0.30f), WorldId.Mars)), false);
+        }
+
+        // Mars mirror of ScatterRocks: same layout (same seed, same
+        // checks, same counts), but the height under each rock is
+        // sampled at its Mars world position, so rocks sit on Mars
+        // terrain. Runs after TerrainGenerator.EnsureMars in the
+        // MarsWorld step order.
+        private void ScatterMarsRocks(System.Random rng, List<Matrix4x4> rocks, float offsetX)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < RockCount && attempts < RockCount * 20)
+            {
+                attempts++;
+                Vector2 p = RandomPoint(rng);
+                if (!IsValidSpot(p))
+                {
+                    continue;
+                }
+                float worldX = p.x + offsetX;
+                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                float sx = 1f + (float)rng.NextDouble() * 2f;
+                float sy = 0.7f + (float)rng.NextDouble() * 0.8f;
+                float sz = 1f + (float)rng.NextDouble() * 2f;
+                Quaternion rot = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                rocks.Add(Matrix4x4.TRS(
+                    new Vector3(worldX, y + sy * 0.3f, p.y), rot, new Vector3(sx, sy, sz)));
+                placed++;
+            }
+            if (placed < RockCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + RockCount + " Mars rocks.");
+            }
+        }
+
+        // Mars mirror of ScatterSignsAndCrates: same layout, heights
+        // sampled at the Mars world positions. The road-distance
+        // check stays in Terran-local coords (the Mars road graph
+        // is the Terran graph offset +60,000 m, and DistanceToRoad
+        // already checks every world's polylines — a Terran-local
+        // point is 60 km from the Mars graph, so the result is
+        // identical to Terran's).
+        private void ScatterMarsSignsAndCrates(System.Random rng, List<Matrix4x4> crates,
+            List<Matrix4x4> signPosts, List<Matrix4x4> signBoards, float offsetX)
+        {
+            int placed = 0;
+            int attempts = 0;
+            while (placed < SignCrateCount && attempts < SignCrateCount * 20)
+            {
+                attempts++;
+                Vector2 p = RandomPoint(rng);
+                float roadDist = RoadBuilder.DistanceToRoad(new Vector3(p.x, 0f, p.y));
+                bool nearRoad = roadDist > 6f && roadDist < 40f;
+                bool nearTown = NearestTownDistance(p) < 160f;
+                if (!nearRoad && !nearTown)
+                {
+                    continue;
+                }
+                if (!IsValidSpot(p))
+                {
+                    continue;
+                }
+                float worldX = p.x + offsetX;
+                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                float yaw = (float)rng.NextDouble() * 360f;
+                Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+                if (placed % 2 == 0)
+                {
+                    float s = 1f + (float)rng.NextDouble() * 0.6f;
+                    crates.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + s * 0.5f, p.y), rot, new Vector3(s, s, s)));
+                    if (rng.NextDouble() < 0.4)
+                    {
+                        crates.Add(Matrix4x4.TRS(
+                            new Vector3(worldX + 0.4f, y + s * 1.5f, p.y + 0.3f), rot,
+                            new Vector3(s * 0.8f, s * 0.8f, s * 0.8f)));
+                    }
+                }
+                else
+                {
+                    signPosts.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + 1.1f, p.y), rot, new Vector3(0.25f, 2.2f, 0.25f)));
+                    signBoards.Add(Matrix4x4.TRS(
+                        new Vector3(worldX, y + 2.5f, p.y), rot, new Vector3(2.4f, 1.2f, 0.15f)));
+                }
+                placed++;
+            }
+            if (placed < SignCrateCount)
+            {
+                Debug.LogWarning("[PropPlacer] Only placed " + placed + " of " + SignCrateCount + " Mars signs/crates.");
+            }
+        }
+
         // Conduit-pylon spacing along the Void roads (one pylon per
         // step, alternating sides — ~100 pylons over the whole road
         // graph, one combined mesh, no colliders).

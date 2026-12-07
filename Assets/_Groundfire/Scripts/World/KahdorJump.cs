@@ -85,6 +85,10 @@ public class KahdorJump : MonoBehaviour
     // spiral for the Void world — pink, generated at runtime by
     // the same pipeline (no asset invented).
     private static Texture2D spiralTextureVoid;
+    // 2026-12-06 (build #186 — Martian Prime): a fourth cached
+    // spiral for the Mars world — rust orange, generated at
+    // runtime by the same pipeline (no asset invented).
+    private static Texture2D spiralTextureMars;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -142,6 +146,13 @@ public class KahdorJump : MonoBehaviour
             StartCoroutine(BuildVoidThenJump(dest));
             return;
         }
+        // 2026-12-06 (build #186 — Martian Prime): same safety
+        // net for Mars.
+        if (dest.World == WorldId.Mars && !MarsWorld.IsBuilt)
+        {
+            StartCoroutine(BuildMarsThenJump(dest));
+            return;
+        }
         BeginJumpNow(dest);
     }
 
@@ -186,6 +197,30 @@ public class KahdorJump : MonoBehaviour
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't build the Void homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-06 (build #186 — Martian Prime): the Mars mirror
+    // of BuildVoidThenJump. A Mars build failure is logged +
+    // toasted like a Void one, but NOT written to the Vossk
+    // travel log (vossk_travel.log is the Vossk diagnostic; a
+    // MarsTravelLog is a follow-up if Jesse wants device
+    // diagnostics for Mars travel).
+    private IEnumerator BuildMarsThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => MarsWorld.EnsureBuilt(), "Building the Martian Prime homeworld…"));
+        string buildError = MarsWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Mars build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Martian Prime homeworld ("
                     + buildError + ")", 8f);
             }
             yield break;
@@ -435,6 +470,8 @@ public class KahdorJump : MonoBehaviour
         // toward green, which is wrong for Void — the theme
         // build (#147) makes ThemeColor pink-aware, and until
         // then the portal must not inherit a green tint.
+        // 2026-12-06 (build #186 — Martian Prime): rust orange
+        // for a Mars destination, the same way.
         WorldId world = target.World;
         portalCentre = centre;
         portalForward = forward;
@@ -497,6 +534,13 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(1.6f, 0.45f, 1.1f);
         }
+        // 2026-12-06 (build #186 — Martian Prime): Mars portal
+        // accent is HDR rust orange — the MarsRustAccent theme
+        // colour lifted to emissive strength, like Void's pink.
+        if (world == WorldId.Mars)
+        {
+            return new Color(2.0f, 0.7f, 0.2f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -516,11 +560,21 @@ public class KahdorJump : MonoBehaviour
         // 2026-12-05 (build #145 — Void homeworld): the Void
         // spiral is a third — bright pink centre fading to deep
         // magenta at the rim (the map row's provisional pink).
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // spiral is a fourth — bright orange centre fading to
+        // dark rust at the rim (the MarsRustAccent theme).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
             {
                 return spiralTextureVoid;
+            }
+        }
+        else if (world == WorldId.Mars)
+        {
+            if (spiralTextureMars != null)
+            {
+                return spiralTextureMars;
             }
         }
         else if (world == WorldId.Vossk)
@@ -558,6 +612,8 @@ public class KahdorJump : MonoBehaviour
                 float brightness = 0.25f + 0.75f * arm * core;
                 Color col = world == WorldId.Void
                     ? Color.Lerp(new Color(1.0f, 0.45f, 0.80f), new Color(0.6f, 0.10f, 0.50f), r)
+                    : world == WorldId.Mars
+                    ? Color.Lerp(new Color(1.0f, 0.55f, 0.15f), new Color(0.45f, 0.16f, 0.04f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -574,6 +630,10 @@ public class KahdorJump : MonoBehaviour
         if (world == WorldId.Void)
         {
             spiralTextureVoid = tex;
+        }
+        else if (world == WorldId.Mars)
+        {
+            spiralTextureMars = tex;
         }
         else if (world == WorldId.Vossk)
         {

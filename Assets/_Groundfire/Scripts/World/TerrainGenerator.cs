@@ -157,11 +157,112 @@ namespace Groundfire
         private static float LandHeight(float x, float z, WorldId world)
         {
             float h = RawHeight(x, z);
+            // 2026-12-06 (build #186 — Martian Prime): Mars is
+            // more rugged than Terran everywhere — ridged ranges
+            // on top of the Terran hills, applied BEFORE the town
+            // / road flattening so the town pads and roads stay
+            // flat. No shore berm and no Terran biomes on Mars
+            // (no ocean, no snow/jungle/forest — the whole planet
+            // is rust desert, coloured by the _Mars textures).
+            if (world == WorldId.Mars)
+            {
+                h = MarsRuggedness(x, z, h);
+                h = MarsCraters(x, z, h);
+            }
             h = FlattenNearTowns(x, z, h);
             h = FlattenNearRoads(x, z, h);
-            h = ShoreBerm(x, z, h);
-            h = BiomeHeight(x, z, h);
+            if (world != WorldId.Mars)
+            {
+                h = ShoreBerm(x, z, h);
+                h = BiomeHeight(x, z, h);
+            }
             return h;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): ridged noise
+        // at three scales — broad ranges (260 m) plus sharper
+        // secondary ridges (90 m) and fine rock (35 m) — on top
+        // of the Terran hills, so Mars reads rocky, sandy and
+        // mountainous everywhere. Worst case +18 +12 +4 = +34 m
+        // over the Terran height; the valleys keep the Terran
+        // floor, so the ground still sits above the (absent) sea
+        // everywhere the towns and roads are.
+        private static float MarsRuggedness(float x, float z, float h)
+        {
+            float r1 = RidgedNoise(x, z, 260f);
+            float r2 = RidgedNoise(x, z, 90f);
+            float r3 = RidgedNoise(x, z, 35f);
+            return h + 18f * r1 * r1 + 12f * r2 + 4f * r3;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime, Jesse: "put some
+        // GIANT craters on the Martian planet too"): 13 giant impact
+        // craters, 500-700 m across, 40-56 m deep with a raised rim
+        // (12-18 m), scattered across the land — a real Martian
+        // planet has them everywhere. Fixed table (local coords, so
+        // every world offset reuses the same craters): each entry is
+        // centre x, centre z, radius. Placement was verified by
+        // build186/check_craters.py: every crater's outer extent
+        // (1.35 R, where the profile returns to zero) is >= 150 m
+        // from every town centre (town flatten radius 130 + margin),
+        // >= 40 m from every road segment, and clear of the CD2
+        // stunt rect (SampleHeight reads the baked LVL1 grid there,
+        // so a crater overlapping it would be cut off); bowls sit
+        // inside the terrain mesh rect and no two craters overlap.
+        // The profile is a smooth bowl (full depth at the centre,
+        // zero at the rim) plus a raised rim ring peaking at R and
+        // feathering to zero at 1.35 R — so the bowl reads as a
+        // depression and the rim as a ring from the air and the
+        // ground. Applied AFTER MarsRuggedness (the craters cut
+        // through the ridges) and BEFORE FlattenNearTowns /
+        // FlattenNearRoads, so a rim tail can never lift a town pad
+        // or a road — the flattening wins where they meet. Depth
+        // 0.16 R and rim 0.05 R keep the bowl walls at ~13 deg and
+        // the rim outer slope at ~8 deg, drivable in and out.
+        // Runs only for Mars (LandHeight gates it); Terran/Vossk/
+        // Void never see this table.
+        private static readonly float[] MarsCraterTable = new float[]
+        {
+            -2600f, -500f, 300f,
+            2600f, -400f, 320f,
+            -2600f, 1400f, 350f,
+            2600f, 1400f, 350f,
+            -1500f, 2600f, 300f,
+            1500f, 2600f, 300f,
+            -2600f, 2600f, 280f,
+            2600f, 2600f, 280f,
+            -1200f, -500f, 250f,
+            1200f, -500f, 250f,
+            0f, 2700f, 280f,
+            -1000f, 1300f, 260f,
+            -2600f, 600f, 300f,
+        };
+
+        private static float MarsCraters(float x, float z, float h)
+        {
+            float d = 0f;
+            for (int i = 0; i < MarsCraterTable.Length; i += 3)
+            {
+                float cx = MarsCraterTable[i];
+                float cz = MarsCraterTable[i + 1];
+                float r = MarsCraterTable[i + 2];
+                float dx = x - cx;
+                float dz = z - cz;
+                float range = 1.35f * r;
+                if (dx * dx + dz * dz > range * range)
+                {
+                    continue;
+                }
+                float u = Mathf.Sqrt(dx * dx + dz * dz) / r;
+                float depth = 0.16f * r;
+                float rim = 0.05f * r;
+                if (u < 1f)
+                {
+                    d -= depth * (1f - SmoothStep(0f, 1f, u));
+                }
+                d += rim * SmoothStep(0.7f, 1f, u) * (1f - SmoothStep(1f, 1.35f, u));
+            }
+            return h + d;
         }
 
         // 2026-11-30 (Jesse: new ground regions): per-region height
@@ -365,6 +466,14 @@ namespace Groundfire
         // which sample this same function.
         private static float OceanCarve(float x, float z, float h, WorldId world)
         {
+            // 2026-12-06 (build #186 — Martian Prime): no ocean
+            // on Mars — no carve, no beach, no trench, no station
+            // bowls. The land runs to the terrain edge as rugged
+            // rust desert.
+            if (world == WorldId.Mars)
+            {
+                return h;
+            }
             // Distance outside the land rect, per axis (0 inside).
             float dx = Mathf.Max(WorldData.LandMinX - x, 0f, x - WorldData.LandMaxX);
             float dz = Mathf.Max(WorldData.LandMinZ - z, 0f, z - WorldData.LandMaxZ);
@@ -584,6 +693,24 @@ namespace Groundfire
                     float worldX = (x / (float)(HeightmapResolution - 1)) * TerrainWidth - TerrainWidth * 0.5f + offsetX;
                     float worldZ = (z / (float)(HeightmapResolution - 1)) * TerrainDepth - 1000f;
                     float h = SampleHeight(worldX, worldZ);
+                    // 2026-12-06 (build #186 — Martian Prime): the
+                    // CD2 stunt rect (x 60000..61500, z 0..1500)
+                    // sits INSIDE the Mars land rect, and
+                    // SampleHeight reads the baked LVL1 grid there
+                    // — so the Mars mesh would be coincident with
+                    // the CD2 TerrainStunt mesh and z-fight wherever
+                    // they overlap. Sink the Mars mesh 10 m below
+                    // the LVL1 surface inside the rect: the CD2
+                    // mesh stays the visible surface, the seam at
+                    // the rect edge is 10 m (the same order as the
+                    // existing LVL1/Terran seam), and SampleHeight
+                    // still returns the LVL1 heights there, so the
+                    // vehicle drives on the CD2 ground exactly as
+                    // before. The CD2 area itself never moves.
+                    if (world == WorldId.Mars && StuntArea.Contains(worldX, worldZ))
+                    {
+                        h -= 10f;
+                    }
                     heights[z, x] = Mathf.Clamp01((h + HeightOffset) / TerrainHeight);
                 }
             }
@@ -669,6 +796,36 @@ namespace Groundfire
             // Build 24: flag AFTER the build, so a throw stays retryable.
             GenerateForWorld(WorldId.Void, Instance.transform, "Void");
             s_voidBuilt = true;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): lazily builds
+        // the Mars terrain (idempotent). Called by
+        // MarsWorld.EnsureBuilt on first travel, never at startup.
+        // The Mars ground is the Terran ground mirrored at
+        // +60,000 m X with the Mars ruggedness on top
+        // (LandHeight) and no ocean carve (OceanCarve returns
+        // early for Mars); the rust surfacing is the _Mars ground
+        // textures (same recipe as the _Void textures, hue toward
+        // #c1440e — see build186/make_mars_ground_textures.py).
+        // The CD2 stunt rect inside the Mars land rect sinks the
+        // Mars mesh 10 m below the LVL1 surface there (see
+        // GenerateForWorld), so the CD2 mesh stays the visible
+        // surface with no z-fighting.
+        private static bool s_marsBuilt;
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureMars before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Mars, Instance.transform, "Mars");
+            s_marsBuilt = true;
         }
 
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
@@ -884,13 +1041,22 @@ namespace Groundfire
         // purple + darkened — see build161/
         // make_void_ground_textures.py). The method name is kept
         // so build146's pin on it still holds.
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // ground textures are burnt-orange variants, stored beside
+        // them as <Base>_Mars.jpg (same recipe, hue toward #c1440e
+        // at full brightness — see build186/
+        // make_mars_ground_textures.py).
         private static string VosskTextureSuffix(WorldId world)
         {
             if (world == WorldId.Vossk)
             {
                 return "_Vossk";
             }
-            return world == WorldId.Void ? "_Void" : "";
+            if (world == WorldId.Void)
+            {
+                return "_Void";
+            }
+            return world == WorldId.Mars ? "_Mars" : "";
         }
 
         // 2026-12-05 (build #161 — Void homeworld look): the
@@ -899,12 +1065,22 @@ namespace Groundfire
         // city ground, never as pink snow. ThemeColor already
         // rotates the hue toward pink for Void; the 0.25 / 0.35
         // scale darkens it to the image's near-black ground.
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // fallbacks are rust — ThemeColor already rotates the hue
+        // toward #c1440e for Mars; a near-white input (the Snow
+        // fallback, which ThemeColor passes through unchanged)
+        // is forced to rust sand instead, so a missing texture
+        // never reads as snow on Mars.
         private static Color GroundFallback(Color terran, WorldId world)
         {
             Color c = WorldTheme.ThemeColor(terran, world);
             if (world == WorldId.Void)
             {
                 return new Color(c.r * 0.25f, c.g * 0.25f, c.b * 0.35f);
+            }
+            if (world == WorldId.Mars && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            {
+                return new Color(0.55f, 0.30f, 0.15f);
             }
             return c;
         }

@@ -1814,10 +1814,13 @@ namespace Groundfire
                 // shows there (they share this dive-only poll; the
                 // dive entry itself is gated in VehicleController,
                 // so this is the visible half of the same rule).
+                // 2026-12-06 (build #186 — Martian Prime): no
+                // diving on Mars either — same rule, same reason.
                 // Visibility only — no layout moves, so no button
                 // can cover another.
                 bool diving = vehicle != null && vehicle.IsDiving && !ButtonsHidden
-                    && GameManager.CurrentWorld != WorldId.Void;
+                    && GameManager.CurrentWorld != WorldId.Void
+                    && GameManager.CurrentWorld != WorldId.Mars;
                 if (diving != diveButtonsVisible
                     || diveButtonObj.activeSelf != diving
                     || ascendButtonObj.activeSelf != diving)
@@ -3053,8 +3056,12 @@ namespace Groundfire
                 // ocean, and no water stunt may be offered over
                 // it. (The IsDiving branch above is untouched: a
                 // dive can never start in Void, build #146.)
+                // 2026-12-06 (build #186 — Martian Prime): Mars
+                // has no ocean at all, so flying over the outer
+                // skirt reads AIR there too.
                 if (!MineGateway.IsUnderground
                     && GameManager.CurrentWorld != WorldId.Void
+                    && GameManager.CurrentWorld != WorldId.Mars
                     && OceanBuilder.IsOutsideLandRect(vehicle.transform.position))
                 {
                     return StuntModeDive;
@@ -3398,7 +3405,11 @@ namespace Groundfire
                     // greyed-out water maneuvers. Terran/Vossk
                     // are unchanged (the radial still rides out
                     // a mode flicker there).
+                    // 2026-12-06 (build #186 — Martian Prime):
+                    // the same close on Mars — there is no water
+                    // there either.
                     openGateOk = GameManager.CurrentWorld != WorldId.Void
+                        && GameManager.CurrentWorld != WorldId.Mars
                         && (mode == StuntModeDrive || mode == StuntModeFly || mode == StuntModeDive);
                 }
                 else
@@ -6801,6 +6812,11 @@ namespace Groundfire
             });
 
             // Centred panel.
+            // 2026-12-06 (build #186 — Martian Prime): widened
+            // 560 -> 920 so the fourth homeworld fits the straight
+            // row at +360 (labels span to +445; the old 560 panel
+            // would have clipped Mars off its right edge). The
+            // panel is centred, so the extra width spreads evenly.
             GameObject panelObj = new GameObject("GalaxyMapPanel");
             panelObj.transform.SetParent(galaxyMapPicker.transform, false);
             Image panelImage = panelObj.AddComponent<Image>();
@@ -6809,7 +6825,7 @@ namespace Groundfire
             panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.pivot = new Vector2(0.5f, 0.5f);
-            panelRect.sizeDelta = new Vector2(560f, 600f);
+            panelRect.sizeDelta = new Vector2(920f, 600f);
             panelRect.anchoredPosition = Vector2.zero;
 
             // Title.
@@ -7069,11 +7085,16 @@ namespace Groundfire
         // Tap targets are 150 wide, so 180 apart leaves a
         // 30 px gap — no overlap; labels are 170 wide, so the
         // outer labels span to +/-265, 5 px inside the edge.
+        // 2026-12-06 (build #186 — Martian Prime): the fourth
+        // point at +360 — the straight row continues, and the
+        // panel widened 560 -> 920 so the Mars label (to +445)
+        // still fits inside the map area (+/-450).
         private static Vector2 GalaxyPointPosition(int index)
         {
             if (index == 0) return new Vector2(-180f, 0f);
             if (index == 1) return new Vector2(0f, 0f);
-            return new Vector2(180f, 0f);
+            if (index == 2) return new Vector2(180f, 0f);
+            return new Vector2(360f, 0f);
         }
 
         // One-off starfield + corridor line for the galaxy map:
@@ -7110,6 +7131,10 @@ namespace Groundfire
             // vertical leg is gone — build #157, straight-row
             // revision; Jesse chose the straight row,
             // 2026-12-05 22:45 EST.)
+            // 2026-12-06 (build #186 — Martian Prime): the line
+            // now runs Terran (-180) to Mars (+360) — 540 long,
+            // centred at +90 — so the route reads
+            // Terran -> Vossk -> Void -> Mars.
             GameObject lineObj = new GameObject("CorridorLine");
             lineObj.transform.SetParent(parent, false);
             Image lineImage = lineObj.AddComponent<Image>();
@@ -7119,8 +7144,8 @@ namespace Groundfire
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);
             lineRect.anchorMax = new Vector2(0.5f, 0.5f);
             lineRect.pivot = new Vector2(0.5f, 0.5f);
-            lineRect.sizeDelta = new Vector2(360f, 2f);
-            lineRect.anchoredPosition = Vector2.zero;
+            lineRect.sizeDelta = new Vector2(540f, 2f);
+            lineRect.anchoredPosition = new Vector2(90f, 0f);
         }
 
         private void AddGalaxyMapPoint(GalaxyTravel.HomeworldInfo world, WorldId current, int index)

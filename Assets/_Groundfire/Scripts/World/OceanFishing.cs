@@ -295,7 +295,10 @@ namespace Groundfire
             // (IsInOcean) would otherwise pass for a sub-lava
             // player in Void. A hunt active on entry ends the
             // same way leaving the ocean ends one.
-            if (GameManager.CurrentWorld == WorldId.Void)
+            // 2026-12-06 (build #186 — Martian Prime): no fishing
+            // on Mars either — there is no ocean and no fish.
+            if (GameManager.CurrentWorld == WorldId.Void
+                || GameManager.CurrentWorld == WorldId.Mars)
             {
                 if (huntTarget != null)
                 {

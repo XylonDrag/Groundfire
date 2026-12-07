@@ -30,7 +30,7 @@ namespace Groundfire
     // 2026-12-02 (Jesse: galaxy map — Terran + Vossk homeworlds,
     // build 16 world layer): the homeworld a town belongs to.
     // Terran is 0, so old saves (no world field) read as Terran.
-    public enum WorldId { Terran, Vossk, Void }
+    public enum WorldId { Terran, Vossk, Void, Mars }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -40,7 +40,7 @@ namespace Groundfire
     // 43. No Vossk town exists in the world yet (builds 2a/2b build
     // the copy) — the values exist now so the world layer, save
     // field and destination lists can be written against them.
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift }
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift }
 
     // 2026-11-30 (Jesse: new ground regions): the landmass is six
     // desert-sized regions (2000x2000 m each) in a 3x2 grid.
@@ -350,12 +350,32 @@ namespace Groundfire
         // never appear in the DEST/KAHDOR pickers (which read
         // live GarageZones, not the enum).
         public const int VoidTownOffset = 44;
+        // 2026-12-06 (Jesse — Martian Prime, build #186): the
+        // fourth homeworld is the whole Terran world copied
+        // +60,000 m on X — the same +20,000 m step again past
+        // Void, so the Void/Mars midpoint (x = 50000) clears the
+        // Void star shell the same way the earlier midpoints clear
+        // theirs. Every Mars position = Terran position +
+        // MarsOffsetX.
+        public const float MarsOffsetX = 60000f;
+        public static readonly Vector3 MarsOffset = new Vector3(MarsOffsetX, 0f, 0f);
+        // First Mars TownId value (MarsDusthaven = 66); the Void
+        // mirror is 44-65, the Mars mirror 66-87. All 22 are
+        // appended (same order as Terran/Vossk/Void) so the mirror
+        // arithmetic stays uniform — but only the 8 ground towns +
+        // SkyStation are ever BUILT in the Mars world (no ocean, no
+        // water/deep stations, no oil rig, no mine); the unbuilt
+        // towns never get GarageZones, so they can never appear in
+        // the DEST/KAHDOR pickers (which read live GarageZones,
+        // not the enum).
+        public const int MarsTownOffset = 66;
 
         // The world a town belongs to: towns 0-21 are Terran,
-        // 22-43 are the Vossk mirror, 44-65 the Void mirror
-        // (same order).
+        // 22-43 are the Vossk mirror, 44-65 the Void mirror,
+        // 66-87 the Mars mirror (same order).
         public static WorldId WorldOf(TownId town)
         {
+            if ((int)town >= MarsTownOffset) return WorldId.Mars;
             if ((int)town >= VoidTownOffset) return WorldId.Void;
             return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
         }
@@ -366,6 +386,15 @@ namespace Groundfire
         // the Terran list + 22 — same order, same shapes.
         public static TownId[] GroundTownsFor(WorldId world)
         {
+            if (world == WorldId.Mars)
+            {
+                return new TownId[]
+                {
+                    TownId.MarsDusthaven, TownId.MarsIronFlats, TownId.MarsRustport,
+                    TownId.MarsTimberfall, TownId.MarsGoldfield, TownId.MarsCanopy,
+                    TownId.MarsFrostholm, TownId.MarsStonepeak,
+                };
+            }
             if (world == WorldId.Void)
             {
                 return new TownId[]
@@ -405,22 +434,26 @@ namespace Groundfire
         // corridor between the worlds routes Vossk (build 3's
         // transit flag owns that gap; nothing samples terrain
         // there before then).
-        // 2026-12-05 (build #144 — Void homeworld): three worlds
-        // now, two midpoints — Terran/Vossk at x = 10000,
-        // Vossk/Void at x = 30000 (Void ocean west edge 35000
-        // minus Vossk ocean east edge 25000, halved). The
-        // Terran/Vossk corridor (9000..27000) still routes Vossk;
-        // the Vossk/Void corridor (29000..47000) routes Void.
+        // 2026-12-06 (build #186 — Martian Prime): four worlds
+        // now, three midpoints — Terran/Vossk at x = 10000,
+        // Vossk/Void at x = 30000, Void/Mars at x = 50000 (Mars
+        // ocean west edge 55000 minus Void ocean east edge 45000,
+        // halved). The Terran/Vossk corridor (9000..27000) still
+        // routes Vossk; the Vossk/Void corridor (29000..47000)
+        // routes Void; the Void/Mars corridor (49000..67000)
+        // routes Mars.
         public static WorldId WorldForX(float x)
         {
+            if (x >= (VoidOffsetX + MarsOffsetX) * 0.5f) return WorldId.Mars;
             if (x >= (WorldOffsetX + VoidOffsetX) * 0.5f) return WorldId.Void;
             return x >= WorldOffsetX * 0.5f ? WorldId.Vossk : WorldId.Terran;
         }
 
         // X offset of a world: 0 for Terran, +20000 for Vossk,
-        // +40000 for Void.
+        // +40000 for Void, +60000 for Mars.
         public static float WorldOffsetFor(WorldId world)
         {
+            if (world == WorldId.Mars) return MarsOffsetX;
             if (world == WorldId.Void) return VoidOffsetX;
             return world == WorldId.Vossk ? WorldOffsetX : 0f;
         }
@@ -652,6 +685,34 @@ namespace Groundfire
                 case TownId.VoidMineCentral: return MineCentralPos + VoidOffset;
                 case TownId.VoidMineWestDrift: return MineWestDriftPos + VoidOffset;
                 case TownId.VoidMineEastDrift: return MineEastDriftPos + VoidOffset;
+                // 2026-12-06 (build #186 — Martian Prime): the
+                // Mars mirror towns sit at their Terran twin's
+                // position + the Mars offset. The water/deep/mine
+                // Mars towns are never built (no ocean, no diving,
+                // no mine) but keep positions so the enum arithmetic
+                // stays uniform and no caller can read a default.
+                case TownId.MarsDusthaven: return DusthavenPos + MarsOffset;
+                case TownId.MarsIronFlats: return IronFlatsPos + MarsOffset;
+                case TownId.MarsRustport: return RustportPos + MarsOffset;
+                case TownId.MarsOilRig: return OilRigPos + MarsOffset;
+                case TownId.MarsSkyStation: return SkyStationPos + MarsOffset;
+                case TownId.MarsWaterStation: return WaterStationPos + MarsOffset;
+                case TownId.MarsWaterStationNorth: return WaterStationNorthPos + MarsOffset;
+                case TownId.MarsWaterStationEast: return WaterStationEastPos + MarsOffset;
+                case TownId.MarsWaterStationWest: return WaterStationWestPos + MarsOffset;
+                case TownId.MarsDeepStationNorth: return DeepStationNorthPos + MarsOffset;
+                case TownId.MarsDeepStationEast: return DeepStationEastPos + MarsOffset;
+                case TownId.MarsDeepStationWest: return DeepStationWestPos + MarsOffset;
+                case TownId.MarsDeepStationSouth: return DeepStationSouthPos + MarsOffset;
+                case TownId.MarsDeepStationAbyss: return DeepStationAbyssPos + MarsOffset;
+                case TownId.MarsTimberfall: return TimberfallPos + MarsOffset;
+                case TownId.MarsGoldfield: return GoldfieldPos + MarsOffset;
+                case TownId.MarsCanopy: return CanopyPos + MarsOffset;
+                case TownId.MarsFrostholm: return FrostholmPos + MarsOffset;
+                case TownId.MarsStonepeak: return StonepeakPos + MarsOffset;
+                case TownId.MarsMineCentral: return MineCentralPos + MarsOffset;
+                case TownId.MarsMineWestDrift: return MineWestDriftPos + MarsOffset;
+                case TownId.MarsMineEastDrift: return MineEastDriftPos + MarsOffset;
                 default: return DusthavenPos;
             }
         }
@@ -732,6 +793,31 @@ namespace Groundfire
                 case TownId.VoidMineCentral: return -500f;
                 case TownId.VoidMineWestDrift: return -500f;
                 case TownId.VoidMineEastDrift: return -500f;
+                // 2026-12-06 (build #186 — Martian Prime): the
+                // Mars mirror shares its Terran twin's base height,
+                // like the Vossk/Void mirrors.
+                case TownId.MarsDusthaven: return 12f;
+                case TownId.MarsIronFlats: return 18f;
+                case TownId.MarsRustport: return 8f;
+                case TownId.MarsOilRig: return 6f;
+                case TownId.MarsSkyStation: return 200f;
+                case TownId.MarsWaterStation: return -1000f;
+                case TownId.MarsWaterStationNorth: return -1000f;
+                case TownId.MarsWaterStationEast: return -1000f;
+                case TownId.MarsWaterStationWest: return -1000f;
+                case TownId.MarsDeepStationNorth: return -150f;
+                case TownId.MarsDeepStationEast: return -3000f;
+                case TownId.MarsDeepStationWest: return -8000f;
+                case TownId.MarsDeepStationSouth: return -15000f;
+                case TownId.MarsDeepStationAbyss: return -25000f;
+                case TownId.MarsTimberfall: return -7f;
+                case TownId.MarsGoldfield: return -1f;
+                case TownId.MarsCanopy: return -1f;
+                case TownId.MarsFrostholm: return 12f;
+                case TownId.MarsStonepeak: return 38f;
+                case TownId.MarsMineCentral: return -500f;
+                case TownId.MarsMineWestDrift: return -500f;
+                case TownId.MarsMineEastDrift: return -500f;
                 default: return 12f;
             }
         }
@@ -761,7 +847,10 @@ namespace Groundfire
                 TownId.VosskFrostholm, TownId.VosskStonepeak,
                 TownId.VoidDusthaven, TownId.VoidIronFlats, TownId.VoidRustport,
                 TownId.VoidTimberfall, TownId.VoidGoldfield, TownId.VoidCanopy,
-                TownId.VoidFrostholm, TownId.VoidStonepeak
+                TownId.VoidFrostholm, TownId.VoidStonepeak,
+                TownId.MarsDusthaven, TownId.MarsIronFlats, TownId.MarsRustport,
+                TownId.MarsTimberfall, TownId.MarsGoldfield, TownId.MarsCanopy,
+                TownId.MarsFrostholm, TownId.MarsStonepeak
             };
             for (int i = 0; i < towns.Length; i++)
             {

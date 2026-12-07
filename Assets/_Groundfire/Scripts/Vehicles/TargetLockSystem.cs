@@ -624,6 +624,118 @@ namespace Groundfire
                         dest.Name = "Mirr'shak";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-06 (build #186 — Martian Prime):
+                    // the 22 Mars mirror towns — same kinds as
+                    // their Terran twins, Terran display names
+                    // (no invented Mars names — a #174-style
+                    // rename is a follow-up for Jesse to call).
+                    // Only the 8 ground towns + SkyStation are
+                    // ever BUILT — the water/deep/mine/oil-rig
+                    // cases below are dormant until a builder
+                    // creates those zones, so they can never leak
+                    // into the pickers today (the list reads live
+                    // GarageZones, not the enum). MarsDusthaven
+                    // has NO moon-pad check: there is no moon in
+                    // the Mars world, so no moon station zone can
+                    // ever carry this town. The space dock (68000,
+                    // 262, 0) is the only zone past x 64000 (the
+                    // real town sits at 59400).
+                    case TownId.MarsDusthaven:
+                        if (pos.x > 64000f)
+                        {
+                            dest.Name = "Space Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Dusthaven";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.MarsIronFlats:
+                        dest.Name = "Iron Flats";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsRustport:
+                        dest.Name = "Rustport";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsOilRig:
+                        dest.Name = "Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsSkyStation:
+                        dest.Name = "Sky Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.MarsWaterStation:
+                        dest.Name = "Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsWaterStationNorth:
+                        dest.Name = "North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsWaterStationEast:
+                        dest.Name = "East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsWaterStationWest:
+                        dest.Name = "West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsDeepStationNorth:
+                        dest.Name = "North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsDeepStationEast:
+                        dest.Name = "East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsDeepStationWest:
+                        dest.Name = "West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsDeepStationSouth:
+                        dest.Name = "South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsDeepStationAbyss:
+                        dest.Name = "Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MarsTimberfall:
+                        dest.Name = "Timberfall";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsGoldfield:
+                        dest.Name = "Goldfield";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsCanopy:
+                        dest.Name = "Canopy";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsFrostholm:
+                        dest.Name = "Frostholm";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsStonepeak:
+                        dest.Name = "Stonepeak";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MarsMineCentral:
+                        dest.Name = "Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MarsMineWestDrift:
+                        dest.Name = "West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MarsMineEastDrift:
+                        dest.Name = "East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -1532,7 +1644,8 @@ namespace Groundfire
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
-                : to == WorldId.Vossk ? "Vossk Gate" : "Terran Gate";
+                : to == WorldId.Vossk ? "Vossk Gate"
+                : to == WorldId.Mars ? "Mars Gate" : "Terran Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -1872,7 +1985,7 @@ namespace Groundfire
         /// <summary>
         /// 2026-12-02 (galaxy map, build 22 — Kahdor cross-world):
         /// the KAHDOR picker's list. Unlike DEST (current world
-        /// only), Kahdor sees ALL THREE homeworlds — the drive
+        /// only), Kahdor sees ALL FOUR homeworlds — the drive
         /// reaches anywhere in any of them, and back.
         /// 2026-12-05 (build #145 — Void homeworld): the other
         /// worlds are a loop over the two non-current worlds
@@ -1961,6 +2074,11 @@ namespace Groundfire
             // jump, its west ring for a Terran jump). Order:
             // Homeworlds order (Terran, Vossk, Void), so the
             // current world's neighbours read in map order.
+            // 2026-12-06 (build #186 — Martian Prime): FOUR
+            // homeworlds now — Mars joins the same loop
+            // (Homeworlds order Terran, Vossk, Void, Mars), so
+            // its stations, return-gate row and inter-world gate
+            // row are listed the same way, once built.
             foreach (WorldId otherWorld in OtherWorlds())
             {
                 bool otherBuilt = IsWorldBuilt(otherWorld);
@@ -2050,6 +2168,11 @@ namespace Groundfire
             // BeginJump builds Void on demand (BuildVoidThenJump),
             // so the row works before the first trip.
             AddHomeworldRow(list, WorldId.Void, underground);
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // homeworld row, always shown like the Void row —
+            // BeginJump builds Mars on demand (BuildMarsThenJump),
+            // so the row works before the first trip.
+            AddHomeworldRow(list, WorldId.Mars, underground);
             return list;
         }
 
@@ -2092,6 +2215,10 @@ namespace Groundfire
             if (world == WorldId.Vossk)
             {
                 return VosskWorld.IsBuilt;
+            }
+            if (world == WorldId.Mars)
+            {
+                return MarsWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -3613,6 +3740,13 @@ namespace Groundfire
                 StartCoroutine(BuildVoidThenTravel(target));
                 return;
             }
+            // 2026-12-06 (build #186 — Martian Prime): same lazy
+            // build for Mars.
+            if (target == WorldId.Mars && !MarsWorld.IsBuilt)
+            {
+                StartCoroutine(BuildMarsThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -3661,6 +3795,29 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Void homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // mirror of BuildVoidThenTravel. A Mars build failure is
+        // logged + toasted like a Void one, but NOT written to the
+        // Vossk travel log (vossk_travel.log is the Vossk
+        // diagnostic; a MarsTravelLog is a follow-up if Jesse
+        // wants device diagnostics for Mars travel).
+        private System.Collections.IEnumerator BuildMarsThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                MarsWorld.EnsureBuiltAsync(), "Building the Martian Prime homeworld…"));
+            string buildError = MarsWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Martian Prime homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;

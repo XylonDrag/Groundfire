@@ -84,6 +84,8 @@ namespace Groundfire
                     ? "Turn back — edge of the Void homeworld"
                     : world == WorldId.Vossk
                     ? "Turn back — edge of the Vossk homeworld"
+                    : world == WorldId.Mars
+                    ? "Turn back — edge of the Martian Prime homeworld"
                     : "Turn back — edge of the Dustlands", 2f);
             }
             warnTimer = 2f;

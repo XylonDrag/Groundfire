@@ -79,10 +79,24 @@ namespace Groundfire
                 RowColor = new Color(0.19f, 0.13f, 0.19f, 0.85f),
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
             },
+            // 2026-12-06 (build #186 — Martian Prime): rust row.
+            // The 9 built stations are the 8 ground towns +
+            // SkyStation (no ocean, no water/deep stations, no oil
+            // rig, no mine). Row is the dark rust #c1440e at 0.37
+            // value, accent is the rust itself #c1440e.
+            new HomeworldInfo
+            {
+                Id = WorldId.Mars,
+                Name = "Martian Prime Homeworld",
+                Subtitle = "9 stations — rust deserts, no seas",
+                RowColor = new Color(0.28f, 0.10f, 0.03f, 0.85f),
+                AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
         {
+            if (world == WorldId.Mars) return "Martian Prime Homeworld";
             if (world == WorldId.Void) return "Void Homeworld";
             return world == WorldId.Vossk ? "Vossk Homeworld" : "Terran Homeworld";
         }
@@ -104,14 +118,30 @@ namespace Groundfire
         public const float CorridorMaxXVoid = 47000f;
         public const float TransitClampMinXVoid = 27000f;
         public const float TransitClampMaxXVoid = 49000f;
+        // 2026-12-06 (build #186 — Martian Prime): the third
+        // corridor. Void space box ends x 49000; Mars space box
+        // starts x 67000 (centre 68000 ± 1000). Same 18,000 m
+        // of deep space; the clamp spans both boxes (47000..69000).
+        public const float CorridorMinXMars = 49000f;
+        public const float CorridorMaxXMars = 67000f;
+        public const float TransitClampMinXMars = 47000f;
+        public const float TransitClampMaxXMars = 69000f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk 9000..27000, Vossk↔Void 29000..47000,
         /// Terran↔Void the whole span 9000..47000 (a direct trip
         /// flies straight through Vossk space). The pair is
-        /// unordered — (a, b) and (b, a) give the same gap.</summary>
+        /// unordered — (a, b) and (b, a) give the same gap.
+        /// 2026-12-06 (build #186 — Martian Prime): Void↔Mars
+        /// 49000..67000, Vossk↔Mars 29000..67000, Terran↔Mars the
+        /// whole span 9000..67000 (a direct trip flies straight
+        /// through Vossk and Void space).</summary>
         public static float CorridorMinXFor(WorldId from, WorldId to)
         {
+            if ((from == WorldId.Void && to == WorldId.Mars)
+                || (from == WorldId.Mars && to == WorldId.Void)) return CorridorMinXMars;
+            if ((from == WorldId.Vossk && to == WorldId.Mars)
+                || (from == WorldId.Mars && to == WorldId.Vossk)) return CorridorMinXVoid;
             if ((from == WorldId.Terran && to == WorldId.Void)
                 || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMinX;
             if ((from == WorldId.Vossk && to == WorldId.Void)
@@ -121,6 +151,7 @@ namespace Groundfire
 
         public static float CorridorMaxXFor(WorldId from, WorldId to)
         {
+            if (from == WorldId.Mars || to == WorldId.Mars) return CorridorMaxXMars;
             if ((from == WorldId.Terran && to == WorldId.Void)
                 || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMaxXVoid;
             if ((from == WorldId.Vossk && to == WorldId.Void)
@@ -131,9 +162,15 @@ namespace Groundfire
         /// <summary>Transit clamp (both space boxes) for a trip
         /// between two worlds: Terran↔Vossk 7000..29000,
         /// Vossk↔Void 27000..49000, Terran↔Void the whole span
-        /// 7000..49000.</summary>
+        /// 7000..49000. 2026-12-06 (build #186 — Martian Prime):
+        /// Void↔Mars 47000..69000, Vossk↔Mars 27000..69000,
+        /// Terran↔Mars the whole span 7000..69000.</summary>
         public static float TransitClampMinXFor(WorldId from, WorldId to)
         {
+            if ((from == WorldId.Void && to == WorldId.Mars)
+                || (from == WorldId.Mars && to == WorldId.Void)) return TransitClampMinXMars;
+            if ((from == WorldId.Vossk && to == WorldId.Mars)
+                || (from == WorldId.Mars && to == WorldId.Vossk)) return TransitClampMinXVoid;
             if ((from == WorldId.Terran && to == WorldId.Void)
                 || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMinX;
             if ((from == WorldId.Vossk && to == WorldId.Void)
@@ -143,6 +180,7 @@ namespace Groundfire
 
         public static float TransitClampMaxXFor(WorldId from, WorldId to)
         {
+            if (from == WorldId.Mars || to == WorldId.Mars) return TransitClampMaxXMars;
             if ((from == WorldId.Terran && to == WorldId.Void)
                 || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMaxXVoid;
             if ((from == WorldId.Vossk && to == WorldId.Void)
@@ -181,9 +219,14 @@ namespace Groundfire
             // sits BETWEEN the gaps, so a player in Vossk space
             // is not "in the corridor" — the two ranges are
             // checked separately, never as one 9000..47000 span.
+            // 2026-12-06 (build #186 — Martian Prime): THREE gaps
+            // — Void<->Mars (49000..67000) joins them, the Void
+            // space box (47000..49000) sitting between the second
+            // and third gaps the same way.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
-                    || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid));
+                    || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
+                    || (pos.x > CorridorMinXMars && pos.x < CorridorMaxXMars));
         }
 
         /// <summary>Is this position in the corridor for one

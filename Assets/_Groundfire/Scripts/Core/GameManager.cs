@@ -806,6 +806,15 @@ namespace Groundfire
             {
                 VoidWorld.EnsureBuilt();
             }
+            // 2026-12-06 (build #186 — Martian Prime): a Mars
+            // save loaded directly must build the Mars world
+            // BEFORE anything that needs it runs — same rule as
+            // Vossk / Void above. WorldId serializes as an int,
+            // so a Mars save (3) loads with no format change.
+            if (data.currentWorld == WorldId.Mars && !MarsWorld.IsBuilt)
+            {
+                MarsWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

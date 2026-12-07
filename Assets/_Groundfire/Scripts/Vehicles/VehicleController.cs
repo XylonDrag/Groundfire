@@ -1296,10 +1296,14 @@ namespace Groundfire
             // crosses), so this is a no-op there — the floor
             // still catches every stall that starts above the
             // water.
+            // 2026-12-06 (build #186 — Martian Prime): no WaterY
+            // surface on Mars — a flyer over a Mars valley must
+            // never get floored at the (absent) water plane.
             if (!MineGateway.IsUnderground
                 && OceanBuilder.IsOutsideLandRect(pos)
                 && surfaceY < OceanBuilder.WaterY
-                && pos.y >= OceanBuilder.WaterY)
+                && pos.y >= OceanBuilder.WaterY
+                && WorldData.WorldForX(pos.x) != WorldId.Mars)
             {
                 surfaceY = OceanBuilder.WaterY;
             }
@@ -1766,7 +1770,11 @@ namespace Groundfire
             // by, so gating here closes both the offer and the
             // execution — and the water-stunt splash with them
             // (it only fires when a water maneuver starts).
-            if (GameManager.CurrentWorld == WorldId.Void)
+            // 2026-12-06 (build #186 — Martian Prime): no water
+            // maneuvers on Mars either — there is no water to
+            // hydroplane on, plunge into or nose-dive into.
+            if (GameManager.CurrentWorld == WorldId.Void
+                || GameManager.CurrentWorld == WorldId.Mars)
             {
                 return false;
             }
@@ -1813,7 +1821,11 @@ namespace Groundfire
             // shared stunt pair and the Hydroplane gate both read
             // this helper). Position-routed, like the land-rect
             // test below it.
-            if (WorldData.WorldForX(transform.position.x) == WorldId.Void)
+            // 2026-12-06 (build #186 — Martian Prime): Mars has
+            // no water surface at all — driving over a Mars valley
+            // or the outer skirt never reads as water either.
+            if (WorldData.WorldForX(transform.position.x) == WorldId.Void
+                || WorldData.WorldForX(transform.position.x) == WorldId.Mars)
             {
                 return false;
             }
@@ -4293,7 +4305,13 @@ namespace Groundfire
             // the player diving in Void, surface it to flight
             // here, before the entry checks and before FollowDive
             // runs, the same shape as the space guard above.
-            if (IsPlayerVehicle && IsDiving && GameManager.CurrentWorld == WorldId.Void)
+            // 2026-12-06 (build #186 — Martian Prime): the same
+            // safety net for Mars — a dive can never start there
+            // (no water), so a diving player in Mars is always a
+            // stale state.
+            if (IsPlayerVehicle && IsDiving
+                && (GameManager.CurrentWorld == WorldId.Void
+                    || GameManager.CurrentWorld == WorldId.Mars))
             {
                 ExitDiveToFly();
             }
@@ -4340,9 +4358,12 @@ namespace Groundfire
             // damage); driving into lava stays driving on the
             // lava surface (GroundY floors it there). Terran and
             // Vossk dive entry is unchanged.
+            // 2026-12-06 (build #186 — Martian Prime): no diving
+            // on Mars either — there is no water to dive into.
             if (!MineGateway.IsUnderground
                 && !stallActive
                 && GameManager.CurrentWorld != WorldId.Void
+                && GameManager.CurrentWorld != WorldId.Mars
                 && IsFlying && OceanBuilder.IsInOcean(transform.position))
             {
                 IsFlying = false;
@@ -4367,6 +4388,7 @@ namespace Groundfire
             else if (!MineGateway.IsUnderground
                 && !stallActive
                 && GameManager.CurrentWorld != WorldId.Void
+                && GameManager.CurrentWorld != WorldId.Mars
                 && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position)
                 // 2026-12-05 (build #133 — Jesse: water stunts):
                 // a hydroplaning vehicle does not submerge — the
@@ -5566,7 +5588,12 @@ namespace Groundfire
             // on ANY side — the 2D outside-land-rect test, not the
             // old south-only z < ShoreZ (the water surface is the
             // fly floor wherever the seabed is below it).
-            bool overOcean = OceanBuilder.IsOutsideLandRect(pos);
+            // 2026-12-06 (build #186 — Martian Prime): no WaterY
+            // fly floor on Mars — there is no water surface there,
+            // so a flyer over the outer skirt keeps the raw terrain
+            // as its floor instead of an invisible plane at -1 m.
+            bool overOcean = OceanBuilder.IsOutsideLandRect(pos)
+                && WorldData.WorldForX(pos.x) != WorldId.Mars;
             if (overOcean && rawGroundY < OceanBuilder.WaterY)
             {
                 groundY = OceanBuilder.WaterY;

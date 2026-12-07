@@ -112,6 +112,28 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-06 (build #186 — Martian Prime): creates the
+        /// Mars instance (same pattern as EnsureVossk / EnsureVoid).
+        /// Called by the MarsWorld NPCs step; idempotent. The
+        /// population itself is presence-gated in Update and only
+        /// seeds once the player is in the Mars world. Terran
+        /// template: neutral NPCs, police respond, no water NPCs
+        /// (no ocean), no space NPCs (Terran/Vossk have none
+        /// either — their space traffic is the ambient
+        /// SpaceTraffic population).
+        /// </summary>
+        public static void EnsureMars()
+        {
+            if (InstanceFor(WorldId.Mars) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Mars;
+            GameObject go = new GameObject("NpcSpawnerMars");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -1132,6 +1154,38 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-06 (build #186 — Martian Prime): presence
+            // gate, Mars mirror of the Vossk/Void gates above.
+            // The Mars population only exists while the player is
+            // in the Mars world — without this it would churn
+            // (spawn at Mars points, far-despawn, respawn) from
+            // the moment EnsureMars runs, even before the player
+            // ever visits. The first presence spawns the opening
+            // population. Leaving clears the population quietly
+            // (ClearPopulation, same count guard so an already-
+            // empty world never resets the spawn flag) and
+            // returns; coming back re-seeds via !initialSpawnDone,
+            // exactly like the Vossk return. No retaliation flag
+            // to reset: Mars NPCs are neutral like Terran's, and
+            // the police response is the Terran one. Space and
+            // the mine keep the population: CurrentWorld stays
+            // Mars there, so the gate does not fire.
+            if (World == WorldId.Mars)
+            {
+                if (GameManager.CurrentWorld != WorldId.Mars)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // presence gate, Terran mirror of the Vossk gate above.
             // The Terran population (204 NPCs: 50 ground + 50
@@ -1416,7 +1470,10 @@ namespace Groundfire
                 // seas are lava (LavaDamage), there are no
                 // submarines in Void, and a water NPC would need
                 // a dive the Void world forbids.
-                if (!stunt && World != WorldId.Void)
+                // 2026-12-06 (build #186 — Martian Prime): no
+                // water entries in the Mars manifest either —
+                // there is no ocean on Mars.
+                if (!stunt && World != WorldId.Void && World != WorldId.Mars)
                 {
                     for (int i = 0; i < WaterNpcCount; i++)
                     {

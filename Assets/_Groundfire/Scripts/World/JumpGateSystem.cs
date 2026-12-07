@@ -161,6 +161,27 @@ namespace Groundfire
             // +400 (east) ring of each world is its SECOND link —
             // Terran's goes to Void, Vossk's to Void (unchanged),
             // Void's to Terran. The -400 ring stays pair A.
+            // 2026-12-06 (build #186 — Martian Prime, Jesse: every
+            // world gates to every other world): the Mars links —
+            // Mars's THREE rings share its X (68800): -400 to
+            // Terran (pair A), +400 to Vossk, +1200 to Void. The
+            // other worlds' THIRD rings sit at +1200 on their own
+            // X (8800 / 28800 / 48800), 800 m past the second ring
+            // like the second sits 800 m past the first. Same-world
+            // (from == to) is degenerate and never called; it
+            // returns the world's pair-A ring.
+            if (from == WorldId.Mars)
+            {
+                float z = to == WorldId.Vossk ? 400f
+                    : to == WorldId.Void ? 1200f : -400f;
+                return new Vector3(InterWorldGatePosition.x + WorldData.MarsOffsetX,
+                    SpaceCenterY, z);
+            }
+            if (to == WorldId.Mars)
+            {
+                return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetFor(from),
+                    SpaceCenterY, 1200f);
+            }
             if (from == WorldId.Terran && to == WorldId.Void)
             {
                 return new Vector3(InterWorldGatePosition.x, SpaceCenterY, 400f);
@@ -192,13 +213,21 @@ namespace Groundfire
             // ring: every Terran departure (both destinations
             // lie east) and Vossk->Void. West-facing otherwise
             // (Vossk->Terran, every Void departure).
+            // 2026-12-06 (build #186 — Martian Prime): Mars lies
+            // east of every other world, so every Mars departure
+            // faces west (270°) and every departure toward Mars
+            // faces east (90°) — Vossk->Mars included.
+            if (from == WorldId.Mars)
+            {
+                return 270f;
+            }
             if (from == WorldId.Void)
             {
                 return 270f;
             }
             if (from == WorldId.Vossk)
             {
-                return to == WorldId.Void ? InterWorldGateYaw : 270f;
+                return to == WorldId.Terran ? 270f : InterWorldGateYaw;
             }
             return InterWorldGateYaw;
         }
@@ -226,9 +255,24 @@ namespace Groundfire
         /// second ring — Vossk's east ring (to Void), Terran's
         /// east ring (to Void, build #172), Void's east ring
         /// (to Terran, build #172) — "…Void" for the Void ring.
+        /// 2026-12-06 (build #186 — Martian Prime): "…Far" for a
+        /// world's third ring (z +1200, to Mars / from Mars to
+        /// Void) — TerranFar, VosskFar, VoidFar, MarsFar — and
+        /// "InterWorldGateMars" / "InterWorldGateMarsEast" for
+        /// Mars's first two rings (to Terran / to Vossk).
         /// </summary>
         public static string InterWorldGateNameForPair(WorldId from, WorldId to)
         {
+            if (from == WorldId.Mars)
+            {
+                return to == WorldId.Vossk ? "InterWorldGateMarsEast"
+                    : to == WorldId.Void ? "InterWorldGateMarsFar" : "InterWorldGateMars";
+            }
+            if (to == WorldId.Mars)
+            {
+                return from == WorldId.Vossk ? "InterWorldGateVosskFar"
+                    : from == WorldId.Void ? "InterWorldGateVoidFar" : "InterWorldGateTerranFar";
+            }
             if (from == WorldId.Void)
             {
                 return to == WorldId.Terran ? "InterWorldGateVoidEast" : "InterWorldGateVoid";
@@ -242,9 +286,12 @@ namespace Groundfire
 
         /// <summary>
         /// Do two worlds share a direct inter-world gate pair?
-        /// All three pairs do now (build #172 added Terran<->Void
-        // to Terran<->Vossk and Vossk<->Void). Same-world is
-        /// never adjacent.
+        /// 2026-12-06 (build #186 — Martian Prime, Jesse: every
+        /// world gates to every other world): all six pairs exist
+        /// now — Terran<->Vossk, Terran<->Void, Terran<->Mars,
+        /// Vossk<->Void, Vossk<->Mars, Void<->Mars — so any two
+        /// different worlds are adjacent. Same-world is never
+        /// adjacent.
         /// </summary>
         public static bool AreInterWorldPairAdjacent(WorldId a, WorldId b)
         {
@@ -252,24 +299,13 @@ namespace Groundfire
             {
                 return false;
             }
-            if ((a == WorldId.Terran && b == WorldId.Vossk)
-                || (a == WorldId.Vossk && b == WorldId.Terran))
-            {
-                return true;
-            }
-            if ((a == WorldId.Terran && b == WorldId.Void)
-                || (a == WorldId.Void && b == WorldId.Terran))
-            {
-                return true;
-            }
-            return (a == WorldId.Vossk && b == WorldId.Void)
-                || (a == WorldId.Void && b == WorldId.Vossk);
+            return true;
         }
 
         /// <summary>
         /// The pair-A destination of a world — the far end of
         /// its ORIGINAL (single-ring) link: Terran -> Vossk,
-        /// Vossk -> Terran, Void -> Vossk. The DEST rows list
+        /// Vossk -> Terran, Void -> Vossk, Mars -> Terran. The DEST rows list
         /// the pair-A row first (see GetAutopilotDestinations),
         /// so the world-map tap — which matches the FIRST
         /// IsInterWorldGate row — lands on the ring the map
@@ -277,25 +313,41 @@ namespace Groundfire
         /// </summary>
         public static WorldId InterWorldGatePairADestinationFor(WorldId world)
         {
-            return world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk;
+            if (world == WorldId.Vossk) return WorldId.Terran;
+            if (world == WorldId.Mars) return WorldId.Terran;
+            if (world == WorldId.Void) return WorldId.Vossk;
+            return WorldId.Vossk;
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first: Terran [(8800, -400) to Vossk, (8800, +400)
-        /// to Void], Vossk [(28800, -400) to Terran, (28800,
-        /// +400) to Void], Void [(48800, -400) to Vossk,
-        /// (48800, +400) to Terran]. The radar plots all of
-        /// them (one ring per world was the pre-#172 shape).
+        /// to Void, (8800, +1200) to Mars], Vossk [(28800, -400)
+        /// to Terran, (28800, +400) to Void, (28800, +1200) to
+        /// Mars], Void [(48800, -400) to Vossk, (48800, +400) to
+        /// Terran, (48800, +1200) to Mars], Mars [(68800, -400)
+        /// to Terran, (68800, +400) to Vossk, (68800, +1200) to
+        /// Void]. The radar plots all of them (one ring per world
+        /// was the pre-#172 shape).
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
+            if (world == WorldId.Mars)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Void),
+                };
+            }
             if (world == WorldId.Vossk)
             {
                 return new Vector3[]
                 {
                     InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Terran),
                     InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Mars),
                 };
             }
             if (world == WorldId.Void)
@@ -304,29 +356,36 @@ namespace Groundfire
                 {
                     InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk),
                     InterWorldGatePositionForPair(WorldId.Void, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Mars),
                 };
             }
             return new Vector3[]
             {
                 InterWorldGatePositionForPair(WorldId.Terran, WorldId.Vossk),
                 InterWorldGatePositionForPair(WorldId.Terran, WorldId.Void),
+                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Mars),
             };
         }
 
         // The single-world forms below are the Terran<->Vossk
         // pair-A ring for Terran/Vossk (the original pair, numbers
-        // unchanged) and the pair-A ring for Void (Vossk<->Void).
-        // They stay for the callers that only ever mean one ring
-        // (the space-creature gate anchor, the world-map edge
-        // marker, Kahdor's old single-destination arrival) — the
-        // pair-aware callers (DEST rows, the gate trigger, the
-        // gate jump itself) use the ForPair forms above, and the
-        // radar plots every ring via InterWorldGatePositionsFor.
+        // unchanged), the pair-A ring for Void (Vossk<->Void) and
+        // for Mars (Terran<->Mars, build #186). They stay for the
+        // callers that only ever mean one ring (the space-creature
+        // gate anchor, the world-map edge marker, Kahdor's old
+        // single-destination arrival) — the pair-aware callers
+        // (DEST rows, the gate trigger, the gate jump itself) use
+        // the ForPair forms above, and the radar plots every ring
+        // via InterWorldGatePositionsFor.
         public static Vector3 InterWorldGatePositionFor(WorldId world)
         {
             if (world == WorldId.Void)
             {
                 return InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk);
+            }
+            if (world == WorldId.Mars)
+            {
+                return InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran);
             }
             return InterWorldGatePositionForPair(world,
                 world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
@@ -338,6 +397,10 @@ namespace Groundfire
             {
                 return InterWorldGateYawForPair(WorldId.Void, WorldId.Vossk);
             }
+            if (world == WorldId.Mars)
+            {
+                return InterWorldGateYawForPair(WorldId.Mars, WorldId.Terran);
+            }
             return InterWorldGateYawForPair(world,
                 world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
         }
@@ -346,10 +409,15 @@ namespace Groundfire
         {
             // Arrival in `world` from its pair-A neighbour: Terran
             // (8760, 250, -400) yaw 90°; Vossk (28840, 250, -400)
-            // yaw 270°; Void (48840, 250, -400) yaw 270°.
+            // yaw 270°; Void (48840, 250, -400) yaw 270°; Mars
+            // (68840, 250, -400) yaw 270° (build #186).
             if (world == WorldId.Void)
             {
                 return InterWorldGateArrivalPositionForPair(WorldId.Vossk, WorldId.Void);
+            }
+            if (world == WorldId.Mars)
+            {
+                return InterWorldGateArrivalPositionForPair(WorldId.Terran, WorldId.Mars);
             }
             return InterWorldGateArrivalPositionForPair(
                 world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
@@ -360,6 +428,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return InterWorldGateArrivalYawForPair(WorldId.Vossk, WorldId.Void);
+            }
+            if (world == WorldId.Mars)
+            {
+                return InterWorldGateArrivalYawForPair(WorldId.Terran, WorldId.Mars);
             }
             return InterWorldGateArrivalYawForPair(
                 world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
@@ -420,6 +492,10 @@ namespace Groundfire
         // two (same cyan until build #147 gives the Void world
         // its pink theme — see WorldTheme.GateDiscColor).
         private Material voidGateDiscMat;
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // ground gate's disc, pulsed in Update like the others
+        // (orange, see WorldTheme.GateDiscColor).
+        private Material marsGateDiscMat;
 
         public static void Ensure()
         {
@@ -467,6 +543,34 @@ namespace Groundfire
             BuildGate(voidGate, GroundGateYaw, "JumpGateGroundVoid", false, out instance.voidGateDiscMat, WorldId.Void);
             instance.BuildLightColumn(voidGate, voidGate.y, WorldId.Void);
             s_voidBuilt = true;
+        }
+
+        // 2026-12-06 (build #186 — Martian Prime): the Mars
+        // ground gate + light column, built lazily by
+        // MarsWorld.EnsureBuilt. Same yaw and geometry as
+        // Terran/Vossk/Void — the Mars gate faces the Mars
+        // Dusthaven spawn the same way. GroundGatePositionFor
+        // routes through WorldOffsetFor, so the Mars position is
+        // the Terran position +60,000 m X: ground gate (60000,
+        // 300, 0), return gate (68250, 250, -180).
+        private static bool s_marsBuilt;
+
+        public static void EnsureMars()
+        {
+            if (s_marsBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureMars called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            Vector3 marsGate = GroundGatePositionFor(WorldId.Mars);
+            BuildGate(marsGate, GroundGateYaw, "JumpGateGroundMars", false, out instance.marsGateDiscMat, WorldId.Mars);
+            instance.BuildLightColumn(marsGate, marsGate.y, WorldId.Mars);
+            s_marsBuilt = true;
         }
 
         private static bool s_vosskBuilt;
@@ -542,6 +646,9 @@ namespace Groundfire
             // 2026-12-05 (build #145 — Void homeworld): the Void
             // ground gate's disc, same pulse.
             PulseGateDisc(voidGateDiscMat, WorldId.Void, Time.time, 0f);
+            // 2026-12-06 (build #186 — Martian Prime): the Mars
+            // ground gate's disc, same pulse.
+            PulseGateDisc(marsGateDiscMat, WorldId.Mars, Time.time, 0f);
 
             // Safety net: a fresh New Game spawns grounded at
             // PlayerSpawn while the static flag could still be set
@@ -741,14 +848,18 @@ namespace Groundfire
                 // Vossk diagnostic; a VoidTravelLog is a
                 // follow-up if Jesse wants device diagnostics
                 // for Void travel).
+                // 2026-12-06 (build #186 — Martian Prime): Mars
+                // builds lazily the same way.
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
-                    || (destination == WorldId.Void && !VoidWorld.IsBuilt))
+                    || (destination == WorldId.Void && !VoidWorld.IsBuilt)
+                    || (destination == WorldId.Mars && !MarsWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
-                    string worldName = toVoid ? "Void" : "Vossk";
+                    bool toMars = destination == WorldId.Mars;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toVoid ? VoidWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -759,9 +870,11 @@ namespace Groundfire
                     // propagating, and the build records builder +
                     // exception in LastBuildError — either way the
                     // jump is refused with the failure named.
-                    string buildError = toVoid
-                        ? VoidWorld.LastBuildError ?? LoadingScreen.LastError
-                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                    string buildError = toMars
+                        ? MarsWorld.LastBuildError ?? LoadingScreen.LastError
+                        : toVoid
+                            ? VoidWorld.LastBuildError ?? LoadingScreen.LastError
+                            : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
