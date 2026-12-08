@@ -117,6 +117,18 @@ namespace Groundfire
         private Button qtyMaxButton;
         private Button tradeBuyButton;
         private Button tradeSellButton;
+        // 2026-12-07 (Jesse, build #238): hold-to-buy deferral.
+        // A hold repeat runs the QUIET buy (store update + live row
+        // refresh only — no save, no tab rebuild), so these flags
+        // record which stores changed during the hold. FlushHoldBuys
+        // (called once when a hold that repeated ends) saves the
+        // dirty stores and rebuilds the tab once. A tap never sets
+        // them — its full buy saves and refreshes immediately.
+        private bool holdDirtyWeapons;
+        private bool holdDirtyEquipment;
+        private bool holdDirtyTrading;
+        // dirty stores and rebuilds the tab once. A tap never sets
+        // them — its full buy saves and refreshes immediately.
         private readonly List<Button> tabButtons = new List<Button>();
 
         // 2026-11-30 (Jesse): origin filter on the Vehicles tab —
@@ -887,8 +899,11 @@ namespace Groundfire
             // hold); the button's onClick keeps only the click SFX.
             // Each repeat buys the selected quantity (x1 / x5 / MAX);
             // repeats stop when TradeQtyForBuy() hits 0 (no credits
-            // or no cargo room).
-            AttachHoldToBuy(tradeBuyButton, TradeBuy, () => TradeQtyForBuy() > 0);
+            // or no cargo room). Build #238: the repeat is the quiet
+            // buy (no tab rebuild — the trading bar is persistent, so
+            // RefreshTradingBar shows the Owned count live) and the
+            // hold flushes once at the end.
+            AttachHoldToBuy(tradeBuyButton, TradeBuy, TradeBuyRepeat, () => TradeQtyForBuy() > 0, FlushHoldBuys);
             tradeSellButton = CreateButton(tradingBar.transform, "SELL", 24, sellColor, TradeSell);
             AddFixedSize(tradeSellButton.gameObject, 110f, 64f);
 
@@ -3232,16 +3247,15 @@ namespace Groundfire
             AddFixedSize(unequipButton.gameObject, 170f, 64f);
         }
 
-        private void AddWeaponCatalogueRow(WeaponDef def, string key, GameManager gameManager)
+        /// <summary>2026-12-07 (Jesse, build #238): the catalogue
+        /// row's stats text for a weapon — name, origin, damage /
+        /// rate, notes, and Owned / FITTED counts or the price.
+        /// Factored out of AddWeaponCatalogueRow so the hold repeat
+        /// can refresh the row live (UpdateWeaponRowLive) with the
+        /// exact same text the rebuild would produce. Behaviour
+        /// identical to the inline version it replaces.</summary>
+        private string WeaponRowStats(WeaponDef def, string key)
         {
-            // 2026-11-30 (Deep): NotBuyable entries never reach the shop —
-            // Deep's Eclipse is a quest reward (Price 0); without this it
-            // would show as "BUY 0 cr" and be handed out free. Fitted /
-            // owned display goes through WeaponLoadout.Find and is unaffected.
-            if (def.NotBuyable)
-            {
-                return;
-            }
             // Build #236: ownership is a COUNT — the row shows
             // "Owned ×N" and BUY stays live while the player can
             // afford another copy (hold keeps buying). fittedCopies
@@ -3275,6 +3289,101 @@ namespace Groundfire
             {
                 stats += "\nPrice: " + def.Price + " cr";
             }
+            return stats;
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the FIT gate
+        /// for a primary / secondary — live only while the weapon is
+        /// owned, NOT fitted, and the role still has a free slot. A
+        /// fitted weapon's quantity grows by buying more, not by
+        /// fitting again (one slot per id, GoF2). The owned gate
+        /// matters: the button is drawn on unowned rows too, and
+        /// fitting must never hand out a weapon that was never
+        /// bought. Factored out of AddWeaponCatalogueRow so the hold
+        /// repeat can refresh it live with the exact same gate.</summary>
+        private bool WeaponFitLive(WeaponDef def, string key)
+        {
+            if (def == null || def.Role == WeaponRole.Turret)
+            {
+                return false;
+            }
+            if (WeaponLoadoutStore.OwnedCount(def.Id) <= 0)
+            {
+                return false;
+            }
+            if (def.Role == WeaponRole.Primary)
+            {
+                return WeaponLoadoutStore.FittedPrimaryCopies(key, def.Id) <= 0
+                    && WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots;
+            }
+            return WeaponLoadoutStore.FittedSecondaryCopies(key, def.Id) <= 0
+                && WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots;
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the FIT 1 /
+        /// FIT 2 gate for a turret — live while owned and the slot
+        /// does not already hold this id. Factored out of
+        /// AddWeaponCatalogueRow so the hold repeat can refresh it
+        /// live with the exact same gate.</summary>
+        private bool TurretFitLive(WeaponDef def, string key, int slot)
+        {
+            if (def == null || WeaponLoadoutStore.OwnedCount(def.Id) <= 0)
+            {
+                return false;
+            }
+            WeaponDef fitted = WeaponLoadoutStore.FittedTurret(key, slot);
+            return fitted == null || fitted.Id != def.Id;
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): refresh the
+        /// bought weapon's catalogue row live during a hold — the
+        /// Owned / FITTED counts and the BUY / FIT states, with the
+        /// exact text and gates the rebuild would produce. Called by
+        /// the hold repeat after the quiet buy. Cheap: it only
+        /// rewrites this row's text and button states (no layout
+        /// pass, no rebuild — the text length does not change, so
+        /// the row's height is unchanged). The fitted section at the
+        /// top of the tab and every other row refresh at the hold
+        /// end (FlushHoldBuys). A Unity-null control (row destroyed
+        /// by a rebuild) ends the update silently — the rebuild
+        /// already shows the fresh state.</summary>
+        private void UpdateWeaponRowLive(WeaponDef def, string key, Text info, Button buyButton, Button fitButton, Button fit1Button, Button fit2Button)
+        {
+            if (def == null || info == null)
+            {
+                return;
+            }
+            info.text = WeaponRowStats(def, key);
+            if (buyButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                buyButton.interactable = gameManager != null && gameManager.Credits >= def.Price;
+            }
+            if (fitButton != null)
+            {
+                fitButton.interactable = WeaponFitLive(def, key);
+            }
+            if (fit1Button != null)
+            {
+                fit1Button.interactable = TurretFitLive(def, key, 1);
+            }
+            if (fit2Button != null)
+            {
+                fit2Button.interactable = TurretFitLive(def, key, 2);
+            }
+        }
+
+        private void AddWeaponCatalogueRow(WeaponDef def, string key, GameManager gameManager)
+        {
+            // 2026-11-30 (Deep): NotBuyable entries never reach the shop —
+            // Deep's Eclipse is a quest reward (Price 0); without this it
+            // would show as "BUY 0 cr" and be handed out free. Fitted /
+            // owned display goes through WeaponLoadout.Find and is unaffected.
+            if (def.NotBuyable)
+            {
+                return;
+            }
+            string stats = WeaponRowStats(def, key);
 
             GameObject rowGO = AddRow(96f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForWeapon(def));
@@ -3288,46 +3397,45 @@ namespace Groundfire
             // at "already owned".
             WeaponDef buyDef = def;
             Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-            AttachHoldToBuy(buyButton,
-                () => BuyWeapon(buyDef),
-                () => GameManager.Instance != null
-                    && GameManager.Instance.Credits >= buyDef.Price);
             AddFixedSize(buyButton.gameObject, 200f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
+            Button fitButton = null;
+            Button fit1Button = null;
+            Button fit2Button = null;
             if (def.Role == WeaponRole.Turret)
             {
                 WeaponDef fitDef = def;
-                Button fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
+                fit1Button = CreateButton(rowGO.transform, "FIT 1", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 1); });
                 AddFixedSize(fit1Button.gameObject, 110f, 64f);
-                fit1Button.interactable = owned
-                    && (WeaponLoadoutStore.FittedTurret(key, 1) == null
-                        || WeaponLoadoutStore.FittedTurret(key, 1).Id != fitDef.Id);
-                Button fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
+                fit1Button.interactable = TurretFitLive(def, key, 1);
+                fit2Button = CreateButton(rowGO.transform, "FIT 2", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 2); });
                 AddFixedSize(fit2Button.gameObject, 110f, 64f);
-                fit2Button.interactable = owned
-                    && (WeaponLoadoutStore.FittedTurret(key, 2) == null
-                        || WeaponLoadoutStore.FittedTurret(key, 2).Id != fitDef.Id);
+                fit2Button.interactable = TurretFitLive(def, key, 2);
             }
             else
             {
                 WeaponDef fitDef = def;
-                Button fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
+                fitButton = CreateButton(rowGO.transform, "FIT", 22, buttonNormal,
                     delegate { FitWeapon(fitDef, 0); });
                 AddFixedSize(fitButton.gameObject, 130f, 64f);
-                // Build #236: FIT is live only while the weapon is
-                // owned, NOT fitted, and the role still has a free
-                // slot — a fitted weapon's quantity grows by buying
-                // more, not by fitting again (one slot per id,
-                // GoF2). The owned gate matters: the button is now
-                // drawn on unowned rows too, and fitting must never
-                // hand out a weapon that was never bought.
-                fitButton.interactable = owned && !fitted
-                    && (def.Role == WeaponRole.Primary
-                        ? WeaponLoadoutStore.FittedPrimaryCount(key) < WeaponLoadoutStore.MaxPrimarySlots
-                        : WeaponLoadoutStore.FittedSecondaryCount(key) < WeaponLoadoutStore.MaxSecondarySlots);
+                fitButton.interactable = WeaponFitLive(def, key);
             }
+            // Build #238: the hold repeat is the quiet buy + a live
+            // row refresh (no save, no tab rebuild — that is what
+            // keeps the repeat at the designed 0.12 s rate instead
+            // of ~1 per 3–5 s). The closure captures this row's own
+            // controls (info / buttons) — they stay alive for the
+            // whole hold because the quiet buy never rebuilds the
+            // tab. A tap still runs the full buy; the hold flushes
+            // once at the end (FlushHoldBuys).
+            AttachHoldToBuy(buyButton,
+                () => BuyWeapon(buyDef),
+                () => { BuyWeaponQuiet(buyDef); UpdateWeaponRowLive(buyDef, key, info, buyButton, fitButton, fit1Button, fit2Button); },
+                () => GameManager.Instance != null
+                    && GameManager.Instance.Credits >= buyDef.Price,
+                FlushHoldBuys);
         }
 
         /// <summary>Build #232: whether an owned weapon hides from
@@ -3379,12 +3487,20 @@ namespace Groundfire
                 || (slot2 != null && slot2.Id == def.Id);
         }
 
-        private void BuyWeapon(WeaponDef def)
+        /// <summary>2026-12-07 (Jesse, build #238): the weapon buy
+        /// itself — spend + store, nothing else. Shared by the tap
+        /// (full buy) and the hold repeat (quiet buy) so the two
+        /// paths can never drift apart. Returns false when the
+        /// purchase cannot happen (no credits / nulls); the message
+        /// is shown inside. Does NOT persist, refresh, or show the
+        /// outcome message — the caller does that.</summary>
+        private bool BuyWeaponCore(WeaponDef def, out bool fittedNow)
         {
+            fittedNow = true;
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || def == null)
             {
-                return;
+                return false;
             }
             // Build #236: ownership is a COUNT — buying the same id
             // again buys another copy at the full price (no
@@ -3392,7 +3508,7 @@ namespace Groundfire
             if (!gameManager.SpendCredits(def.Price))
             {
                 ShowMessage("Not enough credits for " + def.Name + ".");
-                return;
+                return false;
             }
             string key = WeaponLoadoutStore.KeyForCurrentVehicle();
             WeaponLoadoutStore.Own(def.Id);
@@ -3406,7 +3522,6 @@ namespace Groundfire
             // free slot (slot 1 if both are free, slot 2 if 1 is
             // taken, slot 1 again — replacing — if both are taken;
             // FIT 1 / FIT 2 rearranges after).
-            bool fittedNow = true;
             if (def.Role == WeaponRole.Primary)
             {
                 if (!WeaponLoadoutStore.AddPrimaryCopy(key, def.Id))
@@ -3433,9 +3548,11 @@ namespace Groundfire
             {
                 WeaponLoadoutStore.FitTurret(key, 1, def.Id);
             }
-            gameManager.PersistWeapons();
-            RefreshHeader();
-            RefreshTab();
+            return true;
+        }
+
+        private void ShowBuyWeaponMessage(WeaponDef def, bool fittedNow)
+        {
             if (fittedNow)
             {
                 ShowMessage("Bought and fitted " + def.Name + ".");
@@ -3448,6 +3565,49 @@ namespace Groundfire
             {
                 ShowMessage("Bought " + def.Name + " — secondary slots are full (4/4). Unequip one to fit it.");
             }
+        }
+
+        private void BuyWeapon(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!BuyWeaponCore(def, out bool fittedNow))
+            {
+                return;
+            }
+            GameManager.Instance.PersistWeapons();
+            RefreshHeader();
+            RefreshTab();
+            ShowBuyWeaponMessage(def, fittedNow);
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the hold-repeat
+        /// weapon buy. No save, no tab rebuild — that is the whole
+        /// fix: the full buy's PersistWeapons (whole-save read +
+        /// pretty-JSON serialize + file write + PlayerPrefs save)
+        /// and RefreshTab (~130 rows destroyed and recreated, then
+        /// two forced layout passes) take seconds on device, so a
+        /// hold repeating the full path bought ~1 per 3–5 s. The
+        /// row and the credits update live (the repeat closure calls
+        /// UpdateWeaponRowLive; RefreshHeader updates the credits
+        /// display); the flush at hold end saves and rebuilds once.
+        /// The fitted section at the top of the tab and every other
+        /// row refresh at the flush, not during the hold.</summary>
+        private void BuyWeaponQuiet(WeaponDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!BuyWeaponCore(def, out bool fittedNow))
+            {
+                return;
+            }
+            holdDirtyWeapons = true;
+            RefreshHeader();
+            ShowBuyWeaponMessage(def, fittedNow);
         }
 
         private void FitWeapon(WeaponDef def, int turretSlot)
@@ -4108,7 +4268,14 @@ namespace Groundfire
             AddFixedSize(unequipButton.gameObject, 170f, 64f);
         }
 
-        private void AddEquipmentCatalogueRow(EquipmentDef def, string key, GameManager gameManager)
+        /// <summary>2026-12-07 (Jesse, build #238): the catalogue
+        /// row's stats text for an equipment item — name, origin,
+        /// effect, notes, and Owned / FITTED counts or the price.
+        /// Factored out of AddEquipmentCatalogueRow so the hold
+        /// repeat can refresh the row live (UpdateEquipmentRowLive)
+        /// with the exact same text the rebuild would produce.
+        /// Behaviour identical to the inline version it replaces.</summary>
+        private string EquipmentRowStats(EquipmentDef def, string key)
         {
             // Build #236: ownership is a COUNT — the row shows
             // "Owned ×N" and BUY stays live while the player can
@@ -4146,6 +4313,57 @@ namespace Groundfire
             {
                 stats += "\nPrice: " + def.Price + " cr";
             }
+            return stats;
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the FIT gate
+        /// for equipment — live while the item is owned AND the
+        /// 20-slot cap allows another copy (a same-category
+        /// replacement is always allowed — see
+        /// EquipmentLoadoutStore.CanFit; the same id may be fitted
+        /// again into another slot). The owned gate matters: the
+        /// button is drawn on unowned rows too, and fitting must
+        /// never hand out an item that was never bought. Factored
+        /// out of AddEquipmentCatalogueRow so the hold repeat can
+        /// refresh it live with the exact same gate.</summary>
+        private bool EquipmentFitLive(EquipmentDef def, string key)
+        {
+            return def != null
+                && EquipmentLoadoutStore.OwnedCount(def.Id) > 0
+                && EquipmentLoadoutStore.CanFit(key, def.Id);
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): refresh the
+        /// bought equipment item's catalogue row live during a hold
+        /// — the Owned / FITTED counts and the BUY / FIT states,
+        /// with the exact text and gate the rebuild would produce.
+        /// Called by the hold repeat after the quiet buy. Cheap: it
+        /// only rewrites this row's text and button states (no
+        /// layout pass, no rebuild). The fitted section at the top
+        /// of the tab and every other row refresh at the hold end
+        /// (FlushHoldBuys). A Unity-null control (row destroyed by
+        /// a rebuild) ends the update silently.</summary>
+        private void UpdateEquipmentRowLive(EquipmentDef def, string key, Text info, Button buyButton, Button fitButton)
+        {
+            if (def == null || info == null)
+            {
+                return;
+            }
+            info.text = EquipmentRowStats(def, key);
+            if (buyButton != null)
+            {
+                GameManager gameManager = GameManager.Instance;
+                buyButton.interactable = gameManager != null && gameManager.Credits >= def.Price;
+            }
+            if (fitButton != null)
+            {
+                fitButton.interactable = EquipmentFitLive(def, key);
+            }
+        }
+
+        private void AddEquipmentCatalogueRow(EquipmentDef def, string key, GameManager gameManager)
+        {
+            string stats = EquipmentRowStats(def, key);
 
             GameObject rowGO = AddRow(96f);
             ItemIcons.AddIconChip(rowGO.transform, ItemIcons.ForEquipment(def.Id));
@@ -4159,10 +4377,6 @@ namespace Groundfire
             // at "already owned".
             EquipmentDef buyDef = def;
             Button buyButton = CreateButton(rowGO.transform, "BUY " + def.Price + " cr", 22, buyColor, null);
-            AttachHoldToBuy(buyButton,
-                () => BuyEquipment(buyDef),
-                () => GameManager.Instance != null
-                    && GameManager.Instance.Credits >= buyDef.Price);
             AddFixedSize(buyButton.gameObject, 200f, 64f);
             buyButton.interactable = gameManager.Credits >= def.Price;
             EquipmentDef fitDef = def;
@@ -4176,8 +4390,21 @@ namespace Groundfire
             // The owned gate matters: the button is now drawn on
             // unowned rows too, and fitting must never hand out an
             // item that was never bought.
-            fitButton.interactable = owned
-                && EquipmentLoadoutStore.CanFit(key, def.Id);
+            fitButton.interactable = EquipmentFitLive(def, key);
+            // Build #238: the hold repeat is the quiet buy + a live
+            // row refresh (no save, no tab rebuild — that is what
+            // keeps the repeat at the designed 0.12 s rate instead
+            // of ~1 per 3–5 s). The closure captures this row's own
+            // controls (info / buttons) — they stay alive for the
+            // whole hold because the quiet buy never rebuilds the
+            // tab. A tap still runs the full buy; the hold flushes
+            // once at the end (FlushHoldBuys).
+            AttachHoldToBuy(buyButton,
+                () => BuyEquipment(buyDef),
+                () => { BuyEquipmentQuiet(buyDef); UpdateEquipmentRowLive(buyDef, key, info, buyButton, fitButton); },
+                () => GameManager.Instance != null
+                    && GameManager.Instance.Credits >= buyDef.Price,
+                FlushHoldBuys);
         }
 
         /// <summary>One-line Groundfire effect for an equipment row.
@@ -4266,12 +4493,21 @@ namespace Groundfire
             }
         }
 
-        private void BuyEquipment(EquipmentDef def)
+        /// <summary>2026-12-07 (Jesse, build #238): the equipment
+        /// buy itself — spend + store, nothing else. Shared by the
+        /// tap (full buy) and the hold repeat (quiet buy) so the
+        /// two paths can never drift apart. Returns false when the
+        /// purchase cannot happen (no credits / nulls); the message
+        /// is shown inside. Does NOT persist, re-apply, refresh, or
+        /// show the outcome message — the caller does that.</summary>
+        private bool BuyEquipmentCore(EquipmentDef def, out bool fittedNow, out EquipmentDef replaced)
         {
+            fittedNow = false;
+            replaced = null;
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null || def == null)
             {
-                return;
+                return false;
             }
             // Build #236: ownership is a COUNT — buying the same id
             // again buys another copy at the full price (no
@@ -4279,7 +4515,7 @@ namespace Groundfire
             if (!gameManager.SpendCredits(def.Price))
             {
                 ShowMessage("Not enough credits for " + def.Name + ".");
-                return;
+                return false;
             }
             string key = EquipmentLoadoutStore.KeyForCurrentVehicle();
             // 2026-12-02 (Jesse): a same-category buy replaces the
@@ -4291,7 +4527,6 @@ namespace Groundfire
             // of an already-fitted item adds another copy alongside
             // it, so only a DIFFERENT id of the same category counts
             // as replaced.
-            EquipmentDef replaced = null;
             if (def.Category != EquipmentCategory.Compressor
                 && def.Category != EquipmentCategory.Cabin)
             {
@@ -4310,11 +4545,12 @@ namespace Groundfire
             // Buying fits at once (same-category item replaced, except
             // compressors and cabins, which stack — see the store). A
             // full 20 slots leaves the item owned but unfitted.
-            bool fittedNow = EquipmentLoadoutStore.Fit(key, def.Id);
-            gameManager.PersistEquipment();
-            ReapplyEquipmentToLiveVehicle();
-            RefreshHeader();
-            RefreshTab();
+            fittedNow = EquipmentLoadoutStore.Fit(key, def.Id);
+            return true;
+        }
+
+        private void ShowBuyEquipmentMessage(EquipmentDef def, bool fittedNow, EquipmentDef replaced)
+        {
             if (fittedNow)
             {
                 ShowMessage(replaced != null
@@ -4325,6 +4561,47 @@ namespace Groundfire
             {
                 ShowMessage("Bought " + def.Name + " — equipment slots are full (20/20). It's in your cargo — fit it from the Equip tab after unequipping something.");
             }
+        }
+
+        private void BuyEquipment(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!BuyEquipmentCore(def, out bool fittedNow, out EquipmentDef replaced))
+            {
+                return;
+            }
+            GameManager.Instance.PersistEquipment();
+            ReapplyEquipmentToLiveVehicle();
+            RefreshHeader();
+            RefreshTab();
+            ShowBuyEquipmentMessage(def, fittedNow, replaced);
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the hold-repeat
+        /// equipment buy. No save, no live-vehicle re-apply, no tab
+        /// rebuild — that is the whole fix (the full buy's
+        /// PersistEquipment and RefreshTab take seconds on device,
+        /// so a hold repeating the full path bought ~1 per 3–5 s).
+        /// The row and the credits update live (the repeat closure
+        /// calls UpdateEquipmentRowLive; RefreshHeader updates the
+        /// credits display); the flush at hold end saves, re-applies
+        /// to the live vehicle, and rebuilds once.</summary>
+        private void BuyEquipmentQuiet(EquipmentDef def)
+        {
+            if (def == null)
+            {
+                return;
+            }
+            if (!BuyEquipmentCore(def, out bool fittedNow, out EquipmentDef replaced))
+            {
+                return;
+            }
+            holdDirtyEquipment = true;
+            RefreshHeader();
+            ShowBuyEquipmentMessage(def, fittedNow, replaced);
         }
 
         private void FitEquipment(EquipmentDef def)
@@ -4641,30 +4918,59 @@ namespace Groundfire
             SetButtonColor(qtyMaxButton, selectedQtyMode == QtyMax ? tabActiveColor : buttonNormal);
         }
 
-        private void TradeBuy()
+        /// <summary>2026-12-07 (Jesse, build #238): the commodity
+        /// buy itself — spend + cargo, nothing else. Shared by the
+        /// tap (full buy) and the hold repeat (quiet buy) so the
+        /// two paths can never drift apart. Returns true when a
+        /// purchase happened. Does NOT refresh anything — the caller
+        /// does that. TradeBuy has no save call (commodity cargo
+        /// persists via dock / autosave / manual save), so the quiet
+        /// buy only skips the tab rebuild.</summary>
+        private bool TradeBuyCore()
         {
             EconomyManager economy = EconomyManager.Instance;
             GameManager gameManager = GameManager.Instance;
             if (economy == null || gameManager == null)
             {
-                return;
+                return false;
             }
             int qty = TradeQtyForBuy();
             if (qty <= 0)
             {
                 ShowMessage("Cannot buy: not enough credits or no cargo room.");
-                return;
+                return false;
             }
             if (economy.Buy(selectedCommodity, currentTown, qty))
             {
                 ShowMessage("Bought " + qty + "x " + CommodityData.DisplayName(selectedCommodity) + ".");
+                return true;
             }
-            else
-            {
-                ShowMessage("Could not buy " + CommodityData.DisplayName(selectedCommodity) + " — check credits and cargo room.");
-            }
+            ShowMessage("Could not buy " + CommodityData.DisplayName(selectedCommodity) + " — check credits and cargo room.");
+            return false;
+        }
+
+        private void TradeBuy()
+        {
+            TradeBuyCore();
             RefreshHeader();
             RefreshTab();
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): the hold-repeat
+        /// commodity buy. No tab rebuild — the trading bar is a
+        /// persistent fixed sibling (never rebuilt by RefreshTab),
+        /// so RefreshTradingBar shows the selected commodity's Owned
+        /// count live while the hold runs. The commodity rows in the
+        /// scrolling list go stale during the hold and are rebuilt
+        /// by the flush at hold end.</summary>
+        private void TradeBuyRepeat()
+        {
+            if (TradeBuyCore())
+            {
+                holdDirtyTrading = true;
+            }
+            RefreshTradingBar();
+            RefreshHeader();
         }
 
         private void TradeSell()
@@ -5807,10 +6113,18 @@ namespace Groundfire
         /// controller lives on this GameObject (DontDestroyOnLoad),
         /// so the hold state outlives the button each purchase
         /// destroys (the controller, not the trigger, owns the timing
-        /// and the release detection).</summary>
-        private void AttachHoldToBuy(Button button, System.Action onBuy, System.Func<bool> canBuy)
+        /// and the release detection). Build #238: the tap and the
+        /// repeat are DIFFERENT actions — tapBuy is the FULL buy
+        /// (save + refresh, exactly as before), repeatBuy is the
+        /// QUIET buy (store update + live row refresh only, no save,
+        /// no tab rebuild — that is what keeps the repeat at the
+        /// designed 0.12 s rate instead of ~1 per 3–5 s), and
+        /// onFlush is called once when a hold that repeated ends
+        /// (saves + rebuilds the tab once). Vehicle / mod-vehicle /
+        /// upgrade buy buttons are NOT wired (tap-only, no hold).</summary>
+        private void AttachHoldToBuy(Button button, System.Action tapBuy, System.Action repeatBuy, System.Func<bool> canBuy, System.Action onFlush)
         {
-            if (button == null || onBuy == null)
+            if (button == null || tapBuy == null || repeatBuy == null)
             {
                 return;
             }
@@ -5824,7 +6138,50 @@ namespace Groundfire
             {
                 hold = button.gameObject.AddComponent<HoldToBuyButton>();
             }
-            hold.Setup(controller, onBuy, canBuy);
+            hold.Setup(controller, tapBuy, repeatBuy, canBuy, onFlush);
+        }
+
+        /// <summary>2026-12-07 (Jesse, build #238): hold-end flush.
+        /// Called ONCE by the hold controller when a hold that
+        /// repeated ends (any path — release, drag, broke, garage
+        /// close). The quiet buys skipped the save and the tab
+        /// rebuild on purpose (that is what makes the hold fast),
+        /// so this does both once: saves every store the hold
+        /// touched, re-applies equipment to the live vehicle when
+        /// equipment changed (the tap path does that per buy), and
+        /// rebuilds the tab once when a repeat actually bought
+        /// something — scroll-preserving, so the row the player held
+        /// stays in view instead of jumping to the top the way a
+        /// plain RefreshTab would. The tap path never calls this
+        /// (its full buy already saved and refreshed).
+        /// The contentRoot guard covers the garage-closed end path:
+        /// the persist still runs (the file write is safe on a
+        /// closed garage), the rebuild is skipped when there is no
+        /// content to rebuild.</summary>
+        private void FlushHoldBuys()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (holdDirtyWeapons && gameManager != null)
+            {
+                gameManager.PersistWeapons();
+            }
+            if (holdDirtyEquipment && gameManager != null)
+            {
+                gameManager.PersistEquipment();
+                ReapplyEquipmentToLiveVehicle();
+            }
+            // The rebuild runs only when a repeat actually bought
+            // something (a flag set) — a hold whose repeats all
+            // failed (broke mid-hold, cargo full) changed nothing,
+            // so there is nothing to rebuild.
+            bool changed = holdDirtyWeapons || holdDirtyEquipment || holdDirtyTrading;
+            holdDirtyWeapons = false;
+            holdDirtyEquipment = false;
+            holdDirtyTrading = false;
+            if (changed && contentRoot != null)
+            {
+                RefreshTabPreservingScroll();
+            }
         }
 
         private ColorBlock ButtonColorBlock(Color normal)

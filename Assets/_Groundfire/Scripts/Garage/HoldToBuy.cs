@@ -38,7 +38,26 @@ namespace Groundfire
     /// (ChipTapHandler, build #33) and the save picker (#220): a drag
     /// past 24 px × canvas scaleFactor scrolls and buys nothing. The
     /// button's onClick keeps only the click SFX; the trigger owns
-    /// the purchase, so a tap can never double-buy.</summary>
+    /// the purchase, so a tap can never double-buy.
+    ///
+    /// Build #238 (Jesse's video, 2026-12-07): a hold bought ~1
+    /// per 3–5 s on device, not ~8 per second. Proven cause: every
+    /// repeat ran the FULL purchase path — a whole-save read +
+    /// pretty-JSON serialize + file write + PlayerPrefs save
+    /// (PersistWeapons / PersistEquipment) AND a full tab rebuild
+    /// (~130 rows destroyed and recreated, then two forced layout
+    /// passes over the whole canvas). That synchronous work takes
+    /// seconds on device, and the repeat timer cannot compensate: a
+    /// repeat fires from Update, one per frame, and the buy blocks
+    /// the main thread, so the buy rate is 1 / (per-buy cost).
+    /// So the tap and the repeat are now DIFFERENT actions: a tap
+    /// runs the full buy (save + refresh, exactly as before); a
+    /// repeat runs the QUIET buy (store update + live row/credits
+    /// refresh only — no save, no tab rebuild); and when a hold
+    /// that repeated ends, the controller calls onFlush ONCE, which
+    /// saves and rebuilds the tab (GarageUI.FlushHoldBuys). A hold
+    /// that never repeated flushes nothing — a tap's full buy
+    /// already saved and refreshed.</summary>
     public class HoldToBuyController : MonoBehaviour
     {
         /// <summary>Hold this long before the first repeat purchase.</summary>
@@ -52,8 +71,19 @@ namespace Groundfire
         public const float TapMaxMovePx = 24f;
 
         private HoldToBuyButton activeButton;
-        private Action onBuy;
+        /// <summary>Tap action: the FULL buy (save + refresh), run
+        /// once on release when the press never repeated. Build
+        /// #238: the tap keeps the exact behaviour it always had.</summary>
+        private Action onTapBuy;
+        /// <summary>Repeat action: the QUIET buy (store update +
+        /// live row/credits refresh only — no save, no tab rebuild),
+        /// run once per interval while held. Build #238.</summary>
+        private Action onRepeatBuy;
         private Func<bool> canBuy;
+        /// <summary>Hold-end flush: saves once and rebuilds the tab
+        /// once, run when a hold that repeated ends (any path).
+        /// Build #238.</summary>
+        private Action onFlush;
         private Vector2 downPos;
         private float downTime;
         private float nextRepeatTime;
@@ -74,10 +104,15 @@ namespace Groundfire
 
         /// <summary>Starts tracking a press. A second finger while a
         /// hold is running is ignored (it never replaces the first
-        /// press).</summary>
-        public void BeginHold(HoldToBuyButton button, Action buy, Func<bool> canRepeat, Vector2 position, float maxMovePx)
+        /// press). tapBuy runs once on release when the press never
+        /// repeated (the full buy, exactly as before); repeatBuy
+        /// runs once per interval while held (the quiet buy, build
+        /// #238); onFlush runs once when a hold that repeated ends,
+        /// on every end path (release, drag, broke, garage close).
+        /// A hold that never repeated flushes nothing.</summary>
+        public void BeginHold(HoldToBuyButton button, Action tapBuy, Action repeatBuy, Func<bool> canRepeat, Action onFlush, Vector2 position, float maxMovePx)
         {
-            if (button == null || buy == null)
+            if (button == null || tapBuy == null || repeatBuy == null)
             {
                 return;
             }
@@ -87,8 +122,10 @@ namespace Groundfire
             }
             holding = true;
             activeButton = button;
-            onBuy = buy;
+            onTapBuy = tapBuy;
+            onRepeatBuy = repeatBuy;
             canBuy = canRepeat;
+            this.onFlush = onFlush;
             downPos = position;
             downTime = Time.unscaledTime;
             nextRepeatTime = downTime + InitialDelaySec;
@@ -101,10 +138,11 @@ namespace Groundfire
         /// same call the plain onClick used to make, so the buy path
         /// itself reports "cannot buy" when it cannot (tap behaviour
         /// unchanged). A hold that already repeated buys nothing
-        /// extra on release. The identity check skips a destroyed
-        /// button (Unity-null after the refresh) — the release is
-        /// then detected by the controller's own mouse poll, and a
-        /// tap that never repeated still buys once.</summary>
+        /// extra on release — its purchases are saved and shown by
+        /// the flush in ClearHold. The identity check skips a
+        /// destroyed button (Unity-null after the refresh) — the
+        /// release is then detected by the controller's own mouse
+        /// poll, and a tap that never repeated still buys once.</summary>
         public void EndHold(HoldToBuyButton button)
         {
             if (!holding)
@@ -115,15 +153,17 @@ namespace Groundfire
             {
                 return;
             }
-            if (!hasRepeated && onBuy != null)
+            if (!hasRepeated && onTapBuy != null)
             {
-                onBuy();
+                onTapBuy();
             }
             ClearHold();
         }
 
         /// <summary>Pointer left the button (dragged off it): the
-        /// press is dead, nothing is bought.</summary>
+        /// press is dead, nothing is bought. A hold that already
+        /// repeated still flushes (its purchases are saved and
+        /// shown by ClearHold).</summary>
         public void CancelHold(HoldToBuyButton button)
         {
             if (!holding)
@@ -144,10 +184,33 @@ namespace Groundfire
 
         private void ClearHold()
         {
+            // Build #238: a hold that repeated leaves unsaved,
+            // unrefreshed purchases behind (the quiet buys skipped
+            // both on purpose) — flush exactly once here, on every
+            // end path (release, drag, broke, garage close,
+            // disable). A hold that never repeated flushes nothing:
+            // its tap buy already saved and refreshed. The flush
+            // runs inside a try/catch because this can fire during
+            // teardown (OnDisable / garage close), where the UI may
+            // be partly torn down — a failed flush must never break
+            // the hold teardown itself.
+            if (hasRepeated && onFlush != null)
+            {
+                try
+                {
+                    onFlush();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[HoldToBuy] Hold flush failed: " + e.Message);
+                }
+            }
             holding = false;
             activeButton = null;
-            onBuy = null;
+            onTapBuy = null;
+            onRepeatBuy = null;
             canBuy = null;
+            onFlush = null;
             hasRepeated = false;
         }
 
@@ -197,15 +260,18 @@ namespace Groundfire
             // build #236: ownership is a count, so "already owned"
             // no longer stops a repeat). A false answer ends this
             // press quietly — the buy action is never called, so it
-            // cannot spam "cannot buy" messages.
+            // cannot spam "cannot buy" messages. Build #238: the
+            // repeat runs the QUIET buy (no save, no tab rebuild),
+            // so it stays at the designed 0.12 s rate; the flush in
+            // ClearHold saves and rebuilds once when the hold ends.
             if (canBuy != null && !canBuy())
             {
                 ClearHold();
                 return;
             }
-            if (onBuy != null)
+            if (onRepeatBuy != null)
             {
-                onBuy();
+                onRepeatBuy();
                 AudioManager.PlayClick();
             }
             hasRepeated = true;
@@ -222,21 +288,25 @@ namespace Groundfire
     public class HoldToBuyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
         private HoldToBuyController controller;
-        private Action onBuy;
+        private Action onTapBuy;
+        private Action onRepeatBuy;
         private Func<bool> canBuy;
+        private Action onFlush;
         private Button button;
 
-        public void Setup(HoldToBuyController holdController, Action buy, Func<bool> canRepeat)
+        public void Setup(HoldToBuyController holdController, Action tapBuy, Action repeatBuy, Func<bool> canRepeat, Action onFlush)
         {
             controller = holdController;
-            onBuy = buy;
+            onTapBuy = tapBuy;
+            onRepeatBuy = repeatBuy;
             canBuy = canRepeat;
+            this.onFlush = onFlush;
             button = GetComponent<Button>();
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (controller == null || onBuy == null)
+            if (controller == null || onTapBuy == null || onRepeatBuy == null)
             {
                 return;
             }
@@ -252,7 +322,7 @@ namespace Groundfire
             {
                 maxMove = HoldToBuyController.TapMaxMovePx * canvas.scaleFactor;
             }
-            controller.BeginHold(this, onBuy, canBuy, eventData.position, maxMove);
+            controller.BeginHold(this, onTapBuy, onRepeatBuy, canBuy, onFlush, eventData.position, maxMove);
         }
 
         public void OnPointerUp(PointerEventData eventData)
