@@ -1517,6 +1517,10 @@ namespace Groundfire
             gameObject.AddComponent<AsteroidMining>();
             gameObject.AddComponent<SpaceCreatures>();
             gameObject.AddComponent<StationDockEnvironment>();
+            // 2026-12-08 (build #281): the player starts on the ground, so the space side
+            // (moon, belt, station, gates) must start hidden. Before this fix they were
+            // visible from the first frame of a fresh session, floating above the land.
+            GroundVisibility.Reapply();
         }
 
         private void OnDestroy()

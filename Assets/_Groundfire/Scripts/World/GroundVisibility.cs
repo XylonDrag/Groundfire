@@ -1,0 +1,209 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Groundfire
+{
+    /// <summary>
+    /// 2026-12-08 (build #281, Jesse): "Asteroids and the moon are showing up on the Terran planet."
+    ///
+    /// Root cause. Build #251 (2026-12-07) moved the whole space layer rigidly by (-9550, +550)
+    /// so the station sits above the existing land rect. SpaceCenterX went from 8000 to -1550,
+    /// SpaceCenterZ from 0 to 550. The station (-1550, 250, 550), the moon (-800, 0, 1200, radius
+    /// 350 m), the asteroid belt (300-900 m ring around the station, y 100-400 m), the return gate
+    /// and the 15 inter-world rings (all y 250), the 40 traffic ships and the 8 space creatures all
+    /// now sit directly above the Terran land rect (x -9200..9200, z -6900..9200) at altitudes a
+    /// ground player flies at (the screenshots show ALT ~250 m). Before #251 the space zone was
+    /// 7-9 km east of the terrain edge, so the moon and the belt were too far away to be a problem.
+    /// SpaceVisibility only hides LAND objects while in space — there was no corresponding system
+    /// hiding SPACE objects while on the ground. This class is that mirror: it hides the
+    /// space-side objects when the player is NOT in space and restores them when the player
+    /// enters space, driven by the same JumpGateSystem funnel (ApplySpaceRendering /
+    /// RestoreGroundRendering) so the two sides stay in lock-step.
+    ///
+    /// What is hidden (space-side only, all 16 worlds — the player can only ever see the current
+    /// world's space objects; the other worlds are 20,000+ m away, past the far clip):
+    ///   - The moon. BuildMoon names EVERY non-Vossk world's moon "Moon" (only Vossk is
+    ///     "MoonVossk"), so there are 15 roots called "Moon" — GameObject.Find returns only
+    ///     one of them, which is why the moon is matched by the "Moon" PREFIX in the root scan
+    ///     below, not by Find. The prefix also catches the moon station, the lander, the moon
+    ///     NPC spawner and the moon NPCs (all moon-family roots, all space-side).
+    ///   - The moon station and its dock zone ("MoonStation*", "MoonStationDockZone*").
+    ///   - The parked moon lander ("MoonLander*").
+    ///   - The moon NPCs ("MoonNPC_*", scene roots driving on the moon surface) and their
+    ///     spawner ("MoonNpcSpawner*"). The rovers are NOT children of the spawner root —
+    ///     SpawnMoonNpc builds them as scene roots — so the spawner prefix alone would not
+    ///     hide them; the "Moon" prefix catches them.
+    ///   - The asteroid belts (24 rocks each) — "SpaceAsteroidsVossk" etc. for the other worlds.
+    ///     The TERRAN belt has no root of its own: the belt, the traffic and the creatures are
+    ///     components added to the "SpaceEnvironment" host GameObject (SpaceEnvironment.Awake),
+    ///     so the Terran rocks ("SpaceAsteroid0..23"), traffic ships ("SpaceTrafficShip0..39")
+    ///     and drifters ("SpaceCreature_*") are collected as HOST children, not scene roots.
+    ///   - The space stations ("SpaceStation*").
+    ///   - The return gates ("JumpGateSpace*") and all 240 inter-world rings ("InterWorldGate*").
+    ///   - The space traffic ships ("SpaceTraffic*") and the space creatures ("SpaceCreatures*").
+    ///
+    /// Deliberately NOT hidden (they are the sky, or must stay usable from the ground):
+    ///   - The ground gates ("JumpGateGround*") — the player flies through them to enter space.
+    ///   - The planet spheres ("Planet*") — top at y -400, below the terrain, never seen from the
+    ///     ground. They are the planet as seen FROM space, not a ground-side object.
+    ///   - The star shells ("StarShell*") and nebula shells ("NebulaShell*") — the sky. The
+    ///     screenshots show a normal blue daytime sky, so the nebula is not visibly affecting the
+    ///     ground view; the ground skybox covers them. The corridor stars ("CorridorStars") are
+    ///     9,000+ m out, past the far clip.
+    ///   - The station dock zones ("StationDockZone*") — invisible trigger volumes, unreachable
+    ///     from the ground.
+    ///   - The "SpaceEnvironment" host itself — the manager. Its Update pulses the gate discs and
+    ///     follows the nebula shells; hiding it would stop those. Only its belt/traffic/creature
+    ///     children are hidden, never the host.
+    ///
+    /// Behaviour mirrors SpaceVisibility exactly: idempotent (hiding an already-hidden object is a
+    /// no-op), driven by the funnel (not a per-frame poll), roots re-collected and cached on every
+    /// call (a hidden object cannot be found again, so the cache is never cleared), and it does not
+    /// pause any builder's Update — it only toggles GameObject active state. A hidden object is
+    /// restored by the funnel when the player re-enters space; the asteroid collapse / respawn
+    /// timers keep running because AsteroidMining only disables colliders, never the GameObject.
+    ///
+    /// Driving points (all in JumpGateSystem, plus SpaceEnvironment.Awake):
+    ///   - ApplySpaceRendering / RestoreGroundRendering — the funnel, shows / hides the space
+    ///     side in lock-step with the land side.
+    ///   - SpaceEnvironment.Awake — startup. The player starts on the ground, so the space side
+    ///     must start hidden (before this fix the moon and belt were visible from the first
+    ///     frame of a fresh session).
+    ///   - JumpGateSystem.TeleportPlayer, end of method — same-side teleports (ground to
+    ///     ground, or space to space) never touch the funnel, so a Khador jump to a newly
+    ///     built world would leave the new world's space objects visible. Reapply fixes the
+    ///     side after the move; after a cross-side funnel call it is an idempotent no-op.
+    ///   - JumpGateSystem.OnApplySaveData, ground-save path — a loaded ground save in a newly
+    ///     built world never touches the funnel either (the world is built by ApplySaveData
+    ///     before the event fires). Reapply hides the new world's space side on load.
+    ///   - No hook is needed for inter-world gate jumps: they are space-to-space, the destination
+    ///     world is built before the teleport, and the player is already in space.
+    ///
+    /// Known caveat, same as SpaceVisibility: the side is read from JumpGateSystem.IsInSpace, which
+    /// is only ever set true by OnApplySaveData and never set false there. Loading a ground save
+    /// from the pause menu while in space leaves it stale-true, so both visibility classes apply
+    /// the space side until the next gate. A fresh load from the main menu (the normal case) is
+    /// correct.
+    /// </summary>
+    public static class GroundVisibility
+    {
+        // Scene-root prefixes hidden while on the ground. A prefix scan (not GameObject.Find)
+        // is what finds DUPLICATED names: BuildMoon names every non-Vossk world's moon "Moon",
+        // MoonStation / MoonLander / MoonNpcSpawner are likewise one name per world, and the
+        // moon NPCs are scene roots named "MoonNPC_*". Find would return only the first of
+        // each; the root scan finds them all. No ground-side object starts with "Moon" outside
+        // the moon family (verified 2026-12-08), so the bare "Moon" prefix is safe.
+        private static readonly string[] s_spaceRootPrefixes = new string[]
+        {
+            "Moon",             // the moons (15 x "Moon" + "MoonVossk"), the moon station +
+                                // dock zone (MoonStation*, MoonStationDockZone*), the parked
+                                // lander (MoonLander*), the moon NPC spawner (MoonNpcSpawner*)
+                                // and the moon NPCs themselves (MoonNPC_MoonRover_0, ...).
+            "SpaceAsteroid",    // asteroid belt roots (SpaceAsteroidsVossk, SpaceAsteroidsMars, ...).
+                                // There is no bare "SpaceAsteroids" root — the Terran belt lives on
+                                // the SpaceEnvironment host (see s_hostChildPrefixes).
+            "SpaceTraffic",     // traffic roots (SpaceTrafficVossk, ...).
+            "SpaceCreatures",   // creature roots (SpaceCreaturesVossk, ...).
+            "SpaceStation",     // space stations (SpaceStation, SpaceStationVossk, ...).
+            "JumpGateSpace",    // return gates (JumpGateSpace, JumpGateSpaceVossk, ...).
+            "InterWorldGate",   // all inter-world rings (InterWorldGate, InterWorldGateTerranEast, ...).
+        };
+
+        // Children of the SpaceEnvironment host hidden while on the ground. The Terran belt,
+        // traffic and creatures are components added to the host (SpaceEnvironment.Awake), so
+        // their rocks / ships / drifters are host children, not scene roots. These prefixes
+        // deliberately do NOT match the host's other children: StarShell, NebulaShell and
+        // CorridorStars stay visible (they are the sky).
+        private static readonly string[] s_hostChildPrefixes = new string[]
+        {
+            "SpaceAsteroid",    // Terran belt rocks SpaceAsteroid0..23.
+            "SpaceTrafficShip", // Terran traffic ships SpaceTrafficShip0..39.
+            "SpaceCreature_",   // Terran drifters SpaceCreature_SpaceWhale_0..,
+                                // SpaceCreature_VoidJellyfish_0...
+        };
+
+        // Persistent cache — never cleared (a hidden object cannot be found again, same as
+        // SpaceVisibility). Destroyed entries are pruned on the next SetSpaceMode call.
+        private static readonly List<GameObject> s_cached = new List<GameObject>();
+
+        /// <summary>Re-applies the space-side visibility for the current side (space vs ground).</summary>
+        public static void Reapply()
+        {
+            SetSpaceMode(JumpGateSystem.IsInSpace);
+        }
+
+        /// <summary>
+        /// Shows the space-side objects when inSpace, hides them otherwise. Idempotent — a
+        /// call that changes nothing logs nothing.
+        /// </summary>
+        public static void SetSpaceMode(bool inSpace)
+        {
+            Collect();
+            int changed = 0;
+            for (int i = s_cached.Count - 1; i >= 0; i--)
+            {
+                GameObject go = s_cached[i];
+                if (go == null)
+                {
+                    s_cached.RemoveAt(i);
+                    continue;
+                }
+                if (go.activeSelf != inSpace)
+                {
+                    go.SetActive(inSpace);
+                    changed++;
+                }
+            }
+            if (changed > 0)
+            {
+                Debug.Log("[GroundVisibility] " + (inSpace ? "Restored " : "Hid ")
+                    + changed + " space-side objects (" + s_cached.Count + " tracked).");
+            }
+        }
+
+        private static void Collect()
+        {
+            // Scene-root prefixes (finds every root, including duplicated names).
+            GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                GameObject root = roots[r];
+                if (root == null || s_cached.Contains(root))
+                {
+                    continue;
+                }
+                for (int p = 0; p < s_spaceRootPrefixes.Length; p++)
+                {
+                    if (root.name.StartsWith(s_spaceRootPrefixes[p]))
+                    {
+                        s_cached.Add(root);
+                        break;
+                    }
+                }
+            }
+            // The SpaceEnvironment host's children (Terran belt / traffic / creatures).
+            GameObject host = GameObject.Find("SpaceEnvironment");
+            if (host != null)
+            {
+                Transform ht = host.transform;
+                for (int c = 0; c < ht.childCount; c++)
+                {
+                    GameObject child = ht.GetChild(c).gameObject;
+                    if (child == null || s_cached.Contains(child))
+                    {
+                        continue;
+                    }
+                    for (int p = 0; p < s_hostChildPrefixes.Length; p++)
+                    {
+                        if (child.name.StartsWith(s_hostChildPrefixes[p]))
+                        {
+                            s_cached.Add(child);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

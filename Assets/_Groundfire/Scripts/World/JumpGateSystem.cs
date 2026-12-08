@@ -697,6 +697,12 @@ namespace Groundfire
         private bool jumpInProgress;
         private float jumpCooldownUntil;
 
+        // 2026-12-08 (build #283 — Jesse: "The land should be
+        // hidden from space"): frame counter for the space-side
+        // safety net in Update (see there). Time.frameCount, not
+        // Time.time, so it still runs in PhotoMode (timeScale 0).
+        private int m_spaceVisibilityCheckFrame;
+
         // Ground rendering state, captured at jump-out, restored at
         // jump-back (RenderSettings + camera). The day/night cycle
         // is frozen in space and resumed on return.
@@ -1255,6 +1261,33 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-08 (build #283 — Jesse: "The land should be
+            // hidden from space"): space-side safety net, the mirror
+            // of the grounded check below. The funnel
+            // (TeleportToSpace / TeleportPlayer /
+            // RestoreSpaceAfterLoad → ApplySpaceRendering →
+            // SpaceVisibility.SetSpaceMode(true)) hides the land
+            // roots on entry, but Jesse's 2026-12-08 space
+            // screenshot shows the Terran terrain slab still visible
+            // from space — a bypassed entry, a stale cache, or a
+            // terrain rebuilt after entry leaves it showing, and no
+            // later call re-hides it. Re-apply once a second while
+            // in space so the slab cannot stay visible: Reapply
+            // re-collects (picking up roots built since entry) and
+            // applies JumpGateSystem.IsInSpace, and SetSpaceMode is
+            // idempotent — it only touches a root whose active state
+            // disagrees — so the steady-state cost is one re-collect
+            // a second and no SetActive calls. It runs before the
+            // grounded check below, so a genuinely grounded player
+            // still drops to ground mode in the same frame (the
+            // ground check wins). The planet sphere, moon, asteroids,
+            // station, gates and traffic are NOT in SpaceVisibility's
+            // list and are untouched by this.
+            if (Time.frameCount - m_spaceVisibilityCheckFrame >= 60)
+            {
+                m_spaceVisibilityCheckFrame = Time.frameCount;
+                SpaceVisibility.Reapply();
+            }
             VehicleController vc = GameManager.Instance != null ? GameManager.Instance.PlayerVehicle : null;
             if (vc == null || vc.IsFlying)
             {
@@ -1751,6 +1784,12 @@ namespace Groundfire
                 vc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 vc.SyncHeading();
             }
+            // 2026-12-08 (build #281): same-side teleports (ground to ground, or space to
+            // space) never touch the rendering funnel — and a Khador jump to a world that
+            // was just built lands on a world whose moon / belt / station / gates are still
+            // visible by default. Reapply fixes the space side for the world just built;
+            // after a cross-side funnel call it re-applies the same state (idempotent no-op).
+            GroundVisibility.Reapply();
             // 2026-12-03 (build #60 — Jesse: water effects in
             // space): same dive exit as TeleportToSpace — a dive
             // state must never survive a teleport (no-op unless
@@ -1832,6 +1871,11 @@ namespace Groundfire
             }
             if (data.currentWorld != WorldId.Terran || data.playerPosition.x <= SpaceZoneMinX)
             {
+                // 2026-12-08 (build #281): a loaded ground save in a newly built world never
+                // touches the rendering funnel (the world is built by ApplySaveData before this
+                // event fires), so the new world's moon / belt / station / gates would stay
+                // visible above the land. Reapply hides the space side for the ground load.
+                GroundVisibility.Reapply();
                 return;
             }
             // A space save: the load spawned the vehicle at
@@ -1921,6 +1965,10 @@ namespace Groundfire
             // space box itself) and the terrain x 3300 (3.7-4.7
             // km). Hide the land-side roots outright while in space.
             SpaceVisibility.SetSpaceMode(true);
+            // 2026-12-08 (build #281): the mirror — back in space,
+            // restore the space-side objects GroundVisibility hides
+            // while on the ground (moon, belts, stations, gates).
+            GroundVisibility.SetSpaceMode(true);
         }
 
         private void RestoreGroundRendering()
@@ -1954,6 +2002,11 @@ namespace Groundfire
             // 2026-12-02 (build #37): back on the ground — restore
             // the land-side roots hidden by ApplySpaceRendering.
             SpaceVisibility.SetSpaceMode(false);
+            // 2026-12-08 (build #281): the mirror — back on the
+            // ground, hide the space-side objects (moon, belts,
+            // stations, gates) that sit above the land rect since
+            // build #251 moved the space layer over it.
+            GroundVisibility.SetSpaceMode(false);
         }
 
         // --- gate visuals (shared by both gates) ---

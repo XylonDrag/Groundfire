@@ -23,19 +23,28 @@ namespace Groundfire
     /// is unconditionally active whenever it exists — no builder ever SetActive(false) on one of
     /// these roots (TownBuilder's SetActive calls are on garage building parts, children of the
     /// town roots) — so restoring is a plain SetActive(true):
-    ///   Terrain, TerrainVossk, TerrainStunt — the three terrain meshes (children of the
-    ///     TerrainGenerator scene host; the host itself stays enabled, so SampleHeight keeps
-    ///     working and no builder Update is paused).
+    ///   Terrain, TerrainVossk, TerrainVoid, TerrainMars,
+    ///     TerrainNivelian, TerrainMidorian, TerrainPirate,
+    ///     TerrainOctopod, TerrainGrey, TerrainBobolian, TerrainCeti,
+    ///     TerrainLeonid, TerrainOccular, TerrainOldOnes, TerrainKaamo,
+    ///     TerrainStunt, TerrainMarsRect — the terrain meshes
+    ///     (children of the TerrainGenerator scene host; the host
+    ///     itself stays enabled, so SampleHeight keeps working and
+    ///     no builder Update is paused). Water has no terrain.
     ///   OceanBuilder — the whole ocean root: water bands, seabed, bridge, Oil Rig, Sky Station,
     ///     water station, guide beacons, garage zones (both worlds build into this one root).
     ///     Hiding it pauses OceanBuilder.Update (water scroll + underwater fog) and OceanFishing
     ///     — all in-world only, and all resume on return.
     ///   OceanStations — the extra water/deep stations (own root; its Update is environment-only).
-    ///   TownBuilder, TownBuilderVossk — the 8 ground towns per world, with buildings, roads,
+    ///   TownBuilder (+ Vossk/Void/Mars/Nivelian/Midorian/Pirate/
+    ///     Octopod/Grey/Bobolian/Ceti/Leonid/Occular/OldOnes/Kaamo/
+    ///     Water) — the ground towns per world, with buildings, roads,
     ///     props, city glass and the sunset clouds (all children of the builder hosts).
     ///     DayNightCycle is a SEPARATE root and is NOT touched — ApplySpaceRendering /
     ///     RestoreGroundRendering keep owning its enabled flag.
-    ///   RoadBuilder, RoadBuilderVossk, PropPlacer, PropPlacerVossk — roads, driveways, glows,
+    ///   RoadBuilder (+ Vossk/Void/Mars and the 12 new worlds — no
+    ///     Water, it has no roads), PropPlacer (+ Vossk/Void/Mars and
+    ///     the 12 new worlds + Water) — roads, driveways, glows,
     ///     rails and ground props (children of the builder hosts; neither builder has an Update).
     ///   StuntArea — the CD2 stunt area (build #103: the exact LVL1
     ///     copy, 457 props; no volcano — LVL1 has none, and the
@@ -98,23 +107,86 @@ namespace Groundfire
         // The Void space station / gates live in space and are
         // never hidden; the Void ocean is lava, built into the
         // same OceanBuilder root pattern by #146.
+        // 2026-12-08 (build #283 — Jesse: "The land should be
+        // hidden from space"): the Mars + new-world land-side
+        // roots were never added when those worlds landed (#186
+        // Mars, #257 Nivelian/Midorian/Pirate, #260 seven worlds,
+        // #264 Kaamo, #266 Water), so each of those worlds' terrain
+        // / towns / roads / props stayed visible from its own space.
+        // TerrainMarsRect is the CD2 rect patch (TerrainGenerator
+        // ~line 1271, explicitly noted there as NOT in this list).
+        // Water has no terrain and no roads (all water), but it does
+        // have TownBuilderWater / PropPlacerWater. GameObject.Find
+        // returns null for any root that does not exist yet, so
+        // listing a root before its builder lands is a no-op.
         private static readonly string[] s_landRoots = new string[]
         {
             "Terrain",
             "TerrainVossk",
             "TerrainVoid",
+            "TerrainMars",
+            "TerrainNivelian",
+            "TerrainMidorian",
+            "TerrainPirate",
+            "TerrainOctopod",
+            "TerrainGrey",
+            "TerrainBobolian",
+            "TerrainCeti",
+            "TerrainLeonid",
+            "TerrainOccular",
+            "TerrainOldOnes",
+            "TerrainKaamo",
             "TerrainStunt",
+            "TerrainMarsRect",
             "OceanBuilder",
             "OceanStations",
             "TownBuilder",
             "TownBuilderVossk",
             "TownBuilderVoid",
+            "TownBuilderMars",
+            "TownBuilderNivelian",
+            "TownBuilderMidorian",
+            "TownBuilderPirate",
+            "TownBuilderOctopod",
+            "TownBuilderGrey",
+            "TownBuilderBobolian",
+            "TownBuilderCeti",
+            "TownBuilderLeonid",
+            "TownBuilderOccular",
+            "TownBuilderOldOnes",
+            "TownBuilderKaamo",
+            "TownBuilderWater",
             "RoadBuilder",
             "RoadBuilderVossk",
             "RoadBuilderVoid",
+            "RoadBuilderMars",
+            "RoadBuilderNivelian",
+            "RoadBuilderMidorian",
+            "RoadBuilderPirate",
+            "RoadBuilderOctopod",
+            "RoadBuilderGrey",
+            "RoadBuilderBobolian",
+            "RoadBuilderCeti",
+            "RoadBuilderLeonid",
+            "RoadBuilderOccular",
+            "RoadBuilderOldOnes",
+            "RoadBuilderKaamo",
             "PropPlacer",
             "PropPlacerVossk",
             "PropPlacerVoid",
+            "PropPlacerMars",
+            "PropPlacerNivelian",
+            "PropPlacerMidorian",
+            "PropPlacerPirate",
+            "PropPlacerOctopod",
+            "PropPlacerGrey",
+            "PropPlacerBobolian",
+            "PropPlacerCeti",
+            "PropPlacerLeonid",
+            "PropPlacerOccular",
+            "PropPlacerOldOnes",
+            "PropPlacerKaamo",
+            "PropPlacerWater",
             "StuntArea",
             "StuntVolcano",
             "StuntGateTerran",
