@@ -302,6 +302,27 @@ namespace Groundfire
                 {
                     IsInStuntArea = false;
                 }
+                // 2026-12-07 (build #247, Jesse — "Mars roads
+                // floating"): the #242 clear only fires in space.
+                // A player who leaves the rect onto Mars land and
+                // re-enters it at low altitude never enters space,
+                // so the stale flag survives and the Mars rect patch
+                // stays hidden — the roads (and the #243 rocks) float
+                // above the sunk mesh. Below the arena floor is
+                // impossible in a legitimate CD2 run (drive floor
+                // FloorY = 10 m, fly floor FloorY + FlyMinAltitude
+                // = 12 m), so a player under FloorY - 5 = 5 m in the
+                // rect is on Mars, not in a run — clear the flag.
+                // Do NOT clear on WorldForX != Terran alone on land:
+                // the rect sits at x 60000-61500, which WorldForX
+                // maps to Mars, so that would kill a legitimate run.
+                // Cleared before ApplyStuntMode so the same frame's
+                // mode application sees it.
+                else if (vc != null && StuntArea.Contains(vc.transform.position.x, vc.transform.position.z)
+                    && vc.transform.position.y < StuntParkLayout.FloorY - 5f)
+                {
+                    IsInStuntArea = false;
+                }
             }
 
             // 2026-12-07 (build #213): the CD2 area's meshes follow
