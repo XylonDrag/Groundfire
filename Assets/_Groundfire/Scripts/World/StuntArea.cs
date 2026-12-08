@@ -953,8 +953,17 @@ namespace Groundfire
             // children's colliders with it (Unity disables
             // colliders on inactive GameObjects), so no invisible
             // wall is left behind.
-            SetParentActive("StuntBones", true);
-            SetParentActive("StuntRocks", true);
+            // 2026-12-07 (build #243): the Terran copies sit at
+            // the baked LVL1 heights and are only correct on
+            // Terran; the Mars copies sit at the same placements
+            // shifted down to the Mars ground (MarsGroundShift)
+            // and are only correct off Terran. Each pair is
+            // active in exactly one mode, so only one copy of
+            // each prop is ever visible.
+            SetParentActive("StuntBones", inStunt);
+            SetParentActive("StuntRocks", inStunt);
+            SetParentActive("MarsBones", !inStunt);
+            SetParentActive("MarsRocks", !inStunt);
             SetParentActive("StuntPark", inStunt);
             // The terrain pair + the return gate follow the same
             // mode (the Terran gate is Terran land, never touched).
@@ -1143,16 +1152,40 @@ namespace Groundfire
         // Bones piles (3) — kept on Mars per #213 (Jesse: "except
         // for the bones"). They are landscape props, not stunt
         // content, and their CD2 mesh stays.
+        // 2026-12-07 (build #243): built twice — once at the baked
+        // Terran heights (StuntBones) and once shifted to the Mars
+        // ground (MarsBones); ApplyStuntMode shows exactly one copy.
         private static void BuildBones()
         {
             PlaceTypes("StuntBones", "Bones");
+            PlaceTypesMars("MarsBones", "Bones");
         }
 
         // Rock meshes (59) — kept on Mars per #213 (Jesse: "keep
         // all the rock meshes"). Landscape props, not stunt content.
+        // 2026-12-07 (build #243): built twice — Terran copy
+        // (StuntRocks) and Mars-grounded copy (MarsRocks).
         private static void BuildRocks()
         {
             PlaceTypes("StuntRocks", "Rock_06", "Rock_06_Grp");
+            PlaceTypesMars("MarsRocks", "Rock_06", "Rock_06_Grp");
+        }
+
+        // 2026-12-07 (build #243): the Mars ground at a placement
+        // sits MarsGroundShift metres below the baked Terran LVL1
+        // height there (up to ~195 m inside the rect). A prop's
+        // Mars copy keeps its Terran height ABOVE the ground by
+        // shifting its baked Y by exactly that difference — its
+        // clearance over the ground is identical on both worlds,
+        // so a rock half-buried in a Terran hillside stays
+        // half-buried on Mars instead of floating or sinking.
+        // On Terran the shift is zero by construction (the LVL1
+        // grid IS the Terran ground there), so the Terran copies
+        // are byte-identical in effect to the old single build.
+        private static float MarsGroundShift(float worldX, float worldZ)
+        {
+            return TerrainGenerator.SampleMarsHeight(worldX, worldZ)
+                - StuntTerrainData.Sample(worldX, worldZ);
         }
 
         // Gap markers: a flat gold-ring torus on the arena floor at
@@ -1181,6 +1214,27 @@ namespace Groundfire
                     if (p.Type == types[i])
                     {
                         InstantiateProp(p, parentName);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 2026-12-07 (build #243): the Mars copies of the same
+        // placements, each shifted by MarsGroundShift so its
+        // clearance over the Mars ground matches its Terran
+        // clearance. Same meshes, same materials, same rotations
+        // and scales — only the Y changes.
+        private static void PlaceTypesMars(string parentName, params string[] types)
+        {
+            foreach (StuntPlacement p in StuntPlacements.All)
+            {
+                for (int i = 0; i < types.Length; i++)
+                {
+                    if (p.Type == types[i])
+                    {
+                        InstantiateProp(p, parentName,
+                            MarsGroundShift(WorldX(p.X), WorldZ(p.Z)));
                         break;
                     }
                 }
@@ -1228,6 +1282,14 @@ namespace Groundfire
 
         private static void InstantiateProp(StuntPlacement p, string parentName)
         {
+            InstantiateProp(p, parentName, 0f);
+        }
+
+        // 2026-12-07 (build #243): yShift moves the prop down (or
+        // up) by the Mars-ground difference; the Terran path passes
+        // 0, so Terran placement is byte-identical to before.
+        private static void InstantiateProp(StuntPlacement p, string parentName, float yShift)
+        {
             Mesh mesh = Resources.Load<Mesh>("CD2Stunts/" + p.Type + "/" + p.Type);
             if (mesh == null)
             {
@@ -1248,7 +1310,7 @@ namespace Groundfire
             }
             GameObject go = new GameObject(p.Type);
             go.transform.SetParent(parent.transform, false);
-            go.transform.position = new Vector3(WorldX(p.X), WorldY(p.Y), WorldZ(p.Z));
+            go.transform.position = new Vector3(WorldX(p.X), WorldY(p.Y) + yShift, WorldZ(p.Z));
             go.transform.rotation = Quaternion.Euler(p.Pitch, p.Yaw, p.Roll);
             go.transform.localScale = new Vector3(
                 p.Scale.x * Scale, p.Scale.y * Scale, p.Scale.z * Scale);

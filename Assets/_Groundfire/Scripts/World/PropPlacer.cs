@@ -296,7 +296,13 @@ namespace Groundfire
                     continue;
                 }
                 float worldX = p.x + offsetX;
-                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                // 2026-12-07 (build #243): Mars ground, not the
+                // Terran LVL1 grid. SampleHeight returns the baked
+                // stunt-terrain heights (up to ~195 m) inside the
+                // CD2 rect, so in-rect rocks floated up to ~130 m
+                // above the Mars ground. SampleMarsHeight is
+                // identical outside the rect, so nothing else moves.
+                float y = TerrainGenerator.SampleMarsHeight(worldX, p.y);
                 float sx = 1f + (float)rng.NextDouble() * 2f;
                 float sy = 0.7f + (float)rng.NextDouble() * 0.8f;
                 float sz = 1f + (float)rng.NextDouble() * 2f;
@@ -339,7 +345,12 @@ namespace Groundfire
                     continue;
                 }
                 float worldX = p.x + offsetX;
-                float y = TerrainGenerator.SampleHeight(worldX, p.y);
+                // 2026-12-07 (build #243): Mars ground, not the
+                // Terran LVL1 grid (same cause as ScatterMarsRocks
+                // above — in-rect signs/crates floated up to
+                // ~148 m; a few sat buried where LVL1 ran below
+                // the Mars ground). Identical outside the rect.
+                float y = TerrainGenerator.SampleMarsHeight(worldX, p.y);
                 float yaw = (float)rng.NextDouble() * 360f;
                 Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                 if (placed % 2 == 0)
