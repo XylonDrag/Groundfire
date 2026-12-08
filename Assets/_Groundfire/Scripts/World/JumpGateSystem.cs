@@ -178,11 +178,34 @@ namespace Groundfire
         // 6 rings (up from 3). Ring totals: 7 ground + 7 return
         // + 42 inter-world = 56 BuildGate rings (was 20).
         //
+        // 2026-12-08 (build #260 — seven new worlds): the table
+        // extends to 14 worlds = 91 unordered pairs / 182
+        // ordered pairs; each world has 13 rings. Ring totals:
+        // 14 ground + 14 return + 182 inter-world = 210
+        // BuildGate rings. FOUR X columns now (see
+        // InterWorldGatePositionForPair): slots 1–3 at X+800,
+        // 4–6 at X+200, 7–9 at X−400, 10–13 at X−1000 (slot
+        // 13 at z −350). The slot order stays pair-A-first,
+        // then the remaining destinations in Homeworlds order
+        // — NOT strict Homeworlds order: strict order would
+        // MOVE 17 of the 42 existing rings (verified by
+        // simulation before this edit — e.g. Void→Terran and
+        // Void→Vossk swap z slots, and Nivelian's pair-A Mars
+        // is 4th in Homeworlds order, not 1st). Pair-A-first
+        // keeps every existing ring exactly where it stands:
+        // the 7 new worlds sit after Pirate in Homeworlds
+        // order, so for every existing world they only occupy
+        // slots 7–13, and slots 1–6 are byte-identical to #257.
+        // The table output was compared against the #257
+        // if-chain output for all 42 existing ordered pairs:
+        // 0 differences.
+        //
         // SLOT ORDER (design §3, with one correction — see
         // PairSlot): pair-A first, then the remaining
         // destinations in Homeworlds order (Terran, Vossk, Void,
-        // Mars, Nivelian, Midorian, Pirate minus self). The
-        // design text says strict Homeworlds order, but that
+        // Mars, Nivelian, Midorian, Pirate, Octopod, Grey,
+        // Bobolian, Ceti, Leonid, Occular, Old Ones minus self).
+        // The design text says strict Homeworlds order, but that
         // would move Void's two existing rings (Void→Terran
         // would take the z-400 slot now held by Void→Vossk,
         // Void's pair-A). Pair-A-first keeps every existing
@@ -191,26 +214,44 @@ namespace Groundfire
         // so the two orders agree there. Slots 1–3 sit at
         // X+800 (z 150/950/1450); slots 4–6 at X+200
         // (z 150/950/1450) — the second X column, local x -1350.
+        // 2026-12-08 (build #260): slots 7–9 at X−400 (local
+        // x -1950, same z slots) — the third X column; slots
+        // 10–12 at X−1000 (local x -2550, same z slots) and
+        // slot 13 at X−1000, z −350 — the fourth X column.
+        // All 13 ring positions sit inside the space box
+        // (local x −2550..−550, z −450..1550).
         //   Slot: 0 → z SpaceCenterZ-400, 1 → +400, 2 → +900,
-        //         3 → z -400 (X+200), 4 → +400, 5 → +900.
+        //         3 → z -400 (X+200), 4 → +400, 5 → +900,
+        //         6 → z -400 (X-400), 7 → +400, 8 → +900,
+        //         9 → z -400 (X-1000), 10 → +400, 11 → +900,
+        //         12 → z -350 (X-1000, SpaceCenterZ-900).
         // Yaw is arithmetic: east (90 deg) when the destination
         // lies east of the origin (higher X offset), west
         // (270 deg) otherwise. Names follow the slot: "" /
         // "East" / "Far" on the X+800 column, "West" /
-        // "WestEast" / "WestFar" on the X+200 column, prefixed
-        // with the origin world's name (Terran keeps the bare
-        // legacy "InterWorldGate" for its pair-A ring).
+        // "WestEast" / "WestFar" on the X+200 column, "West2" /
+        // "West2East" / "West2Far" on the X-400 column, "West3" /
+        // "West3East" / "West3Far" / "West3South" on the X-1000
+        // column, prefixed with the origin world's name (Terran
+        // keeps the bare legacy "InterWorldGate" for its pair-A
+        // ring).
         private static readonly WorldId[] PairADestinations = new WorldId[]
         {
             // Indexed by (int)WorldId: Terran, Vossk, Void, Mars,
-            // Nivelian, Midorian, Pirate. The first four KEEP
+            // Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian,
+            // Ceti, Leonid, Occular, Old Ones. The first four KEEP
             // their current pair-A (Terran→Vossk, Vossk→Terran,
-            // Void→Vossk, Mars→Terran); the new three use their
+            // Void→Vossk, Mars→Terran); the #257 three use their
             // nearest-lower neighbour (Nivelian→Mars,
-            // Midorian→Nivelian, Pirate→Midorian) — proposed,
-            // design §3.
+            // Midorian→Nivelian, Pirate→Midorian); the #260 seven
+            // use their nearest-lower neighbour (Octopod→Pirate,
+            // Grey→Octopod, Bobolian→Grey, Ceti→Bobolian,
+            // Leonid→Ceti, Occular→Leonid, Old Ones→Occular) —
+            // proposed, design §3.
             WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
             WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
+            WorldId.Pirate, WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
+            WorldId.Ceti, WorldId.Leonid, WorldId.Occular,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -222,18 +263,26 @@ namespace Groundfire
         };
 
         // Name suffix per slot: slots 0–2 on the X+800 column,
-        // slots 3–5 on the X+200 column.
+        // slots 3–5 on the X+200 column, slots 6–8 on the X-400
+        // column, slots 9–12 on the X-1000 column (slot 12 at
+        // z -350). 2026-12-08 (build #260): slots 6–12 added.
         private static readonly string[] PairSlotNameSuffixes = new string[]
         {
             "", "East", "Far", "West", "WestEast", "WestFar",
+            "West2", "West2East", "West2Far",
+            "West3", "West3East", "West3Far", "West3South",
         };
 
         /// <summary>
-        /// The ring slot (0–5) of the pair (from → to): 0 is
-        /// the pair-A ring, 1–5 the remaining destinations in
+        /// The ring slot (0–12) of the pair (from → to): 0 is
+        /// the pair-A ring, 1–12 the remaining destinations in
         /// Homeworlds order. Same-world (from == to) is
         /// degenerate and never called; it returns slot 0 (the
         /// pair-A ring), matching the old behaviour.
+        /// 2026-12-08 (build #260): the loop now runs over all
+        /// 14 worlds; for the first 7 worlds the answers are
+        /// identical to #257 (the 7 new worlds sort after
+        /// Pirate, so they only fill slots 6–12).
         /// </summary>
         private static int PairSlot(WorldId from, WorldId to)
         {
@@ -243,7 +292,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 14; i++)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -318,14 +367,22 @@ namespace Groundfire
             // ring, as before. Every existing ring keeps its
             // exact position: slots 0–2 at X+800 (z -400/+400/
             // +900), slots 3–5 at X+200 (same z slots).
+            // 2026-12-08 (build #260): four columns now —
+            // slots 6–8 at X-400, slots 9–11 at X-1000 (same z
+            // slots), slot 12 at X-1000, z SpaceCenterZ-900
+            // (z -350). All 13 positions sit inside the space
+            // box (local x −2550..−550, z −450..1550); slots
+            // 0–5 are unchanged from #257, so all 42 existing
+            // ordered pairs keep their exact positions
+            // (verified by comparison before this edit).
             if (from == to)
             {
                 to = PairADestinations[(int)from];
             }
             int slot = PairSlot(from, to);
-            float x = SpaceCenterX + (slot < 3 ? 800f : 200f)
+            float x = SpaceCenterX + (slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 12 ? SpaceCenterZ - 900f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -429,121 +486,48 @@ namespace Groundfire
             // Mars→Terran (unchanged), Nivelian→Mars,
             // Midorian→Nivelian, Pirate→Midorian (proposed,
             // nearest-lower neighbour, design §3).
+            // 2026-12-08 (build #260): the seven new worlds use
+            // their nearest-lower neighbour (Octopod→Pirate,
+            // Grey→Octopod, Bobolian→Grey, Ceti→Bobolian,
+            // Leonid→Ceti, Occular→Leonid, Old Ones→Occular) —
+            // proposed, design §3.
             return PairADestinations[(int)world];
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
-        /// first: Terran [(-750, 150) to Vossk, (-750, 950)
-        /// to Void, (-750, 1450) to Mars, (-1350, 150) to
-        /// Nivelian, (-1350, 950) to Midorian, (-1350, 1450)
-        /// to Pirate], Vossk [(19250, 150) to Terran,
-        /// (19250, 950) to Void, (19250, 1450) to Mars,
-        /// (18650, 150) to Nivelian, (18650, 950) to Midorian,
-        /// (18650, 1450) to Pirate], Void [(39250, 150) to
-        /// Vossk, (39250, 950) to Terran, (39250, 1450) to
-        /// Mars, (38650, 150) to Nivelian, (38650, 950) to
-        /// Midorian, (38650, 1450) to Pirate], Mars [(59250,
-        /// 150) to Terran, (59250, 950) to Vossk, (59250, 1450)
-        /// to Void, (58650, 150) to Nivelian, (58650, 950) to
-        /// Midorian, (58650, 1450) to Pirate], Nivelian
-        /// [(79250, 150) to Mars, (79250, 950) to Terran,
-        /// (79250, 1450) to Vossk, (78650, 150) to Void,
-        /// (78650, 950) to Midorian, (78650, 1450) to Pirate],
-        /// Midorian [(99250, 150) to Nivelian, (99250, 950) to
-        /// Terran, (99250, 1450) to Vossk, (98650, 150) to
-        /// Void, (98650, 950) to Mars, (98650, 1450) to Pirate],
-        /// Pirate [(119250, 150) to Midorian, (119250, 950) to
-        /// Terran, (119250, 1450) to Vossk, (118650, 150) to
-        /// Void, (118650, 950) to Mars, (118650, 1450) to
-        /// Nivelian]. The radar plots all of them (one ring
-        /// per world was the pre-#172 shape). The 42 calls are
-        /// explicit (not a loop) so the pair list stays
-        /// greppable and the DEST rows keep pair-A first.
+        /// first, then the remaining destinations in Homeworlds
+        /// order: 13 rings per world, 182 ordered pairs total.
+        /// 2026-12-08 (build #260): the per-world if-chains
+        /// (7 worlds × 6 calls) are replaced by this loop over
+        /// GalaxyTravel.Homeworlds — 14 worlds makes explicit
+        /// chains unmaintainable, and the loop produces exactly
+        /// the same 42 calls for the first 7 worlds (pair-A
+        /// first, then Homeworlds order — the same order the
+        /// chains listed). The radar plots all of them. The
+        /// DEST rows keep pair-A first.
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
-            if (world == WorldId.Terran)
+            // 2026-12-08 (build #260): table-driven — pair-A
+            // first, then every other world in Homeworlds
+            // order (GalaxyTravel.Homeworlds is the canonical
+            // order: Terran, Vossk, Void, Mars, Nivelian,
+            // Midorian, Pirate, Octopod, Grey, Bobolian, Ceti,
+            // Leonid, Occular, Old Ones).
+            Vector3[] positions = new Vector3[GalaxyTravel.Homeworlds.Length - 1];
+            int index = 0;
+            positions[index++] = InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
+            for (int i = 0; i < GalaxyTravel.Homeworlds.Length; i++)
             {
-                return new Vector3[]
+                WorldId other = GalaxyTravel.Homeworlds[i].Id;
+                if (other == world || other == InterWorldGatePairADestinationFor(world))
                 {
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Void),
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Mars),
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Nivelian),
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Midorian),
-                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Pirate),
-                };
+                    continue;
+                }
+                positions[index++] = InterWorldGatePositionForPair(world, other);
             }
-            if (world == WorldId.Vossk)
-            {
-                return new Vector3[]
-                {
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Void),
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Mars),
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Nivelian),
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Midorian),
-                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Pirate),
-                };
-            }
-            if (world == WorldId.Void)
-            {
-                return new Vector3[]
-                {
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Mars),
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Nivelian),
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Midorian),
-                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Pirate),
-                };
-            }
-            if (world == WorldId.Mars)
-            {
-                return new Vector3[]
-                {
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Void),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Nivelian),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Midorian),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Pirate),
-                };
-            }
-            if (world == WorldId.Nivelian)
-            {
-                return new Vector3[]
-                {
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Mars),
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Void),
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Midorian),
-                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Pirate),
-                };
-            }
-            if (world == WorldId.Midorian)
-            {
-                return new Vector3[]
-                {
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Nivelian),
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Void),
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Mars),
-                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Pirate),
-                };
-            }
-            return new Vector3[]
-            {
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Midorian),
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Terran),
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Vossk),
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Void),
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Mars),
-                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Nivelian),
-            };
+            return positions;
         }
 
         // The single-world forms below are the Terran<->Vossk
@@ -644,6 +628,17 @@ namespace Groundfire
         private Material nivelianGateDiscMat;
         private Material midorianGateDiscMat;
         private Material pirateGateDiscMat;
+        // 2026-12-08 (build #260 — seven new worlds): the new
+        // worlds' ground gate discs, pulsed in Update like the
+        // others (teal / grey / violet / orange / gold / lime /
+        // magenta — see WorldTheme.GateDiscColor).
+        private Material octopodGateDiscMat;
+        private Material greyGateDiscMat;
+        private Material bobolianGateDiscMat;
+        private Material cetiGateDiscMat;
+        private Material leonidGateDiscMat;
+        private Material occularGateDiscMat;
+        private Material oldOnesGateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -821,6 +816,148 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260 — seven new worlds): the new
+        // worlds' ground gates + light columns, built lazily by
+        // <World>World.EnsureBuilt like Pirate above. Same yaw
+        // and geometry — each gate faces its world's Dusthaven
+        // spawn the same way. GroundGatePositionFor routes
+        // through WorldOffsetFor: Octopod (140000, 300, 0),
+        // Grey (160000, 300, 0), Bobolian (180000, 300, 0),
+        // Ceti (200000, 300, 0), Leonid (220000, 300, 0),
+        // Occular (240000, 300, 0), Old Ones (260000, 300, 0).
+        private static bool s_octopodBuilt;
+
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureOctopod called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 octopodGate = GroundGatePositionFor(WorldId.Octopod);
+            BuildGate(octopodGate, GroundGateYaw, "JumpGateGroundOctopod", false, out instance.octopodGateDiscMat, WorldId.Octopod);
+            instance.BuildLightColumn(octopodGate, octopodGate.y, WorldId.Octopod);
+            s_octopodBuilt = true;
+        }
+
+        private static bool s_greyBuilt;
+
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureGrey called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 greyGate = GroundGatePositionFor(WorldId.Grey);
+            BuildGate(greyGate, GroundGateYaw, "JumpGateGroundGrey", false, out instance.greyGateDiscMat, WorldId.Grey);
+            instance.BuildLightColumn(greyGate, greyGate.y, WorldId.Grey);
+            s_greyBuilt = true;
+        }
+
+        private static bool s_bobolianBuilt;
+
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureBobolian called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 bobolianGate = GroundGatePositionFor(WorldId.Bobolian);
+            BuildGate(bobolianGate, GroundGateYaw, "JumpGateGroundBobolian", false, out instance.bobolianGateDiscMat, WorldId.Bobolian);
+            instance.BuildLightColumn(bobolianGate, bobolianGate.y, WorldId.Bobolian);
+            s_bobolianBuilt = true;
+        }
+
+        private static bool s_cetiBuilt;
+
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureCeti called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 cetiGate = GroundGatePositionFor(WorldId.Ceti);
+            BuildGate(cetiGate, GroundGateYaw, "JumpGateGroundCeti", false, out instance.cetiGateDiscMat, WorldId.Ceti);
+            instance.BuildLightColumn(cetiGate, cetiGate.y, WorldId.Ceti);
+            s_cetiBuilt = true;
+        }
+
+        private static bool s_leonidBuilt;
+
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureLeonid called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 leonidGate = GroundGatePositionFor(WorldId.Leonid);
+            BuildGate(leonidGate, GroundGateYaw, "JumpGateGroundLeonid", false, out instance.leonidGateDiscMat, WorldId.Leonid);
+            instance.BuildLightColumn(leonidGate, leonidGate.y, WorldId.Leonid);
+            s_leonidBuilt = true;
+        }
+
+        private static bool s_occularBuilt;
+
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureOccular called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 occularGate = GroundGatePositionFor(WorldId.Occular);
+            BuildGate(occularGate, GroundGateYaw, "JumpGateGroundOccular", false, out instance.occularGateDiscMat, WorldId.Occular);
+            instance.BuildLightColumn(occularGate, occularGate.y, WorldId.Occular);
+            s_occularBuilt = true;
+        }
+
+        private static bool s_oldOnesBuilt;
+
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureOldOnes called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 oldOnesGate = GroundGatePositionFor(WorldId.OldOnes);
+            BuildGate(oldOnesGate, GroundGateYaw, "JumpGateGroundOldOnes", false, out instance.oldOnesGateDiscMat, WorldId.OldOnes);
+            instance.BuildLightColumn(oldOnesGate, oldOnesGate.y, WorldId.OldOnes);
+            s_oldOnesBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -914,6 +1051,15 @@ namespace Groundfire
             PulseGateDisc(nivelianGateDiscMat, WorldId.Nivelian, Time.time, 0f);
             PulseGateDisc(midorianGateDiscMat, WorldId.Midorian, Time.time, 0f);
             PulseGateDisc(pirateGateDiscMat, WorldId.Pirate, Time.time, 0f);
+            // 2026-12-08 (build #260 — seven new worlds): the
+            // new worlds' ground gate discs, same pulse.
+            PulseGateDisc(octopodGateDiscMat, WorldId.Octopod, Time.time, 0f);
+            PulseGateDisc(greyGateDiscMat, WorldId.Grey, Time.time, 0f);
+            PulseGateDisc(bobolianGateDiscMat, WorldId.Bobolian, Time.time, 0f);
+            PulseGateDisc(cetiGateDiscMat, WorldId.Ceti, Time.time, 0f);
+            PulseGateDisc(leonidGateDiscMat, WorldId.Leonid, Time.time, 0f);
+            PulseGateDisc(occularGateDiscMat, WorldId.Occular, Time.time, 0f);
+            PulseGateDisc(oldOnesGateDiscMat, WorldId.OldOnes, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -1128,22 +1274,38 @@ namespace Groundfire
                 // diagnostic; per-world travel logs are a
                 // follow-up if Jesse wants device diagnostics
                 // for the new worlds).
+                // 2026-12-08 (build #260): the seven new worlds
+                // build lazily the same way.
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                     || (destination == WorldId.Void && !VoidWorld.IsBuilt)
                     || (destination == WorldId.Mars && !MarsWorld.IsBuilt)
                     || (destination == WorldId.Nivelian && !NivelianWorld.IsBuilt)
                     || (destination == WorldId.Midorian && !MidorianWorld.IsBuilt)
-                    || (destination == WorldId.Pirate && !PirateWorld.IsBuilt))
+                    || (destination == WorldId.Pirate && !PirateWorld.IsBuilt)
+                    || (destination == WorldId.Octopod && !OctopodWorld.IsBuilt)
+                    || (destination == WorldId.Grey && !GreyWorld.IsBuilt)
+                    || (destination == WorldId.Bobolian && !BobolianWorld.IsBuilt)
+                    || (destination == WorldId.Ceti && !CetiWorld.IsBuilt)
+                    || (destination == WorldId.Leonid && !LeonidWorld.IsBuilt)
+                    || (destination == WorldId.Occular && !OccularWorld.IsBuilt)
+                    || (destination == WorldId.OldOnes && !OldOnesWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
                     bool toNivelian = destination == WorldId.Nivelian;
                     bool toMidorian = destination == WorldId.Midorian;
                     bool toPirate = destination == WorldId.Pirate;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : "Vossk";
+                    bool toOctopod = destination == WorldId.Octopod;
+                    bool toGrey = destination == WorldId.Grey;
+                    bool toBobolian = destination == WorldId.Bobolian;
+                    bool toCeti = destination == WorldId.Ceti;
+                    bool toLeonid = destination == WorldId.Leonid;
+                    bool toOccular = destination == WorldId.Occular;
+                    bool toOldOnes = destination == WorldId.OldOnes;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1164,7 +1326,21 @@ namespace Groundfire
                                     ? MidorianWorld.LastBuildError ?? LoadingScreen.LastError
                                     : toPirate
                                         ? PirateWorld.LastBuildError ?? LoadingScreen.LastError
-                                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                                        : toOctopod
+                                            ? OctopodWorld.LastBuildError ?? LoadingScreen.LastError
+                                            : toGrey
+                                                ? GreyWorld.LastBuildError ?? LoadingScreen.LastError
+                                                : toBobolian
+                                                    ? BobolianWorld.LastBuildError ?? LoadingScreen.LastError
+                                                    : toCeti
+                                                        ? CetiWorld.LastBuildError ?? LoadingScreen.LastError
+                                                        : toLeonid
+                                                            ? LeonidWorld.LastBuildError ?? LoadingScreen.LastError
+                                                            : toOccular
+                                                                ? OccularWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                : toOldOnes
+                                                                    ? OldOnesWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                    : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -1178,7 +1354,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -1886,8 +2062,9 @@ namespace Groundfire
         // in-game space jumpgate visuals: each world's image is the
         // energy disc of every gate standing in that world. The
         // texture is looked up by the world the gate stands in, so
-        // all fifty-six BuildGate rings (7 ground + 7 return + 42
-        // inter-world) take their picture from the one call in
+        // 2026-12-08 (build #260): all two-hundred-ten BuildGate
+        // rings (14 ground + 14 return + 182 inter-world) take
+        // their picture from the one call in
         // BuildGate, and the mine return discs take theirs from
         // MineGateway. The torus, beacons, trigger, portal hold
         // and travel are untouched — visuals only.
@@ -1910,6 +2087,18 @@ namespace Groundfire
         private static Texture2D s_discTexNivelian;
         private static Texture2D s_discTexMidorian;
         private static Texture2D s_discTexPirate;
+        // 2026-12-08 (build #260): the seven new worlds'
+        // discs (JumpGateDiscOctopod / Grey / Bobolian / Ceti /
+        // Leonid / Occular / OldOnes — the #260 4k images,
+        // staged as Resources by the asset step; a missing
+        // texture falls back to the plain disc).
+        private static Texture2D s_discTexOctopod;
+        private static Texture2D s_discTexGrey;
+        private static Texture2D s_discTexBobolian;
+        private static Texture2D s_discTexCeti;
+        private static Texture2D s_discTexLeonid;
+        private static Texture2D s_discTexOccular;
+        private static Texture2D s_discTexOldOnes;
         private static bool s_discTexTriedTerran;
         private static bool s_discTexTriedVossk;
         private static bool s_discTexTriedVoid;
@@ -1917,6 +2106,13 @@ namespace Groundfire
         private static bool s_discTexTriedNivelian;
         private static bool s_discTexTriedMidorian;
         private static bool s_discTexTriedPirate;
+        private static bool s_discTexTriedOctopod;
+        private static bool s_discTexTriedGrey;
+        private static bool s_discTexTriedBobolian;
+        private static bool s_discTexTriedCeti;
+        private static bool s_discTexTriedLeonid;
+        private static bool s_discTexTriedOccular;
+        private static bool s_discTexTriedOldOnes;
 
         /// <summary>
         /// The world's jumpgate image, loaded once from Resources
@@ -1990,6 +2186,71 @@ namespace Groundfire
                     s_discTexTriedPirate = true;
                 }
                 return s_discTexPirate;
+            }
+            // 2026-12-08 (build #260): the seven new worlds'
+            // discs, same shape as Pirate above.
+            if (world == WorldId.Octopod)
+            {
+                if (!s_discTexTriedOctopod)
+                {
+                    s_discTexOctopod = Resources.Load<Texture2D>("JumpGates/JumpGateDiscOctopod");
+                    s_discTexTriedOctopod = true;
+                }
+                return s_discTexOctopod;
+            }
+            if (world == WorldId.Grey)
+            {
+                if (!s_discTexTriedGrey)
+                {
+                    s_discTexGrey = Resources.Load<Texture2D>("JumpGates/JumpGateDiscGrey");
+                    s_discTexTriedGrey = true;
+                }
+                return s_discTexGrey;
+            }
+            if (world == WorldId.Bobolian)
+            {
+                if (!s_discTexTriedBobolian)
+                {
+                    s_discTexBobolian = Resources.Load<Texture2D>("JumpGates/JumpGateDiscBobolian");
+                    s_discTexTriedBobolian = true;
+                }
+                return s_discTexBobolian;
+            }
+            if (world == WorldId.Ceti)
+            {
+                if (!s_discTexTriedCeti)
+                {
+                    s_discTexCeti = Resources.Load<Texture2D>("JumpGates/JumpGateDiscCeti");
+                    s_discTexTriedCeti = true;
+                }
+                return s_discTexCeti;
+            }
+            if (world == WorldId.Leonid)
+            {
+                if (!s_discTexTriedLeonid)
+                {
+                    s_discTexLeonid = Resources.Load<Texture2D>("JumpGates/JumpGateDiscLeonid");
+                    s_discTexTriedLeonid = true;
+                }
+                return s_discTexLeonid;
+            }
+            if (world == WorldId.Occular)
+            {
+                if (!s_discTexTriedOccular)
+                {
+                    s_discTexOccular = Resources.Load<Texture2D>("JumpGates/JumpGateDiscOccular");
+                    s_discTexTriedOccular = true;
+                }
+                return s_discTexOccular;
+            }
+            if (world == WorldId.OldOnes)
+            {
+                if (!s_discTexTriedOldOnes)
+                {
+                    s_discTexOldOnes = Resources.Load<Texture2D>("JumpGates/JumpGateDiscOldOnes");
+                    s_discTexTriedOldOnes = true;
+                }
+                return s_discTexOldOnes;
             }
             if (!s_discTexTriedTerran)
             {
@@ -2198,7 +2459,8 @@ namespace Groundfire
         // image (Resources/JumpGates/JumpGateEmblem… — Jesse's
         // own emblem art, cropped from the gate renders, not a
         // download). One plaque per BuildGate gate, per-world like
-        // the disc texture, so all fifty-six gates carry their world's
+        // 2026-12-08 (build #260): the disc texture, so all
+        // two-hundred-ten gates carry their world's
         // emblem.
         //
         // PLACEMENT (build #153, ring restored build #196): the
@@ -2240,6 +2502,18 @@ namespace Groundfire
         private static Texture2D s_emblemTexNivelian;
         private static Texture2D s_emblemTexMidorian;
         private static Texture2D s_emblemTexPirate;
+        // 2026-12-08 (build #260): the seven new worlds'
+        // emblems (JumpGateEmblemOctopod / Grey / Bobolian /
+        // Ceti / Leonid / Occular / OldOnes — the #260 emblem
+        // crops, staged as Resources by the asset step; a
+        // missing texture means no plaque, never a broken gate).
+        private static Texture2D s_emblemTexOctopod;
+        private static Texture2D s_emblemTexGrey;
+        private static Texture2D s_emblemTexBobolian;
+        private static Texture2D s_emblemTexCeti;
+        private static Texture2D s_emblemTexLeonid;
+        private static Texture2D s_emblemTexOccular;
+        private static Texture2D s_emblemTexOldOnes;
         private static bool s_emblemTexTriedTerran;
         private static bool s_emblemTexTriedVossk;
         private static bool s_emblemTexTriedVoid;
@@ -2247,6 +2521,13 @@ namespace Groundfire
         private static bool s_emblemTexTriedNivelian;
         private static bool s_emblemTexTriedMidorian;
         private static bool s_emblemTexTriedPirate;
+        private static bool s_emblemTexTriedOctopod;
+        private static bool s_emblemTexTriedGrey;
+        private static bool s_emblemTexTriedBobolian;
+        private static bool s_emblemTexTriedCeti;
+        private static bool s_emblemTexTriedLeonid;
+        private static bool s_emblemTexTriedOccular;
+        private static bool s_emblemTexTriedOldOnes;
 
         /// <summary>
         /// The world's emblem crop, loaded once from Resources
@@ -2319,6 +2600,71 @@ namespace Groundfire
                     s_emblemTexTriedPirate = true;
                 }
                 return s_emblemTexPirate;
+            }
+            // 2026-12-08 (build #260): the seven new worlds'
+            // emblems, same shape as Pirate above.
+            if (world == WorldId.Octopod)
+            {
+                if (!s_emblemTexTriedOctopod)
+                {
+                    s_emblemTexOctopod = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemOctopod");
+                    s_emblemTexTriedOctopod = true;
+                }
+                return s_emblemTexOctopod;
+            }
+            if (world == WorldId.Grey)
+            {
+                if (!s_emblemTexTriedGrey)
+                {
+                    s_emblemTexGrey = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemGrey");
+                    s_emblemTexTriedGrey = true;
+                }
+                return s_emblemTexGrey;
+            }
+            if (world == WorldId.Bobolian)
+            {
+                if (!s_emblemTexTriedBobolian)
+                {
+                    s_emblemTexBobolian = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemBobolian");
+                    s_emblemTexTriedBobolian = true;
+                }
+                return s_emblemTexBobolian;
+            }
+            if (world == WorldId.Ceti)
+            {
+                if (!s_emblemTexTriedCeti)
+                {
+                    s_emblemTexCeti = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemCeti");
+                    s_emblemTexTriedCeti = true;
+                }
+                return s_emblemTexCeti;
+            }
+            if (world == WorldId.Leonid)
+            {
+                if (!s_emblemTexTriedLeonid)
+                {
+                    s_emblemTexLeonid = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemLeonid");
+                    s_emblemTexTriedLeonid = true;
+                }
+                return s_emblemTexLeonid;
+            }
+            if (world == WorldId.Occular)
+            {
+                if (!s_emblemTexTriedOccular)
+                {
+                    s_emblemTexOccular = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemOccular");
+                    s_emblemTexTriedOccular = true;
+                }
+                return s_emblemTexOccular;
+            }
+            if (world == WorldId.OldOnes)
+            {
+                if (!s_emblemTexTriedOldOnes)
+                {
+                    s_emblemTexOldOnes = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemOldOnes");
+                    s_emblemTexTriedOldOnes = true;
+                }
+                return s_emblemTexOldOnes;
             }
             if (!s_emblemTexTriedTerran)
             {

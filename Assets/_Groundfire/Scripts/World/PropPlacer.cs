@@ -318,6 +318,153 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260): scatters the Octopod props (same
+        // seed, teal-shifted through ThemeColor's 188-degree hue). Same pattern as EnsureNivelian,
+        // +140,000 m X.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureOctopod before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerOctopod");
+            instance.ScatterForWorld(go.transform, WorldData.OctopodOffsetX, "Octopod");
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the Grey props (same
+        // seed, desaturated through ThemeColor's Grey branch (no hue — grey)). Same pattern as EnsureNivelian,
+        // +160,000 m X.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureGrey before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerGrey");
+            instance.ScatterForWorld(go.transform, WorldData.GreyOffsetX, "Grey");
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the Bobolian props (same
+        // seed, violet-shifted through ThemeColor's 262-degree hue). Same pattern as EnsureNivelian,
+        // +180,000 m X.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureBobolian before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerBobolian");
+            instance.ScatterForWorld(go.transform, WorldData.BobolianOffsetX, "Bobolian");
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the Ceti props (same
+        // seed, orange-shifted through ThemeColor's 30-degree hue). Same pattern as EnsureNivelian,
+        // +200,000 m X.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureCeti before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerCeti");
+            instance.ScatterForWorld(go.transform, WorldData.CetiOffsetX, "Ceti");
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the Leonid props (same
+        // seed, gold-shifted through ThemeColor's 45-degree hue). Same pattern as EnsureNivelian,
+        // +220,000 m X.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureLeonid before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerLeonid");
+            instance.ScatterForWorld(go.transform, WorldData.LeonidOffsetX, "Leonid");
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the Occular props (same
+        // seed, lime-shifted through ThemeColor's 85-degree hue). Same pattern as EnsureNivelian,
+        // +240,000 m X.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureOccular before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerOccular");
+            instance.ScatterForWorld(go.transform, WorldData.OccularOffsetX, "Occular");
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): scatters the OldOnes props (same
+        // seed, magenta-shifted through ThemeColor's 300-degree hue). Same pattern as EnsureNivelian,
+        // +260,000 m X.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureOldOnes before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerOldOnes");
+            instance.ScatterForWorld(go.transform, WorldData.OldOnesOffsetX, "OldOnes");
+            s_oldOnesBuilt = true;
+        }
+
         private void ScatterMars(Transform parent, float offsetX, string nameSuffix)
         {
             System.Random rng = new System.Random(WorldData.TerrainSeed);

@@ -651,6 +651,16 @@ namespace Groundfire
         private Material waterMaterialNivelian;
         private Material waterMaterialMidorian;
         private Material waterMaterialPirate;
+        // 2026-12-08 (build #260): one water material instance
+        // per new world (same recipe, own colour) so Update can
+        // scroll all twelve oceans.
+        private Material waterMaterialOctopod;
+        private Material waterMaterialGrey;
+        private Material waterMaterialBobolian;
+        private Material waterMaterialCeti;
+        private Material waterMaterialLeonid;
+        private Material waterMaterialOccular;
+        private Material waterMaterialOldOnes;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -668,6 +678,17 @@ namespace Groundfire
         private static readonly Color UnderwaterFogNivelian = new Color(0.02f, 0.08f, 0.25f);
         private static readonly Color UnderwaterFogMidorian = new Color(0.12f, 0.10f, 0.02f);
         private static readonly Color UnderwaterFogPirate = new Color(0.16f, 0.03f, 0.03f);
+        // 2026-12-08 (build #260): the new oceans are teal /
+        // grey-blue / violet / orange / gold / lime / magenta
+        // underwater too (design #260 §7 — each world's water
+        // tint is its canonical colour).
+        private static readonly Color UnderwaterFogOctopod = new Color(0.02f, 0.12f, 0.13f);
+        private static readonly Color UnderwaterFogGrey = new Color(0.10f, 0.11f, 0.12f);
+        private static readonly Color UnderwaterFogBobolian = new Color(0.08f, 0.05f, 0.16f);
+        private static readonly Color UnderwaterFogCeti = new Color(0.16f, 0.09f, 0.02f);
+        private static readonly Color UnderwaterFogLeonid = new Color(0.14f, 0.11f, 0.02f);
+        private static readonly Color UnderwaterFogOccular = new Color(0.08f, 0.13f, 0.02f);
+        private static readonly Color UnderwaterFogOldOnes = new Color(0.13f, 0.04f, 0.16f);
 
         // 2026-12-08 (build #257): underwater fog + ambient per
         // world, following the camera's world (see UpdateEnvironment).
@@ -677,6 +698,14 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return UnderwaterFogNivelian;
             if (world == WorldId.Midorian) return UnderwaterFogMidorian;
             if (world == WorldId.Pirate) return UnderwaterFogPirate;
+            // 2026-12-08 (build #260): the seven new worlds.
+            if (world == WorldId.Octopod) return UnderwaterFogOctopod;
+            if (world == WorldId.Grey) return UnderwaterFogGrey;
+            if (world == WorldId.Bobolian) return UnderwaterFogBobolian;
+            if (world == WorldId.Ceti) return UnderwaterFogCeti;
+            if (world == WorldId.Leonid) return UnderwaterFogLeonid;
+            if (world == WorldId.Occular) return UnderwaterFogOccular;
+            if (world == WorldId.OldOnes) return UnderwaterFogOldOnes;
             return UnderwaterFog;
         }
 
@@ -686,6 +715,14 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return new Color(0.02f, 0.06f, 0.18f);
             if (world == WorldId.Midorian) return new Color(0.10f, 0.08f, 0.02f);
             if (world == WorldId.Pirate) return new Color(0.12f, 0.02f, 0.02f);
+            // 2026-12-08 (build #260): the seven new worlds.
+            if (world == WorldId.Octopod) return new Color(0.02f, 0.10f, 0.11f);
+            if (world == WorldId.Grey) return new Color(0.08f, 0.09f, 0.10f);
+            if (world == WorldId.Bobolian) return new Color(0.06f, 0.04f, 0.14f);
+            if (world == WorldId.Ceti) return new Color(0.14f, 0.08f, 0.02f);
+            if (world == WorldId.Leonid) return new Color(0.12f, 0.10f, 0.02f);
+            if (world == WorldId.Occular) return new Color(0.07f, 0.11f, 0.02f);
+            if (world == WorldId.OldOnes) return new Color(0.11f, 0.03f, 0.14f);
             return new Color(0.02f, 0.06f, 0.12f);
         }
 
@@ -695,6 +732,14 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return new Color(0.02f, 0.05f, 0.14f);
             if (world == WorldId.Midorian) return new Color(0.08f, 0.07f, 0.02f);
             if (world == WorldId.Pirate) return new Color(0.10f, 0.02f, 0.02f);
+            // 2026-12-08 (build #260): the seven new worlds.
+            if (world == WorldId.Octopod) return new Color(0.02f, 0.08f, 0.09f);
+            if (world == WorldId.Grey) return new Color(0.07f, 0.07f, 0.08f);
+            if (world == WorldId.Bobolian) return new Color(0.05f, 0.03f, 0.12f);
+            if (world == WorldId.Ceti) return new Color(0.12f, 0.07f, 0.02f);
+            if (world == WorldId.Leonid) return new Color(0.10f, 0.08f, 0.02f);
+            if (world == WorldId.Occular) return new Color(0.06f, 0.09f, 0.02f);
+            if (world == WorldId.OldOnes) return new Color(0.09f, 0.03f, 0.12f);
             return new Color(0.02f, 0.05f, 0.10f);
         }
 
@@ -704,6 +749,14 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return new Color(0.01f, 0.02f, 0.06f);
             if (world == WorldId.Midorian) return new Color(0.04f, 0.03f, 0.01f);
             if (world == WorldId.Pirate) return new Color(0.05f, 0.01f, 0.01f);
+            // 2026-12-08 (build #260): the seven new worlds.
+            if (world == WorldId.Octopod) return new Color(0.01f, 0.03f, 0.04f);
+            if (world == WorldId.Grey) return new Color(0.03f, 0.03f, 0.03f);
+            if (world == WorldId.Bobolian) return new Color(0.02f, 0.01f, 0.05f);
+            if (world == WorldId.Ceti) return new Color(0.05f, 0.03f, 0.01f);
+            if (world == WorldId.Leonid) return new Color(0.04f, 0.03f, 0.01f);
+            if (world == WorldId.Occular) return new Color(0.02f, 0.04f, 0.01f);
+            if (world == WorldId.OldOnes) return new Color(0.04f, 0.01f, 0.05f);
             return new Color(0.01f, 0.02f, 0.04f);
         }
         private const float UnderwaterFogStart = 0f;
@@ -918,6 +971,237 @@ namespace Groundfire
             BuildGuideBeacons(offsetX, "Pirate");
             OceanFishing pirateFishing = gameObject.AddComponent<OceanFishing>();
             pirateFishing.World = WorldId.Pirate;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Octopod ocean
+        // at +140,000 m X, teal water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureOctopod before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOctopodWorld();
+            s_octopodBuilt = true;
+        }
+
+        private void BuildOctopodWorld()
+        {
+            float offsetX = WorldData.OctopodOffsetX;
+            BuildWater(offsetX, "Octopod");
+            BuildSeabedExtension(offsetX, "Octopod");
+            BuildBridge(offsetX, "Octopod");
+            BuildRig(offsetX, "Octopod", TownId.OctopodOilRig);
+            BuildWaterStation(offsetX, "Octopod", TownId.OctopodWaterStation);
+            BuildGuideBeacons(offsetX, "Octopod");
+            OceanFishing octopodFishing = gameObject.AddComponent<OceanFishing>();
+            octopodFishing.World = WorldId.Octopod;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Grey ocean
+        // at +160,000 m X, grey-blue water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureGrey before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildGreyWorld();
+            s_greyBuilt = true;
+        }
+
+        private void BuildGreyWorld()
+        {
+            float offsetX = WorldData.GreyOffsetX;
+            BuildWater(offsetX, "Grey");
+            BuildSeabedExtension(offsetX, "Grey");
+            BuildBridge(offsetX, "Grey");
+            BuildRig(offsetX, "Grey", TownId.GreyOilRig);
+            BuildWaterStation(offsetX, "Grey", TownId.GreyWaterStation);
+            BuildGuideBeacons(offsetX, "Grey");
+            OceanFishing greyFishing = gameObject.AddComponent<OceanFishing>();
+            greyFishing.World = WorldId.Grey;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Bobolian ocean
+        // at +180,000 m X, violet water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureBobolian before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildBobolianWorld();
+            s_bobolianBuilt = true;
+        }
+
+        private void BuildBobolianWorld()
+        {
+            float offsetX = WorldData.BobolianOffsetX;
+            BuildWater(offsetX, "Bobolian");
+            BuildSeabedExtension(offsetX, "Bobolian");
+            BuildBridge(offsetX, "Bobolian");
+            BuildRig(offsetX, "Bobolian", TownId.BobolianOilRig);
+            BuildWaterStation(offsetX, "Bobolian", TownId.BobolianWaterStation);
+            BuildGuideBeacons(offsetX, "Bobolian");
+            OceanFishing bobolianFishing = gameObject.AddComponent<OceanFishing>();
+            bobolianFishing.World = WorldId.Bobolian;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Ceti ocean
+        // at +200,000 m X, orange water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureCeti before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildCetiWorld();
+            s_cetiBuilt = true;
+        }
+
+        private void BuildCetiWorld()
+        {
+            float offsetX = WorldData.CetiOffsetX;
+            BuildWater(offsetX, "Ceti");
+            BuildSeabedExtension(offsetX, "Ceti");
+            BuildBridge(offsetX, "Ceti");
+            BuildRig(offsetX, "Ceti", TownId.CetiOilRig);
+            BuildWaterStation(offsetX, "Ceti", TownId.CetiWaterStation);
+            BuildGuideBeacons(offsetX, "Ceti");
+            OceanFishing cetiFishing = gameObject.AddComponent<OceanFishing>();
+            cetiFishing.World = WorldId.Ceti;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Leonid ocean
+        // at +220,000 m X, gold water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureLeonid before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildLeonidWorld();
+            s_leonidBuilt = true;
+        }
+
+        private void BuildLeonidWorld()
+        {
+            float offsetX = WorldData.LeonidOffsetX;
+            BuildWater(offsetX, "Leonid");
+            BuildSeabedExtension(offsetX, "Leonid");
+            BuildBridge(offsetX, "Leonid");
+            BuildRig(offsetX, "Leonid", TownId.LeonidOilRig);
+            BuildWaterStation(offsetX, "Leonid", TownId.LeonidWaterStation);
+            BuildGuideBeacons(offsetX, "Leonid");
+            OceanFishing leonidFishing = gameObject.AddComponent<OceanFishing>();
+            leonidFishing.World = WorldId.Leonid;
+        }
+
+        // 2026-12-08 (build #260): builds the whole Occular ocean
+        // at +240,000 m X, lime water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureOccular before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOccularWorld();
+            s_occularBuilt = true;
+        }
+
+        private void BuildOccularWorld()
+        {
+            float offsetX = WorldData.OccularOffsetX;
+            BuildWater(offsetX, "Occular");
+            BuildSeabedExtension(offsetX, "Occular");
+            BuildBridge(offsetX, "Occular");
+            BuildRig(offsetX, "Occular", TownId.OccularOilRig);
+            BuildWaterStation(offsetX, "Occular", TownId.OccularWaterStation);
+            BuildGuideBeacons(offsetX, "Occular");
+            OceanFishing occularFishing = gameObject.AddComponent<OceanFishing>();
+            occularFishing.World = WorldId.Occular;
+        }
+
+        // 2026-12-08 (build #260): builds the whole OldOnes ocean
+        // at +260,000 m X, magenta water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureOldOnes before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOldOnesWorld();
+            s_oldOnesBuilt = true;
+        }
+
+        private void BuildOldOnesWorld()
+        {
+            float offsetX = WorldData.OldOnesOffsetX;
+            BuildWater(offsetX, "OldOnes");
+            BuildSeabedExtension(offsetX, "OldOnes");
+            BuildBridge(offsetX, "OldOnes");
+            BuildRig(offsetX, "OldOnes", TownId.OldOnesOilRig);
+            BuildWaterStation(offsetX, "OldOnes", TownId.OldOnesWaterStation);
+            BuildGuideBeacons(offsetX, "OldOnes");
+            OceanFishing oldOnesFishing = gameObject.AddComponent<OceanFishing>();
+            oldOnesFishing.World = WorldId.OldOnes;
         }
 
         // 2026-12-05 (build #146 — Void homeworld): builds the
@@ -1432,6 +1716,40 @@ namespace Groundfire
             {
                 return new Color(0.55f, 0.08f, 0.08f);
             }
+            // 2026-12-08 (build #260): one water colour per new
+            // world — each world's canonical colour (design #260
+            // §7): Octopod teal #17B6C4, Grey grey-blue, Bobolian
+            // violet #7048E8, Ceti orange #FF8C1A, Leonid gold
+            // #E6B800, Occular lime #8FD400, Old Ones magenta
+            // #D633FF.
+            if (world == WorldId.Octopod)
+            {
+                return new Color(0.09f, 0.55f, 0.60f);
+            }
+            if (world == WorldId.Grey)
+            {
+                return new Color(0.35f, 0.38f, 0.42f);
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return new Color(0.35f, 0.25f, 0.70f);
+            }
+            if (world == WorldId.Ceti)
+            {
+                return new Color(0.80f, 0.45f, 0.10f);
+            }
+            if (world == WorldId.Leonid)
+            {
+                return new Color(0.70f, 0.55f, 0.05f);
+            }
+            if (world == WorldId.Occular)
+            {
+                return new Color(0.45f, 0.65f, 0.05f);
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return new Color(0.65f, 0.20f, 0.80f);
+            }
             return new Color(0.04f, 0.22f, 0.45f);
         }
 
@@ -1498,6 +1816,39 @@ namespace Groundfire
             else if (world == WorldId.Pirate)
             {
                 waterMaterialPirate = mat;
+            }
+            // 2026-12-08 (build #260): one material instance per
+            // new world, so Update scrolls all twelve oceans. The
+            // world itself already routes by WorldForX (build #257
+            // fixed the old offsetX==0 ? Terran : Vossk binary) —
+            // no routing change here, only storage.
+            else if (world == WorldId.Octopod)
+            {
+                waterMaterialOctopod = mat;
+            }
+            else if (world == WorldId.Grey)
+            {
+                waterMaterialGrey = mat;
+            }
+            else if (world == WorldId.Bobolian)
+            {
+                waterMaterialBobolian = mat;
+            }
+            else if (world == WorldId.Ceti)
+            {
+                waterMaterialCeti = mat;
+            }
+            else if (world == WorldId.Leonid)
+            {
+                waterMaterialLeonid = mat;
+            }
+            else if (world == WorldId.Occular)
+            {
+                waterMaterialOccular = mat;
+            }
+            else if (world == WorldId.OldOnes)
+            {
+                waterMaterialOldOnes = mat;
             }
 
             BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
@@ -2423,8 +2774,13 @@ namespace Groundfire
             // (one shared offset — the two materials are identical).
             // 2026-12-08 (build #257): all five oceans scroll
             // together on the same shared offset.
+            // 2026-12-08 (build #260): all twelve oceans scroll
+            // together on the same shared offset.
             if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null
-                || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null)
+                || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null
+                || waterMaterialOctopod != null || waterMaterialGrey != null || waterMaterialBobolian != null
+                || waterMaterialCeti != null || waterMaterialLeonid != null || waterMaterialOccular != null
+                || waterMaterialOldOnes != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -2448,6 +2804,35 @@ namespace Groundfire
                 if (waterMaterialPirate != null)
                 {
                     waterMaterialPirate.mainTextureOffset = offset;
+                }
+                // 2026-12-08 (build #260): the seven new oceans.
+                if (waterMaterialOctopod != null)
+                {
+                    waterMaterialOctopod.mainTextureOffset = offset;
+                }
+                if (waterMaterialGrey != null)
+                {
+                    waterMaterialGrey.mainTextureOffset = offset;
+                }
+                if (waterMaterialBobolian != null)
+                {
+                    waterMaterialBobolian.mainTextureOffset = offset;
+                }
+                if (waterMaterialCeti != null)
+                {
+                    waterMaterialCeti.mainTextureOffset = offset;
+                }
+                if (waterMaterialLeonid != null)
+                {
+                    waterMaterialLeonid.mainTextureOffset = offset;
+                }
+                if (waterMaterialOccular != null)
+                {
+                    waterMaterialOccular.mainTextureOffset = offset;
+                }
+                if (waterMaterialOldOnes != null)
+                {
+                    waterMaterialOldOnes.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise

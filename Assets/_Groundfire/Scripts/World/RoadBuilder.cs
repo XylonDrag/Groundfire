@@ -162,6 +162,32 @@ namespace Groundfire
         private static readonly Vector2[][] MidorianRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.MidorianOffsetX);
 
+        // 2026-12-08 (build #260): the same road graph at
+        // +140,000 m X (Octopod) through +260,000 m X (Old Ones) —
+        // every polyline offset, same shapes. The seven new worlds
+        // use the standard 8-town layout (Pirate's 16-town
+        // intersecting roads are NOT copied).
+        private static readonly Vector2[][] OctopodRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.OctopodOffsetX);
+
+        private static readonly Vector2[][] GreyRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.GreyOffsetX);
+
+        private static readonly Vector2[][] BobolianRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.BobolianOffsetX);
+
+        private static readonly Vector2[][] CetiRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.CetiOffsetX);
+
+        private static readonly Vector2[][] LeonidRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.LeonidOffsetX);
+
+        private static readonly Vector2[][] OccularRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.OccularOffsetX);
+
+        private static readonly Vector2[][] OldOnesRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.OldOnesOffsetX);
+
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -317,6 +343,36 @@ namespace Groundfire
             if (world == WorldId.Pirate)
             {
                 return PirateRoadPolylines;
+            }
+            // 2026-12-08 (build #260): the seven new worlds' road
+            // graphs (same Terran graph, offset per world).
+            if (world == WorldId.Octopod)
+            {
+                return OctopodRoadPolylines;
+            }
+            if (world == WorldId.Grey)
+            {
+                return GreyRoadPolylines;
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return BobolianRoadPolylines;
+            }
+            if (world == WorldId.Ceti)
+            {
+                return CetiRoadPolylines;
+            }
+            if (world == WorldId.Leonid)
+            {
+                return LeonidRoadPolylines;
+            }
+            if (world == WorldId.Occular)
+            {
+                return OccularRoadPolylines;
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return OldOnesRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -489,6 +545,167 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260): builds the Octopod roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureOctopod before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderOctopod");
+            instance.BuildRoadsForWorld(go.transform, OctopodRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Octopod), "Octopod", WorldId.Octopod);
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the Grey roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureGrey before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderGrey");
+            instance.BuildRoadsForWorld(go.transform, GreyRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Grey), "Grey", WorldId.Grey);
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the Bobolian roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureBobolian before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderBobolian");
+            instance.BuildRoadsForWorld(go.transform, BobolianRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Bobolian), "Bobolian", WorldId.Bobolian);
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the Ceti roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureCeti before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderCeti");
+            instance.BuildRoadsForWorld(go.transform, CetiRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Ceti), "Ceti", WorldId.Ceti);
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the Leonid roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureLeonid before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderLeonid");
+            instance.BuildRoadsForWorld(go.transform, LeonidRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Leonid), "Leonid", WorldId.Leonid);
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the Occular roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureOccular before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderOccular");
+            instance.BuildRoadsForWorld(go.transform, OccularRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Occular), "Occular", WorldId.Occular);
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the OldOnes roads (the
+        // standard Terran graph at the world's offset, 8 ground
+        // towns, same pattern as EnsureNivelian). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureOldOnes before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderOldOnes");
+            instance.BuildRoadsForWorld(go.transform, OldOnesRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.OldOnes), "OldOnes", WorldId.OldOnes);
+            s_oldOnesBuilt = true;
+        }
+
         public static bool IsOnRoad(Vector3 pos)
         {
             return DistanceToRoad(pos) <= RoadWidth * 0.5f;
@@ -657,6 +874,93 @@ namespace Groundfire
             DrivewayPoints(TownId.PirateEdwardLow),
         };
 
+        // 2026-12-08 (build #260): the seven new worlds' driveways
+        // (8 per world — DrivewayPoints is world-aware: TownPos +
+        // ArriveDir, extended with the new cases by #260).
+        private static readonly Vector2[][] OctopodDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.OctopodJinetali),
+            DrivewayPoints(TownId.OctopodOctavia),
+            DrivewayPoints(TownId.OctopodInkara),
+            DrivewayPoints(TownId.OctopodTentara),
+            DrivewayPoints(TownId.OctopodCephala),
+            DrivewayPoints(TownId.OctopodKrakara),
+            DrivewayPoints(TownId.OctopodNautila),
+            DrivewayPoints(TownId.OctopodAbyssa),
+        };
+
+        private static readonly Vector2[][] GreyDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.GreyTorus),
+            DrivewayPoints(TownId.GreyKhador),
+            DrivewayPoints(TownId.GreyFeknor),
+            DrivewayPoints(TownId.GreyNetor),
+            DrivewayPoints(TownId.GreyZeta),
+            DrivewayPoints(TownId.GreyRoswell),
+            DrivewayPoints(TownId.GreyGreya),
+            DrivewayPoints(TownId.GreySaucer),
+        };
+
+        private static readonly Vector2[][] BobolianDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.BobolianZoboon),
+            DrivewayPoints(TownId.BobolianJakk),
+            DrivewayPoints(TownId.BobolianUmnar),
+            DrivewayPoints(TownId.BobolianBobolia),
+            DrivewayPoints(TownId.BobolianTrada),
+            DrivewayPoints(TownId.BobolianBazaar),
+            DrivewayPoints(TownId.BobolianGrumpa),
+            DrivewayPoints(TownId.BobolianMercha),
+        };
+
+        private static readonly Vector2[][] CetiDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.CetiKoiss),
+            DrivewayPoints(TownId.CetiHydra),
+            DrivewayPoints(TownId.CetiWhala),
+            DrivewayPoints(TownId.CetiCetia),
+            DrivewayPoints(TownId.CetiCoral),
+            DrivewayPoints(TownId.CetiPearl),
+            DrivewayPoints(TownId.CetiTidea),
+            DrivewayPoints(TownId.CetiMarina),
+        };
+
+        private static readonly Vector2[][] LeonidDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.LeonidLion),
+            DrivewayPoints(TownId.LeonidTiger),
+            DrivewayPoints(TownId.LeonidLeopard),
+            DrivewayPoints(TownId.LeonidJaguar),
+            DrivewayPoints(TownId.LeonidCheetah),
+            DrivewayPoints(TownId.LeonidPanther),
+            DrivewayPoints(TownId.LeonidLynx),
+            DrivewayPoints(TownId.LeonidPuma),
+        };
+
+        private static readonly Vector2[][] OccularDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.OccularOcula),
+            DrivewayPoints(TownId.OccularIris),
+            DrivewayPoints(TownId.OccularPupil),
+            DrivewayPoints(TownId.OccularRetina),
+            DrivewayPoints(TownId.OccularOptica),
+            DrivewayPoints(TownId.OccularLens),
+            DrivewayPoints(TownId.OccularVista),
+            DrivewayPoints(TownId.OccularGaze),
+        };
+
+        private static readonly Vector2[][] OldOnesDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.OldOnesCitadel),
+            DrivewayPoints(TownId.OldOnesRelic),
+            DrivewayPoints(TownId.OldOnesElder),
+            DrivewayPoints(TownId.OldOnesMonolith),
+            DrivewayPoints(TownId.OldOnesCache),
+            DrivewayPoints(TownId.OldOnesPrecursor),
+            DrivewayPoints(TownId.OldOnesRuin),
+            DrivewayPoints(TownId.OldOnesAncient),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -705,6 +1009,36 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            // 2026-12-08 (build #260): the seven new worlds'
+            // driveways — same nearest-wins rule.
+            foreach (Vector2[] poly in OctopodDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in GreyDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in BobolianDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in CetiDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in LeonidDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in OccularDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in OldOnesDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
@@ -748,6 +1082,36 @@ namespace Groundfire
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
             foreach (Vector2[] poly in PirateRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            // 2026-12-08 (build #260): the seven new worlds' road
+            // graphs — same nearest-wins rule.
+            foreach (Vector2[] poly in OctopodRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in GreyRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in BobolianRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in CetiRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in LeonidRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in OccularRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in OldOnesRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }

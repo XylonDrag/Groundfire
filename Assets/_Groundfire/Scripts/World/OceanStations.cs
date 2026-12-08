@@ -141,6 +141,188 @@ namespace Groundfire
             new StationDef(TownId.VosskDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.WorldOffset),
         };
 
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +140,000 m X (positions are the Terran positions
+        // + OctopodOffset — the same rule TownPos uses for the
+        // Octopod towns). Same build, same palette (ThemeColor's
+        // Octopod branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] OctopodStations = new StationDef[]
+        {
+            new StationDef(TownId.OctopodWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodWaterStationEast, WorldData.WaterStationEastPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodWaterStationWest, WorldData.WaterStationWestPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationEast, WorldData.DeepStationEastPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationWest, WorldData.DeepStationWestPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OctopodOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +160,000 m X (positions are the Terran positions
+        // + GreyOffset — the same rule TownPos uses for the
+        // Grey towns). Same build, same palette (ThemeColor's
+        // Grey branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] GreyStations = new StationDef[]
+        {
+            new StationDef(TownId.GreyWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyWaterStationEast, WorldData.WaterStationEastPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyWaterStationWest, WorldData.WaterStationWestPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationEast, WorldData.DeepStationEastPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationWest, WorldData.DeepStationWestPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.GreyOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +180,000 m X (positions are the Terran positions
+        // + BobolianOffset — the same rule TownPos uses for the
+        // Bobolian towns). Same build, same palette (ThemeColor's
+        // Bobolian branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] BobolianStations = new StationDef[]
+        {
+            new StationDef(TownId.BobolianWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianWaterStationEast, WorldData.WaterStationEastPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianWaterStationWest, WorldData.WaterStationWestPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationEast, WorldData.DeepStationEastPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationWest, WorldData.DeepStationWestPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.BobolianOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +200,000 m X (positions are the Terran positions
+        // + CetiOffset — the same rule TownPos uses for the
+        // Ceti towns). Same build, same palette (ThemeColor's
+        // Ceti branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] CetiStations = new StationDef[]
+        {
+            new StationDef(TownId.CetiWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiWaterStationEast, WorldData.WaterStationEastPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiWaterStationWest, WorldData.WaterStationWestPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationEast, WorldData.DeepStationEastPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationWest, WorldData.DeepStationWestPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.CetiOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +220,000 m X (positions are the Terran positions
+        // + LeonidOffset — the same rule TownPos uses for the
+        // Leonid towns). Same build, same palette (ThemeColor's
+        // Leonid branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] LeonidStations = new StationDef[]
+        {
+            new StationDef(TownId.LeonidWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidWaterStationEast, WorldData.WaterStationEastPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidWaterStationWest, WorldData.WaterStationWestPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationEast, WorldData.DeepStationEastPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationWest, WorldData.DeepStationWestPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.LeonidOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +240,000 m X (positions are the Terran positions
+        // + OccularOffset — the same rule TownPos uses for the
+        // Occular towns). Same build, same palette (ThemeColor's
+        // Occular branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] OccularStations = new StationDef[]
+        {
+            new StationDef(TownId.OccularWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularWaterStationEast, WorldData.WaterStationEastPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularWaterStationWest, WorldData.WaterStationWestPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationEast, WorldData.DeepStationEastPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationWest, WorldData.DeepStationWestPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OccularOffset),
+        };
+
+        // 2026-12-08 (build #260): the same eight side/deep
+        // stations at
+        // +260,000 m X (positions are the Terran positions
+        // + OldOnesOffset — the same rule TownPos uses for the
+        // OldOnes towns). Same build, same palette (ThemeColor's
+        // OldOnes branch greens/blues them per world). NOTE: #257
+        // added NO per-world Ensure to this file (Nivelian /
+        // Midorian / Pirate have none — DeepOceanMissions and
+        // WorldMapUI both note the gap), so the seven #260
+        // Ensure<World> methods below are the FIRST per-new-world
+        // entries here; they follow the EnsureVossk pattern
+        // exactly. Wiring (which coordinator calls them) is the
+        // landing agent's call — the #260 coordinators follow the
+        // #257 8-step list, which has no OceanStations step.
+        private static readonly StationDef[] OldOnesStations = new StationDef[]
+        {
+            new StationDef(TownId.OldOnesWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesWaterStationEast, WorldData.WaterStationEastPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesWaterStationWest, WorldData.WaterStationWestPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationEast, WorldData.DeepStationEastPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationWest, WorldData.DeepStationWestPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OldOnesOffset),
+        };
+
         private const float PadHalfSize = 20f;
         private const float GarageZoneRadius = 15f;
 
@@ -209,6 +391,33 @@ namespace Groundfire
                     return true;
                 }
             }
+            // 2026-12-08 (build #260): the seven new worlds' pads.
+            if (TryDeckHeightIn(x, z, OctopodStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, GreyStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, BobolianStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, CetiStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, LeonidStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, OccularStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, OldOnesStations, out deckY)) return true;
+            deckY = 0f;
+            return false;
+        }
+
+        // 2026-12-08 (build #260): one pad-list scan shared by
+        // the seven new worlds (the Terran/Vossk loops above stay
+        // as they were — this helper only serves the new arrays).
+        private static bool TryDeckHeightIn(float x, float z, StationDef[] defs, out float deckY)
+        {
+            for (int i = 0; i < defs.Length; i++)
+            {
+                Vector3 p = defs[i].Pos;
+                if (Mathf.Abs(x - p.x) <= PadHalfSize
+                    && Mathf.Abs(z - p.z) <= PadHalfSize)
+                {
+                    deckY = p.y;
+                    return true;
+                }
+            }
             deckY = 0f;
             return false;
         }
@@ -234,6 +443,160 @@ namespace Groundfire
                 instance.BuildStation(VosskStations[i].Town, VosskStations[i].Pos);
             }
             s_vosskBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Octopod
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureOctopod before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < OctopodStations.Length; i++)
+            {
+                instance.BuildStation(OctopodStations[i].Town, OctopodStations[i].Pos);
+            }
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Grey
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureGrey before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < GreyStations.Length; i++)
+            {
+                instance.BuildStation(GreyStations[i].Town, GreyStations[i].Pos);
+            }
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Bobolian
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureBobolian before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < BobolianStations.Length; i++)
+            {
+                instance.BuildStation(BobolianStations[i].Town, BobolianStations[i].Pos);
+            }
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Ceti
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureCeti before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < CetiStations.Length; i++)
+            {
+                instance.BuildStation(CetiStations[i].Town, CetiStations[i].Pos);
+            }
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Leonid
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureLeonid before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < LeonidStations.Length; i++)
+            {
+                instance.BuildStation(LeonidStations[i].Town, LeonidStations[i].Pos);
+            }
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep Occular
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureOccular before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < OccularStations.Length; i++)
+            {
+                instance.BuildStation(OccularStations[i].Town, OccularStations[i].Pos);
+            }
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): builds the eight side/deep OldOnes
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureOldOnes before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < OldOnesStations.Length; i++)
+            {
+                instance.BuildStation(OldOnesStations[i].Town, OldOnesStations[i].Pos);
+            }
+            s_oldOnesBuilt = true;
         }
 
         private void Awake()
@@ -279,13 +642,28 @@ namespace Groundfire
             // 2026-12-02 (build 17): both worlds' pads; the reset
             // also requires clearing the Vossk south pad, so it can
             // never clobber Underwater while the player is there.
-            if (IsNearPad(p, Stations) || IsNearPad(p, VosskStations))
+            // 2026-12-08 (build #260): all nine water worlds'
+            // pads; the reset also requires clearing every new
+            // world's south pad, so it can never clobber Underwater
+            // while the player is there.
+            if (IsNearPad(p, Stations) || IsNearPad(p, VosskStations)
+                || IsNearPad(p, OctopodStations) || IsNearPad(p, GreyStations)
+                || IsNearPad(p, BobolianStations) || IsNearPad(p, CetiStations)
+                || IsNearPad(p, LeonidStations) || IsNearPad(p, OccularStations)
+                || IsNearPad(p, OldOnesStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
             else if (HangarView.CurrentEnvironment == HangarView.HangarEnvironment.Underwater
                 && Vector3.Distance(p, WorldData.WaterStationPos) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WorldOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WorldOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OctopodOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.GreyOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.BobolianOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.CetiOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.LeonidOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

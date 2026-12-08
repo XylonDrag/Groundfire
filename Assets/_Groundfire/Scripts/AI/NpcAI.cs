@@ -427,6 +427,18 @@ namespace Groundfire
             // IsOutsideRoamBounds): the Vossk space box
             // (17650..19250) routes to Vossk, the Void box to
             // Void.
+            // 2026-12-08 (build #260 — seven new home worlds):
+            // the land clamp is world-routed through
+            // WorldData.WorldForX / WorldOffsetFor, so the seven
+            // new worlds need no per-world branch here — an NPC
+            // at Octopod +140000 .. Old Ones +260000 clamps to
+            // its own world's ±980 m land rect exactly like the
+            // seven older worlds (WorldForX midpoints 130000 /
+            // 150000 / 170000 / 190000 / 210000 / 230000 /
+            // 250000, WorldOffsetFor Octopod..OldOnes — the
+            // #260 enum / world-data work). A space NPC clamps
+            // to its own world's space box below, same as
+            // before.
             if (IsSpaceNpc)
             {
                 float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
@@ -453,6 +465,12 @@ namespace Groundfire
             // on the high side. Same shape as ClampWorldX's #255
             // fix; this also closes the live #255 gap (Vossk
             // space NPCs were clamping around 0 too).
+            // 2026-12-08 (build #260 — seven new home worlds):
+            // the Z clamp never moves between worlds (every
+            // world spans z -980..980), so the seven new worlds
+            // need no branch here — same clamp as the seven
+            // older worlds. A space NPC clamps to its own
+            // world's space box in Z too (see ClampWorldX).
             if (IsSpaceNpc)
             {
                 float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
@@ -923,6 +941,26 @@ namespace Groundfire
         // Wander. Set once by NpcSpawner right after Setup
         // (after MarkSpaceNpc for a space passer), via
         // MarkProximityNpc.
+        // 2026-12-08 (build #260 — seven new home worlds):
+        // the pass steering (PickProximityPass /
+        // UpdateProximityPass, below) and the anchor are
+        // world-agnostic — the pass target is built from the
+        // player's CURRENT position (300 m bubble, 30–60 m
+        // closest approach), the mode follows the USER's
+        // domain (FLY in air/space, DRIVE on land, DIVE
+        // underwater), and the clamps inside the steering
+        // calls route through ClampWorldX/Z (WorldForX), so a
+        // passer in Octopod .. Old Ones stays in its own
+        // world's bounds exactly like the older worlds. The
+        // 800 m despawn lives in the spawner's top-up tick
+        // (2x the 300 m bubble — see UpdateProximityNpcs),
+        // and the old set despawns / a new set spawns when
+        // the user changes world (the presence gates). The
+        // #260 extension is on the spawner side: the set is
+        // seeded in the world's own ships (Grey Vol Noors,
+        // Leonid Draakens, the 184-type mixture in the five
+        // mixture worlds — see PickProximityVehicleId), with
+        // the shade/original mix for Grey / Leonid.
         public bool IsProximityNpc { get; private set; }
 
         private Vector3 proximityPassTarget;
@@ -3015,6 +3053,14 @@ namespace Groundfire
         /// 2026-12-08 (build #256): the centre Z is the NPC's
         /// own world's station Z (550), not 0 — the old ±800
         /// around 0 stuck out of the post-#251 box (z -450..1550).
+        /// 2026-12-08 (build #260 — seven new home worlds):
+        /// the roam target is world-routed through
+        /// WorldData.WorldForX / JumpGateSystem.
+        /// StationPositionFor, so the seven new worlds need no
+        /// per-world branch here — a space NPC in Octopod ..
+        /// Old Ones roams its own world's station box exactly
+        /// like the older worlds (the #260 enum / world-data
+        /// work supplies the offsets and station positions).
         /// </summary>
         private void PickSpaceRoamTarget()
         {

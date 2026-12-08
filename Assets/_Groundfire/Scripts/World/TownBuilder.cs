@@ -25,15 +25,28 @@ namespace Groundfire
         // the world hue by WorldTheme.ThemeColor, so every For()
         // method below only needs one branch each. The world's
         // accent colour for neon / beacons / discs.
+        // 2026-12-08 (build #260): the seven new worlds join
+        // the "new world" set (same Terran-base hue-shifted
+        // palettes, one accent per world).
         private static bool IsNewWorld(WorldId world)
         {
-            return world == WorldId.Nivelian || world == WorldId.Midorian || world == WorldId.Pirate;
+            return world == WorldId.Nivelian || world == WorldId.Midorian || world == WorldId.Pirate
+                || world == WorldId.Octopod || world == WorldId.Grey || world == WorldId.Bobolian
+                || world == WorldId.Ceti || world == WorldId.Leonid || world == WorldId.Occular
+                || world == WorldId.OldOnes;
         }
 
         private static Color NewWorldAccent(WorldId world)
         {
             if (world == WorldId.Nivelian) return WorldTheme.NivelianBlueAccent;
             if (world == WorldId.Midorian) return WorldTheme.MidorianYellowAccent;
+            if (world == WorldId.Octopod) return WorldTheme.OctopodTealAccent;
+            if (world == WorldId.Grey) return WorldTheme.GreyAccent;
+            if (world == WorldId.Bobolian) return WorldTheme.BobolianVioletAccent;
+            if (world == WorldId.Ceti) return WorldTheme.CetiOrangeAccent;
+            if (world == WorldId.Leonid) return WorldTheme.LeonidGoldAccent;
+            if (world == WorldId.Occular) return WorldTheme.OccularLimeAccent;
+            if (world == WorldId.OldOnes) return WorldTheme.OldOnesMagentaAccent;
             return WorldTheme.PirateRedAccent;
         }
 
@@ -632,6 +645,16 @@ namespace Groundfire
         private static Material polyTowerMaterialNivelian;
         private static Material polyTowerMaterialMidorian;
         private static Material polyTowerMaterialPirate;
+        // 2026-12-08 (build #260): one tinted copy per new world
+        // (teal / grey / violet / orange / gold / lime / magenta
+        // multiply, same recipe).
+        private static Material polyTowerMaterialOctopod;
+        private static Material polyTowerMaterialGrey;
+        private static Material polyTowerMaterialBobolian;
+        private static Material polyTowerMaterialCeti;
+        private static Material polyTowerMaterialLeonid;
+        private static Material polyTowerMaterialOccular;
+        private static Material polyTowerMaterialOldOnes;
         public static Material PolyTowerFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -674,7 +697,14 @@ namespace Groundfire
             if (IsNewWorld(world))
             {
                 Material tinted = world == WorldId.Nivelian ? polyTowerMaterialNivelian
-                    : world == WorldId.Midorian ? polyTowerMaterialMidorian : polyTowerMaterialPirate;
+                    : world == WorldId.Midorian ? polyTowerMaterialMidorian
+                    : world == WorldId.Octopod ? polyTowerMaterialOctopod
+                    : world == WorldId.Grey ? polyTowerMaterialGrey
+                    : world == WorldId.Bobolian ? polyTowerMaterialBobolian
+                    : world == WorldId.Ceti ? polyTowerMaterialCeti
+                    : world == WorldId.Leonid ? polyTowerMaterialLeonid
+                    : world == WorldId.Occular ? polyTowerMaterialOccular
+                    : world == WorldId.OldOnes ? polyTowerMaterialOldOnes : polyTowerMaterialPirate;
                 if (tinted != null)
                 {
                     return tinted;
@@ -689,9 +719,23 @@ namespace Groundfire
                 tinted = new Material(baseMat.shader);
                 tinted.CopyPropertiesFromMaterial(baseMat);
                 tinted.SetColor("_BaseColor", world == WorldId.Nivelian ? new Color(0.7f, 0.85f, 1.0f)
-                    : world == WorldId.Midorian ? new Color(1.0f, 0.95f, 0.7f) : new Color(1.0f, 0.7f, 0.7f));
+                    : world == WorldId.Midorian ? new Color(1.0f, 0.95f, 0.7f)
+                    : world == WorldId.Octopod ? new Color(0.7f, 0.95f, 1.0f)
+                    : world == WorldId.Grey ? new Color(0.85f, 0.85f, 0.85f)
+                    : world == WorldId.Bobolian ? new Color(0.85f, 0.75f, 1.0f)
+                    : world == WorldId.Ceti ? new Color(1.0f, 0.85f, 0.7f)
+                    : world == WorldId.Leonid ? new Color(1.0f, 0.9f, 0.65f)
+                    : world == WorldId.Occular ? new Color(0.85f, 1.0f, 0.7f)
+                    : world == WorldId.OldOnes ? new Color(1.0f, 0.75f, 1.0f) : new Color(1.0f, 0.7f, 0.7f));
                 if (world == WorldId.Nivelian) polyTowerMaterialNivelian = tinted;
                 else if (world == WorldId.Midorian) polyTowerMaterialMidorian = tinted;
+                else if (world == WorldId.Octopod) polyTowerMaterialOctopod = tinted;
+                else if (world == WorldId.Grey) polyTowerMaterialGrey = tinted;
+                else if (world == WorldId.Bobolian) polyTowerMaterialBobolian = tinted;
+                else if (world == WorldId.Ceti) polyTowerMaterialCeti = tinted;
+                else if (world == WorldId.Leonid) polyTowerMaterialLeonid = tinted;
+                else if (world == WorldId.Occular) polyTowerMaterialOccular = tinted;
+                else if (world == WorldId.OldOnes) polyTowerMaterialOldOnes = tinted;
                 else polyTowerMaterialPirate = tinted;
                 return tinted;
             }
@@ -1126,11 +1170,49 @@ namespace Groundfire
         public static readonly Color PirateRedAccent = new Color(1.00f, 0.15f, 0.15f); // bright red
         public static readonly Color PirateRedDark = new Color(0.40f, 0.05f, 0.05f);   // dark red
 
+        // 2026-12-08 (build #260 — seven new homeworlds):
+        // canonical colours per world (design #260 §7 — the
+        // jumpgate images were produced FIRST and each world's
+        // palette derives FROM its image; Leonid gold and Grey
+        // grey are Jesse-settled directly). Mid is the world
+        // colour itself, accent is the same hue lifted for
+        // beacons / discs / neon, dark is the shadow tone.
+        // Ceti 30 deg and Old Ones 300 deg are PROPOSED targets:
+        // the measured image hues (18 deg / 322 deg) collide
+        // with Mars 18 deg / Void 320 deg, so the targets are
+        // shifted to keep the worlds distinct; the disc images
+        // are unchanged (Jesse's call, design §7).
+        public static readonly Color OctopodTealMid = new Color(0.09f, 0.71f, 0.77f);    // #17B6C4
+        public static readonly Color OctopodTealAccent = new Color(0.10f, 0.85f, 0.90f); // bright teal
+        public static readonly Color OctopodTealDark = new Color(0.05f, 0.35f, 0.40f);   // dark teal
+        public static readonly Color GreyMid = new Color(0.50f, 0.50f, 0.50f);    // #808080
+        public static readonly Color GreyAccent = new Color(0.75f, 0.75f, 0.75f); // bright grey
+        public static readonly Color GreyDark = new Color(0.25f, 0.25f, 0.25f);   // dark grey
+        public static readonly Color BobolianVioletMid = new Color(0.44f, 0.28f, 0.91f);    // #7048E8
+        public static readonly Color BobolianVioletAccent = new Color(0.55f, 0.35f, 1.00f); // bright violet
+        public static readonly Color BobolianVioletDark = new Color(0.22f, 0.14f, 0.45f);   // dark violet
+        public static readonly Color CetiOrangeMid = new Color(1.00f, 0.55f, 0.10f);    // #FF8C1A
+        public static readonly Color CetiOrangeAccent = new Color(1.00f, 0.65f, 0.20f); // bright orange
+        public static readonly Color CetiOrangeDark = new Color(0.50f, 0.27f, 0.05f);   // dark orange
+        public static readonly Color LeonidGoldMid = new Color(0.90f, 0.72f, 0.00f);    // #E6B800
+        public static readonly Color LeonidGoldAccent = new Color(1.00f, 0.85f, 0.15f); // bright gold
+        public static readonly Color LeonidGoldDark = new Color(0.45f, 0.36f, 0.00f);   // dark gold
+        public static readonly Color OccularLimeMid = new Color(0.56f, 0.83f, 0.00f);    // #8FD400
+        public static readonly Color OccularLimeAccent = new Color(0.65f, 0.95f, 0.10f); // bright lime
+        public static readonly Color OccularLimeDark = new Color(0.28f, 0.42f, 0.00f);   // dark lime
+        public static readonly Color OldOnesMagentaMid = new Color(0.84f, 0.20f, 1.00f);    // #D633FF
+        public static readonly Color OldOnesMagentaAccent = new Color(0.90f, 0.35f, 1.00f); // bright magenta
+        public static readonly Color OldOnesMagentaDark = new Color(0.42f, 0.10f, 0.50f);   // dark magenta
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
         /// 120 deg, Void pink 320 deg, Mars rust 18 deg, Nivelian
-        /// blue 215 deg, Midorian yellow 57 deg, Pirate red 2 deg)
+        /// blue 215 deg, Midorian yellow 57 deg, Pirate red 2 deg,
+        /// Octopod teal 188 deg, Bobolian violet 262 deg, Ceti
+        /// orange 30 deg, Leonid gold 45 deg, Occular lime 85 deg,
+        /// Old Ones magenta 300 deg). Grey has no hue — it
+        /// DESATURATES instead (see the Grey branch below).
         /// the shortest angular distance; saturation and value are
         /// kept, so a bright orange becomes a bright green in
         /// Vossk / a bright pink in Void / a rust orange in Mars
@@ -1158,11 +1240,31 @@ namespace Groundfire
             {
                 return color;
             }
+            // 2026-12-08 (build #260): GREY DESATURATION — grey
+            // has no hue, so hue-rotating toward a target hue is
+            // meaningless. Desaturate instead: cap saturation at
+            // ~0.10 (design #260 §7: target saturation ~0.05–0.1,
+            // lightness ~0.5 — value is kept, so bright stays
+            // bright and dark stays dark, only the colour drains
+            // out). Near-neutrals already passed through unchanged
+            // above.
+            if (world == WorldId.Grey)
+            {
+                Color grey = Color.HSVToRGB(h, Mathf.Min(s, 0.10f), v);
+                grey.a = color.a;
+                return grey;
+            }
             float target = world == WorldId.Void ? 320f / 360f
                 : world == WorldId.Mars ? 18f / 360f
                 : world == WorldId.Nivelian ? 215f / 360f
                 : world == WorldId.Midorian ? 57f / 360f
-                : world == WorldId.Pirate ? 2f / 360f : 120f / 360f;
+                : world == WorldId.Pirate ? 2f / 360f
+                : world == WorldId.Octopod ? 188f / 360f
+                : world == WorldId.Bobolian ? 262f / 360f
+                : world == WorldId.Ceti ? 30f / 360f
+                : world == WorldId.Leonid ? 45f / 360f
+                : world == WorldId.Occular ? 85f / 360f
+                : world == WorldId.OldOnes ? 300f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1206,6 +1308,36 @@ namespace Groundfire
             if (world == WorldId.Pirate)
             {
                 return new Color(PirateRedAccent.r, PirateRedAccent.g, PirateRedAccent.b, alpha);
+            }
+            // 2026-12-08 (build #260): teal / grey / violet /
+            // orange / gold / lime / magenta discs.
+            if (world == WorldId.Octopod)
+            {
+                return new Color(OctopodTealAccent.r, OctopodTealAccent.g, OctopodTealAccent.b, alpha);
+            }
+            if (world == WorldId.Grey)
+            {
+                return new Color(GreyAccent.r, GreyAccent.g, GreyAccent.b, alpha);
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return new Color(BobolianVioletAccent.r, BobolianVioletAccent.g, BobolianVioletAccent.b, alpha);
+            }
+            if (world == WorldId.Ceti)
+            {
+                return new Color(CetiOrangeAccent.r, CetiOrangeAccent.g, CetiOrangeAccent.b, alpha);
+            }
+            if (world == WorldId.Leonid)
+            {
+                return new Color(LeonidGoldAccent.r, LeonidGoldAccent.g, LeonidGoldAccent.b, alpha);
+            }
+            if (world == WorldId.Occular)
+            {
+                return new Color(OccularLimeAccent.r, OccularLimeAccent.g, OccularLimeAccent.b, alpha);
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return new Color(OldOnesMagentaAccent.r, OldOnesMagentaAccent.g, OldOnesMagentaAccent.b, alpha);
             }
             return world == WorldId.Vossk
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
@@ -1294,6 +1426,15 @@ namespace Groundfire
             bool nivelianWorld = world == WorldId.Nivelian;
             bool midorianWorld = world == WorldId.Midorian;
             bool pirateWorld = world == WorldId.Pirate;
+            // 2026-12-08 (build #260): the seven new worlds'
+            // sunset states — same pattern.
+            bool octopodWorld = world == WorldId.Octopod;
+            bool greyWorld = world == WorldId.Grey;
+            bool bobolianWorld = world == WorldId.Bobolian;
+            bool cetiWorld = world == WorldId.Ceti;
+            bool leonidWorld = world == WorldId.Leonid;
+            bool occularWorld = world == WorldId.Occular;
+            bool oldOnesWorld = world == WorldId.OldOnes;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1314,6 +1455,13 @@ namespace Groundfire
                     : nivelianWorld ? new Color(0.15f, 0.35f, 0.75f)
                     : midorianWorld ? new Color(0.75f, 0.65f, 0.20f)
                     : pirateWorld ? new Color(0.70f, 0.15f, 0.12f)
+                    : octopodWorld ? new Color(0.10f, 0.50f, 0.55f)
+                    : greyWorld ? new Color(0.50f, 0.50f, 0.50f)
+                    : bobolianWorld ? new Color(0.35f, 0.22f, 0.70f)
+                    : cetiWorld ? new Color(0.80f, 0.45f, 0.12f)
+                    : leonidWorld ? new Color(0.78f, 0.62f, 0.12f)
+                    : occularWorld ? new Color(0.45f, 0.68f, 0.10f)
+                    : oldOnesWorld ? new Color(0.65f, 0.20f, 0.80f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
@@ -1321,6 +1469,13 @@ namespace Groundfire
                     : nivelianWorld ? new Color(0.20f, 0.30f, 0.55f)
                     : midorianWorld ? new Color(0.55f, 0.48f, 0.20f)
                     : pirateWorld ? new Color(0.45f, 0.15f, 0.10f)
+                    : octopodWorld ? new Color(0.12f, 0.38f, 0.42f)
+                    : greyWorld ? new Color(0.35f, 0.35f, 0.35f)
+                    : bobolianWorld ? new Color(0.25f, 0.18f, 0.50f)
+                    : cetiWorld ? new Color(0.55f, 0.32f, 0.10f)
+                    : leonidWorld ? new Color(0.52f, 0.42f, 0.10f)
+                    : occularWorld ? new Color(0.32f, 0.48f, 0.10f)
+                    : oldOnesWorld ? new Color(0.45f, 0.15f, 0.55f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1345,6 +1500,13 @@ namespace Groundfire
                 : nivelianWorld ? new Color(0.20f, 0.30f, 0.55f)
                 : midorianWorld ? new Color(0.55f, 0.48f, 0.20f)
                 : pirateWorld ? new Color(0.40f, 0.12f, 0.10f)
+                : octopodWorld ? new Color(0.12f, 0.35f, 0.38f)
+                : greyWorld ? new Color(0.30f, 0.30f, 0.30f)
+                : bobolianWorld ? new Color(0.22f, 0.15f, 0.45f)
+                : cetiWorld ? new Color(0.45f, 0.25f, 0.08f)
+                : leonidWorld ? new Color(0.42f, 0.34f, 0.08f)
+                : occularWorld ? new Color(0.28f, 0.40f, 0.10f)
+                : oldOnesWorld ? new Color(0.38f, 0.12f, 0.48f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1368,18 +1530,39 @@ namespace Groundfire
                 : nivelianWorld ? new Color(0.20f, 0.28f, 0.48f)
                 : midorianWorld ? new Color(0.44f, 0.40f, 0.22f)
                 : pirateWorld ? new Color(0.42f, 0.18f, 0.16f)
+                : octopodWorld ? new Color(0.12f, 0.35f, 0.38f)
+                : greyWorld ? new Color(0.30f, 0.30f, 0.30f)
+                : bobolianWorld ? new Color(0.25f, 0.18f, 0.45f)
+                : cetiWorld ? new Color(0.45f, 0.25f, 0.10f)
+                : leonidWorld ? new Color(0.42f, 0.34f, 0.10f)
+                : occularWorld ? new Color(0.28f, 0.40f, 0.12f)
+                : oldOnesWorld ? new Color(0.38f, 0.14f, 0.45f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
                 ? new Color(0.02f, 0.03f, 0.07f)
                 : nivelianWorld ? new Color(0.32f, 0.42f, 0.58f)
                 : midorianWorld ? new Color(0.55f, 0.50f, 0.28f)
                 : pirateWorld ? new Color(0.52f, 0.24f, 0.20f)
+                : octopodWorld ? new Color(0.20f, 0.45f, 0.48f)
+                : greyWorld ? new Color(0.40f, 0.40f, 0.40f)
+                : bobolianWorld ? new Color(0.35f, 0.25f, 0.55f)
+                : cetiWorld ? new Color(0.55f, 0.35f, 0.15f)
+                : leonidWorld ? new Color(0.52f, 0.44f, 0.16f)
+                : occularWorld ? new Color(0.38f, 0.52f, 0.16f)
+                : oldOnesWorld ? new Color(0.48f, 0.20f, 0.55f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
                 ? new Color(0.01f, 0.01f, 0.02f)
                 : nivelianWorld ? new Color(0.10f, 0.12f, 0.18f)
                 : midorianWorld ? new Color(0.18f, 0.16f, 0.10f)
                 : pirateWorld ? new Color(0.16f, 0.08f, 0.08f)
+                : octopodWorld ? new Color(0.06f, 0.15f, 0.16f)
+                : greyWorld ? new Color(0.12f, 0.12f, 0.12f)
+                : bobolianWorld ? new Color(0.10f, 0.08f, 0.18f)
+                : cetiWorld ? new Color(0.16f, 0.10f, 0.06f)
+                : leonidWorld ? new Color(0.16f, 0.13f, 0.06f)
+                : occularWorld ? new Color(0.10f, 0.15f, 0.06f)
+                : oldOnesWorld ? new Color(0.14f, 0.06f, 0.16f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
@@ -1389,6 +1572,13 @@ namespace Groundfire
                     : nivelianWorld ? new Color(0.60f, 0.75f, 1.00f)
                     : midorianWorld ? new Color(1.00f, 0.85f, 0.40f)
                     : pirateWorld ? new Color(1.00f, 0.45f, 0.35f)
+                    : octopodWorld ? new Color(0.45f, 0.85f, 0.90f)
+                    : greyWorld ? new Color(0.85f, 0.85f, 0.85f)
+                    : bobolianWorld ? new Color(0.60f, 0.45f, 1.00f)
+                    : cetiWorld ? new Color(1.00f, 0.70f, 0.30f)
+                    : leonidWorld ? new Color(1.00f, 0.85f, 0.40f)
+                    : occularWorld ? new Color(0.70f, 0.95f, 0.25f)
+                    : oldOnesWorld ? new Color(0.90f, 0.45f, 1.00f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -1698,6 +1888,20 @@ namespace Groundfire
         private static readonly Keyframe[] nivelianKeys = ShiftKeys(keys, WorldId.Nivelian);
         private static readonly Keyframe[] midorianKeys = ShiftKeys(keys, WorldId.Midorian);
         private static readonly Keyframe[] pirateKeys = ShiftKeys(keys, WorldId.Pirate);
+        // 2026-12-08 (build #260): the seven new worlds use
+        // ShiftKeys like Vossk — same sun path, same timings, only
+        // the palette hue-shifts (Octopod teal, Bobolian violet,
+        // Ceti orange, Leonid gold, Occular lime, Old Ones
+        // magenta). Grey ALSO uses ShiftKeys: its ThemeColor
+        // branch desaturates instead of hue-rotating, so the Grey
+        // keyframes come out grey through the same path.
+        private static readonly Keyframe[] octopodKeys = ShiftKeys(keys, WorldId.Octopod);
+        private static readonly Keyframe[] greyKeys = ShiftKeys(keys, WorldId.Grey);
+        private static readonly Keyframe[] bobolianKeys = ShiftKeys(keys, WorldId.Bobolian);
+        private static readonly Keyframe[] cetiKeys = ShiftKeys(keys, WorldId.Ceti);
+        private static readonly Keyframe[] leonidKeys = ShiftKeys(keys, WorldId.Leonid);
+        private static readonly Keyframe[] occularKeys = ShiftKeys(keys, WorldId.Occular);
+        private static readonly Keyframe[] oldOnesKeys = ShiftKeys(keys, WorldId.OldOnes);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -1813,6 +2017,13 @@ namespace Groundfire
                 if (world == WorldId.Nivelian) return nivelianKeys;
                 if (world == WorldId.Midorian) return midorianKeys;
                 if (world == WorldId.Pirate) return pirateKeys;
+                if (world == WorldId.Octopod) return octopodKeys;
+                if (world == WorldId.Grey) return greyKeys;
+                if (world == WorldId.Bobolian) return bobolianKeys;
+                if (world == WorldId.Ceti) return cetiKeys;
+                if (world == WorldId.Leonid) return leonidKeys;
+                if (world == WorldId.Occular) return occularKeys;
+                if (world == WorldId.OldOnes) return oldOnesKeys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
         }
@@ -2036,6 +2247,37 @@ namespace Groundfire
             {
                 return WorldTheme.PirateRedAccent;
             }
+            // 2026-12-08 (build #260): the new worlds glow in
+            // their accent colour — teal / grey / violet / orange
+            // / gold / lime / magenta.
+            if (world == WorldId.Octopod)
+            {
+                return WorldTheme.OctopodTealAccent;
+            }
+            if (world == WorldId.Grey)
+            {
+                return WorldTheme.GreyAccent;
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return WorldTheme.BobolianVioletAccent;
+            }
+            if (world == WorldId.Ceti)
+            {
+                return WorldTheme.CetiOrangeAccent;
+            }
+            if (world == WorldId.Leonid)
+            {
+                return WorldTheme.LeonidGoldAccent;
+            }
+            if (world == WorldId.Occular)
+            {
+                return WorldTheme.OccularLimeAccent;
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return WorldTheme.OldOnesMagentaAccent;
+            }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
                 : new Color(0.10f, 0.85f, 1.0f);
@@ -2077,6 +2319,37 @@ namespace Groundfire
             {
                 return new Color(1.00f, 0.20f, 0.15f);
             }
+            // 2026-12-08 (build #260): lamps glow in the world
+            // accent colour — teal / grey / violet / orange / gold
+            // / lime / magenta.
+            if (world == WorldId.Octopod)
+            {
+                return new Color(0.20f, 0.85f, 0.90f);
+            }
+            if (world == WorldId.Grey)
+            {
+                return new Color(0.85f, 0.85f, 0.85f);
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return new Color(0.55f, 0.35f, 1.00f);
+            }
+            if (world == WorldId.Ceti)
+            {
+                return new Color(1.00f, 0.65f, 0.20f);
+            }
+            if (world == WorldId.Leonid)
+            {
+                return new Color(1.00f, 0.85f, 0.15f);
+            }
+            if (world == WorldId.Occular)
+            {
+                return new Color(0.65f, 0.95f, 0.10f);
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return new Color(0.90f, 0.35f, 1.00f);
+            }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
                 : new Color(0.20f, 0.90f, 1.0f);
@@ -2106,6 +2379,37 @@ namespace Groundfire
             if (world == WorldId.Pirate)
             {
                 return new Color(1.00f, 0.75f, 0.75f);
+            }
+            // 2026-12-08 (build #260): signs read in the world
+            // accent family — pale teal / pale grey / pale violet
+            // / pale orange / pale gold / pale lime / pale magenta.
+            if (world == WorldId.Octopod)
+            {
+                return new Color(0.75f, 0.95f, 1.00f);
+            }
+            if (world == WorldId.Grey)
+            {
+                return new Color(0.90f, 0.90f, 0.90f);
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return new Color(0.85f, 0.78f, 1.00f);
+            }
+            if (world == WorldId.Ceti)
+            {
+                return new Color(1.00f, 0.88f, 0.70f);
+            }
+            if (world == WorldId.Leonid)
+            {
+                return new Color(1.00f, 0.93f, 0.70f);
+            }
+            if (world == WorldId.Occular)
+            {
+                return new Color(0.88f, 1.00f, 0.70f);
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return new Color(0.95f, 0.78f, 1.00f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
@@ -2158,6 +2462,38 @@ namespace Groundfire
             if (WorldData.WorldOf(town) == WorldId.Pirate)
             {
                 return WorldTheme.PirateRedAccent;
+            }
+            // 2026-12-08 (build #260): every new-world town's neon
+            // is its world accent — the homeworld reads as one
+            // faction, not eight, same one-faction rule as
+            // Vossk/Void/#257.
+            if (WorldData.WorldOf(town) == WorldId.Octopod)
+            {
+                return WorldTheme.OctopodTealAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Grey)
+            {
+                return WorldTheme.GreyAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Bobolian)
+            {
+                return WorldTheme.BobolianVioletAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Ceti)
+            {
+                return WorldTheme.CetiOrangeAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Leonid)
+            {
+                return WorldTheme.LeonidGoldAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Occular)
+            {
+                return WorldTheme.OccularLimeAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.OldOnes)
+            {
+                return WorldTheme.OldOnesMagentaAccent;
             }
             switch (town)
             {
@@ -2415,6 +2751,20 @@ namespace Groundfire
         public const string NivelianSkyStationName = "Azzura";
         public const string MidorianSkyStationName = "Aurea";
         public const string PirateSkyStationName = "The Crow's Nest";
+        // 2026-12-08 (build #260): the seven new sky-station
+        // display names (design #260 §5.2 — Octopod "Apocce" and
+        // Leonid "Edzoe VIII" are grounded lore names; the rest
+        // are the task brief's names). Recorded here so each name
+        // lives in one place; the display-name owners
+        // (MissionData / GarageUI / TargetLockSystem) read them
+        // from here when they wire the names.
+        public const string OctopodSkyStationName = "Apocce";
+        public const string GreySkyStationName = "Torus Orbital";
+        public const string BobolianSkyStationName = "Zoboon Orbital";
+        public const string CetiSkyStationName = "Koiss Orbital";
+        public const string LeonidSkyStationName = "Edzoe VIII";
+        public const string OccularSkyStationName = "Ocula Orbital";
+        public const string OldOnesSkyStationName = "Old Ones Station";
 
         // 2026-12-08 (build #257 — Nivelian Home World): builds
         // the eight Nivelian ground towns (same builder, same
@@ -2490,6 +2840,174 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260 — Octopod Home World): builds the
+        // eight Octopod ground towns (Jinetali, Octavia, Inkara, Tentara, Cephala, Krakara, Nautila, Abyssa) + the
+        // Octopod SkyStation "Apocce", same pattern as
+        // EnsureNivelian (+140,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureOctopod before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderOctopod");
+            instance.BuildTownsForWorld(WorldId.Octopod, go.transform, "Octopod");
+            instance.BuildOctopodSkyStation(go.transform);
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — Grey Home World): builds the
+        // eight Grey ground towns (Torus, Khador, Feknor, Netor, Zeta, Roswell, Greya, Saucer) + the
+        // Grey SkyStation "Torus Orbital", same pattern as
+        // EnsureNivelian (+160,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureGrey before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderGrey");
+            instance.BuildTownsForWorld(WorldId.Grey, go.transform, "Grey");
+            instance.BuildGreySkyStation(go.transform);
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — Bobolian Home World): builds the
+        // eight Bobolian ground towns (Zoboon, Jakk, Umnar, Bobolia, Trada, Bazaar, Grumpa, Mercha) + the
+        // Bobolian SkyStation "Zoboon Orbital", same pattern as
+        // EnsureNivelian (+180,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureBobolian before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderBobolian");
+            instance.BuildTownsForWorld(WorldId.Bobolian, go.transform, "Bobolian");
+            instance.BuildBobolianSkyStation(go.transform);
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — Ceti Home World): builds the
+        // eight Ceti ground towns (Koiss, Hydra, Whala, Cetia, Coral, Pearl, Tidea, Marina) + the
+        // Ceti SkyStation "Koiss Orbital", same pattern as
+        // EnsureNivelian (+200,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureCeti before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderCeti");
+            instance.BuildTownsForWorld(WorldId.Ceti, go.transform, "Ceti");
+            instance.BuildCetiSkyStation(go.transform);
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — Leonid Home World): builds the
+        // eight Leonid ground towns (Lion, Tiger, Leopard, Jaguar, Cheetah, Panther, Lynx, Puma) + the
+        // Leonid SkyStation "Edzoe VIII", same pattern as
+        // EnsureNivelian (+220,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureLeonid before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderLeonid");
+            instance.BuildTownsForWorld(WorldId.Leonid, go.transform, "Leonid");
+            instance.BuildLeonidSkyStation(go.transform);
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — Occular Home World): builds the
+        // eight Occular ground towns (Ocula, Iris, Pupil, Retina, Optica, Lens, Vista, Gaze) + the
+        // Occular SkyStation "Ocula Orbital", same pattern as
+        // EnsureNivelian (+240,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureOccular before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderOccular");
+            instance.BuildTownsForWorld(WorldId.Occular, go.transform, "Occular");
+            instance.BuildOccularSkyStation(go.transform);
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260 — OldOnes Home World): builds the
+        // eight OldOnes ground towns (Citadel, Relic, Elder, Monolith, Cache, Precursor, Ruin, Ancient) + the
+        // OldOnes SkyStation "Old Ones Station", same pattern as
+        // EnsureNivelian (+260,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureOldOnes before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderOldOnes");
+            instance.BuildTownsForWorld(WorldId.OldOnes, go.transform, "OldOnes");
+            instance.BuildOldOnesSkyStation(go.transform);
+            s_oldOnesBuilt = true;
+        }
+
         // 2026-12-08 (build #257): the towns that are actually
         // built in each new world — the ground towns plus the sky
         // station. Everything else in the world's mirror (oil rig,
@@ -2549,6 +3067,146 @@ namespace Groundfire
             return false;
         }
 
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Octopod world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsOctopodBuiltTown(TownId town)
+        {
+            if (town == TownId.OctopodSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Octopod);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Grey world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsGreyBuiltTown(TownId town)
+        {
+            if (town == TownId.GreySkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Grey);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Bobolian world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsBobolianBuiltTown(TownId town)
+        {
+            if (town == TownId.BobolianSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Bobolian);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Ceti world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsCetiBuiltTown(TownId town)
+        {
+            if (town == TownId.CetiSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Ceti);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Leonid world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsLeonidBuiltTown(TownId town)
+        {
+            if (town == TownId.LeonidSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Leonid);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the Occular world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsOccularBuiltTown(TownId town)
+        {
+            if (town == TownId.OccularSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Occular);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #260): the towns actually built in
+        // the OldOnes world — the ground towns plus the sky
+        // station (same shape as IsPirateBuiltTown).
+        public static bool IsOldOnesBuiltTown(TownId town)
+        {
+            if (town == TownId.OldOnesSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.OldOnes);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // 2026-12-08 (build #257): the three new sky stations —
         // one shared builder (same 36 m disc, neon rim, Cupola
         // turret, mast + beacon + beam, 8 rim lights, GarageZone
@@ -2574,6 +3232,83 @@ namespace Groundfire
         {
             BuildSkyStationForWorld(parent, WorldId.Pirate, TownId.PirateSkyStation,
                 "Pirate", WorldTheme.PirateRedAccent);
+        }
+
+        // 2026-12-08 (build #260): the Octopod sky station
+        // ("Apocce") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+140,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildOctopodSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Octopod, TownId.OctopodSkyStation,
+                "Octopod", WorldTheme.OctopodTealAccent);
+        }
+
+        // 2026-12-08 (build #260): the Grey sky station
+        // ("Torus Orbital") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+160,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildGreySkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Grey, TownId.GreySkyStation,
+                "Grey", WorldTheme.GreyAccent);
+        }
+
+        // 2026-12-08 (build #260): the Bobolian sky station
+        // ("Zoboon Orbital") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+180,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildBobolianSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Bobolian, TownId.BobolianSkyStation,
+                "Bobolian", WorldTheme.BobolianVioletAccent);
+        }
+
+        // 2026-12-08 (build #260): the Ceti sky station
+        // ("Koiss Orbital") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+200,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildCetiSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Ceti, TownId.CetiSkyStation,
+                "Ceti", WorldTheme.CetiOrangeAccent);
+        }
+
+        // 2026-12-08 (build #260): the Leonid sky station
+        // ("Edzoe VIII") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+220,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildLeonidSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Leonid, TownId.LeonidSkyStation,
+                "Leonid", WorldTheme.LeonidGoldAccent);
+        }
+
+        // 2026-12-08 (build #260): the Occular sky station
+        // ("Ocula Orbital") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+240,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildOccularSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Occular, TownId.OccularSkyStation,
+                "Occular", WorldTheme.OccularLimeAccent);
+        }
+
+        // 2026-12-08 (build #260): the OldOnes sky station
+        // ("Old Ones Station") — same shared builder as the #257 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+260,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildOldOnesSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.OldOnes, TownId.OldOnesSkyStation,
+                "OldOnes", WorldTheme.OldOnesMagentaAccent);
         }
 
         private void BuildSkyStationForWorld(Transform parent, WorldId world, TownId skyTown,
@@ -3718,35 +4453,70 @@ namespace Groundfire
                 case TownId.MarsTimberfall:
                 case TownId.NivelianSylvara:
                 case TownId.MidorianSolara:
-                case TownId.PirateCaptainHook: return new Vector2(-1f, 0f);
+                case TownId.PirateCaptainHook:
+                case TownId.OctopodTentara:
+                case TownId.GreyNetor:
+                case TownId.BobolianBobolia:
+                case TownId.CetiCetia:
+                case TownId.LeonidJaguar:
+                case TownId.OccularRetina:
+                case TownId.OldOnesMonolith: return new Vector2(-1f, 0f);
                 case TownId.Goldfield:
                 case TownId.VosskGoldfield:
                 case TownId.VoidGoldfield:
                 case TownId.MarsGoldfield:
                 case TownId.NivelianAzzurra:
                 case TownId.MidorianHelios:
-                case TownId.PirateBlackbeard: return new Vector2(1700f, -50f).normalized;
+                case TownId.PirateBlackbeard:
+                case TownId.OctopodCephala:
+                case TownId.GreyZeta:
+                case TownId.BobolianTrada:
+                case TownId.CetiCoral:
+                case TownId.LeonidCheetah:
+                case TownId.OccularOptica:
+                case TownId.OldOnesCache: return new Vector2(1700f, -50f).normalized;
                 case TownId.Canopy:
                 case TownId.VosskCanopy:
                 case TownId.VoidCanopy:
                 case TownId.MarsCanopy:
                 case TownId.NivelianCaelum:
                 case TownId.MidorianCitrine:
-                case TownId.PirateCaptainKidd: return new Vector2(0f, 1f);
+                case TownId.PirateCaptainKidd:
+                case TownId.OctopodKrakara:
+                case TownId.GreyRoswell:
+                case TownId.BobolianBazaar:
+                case TownId.CetiPearl:
+                case TownId.LeonidPanther:
+                case TownId.OccularLens:
+                case TownId.OldOnesPrecursor: return new Vector2(0f, 1f);
                 case TownId.Frostholm:
                 case TownId.VosskFrostholm:
                 case TownId.VoidFrostholm:
                 case TownId.MarsFrostholm:
                 case TownId.NivelianNivara:
                 case TownId.MidorianTopaz:
-                case TownId.PirateAnneBonny: return new Vector2(0f, 1f);
+                case TownId.PirateAnneBonny:
+                case TownId.OctopodNautila:
+                case TownId.GreyGreya:
+                case TownId.BobolianGrumpa:
+                case TownId.CetiTidea:
+                case TownId.LeonidLynx:
+                case TownId.OccularVista:
+                case TownId.OldOnesRuin: return new Vector2(0f, 1f);
                 case TownId.Stonepeak:
                 case TownId.VosskStonepeak:
                 case TownId.VoidStonepeak:
                 case TownId.MarsStonepeak:
                 case TownId.NivelianThalassa:
                 case TownId.MidorianSaffron:
-                case TownId.PirateHenryMorgan: return new Vector2(70f, 270f).normalized;
+                case TownId.PirateHenryMorgan:
+                case TownId.OctopodAbyssa:
+                case TownId.GreySaucer:
+                case TownId.BobolianMercha:
+                case TownId.CetiMarina:
+                case TownId.LeonidPuma:
+                case TownId.OccularGaze:
+                case TownId.OldOnesAncient: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
@@ -3780,6 +4550,16 @@ namespace Groundfire
                 case TownId.NivelianNehebru: from = WorldData.TownPos(TownId.NivelianVelar); break;
                 case TownId.MidorianVarHastra: from = WorldData.TownPos(TownId.MidorianAurum); break;
                 case TownId.PirateJackSparrow: from = WorldData.TownPos(TownId.PirateOneEyedWillie); break;
+                // 2026-12-08 (build #260): the seven new worlds'
+                // first towns arrive from their third town (same
+                // loop as the #257 worlds above).
+                case TownId.OctopodJinetali: from = WorldData.TownPos(TownId.OctopodInkara); break;
+                case TownId.GreyTorus: from = WorldData.TownPos(TownId.GreyFeknor); break;
+                case TownId.BobolianZoboon: from = WorldData.TownPos(TownId.BobolianUmnar); break;
+                case TownId.CetiKoiss: from = WorldData.TownPos(TownId.CetiWhala); break;
+                case TownId.LeonidLion: from = WorldData.TownPos(TownId.LeonidLeopard); break;
+                case TownId.OccularOcula: from = WorldData.TownPos(TownId.OccularPupil); break;
+                case TownId.OldOnesCitadel: from = WorldData.TownPos(TownId.OldOnesElder); break;
                 case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
                 case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
                 case TownId.VoidIronFlats: from = WorldData.TownPos(TownId.VoidDusthaven); break;
@@ -3787,12 +4567,30 @@ namespace Groundfire
                 case TownId.NivelianKatashan: from = WorldData.TownPos(TownId.NivelianNehebru); break;
                 case TownId.MidorianSaoNoma: from = WorldData.TownPos(TownId.MidorianVarHastra); break;
                 case TownId.PirateDaveyJones: from = WorldData.TownPos(TownId.PirateJackSparrow); break;
+                // 2026-12-08 (build #260): the seven new worlds'
+                // second towns arrive from their first town.
+                case TownId.OctopodOctavia: from = WorldData.TownPos(TownId.OctopodJinetali); break;
+                case TownId.GreyKhador: from = WorldData.TownPos(TownId.GreyTorus); break;
+                case TownId.BobolianJakk: from = WorldData.TownPos(TownId.BobolianZoboon); break;
+                case TownId.CetiHydra: from = WorldData.TownPos(TownId.CetiKoiss); break;
+                case TownId.LeonidTiger: from = WorldData.TownPos(TownId.LeonidLion); break;
+                case TownId.OccularIris: from = WorldData.TownPos(TownId.OccularOcula); break;
+                case TownId.OldOnesRelic: from = WorldData.TownPos(TownId.OldOnesCitadel); break;
                 case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
                 case TownId.VoidRustport: from = WorldData.TownPos(TownId.VoidIronFlats); break;
                 case TownId.MarsRustport: from = WorldData.TownPos(TownId.MarsIronFlats); break;
                 case TownId.NivelianVelar: from = WorldData.TownPos(TownId.NivelianKatashan); break;
                 case TownId.MidorianAurum: from = WorldData.TownPos(TownId.MidorianSaoNoma); break;
                 case TownId.PirateOneEyedWillie: from = WorldData.TownPos(TownId.PirateDaveyJones); break;
+                // 2026-12-08 (build #260): the seven new worlds'
+                // third towns arrive from their second town.
+                case TownId.OctopodInkara: from = WorldData.TownPos(TownId.OctopodOctavia); break;
+                case TownId.GreyFeknor: from = WorldData.TownPos(TownId.GreyKhador); break;
+                case TownId.BobolianUmnar: from = WorldData.TownPos(TownId.BobolianJakk); break;
+                case TownId.CetiWhala: from = WorldData.TownPos(TownId.CetiHydra); break;
+                case TownId.LeonidLeopard: from = WorldData.TownPos(TownId.LeonidTiger); break;
+                case TownId.OccularPupil: from = WorldData.TownPos(TownId.OccularIris); break;
+                case TownId.OldOnesElder: from = WorldData.TownPos(TownId.OldOnesRelic); break;
                 case TownId.PirateLongJohnSilver: from = WorldData.TownPos(TownId.PirateJackSparrow); break;
                 case TownId.PirateCaptainFlint: from = WorldData.TownPos(TownId.PirateDaveyJones); break;
                 case TownId.PirateHectorBarbossa: from = WorldData.TownPos(TownId.PirateLongJohnSilver); break;

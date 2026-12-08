@@ -138,6 +138,72 @@ namespace Groundfire
                 RowColor = new Color(0.30f, 0.05f, 0.05f, 0.85f),
                 AccentColor = new Color(1.00f, 0.20f, 0.20f, 1f),
             },
+            // 2026-12-08 (build #260 — seven new worlds): one
+            // entry each, same shape as Nivelian / Midorian /
+            // Pirate (19 built stations: 8 ground towns +
+            // OilRig + SkyStation + 9 water/deep stations, no
+            // mine). AccentColor is the world's canonical
+            // colour (design §7 — Octopod teal / Grey grey /
+            // Bobolian violet / Ceti orange / Leonid gold /
+            // Occular lime / Old Ones magenta); RowColor is a
+            // darker muted version of the accent, following the
+            // Nivelian / Midorian / Pirate pattern.
+            new HomeworldInfo
+            {
+                Id = WorldId.Octopod,
+                Name = "Octopod Home World",
+                Subtitle = "19 stations — mixed ships, teal skies",
+                RowColor = new Color(0.03f, 0.20f, 0.22f, 0.85f),
+                AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Grey,
+                Name = "Grey Home World",
+                Subtitle = "19 stations — Vol Noor ships, grey skies",
+                RowColor = new Color(0.16f, 0.16f, 0.16f, 0.85f),
+                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Bobolian,
+                Name = "Bobolian Home World",
+                Subtitle = "19 stations — mixed ships, violet skies",
+                RowColor = new Color(0.13f, 0.08f, 0.27f, 0.85f),
+                AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Ceti,
+                Name = "Ceti Home World",
+                Subtitle = "19 stations — mixed ships, orange skies",
+                RowColor = new Color(0.30f, 0.15f, 0.03f, 0.85f),
+                AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Leonid,
+                Name = "Leonid Home World",
+                Subtitle = "19 stations — Draaken ships, gold skies",
+                RowColor = new Color(0.28f, 0.22f, 0.02f, 0.85f),
+                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.Occular,
+                Name = "Occular Home World",
+                Subtitle = "19 stations — mixed ships, lime skies",
+                RowColor = new Color(0.17f, 0.25f, 0.02f, 0.85f),
+                AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
+            },
+            new HomeworldInfo
+            {
+                Id = WorldId.OldOnes,
+                Name = "Old Ones Home World",
+                Subtitle = "19 stations — mixed ships, magenta skies",
+                RowColor = new Color(0.25f, 0.06f, 0.30f, 0.85f),
+                AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -156,7 +222,8 @@ namespace Groundfire
             return world.ToString();
         }
 
-        // --- the three systems (build #257, Jesse 2026-12-08) ---
+        // --- the ten systems (build #257, Jesse 2026-12-08;
+        // build #260 adds seven more) ---
         //
         // System membership, SETTLED by Jesse:
         //   Astere System (00:42 EST): Eden Prime, Vossk
@@ -214,12 +281,71 @@ namespace Groundfire
                 MemberNames = new string[] { "Martian Home" },
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
             },
+            // 2026-12-08 (build #260 — seven new systems, design
+            // §2.1): one single-world system each. Jinetali /
+            // Tjeya / Hydra / Lynx are grounded system names
+            // (Jinetali and Torus are Octopod / Grey planets,
+            // Koiss is a Ceti planet in Hydra, Edzoe VIII is a
+            // Leonid station in Lynx); Bobolian / Occular / Old
+            // Ones are proposed placeholders — Jesse can rename
+            // any of them. AccentColor is the member world's
+            // canonical colour (design §7).
+            new SystemInfo
+            {
+                Name = "Jinetali System",
+                Members = new WorldId[] { WorldId.Octopod },
+                MemberNames = new string[] { "Octopod Home World" },
+                AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Tjeya System",
+                Members = new WorldId[] { WorldId.Grey },
+                MemberNames = new string[] { "Grey Home World" },
+                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Bobolian System",
+                Members = new WorldId[] { WorldId.Bobolian },
+                MemberNames = new string[] { "Bobolian Home World" },
+                AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Hydra System",
+                Members = new WorldId[] { WorldId.Ceti },
+                MemberNames = new string[] { "Ceti Home World" },
+                AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Lynx System",
+                Members = new WorldId[] { WorldId.Leonid },
+                MemberNames = new string[] { "Leonid Home World" },
+                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Occular System",
+                Members = new WorldId[] { WorldId.Occular },
+                MemberNames = new string[] { "Occular Home World" },
+                AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Old Ones System",
+                Members = new WorldId[] { WorldId.OldOnes },
+                MemberNames = new string[] { "Old Ones Home World" },
+                AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
+            },
         };
 
-        /// <summary>The system a world belongs to, by name:
-        /// "Astere System", "Void System" or "Sol System".
+        /// <summary>The system a world belongs to, by name.
         /// Every world is in exactly one system, so the
-        /// fallback never fires.</summary>
+        /// fallback never fires. 2026-12-08 (build #260): ten
+        /// systems now — SystemFor loops over Systems, so the
+        /// seven new worlds are picked up automatically.</summary>
         public static string SystemFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -237,7 +363,7 @@ namespace Groundfire
 
         /// <summary>The system a world belongs to, as its
         /// Systems entry (index -1 when the world is in no
-        /// system — never for the seven worlds).</summary>
+        /// system — never for the fourteen worlds).</summary>
         public static int SystemIndexFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -301,6 +427,45 @@ namespace Groundfire
         public const float CorridorMaxXPirate = 117450f;
         public const float TransitClampMinXPirate = 97450f;
         public const float TransitClampMaxXPirate = 119450f;
+        // 2026-12-08 (build #260): seven more corridors, same
+        // 18,000 m gaps. Pirate↔Octopod 119450..137450,
+        // Octopod↔Grey 139450..157450, Grey↔Bobolian
+        // 159450..177450, Bobolian↔Ceti 179450..197450,
+        // Ceti↔Leonid 199450..217450, Leonid↔Occular
+        // 219450..237450, Occular↔Old Ones 239450..257450.
+        // SpaceEnvironment.BuildCorridorStars needs the same
+        // seven gaps — it lives in SpaceEnvironment.cs, owned
+        // by another agent. CorridorMin/MaxXFor and
+        // TransitClampMin/MaxXFor are arithmetic (see below),
+        // so they cover the new worlds with no new branches.
+        public const float CorridorMinXOctopod = 119450f;
+        public const float CorridorMaxXOctopod = 137450f;
+        public const float TransitClampMinXOctopod = 117450f;
+        public const float TransitClampMaxXOctopod = 139450f;
+        public const float CorridorMinXGrey = 139450f;
+        public const float CorridorMaxXGrey = 157450f;
+        public const float TransitClampMinXGrey = 137450f;
+        public const float TransitClampMaxXGrey = 159450f;
+        public const float CorridorMinXBobolian = 159450f;
+        public const float CorridorMaxXBobolian = 177450f;
+        public const float TransitClampMinXBobolian = 157450f;
+        public const float TransitClampMaxXBobolian = 179450f;
+        public const float CorridorMinXCeti = 179450f;
+        public const float CorridorMaxXCeti = 197450f;
+        public const float TransitClampMinXCeti = 177450f;
+        public const float TransitClampMaxXCeti = 199450f;
+        public const float CorridorMinXLeonid = 199450f;
+        public const float CorridorMaxXLeonid = 217450f;
+        public const float TransitClampMinXLeonid = 197450f;
+        public const float TransitClampMaxXLeonid = 219450f;
+        public const float CorridorMinXOccular = 219450f;
+        public const float CorridorMaxXOccular = 237450f;
+        public const float TransitClampMinXOccular = 217450f;
+        public const float TransitClampMaxXOccular = 239450f;
+        public const float CorridorMinXOldOnes = 239450f;
+        public const float CorridorMaxXOldOnes = 257450f;
+        public const float TransitClampMinXOldOnes = 237450f;
+        public const float TransitClampMaxXOldOnes = 259450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -407,13 +572,27 @@ namespace Groundfire
             // between its two gaps, so a player in a world's
             // space is not "in the corridor" — the ranges are
             // checked separately, never as one span.
+            // 2026-12-08 (build #260): THIRTEEN gaps now —
+            // Pirate↔Octopod (119450..137450), Octopod↔Grey
+            // (139450..157450), Grey↔Bobolian (159450..177450),
+            // Bobolian↔Ceti (179450..197450), Ceti↔Leonid
+            // (199450..217450), Leonid↔Occular (219450..237450)
+            // and Occular↔Old Ones (239450..257450) join the
+            // first six, same shape.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
                     || (pos.x > CorridorMinXMars && pos.x < CorridorMaxXMars)
                     || (pos.x > CorridorMinXNivelian && pos.x < CorridorMaxXNivelian)
                     || (pos.x > CorridorMinXMidorian && pos.x < CorridorMaxXMidorian)
-                    || (pos.x > CorridorMinXPirate && pos.x < CorridorMaxXPirate));
+                    || (pos.x > CorridorMinXPirate && pos.x < CorridorMaxXPirate)
+                    || (pos.x > CorridorMinXOctopod && pos.x < CorridorMaxXOctopod)
+                    || (pos.x > CorridorMinXGrey && pos.x < CorridorMaxXGrey)
+                    || (pos.x > CorridorMinXBobolian && pos.x < CorridorMaxXBobolian)
+                    || (pos.x > CorridorMinXCeti && pos.x < CorridorMaxXCeti)
+                    || (pos.x > CorridorMinXLeonid && pos.x < CorridorMaxXLeonid)
+                    || (pos.x > CorridorMinXOccular && pos.x < CorridorMaxXOccular)
+                    || (pos.x > CorridorMinXOldOnes && pos.x < CorridorMaxXOldOnes));
         }
 
         /// <summary>Is this position in the corridor for one

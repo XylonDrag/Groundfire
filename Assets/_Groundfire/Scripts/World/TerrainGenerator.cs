@@ -960,6 +960,133 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260): the seven new worlds' terrain,
+        // one Ensure per world, same pattern as EnsureNivelian /
+        // EnsureMidorian / EnsurePirate. Offsets +140,000 m X
+        // (Octopod) through +260,000 m X (Old Ones); ground
+        // textures are the per-world <Base>_<World>.jpg files in
+        // Resources/GroundTextures/ (a separate #260 worker creates
+        // them — a missing texture falls back to the flat colour,
+        // see MakeTextureLayer). No mine, no stunt area.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureOctopod before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Octopod, Instance.transform, "Octopod");
+            s_octopodBuilt = true;
+        }
+
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureGrey before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Grey, Instance.transform, "Grey");
+            s_greyBuilt = true;
+        }
+
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureBobolian before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Bobolian, Instance.transform, "Bobolian");
+            s_bobolianBuilt = true;
+        }
+
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureCeti before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Ceti, Instance.transform, "Ceti");
+            s_cetiBuilt = true;
+        }
+
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureLeonid before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Leonid, Instance.transform, "Leonid");
+            s_leonidBuilt = true;
+        }
+
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureOccular before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Occular, Instance.transform, "Occular");
+            s_occularBuilt = true;
+        }
+
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureOldOnes before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.OldOnes, Instance.transform, "OldOnes");
+            s_oldOnesBuilt = true;
+        }
+
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
         // the REAL LVL1 heightmap (1500x1500 m, 257x257 samples, heights
         // 1.1..200 m) from StuntTerrainData. Built lazily by
@@ -1351,6 +1478,42 @@ namespace Groundfire
             if (world == WorldId.Pirate)
             {
                 return "_Pirate";
+            }
+            // 2026-12-08 (build #260): the seven new worlds' ground
+            // textures are teal / grey / violet / orange / gold /
+            // lime / magenta variants, stored beside them as
+            // <Base>_Octopod.jpg / <Base>_Grey.jpg /
+            // <Base>_Bobolian.jpg / <Base>_Ceti.jpg /
+            // <Base>_Leonid.jpg / <Base>_Occular.jpg /
+            // <Base>_OldOnes.jpg (same recipe, hue toward the world
+            // hue — a separate #260 worker creates them).
+            if (world == WorldId.Octopod)
+            {
+                return "_Octopod";
+            }
+            if (world == WorldId.Grey)
+            {
+                return "_Grey";
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return "_Bobolian";
+            }
+            if (world == WorldId.Ceti)
+            {
+                return "_Ceti";
+            }
+            if (world == WorldId.Leonid)
+            {
+                return "_Leonid";
+            }
+            if (world == WorldId.Occular)
+            {
+                return "_Occular";
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return "_OldOnes";
             }
             return world == WorldId.Mars ? "_Mars" : "";
         }

@@ -6090,6 +6090,356 @@ namespace Groundfire
                     return "Pirate West Drift";
                 case TownId.PirateMineEastDrift:
                     return "Pirate East Drift";
+                // 2026-12-08 (build #260): the 22 Octopod towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Jinetali, Octavia, Inkara, Tentara, Cephala, Krakara, Nautila, Abyssa; sky station "Apocce" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.OctopodJinetali:
+                    return "Jinetali";
+                case TownId.OctopodOctavia:
+                    return "Octavia";
+                case TownId.OctopodInkara:
+                    return "Inkara";
+                case TownId.OctopodOilRig:
+                    return "Octopod Oil Rig";
+                case TownId.OctopodSkyStation:
+                    return "Apocce";
+                case TownId.OctopodWaterStation:
+                    return "Octopod Water Station";
+                case TownId.OctopodWaterStationNorth:
+                    return "Octopod North Water Station";
+                case TownId.OctopodWaterStationEast:
+                    return "Octopod East Water Station";
+                case TownId.OctopodWaterStationWest:
+                    return "Octopod West Water Station";
+                case TownId.OctopodDeepStationNorth:
+                    return "Octopod North Deep Station";
+                case TownId.OctopodDeepStationEast:
+                    return "Octopod East Deep Station";
+                case TownId.OctopodDeepStationWest:
+                    return "Octopod West Deep Station";
+                case TownId.OctopodDeepStationSouth:
+                    return "Octopod South Deep Station";
+                case TownId.OctopodDeepStationAbyss:
+                    return "Octopod Abyss Deep Station";
+                case TownId.OctopodTentara:
+                    return "Tentara";
+                case TownId.OctopodCephala:
+                    return "Cephala";
+                case TownId.OctopodKrakara:
+                    return "Krakara";
+                case TownId.OctopodNautila:
+                    return "Nautila";
+                case TownId.OctopodAbyssa:
+                    return "Abyssa";
+                case TownId.OctopodMineCentral:
+                    return "Octopod Mine Central";
+                case TownId.OctopodMineWestDrift:
+                    return "Octopod West Drift";
+                case TownId.OctopodMineEastDrift:
+                    return "Octopod East Drift";
+                // 2026-12-08 (build #260): the 22 Grey towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Torus, Khador, Feknor, Netor, Zeta, Roswell, Greya, Saucer; sky station "Torus Orbital" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.GreyTorus:
+                    return "Torus";
+                case TownId.GreyKhador:
+                    return "Khador";
+                case TownId.GreyFeknor:
+                    return "Feknor";
+                case TownId.GreyOilRig:
+                    return "Grey Oil Rig";
+                case TownId.GreySkyStation:
+                    return "Torus Orbital";
+                case TownId.GreyWaterStation:
+                    return "Grey Water Station";
+                case TownId.GreyWaterStationNorth:
+                    return "Grey North Water Station";
+                case TownId.GreyWaterStationEast:
+                    return "Grey East Water Station";
+                case TownId.GreyWaterStationWest:
+                    return "Grey West Water Station";
+                case TownId.GreyDeepStationNorth:
+                    return "Grey North Deep Station";
+                case TownId.GreyDeepStationEast:
+                    return "Grey East Deep Station";
+                case TownId.GreyDeepStationWest:
+                    return "Grey West Deep Station";
+                case TownId.GreyDeepStationSouth:
+                    return "Grey South Deep Station";
+                case TownId.GreyDeepStationAbyss:
+                    return "Grey Abyss Deep Station";
+                case TownId.GreyNetor:
+                    return "Netor";
+                case TownId.GreyZeta:
+                    return "Zeta";
+                case TownId.GreyRoswell:
+                    return "Roswell";
+                case TownId.GreyGreya:
+                    return "Greya";
+                case TownId.GreySaucer:
+                    return "Saucer";
+                case TownId.GreyMineCentral:
+                    return "Grey Mine Central";
+                case TownId.GreyMineWestDrift:
+                    return "Grey West Drift";
+                case TownId.GreyMineEastDrift:
+                    return "Grey East Drift";
+                // 2026-12-08 (build #260): the 22 Bobolian towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Zoboon, Jakk, Umnar, Bobolia, Trada, Bazaar, Grumpa, Mercha; sky station "Zoboon Orbital" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.BobolianZoboon:
+                    return "Zoboon";
+                case TownId.BobolianJakk:
+                    return "Jakk";
+                case TownId.BobolianUmnar:
+                    return "Umnar";
+                case TownId.BobolianOilRig:
+                    return "Bobolian Oil Rig";
+                case TownId.BobolianSkyStation:
+                    return "Zoboon Orbital";
+                case TownId.BobolianWaterStation:
+                    return "Bobolian Water Station";
+                case TownId.BobolianWaterStationNorth:
+                    return "Bobolian North Water Station";
+                case TownId.BobolianWaterStationEast:
+                    return "Bobolian East Water Station";
+                case TownId.BobolianWaterStationWest:
+                    return "Bobolian West Water Station";
+                case TownId.BobolianDeepStationNorth:
+                    return "Bobolian North Deep Station";
+                case TownId.BobolianDeepStationEast:
+                    return "Bobolian East Deep Station";
+                case TownId.BobolianDeepStationWest:
+                    return "Bobolian West Deep Station";
+                case TownId.BobolianDeepStationSouth:
+                    return "Bobolian South Deep Station";
+                case TownId.BobolianDeepStationAbyss:
+                    return "Bobolian Abyss Deep Station";
+                case TownId.BobolianBobolia:
+                    return "Bobolia";
+                case TownId.BobolianTrada:
+                    return "Trada";
+                case TownId.BobolianBazaar:
+                    return "Bazaar";
+                case TownId.BobolianGrumpa:
+                    return "Grumpa";
+                case TownId.BobolianMercha:
+                    return "Mercha";
+                case TownId.BobolianMineCentral:
+                    return "Bobolian Mine Central";
+                case TownId.BobolianMineWestDrift:
+                    return "Bobolian West Drift";
+                case TownId.BobolianMineEastDrift:
+                    return "Bobolian East Drift";
+                // 2026-12-08 (build #260): the 22 Ceti towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Koiss, Hydra, Whala, Cetia, Coral, Pearl, Tidea, Marina; sky station "Koiss Orbital" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.CetiKoiss:
+                    return "Koiss";
+                case TownId.CetiHydra:
+                    return "Hydra";
+                case TownId.CetiWhala:
+                    return "Whala";
+                case TownId.CetiOilRig:
+                    return "Ceti Oil Rig";
+                case TownId.CetiSkyStation:
+                    return "Koiss Orbital";
+                case TownId.CetiWaterStation:
+                    return "Ceti Water Station";
+                case TownId.CetiWaterStationNorth:
+                    return "Ceti North Water Station";
+                case TownId.CetiWaterStationEast:
+                    return "Ceti East Water Station";
+                case TownId.CetiWaterStationWest:
+                    return "Ceti West Water Station";
+                case TownId.CetiDeepStationNorth:
+                    return "Ceti North Deep Station";
+                case TownId.CetiDeepStationEast:
+                    return "Ceti East Deep Station";
+                case TownId.CetiDeepStationWest:
+                    return "Ceti West Deep Station";
+                case TownId.CetiDeepStationSouth:
+                    return "Ceti South Deep Station";
+                case TownId.CetiDeepStationAbyss:
+                    return "Ceti Abyss Deep Station";
+                case TownId.CetiCetia:
+                    return "Cetia";
+                case TownId.CetiCoral:
+                    return "Coral";
+                case TownId.CetiPearl:
+                    return "Pearl";
+                case TownId.CetiTidea:
+                    return "Tidea";
+                case TownId.CetiMarina:
+                    return "Marina";
+                case TownId.CetiMineCentral:
+                    return "Ceti Mine Central";
+                case TownId.CetiMineWestDrift:
+                    return "Ceti West Drift";
+                case TownId.CetiMineEastDrift:
+                    return "Ceti East Drift";
+                // 2026-12-08 (build #260): the 22 Leonid towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Lion, Tiger, Leopard, Jaguar, Cheetah, Panther, Lynx, Puma; sky station "Edzoe VIII" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.LeonidLion:
+                    return "Lion";
+                case TownId.LeonidTiger:
+                    return "Tiger";
+                case TownId.LeonidLeopard:
+                    return "Leopard";
+                case TownId.LeonidOilRig:
+                    return "Leonid Oil Rig";
+                case TownId.LeonidSkyStation:
+                    return "Edzoe VIII";
+                case TownId.LeonidWaterStation:
+                    return "Leonid Water Station";
+                case TownId.LeonidWaterStationNorth:
+                    return "Leonid North Water Station";
+                case TownId.LeonidWaterStationEast:
+                    return "Leonid East Water Station";
+                case TownId.LeonidWaterStationWest:
+                    return "Leonid West Water Station";
+                case TownId.LeonidDeepStationNorth:
+                    return "Leonid North Deep Station";
+                case TownId.LeonidDeepStationEast:
+                    return "Leonid East Deep Station";
+                case TownId.LeonidDeepStationWest:
+                    return "Leonid West Deep Station";
+                case TownId.LeonidDeepStationSouth:
+                    return "Leonid South Deep Station";
+                case TownId.LeonidDeepStationAbyss:
+                    return "Leonid Abyss Deep Station";
+                case TownId.LeonidJaguar:
+                    return "Jaguar";
+                case TownId.LeonidCheetah:
+                    return "Cheetah";
+                case TownId.LeonidPanther:
+                    return "Panther";
+                case TownId.LeonidLynx:
+                    return "Lynx";
+                case TownId.LeonidPuma:
+                    return "Puma";
+                case TownId.LeonidMineCentral:
+                    return "Leonid Mine Central";
+                case TownId.LeonidMineWestDrift:
+                    return "Leonid West Drift";
+                case TownId.LeonidMineEastDrift:
+                    return "Leonid East Drift";
+                // 2026-12-08 (build #260): the 22 Occular towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Ocula, Iris, Pupil, Retina, Optica, Lens, Vista, Gaze; sky station "Ocula Orbital" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.OccularOcula:
+                    return "Ocula";
+                case TownId.OccularIris:
+                    return "Iris";
+                case TownId.OccularPupil:
+                    return "Pupil";
+                case TownId.OccularOilRig:
+                    return "Occular Oil Rig";
+                case TownId.OccularSkyStation:
+                    return "Ocula Orbital";
+                case TownId.OccularWaterStation:
+                    return "Occular Water Station";
+                case TownId.OccularWaterStationNorth:
+                    return "Occular North Water Station";
+                case TownId.OccularWaterStationEast:
+                    return "Occular East Water Station";
+                case TownId.OccularWaterStationWest:
+                    return "Occular West Water Station";
+                case TownId.OccularDeepStationNorth:
+                    return "Occular North Deep Station";
+                case TownId.OccularDeepStationEast:
+                    return "Occular East Deep Station";
+                case TownId.OccularDeepStationWest:
+                    return "Occular West Deep Station";
+                case TownId.OccularDeepStationSouth:
+                    return "Occular South Deep Station";
+                case TownId.OccularDeepStationAbyss:
+                    return "Occular Abyss Deep Station";
+                case TownId.OccularRetina:
+                    return "Retina";
+                case TownId.OccularOptica:
+                    return "Optica";
+                case TownId.OccularLens:
+                    return "Lens";
+                case TownId.OccularVista:
+                    return "Vista";
+                case TownId.OccularGaze:
+                    return "Gaze";
+                case TownId.OccularMineCentral:
+                    return "Occular Mine Central";
+                case TownId.OccularMineWestDrift:
+                    return "Occular West Drift";
+                case TownId.OccularMineEastDrift:
+                    return "Occular East Drift";
+                // 2026-12-08 (build #260): the 22 OldOnes towns —
+                // same shape as Nivelian/Midorian (proposed creative names
+                // Citadel, Relic, Elder, Monolith, Cache, Precursor, Ruin, Ancient; sky station "Old Ones Station" is a proposal), matching
+                // MissionText.TownName and the DEST list. Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.OldOnesCitadel:
+                    return "Citadel";
+                case TownId.OldOnesRelic:
+                    return "Relic";
+                case TownId.OldOnesElder:
+                    return "Elder";
+                case TownId.OldOnesOilRig:
+                    return "OldOnes Oil Rig";
+                case TownId.OldOnesSkyStation:
+                    return "Old Ones Station";
+                case TownId.OldOnesWaterStation:
+                    return "OldOnes Water Station";
+                case TownId.OldOnesWaterStationNorth:
+                    return "OldOnes North Water Station";
+                case TownId.OldOnesWaterStationEast:
+                    return "OldOnes East Water Station";
+                case TownId.OldOnesWaterStationWest:
+                    return "OldOnes West Water Station";
+                case TownId.OldOnesDeepStationNorth:
+                    return "OldOnes North Deep Station";
+                case TownId.OldOnesDeepStationEast:
+                    return "OldOnes East Deep Station";
+                case TownId.OldOnesDeepStationWest:
+                    return "OldOnes West Deep Station";
+                case TownId.OldOnesDeepStationSouth:
+                    return "OldOnes South Deep Station";
+                case TownId.OldOnesDeepStationAbyss:
+                    return "OldOnes Abyss Deep Station";
+                case TownId.OldOnesMonolith:
+                    return "Monolith";
+                case TownId.OldOnesCache:
+                    return "Cache";
+                case TownId.OldOnesPrecursor:
+                    return "Precursor";
+                case TownId.OldOnesRuin:
+                    return "Ruin";
+                case TownId.OldOnesAncient:
+                    return "Ancient";
+                case TownId.OldOnesMineCentral:
+                    return "OldOnes Mine Central";
+                case TownId.OldOnesMineWestDrift:
+                    return "OldOnes West Drift";
+                case TownId.OldOnesMineEastDrift:
+                    return "OldOnes East Drift";
                 default:
                     return "Dusthaven";
             }

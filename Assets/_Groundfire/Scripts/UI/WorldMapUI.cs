@@ -606,6 +606,20 @@ namespace Groundfire
                 ? "MIDORIAN PLANET — tap a dot to travel"
                 : shownWorld == WorldId.Pirate
                 ? "PIRATE HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Octopod
+                ? "OCTOPOD HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Grey
+                ? "GREY HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Bobolian
+                ? "BOBOLIAN HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Ceti
+                ? "CETI HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Leonid
+                ? "LEONID HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Occular
+                ? "OCCULAR HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.OldOnes
+                ? "OLD ONES HOME WORLD — tap a dot to travel"
                 : "EDEN PRIME — tap a dot to travel";
         }
 
@@ -659,11 +673,17 @@ namespace Groundfire
             // they get dots like the existing water stations.
             // 2026-12-08 (build #257): the same bug class a
             // fourth time — the loop stopped at 100, so the 74
-            // new towns (100..173) never got dots. The loop now
-            // covers all 174 TownIds; the mine skip below keeps
+            // new towns (100..173) never got dots. The loop then
+            // covered all 174 TownIds; the mine skip below keeps
             // dots to the towns that actually exist in the new
             // worlds.
-            for (int t = 0; t < 174; t++)
+            // 2026-12-08 (build #260): the same bug class a
+            // fifth time - the loop stopped at 174, so the 154
+            // new towns (174..327) never got dots. The loop now
+            // covers all 328 TownIds; the mine skip below keeps
+            // dots to the towns that actually exist in the new
+            // worlds.
+            for (int t = 0; t < 328; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -702,8 +722,15 @@ namespace Groundfire
                 // skips the Void/Vossk mine towns above. (An
                 // earlier comment here claimed the water/deep
                 // stations were built — they are not.)
+                // 2026-12-08 (build #260): the seven new worlds
+                // (Octopod, Grey, Bobolian, Ceti, Leonid,
+                // Occular, Old Ones) build the same set - see
+                // IsNewWorldBuiltTown.
                 if ((shownWorld == WorldId.Nivelian || shownWorld == WorldId.Midorian
-                        || shownWorld == WorldId.Pirate)
+                        || shownWorld == WorldId.Pirate || shownWorld == WorldId.Octopod
+                        || shownWorld == WorldId.Grey || shownWorld == WorldId.Bobolian
+                        || shownWorld == WorldId.Ceti || shownWorld == WorldId.Leonid
+                        || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes)
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -835,6 +862,10 @@ namespace Groundfire
         // WaterStationNorth/East/West and deep stations have
         // TownIds but no builder, and the mine towns are dormant
         // — none of those get dots.
+        // 2026-12-08 (build #260): the seven new worlds build
+        // the same set; their ground-town test reads
+        // GroundTownsFor directly (IsBuild260BuiltTown) —
+        // TownBuilder has no Is*BuiltTown for them.
         private static bool IsNewWorldBuiltTown(TownId town, WorldId world)
         {
             if (world == WorldId.Nivelian)
@@ -849,9 +880,60 @@ namespace Groundfire
                     || town == TownId.MidorianOilRig
                     || town == TownId.MidorianWaterStation;
             }
+            if (world == WorldId.Octopod)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.OctopodSkyStation, TownId.OctopodOilRig, TownId.OctopodWaterStation);
+            }
+            if (world == WorldId.Grey)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.GreySkyStation, TownId.GreyOilRig, TownId.GreyWaterStation);
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.BobolianSkyStation, TownId.BobolianOilRig, TownId.BobolianWaterStation);
+            }
+            if (world == WorldId.Ceti)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.CetiSkyStation, TownId.CetiOilRig, TownId.CetiWaterStation);
+            }
+            if (world == WorldId.Leonid)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.LeonidSkyStation, TownId.LeonidOilRig, TownId.LeonidWaterStation);
+            }
+            if (world == WorldId.Occular)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.OccularSkyStation, TownId.OccularOilRig, TownId.OccularWaterStation);
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return IsBuild260BuiltTown(town, world, TownId.OldOnesSkyStation, TownId.OldOnesOilRig, TownId.OldOnesWaterStation);
+            }
             return TownBuilder.IsPirateBuiltTown(town)
                 || town == TownId.PirateOilRig
                 || town == TownId.PirateWaterStation;
+        }
+
+        // 2026-12-08 (build #260): the seven new worlds' built
+        // towns — ground towns + SkyStation + OilRig + the main
+        // WaterStation (the #257 set). The ground-town test reads
+        // GroundTownsFor directly, the same test
+        // TownBuilder.Is*BuiltTown runs for the #257 worlds.
+        private static bool IsBuild260BuiltTown(TownId town, WorldId world,
+            TownId skyStation, TownId oilRig, TownId waterStation)
+        {
+            if (town == skyStation || town == oilRig || town == waterStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(world);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void AddDot(Vector3 worldPos, string name, Color color, TownId town)

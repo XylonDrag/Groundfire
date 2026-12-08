@@ -1151,6 +1151,48 @@ namespace Groundfire
                         dest.Name = "The Crow's Nest";
                         dest.Kind = StationKind.Sky;
                         break;
+                    // 2026-12-08 (build #260): the seven new
+                    // worlds' sky stations (TownIds 178 / 200 /
+                    // 222 / 244 / 266 / 288 / 310). Names are
+                    // PROPOSED (design §5.2): Apocce is the
+                    // grounded Octopod station name and Edzoe
+                    // VIII the grounded Leonid station; Torus /
+                    // Koiss are the grounded Grey / Ceti planet
+                    // names; Zoboon Orbital / Ocula Orbital /
+                    // Old Ones Station are
+                    // invented — Jesse can rename any of them.
+                    // Only the sky station is classified here —
+                    // the other new-world towns are classified by
+                    // the world builders' station lists (same
+                    // shape as Nivelian / Midorian / Pirate).
+                    case TownId.OctopodSkyStation:
+                        dest.Name = "Apocce";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.GreySkyStation:
+                        dest.Name = "Torus Orbital";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.BobolianSkyStation:
+                        dest.Name = "Zoboon Orbital";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.CetiSkyStation:
+                        dest.Name = "Koiss Orbital";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.LeonidSkyStation:
+                        dest.Name = "Edzoe VIII";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.OccularSkyStation:
+                        dest.Name = "Ocula Orbital";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.OldOnesSkyStation:
+                        dest.Name = "Old Ones Station";
+                        dest.Kind = StationKind.Sky;
+                        break;
                     case TownId.PirateWaterStation:
                         dest.Name = "Pirate Water Station";
                         dest.Kind = StationKind.Water;
@@ -2826,6 +2868,23 @@ namespace Groundfire
             AddHomeworldRow(list, WorldId.Nivelian, underground);
             AddHomeworldRow(list, WorldId.Midorian, underground);
             AddHomeworldRow(list, WorldId.Pirate, underground);
+            // 2026-12-08 (build #260 — seven new worlds): the
+            // Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones homeworld rows, always shown
+            // like the Pirate row — BeginJump builds each on
+            // demand (BuildOctopodThenJump / BuildGreyThenJump /
+            // BuildBobolianThenJump / BuildCetiThenJump /
+            // BuildLeonidThenJump / BuildOccularThenJump /
+            // BuildOldOnesThenJump), so the rows work before the
+            // first trip. Khador is NOT re-grouped by system —
+            // it keeps listing worlds / gates / stations directly.
+            AddHomeworldRow(list, WorldId.Octopod, underground);
+            AddHomeworldRow(list, WorldId.Grey, underground);
+            AddHomeworldRow(list, WorldId.Bobolian, underground);
+            AddHomeworldRow(list, WorldId.Ceti, underground);
+            AddHomeworldRow(list, WorldId.Leonid, underground);
+            AddHomeworldRow(list, WorldId.Occular, underground);
+            AddHomeworldRow(list, WorldId.OldOnes, underground);
             return list;
         }
 
@@ -2891,6 +2950,37 @@ namespace Groundfire
             if (world == WorldId.Pirate)
             {
                 return PirateWorld.IsBuilt;
+            }
+            // 2026-12-08 (build #260 — seven new worlds): the
+            // new worlds' coordinators report their own built
+            // flags, like Nivelian / Midorian / Pirate above.
+            if (world == WorldId.Octopod)
+            {
+                return OctopodWorld.IsBuilt;
+            }
+            if (world == WorldId.Grey)
+            {
+                return GreyWorld.IsBuilt;
+            }
+            if (world == WorldId.Bobolian)
+            {
+                return BobolianWorld.IsBuilt;
+            }
+            if (world == WorldId.Ceti)
+            {
+                return CetiWorld.IsBuilt;
+            }
+            if (world == WorldId.Leonid)
+            {
+                return LeonidWorld.IsBuilt;
+            }
+            if (world == WorldId.Occular)
+            {
+                return OccularWorld.IsBuilt;
+            }
+            if (world == WorldId.OldOnes)
+            {
+                return OldOnesWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -4540,6 +4630,44 @@ namespace Groundfire
                 StartCoroutine(BuildPirateThenTravel(target));
                 return;
             }
+            // 2026-12-08 (build #260 — seven new worlds): same
+            // lazy build for Octopod / Grey / Bobolian / Ceti /
+            // Leonid / Occular / Old Ones.
+            if (target == WorldId.Octopod && !OctopodWorld.IsBuilt)
+            {
+                StartCoroutine(BuildOctopodThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Grey && !GreyWorld.IsBuilt)
+            {
+                StartCoroutine(BuildGreyThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Bobolian && !BobolianWorld.IsBuilt)
+            {
+                StartCoroutine(BuildBobolianThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Ceti && !CetiWorld.IsBuilt)
+            {
+                StartCoroutine(BuildCetiThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Leonid && !LeonidWorld.IsBuilt)
+            {
+                StartCoroutine(BuildLeonidThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Occular && !OccularWorld.IsBuilt)
+            {
+                StartCoroutine(BuildOccularThenTravel(target));
+                return;
+            }
+            if (target == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
+            {
+                StartCoroutine(BuildOldOnesThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -4670,6 +4798,139 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Octopod mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildOctopodThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                OctopodWorld.EnsureBuiltAsync(), "Building the Octopod homeworld…"));
+            string buildError = OctopodWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Octopod homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Grey mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildGreyThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                GreyWorld.EnsureBuiltAsync(), "Building the Grey homeworld…"));
+            string buildError = GreyWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Grey homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Bobolian mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildBobolianThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                BobolianWorld.EnsureBuiltAsync(), "Building the Bobolian homeworld…"));
+            string buildError = BobolianWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Bobolian homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Ceti mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildCetiThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                CetiWorld.EnsureBuiltAsync(), "Building the Ceti homeworld…"));
+            string buildError = CetiWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Ceti homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Leonid mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildLeonidThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                LeonidWorld.EnsureBuiltAsync(), "Building the Leonid homeworld…"));
+            string buildError = LeonidWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Leonid homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Occular mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildOccularThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                OccularWorld.EnsureBuiltAsync(), "Building the Occular homeworld…"));
+            string buildError = OccularWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Occular homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #260): the Old Ones mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildOldOnesThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                OldOnesWorld.EnsureBuiltAsync(), "Building the Old Ones homeworld…"));
+            string buildError = OldOnesWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Old Ones homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;

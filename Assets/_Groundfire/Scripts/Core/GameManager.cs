@@ -836,6 +836,43 @@ namespace Groundfire
             {
                 PirateWorld.EnsureBuilt();
             }
+            // 2026-12-08 (build #260 — seven new worlds): an
+            // Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones save loaded directly must build
+            // that world BEFORE anything that needs it runs —
+            // same rule as Nivelian / Midorian / Pirate above.
+            // WorldId serializes as an int, so an Octopod (7) /
+            // Grey (8) / Bobolian (9) / Ceti (10) / Leonid (11)
+            // / Occular (12) / Old Ones (13) save loads with no
+            // format change.
+            if (data.currentWorld == WorldId.Octopod && !OctopodWorld.IsBuilt)
+            {
+                OctopodWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Grey && !GreyWorld.IsBuilt)
+            {
+                GreyWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Bobolian && !BobolianWorld.IsBuilt)
+            {
+                BobolianWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Ceti && !CetiWorld.IsBuilt)
+            {
+                CetiWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Leonid && !LeonidWorld.IsBuilt)
+            {
+                LeonidWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Occular && !OccularWorld.IsBuilt)
+            {
+                OccularWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
+            {
+                OldOnesWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

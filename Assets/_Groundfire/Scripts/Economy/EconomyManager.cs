@@ -49,15 +49,19 @@ namespace Groundfire
         // NivelianNehebru 100 .. NivelianMineEastDrift 121) + 22
         // Midorian towns (MidorianVarHastra 122 ..
         // MidorianMineEastDrift 143) + 30 Pirate towns
-        // (PirateJackSparrow 144 .. PirateMineEastDrift 173).
+        // (PirateJackSparrow 144 .. PirateMineEastDrift 173) +
+        // 154 build #260 towns (2026-12-08: Octopod 174-195,
+        // Grey 196-217, Bobolian 218-239, Ceti 240-261, Leonid
+        // 262-283, Occular 284-305, OldOnes 306-327 - 22 each,
+        // same order as Terran).
         // Before this fix the arrays stopped at 66, so a Mars /
         // #253 / new-world town's price drift never re-rolled
         // (RerollPrices / DriftFor guard on TownCount) and every
         // such price sat at drift 1.0 — the new towns share the
         // existing price column pattern (drift 1.0, like the
         // #253 stations); no new price data is invented.
-        // TownId count is 174.
-        private const int TownCount = 174;
+        // TownId count is 328.
+        private const int TownCount = 328;
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 

@@ -7376,15 +7376,26 @@ namespace Groundfire
         // canonical system definitions (GalaxyTravel.cs, owned by
         // the gate agent) for the map UI: if the gate agent's
         // shape differs, this table is the one place to rewire.
-        // Positions are map-area coords (panel 920x600, map area
-        // 900x532): Astere left (-280, +40), Void right (+280,
-        // +40) ACROSS from Astere (Jesse), Sol bottom-centre
-        // (0, -140) — a triangle (proposed; Jesse can move it).
-        // Disc colours: Astere GOLD (proposed — the existing
-        // corridor-line gold 0.85/0.65/0.15; the system holds five
-        // worlds of different colours, so it needs one neutral
-        // system colour), Void pink (0.75/0.13/0.50), Sol Mars
-        // rust (the Mars AccentColor).
+        // 2026-12-08 (build #260 — seven new systems, design
+        // §2.2): TEN systems now, two rows of five (panel stays
+        // 920x600). Top row y +130: Astere (−360), Void (−180),
+        // Sol (0), Tjeya / Grey (+180), Lynx / Leonid (+360).
+        // Bottom row y −130: Jinetali / Octopod (−360), Bobolian
+        // (−180), Hydra / Ceti (0), Occular (+180), Old Ones
+        // (+360). Tap targets are 150 wide on 180 spacing (30 px
+        // gaps); labels are 170 wide on 180 spacing (10 px gaps)
+        // — tight but non-overlapping. The seven new systems
+        // fill the rest in offset order (top row then bottom row,
+        // left to right). Positions are map-area coords (panel
+        // 920x600, map area 900x532). Disc colours: Astere GOLD
+        // (proposed — the existing corridor-line gold
+        // 0.85/0.65/0.15; the system holds five worlds of
+        // different colours, so it needs one neutral system
+        // colour), Void pink (0.75/0.13/0.50), Sol Mars rust (the
+        // Mars AccentColor); the seven single-world systems use
+        // their world's colour (Octopod teal, Grey grey, Bobolian
+        // violet, Ceti orange, Leonid gold, Occular lime, Old
+        // Ones magenta).
         private struct GalaxySystemInfo
         {
             public string Name;
@@ -7400,7 +7411,7 @@ namespace Groundfire
             {
                 Name = "Astere System",
                 AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-                Position = new Vector2(-280f, 40f),
+                Position = new Vector2(-360f, 130f),
                 Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
                 MemberLabel = "5 home worlds",
             },
@@ -7408,7 +7419,7 @@ namespace Groundfire
             {
                 Name = "Void System",
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-                Position = new Vector2(280f, 40f),
+                Position = new Vector2(-180f, 130f),
                 Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
@@ -7416,8 +7427,72 @@ namespace Groundfire
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
-                Position = new Vector2(0f, -140f),
+                Position = new Vector2(0f, 130f),
                 Worlds = new WorldId[] { WorldId.Mars },
+                MemberLabel = "1 home world",
+            },
+            // 2026-12-08 (build #260): the seven new systems —
+            // top row Tjeya (Grey) + Lynx (Leonid), then the
+            // bottom row in offset order (Jinetali, Bobolian,
+            // Hydra, Occular, Old Ones). Index order here is
+            // the map row order (top row, then bottom row); the
+            // adjacency chain in RebuildGalaxySystemView is in
+            // OFFSET order, not this order (see the pairs table
+            // there).
+            new GalaxySystemInfo
+            {
+                Name = "Tjeya System",
+                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
+                Position = new Vector2(180f, 130f),
+                Worlds = new WorldId[] { WorldId.Grey },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Lynx System",
+                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
+                Position = new Vector2(360f, 130f),
+                Worlds = new WorldId[] { WorldId.Leonid },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Jinetali System",
+                AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
+                Position = new Vector2(-360f, -130f),
+                Worlds = new WorldId[] { WorldId.Octopod },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Bobolian System",
+                AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
+                Position = new Vector2(-180f, -130f),
+                Worlds = new WorldId[] { WorldId.Bobolian },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Hydra System",
+                AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
+                Position = new Vector2(0f, -130f),
+                Worlds = new WorldId[] { WorldId.Ceti },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Occular System",
+                AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
+                Position = new Vector2(180f, -130f),
+                Worlds = new WorldId[] { WorldId.Occular },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Old Ones System",
+                AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
+                Position = new Vector2(360f, -130f),
+                Worlds = new WorldId[] { WorldId.OldOnes },
                 MemberLabel = "1 home world",
             },
         };
@@ -7451,6 +7526,16 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return "Nivelian Home World";
             if (world == WorldId.Midorian) return "Midorian Planet";
             if (world == WorldId.Pirate) return "Pirate Home World";
+            // 2026-12-08 (build #260): the seven new worlds'
+            // map names (the Homeworlds names — see
+            // GalaxyTravel.cs).
+            if (world == WorldId.Octopod) return "Octopod Home World";
+            if (world == WorldId.Grey) return "Grey Home World";
+            if (world == WorldId.Bobolian) return "Bobolian Home World";
+            if (world == WorldId.Ceti) return "Ceti Home World";
+            if (world == WorldId.Leonid) return "Leonid Home World";
+            if (world == WorldId.Occular) return "Occular Home World";
+            if (world == WorldId.OldOnes) return "Old Ones Home World";
             return "Eden Prime";
         }
 
@@ -7472,6 +7557,15 @@ namespace Groundfire
             if (world == WorldId.Nivelian) return new Color(0.20f, 0.55f, 1.0f, 1f);
             if (world == WorldId.Midorian) return new Color(1.0f, 0.85f, 0.20f, 1f);
             if (world == WorldId.Pirate) return new Color(1.0f, 0.25f, 0.20f, 1f);
+            // 2026-12-08 (build #260): the seven new worlds'
+            // colours (the Homeworlds AccentColors, design §7).
+            if (world == WorldId.Octopod) return new Color(0.09f, 0.71f, 0.77f, 1f);
+            if (world == WorldId.Grey) return new Color(0.50f, 0.50f, 0.50f, 1f);
+            if (world == WorldId.Bobolian) return new Color(0.44f, 0.28f, 0.91f, 1f);
+            if (world == WorldId.Ceti) return new Color(1.00f, 0.55f, 0.10f, 1f);
+            if (world == WorldId.Leonid) return new Color(0.90f, 0.72f, 0.00f, 1f);
+            if (world == WorldId.Occular) return new Color(0.56f, 0.83f, 0.00f, 1f);
+            if (world == WorldId.OldOnes) return new Color(0.84f, 0.20f, 1.00f, 1f);
             if (world == WorldId.Vossk) return new Color(0.15f, 0.70f, 0.30f, 1f);
             if (world == WorldId.Void) return new Color(0.75f, 0.13f, 0.50f, 1f);
             if (world == WorldId.Mars) return new Color(0.76f, 0.27f, 0.05f, 1f);
@@ -7752,9 +7846,11 @@ namespace Groundfire
             // tappable point per homeworld, instead of the row
             // list. 2026-12-08 (build #257 — Jesse: three systems,
             // two-tap flow): the top level shows one tappable
-            // point per SYSTEM (Astere / Void / Sol), and tapping
-            // a system opens its home worlds inside the same
-            // panel (GoF2-style). The map area below the title is
+            // point per SYSTEM (2026-12-08, build #260: TEN
+            // systems — Astere / Void / Sol / Tjeya / Lynx /
+            // Jinetali / Bobolian / Hydra / Occular / Old Ones),
+            // and tapping a system opens its home worlds inside
+            // the same panel (GoF2-style). The map area below the title is
             // a starfield with the system-connection lines + the
             // points. The starfield is built once; the lines +
             // points are rebuilt on open (so YOU ARE HERE, the
@@ -7967,9 +8063,19 @@ namespace Groundfire
 
         // Top level (build #257): the three system points +
         // the three system-connection lines (the jumpgate
-        // network, GoF2-style). Each point / line is guarded
-        // on its own (see RebuildDestPickerRows) — one bad
-        // point skips that point instead of emptying the map.
+        // network, GoF2-style). 2026-12-08 (build #260): TEN
+        // system points + NINE system-connection lines — the
+        // ADJACENCY CHAIN only (design §2.2, in offset order:
+        // Astere—Void—Sol—Jinetali—Tjeya—Bobolian—Hydra—Lynx—
+        // Occular—Old Ones), as thin white/grey lines, plus the
+        // bright YELLOW route line to the selected system. The
+        // GalaxySystems table is in MAP row order (top row,
+        // then bottom row), so the chain indices are NOT
+        // sequential: Astere 0, Void 1, Sol 2, Jinetali 5,
+        // Tjeya 3, Bobolian 6, Hydra 7, Lynx 4, Occular 8,
+        // Old Ones 9. Each point / line is guarded on its own
+        // (see RebuildDestPickerRows) — one bad point skips
+        // that point instead of emptying the map.
         private void RebuildGalaxySystemView(WorldId current)
         {
             int currentSystem = GalaxySystemIndexFor(current);
@@ -8001,8 +8107,16 @@ namespace Groundfire
             {
                 routeTarget[trackedMissionSystem] = true;
             }
-            int[,] pairs = new int[,] { { 0, 1 }, { 0, 2 }, { 1, 2 } };
-            for (int p = 0; p < 3; p++)
+            // 2026-12-08 (build #260): the adjacency chain —
+            // 9 lines in offset order (see the comment on
+            // RebuildGalaxySystemView for the index mapping).
+            // The fully-connected graph has 45 system pairs —
+            // drawing all of them is visual noise, so only the
+            // chain draws (the gate graph itself stays fully
+            // connected; every world still gates to every other
+            // world).
+            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 5 }, { 5, 3 }, { 3, 6 }, { 6, 7 }, { 7, 4 }, { 4, 8 }, { 8, 9 } };
+            for (int p = 0; p < 9; p++)
             {
                 int a = pairs[p, 0];
                 int b = pairs[p, 1];
@@ -8038,7 +8152,11 @@ namespace Groundfire
         // worlds as planet points on orbit rings around it, each
         // in its world colour with its name label). Astere shows
         // 5 worlds, Void 1 (Void Home Planet), Sol 1 (Martian
-        // Home). The info panel reads the system name + member
+        // Home). 2026-12-08 (build #260): the seven new systems
+        // show 1 world each the same way (their single home
+        // world on the r 180 orbit ring around the sun — the
+        // generic single-world branch below, no new code).
+        // The info panel reads the system name + member
         // count here; the chrome (BACK / X / Back / Key) is
         // toggled by UpdateGalaxyMapChrome.
         private void OpenSystemDetail(int systemIndex, WorldId current)
@@ -8185,8 +8303,9 @@ namespace Groundfire
             // 2026-12-08 (build #257): the old single corridor
             // line (Terran -> Vossk -> Void -> Mars, 540 long,
             // centred +90) is GONE — the row no longer exists.
-            // The three system-connection lines (Astere<->Void,
-            // Astere<->Sol, Void<->Sol) are built per open in
+            // 2026-12-08 (build #260): the nine-line adjacency
+            // chain (Astere—Void—Sol—Jinetali—Tjeya—Bobolian—
+            // Hydra—Lynx—Occular—Old Ones) is built per open in
             // RebuildGalaxySystemView (AddGalaxySystemLine), so
             // the yellow route line follows the current
             // selection / trip / tracked mission. The starfield
@@ -8195,10 +8314,11 @@ namespace Groundfire
 
         // One system-connection line (the jumpgate network,
         // GoF2-style): a thin straight line between two system
-        // points, drawn under the points. Faint gold by default;
-        // the route to the selected / trip-destination / mission
-        // system draws bright yellow (GoF2's bright yellow route
-        // line), 1 px thicker. Built per open (see
+        // points, drawn under the points. Thin white/grey by
+        // default (2026-12-08, build #260 — the adjacency
+        // chain); the route to the selected / trip-destination /
+        // mission system draws bright yellow (GoF2's bright
+        // yellow route line), 1 px thicker. Built per open (see
         // RebuildGalaxySystemView) — never built once, because
         // the yellow state follows the live selection / trip.
         private void AddGalaxySystemLine(Vector2 from, Vector2 to, bool yellow)
@@ -8211,7 +8331,7 @@ namespace Groundfire
             Image lineImage = lineObj.AddComponent<Image>();
             lineImage.color = yellow
                 ? new Color(1f, 0.85f, 0.1f, 0.95f)
-                : new Color(0.85f, 0.65f, 0.15f, 0.4f);
+                : new Color(0.85f, 0.85f, 0.85f, 0.4f);
             lineImage.raycastTarget = false;
             RectTransform lineRect = lineObj.GetComponent<RectTransform>();
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);

@@ -563,6 +563,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Vossk, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Vossk, WorldId.Midorian);
             BuildInterWorldGate(WorldId.Vossk, WorldId.Pirate);
+            // 2026-12-08 (build #260): Vossk's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Vossk<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Vossk world like the
+            // first rings, so a player who reaches Vossk before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.OldOnes);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -647,6 +661,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Void, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Void, WorldId.Midorian);
             BuildInterWorldGate(WorldId.Void, WorldId.Pirate);
+            // 2026-12-08 (build #260): Void's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Void<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Void world like the
+            // first rings, so a player who reaches Void before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Void, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Void, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Void, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Void, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Void, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Void, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Void, WorldId.OldOnes);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
         }
@@ -715,6 +743,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Mars, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Mars, WorldId.Midorian);
             BuildInterWorldGate(WorldId.Mars, WorldId.Pirate);
+            // 2026-12-08 (build #260): Mars's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Mars<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Mars world like the
+            // first rings, so a player who reaches Mars before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Mars, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Mars, WorldId.OldOnes);
             BuildDockZone(WorldId.Mars);
             SpaceTraffic.EnsureMars();
             SpaceAsteroids.EnsureMars();
@@ -775,6 +817,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Mars);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Midorian);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Pirate);
+            // 2026-12-08 (build #260): Nivelian's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Nivelian<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Nivelian world like the
+            // first rings, so a player who reaches Nivelian before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.OldOnes);
             BuildDockZone(WorldId.Nivelian);
             SpaceTraffic.EnsureNivelian();
             SpaceAsteroids.EnsureNivelian();
@@ -812,6 +868,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Midorian, WorldId.Mars);
             BuildInterWorldGate(WorldId.Midorian, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Midorian, WorldId.Pirate);
+            // 2026-12-08 (build #260): Midorian's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Midorian<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Midorian world like the
+            // first rings, so a player who reaches Midorian before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.OldOnes);
             BuildDockZone(WorldId.Midorian);
             SpaceTraffic.EnsureMidorian();
             SpaceAsteroids.EnsureMidorian();
@@ -849,10 +919,388 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Pirate, WorldId.Mars);
             BuildInterWorldGate(WorldId.Pirate, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Pirate, WorldId.Midorian);
+            // 2026-12-08 (build #260): Pirate's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Pirate<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Pirate world like the
+            // first rings, so a player who reaches Pirate before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.OldOnes);
             BuildDockZone(WorldId.Pirate);
             SpaceTraffic.EnsurePirate();
             SpaceAsteroids.EnsurePirate();
             StationDockEnvironment.EnsurePirate();
+        }
+
+        // 2026-12-08 (build #260): the Octopod world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_octopodBuilt;
+
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureOctopod called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOctopod();
+            s_octopodBuilt = true;
+        }
+
+        private void BuildOctopod()
+        {
+            BuildStarShell(WorldId.Octopod);
+            BuildNebulaShell(WorldId.Octopod);
+            BuildPlanet(WorldId.Octopod);
+            BuildStation(WorldId.Octopod);
+            BuildReturnGate(WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Void);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.OldOnes);
+            BuildDockZone(WorldId.Octopod);
+            SpaceTraffic.EnsureOctopod();
+            SpaceAsteroids.EnsureOctopod();
+            StationDockEnvironment.EnsureOctopod();
+        }
+
+        // 2026-12-08 (build #260): the Grey world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_greyBuilt;
+
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureGrey called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildGrey();
+            s_greyBuilt = true;
+        }
+
+        private void BuildGrey()
+        {
+            BuildStarShell(WorldId.Grey);
+            BuildNebulaShell(WorldId.Grey);
+            BuildPlanet(WorldId.Grey);
+            BuildStation(WorldId.Grey);
+            BuildReturnGate(WorldId.Grey);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Void);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Grey, WorldId.OldOnes);
+            BuildDockZone(WorldId.Grey);
+            SpaceTraffic.EnsureGrey();
+            SpaceAsteroids.EnsureGrey();
+            StationDockEnvironment.EnsureGrey();
+        }
+
+        // 2026-12-08 (build #260): the Bobolian world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_bobolianBuilt;
+
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureBobolian called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildBobolian();
+            s_bobolianBuilt = true;
+        }
+
+        private void BuildBobolian()
+        {
+            BuildStarShell(WorldId.Bobolian);
+            BuildNebulaShell(WorldId.Bobolian);
+            BuildPlanet(WorldId.Bobolian);
+            BuildStation(WorldId.Bobolian);
+            BuildReturnGate(WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Void);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.OldOnes);
+            BuildDockZone(WorldId.Bobolian);
+            SpaceTraffic.EnsureBobolian();
+            SpaceAsteroids.EnsureBobolian();
+            StationDockEnvironment.EnsureBobolian();
+        }
+
+        // 2026-12-08 (build #260): the Ceti world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_cetiBuilt;
+
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureCeti called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildCeti();
+            s_cetiBuilt = true;
+        }
+
+        private void BuildCeti()
+        {
+            BuildStarShell(WorldId.Ceti);
+            BuildNebulaShell(WorldId.Ceti);
+            BuildPlanet(WorldId.Ceti);
+            BuildStation(WorldId.Ceti);
+            BuildReturnGate(WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Void);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.OldOnes);
+            BuildDockZone(WorldId.Ceti);
+            SpaceTraffic.EnsureCeti();
+            SpaceAsteroids.EnsureCeti();
+            StationDockEnvironment.EnsureCeti();
+        }
+
+        // 2026-12-08 (build #260): the Leonid world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_leonidBuilt;
+
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureLeonid called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildLeonid();
+            s_leonidBuilt = true;
+        }
+
+        private void BuildLeonid()
+        {
+            BuildStarShell(WorldId.Leonid);
+            BuildNebulaShell(WorldId.Leonid);
+            BuildPlanet(WorldId.Leonid);
+            BuildStation(WorldId.Leonid);
+            BuildReturnGate(WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Void);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.OldOnes);
+            BuildDockZone(WorldId.Leonid);
+            SpaceTraffic.EnsureLeonid();
+            SpaceAsteroids.EnsureLeonid();
+            StationDockEnvironment.EnsureLeonid();
+        }
+
+        // 2026-12-08 (build #260): the Occular world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_occularBuilt;
+
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureOccular called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOccular();
+            s_occularBuilt = true;
+        }
+
+        private void BuildOccular()
+        {
+            BuildStarShell(WorldId.Occular);
+            BuildNebulaShell(WorldId.Occular);
+            BuildPlanet(WorldId.Occular);
+            BuildStation(WorldId.Occular);
+            BuildReturnGate(WorldId.Occular);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Void);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Occular, WorldId.OldOnes);
+            BuildDockZone(WorldId.Occular);
+            SpaceTraffic.EnsureOccular();
+            SpaceAsteroids.EnsureOccular();
+            StationDockEnvironment.EnsureOccular();
+        }
+
+        // 2026-12-08 (build #260): the OldOnes world's space zone —
+        // star shell, nebula shell, planet, Binon-fallback station
+        // (see BuildStation — no GoF2 station mesh exists for any
+        // of the seven minor races, design #260 §5.1; unique station
+        // meshes are build #265's scope), return gate, the thirteen
+        // inter-world rings (one per other world), dock zone, space
+        // traffic + asteroids (Terran template). DELIBERATELY
+        // OMITTED: no moon, no space creatures — same as #257.
+        private static bool s_oldOnesBuilt;
+
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureOldOnes called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildOldOnes();
+            s_oldOnesBuilt = true;
+        }
+
+        private void BuildOldOnes()
+        {
+            BuildStarShell(WorldId.OldOnes);
+            BuildNebulaShell(WorldId.OldOnes);
+            BuildPlanet(WorldId.OldOnes);
+            BuildStation(WorldId.OldOnes);
+            BuildReturnGate(WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Terran);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Void);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Mars);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Grey);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Occular);
+            BuildDockZone(WorldId.OldOnes);
+            SpaceTraffic.EnsureOldOnes();
+            SpaceAsteroids.EnsureOldOnes();
+            StationDockEnvironment.EnsureOldOnes();
         }
 
         private void Awake()
@@ -899,6 +1347,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Terran, WorldId.Nivelian);
             BuildInterWorldGate(WorldId.Terran, WorldId.Midorian);
             BuildInterWorldGate(WorldId.Terran, WorldId.Pirate);
+            // 2026-12-08 (build #260): Terran's SEVENTH through
+            // THIRTEENTH inter-world rings — the rings for the
+            // Terran<->Octopod / Grey / Bobolian / Ceti / Leonid /
+            // Occular / Old Ones links, same shape as the earlier
+            // rings. They build with the Terran world like the
+            // first rings, so a player who reaches Terran before
+            // ever travelling finds all thirteen rings in place.
+            BuildInterWorldGate(WorldId.Terran, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Terran, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Terran, WorldId.OldOnes);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -922,7 +1384,7 @@ namespace Groundfire
 
         private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : "StarShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : world == WorldId.Octopod ? "StarShellOctopod" : world == WorldId.Grey ? "StarShellGrey" : world == WorldId.Bobolian ? "StarShellBobolian" : world == WorldId.Ceti ? "StarShellCeti" : world == WorldId.Leonid ? "StarShellLeonid" : world == WorldId.Occular ? "StarShellOccular" : world == WorldId.OldOnes ? "StarShellOldOnes" : "StarShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
@@ -1084,6 +1546,68 @@ namespace Groundfire
                 p.bright = new Color(0.51f, 0.09f, 0.08f);
                 p.hot = new Color(0.93f, 0.33f, 0.27f);
             }
+            // 2026-12-08 (build #260): the seven new worlds' nebula
+            // palettes — five-stop ramps around each world's
+            // canonical colour (design #260 §7): Octopod teal
+            // #17B6C4, Grey neutral #808080, Bobolian violet
+            // #7048E8, Ceti orange #FF8C1A, Leonid gold #E6B800,
+            // Occular lime #8FD400, Old Ones magenta #D633FF.
+            else if (world == WorldId.Octopod)
+            {
+                p.floorCol = new Color(0.00f, 0.05f, 0.06f);
+                p.baseCol = new Color(0.02f, 0.16f, 0.18f);
+                p.mid = new Color(0.04f, 0.28f, 0.32f);
+                p.bright = new Color(0.08f, 0.55f, 0.60f);
+                p.hot = new Color(0.30f, 0.85f, 0.90f);
+            }
+            else if (world == WorldId.Grey)
+            {
+                p.floorCol = new Color(0.03f, 0.03f, 0.03f);
+                p.baseCol = new Color(0.10f, 0.10f, 0.10f);
+                p.mid = new Color(0.20f, 0.20f, 0.20f);
+                p.bright = new Color(0.45f, 0.45f, 0.45f);
+                p.hot = new Color(0.85f, 0.85f, 0.85f);
+            }
+            else if (world == WorldId.Bobolian)
+            {
+                p.floorCol = new Color(0.03f, 0.01f, 0.07f);
+                p.baseCol = new Color(0.10f, 0.06f, 0.25f);
+                p.mid = new Color(0.18f, 0.11f, 0.45f);
+                p.bright = new Color(0.38f, 0.24f, 0.85f);
+                p.hot = new Color(0.65f, 0.45f, 1.00f);
+            }
+            else if (world == WorldId.Ceti)
+            {
+                p.floorCol = new Color(0.06f, 0.02f, 0.00f);
+                p.baseCol = new Color(0.22f, 0.10f, 0.01f);
+                p.mid = new Color(0.40f, 0.18f, 0.02f);
+                p.bright = new Color(0.75f, 0.38f, 0.05f);
+                p.hot = new Color(1.00f, 0.65f, 0.25f);
+            }
+            else if (world == WorldId.Leonid)
+            {
+                p.floorCol = new Color(0.05f, 0.04f, 0.00f);
+                p.baseCol = new Color(0.20f, 0.15f, 0.01f);
+                p.mid = new Color(0.38f, 0.28f, 0.02f);
+                p.bright = new Color(0.70f, 0.53f, 0.05f);
+                p.hot = new Color(1.00f, 0.85f, 0.25f);
+            }
+            else if (world == WorldId.Occular)
+            {
+                p.floorCol = new Color(0.02f, 0.05f, 0.00f);
+                p.baseCol = new Color(0.08f, 0.18f, 0.01f);
+                p.mid = new Color(0.15f, 0.35f, 0.02f);
+                p.bright = new Color(0.32f, 0.65f, 0.05f);
+                p.hot = new Color(0.60f, 0.95f, 0.20f);
+            }
+            else if (world == WorldId.OldOnes)
+            {
+                p.floorCol = new Color(0.05f, 0.01f, 0.06f);
+                p.baseCol = new Color(0.18f, 0.04f, 0.25f);
+                p.mid = new Color(0.35f, 0.08f, 0.48f);
+                p.bright = new Color(0.65f, 0.18f, 0.90f);
+                p.hot = new Color(0.90f, 0.40f, 1.00f);
+            }
             else
             {
                 p.floorCol = new Color(0.00f, 0.03f, 0.07f);
@@ -1158,7 +1682,7 @@ namespace Groundfire
                 return;
             }
             Vector3 station = JumpGateSystem.StationPositionFor(world);
-            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : "NebulaShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : world == WorldId.Octopod ? "NebulaShellOctopod" : world == WorldId.Grey ? "NebulaShellGrey" : world == WorldId.Bobolian ? "NebulaShellBobolian" : world == WorldId.Ceti ? "NebulaShellCeti" : world == WorldId.Leonid ? "NebulaShellLeonid" : world == WorldId.Occular ? "NebulaShellOccular" : world == WorldId.OldOnes ? "NebulaShellOldOnes" : "NebulaShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = station;
             Mesh mesh = BuildSphereMesh(NebulaShellRadius, 48, 24);
@@ -1255,6 +1779,35 @@ namespace Groundfire
                 WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightPirate", 99450f, 117450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
                 WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimPirate", 99450f, 117450f);
+            // 2026-12-08 (build #260): seven more gaps — Pirate<->Octopod (119450..137450), Octopod<->Grey (139450..157450), Grey<->Bobolian (159450..177450), Bobolian<->Ceti (179450..197450), Ceti<->Leonid (199450..217450), Leonid<->Occular (219450..237450), Occular<->Old Ones (239450..257450), same recipe, so the 18,000 m between each adjacent pair of new-world space boxes is not a featureless black stretch either.
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightOctopod", 119450f, 137450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimOctopod", 119450f, 137450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightGrey", 139450f, 157450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimGrey", 139450f, 157450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightBobolian", 159450f, 177450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimBobolian", 159450f, 177450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightCeti", 179450f, 197450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimCeti", 179450f, 197450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightLeonid", 199450f, 217450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimLeonid", 199450f, 217450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightOccular", 219450f, 237450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimOccular", 219450f, 237450f);
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightOldOnes", 239450f, 257450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimOldOnes", 239450f, 257450f);
         }
 
         private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
@@ -1327,7 +1880,7 @@ namespace Groundfire
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : "Planet");
+            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : world == WorldId.Octopod ? "PlanetOctopod" : world == WorldId.Grey ? "PlanetGrey" : world == WorldId.Bobolian ? "PlanetBobolian" : world == WorldId.Ceti ? "PlanetCeti" : world == WorldId.Leonid ? "PlanetLeonid" : world == WorldId.Occular ? "PlanetOccular" : world == WorldId.OldOnes ? "PlanetOldOnes" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -1361,7 +1914,7 @@ namespace Groundfire
             // cyan in Terran, green in Vossk. Double-sided, no
             // depth write (the planet shows through; the shell
             // just tints the limb).
-            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : "PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : world == WorldId.Octopod ? "PlanetAtmosphereOctopod" : world == WorldId.Grey ? "PlanetAtmosphereGrey" : world == WorldId.Bobolian ? "PlanetAtmosphereBobolian" : world == WorldId.Ceti ? "PlanetAtmosphereCeti" : world == WorldId.Leonid ? "PlanetAtmosphereLeonid" : world == WorldId.Occular ? "PlanetAtmosphereOccular" : world == WorldId.OldOnes ? "PlanetAtmosphereOldOnes" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -1404,10 +1957,14 @@ namespace Groundfire
             // Terran colours (design #257 §7), but Nivelian (blue),
             // Midorian (yellow) and Pirate (red) each get their own
             // palette, following the Void-branch pattern above.
-            Color ocean = world == WorldId.Nivelian ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
-            Color land = world == WorldId.Nivelian ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
-            Color desert = world == WorldId.Nivelian ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
-            Color ice = world == WorldId.Nivelian ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
+            // 2026-12-08 (build #260): explicit planet branches
+            // for the seven new worlds too — Octopod teal, Grey
+            // grey, Bobolian violet, Ceti orange, Leonid gold,
+            // Occular lime, Old Ones magenta (design #260 §7).
+            Color ocean = world == WorldId.Nivelian ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Octopod ? new Color(0.02f, 0.35f, 0.40f) : world == WorldId.Grey ? new Color(0.30f, 0.32f, 0.35f) : world == WorldId.Bobolian ? new Color(0.20f, 0.12f, 0.55f) : world == WorldId.Ceti ? new Color(0.55f, 0.30f, 0.05f) : world == WorldId.Leonid ? new Color(0.55f, 0.45f, 0.08f) : world == WorldId.Occular ? new Color(0.30f, 0.50f, 0.05f) : world == WorldId.OldOnes ? new Color(0.45f, 0.10f, 0.55f) : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Nivelian ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Octopod ? new Color(0.10f, 0.45f, 0.42f) : world == WorldId.Grey ? new Color(0.45f, 0.45f, 0.45f) : world == WorldId.Bobolian ? new Color(0.35f, 0.25f, 0.55f) : world == WorldId.Ceti ? new Color(0.60f, 0.40f, 0.15f) : world == WorldId.Leonid ? new Color(0.60f, 0.50f, 0.15f) : world == WorldId.Occular ? new Color(0.40f, 0.55f, 0.12f) : world == WorldId.OldOnes ? new Color(0.50f, 0.20f, 0.60f) : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Nivelian ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Octopod ? new Color(0.30f, 0.55f, 0.50f) : world == WorldId.Grey ? new Color(0.55f, 0.55f, 0.55f) : world == WorldId.Bobolian ? new Color(0.50f, 0.42f, 0.65f) : world == WorldId.Ceti ? new Color(0.75f, 0.55f, 0.25f) : world == WorldId.Leonid ? new Color(0.78f, 0.65f, 0.25f) : world == WorldId.Occular ? new Color(0.55f, 0.65f, 0.25f) : world == WorldId.OldOnes ? new Color(0.62f, 0.35f, 0.70f) : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Nivelian ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Octopod ? new Color(0.88f, 0.95f, 0.96f) : world == WorldId.Grey ? new Color(0.92f, 0.92f, 0.92f) : world == WorldId.Bobolian ? new Color(0.92f, 0.90f, 0.97f) : world == WorldId.Ceti ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Leonid ? new Color(0.96f, 0.94f, 0.82f) : world == WorldId.Occular ? new Color(0.93f, 0.96f, 0.85f) : world == WorldId.OldOnes ? new Color(0.95f, 0.88f, 0.97f) : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -1920,7 +2477,7 @@ namespace Groundfire
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
-            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : "SpaceStation");
+            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : world == WorldId.Octopod ? "SpaceStationOctopod" : world == WorldId.Grey ? "SpaceStationGrey" : world == WorldId.Bobolian ? "SpaceStationBobolian" : world == WorldId.Ceti ? "SpaceStationCeti" : world == WorldId.Leonid ? "SpaceStationLeonid" : world == WorldId.Occular ? "SpaceStationOccular" : world == WorldId.OldOnes ? "SpaceStationOldOnes" : "SpaceStation");
             root.transform.position = s;
 
             // 2026-12-05 (build #160 — Void mothership): the
@@ -1949,6 +2506,18 @@ namespace Groundfire
             bool isNivelian = world == WorldId.Nivelian;
             bool isMidorian = world == WorldId.Midorian;
             bool isPirate = world == WorldId.Pirate;
+            bool isOctopod = world == WorldId.Octopod;
+            bool isGrey = world == WorldId.Grey;
+            bool isBobolian = world == WorldId.Bobolian;
+            bool isCeti = world == WorldId.Ceti;
+            bool isLeonid = world == WorldId.Leonid;
+            bool isOccular = world == WorldId.Occular;
+            bool isOldOnes = world == WorldId.OldOnes;
+            // 2026-12-08 (build #260): the seven new worlds are
+            // named explicitly here so the Binon fallback is a
+            // deliberate wiring, not an accidental fall-through —
+            // each resolves to "BinonStation" below (unique
+            // station meshes are build #265's scope).
             // 2026-12-08 (build #258 — Jesse): Mars uses its OWN
             // Terran station mesh now — the Decimus station (GoF2
             // station 005 terran), NOT Binon. Terran keeps Binon.
@@ -1961,7 +2530,20 @@ namespace Groundfire
             // is dockable here — a deliberate deviation from GoF2,
             // where pirate outposts are undockable (design #257
             // §12.15, open — PROPOSED, not Jesse's decision).
-            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : "BinonStation";
+            // 2026-12-08 (build #260): the seven new worlds get NO
+            // own station mesh — GoF2 has no station mesh for any
+            // minor race (verified in design #260 §5.1: the 234
+            // station AEMs carry only terran / nivelian / midorian
+            // / vossk / kaamo / pirates / void suffixes), so all
+            // seven fall through to the Binon mesh + Binon
+            // materials below (the default "BinonStation" branch —
+            // no code change needed for the mesh itself). The
+            // station DISPLAY name ("<World> Station") is set by
+            // the dock-zone Town twin (BuildDockZone) + the
+            // TargetLockSystem / RadarScope name owners, not by
+            // the mesh. Unique station meshes are build #265's
+            // scope — do NOT stage new station meshes in #260.
+            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "BinonStation" : isGrey ? "BinonStation" : isBobolian ? "BinonStation" : isCeti ? "BinonStation" : isLeonid ? "BinonStation" : isOccular ? "BinonStation" : isOldOnes ? "BinonStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
@@ -2103,7 +2685,7 @@ namespace Groundfire
         {
             Material discMat;
             JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
-                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : "JumpGateSpace", true, out discMat, world);
+                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : world == WorldId.Octopod ? "JumpGateSpaceOctopod" : world == WorldId.Grey ? "JumpGateSpaceGrey" : world == WorldId.Bobolian ? "JumpGateSpaceBobolian" : world == WorldId.Ceti ? "JumpGateSpaceCeti" : world == WorldId.Leonid ? "JumpGateSpaceLeonid" : world == WorldId.Occular ? "JumpGateSpaceOccular" : world == WorldId.OldOnes ? "JumpGateSpaceOldOnes" : "JumpGateSpace", true, out discMat, world);
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
@@ -2215,7 +2797,7 @@ namespace Groundfire
             // VoidDusthaven, so the station shows as "Zhar'vox"
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
-            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : "StationDockZone");
+            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : "StationDockZone");
             zone.transform.position = JumpGateSystem.StationPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #189): the Void dock zone is 125 m
@@ -2240,7 +2822,7 @@ namespace Groundfire
             // itself ("Pirate Outpost", proposal) is set by the
             // TargetLockSystem proximity case for that town, the
             // same way "Lowell" is set for MarsDusthaven.
-            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : TownId.Dusthaven;
+            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : TownId.Dusthaven;
         }
     }
 
@@ -2355,6 +2937,97 @@ namespace Groundfire
             }
             s_createWorld = WorldId.Pirate;
             GameObject go = new GameObject("SpaceTrafficPirate");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Octopod (same pattern as EnsurePirate).
+        public static void EnsureOctopod()
+        {
+            if (InstanceFor(WorldId.Octopod) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Octopod;
+            GameObject go = new GameObject("SpaceTrafficOctopod");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Grey (same pattern as EnsurePirate).
+        public static void EnsureGrey()
+        {
+            if (InstanceFor(WorldId.Grey) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Grey;
+            GameObject go = new GameObject("SpaceTrafficGrey");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Bobolian (same pattern as EnsurePirate).
+        public static void EnsureBobolian()
+        {
+            if (InstanceFor(WorldId.Bobolian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Bobolian;
+            GameObject go = new GameObject("SpaceTrafficBobolian");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Ceti (same pattern as EnsurePirate).
+        public static void EnsureCeti()
+        {
+            if (InstanceFor(WorldId.Ceti) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Ceti;
+            GameObject go = new GameObject("SpaceTrafficCeti");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Leonid (same pattern as EnsurePirate).
+        public static void EnsureLeonid()
+        {
+            if (InstanceFor(WorldId.Leonid) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Leonid;
+            GameObject go = new GameObject("SpaceTrafficLeonid");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // Occular (same pattern as EnsurePirate).
+        public static void EnsureOccular()
+        {
+            if (InstanceFor(WorldId.Occular) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Occular;
+            GameObject go = new GameObject("SpaceTrafficOccular");
+            go.AddComponent<SpaceTraffic>();
+        }
+
+        // 2026-12-08 (build #260): one traffic population for
+        // OldOnes (same pattern as EnsurePirate).
+        public static void EnsureOldOnes()
+        {
+            if (InstanceFor(WorldId.OldOnes) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.OldOnes;
+            GameObject go = new GameObject("SpaceTrafficOldOnes");
             go.AddComponent<SpaceTraffic>();
         }
 
@@ -2503,7 +3176,7 @@ namespace Groundfire
             System.Random rng = new System.Random(777);
             for (int i = 0; i < ShipCount; i++)
             {
-                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : ""), HullTints[i % HullTints.Length]);
+                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : ""), HullTints[i % HullTints.Length]);
                 ships[i].transform.SetParent(transform, false);
                 RespawnShip(i, rng, true);
             }
@@ -2806,6 +3479,118 @@ namespace Groundfire
             s_pirateBuilt = true;
         }
 
+        // 2026-12-08 (build #260): one belt for Octopod
+        // (same pattern as EnsurePirate).
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Octopod;
+            GameObject go = new GameObject("SpaceAsteroidsOctopod");
+            go.AddComponent<SpaceAsteroids>();
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for Grey
+        // (same pattern as EnsurePirate).
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Grey;
+            GameObject go = new GameObject("SpaceAsteroidsGrey");
+            go.AddComponent<SpaceAsteroids>();
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for Bobolian
+        // (same pattern as EnsurePirate).
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Bobolian;
+            GameObject go = new GameObject("SpaceAsteroidsBobolian");
+            go.AddComponent<SpaceAsteroids>();
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for Ceti
+        // (same pattern as EnsurePirate).
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Ceti;
+            GameObject go = new GameObject("SpaceAsteroidsCeti");
+            go.AddComponent<SpaceAsteroids>();
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for Leonid
+        // (same pattern as EnsurePirate).
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Leonid;
+            GameObject go = new GameObject("SpaceAsteroidsLeonid");
+            go.AddComponent<SpaceAsteroids>();
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for Occular
+        // (same pattern as EnsurePirate).
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Occular;
+            GameObject go = new GameObject("SpaceAsteroidsOccular");
+            go.AddComponent<SpaceAsteroids>();
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one belt for OldOnes
+        // (same pattern as EnsurePirate).
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.OldOnes;
+            GameObject go = new GameObject("SpaceAsteroidsOldOnes");
+            go.AddComponent<SpaceAsteroids>();
+            s_oldOnesBuilt = true;
+        }
+
         // 2026-12-05 (build #130): a read-only snapshot of one
         // world's live asteroids for the radar scope. Read-only by
         // construction — it copies class + position into the
@@ -2886,7 +3671,7 @@ namespace Groundfire
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : ""));
+                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -3603,6 +4388,132 @@ namespace Groundfire
             GameObject go = new GameObject("StationDockEnvironmentPirate");
             go.AddComponent<StationDockEnvironment>();
             s_pirateBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Octopod (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Octopod station.
+        private static bool s_octopodBuilt;
+        public static void EnsureOctopod()
+        {
+            if (s_octopodBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Octopod;
+            GameObject go = new GameObject("StationDockEnvironmentOctopod");
+            go.AddComponent<StationDockEnvironment>();
+            s_octopodBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Grey (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Grey station.
+        private static bool s_greyBuilt;
+        public static void EnsureGrey()
+        {
+            if (s_greyBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Grey;
+            GameObject go = new GameObject("StationDockEnvironmentGrey");
+            go.AddComponent<StationDockEnvironment>();
+            s_greyBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Bobolian (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Bobolian station.
+        private static bool s_bobolianBuilt;
+        public static void EnsureBobolian()
+        {
+            if (s_bobolianBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Bobolian;
+            GameObject go = new GameObject("StationDockEnvironmentBobolian");
+            go.AddComponent<StationDockEnvironment>();
+            s_bobolianBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Ceti (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Ceti station.
+        private static bool s_cetiBuilt;
+        public static void EnsureCeti()
+        {
+            if (s_cetiBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Ceti;
+            GameObject go = new GameObject("StationDockEnvironmentCeti");
+            go.AddComponent<StationDockEnvironment>();
+            s_cetiBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Leonid (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Leonid station.
+        private static bool s_leonidBuilt;
+        public static void EnsureLeonid()
+        {
+            if (s_leonidBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Leonid;
+            GameObject go = new GameObject("StationDockEnvironmentLeonid");
+            go.AddComponent<StationDockEnvironment>();
+            s_leonidBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // Occular (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Occular station.
+        private static bool s_occularBuilt;
+        public static void EnsureOccular()
+        {
+            if (s_occularBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Occular;
+            GameObject go = new GameObject("StationDockEnvironmentOccular");
+            go.AddComponent<StationDockEnvironment>();
+            s_occularBuilt = true;
+        }
+
+        // 2026-12-08 (build #260): one dock environment for
+        // OldOnes (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // OldOnes station.
+        private static bool s_oldOnesBuilt;
+        public static void EnsureOldOnes()
+        {
+            if (s_oldOnesBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.OldOnes;
+            GameObject go = new GameObject("StationDockEnvironmentOldOnes");
+            go.AddComponent<StationDockEnvironment>();
+            s_oldOnesBuilt = true;
         }
 
         private void Awake()

@@ -195,6 +195,132 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-08 (build #260 — Octopod Home World): creates
+        /// the Octopod instance (same pattern as EnsureNivelian).
+        /// Called by the OctopodWorld NPCs step; idempotent. The
+        /// population itself is presence-gated in Update and only
+        /// seeds once the player is in the Octopod world.
+        /// </summary>
+        public static void EnsureOctopod()
+        {
+            if (InstanceFor(WorldId.Octopod) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Octopod;
+            GameObject go = new GameObject("NpcSpawnerOctopod");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Grey Home World, Torus):
+        /// creates the Grey instance (same pattern as
+        /// EnsureOctopod). Called by the GreyWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Grey world.
+        /// </summary>
+        public static void EnsureGrey()
+        {
+            if (InstanceFor(WorldId.Grey) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Grey;
+            GameObject go = new GameObject("NpcSpawnerGrey");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Bobolian Home World):
+        /// creates the Bobolian instance (same pattern as
+        /// EnsureOctopod). Called by the BobolianWorld NPCs
+        /// step; idempotent. Presence-gated in Update; only
+        /// seeds once the player is in the Bobolian world.
+        /// </summary>
+        public static void EnsureBobolian()
+        {
+            if (InstanceFor(WorldId.Bobolian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Bobolian;
+            GameObject go = new GameObject("NpcSpawnerBobolian");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Ceti Home World, Koiss):
+        /// creates the Ceti instance (same pattern as
+        /// EnsureOctopod). Called by the CetiWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Ceti world.
+        /// </summary>
+        public static void EnsureCeti()
+        {
+            if (InstanceFor(WorldId.Ceti) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Ceti;
+            GameObject go = new GameObject("NpcSpawnerCeti");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Leonid Home World): creates
+        /// the Leonid instance (same pattern as EnsureOctopod).
+        /// Called by the LeonidWorld NPCs step; idempotent.
+        /// Presence-gated in Update; only seeds once the player
+        /// is in the Leonid world.
+        /// </summary>
+        public static void EnsureLeonid()
+        {
+            if (InstanceFor(WorldId.Leonid) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Leonid;
+            GameObject go = new GameObject("NpcSpawnerLeonid");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Occular Home World):
+        /// creates the Occular instance (same pattern as
+        /// EnsureOctopod). Called by the OccularWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Occular world.
+        /// </summary>
+        public static void EnsureOccular()
+        {
+            if (InstanceFor(WorldId.Occular) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Occular;
+            GameObject go = new GameObject("NpcSpawnerOccular");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260 — Old Ones Home World):
+        /// creates the Old Ones instance (same pattern as
+        /// EnsureOctopod). Called by the OldOnesWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Old Ones world.
+        /// </summary>
+        public static void EnsureOldOnes()
+        {
+            if (InstanceFor(WorldId.OldOnes) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.OldOnes;
+            GameObject go = new GameObject("NpcSpawnerOldOnes");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -413,6 +539,26 @@ namespace Groundfire
         public const int MidorianSpaceNpcCount = 40;
         public const int PirateSpaceNpcCount = 40;
 
+        // 2026-12-08 (build #260 — seven new home worlds):
+        // 40 neutral ships of the world's own roster in each
+        // new world's space — the same separate population as
+        // #257 (own cap, NOT inside the 200 air+land NPCs,
+        // NOT counted against the max-2 raider cap — see
+        // SpawnSpaceNpc). Grey uses PickGreyShipId (Vol Noor
+        // only, with the shade roll), Leonid PickLeonidShipId
+        // (Draaken only, with the shade roll), the five mixture
+        // worlds PickMixtureShipId (uniform over the 184-type
+        // pool). All seven are neutral until provoked, under
+        // their world's retaliation rule (see
+        // TriggerVosskRetaliation generalisation below).
+        public const int OctopodSpaceNpcCount = 40;
+        public const int GreySpaceNpcCount = 40;
+        public const int BobolianSpaceNpcCount = 40;
+        public const int CetiSpaceNpcCount = 40;
+        public const int LeonidSpaceNpcCount = 40;
+        public const int OccularSpaceNpcCount = 40;
+        public const int OldOnesSpaceNpcCount = 40;
+
         /// <summary>2026-12-08 (build #255): the space cap for
         /// THIS spawner's world — 40 neutral Vossk ships in
         /// Vossk, 12 hostile Void ships in Void, 12 (unused)
@@ -433,6 +579,16 @@ namespace Groundfire
                 if (World == WorldId.Nivelian) return NivelianSpaceNpcCount;
                 if (World == WorldId.Midorian) return MidorianSpaceNpcCount;
                 if (World == WorldId.Pirate) return PirateSpaceNpcCount;
+                // 2026-12-08 (build #260): the seven new worlds
+                // each carry 40 space NPCs (see the
+                // <World>SpaceNpcCount consts above).
+                if (World == WorldId.Octopod) return OctopodSpaceNpcCount;
+                if (World == WorldId.Grey) return GreySpaceNpcCount;
+                if (World == WorldId.Bobolian) return BobolianSpaceNpcCount;
+                if (World == WorldId.Ceti) return CetiSpaceNpcCount;
+                if (World == WorldId.Leonid) return LeonidSpaceNpcCount;
+                if (World == WorldId.Occular) return OccularSpaceNpcCount;
+                if (World == WorldId.OldOnes) return OldOnesSpaceNpcCount;
                 return SpaceNpcCount;
             }
         }
@@ -1212,6 +1368,308 @@ namespace Groundfire
             return VehicleId.Gof2Hiro;
         }
 
+        // 2026-12-08 (build #260 — seven new home worlds):
+        // world classification. IsNewWorld is all seven #260
+        // worlds (Octopod 7 .. OldOnes 13); IsMixtureWorld is
+        // the five with NO ship of their own (Octopod,
+        // Bobolian, Ceti, Occular, Old Ones — Jesse, settled:
+        // "mixture of ships for those that don't have any").
+        // Grey and Leonid are NOT mixture worlds — each has
+        // exactly one ship (Vol Noor / Draaken).
+        private static bool IsNewWorld(WorldId world)
+        {
+            return world == WorldId.Octopod || world == WorldId.Grey
+                || world == WorldId.Bobolian || world == WorldId.Ceti
+                || world == WorldId.Leonid || world == WorldId.Occular
+                || world == WorldId.OldOnes;
+        }
+
+        private static bool IsMixtureWorld(WorldId world)
+        {
+            return world == WorldId.Octopod || world == WorldId.Bobolian
+                || world == WorldId.Ceti || world == WorldId.Occular
+                || world == WorldId.OldOnes;
+        }
+
+        // 2026-12-08 (build #260): the faction placeholder for
+        // the seven new worlds. FactionId has NO minor-race
+        // factions (no Grey / Octopod / Bobolian / Ceti /
+        // Leonid / Occular / Old Ones entry — FactionData.cs
+        // is another worker's file), so until those land, a
+        // new-world NPC flies a random major faction — the
+        // Terran/Mars precedent (PickRandomMajorFaction).
+        // The faction value is only the marker / tracer colour
+        // and the -3 standing hit on a neutral kill; the
+        // world's hostility grouping is the per-spawner
+        // retaliation flag (RetaliationActiveForWorld), NOT
+        // the faction, so a mixed marker never breaks the
+        // "all NPCs of the world turn hostile" rule. FLAG:
+        // when FactionData gains the seven minor-race
+        // factions, point this helper at them instead.
+        private static FactionId FactionForNewWorld()
+        {
+            return FactionData.PickRandomMajorFaction();
+        }
+
+        // 2026-12-08 (build #260, Jesse, SETTLED — Grey have
+        // the Vol Noor; "fill the appropriate world with
+        // each"): the Grey world is filled with Vol Noors
+        // ONLY. Gof2VolNoor is GoF2 ship 42, the only Grey
+        // ship ("The Vol Noor scout, a ship of the Grey
+        // fleet"). Same VehicleData-entry rule as the other
+        // faction pickers; the GoF1 VolNoor (218, same model)
+        // is the fallback if the GoF2 entry has not landed.
+        // The shade roll is NOT an id — it is the tint step
+        // (RollGreyShadeIndex + ApplyWorldShadeTint, below):
+        // the picker returns the hull, the spawn path rolls
+        // 0 = original colours, 1..GreyShadeCount = a grey
+        // shade, and tints the built NPC's hull materials.
+        public static VehicleId PickGreyShipId()
+        {
+            VehicleData data = VehicleData.Get(VehicleId.Gof2VolNoor);
+            if (data != null && data.DisplayName != VehicleId.Gof2VolNoor.ToString())
+            {
+                return VehicleId.Gof2VolNoor;
+            }
+            VehicleData fallback = VehicleData.Get(VehicleId.VolNoor);
+            if (fallback != null && fallback.DisplayName != VehicleId.VolNoor.ToString())
+            {
+                return VehicleId.VolNoor;
+            }
+            return VehicleId.Gof2VolNoor;
+        }
+
+        // 2026-12-08 (build #260, Jesse, SETTLED — Leonid
+        // have the Draaken; "fill the appropriate world with
+        // each"): the Leonid world is filled with Draakens
+        // ONLY. Draaken is GoF1 ship 45, a Bomber, the only
+        // Leonid ship. Same shape as PickGreyShipId: the
+        // picker returns the hull, the spawn path rolls the
+        // shade (RollLeonidShadeIndex + ApplyWorldShadeTint).
+        public static VehicleId PickLeonidShipId()
+        {
+            VehicleData data = VehicleData.Get(VehicleId.Draaken);
+            if (data != null && data.DisplayName != VehicleId.Draaken.ToString())
+            {
+                return VehicleId.Draaken;
+            }
+            return VehicleId.Draaken;
+        }
+
+        // 2026-12-08 (build #260, Jesse, SETTLED — shade
+        // painting: "Paint the ships in the Grey and Leonid
+        // worlds various color shades based on the world
+        // colors" + "Also include ships with original
+        // colors"): 6 looks per world — 1 original + 5
+        // shades — uniform pick (1/6 original, 5/6 shaded).
+        // The 5 shades per world are fixed _BaseColor
+        // multipliers (see GreyShades / LeonidShades below).
+        // Runtime material tint at spawn, NOT separate vehicle
+        // entries: these shades are NPC-only paints — making
+        // 10 new garage entries would put ten near-duplicate
+        // ships in every garage (design §6.2; the variants
+        // rule is about player-facing garage vehicles).
+        public const int GreyShadeCount = 5;
+        public const int LeonidShadeCount = 5;
+
+        // 2026-12-08 (build #260): the five Grey shades —
+        // charcoal 0.55x, slate 0.75x, silver 1.25x,
+        // blue-grey, warm-grey (multipliers on the stock
+        // Vol Noor grey). Exact RGB values are an
+        // implementation detail (design §6.2).
+        private static readonly Color[] GreyShades = new Color[]
+        {
+            new Color(0.55f, 0.55f, 0.55f),
+            new Color(0.75f, 0.75f, 0.78f),
+            new Color(1.25f, 1.25f, 1.25f),
+            new Color(0.75f, 0.82f, 0.95f),
+            new Color(0.95f, 0.88f, 0.78f),
+        };
+
+        // 2026-12-08 (build #260): the five Leonid shades —
+        // pale gold, deep gold, bronze, amber, bright gold
+        // (multipliers on the stock Draaken hull). Jesse,
+        // SETTLED: "Leonid world should be Gold."
+        private static readonly Color[] LeonidShades = new Color[]
+        {
+            new Color(1.15f, 1.05f, 0.75f),
+            new Color(0.85f, 0.65f, 0.25f),
+            new Color(0.80f, 0.55f, 0.30f),
+            new Color(1.10f, 0.70f, 0.25f),
+            new Color(1.30f, 1.05f, 0.35f),
+        };
+
+        /// <summary>
+        /// 2026-12-08 (build #260): roll one Grey look — 0 =
+        /// original colours (no tint), 1..GreyShadeCount = a
+        /// grey shade (GreyShades[index - 1]). Uniform pick:
+        /// 1/6 original, 5/6 shaded.
+        /// </summary>
+        public static int RollGreyShadeIndex()
+        {
+            return UnityEngine.Random.Range(0, GreyShadeCount + 1);
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260): roll one Leonid look — 0 =
+        /// original colours (no tint), 1..LeonidShadeCount = a
+        /// gold shade (LeonidShades[index - 1]). Uniform pick:
+        /// 1/6 original, 5/6 shaded.
+        /// </summary>
+        public static int RollLeonidShadeIndex()
+        {
+            return UnityEngine.Random.Range(0, LeonidShadeCount + 1);
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260): apply one shade tint to a
+        /// built NPC — multiplies _BaseColor on the textured
+        /// hull materials (URP/Lit + _BaseMap, the same filter
+        /// NpcDarkGlow.CloneGlowMaterials uses, so flames /
+        /// markers / tracers are never tinted). One clone per
+        /// shared material, assigned back via sharedMaterial
+        /// (same shape as the dark glow). Call BEFORE
+        /// ApplyDarkGlow so the glow clones inherit the tint.
+        /// </summary>
+        private static void ApplyShadeTint(GameObject npcObject, Color tint)
+        {
+            if (npcObject == null)
+            {
+                return;
+            }
+            Renderer[] renderers = npcObject.GetComponentsInChildren<Renderer>(true);
+            Dictionary<Material, Material> byShared = new Dictionary<Material, Material>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Material shared = renderers[i].sharedMaterial;
+                if (shared == null || !shared.HasProperty("_BaseMap"))
+                {
+                    continue;
+                }
+                if (shared.shader == null || shared.shader.name != "Universal Render Pipeline/Lit")
+                {
+                    continue;
+                }
+                if (shared.GetTexture("_BaseMap") == null)
+                {
+                    continue;
+                }
+                Material clone;
+                if (!byShared.TryGetValue(shared, out clone))
+                {
+                    clone = new Material(shared);
+                    Color baseColor = clone.HasProperty("_BaseColor")
+                        ? clone.GetColor("_BaseColor")
+                        : Color.white;
+                    clone.SetColor("_BaseColor", new Color(
+                        baseColor.r * tint.r,
+                        baseColor.g * tint.g,
+                        baseColor.b * tint.b,
+                        baseColor.a));
+                    byShared.Add(shared, clone);
+                }
+                renderers[i].sharedMaterial = clone;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #260): the shade step for a spawn
+        /// path — rolls the look for this spawner's world and
+        /// tints the built NPC, or does nothing. Grey + Vol
+        /// Noor (either enum) rolls a grey shade; Leonid +
+        /// Draaken rolls a gold shade; every other world / hull
+        /// is untouched (mixture worlds fly stock colours).
+        /// Call right after BuildVehicle, before Setup /
+        /// ApplyDarkGlow.
+        /// </summary>
+        private void ApplyWorldShadeTint(GameObject npcObject, VehicleId id)
+        {
+            if (World == WorldId.Grey
+                && (id == VehicleId.Gof2VolNoor || id == VehicleId.VolNoor))
+            {
+                int shade = RollGreyShadeIndex();
+                if (shade > 0)
+                {
+                    ApplyShadeTint(npcObject, GreyShades[shade - 1]);
+                }
+                return;
+            }
+            if (World == WorldId.Leonid && id == VehicleId.Draaken)
+            {
+                int shade = RollLeonidShadeIndex();
+                if (shade > 0)
+                {
+                    ApplyShadeTint(npcObject, LeonidShades[shade - 1]);
+                }
+            }
+        }
+
+        // 2026-12-08 (build #260 — mixture worlds, Jesse,
+        // SETTLED: "mixture of ships for those that don't have
+        // any"): the mixture pool — uniform pick over ALL
+        // ship-type vehicles in the tree, 184 types:
+        // GoF2 59 (enums 22..80) + GoF1 19 (17 ships 81..97
+        // + Zephyr 217 + VolNoor 218) + Space Commander 26
+        // (99..124) + GoF3 79 (125..203) + VoidCarrierV2 (98).
+        // EXCLUDED by construction (outside every range):
+        // ground vehicles (cars/buses — enums 0..21, 215/216
+        // and the CD2 band 261..295), submarines (204..214,
+        // 221, 334..353), moon rovers (219/220), the SC colour
+        // variants (222..244), and the Batmobile/Batwing
+        // specials (enums 0..21 — not ships in the NPC sense,
+        // same exclusion the air picker already applies).
+        // The pool INCLUDES the Vol Noor and the Draaken (they
+        // are ships in the tree) — a mixture world can
+        // occasionally show one; that is correct under
+        // "mixture of ships". It also includes Void ships and
+        // pirate ships (Bloodstar included — it is a Most
+        // Wanted / pirate ship, NOT an Octopod ship, and is
+        // never counted as one; it only appears here as one
+        // mixture type among 184). No exclusions (proposed —
+        // design §6.2). Same VehicleData-entry rule as
+        // PickRandomVehicleId, so a ship whose entry has not
+        // landed yet can never be picked; the live pool is
+        // the design pool minus unlanded entries.
+        public const int MixtureShipPoolCount = 184;
+
+        public static VehicleId PickMixtureShipId()
+        {
+            List<VehicleId> roster = new List<VehicleId>();
+            for (int v = 22; v <= 80; v++)
+            {
+                TryAddMixtureShip(roster, (VehicleId)v);
+            }
+            for (int v = 81; v <= 97; v++)
+            {
+                TryAddMixtureShip(roster, (VehicleId)v);
+            }
+            TryAddMixtureShip(roster, VehicleId.VoidCarrierV2);
+            for (int v = 99; v <= 124; v++)
+            {
+                TryAddMixtureShip(roster, (VehicleId)v);
+            }
+            for (int v = 125; v <= 203; v++)
+            {
+                TryAddMixtureShip(roster, (VehicleId)v);
+            }
+            TryAddMixtureShip(roster, VehicleId.Zephyr);
+            TryAddMixtureShip(roster, VehicleId.VolNoor);
+            if (roster.Count == 0)
+            {
+                return VehicleId.Gof2Teneta;
+            }
+            return roster[UnityEngine.Random.Range(0, roster.Count)];
+        }
+
+        private static void TryAddMixtureShip(List<VehicleId> roster, VehicleId id)
+        {
+            VehicleData data = VehicleData.Get(id);
+            if (data != null && data.DisplayName != id.ToString())
+            {
+                roster.Add(id);
+            }
+        }
+
         // 2026-12-05 (build #149 — Void homeworld, Jesse: "ONLY
         // Void ships from Galaxy on Fire 1 and 2, including Jesse's
         // Void Carrier — BOTH versions he has"): the authoritative
@@ -1765,6 +2223,189 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-08 (build #260 — Octopod Home World):
+            // presence gate, Octopod mirror of the Nivelian gate
+            // above. Population only while the player is in the
+            // Octopod world; leaving clears it quietly and resets
+            // the retaliation flag (the Vossk provisional reset
+            // — see TriggerOctopodRetaliation: a PROPOSAL, not
+            // Jesse's decision). No police, no raider roll.
+            if (World == WorldId.Octopod)
+            {
+                if (GameManager.CurrentWorld != WorldId.Octopod)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (octopodRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Grey Home World, Torus):
+            // presence gate, Grey mirror of the Octopod gate
+            // above. Same rules: population only while the player
+            // is in the Grey world; leaving clears it quietly
+            // and resets the retaliation flag (provisional reset
+            // — see TriggerGreyRetaliation). No police, no raider
+            // roll, no water NPCs (a sub is not a Vol Noor).
+            if (World == WorldId.Grey)
+            {
+                if (GameManager.CurrentWorld != WorldId.Grey)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (greyRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Bobolian Home World):
+            // presence gate, Bobolian mirror of the Octopod gate
+            // above. Same rules (provisional retaliation reset —
+            // see TriggerBobolianRetaliation). No police, no
+            // raider roll.
+            if (World == WorldId.Bobolian)
+            {
+                if (GameManager.CurrentWorld != WorldId.Bobolian)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (bobolianRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Ceti Home World, Koiss):
+            // presence gate, Ceti mirror of the Octopod gate
+            // above. Same rules (provisional retaliation reset —
+            // see TriggerCetiRetaliation). No police, no raider
+            // roll.
+            if (World == WorldId.Ceti)
+            {
+                if (GameManager.CurrentWorld != WorldId.Ceti)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (cetiRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Leonid Home World):
+            // presence gate, Leonid mirror of the Octopod gate
+            // above. Same rules (provisional retaliation reset —
+            // see TriggerLeonidRetaliation). No police, no raider
+            // roll, no water NPCs (a sub is not a Draaken).
+            if (World == WorldId.Leonid)
+            {
+                if (GameManager.CurrentWorld != WorldId.Leonid)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (leonidRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Occular Home World):
+            // presence gate, Occular mirror of the Octopod gate
+            // above. Same rules (provisional retaliation reset —
+            // see TriggerOccularRetaliation). No police, no raider
+            // roll.
+            if (World == WorldId.Occular)
+            {
+                if (GameManager.CurrentWorld != WorldId.Occular)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (occularRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #260 — Old Ones Home World):
+            // presence gate, Old Ones mirror of the Octopod gate
+            // above. Same rules (provisional retaliation reset —
+            // see TriggerOldOnesRetaliation). No police, no raider
+            // roll. The hostile-guardian alternative (Void-style,
+            // attack on sight, defending the caches) is NOT
+            // implemented — proposed in design §6.3 as the one
+            // exception to consider; the default here is the
+            // same neutral-until-provoked rule as the other six.
+            if (World == WorldId.OldOnes)
+            {
+                if (GameManager.CurrentWorld != WorldId.OldOnes)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (oldOnesRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
             // pirate pay/refuse button"): the pay / refuse window.
@@ -2097,7 +2738,14 @@ namespace Groundfire
                 // 2026-12-06 (build #186 — Martian Prime): no
                 // water entries in the Mars manifest either —
                 // there is no ocean on Mars.
-                if (!stunt && World != WorldId.Void && World != WorldId.Mars)
+                // 2026-12-08 (build #260): no water entries in
+                // the Grey / Leonid manifests either — a sub is
+                // not a Vol Noor or a Draaken, so the single-type
+                // rule leaves those seas empty (design §6.4,
+                // proposed). The five mixture worlds keep their
+                // 4 subs (no purity to break there).
+                if (!stunt && World != WorldId.Void && World != WorldId.Mars
+                    && World != WorldId.Grey && World != WorldId.Leonid)
                 {
                     for (int i = 0; i < WaterNpcCount; i++)
                     {
@@ -2163,6 +2811,66 @@ namespace Groundfire
                 if (World == WorldId.Pirate)
                 {
                     for (int i = 0; i < PirateSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                // 2026-12-08 (build #260): the seven new worlds'
+                // space manifests — 40 neutral ships of the
+                // world's own roster around its station
+                // (OctopodSpaceNpcCount / GreySpaceNpcCount /
+                // BobolianSpaceNpcCount / CetiSpaceNpcCount /
+                // LeonidSpaceNpcCount / OccularSpaceNpcCount /
+                // OldOnesSpaceNpcCount). Same 200 air+land counts
+                // as every other world, so each new world's opening
+                // population is 244 live NpcAI (240 in Grey /
+                // Leonid, where the sea is 0) + 6 proximity NPCs
+                // on top.
+                if (World == WorldId.Octopod)
+                {
+                    for (int i = 0; i < OctopodSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Grey)
+                {
+                    for (int i = 0; i < GreySpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Bobolian)
+                {
+                    for (int i = 0; i < BobolianSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Ceti)
+                {
+                    for (int i = 0; i < CetiSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Leonid)
+                {
+                    for (int i = 0; i < LeonidSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Occular)
+                {
+                    for (int i = 0; i < OccularSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.OldOnes)
+                {
+                    for (int i = 0; i < OldOnesSpaceNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
@@ -2366,6 +3074,14 @@ namespace Groundfire
             // restricts the sky, and Vossk ground stays mixed
             // — design §12.16, an open decision for Jesse, NOT
             // fixed in this build).
+            // 2026-12-08 (build #260 — seven new worlds, Jesse,
+            // settled: Grey = Vol Noors only, Leonid = Draakens
+            // only, the other five = a mixture of ships): the
+            // Void shape — a Grey / Leonid / mixture NPC is one
+            // of its world's ships, flyer AND ground alike
+            // (drive NPCs get the same bypass in SpawnDriveNpc).
+            // The shade roll for Grey / Leonid happens at the
+            // tint step below (ApplyWorldShadeTint), not here.
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
@@ -2379,9 +3095,15 @@ namespace Groundfire
                             ? PickMidorianShipId()
                             : World == WorldId.Pirate
                                 ? PickPirateShipId()
-                                : (World == WorldId.Vossk && isFlyer)
-                                    ? PickVosskShipId()
-                                    : PickRandomVehicleId();
+                                : World == WorldId.Grey
+                                    ? PickGreyShipId()
+                                    : World == WorldId.Leonid
+                                        ? PickLeonidShipId()
+                                        : IsMixtureWorld(World)
+                                            ? PickMixtureShipId()
+                                            : (World == WorldId.Vossk && isFlyer)
+                                                ? PickVosskShipId()
+                                                : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -2400,6 +3122,12 @@ namespace Groundfire
             {
                 return null;
             }
+
+            // 2026-12-08 (build #260): Grey / Leonid shade tint
+            // — before Setup / ApplyDarkGlow, so the dark-glow
+            // clones inherit the tint. No-op outside Grey /
+            // Leonid (mixture worlds fly stock colours).
+            ApplyWorldShadeTint(npcObject, id);
 
             npcObject.name = "NPC_" + id.ToString();
             Vector3 spawnPosition = isStunt
@@ -2451,7 +3179,9 @@ namespace Groundfire
                             ? FactionId.MidorianConfederation
                             : World == WorldId.Pirate
                                 ? FactionId.Pirates
-                                : FactionData.PickRandomMajorFaction());
+                                : IsNewWorld(World)
+                                    ? FactionForNewWorld()
+                                    : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -2612,6 +3342,15 @@ namespace Groundfire
             // a car); the road / cross-country split is
             // unchanged, only the hull is. Vossk ground stays
             // mixed (design §12.16, NOT fixed in this build).
+            // 2026-12-08 (build #260 — seven new worlds): a
+            // Grey / Leonid / mixture drive NPC is one of its
+            // world's ships driving the road network / open
+            // terrain — never a car. The drive-only
+            // PickGroundVehicleId 22-car list is bypassed for
+            // the new worlds (the Void / #257 shape); the road
+            // / cross-country split is unchanged, only the hull
+            // is. The shade roll for Grey / Leonid happens at
+            // the tint step below (ApplyWorldShadeTint).
             VehicleId id = World == WorldId.Void
                 ? PickVoidShipId()
                 : World == WorldId.Nivelian
@@ -2620,7 +3359,13 @@ namespace Groundfire
                         ? PickMidorianShipId()
                         : World == WorldId.Pirate
                             ? PickPirateShipId()
-                            : PickGroundVehicleId();
+                            : World == WorldId.Grey
+                                ? PickGreyShipId()
+                                : World == WorldId.Leonid
+                                    ? PickLeonidShipId()
+                                    : IsMixtureWorld(World)
+                                        ? PickMixtureShipId()
+                                        : PickGroundVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -2635,6 +3380,12 @@ namespace Groundfire
             {
                 return null;
             }
+
+            // 2026-12-08 (build #260): Grey / Leonid shade tint
+            // — before Setup / ApplyDarkGlow, so the dark-glow
+            // clones inherit the tint. No-op outside Grey /
+            // Leonid.
+            ApplyWorldShadeTint(npcObject, id);
 
             npcObject.name = "NPC_Drive_" + id.ToString();
             Vector3 spawnPosition = isStunt
@@ -2677,7 +3428,9 @@ namespace Groundfire
                             ? FactionId.MidorianConfederation
                             : World == WorldId.Pirate
                                 ? FactionId.Pirates
-                                : FactionData.PickRandomMajorFaction());
+                                : IsNewWorld(World)
+                                    ? FactionForNewWorld()
+                                    : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -2825,6 +3578,17 @@ namespace Groundfire
         /// </summary>
         public GameObject SpawnWaterNpc()
         {
+            // 2026-12-08 (build #260): NO water NPCs in Grey /
+            // Leonid — a sub is not a Vol Noor or a Draaken, so
+            // the single-type rule leaves those seas empty
+            // (design §6.4, proposed). The manifest never
+            // enqueues a water entry there; this is the guard
+            // for a stale respawn entry.
+            if (World == WorldId.Grey || World == WorldId.Leonid)
+            {
+                return null;
+            }
+
             if (ActiveWaterNpcs >= WaterNpcCount)
             {
                 return null;
@@ -2846,26 +3610,25 @@ namespace Groundfire
                 return null;
             }
 
-            // 2026-12-08 (build #257 — sea, task brief: sea = 4):
-            // the new worlds get 4 Deep submarines each, like
-            // Terran/Vossk — the only water vehicles that exist.
-            // HONEST BREAK OF FACTION PURITY (recorded, not
-            // hidden): there is NO faction submarine, so the sea
-            // cannot be "full of Nivelian / Midorian / Pirate
-            // ships" — the subs are Deep hulls flying the
-            // world's faction, neutral under the world's
-            // hostility rule (destroying one triggers the
-            // world's retaliation / pirate hostility like any
-            // neutral of that world). The sea decision is still
-            // OPEN for Jesse (design §6.4 / §12.6: 0 water NPCs
-            // / faction ships with a dive mode / keep subs and
-            // break purity). Do NOT invent a dive mode for
-            // faction ships — that was explicitly ruled out by
-            // the task brief.
+            // 2026-12-08 (build #260 — sea, task brief: sea = 4
+            // in the mixture worlds, 0 in Grey / Leonid): the
+            // five mixture worlds get 4 Deep submarines each,
+            // like Terran/Vossk — the only water vehicles that
+            // exist. HONEST BREAK OF FACTION PURITY (recorded,
+            // not hidden — same shape as the #257 note): there
+            // is NO faction submarine, so the sea cannot be
+            // "full of mixture ships" — the subs are Deep hulls
+            // flying the world's placeholder faction, neutral
+            // under the world's hostility rule (destroying one
+            // triggers the world's retaliation like any neutral
+            // of that world). The sea decision is still OPEN for
+            // Jesse (design §6.4 / §12.6). Do NOT invent a dive
+            // mode for faction ships.
             bool isNeutralWaterWorld = World == WorldId.Vossk
                 || World == WorldId.Nivelian
                 || World == WorldId.Midorian
-                || World == WorldId.Pirate;
+                || World == WorldId.Pirate
+                || IsMixtureWorld(World);
             FactionId faction;
             if (World == WorldId.Nivelian)
             {
@@ -2882,6 +3645,10 @@ namespace Groundfire
             else if (World == WorldId.Vossk)
             {
                 faction = FactionId.VosskEmpire;
+            }
+            else if (IsMixtureWorld(World))
+            {
+                faction = FactionForNewWorld();
             }
             else
             {
@@ -2992,6 +3759,15 @@ namespace Groundfire
             // null rather than spawning a wrong-world ship.
             // initialSpaceSpawned counts successes only (reset in
             // SpawnInitial).
+            // 2026-12-08 (build #260): the pick is per-world.
+            // Grey uses PickGreyShipId (Vol Noor only, with the
+            // shade roll), Leonid PickLeonidShipId (Draaken only,
+            // with the shade roll), the five mixture worlds
+            // PickMixtureShipId (uniform over the 184-type pool)
+            // — so the 40 slots carry the world's own roster and
+            // no other-faction ship can ever appear in that
+            // world's space (Grey / Leonid) or outside the
+            // mixture (mixture worlds).
             VehicleId id;
             if (World == WorldId.Vossk)
             {
@@ -3017,6 +3793,18 @@ namespace Groundfire
             {
                 id = PickPirateShipId();
             }
+            else if (World == WorldId.Grey)
+            {
+                id = PickGreyShipId();
+            }
+            else if (World == WorldId.Leonid)
+            {
+                id = PickLeonidShipId();
+            }
+            else if (IsMixtureWorld(World))
+            {
+                id = PickMixtureShipId();
+            }
             else
             {
                 return null;
@@ -3035,6 +3823,12 @@ namespace Groundfire
             {
                 return null;
             }
+
+            // 2026-12-08 (build #260): Grey / Leonid shade tint
+            // — before Setup / ApplyDarkGlow, so the dark-glow
+            // clones inherit the tint. No-op in the mixture
+            // worlds (stock colours).
+            ApplyWorldShadeTint(npcObject, id);
 
             npcObject.name = "NPC_Space_" + id.ToString();
             Vector3 spawnPosition = PickSpacePoint();
@@ -3062,7 +3856,7 @@ namespace Groundfire
             // fresh space spawn starts hostile only while its
             // world's retaliation / bribe-hostile flag is set
             // (RetaliationActiveForWorld — same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian ? FactionId.NivelianRepublic : World == WorldId.Midorian ? FactionId.MidorianConfederation : World == WorldId.Pirate ? FactionId.Pirates : FactionId.Voids);
+            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian ? FactionId.NivelianRepublic : World == WorldId.Midorian ? FactionId.MidorianConfederation : World == WorldId.Pirate ? FactionId.Pirates : IsNewWorld(World) ? FactionForNewWorld() : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -3491,6 +4285,14 @@ namespace Groundfire
                 return null;
             }
 
+            // 2026-12-08 (build #260): Grey / Leonid shade tint
+            // — before Setup / ApplyDarkGlow, so the dark-glow
+            // clones inherit the tint. A proximity Vol Noor /
+            // Draaken carries the same shade/original mix as
+            // every other NPC of its world. No-op in the mixture
+            // worlds (stock colours).
+            ApplyWorldShadeTint(npcObject, id);
+
             npcObject.name = "NPC_Proximity_" + kind.ToString() + "_" + id.ToString();
             npcObject.transform.position = start;
             npcObject.transform.rotation = Quaternion.Euler(
@@ -3544,6 +4346,18 @@ namespace Groundfire
             {
                 return PickWaterVehicleId();
             }
+            // 2026-12-08 (build #260): the proximity set covers
+            // the seven new worlds with the world's own ships —
+            // Grey: Vol Noors (with the shade/original mix, via
+            // the tint step in SpawnProximityNpc), Leonid:
+            // Draakens (same), the five mixture worlds: the
+            // 184-type mixture (PickMixtureShipId) — flyers AND
+            // drivers alike (the Nivelian / Midorian / Pirate
+            // shape). Divers are always Deep subs (the Dive
+            // branch above) — the same rule as every other
+            // world, Grey / Leonid included: no faction
+            // submarine exists, so the proximity dive slot is a
+            // sub, never a Vol Noor / Draaken.
             switch (World)
             {
                 case WorldId.Void: return PickVoidShipId();
@@ -3552,7 +4366,18 @@ namespace Groundfire
                 case WorldId.Nivelian: return PickNivelianShipId();
                 case WorldId.Midorian: return PickMidorianShipId();
                 case WorldId.Pirate: return PickPirateShipId();
+                case WorldId.Grey: return PickGreyShipId();
+                case WorldId.Leonid: return PickLeonidShipId();
+                case WorldId.Octopod: return PickMixtureShipId();
+                case WorldId.Bobolian: return PickMixtureShipId();
+                case WorldId.Ceti: return PickMixtureShipId();
+                case WorldId.Occular: return PickMixtureShipId();
+                case WorldId.OldOnes: return PickMixtureShipId();
                 default:
+                    if (IsMixtureWorld(World))
+                    {
+                        return PickMixtureShipId();
+                    }
                     return kind == ProximityKind.Drive ? PickGroundVehicleId() : PickRandomVehicleId();
             }
         }
@@ -3566,7 +4391,16 @@ namespace Groundfire
                 case WorldId.Nivelian: return FactionId.NivelianRepublic;
                 case WorldId.Midorian: return FactionId.MidorianConfederation;
                 case WorldId.Pirate: return FactionId.Pirates;
-                default: return FactionData.PickRandomMajorFaction();
+                default:
+                    // 2026-12-08 (build #260): the seven new
+                    // worlds fly the placeholder faction (see
+                    // FactionForNewWorld) until FactionData gains
+                    // the minor-race factions.
+                    if (IsNewWorld(World))
+                    {
+                        return FactionForNewWorld();
+                    }
+                    return FactionData.PickRandomMajorFaction();
             }
         }
 
@@ -3722,6 +4556,53 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #260 — seven new worlds,
+            // hostility PROPOSAL, not Jesse's decision): the
+            // Vossk pattern — destroying one neutral turns the
+            // whole world's population hostile (see the
+            // Trigger<World>Retaliation methods below). No
+            // police response in any of the seven worlds
+            // (police = 0, task brief; Vossk/Void precedent).
+            // Old Ones uses the same rule — the hostile-guardian
+            // alternative (Void-style, attack on sight) is NOT
+            // implemented (design §6.3, flagged as the one
+            // exception to consider).
+            if (World == WorldId.Octopod)
+            {
+                TriggerOctopodRetaliation();
+                return;
+            }
+            if (World == WorldId.Grey)
+            {
+                TriggerGreyRetaliation();
+                return;
+            }
+            if (World == WorldId.Bobolian)
+            {
+                TriggerBobolianRetaliation();
+                return;
+            }
+            if (World == WorldId.Ceti)
+            {
+                TriggerCetiRetaliation();
+                return;
+            }
+            if (World == WorldId.Leonid)
+            {
+                TriggerLeonidRetaliation();
+                return;
+            }
+            if (World == WorldId.Occular)
+            {
+                TriggerOccularRetaliation();
+                return;
+            }
+            if (World == WorldId.OldOnes)
+            {
+                TriggerOldOnesRetaliation();
+                return;
+            }
+
             // 2026-12-08 (build #257 — Pirate bribe, Jesse,
             // SETTLED 2026-12-08 00:55 EST): destroying a
             // neutral pirate breaks the deal — they ALL turn
@@ -3816,6 +4697,64 @@ namespace Groundfire
             get { return midorianRetaliationActive; }
         }
 
+        // 2026-12-08 (build #260 — seven new worlds,
+        // hostility): the Vossk pattern, generalised per
+        // world — neutral at spawn; destroying one calls
+        // OnNeutralNpcDestroyed → the world's retaliation
+        // (all live ground/water/space NPCs hostile, fresh
+        // spawns start hostile while the flag is set). Reset:
+        // the flag clears when the player leaves the world
+        // (the Vossk provisional reset). PROPOSAL, NOT
+        // Jesse's decision — the design (§6.3 / §12.5)
+        // records Vossk-style neutral-until-provoked for all
+        // seven as the natural default, still a choice, not
+        // yet his word. Do NOT present it as his decision.
+        // Old Ones: the hostile-guardian alternative is NOT
+        // implemented here (see the presence gate + design
+        // §6.3).
+        private bool octopodRetaliationActive;
+        private bool greyRetaliationActive;
+        private bool bobolianRetaliationActive;
+        private bool cetiRetaliationActive;
+        private bool leonidRetaliationActive;
+        private bool occularRetaliationActive;
+        private bool oldOnesRetaliationActive;
+
+        public bool OctopodRetaliationActive
+        {
+            get { return octopodRetaliationActive; }
+        }
+
+        public bool GreyRetaliationActive
+        {
+            get { return greyRetaliationActive; }
+        }
+
+        public bool BobolianRetaliationActive
+        {
+            get { return bobolianRetaliationActive; }
+        }
+
+        public bool CetiRetaliationActive
+        {
+            get { return cetiRetaliationActive; }
+        }
+
+        public bool LeonidRetaliationActive
+        {
+            get { return leonidRetaliationActive; }
+        }
+
+        public bool OccularRetaliationActive
+        {
+            get { return occularRetaliationActive; }
+        }
+
+        public bool OldOnesRetaliationActive
+        {
+            get { return oldOnesRetaliationActive; }
+        }
+
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
         // SETTLED 2026-12-08 00:55 EST: "neutral when the
         // player enters; the pirates offer a bribe of 5% of
@@ -3908,6 +4847,16 @@ namespace Groundfire
                 case WorldId.Nivelian: return nivelianRetaliationActive;
                 case WorldId.Midorian: return midorianRetaliationActive;
                 case WorldId.Pirate: return pirateHostile;
+                // 2026-12-08 (build #260): the seven new worlds
+                // read their own flag (see the Trigger<World>-
+                // Retaliation methods below).
+                case WorldId.Octopod: return octopodRetaliationActive;
+                case WorldId.Grey: return greyRetaliationActive;
+                case WorldId.Bobolian: return bobolianRetaliationActive;
+                case WorldId.Ceti: return cetiRetaliationActive;
+                case WorldId.Leonid: return leonidRetaliationActive;
+                case WorldId.Occular: return occularRetaliationActive;
+                case WorldId.OldOnes: return oldOnesRetaliationActive;
                 default: return false;
             }
         }
@@ -3951,6 +4900,88 @@ namespace Groundfire
             }
             midorianRetaliationActive = true;
             RetaliateLiveNpcs("MIDORIAN — the confederation turns on you!");
+        }
+
+        // 2026-12-08 (build #260 — seven new worlds,
+        // hostility PROPOSAL, not Jesse's decision): one
+        // Trigger<World>Retaliation per new world, same shape
+        // as TriggerNivelianRetaliation — every live NPC of
+        // the world turns hostile at once (ground / water /
+        // space / proximity, via RetaliateLiveNpcs), and every
+        // fresh spawn starts hostile while the flag is set
+        // (RetaliationActiveForWorld). Reset is PROVISIONAL
+        // (the Vossk provisional reset): the flag clears when
+        // the player leaves the world. FLAG LOUDLY in the build
+        // report as a guess for Jesse to confirm or change —
+        // do NOT present it as his decision.
+        private void TriggerOctopodRetaliation()
+        {
+            if (octopodRetaliationActive)
+            {
+                return;
+            }
+            octopodRetaliationActive = true;
+            RetaliateLiveNpcs("OCTOPOD — the Octopods turn on you!");
+        }
+
+        private void TriggerGreyRetaliation()
+        {
+            if (greyRetaliationActive)
+            {
+                return;
+            }
+            greyRetaliationActive = true;
+            RetaliateLiveNpcs("GREY — the Grey turn on you!");
+        }
+
+        private void TriggerBobolianRetaliation()
+        {
+            if (bobolianRetaliationActive)
+            {
+                return;
+            }
+            bobolianRetaliationActive = true;
+            RetaliateLiveNpcs("BOBOLIAN — the Bobolians turn on you!");
+        }
+
+        private void TriggerCetiRetaliation()
+        {
+            if (cetiRetaliationActive)
+            {
+                return;
+            }
+            cetiRetaliationActive = true;
+            RetaliateLiveNpcs("CETI — the Ceti turn on you!");
+        }
+
+        private void TriggerLeonidRetaliation()
+        {
+            if (leonidRetaliationActive)
+            {
+                return;
+            }
+            leonidRetaliationActive = true;
+            RetaliateLiveNpcs("LEONID — the Leonids turn on you!");
+        }
+
+        private void TriggerOccularRetaliation()
+        {
+            if (occularRetaliationActive)
+            {
+                return;
+            }
+            occularRetaliationActive = true;
+            RetaliateLiveNpcs("OCCULAR — the Occular turn on you!");
+        }
+
+        private void TriggerOldOnesRetaliation()
+        {
+            if (oldOnesRetaliationActive)
+            {
+                return;
+            }
+            oldOnesRetaliationActive = true;
+            RetaliateLiveNpcs("OLD ONES — the guardians turn on you!");
         }
 
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
@@ -4040,6 +5071,16 @@ namespace Groundfire
             vosskRetaliationActive = false;
             nivelianRetaliationActive = false;
             midorianRetaliationActive = false;
+            // 2026-12-08 (build #260): the seven new worlds'
+            // flags clear the same way (their presence gates
+            // call this when the player leaves the world).
+            octopodRetaliationActive = false;
+            greyRetaliationActive = false;
+            bobolianRetaliationActive = false;
+            cetiRetaliationActive = false;
+            leonidRetaliationActive = false;
+            occularRetaliationActive = false;
+            oldOnesRetaliationActive = false;
         }
 
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
@@ -4464,6 +5505,17 @@ namespace Groundfire
 
         private void SpawnPolice()
         {
+            // 2026-12-08 (build #260): NO police response in
+            // the seven new worlds (police = 0, task brief;
+            // Vossk/Void precedent — Midorian marshals are not
+            // NPCs of these worlds). OnNeutralNpcDestroyed
+            // already returns before arming the response there;
+            // this is the guard for any other caller.
+            if (IsNewWorld(World))
+            {
+                return;
+            }
+
             // The player may have switched into the police car during
             // the 4 s response delay: then there is no response.
             if (PlayerIsDrivingPoliceCar())
@@ -4941,9 +5993,24 @@ namespace Groundfire
             // neutral NPC of the world's own faction (or a
             // hostile one while the retaliation / bribe-hostile
             // flag is set — SpawnOne handles that).
+            // 2026-12-08 (build #260): NO raider roll in the
+            // seven new worlds either (same precedent — a
+            // raider is a hostile-from-spawn Pirate / Void /
+            // Black Guard, none of them an NPC of these worlds;
+            // a roll in Grey would put a pirate raider among
+            // the Vol Noors, and in a mixture world it would
+            // add hostile raiders on top of the neutral-until-
+            // provoked rule). Every respawn there is a fresh
+            // neutral NPC of the world's own roster (or a
+            // hostile one while the world's retaliation flag is
+            // set — SpawnOne handles that).
             if (World == WorldId.Vossk || World == WorldId.Void
                 || World == WorldId.Nivelian || World == WorldId.Midorian
-                || World == WorldId.Pirate)
+                || World == WorldId.Pirate
+                || World == WorldId.Octopod || World == WorldId.Grey
+                || World == WorldId.Bobolian || World == WorldId.Ceti
+                || World == WorldId.Leonid || World == WorldId.Occular
+                || World == WorldId.OldOnes)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

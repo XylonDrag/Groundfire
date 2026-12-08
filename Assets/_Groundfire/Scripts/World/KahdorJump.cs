@@ -102,6 +102,18 @@ public class KahdorJump : MonoBehaviour
     private static Texture2D spiralTextureNivelian;
     private static Texture2D spiralTextureMidorian;
     private static Texture2D spiralTexturePirate;
+    // 2026-12-08 (build #260 — seven new worlds): seven more
+    // cached spirals, generated at runtime by the same pipeline
+    // (no asset invented) — Octopod teal, Grey grey, Bobolian
+    // violet, Ceti orange, Leonid gold, Occular lime, Old Ones
+    // magenta (the worlds' sky / space colours, design §7).
+    private static Texture2D spiralTextureOctopod;
+    private static Texture2D spiralTextureGrey;
+    private static Texture2D spiralTextureBobolian;
+    private static Texture2D spiralTextureCeti;
+    private static Texture2D spiralTextureLeonid;
+    private static Texture2D spiralTextureOccular;
+    private static Texture2D spiralTextureOldOnes;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -181,6 +193,44 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Pirate && !PirateWorld.IsBuilt)
         {
             StartCoroutine(BuildPirateThenJump(dest));
+            return;
+        }
+        // 2026-12-08 (build #260 — seven new worlds): same
+        // safety net for Octopod / Grey / Bobolian / Ceti /
+        // Leonid / Occular / Old Ones.
+        if (dest.World == WorldId.Octopod && !OctopodWorld.IsBuilt)
+        {
+            StartCoroutine(BuildOctopodThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Grey && !GreyWorld.IsBuilt)
+        {
+            StartCoroutine(BuildGreyThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Bobolian && !BobolianWorld.IsBuilt)
+        {
+            StartCoroutine(BuildBobolianThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Ceti && !CetiWorld.IsBuilt)
+        {
+            StartCoroutine(BuildCetiThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Leonid && !LeonidWorld.IsBuilt)
+        {
+            StartCoroutine(BuildLeonidThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Occular && !OccularWorld.IsBuilt)
+        {
+            StartCoroutine(BuildOccularThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
+        {
+            StartCoroutine(BuildOldOnesThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -313,6 +363,146 @@ public class KahdorJump : MonoBehaviour
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Octopod mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildOctopodThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => OctopodWorld.EnsureBuilt(), "Building the Octopod homeworld…"));
+        string buildError = OctopodWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Octopod build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Octopod homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Grey mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildGreyThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => GreyWorld.EnsureBuilt(), "Building the Grey homeworld…"));
+        string buildError = GreyWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Grey build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Grey homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Bobolian mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildBobolianThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => BobolianWorld.EnsureBuilt(), "Building the Bobolian homeworld…"));
+        string buildError = BobolianWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Bobolian build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Bobolian homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Ceti mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildCetiThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => CetiWorld.EnsureBuilt(), "Building the Ceti homeworld…"));
+        string buildError = CetiWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Ceti build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Ceti homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Leonid mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildLeonidThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => LeonidWorld.EnsureBuilt(), "Building the Leonid homeworld…"));
+        string buildError = LeonidWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Leonid build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Leonid homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Occular mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildOccularThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => OccularWorld.EnsureBuilt(), "Building the Occular homeworld…"));
+        string buildError = OccularWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Occular build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Occular homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #260): the Old Ones mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildOldOnesThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => OldOnesWorld.EnsureBuilt(), "Building the Old Ones homeworld…"));
+        string buildError = OldOnesWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Old Ones build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Old Ones homeworld ("
                     + buildError + ")", 8f);
             }
             yield break;
@@ -493,7 +683,10 @@ public class KahdorJump : MonoBehaviour
             else if (GalaxyTravel.IsInCorridor(shipPos))
             {
                 spaceMinX = GalaxyTravel.TransitClampMinX;
-                spaceMaxX = GalaxyTravel.TransitClampMaxXMars;
+                // 2026-12-08 (build #260): the widest span now
+                // ends at the Old Ones clamp (Mars was the
+                // easternmost world before the seven new worlds).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXOldOnes;
             }
             else
             {
@@ -782,6 +975,39 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(2.0f, 0.3f, 0.25f);
         }
+        // 2026-12-08 (build #260 — seven new worlds): HDR
+        // accents in the worlds' sky / space colours — Octopod
+        // teal, Grey grey, Bobolian violet, Ceti orange, Leonid
+        // gold, Occular lime, Old Ones magenta — lifted to
+        // emissive strength, like Void's pink and Mars' rust.
+        if (world == WorldId.Octopod)
+        {
+            return new Color(0.25f, 1.8f, 1.9f);
+        }
+        if (world == WorldId.Grey)
+        {
+            return new Color(1.6f, 1.6f, 1.6f);
+        }
+        if (world == WorldId.Bobolian)
+        {
+            return new Color(1.4f, 0.8f, 2.0f);
+        }
+        if (world == WorldId.Ceti)
+        {
+            return new Color(2.0f, 1.0f, 0.25f);
+        }
+        if (world == WorldId.Leonid)
+        {
+            return new Color(2.0f, 1.5f, 0.35f);
+        }
+        if (world == WorldId.Occular)
+        {
+            return new Color(1.4f, 2.0f, 0.3f);
+        }
+        if (world == WorldId.OldOnes)
+        {
+            return new Color(2.0f, 0.5f, 2.0f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -810,6 +1036,11 @@ public class KahdorJump : MonoBehaviour
         // yellow centre fading to dark gold; Pirate a seventh —
         // bright red centre fading to dark red at the rim
         // (Jesse's sky / space colours for the worlds).
+        // 2026-12-08 (build #260 — seven new worlds): spirals
+        // eight to fourteen — Octopod teal, Grey grey, Bobolian
+        // violet, Ceti orange, Leonid gold, Occular lime, Old
+        // Ones magenta, each fading centre-bright to rim-dark
+        // in the world's colours (design §7).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
@@ -843,6 +1074,55 @@ public class KahdorJump : MonoBehaviour
             if (spiralTexturePirate != null)
             {
                 return spiralTexturePirate;
+            }
+        }
+        else if (world == WorldId.Octopod)
+        {
+            if (spiralTextureOctopod != null)
+            {
+                return spiralTextureOctopod;
+            }
+        }
+        else if (world == WorldId.Grey)
+        {
+            if (spiralTextureGrey != null)
+            {
+                return spiralTextureGrey;
+            }
+        }
+        else if (world == WorldId.Bobolian)
+        {
+            if (spiralTextureBobolian != null)
+            {
+                return spiralTextureBobolian;
+            }
+        }
+        else if (world == WorldId.Ceti)
+        {
+            if (spiralTextureCeti != null)
+            {
+                return spiralTextureCeti;
+            }
+        }
+        else if (world == WorldId.Leonid)
+        {
+            if (spiralTextureLeonid != null)
+            {
+                return spiralTextureLeonid;
+            }
+        }
+        else if (world == WorldId.Occular)
+        {
+            if (spiralTextureOccular != null)
+            {
+                return spiralTextureOccular;
+            }
+        }
+        else if (world == WorldId.OldOnes)
+        {
+            if (spiralTextureOldOnes != null)
+            {
+                return spiralTextureOldOnes;
             }
         }
         else if (world == WorldId.Vossk)
@@ -888,6 +1168,20 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(1.0f, 0.90f, 0.30f), new Color(0.60f, 0.45f, 0.05f), r)
                     : world == WorldId.Pirate
                     ? Color.Lerp(new Color(1.0f, 0.25f, 0.20f), new Color(0.50f, 0.05f, 0.05f), r)
+                    : world == WorldId.Octopod
+                    ? Color.Lerp(new Color(0.09f, 0.71f, 0.77f), new Color(0.02f, 0.30f, 0.35f), r)
+                    : world == WorldId.Grey
+                    ? Color.Lerp(new Color(0.75f, 0.75f, 0.78f), new Color(0.25f, 0.25f, 0.28f), r)
+                    : world == WorldId.Bobolian
+                    ? Color.Lerp(new Color(0.55f, 0.35f, 1.0f), new Color(0.20f, 0.08f, 0.45f), r)
+                    : world == WorldId.Ceti
+                    ? Color.Lerp(new Color(1.0f, 0.60f, 0.15f), new Color(0.45f, 0.18f, 0.03f), r)
+                    : world == WorldId.Leonid
+                    ? Color.Lerp(new Color(1.0f, 0.80f, 0.20f), new Color(0.50f, 0.35f, 0.02f), r)
+                    : world == WorldId.Occular
+                    ? Color.Lerp(new Color(0.65f, 0.90f, 0.10f), new Color(0.20f, 0.40f, 0.02f), r)
+                    : world == WorldId.OldOnes
+                    ? Color.Lerp(new Color(0.90f, 0.25f, 1.0f), new Color(0.40f, 0.05f, 0.45f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -920,6 +1214,34 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Pirate)
         {
             spiralTexturePirate = tex;
+        }
+        else if (world == WorldId.Octopod)
+        {
+            spiralTextureOctopod = tex;
+        }
+        else if (world == WorldId.Grey)
+        {
+            spiralTextureGrey = tex;
+        }
+        else if (world == WorldId.Bobolian)
+        {
+            spiralTextureBobolian = tex;
+        }
+        else if (world == WorldId.Ceti)
+        {
+            spiralTextureCeti = tex;
+        }
+        else if (world == WorldId.Leonid)
+        {
+            spiralTextureLeonid = tex;
+        }
+        else if (world == WorldId.Occular)
+        {
+            spiralTextureOccular = tex;
+        }
+        else if (world == WorldId.OldOnes)
+        {
+            spiralTextureOldOnes = tex;
         }
         else if (world == WorldId.Vossk)
         {
