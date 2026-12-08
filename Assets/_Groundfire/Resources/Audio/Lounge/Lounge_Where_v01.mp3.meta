@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: a710d9b2e9084e4d906ab6dd4645516d
+AudioImporter:
+  externalObjects: {}
+  defaultSettings:
+    loadType: 1
+    sampleRateSetting: 0
+    sampleRateOverride: 44100
+    compressionFormat: 1
+    quality: 1
+    conversionMode: 0
+  platformSettings: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

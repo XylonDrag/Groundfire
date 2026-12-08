@@ -139,6 +139,7 @@
 // the music-generation cost (~0.2 s) until gameplay starts.
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -466,6 +467,16 @@ namespace Groundfire
         // 2026-12-04 (build #106, Jesse): one more looping source,
         // for the underwater movement loop while diving.
         private AudioSource diveLoopSource;
+        // 2026-12-08 (build #261 — hangar lounges, Jesse): one
+        // looping source for the lounge ambience
+        // (Station_Atmo_Lounge_1, GoF2), played at low volume
+        // while the LOUNGE tab is open. Created in Awake.
+        private AudioSource loungeAmbienceSource;
+        private AudioClip loungeAmbienceClip;
+        // 2026-12-08 (build #261): per-clip cache for the staged
+        // lounge voice lines (Resources/Audio/Lounge/<FSB sample
+        // name>.mp3), so a tap does not Resources.Load every time.
+        private Dictionary<string, AudioClip> loungeVoiceCache = new Dictionary<string, AudioClip>();
         // Build #98 polled edge state (same shape as prevFlying /
         // prevBoosting): prevBrake = BRAKE held last frame;
         // prevDrivingMoving = speed > 0.5 last frame (muscle-start
@@ -556,6 +567,15 @@ namespace Groundfire
             diveLoopSource.loop = true;
             diveLoopSource.playOnAwake = false;
             diveLoopSource.volume = 0f;
+            // 2026-12-08 (build #261 — hangar lounges): one looping
+            // source for the lounge ambience, same pattern as the
+            // engine loops. Never plays on the main menu (the lounge
+            // is only reachable from a garage; PlayLoungeAmbience
+            // also guards on MenuShowing).
+            loungeAmbienceSource = gameObject.AddComponent<AudioSource>();
+            loungeAmbienceSource.loop = true;
+            loungeAmbienceSource.playOnAwake = false;
+            loungeAmbienceSource.volume = 0f;
             sfxSource = gameObject.AddComponent<AudioSource>();
             sfxSource.loop = false;
             sfxSource.playOnAwake = false;
@@ -1109,6 +1129,81 @@ namespace Groundfire
             if (manager.clickClip != null)
             {
                 manager.sfxSource.PlayOneShot(manager.clickClip, 0.35f);
+            }
+        }
+
+        /// <summary>2026-12-08 (build #261 — hangar lounges, Jesse):
+        /// play one GoF2 lounge voice line. clipResourceName is the
+        /// staged file name WITHOUT extension, e.g.
+        /// "BOBOLAN_GREETING_LOUNGE_GENERIC_01" (the FSB sample name,
+        /// staged as Resources/Audio/Lounge/&lt;name&gt;.mp3). One line
+        /// at a time — PlayOneShot on the shared sfxSource, so a new
+        /// line cuts in over the previous one only in the sense that
+        /// both are short (0.6–1.4 s). Voice lines are SFX/voice,
+        /// not music: they play even when music is off, and never on
+        /// the main menu (MenuShowing guard, same as the other Play*
+        /// methods). A missing clip is silent, never an exception.</summary>
+        public static void PlayLoungeVoice(string clipResourceName)
+        {
+            if (string.IsNullOrEmpty(clipResourceName))
+            {
+                return;
+            }
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            AudioClip clip;
+            if (!manager.loungeVoiceCache.TryGetValue(clipResourceName, out clip))
+            {
+                clip = Resources.Load<AudioClip>("Audio/Lounge/" + clipResourceName);
+                manager.loungeVoiceCache[clipResourceName] = clip;
+            }
+            if (clip != null)
+            {
+                manager.sfxSource.PlayOneShot(clip, 0.8f);
+            }
+        }
+
+        /// <summary>2026-12-08 (build #261 — hangar lounges): start
+        /// the GoF2 lounge ambience loop (Station_Atmo_Lounge_1) at
+        /// low volume while the LOUNGE tab is open. SFX volume/mute
+        /// apply (0.25 x SfxFactor) — it is ambience, not music.
+        /// Calling it twice restarts the loop from the top; the
+        /// caller (GarageUI) only calls it when the lounge tab opens.</summary>
+        public static void PlayLoungeAmbience()
+        {
+            if (MenuShowing())
+            {
+                return;
+            }
+            AudioManager manager = Instance;
+            if (manager.loungeAmbienceClip == null)
+            {
+                manager.loungeAmbienceClip = Resources.Load<AudioClip>("Audio/Lounge/Station_Atmo_Lounge_1");
+            }
+            if (manager.loungeAmbienceClip == null)
+            {
+                return;
+            }
+            manager.loungeAmbienceSource.Stop();
+            manager.loungeAmbienceSource.clip = manager.loungeAmbienceClip;
+            manager.loungeAmbienceSource.loop = true;
+            manager.loungeAmbienceSource.volume = 0.25f * manager.SfxFactor();
+            manager.loungeAmbienceSource.Play();
+        }
+
+        /// <summary>2026-12-08 (build #261 — hangar lounges): stop
+        /// the lounge ambience loop (called when the player leaves
+        /// the LOUNGE tab or closes the garage).</summary>
+        public static void StopLoungeAmbience()
+        {
+            AudioManager manager = Instance;
+            if (manager.loungeAmbienceSource != null)
+            {
+                manager.loungeAmbienceSource.Stop();
+                manager.loungeAmbienceSource.volume = 0f;
             }
         }
 

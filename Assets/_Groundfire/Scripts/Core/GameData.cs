@@ -154,6 +154,43 @@ namespace Groundfire
         public PaintSave paint;
     }
 
+    /// <summary>
+    /// One hired lounge wingman (2026-12-08, build #261 — hangar
+    /// lounges, Jesse). GoF2 rule: a hired wingman flies with the
+    /// player for 10 minutes of active flight time, keeps their
+    /// name/race through docking, saving and loading, and leaves
+    /// when the time runs out. remainingSeconds counts down only
+    /// while flying (the countdown itself is build #262's wingman
+    /// system; #261 records the hire and the remaining time).
+    /// voiceRace is the LoungeAgents.LoungeVoiceRace int, so the
+    /// wingman's greeting voice survives save/load.
+    /// </summary>
+    [Serializable]
+    public class LoungeWingmanSave
+    {
+        public string name;
+        public int voiceRace;
+        public float remainingSeconds;
+    }
+
+    /// <summary>
+    /// Per-hangar lounge state (2026-12-08, build #261). The agent
+    /// roster is deterministic from the TownId (no save needed),
+    /// but the offers re-roll: offerSeed changes when the player
+    /// docks at a different hangar, and the special-ship offer
+    /// (which of the six Kaamo specials is on sale, and its fixed
+    /// price) is recorded here so it survives save/load. One entry
+    /// per hangar the player has visited the lounge in.
+    /// </summary>
+    [Serializable]
+    public class LoungeHangarSave
+    {
+        public int town;
+        public int offerSeed;
+        public int specialShipId;
+        public int specialShipPrice;
+    }
+
     [Serializable]
     public class SaveData
     {
@@ -279,5 +316,18 @@ namespace Groundfire
         // entry; VehiclePaintStore migrates a single saved paint
         // into slot 1 on load. Additive, no version bump.
         public List<PaintSlotSave> vehiclePaintSlots = new List<PaintSlotSave>();
+
+        // Hangar lounges (2026-12-08, build #261, Jesse: lounges in
+        // every hangar). Hired wingmen (LoungeWingmanSave) persist
+        // through save/load per the GoF2 rule; per-hangar lounge
+        // state (LoungeHangarSave) records each visited hangar's
+        // offer seed + current special-ship offer. The agent roster
+        // itself is deterministic from the TownId and is NOT saved.
+        // Additive — old saves have no entries, JsonUtility leaves
+        // the fields as the initializers (empty lists), which the
+        // lounge reads as "no wingman hired, no hangar visited".
+        // Save version is NOT bumped.
+        public List<LoungeWingmanSave> loungeWingmen = new List<LoungeWingmanSave>();
+        public List<LoungeHangarSave> loungeHangars = new List<LoungeHangarSave>();
     }
 }

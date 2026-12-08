@@ -411,6 +411,29 @@ namespace Groundfire
                 "Galaxy on Fire 2 — ships, weapons, equipment, commodities, stations, turrets, hangars",
                 "Fishlabs", "Galaxy on Fire 2", "",
                 "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Station meshes and their 1024² textures are from the same KritoJPK release — the Vossk station mesh shapes every building in the Vossk homeworld, and the sixteen space stations are the Binon station (Terran), the Vossk station (Vossk), the Void station (Void, build #160, with its own glow texture for the emissive pass), the Decimus station (Mars, build #258), the Nehébru station (Nivelian, build #257), the Var Hastra station (Midorian, build #257), the pirate outpost (Pirate, build #257, with its own 2048² pirates diffuse texture), the Kaamo Club station (Kaamo, build #264, base + emissive only — no lights_add file exists), the Coppolite station (Water World, build #266), the Emisto station (Octopod, build #265), the Taygete station (Grey, build #265), the GoF2 station 037 terran (Bobolian, build #265), the GoF2 station 010 terran (Leonid, build #265), the GoF2 station 035 terran (Occular, build #265) and the GoF2 station 036 terran (Old Ones, build #265), including their emissive and lights sub-meshes. The sixteenth station, Ceti's, is the real NASA ISS - credited in its own DOWNLOADED MODELS entry below. Turret meshes and their 256² textures are from the Galaxy on Fire 2 v1.1.4 iOS IPA (the game's own files) — the Hammerhead, L'ksaar, Valkyrie auto-turret, Matador and plasma-collector models. Hangar meshes and their 1024² textures are from the same iOS IPA — the Terran hangar and the alien (Vossk) hangar, including their lights sub-meshes; the Void hangar is built from the alien hangar mesh in Void pink (build #172). Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb). The Void docking voice line (build #184) is the Void vocal from the main-story mission-24 radio dialogue in the game's own voice bank (FMOD_GOF2_VOICE_eng.fsb, RADIO_24_0) — the unintelligible alien speech immediately before Keith Maxwell’s \"They don’t sound too friendly, do they?\" (RADIO_24_1). It replaces the build #175 Cornelius Tenner line (\"Boss, a ship is approaching!\", MISSION_VOID_SYSTEM_DLG_7_0)"),
+            // 2026-12-08 (build #261 — hangar lounges, Jesse): the
+            // lounge agents' voices, names and portraits are from
+            // the Galaxy on Fire games' own files, under the same
+            // fan-project / non-commercial scope as the other GoF2
+            // assets above. There is no separate CC license link
+            // for these game assets — the entries record the author
+            // (Fishlabs / DS Fishlabs) and the source game.
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 2 — Space Lounge agent voice lines",
+                "Fishlabs", "Galaxy on Fire 2", "",
+                "The lounge greeting lines (336), UI voice barks (9) and lounge ambience loops are from Galaxy on Fire 2 (Fishlabs) — the game's own audio banks FMOD_GOF2_LOUNGE_eng.fsb, FMOD_GOF2_VOICE_eng.fsb and FMOD_GOF2_SFX_STATION_LOUNGE.fsb in the FHD Android OBB (package net.fishlabs.gof2hdallandroid2012). Used under the game's fan-project / non-commercial scope."),
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 2 — Space Lounge agent names",
+                "Fishlabs", "Galaxy on Fire 2", "",
+                "Agent names from agents.bin and the names_*.bin name pools in the Galaxy on Fire 2 FHD Android OBB (package net.fishlabs.gof2hdallandroid2012). Bar-visitor character models are from the same OBB. Used under the game's fan-project / non-commercial scope."),
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 3D — Character portraits",
+                "Fishlabs", "Galaxy on Fire 3D", "",
+                "The 28 small character portraits in the hangar lounges are from Galaxy on Fire 3D (the first Galaxy on Fire game, iOS v1.1.5), main_menu.aei. Used under the game's fan-project / non-commercial scope."),
+            new CreditEntry("SOURCE GAMES",
+                "Galaxy on Fire 3: Manticore — Character portraits",
+                "DS Fishlabs", "Galaxy on Fire 3: Manticore", "",
+                "The large character portraits in the hangar lounges are from Galaxy on Fire 3: Manticore — data from the game's own files (package com.dsfishlabs.gofmanticore). Used under the game's fan-project / non-commercial scope."),
             // 2026-12-08 build 257: the Midorian jumpgate emblem is
             // a FAN recreation, not a Fishlabs asset — the Mido
             // Confederation logo by Forrixxx on ArtStation, redrawn

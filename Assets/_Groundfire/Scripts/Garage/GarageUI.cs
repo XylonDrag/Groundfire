@@ -52,7 +52,13 @@ namespace Groundfire
             get { return GarageOpen; }
         }
 
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint }
+        // 2026-12-08 (build #261 — hangar lounges, Jesse): LOUNGE
+        // is appended LAST so every existing tab keeps its index
+        // (the tab row builds buttons by (GarageTab)i and the
+        // labels array below is positional). Never insert a tab
+        // in the middle — the indices are stored nowhere, but the
+        // order is the UI order and reordering would shuffle it.
+        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge }
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
@@ -74,10 +80,14 @@ namespace Groundfire
         private static readonly Color rowColor = new Color(0.16f, 0.16f, 0.19f, 1.0f);
         private static readonly Color rowSelectedColor = new Color(0.25f, 0.35f, 0.45f, 1.0f);
         private static readonly Color dimColor = new Color(0.0f, 0.0f, 0.0f, 0.55f);
-        private static readonly Color textColor = new Color(0.92f, 0.92f, 0.90f, 1.0f);
+        // 2026-12-08 (build #261 — hangar lounges): internal, not
+        // private, so LoungeUI (same assembly, no asmdefs) can build
+        // lounge rows with the exact garage styling. No behaviour
+        // change — the fields are still readonly.
+        internal static readonly Color textColor = new Color(0.92f, 0.92f, 0.90f, 1.0f);
         private static readonly Color mutedColor = new Color(0.65f, 0.65f, 0.62f, 1.0f);
         private static readonly Color messageColor = new Color(1.0f, 0.85f, 0.30f, 1.0f);
-        private static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
+        internal static readonly Color buttonNormal = new Color(0.22f, 0.24f, 0.28f, 1.0f);
         private static readonly Color buttonHighlighted = new Color(0.32f, 0.35f, 0.42f, 1.0f);
         private static readonly Color buttonPressed = new Color(0.15f, 0.17f, 0.21f, 1.0f);
         private static readonly Color buttonDisabled = new Color(0.13f, 0.13f, 0.14f, 1.0f);
@@ -86,7 +96,7 @@ namespace Groundfire
         private static readonly Color closeColor = new Color(0.50f, 0.18f, 0.16f, 1.0f);
         // 2026-11-29: LEAVE button (exits the hangar, same as CLOSE).
         private static readonly Color leaveColor = new Color(0.15f, 0.45f, 0.25f, 1.0f);
-        private static readonly Color tabActiveColor = new Color(0.30f, 0.42f, 0.55f, 1.0f);
+        internal static readonly Color tabActiveColor = new Color(0.30f, 0.42f, 0.55f, 1.0f);
         // 2026-11-28: featured-vehicle row background (DeLorean, first
         // row of the Vehicles tab) — distinct gold, vs rowColor grey.
         private static readonly Color featuredRowColor = new Color(0.45f, 0.35f, 0.10f, 1.0f);
@@ -384,6 +394,11 @@ namespace Groundfire
         {
             bool wasOpen = GarageOpen;
             GarageOpen = false;
+            // 2026-12-08 (build #261 — hangar lounges): closing the
+            // garage stops the lounge ambience loop (it only plays
+            // while the LOUNGE tab is open). Leaving the tab stops it
+            // too (ShowTab).
+            AudioManager.StopLoungeAmbience();
             // 2026-12-02 (Jesse, build #33): the full-screen view
             // never survives a garage close — the next visit starts
             // in the normal split view. (Also restores the camera
@@ -721,7 +736,11 @@ namespace Groundfire
             // ~600 px leave ~55 px each, and "Equipment" would wrap/clip
             // (CreateText wraps + truncates, no best-fit). The full word
             // "Equipment" is used in the tab's headers and info text.
-            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint" };
+            // 2026-12-08 (build #261): eleven tabs now (LOUNGE
+            // appended last, matching the enum) — ~50 px each at
+            // font 18; "Lounge" (6 chars) fits the same way "Repair"
+            // does. The HorizontalLayoutGroup shrinks them evenly.
+            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint", "Lounge" };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = (GarageTab)i;
@@ -1948,6 +1967,15 @@ namespace Groundfire
             // Leaving the Missions tab destroys the embedded board with the
             // rest of the tab content (ClearContent in the next tab builder),
             // so there is no separate hide step.
+            // 2026-12-08 (build #261 — hangar lounges): leaving the
+            // LOUNGE tab stops the lounge ambience loop (it only plays
+            // while the lounge is open). Closing the garage stops it
+            // too (CloseGarage).
+            GarageTab previousTab = currentTab;
+            if (previousTab == GarageTab.Lounge && tab != GarageTab.Lounge)
+            {
+                AudioManager.StopLoungeAmbience();
+            }
             currentTab = tab;
             for (int i = 0; i < tabButtons.Count; i++)
             {
@@ -2008,13 +2036,18 @@ namespace Groundfire
                 case GarageTab.Paint:
                     ShowPaintTab();
                     break;
+                case GarageTab.Lounge:
+                    ShowLoungeTab();
+                    break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
             // scroll to the top in this same frame (see FinalizeContent).
             FinalizeContent();
         }
 
-        private void RefreshTab()
+        // 2026-12-08 (build #261): internal so LoungeUI can rebuild
+        // the lounge panel after a purchase (same assembly).
+        internal void RefreshTab()
         {
             ShowTab(currentTab);
         }
@@ -2060,7 +2093,9 @@ namespace Groundfire
             }
         }
 
-        private void ShowMessage(string message)
+        // 2026-12-08 (build #261): internal so LoungeUI can report
+        // purchase/accept results in the garage message bar.
+        internal void ShowMessage(string message)
         {
             if (messageText != null)
             {
@@ -3628,7 +3663,9 @@ namespace Groundfire
             }
         }
 
-        private void BuyWeapon(WeaponDef def)
+        // 2026-12-08 (build #261): internal so a lounge weapon
+        // offer buys through the garage's own path (buy + fit).
+        internal void BuyWeapon(WeaponDef def)
         {
             if (def == null)
             {
@@ -3982,6 +4019,20 @@ namespace Groundfire
             {
                 resetSize.flexibleWidth = 1f;
             }
+        }
+
+        // 2026-12-08 (build #261 — hangar lounges, Jesse): the
+        // LOUNGE tab. The panel itself is built by LoungeUI (the
+        // agent row, agent detail, offer list, voice triggers);
+        // this method only clears the content, hands the panel
+        // over, and starts the lounge ambience loop. Leaving the
+        // tab stops the ambience (ShowTab) and closing the garage
+        // stops it too (CloseGarage).
+        private void ShowLoungeTab()
+        {
+            ClearContent();
+            AudioManager.PlayLoungeAmbience();
+            LoungeUI.BuildPanel(contentRoot, currentTown, this);
         }
 
         private void AddPaintSlotRow(string label, int slot, Color color)
@@ -4624,7 +4675,9 @@ namespace Groundfire
             }
         }
 
-        private void BuyEquipment(EquipmentDef def)
+        // 2026-12-08 (build #261): internal so a lounge equipment
+        // offer buys through the garage's own path (buy + fit).
+        internal void BuyEquipment(EquipmentDef def)
         {
             if (def == null)
             {
@@ -5226,7 +5279,9 @@ namespace Groundfire
             RefreshTabPreservingScroll();
         }
 
-        private void BuyVehicle(VehicleId id)
+        // 2026-12-08 (build #261): internal so the lounge's
+        // special-ship offer buys through the garage's own path.
+        internal void BuyVehicle(VehicleId id)
         {
             GameManager gameManager = GameManager.Instance;
             if (gameManager == null)
@@ -6806,7 +6861,10 @@ namespace Groundfire
             }
         }
 
-        private GameObject AddRow(float minHeight)
+        // 2026-12-08 (build #261): internal so LoungeUI can build
+        // lounge rows with the garage's own row/panel/text/button
+        // helpers (same look, same click SFX). No behaviour change.
+        internal GameObject AddRow(float minHeight)
         {
             GameObject rowGO = new GameObject("Row", typeof(RectTransform));
             rowGO.transform.SetParent(contentRoot, false);
@@ -6825,7 +6883,7 @@ namespace Groundfire
             return rowGO;
         }
 
-        private void AddInfoRow(string text)
+        internal void AddInfoRow(string text)
         {
             GameObject rowGO = AddRow(56f);
             Text info = CreateText(rowGO.transform, text, 20, mutedColor, TextAnchor.MiddleLeft);
@@ -6833,7 +6891,7 @@ namespace Groundfire
             infoSize.flexibleWidth = 1f;
         }
 
-        private GameObject CreatePanel(Transform parent, Color color, string name)
+        internal GameObject CreatePanel(Transform parent, Color color, string name)
         {
             GameObject panelGO = new GameObject(name, typeof(RectTransform));
             panelGO.transform.SetParent(parent, false);
@@ -6842,7 +6900,7 @@ namespace Groundfire
             return panelGO;
         }
 
-        private Text CreateText(Transform parent, string text, int fontSize, Color color, TextAnchor anchor)
+        internal Text CreateText(Transform parent, string text, int fontSize, Color color, TextAnchor anchor)
         {
             GameObject textGO = new GameObject("Text", typeof(RectTransform));
             textGO.transform.SetParent(parent, false);
@@ -6858,7 +6916,7 @@ namespace Groundfire
             return uiText;
         }
 
-        private Button CreateButton(Transform parent, string label, int fontSize, Color normalColor, UnityAction onClick)
+        internal Button CreateButton(Transform parent, string label, int fontSize, Color normalColor, UnityAction onClick)
         {
             GameObject buttonGO = new GameObject("Button", typeof(RectTransform));
             buttonGO.transform.SetParent(parent, false);
@@ -6988,7 +7046,7 @@ namespace Groundfire
             }
         }
 
-        private void AddFixedSize(GameObject go, float width, float height)
+        internal void AddFixedSize(GameObject go, float width, float height)
         {
             LayoutElement size = go.AddComponent<LayoutElement>();
             size.minWidth = width;
