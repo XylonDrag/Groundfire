@@ -778,6 +778,17 @@ namespace Groundfire
         // it dives back in. Reset at the start (TryStartManeuver)
         // and the end (EndManeuver) of every maneuver.
         private bool breachSurfaced;
+        // 2026-12-08 (build #276 — Jesse: only a couple of the
+        // water stunts work): whether the running maneuver
+        // started while diving. The water run gates use it so a
+        // maneuver started underwater keeps running underwater
+        // (plunge / nose dive / hydroplane dive to the surface
+        // or the seabed), while one started flying / on the
+        // surface keeps its old end condition (plunge ends at
+        // the splash, hydroplane ends when it leaves the
+        // surface). Captured in TryStartManeuver, cleared in
+        // EndManeuver — same shape as breachSurfaced above.
+        private bool maneuverStartedDiving;
         // Shared unit quad (1x1, XY plane, facing +Z, UV v=1 at
         // the bottom) for the Firewall Runs flame wall — built
         // once, reused by every quad of every wall.
@@ -1529,6 +1540,7 @@ namespace Groundfire
             wallOfDeathLoopEntered = false;
             wallOfDeathHasTarget = false;
             breachSurfaced = false;
+            maneuverStartedDiving = IsDiving;
             if (kind == SpecialManeuver.FirewallRuns)
             {
                 SpawnFirewallEffect();
@@ -1561,9 +1573,16 @@ namespace Groundfire
             // splash mid-run too).
             if (IsWaterManeuver(kind))
             {
-                if (kind != SpecialManeuver.Plunge
-                    && kind != SpecialManeuver.NoseDive
-                    && kind != SpecialManeuver.Breach)
+                // 2026-12-08 (build #276): the plunge / nose dive
+                // rely on the dive-entry splash for their sound —
+                // but a dive started underwater has no entry, so
+                // it plays the water-stunt splash instead, or the
+                // tap would be silent and look dead. The breach
+                // keeps its old silence (its mid-run surfacing
+                // splash is its sound).
+                bool entrySplashCoversSound = (kind == SpecialManeuver.Plunge
+                    || kind == SpecialManeuver.NoseDive) && !IsDiving;
+                if (kind != SpecialManeuver.Breach && !entrySplashCoversSound)
                 {
                     AudioManager.PlayWaterStuntSound();
                 }
@@ -1777,6 +1796,14 @@ namespace Groundfire
         /// never offered these: every gate needs the water, and
         /// the dive gates need dive mode, which a vehicle only
         /// enters by going in the water.
+        /// 2026-12-08 (build #276 — Jesse: only a couple of the
+        /// water stunts work): the four that could not start
+        /// while diving now can — the plunge and the nose dive
+        /// run as steep dives underwater, the hydroplane rises
+        /// to the surface, the bottom-drive descends to the
+        /// seabed first and then drives along it. The flying /
+        /// surface starts are unchanged, and the breach /
+        /// ballast blow are untouched.
         /// </summary>
         private bool WaterManeuverGateOk(SpecialManeuver kind)
         {
@@ -1803,17 +1830,34 @@ namespace Groundfire
             switch (kind)
             {
                 case SpecialManeuver.Hydroplane:
-                    return !IsFlying && !IsDiving && !airJumping && !loopActive
-                        && Speed >= 15f && IsOnWaterSurface();
+                    // 2026-12-08 (build #276): a diving start is
+                    // allowed too — the run rises to the surface
+                    // and skims (see AdvanceManeuver). The surface
+                    // start is unchanged: driving on the water at
+                    // speed. Flying can never hydroplane.
+                    return !IsFlying && !airJumping && !loopActive
+                        && ((IsOnWaterSurface() && Speed >= 15f) || IsDiving);
                 case SpecialManeuver.Plunge:
-                    return IsFlying && !IsDiving;
+                    // 2026-12-08 (build #276): a steep powered
+                    // dive is a plunge whether it starts in the
+                    // air or already underwater.
+                    return IsFlying || IsDiving;
                 case SpecialManeuver.NoseDive:
-                    return IsFlying && !IsDiving
-                        && OceanBuilder.IsOutsideLandRect(transform.position)
-                        && transform.position.y <= OceanBuilder.WaterY + 40f;
-                case SpecialManeuver.BottomDrive:
+                    // 2026-12-08 (build #276): same as Plunge —
+                    // the bow-down dive runs from the air (low
+                    // over the ocean, as before) or from a dive.
                     return IsDiving
-                        && transform.position.y <= DiveFloorY(transform.position) + 3f;
+                        || (IsFlying
+                            && OceanBuilder.IsOutsideLandRect(transform.position)
+                            && transform.position.y <= OceanBuilder.WaterY + 40f);
+                case SpecialManeuver.BottomDrive:
+                    // 2026-12-08 (build #276): any dive, not only
+                    // at the seabed — the run descends to the
+                    // floor first, then drives along it (see
+                    // AdvanceManeuver). The old at-the-floor-only
+                    // gate is what made the button dead at normal
+                    // diving depths.
+                    return IsDiving;
                 case SpecialManeuver.Breach:
                     return IsDiving && DiveDepth >= 5f;
                 case SpecialManeuver.BallastBlow:
@@ -1983,13 +2027,28 @@ namespace Groundfire
                 }
                 else if (maneuverKind == SpecialManeuver.Hydroplane)
                 {
-                    modeOk = !IsFlying && !IsDiving && !airJumping && !loopActive
-                        && IsOnWaterSurface();
+                    // 2026-12-08 (build #276): a hydroplane
+                    // started underwater runs until it surfaces
+                    // (the surfacing branch flips it to flying,
+                    // which ends the run — the rise IS the
+                    // maneuver); one started on the surface keeps
+                    // its old end (leaves the surface, it sinks
+                    // and the run ends).
+                    modeOk = maneuverStartedDiving
+                        ? (IsDiving && !IsFlying && !airJumping && !loopActive)
+                        : (!IsFlying && !IsDiving && !airJumping && !loopActive
+                            && IsOnWaterSurface());
                 }
                 else if (maneuverKind == SpecialManeuver.Plunge
                     || maneuverKind == SpecialManeuver.NoseDive)
                 {
-                    modeOk = IsFlying && !IsDiving;
+                    // 2026-12-08 (build #276): a plunge / nose
+                    // dive started underwater keeps diving until
+                    // its timer runs out; one started in the air
+                    // still ends at the splash, as before.
+                    modeOk = maneuverStartedDiving
+                        ? IsDiving
+                        : (IsFlying && !IsDiving);
                 }
                 else
                 {
@@ -2416,8 +2475,23 @@ namespace Groundfire
                 // runs out over deep water (the next frame dives
                 // it, like stopping planing).
                 case SpecialManeuver.Hydroplane:
-                    maneuverPitchAngle = 6f * Mathf.Sin(4f * Mathf.PI * t);
-                    SetManeuverSpeed(Data.TopSpeed);
+                    // 2026-12-08 (build #276): started underwater,
+                    // rise toward the surface (the ceiling clamp
+                    // holds it just under the water and the
+                    // surfacing branch ends the run as it breaks
+                    // out — the rise IS the maneuver, like the
+                    // plunge ending at the splash). Started on the
+                    // surface, the old skim (pitch bob, top speed).
+                    if (maneuverStartedDiving)
+                    {
+                        flyPitch = 45f;
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
+                    else
+                    {
+                        maneuverPitchAngle = 6f * Mathf.Sin(4f * Mathf.PI * t);
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
                     break;
                 // Pier / Bridge Plunge: launch off a dock, cliff
                 // or drawbridge into deep water. 4.0 s (a timeout
@@ -2454,8 +2528,22 @@ namespace Groundfire
                 // to a beach, FollowDive exits to ground driving
                 // and the run ends. Ends still diving.
                 case SpecialManeuver.BottomDrive:
-                    flyPitch = -10f;
-                    SetManeuverSpeed(Mathf.Max(maneuverStartSpeed, 8f));
+                    // 2026-12-08 (build #276): started above the
+                    // seabed, descend to it first (a steep -30°
+                    // dive at top speed), then drive along it at
+                    // -10° as before. The old code only ever ran
+                    // at the floor, because the gate only let it
+                    // start there.
+                    if (transform.position.y > DiveFloorY(transform.position) + 3f)
+                    {
+                        flyPitch = -30f;
+                        SetManeuverSpeed(Data.TopSpeed);
+                    }
+                    else
+                    {
+                        flyPitch = -10f;
+                        SetManeuverSpeed(Mathf.Max(maneuverStartSpeed, 8f));
+                    }
                     break;
                 // Porpoising / Breaching: dive sharply, rocket
                 // upward, launch airborne, plunge back in.
@@ -2736,6 +2824,7 @@ namespace Groundfire
             maneuverHasSpeedOverride = false;
             maneuverSpeedOverride = 0f;
             breachSurfaced = false;
+            maneuverStartedDiving = false;
             DestroyFirewallEffect();
             if (kind == SpecialManeuver.Immelmann || kind == SpecialManeuver.SplitS)
             {
