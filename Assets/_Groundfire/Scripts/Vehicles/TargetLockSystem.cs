@@ -27,6 +27,24 @@ namespace Groundfire
     /// roughly ahead (see VehicleWeapon.FireShot). The turrets
     /// ignore the lock (nearest hostile only, per Jesse 2026-11-30).
     ///
+    /// AUTO TARGET (build #240, Jesse, 2026-12-07: "The primary
+    /// weapons should auto target Whatever ship gets locked in the
+    /// crosshairs. They will be locked as soon as the NPC crosses
+    /// the crosshair on the screen"): an NPC ship crossing the
+    /// crosshair locks by itself, no LOCK press needed — the same
+    /// player-held NPC lock the LOCK button makes, so the gun's
+    /// aim assist bends onto it at once. Only when nothing is
+    /// locked: a passing NPC never steals the player's lock, and
+    /// a deliberate gate lock is never stolen either. "Crosses
+    /// the crosshair" is the gun's own definition — within
+    /// VehicleWeapon.AimAssistMaxAngle (15°) of the active
+    /// crosshair ray, inside CurrentLockRange, and in the
+    /// vehicle's forward hemisphere. The auto-acquired lock clears
+    /// exactly like a manual one (destroyed / despawned / past
+    /// break range, or a LOCK tap cycling past the last target).
+    /// No auto-fire: the guns still only shoot when the player
+    /// pulls FIRE.
+    ///
     /// STATION LOCK / AUTOPILOT (AUTO button / Y in the editor):
     /// taps cycle the stations nearest-first — the three towns, the
     /// oil rig, the sky station, the water stations, the deep
@@ -1110,6 +1128,17 @@ namespace Groundfire
                         CycleStationLock();
                     }
                 }
+                // Build #240 (Jesse, 2026-12-07): auto target — an
+                // NPC crossing the crosshair locks by itself.
+                // Skipped on the frame the LOCK button was pressed,
+                // so a tap that clears the lock is honoured for
+                // that frame (it re-acquires next frame if an NPC
+                // is still under the crosshair — by design: a
+                // crosshair NPC is locked).
+                if (!lockPressed)
+                {
+                    TryAutoAcquireNpcLock();
+                }
             }
             UpdateLockHud();
             UpdateNpcMarker();
@@ -1305,6 +1334,61 @@ namespace Groundfire
             if (toast && HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("LOCK LOST", 1.5f);
+            }
+        }
+
+        /// <summary>
+        /// Build #240 (Jesse, 2026-12-07): auto target — when an
+        /// NPC ship crosses the crosshair it locks by itself, no
+        /// LOCK press needed. Only when nothing is locked (a
+        /// passing NPC never steals the player's lock, and a
+        /// deliberate gate lock is never stolen either).
+        /// "Crosses the crosshair" is the same definition the guns
+        /// use: within VehicleWeapon.AimAssistMaxAngle (15°) of
+        /// the active crosshair ray — the screen-centre ray, or
+        /// the dragged crosshair while manual aim (TARGET toggle)
+        /// is on — inside CurrentLockRange, and in the vehicle's
+        /// forward hemisphere (so the lock is immediately usable
+        /// by the primaries' aim assist). Nearest qualifying NPC
+        /// wins. The lock clears exactly like a manual one
+        /// (ValidateNpcLock: destroyed / despawned / past break
+        /// range), and a LOCK tap still cycles / clears manually.
+        /// No auto-fire: the guns still only shoot when the
+        /// player pulls FIRE.
+        /// </summary>
+        private void TryAutoAcquireNpcLock()
+        {
+            if (LockedNpc != null || HasGateLock)
+            {
+                return;
+            }
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                return;
+            }
+            Ray ray;
+            if (MobileControls.ManualAimOn)
+            {
+                Vector2 aimViewport = MobileControls.ManualAimViewport;
+                ray = cam.ViewportPointToRay(new Vector3(aimViewport.x, aimViewport.y, 0f));
+            }
+            else
+            {
+                ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            }
+            NpcAI pick = AutoTargetSettings.NearestNpcInArc(
+                NpcSpawner.GetAllLiveNpcs(), ray.origin, ray.direction,
+                transform.forward, CurrentLockRange,
+                VehicleWeapon.AimAssistMaxAngle, float.MaxValue);
+            if (pick == null)
+            {
+                return;
+            }
+            LockedNpc = pick;
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("TARGET — " + NpcLabel(LockedNpc), 1.5f);
             }
         }
 

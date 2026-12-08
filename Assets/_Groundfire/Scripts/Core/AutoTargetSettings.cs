@@ -38,6 +38,19 @@ namespace Groundfire
     /// today's behaviour (turrets: hostile NPCs only; guns: aim
     /// assist at the locked NPC only).
     ///
+    /// AUTO TARGET — NPC LOCK (build #240, Jesse, 2026-12-07:
+    /// "The primary weapons should auto target Whatever ship
+    /// gets locked in the crosshairs. They will be locked as
+    /// soon as the NPC crosses the crosshair on the screen"):
+    /// an NPC ship crossing the crosshair locks by itself, no
+    /// LOCK press needed — see NearestNpcInArc. The lock is the
+    /// same player-held NPC lock the manual LOCK button makes
+    /// (TargetLockSystem), so the primaries' aim assist bends
+    /// onto it and the missiles chase it; it is NOT gated by
+    /// either toggle above, and it adds no auto-fire — the main
+    /// guns never fire on their own. Only when nothing is
+    /// locked: a passing NPC never steals the player's lock.
+    ///
     /// What the toggles do NOT do: they add no auto-FIRE. The
     /// main guns never fire on their own — the player still pulls
     /// the trigger, aim assist only bends the shot. The TURRETS
@@ -129,6 +142,74 @@ namespace Groundfire
                 bestDist = dist;
             }
             return bestRock;
+        }
+
+        /// <summary>
+        /// Build #240 (Jesse, 2026-12-07): auto target — the
+        /// nearest live NPC ship within <paramref name="range"/>
+        /// of <paramref name="origin"/> and within
+        /// <paramref name="arcDegrees"/> of
+        /// <paramref name="rayDirection"/> — the NPC in the
+        /// crosshairs — and nearer than <paramref name="maxDist"/>
+        /// (the caller's current best target, so the NPC competes
+        /// on distance with whatever the caller already has). The
+        /// angle is measured from the camera ray (the active
+        /// crosshair: screen centre, or the dragged crosshair
+        /// while manual aim is on), while
+        /// <paramref name="vehicleForward"/> gates the pick to
+        /// the vehicle's forward hemisphere, so the lock is
+        /// immediately usable by the primaries' aim assist (which
+        /// needs the same forward gate). The aim point is the NPC
+        /// position + 1.2 m up, the same point the gun's assist
+        /// bends onto. Dead NPCs and destroyed (but not yet
+        /// despawned) NPCs are skipped. NPCs in other worlds fall
+        /// out on range (worlds are 20,000 m apart; the lock
+        /// range is 3,000 m + scanner bonus). Null when nothing
+        /// qualifies. Any NPC ship qualifies — hostile, neutral,
+        /// police — the same set the manual LOCK cycle takes; the
+        /// lock only marks the target, it never fires at it.
+        /// </summary>
+        public static NpcAI NearestNpcInArc(List<NpcAI> npcs, Vector3 origin,
+            Vector3 rayDirection, Vector3 vehicleForward, float range,
+            float arcDegrees, float maxDist)
+        {
+            NpcAI best = null;
+            float bestDist = maxDist;
+            if (npcs == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < npcs.Count; i++)
+            {
+                NpcAI npc = npcs[i];
+                if (npc == null || npc.CurrentState == NpcState.Dead)
+                {
+                    continue;
+                }
+                VehicleHealth health = npc.GetComponent<VehicleHealth>();
+                if (health != null && health.Destroyed)
+                {
+                    continue;
+                }
+                Vector3 aimPoint = npc.transform.position + Vector3.up * 1.2f;
+                Vector3 toTarget = aimPoint - origin;
+                float dist = toTarget.magnitude;
+                if (dist < 0.001f || dist > range || dist >= bestDist)
+                {
+                    continue;
+                }
+                if (Vector3.Dot(toTarget, vehicleForward) <= 0f)
+                {
+                    continue;
+                }
+                if (Vector3.Angle(rayDirection, toTarget / dist) > arcDegrees)
+                {
+                    continue;
+                }
+                best = npc;
+                bestDist = dist;
+            }
+            return best;
         }
     }
 }
