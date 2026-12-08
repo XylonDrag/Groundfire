@@ -5597,11 +5597,18 @@ namespace Groundfire
             // behaviour, left-thumb reachable. (2026-12-06, build
             // #172: cluster +15 px right — the spans above are
             // the post-move values.)
+            // 2026-12-08 (build #272, Jesse): USE moved out of
+            // this cluster to sit immediately left of TASK (see
+            // TASK below) — same y as TASK (+338), centre
+            // (856,338), 10 px gap to TASK's left edge. LOOK
+            // stays here alone; the cluster now has a gap where
+            // USE was. 360 V below still sits under the old USE
+            // spot. Same button, same behaviour — position only.
             Button interactButton = CreateTapButton("InteractButton", "USE", 64f);
             RectTransform interactRect = interactButton.GetComponent<RectTransform>();
-            interactRect.anchorMin = new Vector2(0f, 0f);
-            interactRect.anchorMax = new Vector2(0f, 0f);
-            interactRect.anchoredPosition = new Vector2(safeLeft + 373f, safeBottom + 160f);
+            interactRect.anchorMin = new Vector2(1f, 0f);
+            interactRect.anchorMax = new Vector2(1f, 0f);
+            interactRect.anchoredPosition = new Vector2(-(safeRight + 424f), safeBottom + 338f);
             interactButton.onClick.AddListener(OnInteractTapped);
             FitButtonToLabel(interactButton.gameObject, 120f, ButtonLabelPad);
             SetRimColor(interactButton.gameObject, RimAmber);
@@ -5620,7 +5627,8 @@ namespace Groundfire
             // button there would cover the scope and fail layout
             // check 6 — so 360 H sits UNDER LOOK instead (same
             // column, 24 px gap to LOOK above it); 360 V sits
-            // under USE exactly as briefed. The +/− zoom pair that
+            // under the old USE spot (build #272 moved USE left
+            // of TASK; 360 V stays here). The +/− zoom pair that
             // used to sit in this bottom row moved above the drive
             // panel to make room (build #138), and was removed
             // entirely in build #180. Same 84x80 BRAKE floor,
@@ -5660,6 +5668,11 @@ namespace Groundfire
             // +330 (spans +290..+370): 10 px clear of CAM below
             // it. Both keep the BRAKE floor (84x80) and their
             // labels; TASK still collapses the panel from here.
+            // 2026-12-08 (build #272, Jesse): USE sits immediately
+            // left of TASK — same y (+338), centre (856,338),
+            // 10 px gap to TASK's left edge, 12 px clear of
+            // REFUSE to the left, 10 px clear of the speed slider
+            // below. TASK itself does not move.
             Button camButton = CreateTapButton("CamButton", "CAM", 64f);
             RectTransform camRect = camButton.GetComponent<RectTransform>();
             camRect.anchorMin = new Vector2(0f, 0f);
