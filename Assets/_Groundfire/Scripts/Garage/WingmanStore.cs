@@ -228,12 +228,16 @@ namespace Groundfire
 
         // Nivelian: 9 GoF2 types minus Blue Fyre (Most Wanted) and
         // Kinzer RS (Kaamo-exclusive). Ghost (elite_nivelian) is a
-        // Special ship — excluded.
+        // Special ship — excluded. 2026-12-08 (build #289, Jesse):
+        // the Specter (Black Guard) is added by Jesse's direct
+        // instruction — the Black Guard exclusion is relaxed for
+        // Nivelian. Kept in GoF2 ship-number order (Specter = 63,
+        // after NightOwl = 54).
         private static readonly VehicleId[] NivelianShips = new VehicleId[]
         {
             VehicleId.Gof2Dace, VehicleId.Gof2Type43, VehicleId.Gof2Kinzer,
             VehicleId.Gof2Hatsuyuki, VehicleId.Gof2Aegir, VehicleId.Gof2Salvhn,
-            VehicleId.Gof2NightOwl
+            VehicleId.Gof2NightOwl, VehicleId.Gof2Specter
         };
 
         // Grey: Vol Noor only — the Special-ship exclusion is relaxed
@@ -295,6 +299,132 @@ namespace Groundfire
             }
         }
 
+        /// <summary>Every flyable ship in the game (2026-12-08, build
+        /// #289 — Jesse: "All" race for wingmen). The garage-roster
+        /// rule (NpcSpawner.PickRandomVehicleId): every VehicleId
+        /// with a real VehicleData table entry (HasVehicleDataEntry
+        /// — NOT the DisplayName check: 21 real ships have display
+        /// names identical to their enum names) — plus the wingman
+        /// rule that the ship must fly, so ground vehicles and
+        /// submarines are out (a bus / tank / sub in a flying
+        /// formation is wrong — the same judgment as the traffic
+        /// picker's CD2-car exclusion). Excluded bands: base cars
+        /// 0–19, Magic School Buses 215–216, moon rovers 219–220,
+        /// SeaQuest 221, SCMech 245, Crash Drive 2 cars 261–295,
+        /// Tumblers + Batpod 296–300, Deep subs 204–214 and the 20
+        /// new subs 334–353. (Warthog 20 / CyberpunkTruck 21 are
+        /// not enum members at all — reserved numbers only.) Mod
+        /// vehicles are not VehicleIds and are not listed. Sorted
+        /// by display name — the list is long (~250 ships) and
+        /// roster order would bury it. Built fresh on every call,
+        /// so new garage vehicles join automatically; a copy is
+        /// returned so callers cannot mutate anything.</summary>
+        public static List<VehicleId> AllShips
+        {
+            get
+            {
+                List<VehicleId> ships = new List<VehicleId>();
+                foreach (VehicleId id in System.Enum.GetValues(typeof(VehicleId)))
+                {
+                    if (IsExcludedFromAllShips(id))
+                    {
+                        continue;
+                    }
+                    if (HasVehicleDataEntry(id))
+                    {
+                        ships.Add(id);
+                    }
+                }
+                ships.Sort(delegate (VehicleId a, VehicleId b)
+                {
+                    return string.CompareOrdinal(
+                        VehicleData.Get(a).DisplayName,
+                        VehicleData.Get(b).DisplayName);
+                });
+                return ships;
+            }
+        }
+
+        /// <summary>Whether this id has a real VehicleData table
+        /// row. VehicleData.Get returns a default entry for an id
+        /// with no row (DisplayName == id, price 0, 30 / 16 / 1.2,
+        /// 100 hull, Light MG 8 / 8) — the DisplayName check alone
+        /// is NOT enough: 21 real ships (GoF1 Icarus / Hiro /
+        /// Draaken / ..., B5 Whitestar / Excalibur / Liandra / ...)
+        /// have display names identical to their enum names, so
+        /// they would be wrongly dropped (the traffic picker's rule
+        /// has that blind spot; the wingman list must not). The
+        /// default is identified by its full stat tuple instead —
+        /// no real entry in the tree matches it (verified
+        /// 2026-12-08: 0 of 352 rows match).</summary>
+        private static bool HasVehicleDataEntry(VehicleId id)
+        {
+            VehicleData data = VehicleData.Get(id);
+            if (data == null)
+            {
+                return false;
+            }
+            return !(data.Price == 0 && data.TopSpeed == 30f && data.Accel == 16f
+                && data.TurnRate == 1.2f && data.MaxHealth == 100f
+                && data.WeaponName == "Light MG" && data.WeaponDamage == 8f
+                && data.WeaponFireRate == 8f);
+        }
+
+        /// <summary>Ground vehicles and submarines — not flyable
+        /// ships, so the "All" race never offers them. Bands from
+        /// Core/Enums.cs (VehicleId): base cars, buses, rovers,
+        /// SeaQuest, the mech, CD2 cars, Tumblers/Batpod, all subs.
+        /// (Warthog 20 / CyberpunkTruck 21 are not enum members —
+        /// reserved numbers only.)</summary>
+        private static bool IsExcludedFromAllShips(VehicleId id)
+        {
+            int v = (int)id;
+            if (v >= 0 && v <= 19)
+            {
+                return true;
+            }
+            if (v >= 204 && v <= 214)
+            {
+                return true;
+            }
+            if (v == 215 || v == 216 || v == 219 || v == 220 || v == 221 || v == 245)
+            {
+                return true;
+            }
+            if (v >= 261 && v <= 300)
+            {
+                return true;
+            }
+            if (v >= 334 && v <= 353)
+            {
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The race that flies this ship: the first race
+        /// (in WingmanRaces order) whose eligible list contains
+        /// it; Terrans when no race's list does (B5, GoF3, SC,
+        /// Special and other ships no race flies). Used to store a
+        /// valid SpeciesId for wingmen bought under "All" — the
+        /// stored race is display + naming only (WingmanManager /
+        /// NpcAI fly the shipId; SpawnWingman never reads race),
+        /// so the first-roster rule keeps the roster label honest
+        /// for roster ships and falls back to Terrans (the largest
+        /// name pool) for the rest.</summary>
+        public static SpeciesId RaceForShip(VehicleId ship)
+        {
+            List<SpeciesId> races = WingmanRaces;
+            for (int i = 0; i < races.Count; i++)
+            {
+                if (EligibleShipsForRace(races[i]).Contains(ship))
+                {
+                    return races[i];
+                }
+            }
+            return SpeciesId.Terrans;
+        }
+
         // ---------- buying ----------
 
         /// <summary>Total price for a quantity: quantity × 5,000 cr
@@ -352,7 +482,15 @@ namespace Groundfire
             }
             for (int i = 0; i < effective; i++)
             {
-                if (!EligibleShipsForRace(picks[i].race).Contains(picks[i].ship))
+                // 2026-12-08 (build #289 — "All" race): an "All"
+                // pick is valid when the ship is in the All list and
+                // the stored race is the ship's own race
+                // (RaceForShip) — the UI builds "All" picks that
+                // way. Per-race picks still need the ship eligible
+                // for their race, exactly as before.
+                if (!EligibleShipsForRace(picks[i].race).Contains(picks[i].ship)
+                    && !(AllShips.Contains(picks[i].ship)
+                        && picks[i].race == RaceForShip(picks[i].ship)))
                 {
                     return false;
                 }

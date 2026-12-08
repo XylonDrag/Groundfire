@@ -188,6 +188,14 @@ namespace Groundfire
         // so the Duster default below never survives a render.
         private int wingmanBuyQty = 3;
         private SpeciesId wingmanSelectedRace = SpeciesId.Terrans;
+        // 2026-12-08 (build #289, Jesse — "All" race for wingmen):
+        // true while the "All" race row is picked — the ship list
+        // is every flyable ship in the game (WingmanStore.AllShips)
+        // instead of one race's eligible ships. "All" is a picker
+        // concern only, not a SpeciesId: the stored race on buy is
+        // the ship's own race (WingmanStore.RaceForShip), so the
+        // roster always holds a valid SpeciesId.
+        private bool wingmanRaceAll = false;
         private VehicleId wingmanSelectedShip = VehicleId.Duster;
 
         // 2026-12-01 (Jesse): ship stats panel — true while the
@@ -403,6 +411,7 @@ namespace Groundfire
             // next one.
             wingmanBuyQty = 3;
             wingmanSelectedRace = SpeciesId.Terrans;
+            wingmanRaceAll = false;
             wingmanSelectedShip = VehicleId.Duster;
             // 2026-12-02 (Jesse, build #33): every garage visit
             // starts in the normal split view.
@@ -4107,10 +4116,25 @@ namespace Groundfire
                     + " left — a squad needs at least 3 free slots. Dismiss a wingman below to hire more.");
             }
 
-            // Race picker — all 12 species (WingmanStore.WingmanRaces).
-            // One tap row per race, trading-tab pattern: the whole row
-            // is the button, the picked race is highlighted.
-            AddInfoRow("RACE — tap to pick (all 12 species):");
+            // Race picker — "All" first, then all 12 species
+            // (WingmanStore.WingmanRaces). One tap row per race,
+            // trading-tab pattern: the whole row is the button, the
+            // picked race is highlighted. "All" (build #289, Jesse)
+            // offers every flyable ship in the game instead of one
+            // race's eligible ships.
+            AddInfoRow("RACE — tap to pick (All + all 12 species):");
+            GameObject allRowGO = AddRow(56f);
+            Button allRowButton = allRowGO.AddComponent<Button>();
+            allRowButton.colors = ButtonColorBlock(rowColor);
+            allRowButton.onClick.AddListener(delegate { OnWingmanRaceAllPicked(); });
+            Image allRowImage = allRowGO.GetComponent<Image>();
+            if (allRowImage != null && wingmanRaceAll)
+            {
+                allRowImage.color = rowSelectedColor;
+            }
+            Text allInfo = CreateText(allRowGO.transform, "All", 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement allInfoSize = allInfo.gameObject.AddComponent<LayoutElement>();
+            allInfoSize.flexibleWidth = 1f;
             List<SpeciesId> races = WingmanStore.WingmanRaces;
             if (races != null)
             {
@@ -4122,7 +4146,7 @@ namespace Groundfire
                     rowButton.colors = ButtonColorBlock(rowColor);
                     rowButton.onClick.AddListener(delegate { OnWingmanRacePicked(rowRace); });
                     Image rowImage = rowGO.GetComponent<Image>();
-                    if (rowImage != null && rowRace == wingmanSelectedRace)
+                    if (rowImage != null && !wingmanRaceAll && rowRace == wingmanSelectedRace)
                     {
                         rowImage.color = rowSelectedColor;
                     }
@@ -4133,11 +4157,17 @@ namespace Groundfire
             }
 
             // Ship picker — the selected race's eligible ships
-            // (WingmanStore.EligibleShipsForRace). The picked ship is
+            // (WingmanStore.EligibleShipsForRace), or every flyable
+            // ship in the game when "All" is picked
+            // (WingmanStore.AllShips). The picked ship is
             // re-validated here: a race change (or a stale pick) falls
-            // back to the race's first eligible ship.
-            AddInfoRow("SHIP — tap to pick (the race's eligible ships):");
-            List<VehicleId> ships = WingmanStore.EligibleShipsForRace(wingmanSelectedRace);
+            // back to the list's first ship.
+            AddInfoRow(wingmanRaceAll
+                ? "SHIP — tap to pick (any ship in the game):"
+                : "SHIP — tap to pick (the race's eligible ships):");
+            List<VehicleId> ships = wingmanRaceAll
+                ? WingmanStore.AllShips
+                : WingmanStore.EligibleShipsForRace(wingmanSelectedRace);
             if (ships == null)
             {
                 ships = new List<VehicleId>();
@@ -4281,6 +4311,7 @@ namespace Groundfire
 
         private void OnWingmanRacePicked(SpeciesId race)
         {
+            wingmanRaceAll = false;
             wingmanSelectedRace = race;
             // A new race means a new ship list — the old pick may
             // not be eligible here, so fall back to the race's
@@ -4290,6 +4321,17 @@ namespace Groundfire
             {
                 wingmanSelectedShip = ships[0];
             }
+            RefreshTabPreservingScroll();
+        }
+
+        // 2026-12-08 (build #289, Jesse — "All" race for wingmen):
+        // the ship list becomes every flyable ship in the game. The
+        // picked ship is always in the All list (it contains every
+        // roster ship), so no fallback is needed; ShowWingmenTab
+        // re-validates too.
+        private void OnWingmanRaceAllPicked()
+        {
+            wingmanRaceAll = true;
             RefreshTabPreservingScroll();
         }
 
@@ -4307,16 +4349,24 @@ namespace Groundfire
             }
             int qty = wingmanBuyQty;
             int ownedBefore = WingmanStore.OwnedCount;
+            // 2026-12-08 (build #289 — "All" race): an "All" pick
+            // stores the ship's own race (WingmanStore.RaceForShip)
+            // — the stored race is display + naming only, and it
+            // must stay a valid SpeciesId. Per-race picks store the
+            // picked race, exactly as before.
+            SpeciesId buyRace = wingmanRaceAll
+                ? WingmanStore.RaceForShip(wingmanSelectedShip)
+                : wingmanSelectedRace;
             List<(SpeciesId race, VehicleId ship)> picks = new List<(SpeciesId race, VehicleId ship)>();
             for (int i = 0; i < qty; i++)
             {
-                picks.Add((wingmanSelectedRace, wingmanSelectedShip));
+                picks.Add((buyRace, wingmanSelectedShip));
             }
             WingmanStore.BuyWingmen(qty, picks);
             int hired = WingmanStore.OwnedCount - ownedBefore;
             if (hired > 0)
             {
-                ShowMessage("Hired " + hired + " " + FactionData.SpeciesName(wingmanSelectedRace)
+                ShowMessage("Hired " + hired + " " + FactionData.SpeciesName(buyRace)
                     + " wingmen flying the " + VehicleData.Get(wingmanSelectedShip).DisplayName + ".");
             }
             else
