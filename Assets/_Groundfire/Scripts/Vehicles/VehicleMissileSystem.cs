@@ -261,8 +261,44 @@ namespace Groundfire
             ClearLockHud();
         }
 
+        /// <summary>True when this missile system belongs to the
+        /// player's current vehicle (GameManager.PlayerVehicle is
+        /// the VehicleController on the player vehicle's root).
+        /// NPC vehicles carry this component too (see Update) but
+        /// must never fire, mirror the lock, or write the lock HUD.</summary>
+        private bool IsPlayerVehicle()
+        {
+            if (controller == null)
+            {
+                controller = GetComponent<VehicleController>();
+            }
+            GameManager gm = GameManager.Instance;
+            return gm != null && gm.PlayerVehicle != null && controller == gm.PlayerVehicle;
+        }
+
         private void Update()
         {
+            // 2026-12-08 (build #291, Jesse): the missile system is
+            // player-only. VehicleBuilder attaches it to every
+            // non-display, non-raider vehicle (AttachCommonComponents
+            // gets isPlayer = !isRaider, which is true for NPCs),
+            // and the NPC spawn resets (NpcAI.Setup, RaiderAI)
+            // clear the controller / health / weapon player flags
+            // but never this system — so every NPC ship's missile
+            // system read the player's SEC FIRE / MISSILE input and
+            // fired the player's fitted secondaries (KeyForCurrentVehicle
+            // is the player's loadout) at the player's locked target,
+            // one missile per NPC per press, and consumed the player's
+            // ammo. One SEC FIRE press therefore launched a whole
+            // volley — "secondaries firing all at once". Gate the
+            // whole Update on being the player's current vehicle:
+            // the lock mirror, the lock HUD and the firing all belong
+            // to the player only. An NPC's system sits inert.
+            if (!IsPlayerVehicle())
+            {
+                return;
+            }
+
             float dt = Time.deltaTime;
             if (cooldownTimer > 0f)
             {
