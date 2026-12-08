@@ -2459,12 +2459,30 @@ namespace Groundfire
             // neighbour): Nivelian→Mars, Midorian→Nivelian,
             // Pirate→Midorian. The name is the DESTINATION
             // world's gate, like the existing rows.
+            // 2026-12-08 (build #288 — Jesse: gates still
+            // renamed wrong, many show Eden Prime): the #260
+            // seven use their nearest-lower neighbour too
+            // (Octopod→Pirate, Grey→Octopod, Bobolian→Grey,
+            // Ceti→Bobolian, Leonid→Ceti, Occular→Leonid,
+            // Old Ones→Occular), Kaamo→Old Ones (#264) and
+            // Water→Kaamo (#266) — same PairADestinations
+            // table the rings themselves use. Before this the
+            // nine fell through to the "Vossk Gate" default.
             return world == WorldId.Void ? "Vossk Gate"
                 : world == WorldId.Vossk ? "Eden Prime Gate"
                 : world == WorldId.Mars ? "Eden Prime Gate"
                 : world == WorldId.Nivelian ? "Mars Gate"
                 : world == WorldId.Midorian ? "Nivelian Gate"
-                : world == WorldId.Pirate ? "Midorian Gate" : "Vossk Gate";
+                : world == WorldId.Pirate ? "Midorian Gate"
+                : world == WorldId.Octopod ? "Pirate Gate"
+                : world == WorldId.Grey ? "Octopod Gate"
+                : world == WorldId.Bobolian ? "Grey Gate"
+                : world == WorldId.Ceti ? "Bobolian Gate"
+                : world == WorldId.Leonid ? "Ceti Gate"
+                : world == WorldId.Occular ? "Leonid Gate"
+                : world == WorldId.OldOnes ? "Occular Gate"
+                : world == WorldId.Kaamo ? "Old Ones Gate"
+                : world == WorldId.Water ? "Kaamo Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
@@ -2472,7 +2490,17 @@ namespace Groundfire
         /// for the DESTINATION world — "Eden Prime Gate",
         /// "Vossk Gate" or "Void Gate".
         /// 2026-12-08 (build #257): "Nivelian Gate",
-        /// "Midorian Gate" and "Pirate Gate" for the new worlds.</summary>
+        /// "Midorian Gate" and "Pirate Gate" for the new worlds.
+        /// 2026-12-08 (build #288 — Jesse: gates still renamed
+        /// wrong, many show Eden Prime): the nine missing
+        /// destinations — Octopod, Grey, Bobolian, Ceti, Leonid,
+        /// Occular, Old Ones, Kaamo, Water — each names its own
+        /// world now. Before this they all fell through to the
+        /// "Eden Prime Gate" default, which is why Terran space
+        /// showed so many of them. Terran keeps the default:
+        /// its display name IS Eden Prime. Water is "Water Gate"
+        /// — the world is "Water World"; "Aqua" is only the
+        /// station / system name, not the world.</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
@@ -2480,7 +2508,16 @@ namespace Groundfire
                 : to == WorldId.Mars ? "Mars Gate"
                 : to == WorldId.Nivelian ? "Nivelian Gate"
                 : to == WorldId.Midorian ? "Midorian Gate"
-                : to == WorldId.Pirate ? "Pirate Gate" : "Eden Prime Gate";
+                : to == WorldId.Pirate ? "Pirate Gate"
+                : to == WorldId.Octopod ? "Octopod Gate"
+                : to == WorldId.Grey ? "Grey Gate"
+                : to == WorldId.Bobolian ? "Bobolian Gate"
+                : to == WorldId.Ceti ? "Ceti Gate"
+                : to == WorldId.Leonid ? "Leonid Gate"
+                : to == WorldId.Occular ? "Occular Gate"
+                : to == WorldId.OldOnes ? "Old Ones Gate"
+                : to == WorldId.Kaamo ? "Kaamo Gate"
+                : to == WorldId.Water ? "Water Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
