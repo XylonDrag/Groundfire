@@ -301,17 +301,37 @@ namespace Groundfire
         // world's population simulates at a time.
         public const int VosskSpaceNpcCount = 40;
 
+        // 2026-12-08 (build #256, Jesse — "a large variety of
+        // many Terran ships in Terran space"): 40 neutral Terran
+        // ships in Terran space — a SEPARATE population with its
+        // own cap, NOT inside the 200 air+land NPCs and NOT
+        // counted against the max-2 raider cap (see
+        // SpawnSpaceNpc). 40 matches the 40 ambient traffic
+        // ships and #255's Vossk 40, so the two homeworlds have
+        // the same population size. Monte Carlo (seeded, 20,000
+        // trials, uniform pick over the 17 Terran types): N=40
+        // shows ~15.5 of 17 types live at once, P(>=14) = 0.967
+        // — that is "large variety" (see BUILD256_NOTES.md §3).
+        // All 40 use PickTerranShipId (uniform over the 17
+        // Terran ships) — no other-faction ship — and they are
+        // neutral at spawn, retaliating individually when shot
+        // (BecomeHostile); destroying one while neutral costs
+        // -3 Terran standing (the existing NeutralDestroyedDelta
+        // rule, same as a neutral Terran air NPC).
+        public const int TerranSpaceNpcCount = 40;
+
         /// <summary>2026-12-08 (build #255): the space cap for
         /// THIS spawner's world — 40 neutral Vossk ships in
         /// Vossk, 12 hostile Void ships in Void, 12 (unused)
-        /// elsewhere. The manifest, the respawn top-up and
+        /// elsewhere. 2026-12-08 (build #256): 40 neutral Terran
+        /// ships in Terran. The manifest, the respawn top-up and
         /// SpawnSpaceNpc all read this, never SpaceNpcCount
-        /// directly, so a Vossk slot can never be capped by
-        /// the Void number.
+        /// directly, so a Vossk/Terran slot can never be capped
+        /// by the Void number.
         /// </summary>
         private int SpaceNpcCap
         {
-            get { return World == WorldId.Vossk ? VosskSpaceNpcCount : SpaceNpcCount; }
+            get { return World == WorldId.Vossk ? VosskSpaceNpcCount : World == WorldId.Terran ? TerranSpaceNpcCount : SpaceNpcCount; }
         }
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
@@ -358,11 +378,13 @@ namespace Groundfire
         private readonly List<NpcAI> activeWaterNpcs = new List<NpcAI>();
         // 2026-12-05 (build #149 — Void homeworld): the space
         // population — hostile Void ships in the Void space box.
-        // Its own list so it never consumes an air+land slot
-        // (MaxActiveNpcs) and never counts toward the max-2
-        // raider cap (ActiveRaiders reads activeNpcs only).
-        // Pruned and swept with the other lists. Void-only: the
-        // list stays empty in Terran/Vossk.
+        // 2026-12-08 (builds #255/#256): 40 neutral Vossk ships
+        // in the Vossk space box, 40 neutral Terran ships in the
+        // Terran space box. Its own list so it never consumes an
+        // air+land slot (MaxActiveNpcs) and never counts toward
+        // the max-2 raider cap (ActiveRaiders reads activeNpcs
+        // only). Pruned and swept with the other lists. Empty in
+        // Mars (no space population there).
         private readonly List<NpcAI> activeSpaceNpcs = new List<NpcAI>();
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         // 2026-12-04 (build #91): the extra neutral air NPCs
@@ -697,9 +719,10 @@ namespace Groundfire
             public bool IsWater;
             public bool IsExtraNeutralAir;
             // 2026-12-05 (build #149 — Void homeworld): a space
-            // manifest entry — spawned in the Void space box
-            // (SpawnSpaceNpc), a hostile Void ship, never on
-            // land. Void-only.
+            // manifest entry — spawned in the world's space box
+            // (SpawnSpaceNpc): a hostile Void ship in Void, a
+            // neutral Vossk ship in Vossk (build #255), a neutral
+            // Terran ship in Terran (build #256) — never on land.
             public bool IsSpace;
             // 2026-12-04 (build #103): a stunt-manifest entry —
             // spawned in the stunt area (MarkStuntNpc), driving
@@ -845,6 +868,44 @@ namespace Groundfire
                 }
             }
             return VehicleId.Hera;
+        }
+
+        // 2026-12-08 (build #256, Jesse — "a large variety of
+        // many Terran ships in Terran space"): the authoritative
+        // Terran ship set — the 17 GoF2 ships whose
+        // Gof2ShipSpecs.Faction is "terran" (see
+        // BUILD256_NOTES.md §2). All 17 have real VehicleData
+        // entries and builder branches (Gof2ShipSpecs.IsImported),
+        // so a Terran space NPC is always a real Terran ship.
+        // Gof2Hera (GoF2 ship 26, Terran) is a DIFFERENT enum
+        // member from Hera (GoF1, "Vossk Carrier") in
+        // VosskShipIds — no conflict. GoF1 ships (81–97) carry
+        // NO faction data in the tree and are excluded, not
+        // invented. The picker applies the same VehicleData-entry
+        // rule as PickVosskShipId, so a ship whose entry has not
+        // landed yet can never be picked. Fallback is Gof2Teneta.
+        private static readonly VehicleId[] TerranShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2Teneta, VehicleId.Gof2Inflict, VehicleId.Gof2Anaan,
+            VehicleId.Gof2Phantom, VehicleId.Gof2Ward, VehicleId.Gof2Groza,
+            VehicleId.Gof2Hera, VehicleId.Gof2Taipan, VehicleId.Gof2Veteran,
+            VehicleId.Gof2Furious, VehicleId.Gof2Razor6, VehicleId.Gof2Cormorant,
+            VehicleId.Gof2Rhino, VehicleId.Gof2Gryphon, VehicleId.Gof2GrozaMkII,
+            VehicleId.Gof2PhantomXT, VehicleId.Gof2TenetaRED,
+        };
+
+        public static VehicleId PickTerranShipId()
+        {
+            for (int attempt = 0; attempt < TerranShipIds.Length; attempt++)
+            {
+                VehicleId id = TerranShipIds[UnityEngine.Random.Range(0, TerranShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Gof2Teneta;
         }
 
         // 2026-12-05 (build #149 — Void homeworld, Jesse: "ONLY
@@ -1472,8 +1533,11 @@ namespace Groundfire
                 // 2026-12-08 (build #255, Jesse — Vossk space
                 // NPCs): the Vossk manifest is 40 neutral Vossk
                 // ships around the Vossk station (VosskSpaceNpc-
-                // Count). Terran/Mars have no space NPCs (their
-                // space traffic is the ambient SpaceTraffic
+                // Count). 2026-12-08 (build #256, Jesse — Terran
+                // space NPCs): the Terran manifest is 40 neutral
+                // Terran ships around the Terran station
+                // (TerranSpaceNpcCount). Mars has no space NPCs
+                // (its space traffic is the ambient SpaceTraffic
                 // population).
                 if (World == WorldId.Void)
                 {
@@ -1485,6 +1549,13 @@ namespace Groundfire
                 if (World == WorldId.Vossk)
                 {
                     for (int i = 0; i < VosskSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Terran)
+                {
+                    for (int i = 0; i < TerranSpaceNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
@@ -2211,10 +2282,14 @@ namespace Groundfire
             // S'Kanarr, K'Suukk, Na'srrk, N'Tirrk, Vossk
             // Carrier / Hera), so the 40 slots carry real
             // variety and no Terran or other-faction ship can
-            // ever appear in Vossk space. Terran/Mars have no
-            // space population — the manifest never enqueues a
-            // space entry there, so this returns null rather
-            // than spawning a wrong-world ship.
+            // ever appear in Vossk space. 2026-12-08 (build
+            // #256, Jesse — Terran space NPCs): Terran uses
+            // PickTerranShipId — uniform over the 17 Terran
+            // ships, so the 40 slots carry real variety and no
+            // other-faction ship can ever appear in Terran
+            // space. Mars has no space population — the manifest
+            // never enqueues a space entry there, so this returns
+            // null rather than spawning a wrong-world ship.
             // initialSpaceSpawned counts successes only (reset in
             // SpawnInitial).
             VehicleId id;
@@ -2225,6 +2300,10 @@ namespace Groundfire
             else if (World == WorldId.Void)
             {
                 id = PickVoidShipId();
+            }
+            else if (World == WorldId.Terran)
+            {
+                id = PickTerranShipId();
             }
             else
             {
@@ -2270,7 +2349,13 @@ namespace Groundfire
             // in space exactly as on the ground: a fresh Vossk
             // space spawn starts hostile only while the
             // retaliation flag is set (same as SpawnOne).
-            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : FactionId.Voids);
+            // 2026-12-08 (build #256): Terran flies
+            // TerranFederation and is NEUTRAL at spawn — no
+            // StartHostileOnSight and no retaliation flag (Terran
+            // has no retaliation mechanic); a Terran space NPC
+            // retaliates individually when shot (BecomeHostile),
+            // exactly like a neutral Terran air NPC.
+            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -2308,18 +2393,25 @@ namespace Groundfire
         /// spawner's world's station (StationPositionFor
         /// (World)) — the Void centre was hardcoded before,
         /// which would have spawned every Vossk space NPC in
-        /// the Void box.
+        /// the Void box. 2026-12-08 (build #256): the Z centre
+        /// is the station Z too (550 for every world), not 0 —
+        /// the old ±800 around 0 stuck out of the post-#251
+        /// box (z -450..1550) on the low side and wasted 250 m
+        /// on the high side. This also closes the live #255 gap
+        /// (Vossk space NPCs were spawning/roaming around z=0
+        /// too).
         /// </summary>
         private Vector3 PickSpacePoint()
         {
             Vector3 playerPosition = PlayerPosition();
             float centreX = JumpGateSystem.StationPositionFor(World).x;
+            float centreZ = JumpGateSystem.StationPositionFor(World).z;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector3 point = new Vector3(
                     centreX + UnityEngine.Random.Range(-800f, 800f),
                     UnityEngine.Random.Range(200f, 300f),
-                    UnityEngine.Random.Range(-800f, 800f));
+                    centreZ + UnityEngine.Random.Range(-800f, 800f));
                 if (Vector3.Distance(point, playerPosition) >= MinSpawnDistanceFromPlayer)
                 {
                     return point;
@@ -2328,7 +2420,7 @@ namespace Groundfire
             Vector3 fallback = new Vector3(
                 centreX + UnityEngine.Random.Range(-800f, 800f),
                 UnityEngine.Random.Range(200f, 300f),
-                UnityEngine.Random.Range(-800f, 800f));
+                centreZ + UnityEngine.Random.Range(-800f, 800f));
             Vector3 flat = fallback - new Vector3(playerPosition.x, 0f, playerPosition.z);
             if (flat.sqrMagnitude < 0.01f)
             {
@@ -2337,7 +2429,7 @@ namespace Groundfire
             fallback = new Vector3(playerPosition.x, 0f, playerPosition.z)
                 + flat.normalized * (MinSpawnDistanceFromPlayer + 50f);
             fallback.x = Mathf.Clamp(fallback.x, centreX - 800f, centreX + 800f);
-            fallback.z = Mathf.Clamp(fallback.z, -800f, 800f);
+            fallback.z = Mathf.Clamp(fallback.z, centreZ - 800f, centreZ + 800f);
             fallback.y = Mathf.Clamp(fallback.y, 200f, 300f);
             return fallback;
         }

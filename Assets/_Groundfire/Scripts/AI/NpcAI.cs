@@ -446,9 +446,17 @@ namespace Groundfire
             // NPC clamps to its world's space box in Z too (see
             // ClampWorldX) — the land clamp (±980 m) would pin a
             // space NPC to the desert strip.
+            // 2026-12-08 (build #256): the centre is the NPC's
+            // own world's station Z (550 for every world) — the
+            // old ±800 around 0 stuck out of the post-#251 box
+            // (z -450..1550) on the low side and wasted 250 m
+            // on the high side. Same shape as ClampWorldX's #255
+            // fix; this also closes the live #255 gap (Vossk
+            // space NPCs were clamping around 0 too).
             if (IsSpaceNpc)
             {
-                return Mathf.Clamp(z, -SpaceRoamHalfZ, SpaceRoamHalfZ);
+                float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
+                return Mathf.Clamp(z, centreZ - SpaceRoamHalfZ, centreZ + SpaceRoamHalfZ);
             }
             if (IsStuntNpc)
             {
@@ -817,7 +825,8 @@ namespace Groundfire
         /// Set once by NpcSpawner right after Setup, via
         /// MarkSpaceNpc — which re-runs SetupOrbit so the orbit
         /// is built for space, not for the terrain below.
-        /// Void-only: no other world spawns a space NPC.
+        /// Void (hostile), Vossk (neutral, build #255) and Terran
+        /// (neutral, build #256) spawn space NPCs.
         /// </summary>
         public bool IsSpaceNpc { get; private set; }
 
@@ -2806,14 +2815,18 @@ namespace Groundfire
         /// station X hardcoded — same 20 km drag as
         /// ClampWorldX. Now the NPC's own world (WorldForX of
         /// its position).
+        /// 2026-12-08 (build #256): the centre Z is the NPC's
+        /// own world's station Z (550), not 0 — the old ±800
+        /// around 0 stuck out of the post-#251 box (z -450..1550).
         /// </summary>
         private void PickSpaceRoamTarget()
         {
             float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
+            float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
             orbitRoamTarget = new Vector3(
                 centreX + UnityEngine.Random.Range(-SpaceRoamHalfX, SpaceRoamHalfX),
                 UnityEngine.Random.Range(SpaceRoamMinY, SpaceRoamMaxY),
-                UnityEngine.Random.Range(-SpaceRoamHalfZ, SpaceRoamHalfZ));
+                centreZ + UnityEngine.Random.Range(-SpaceRoamHalfZ, SpaceRoamHalfZ));
             hasOrbitRoamTarget = true;
         }
 
