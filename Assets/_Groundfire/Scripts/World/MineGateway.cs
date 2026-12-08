@@ -478,12 +478,21 @@ namespace Groundfire
             // into, so the player stays on the surface where the
             // load spawned them. Falls through to the non-Terran
             // return below.
-            if (data == null || data.playerPosition.y > UndergroundSaveMaxY)
+            if (data == null)
             {
                 return;
             }
-            if (data.currentWorld != WorldId.Terran)
+            // 2026-12-08 (mine-flag cleanup): the flag is NOT in
+            // the save (proven by #241), so a load that does not
+            // restore underground must clear a flag stuck true in
+            // this session — otherwise the player stays
+            // "underground" on the surface (and, via gate transit,
+            // on other worlds). Every load path runs through
+            // ApplySaveData: slot loads, the autosave reload on
+            // death, the pause-menu load.
+            if (data.playerPosition.y > UndergroundSaveMaxY || data.currentWorld != WorldId.Terran)
             {
+                ClearUnderground();
                 return;
             }
             // An underground save: the load spawned the vehicle at

@@ -535,6 +535,13 @@ namespace Groundfire
             // (same rule — without this, a New Game kept the previous
             // game's roster in memory and wrote it into the new save).
             WingmanStore.ResetForNewGame();
+            // Mine flag (mine-flag cleanup, 2026-12-08): a new game
+            // spawns at the Terran surface spawn — a flag stuck true
+            // in the previous game (mine visit, then New Game) would
+            // carry over, same bug class as the 2026-12-01 paint
+            // carry-over and the #262 wingman carry-over fixed by
+            // the resets above.
+            MineGateway.ClearUnderground();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
             // A new game starts at the spawn with no dock yet — seed
             // the autosave here so a death before the first dock
@@ -1145,6 +1152,14 @@ namespace Groundfire
             // Terran station (the build-16 save/world trap, via
             // the respawn path).
             CurrentWorld = WorldData.WorldOf(nearest);
+            // 2026-12-08 (mine-flag cleanup): the respawn always
+            // lands on the surface — NearestTown never returns a
+            // mine station — so a death underground must clear the
+            // flag, or the player respawns "underground" on the
+            // surface (the stuck flag #241 worked around in the
+            // DEST list only). Same class as the load clear in
+            // MineGateway.OnApplySaveData.
+            MineGateway.ClearUnderground();
             savedFuel = VehicleController.FuelCapacity;
             SpawnPlayerVehicle(WorldData.TownPos(nearest), false);
             if (PlayerVehicle != null)
