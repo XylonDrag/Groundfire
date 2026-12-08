@@ -5080,8 +5080,11 @@ namespace Groundfire
                 // inside the hangar would poke through the roof, so
                 // poles inside the shelter footprint are skipped like
                 // the road-side ones (three poles still light the
-                // garage fine).
-                if (HangarExterior.IsInsideFootprint(p, shelterPos, shelterRot))
+                // garage fine). 2026-12-08 (build #278): the
+                // footprint is the world's mesh set (a custom
+                // station mesh is a different size to the shelter),
+                // so the world is passed.
+                if (HangarExterior.IsInsideFootprint(p, shelterPos, shelterRot, WorldData.WorldOf(town)))
                 {
                     continue;
                 }

@@ -171,6 +171,16 @@ namespace Groundfire
         public static Material VoidStationEmissive { get { return Emissive("VoidStation", Color.white, "VoidStation_glow"); } }
         public static Material VoidStationLights { get { return Lights("VoidStation", Color.white); } }
 
+        // 2026-12-08 (build #278 — per-world hangar meshes):
+        // generic accessors so a hangar can use any staged
+        // station's materials by resource name, without a
+        // per-station property. The private Base/Emissive/Lights
+        // builders cache by key, so these are cheap after the
+        // first call for a station.
+        public static Material StationBaseMaterial(string station) { return Base(station, Color.white); }
+        public static Material StationEmissiveMaterial(string station) { return Emissive(station, Color.white); }
+        public static Material StationLightsMaterial(string station) { return Lights(station, Color.white); }
+
         private static Texture2D LoadTexture(string resourcePath)
         {
             Texture2D tex;
