@@ -310,16 +310,38 @@ namespace Groundfire
         // grid — Desert (existing, centre), Forest (W), Savanna (E),
         // Jungle (N), Winter (NW), Mountains (NE). The land rect is
         // the shoreline on all four sides: south z -700 (unchanged),
-        // north z 3000, west x -3000, east x 3000. The ocean runs
-        // 2000 m out from every shore: x -5000..5000, z -2700..5000.
+        // north z 3000, west x -3000, east x 3000.
+        // 2026-12-07 (build #246 — Jesse: "Increase the ocean
+        // areas on planets that have them 5 times as large"): the
+        // ocean now runs 6200 m out from every shore — x
+        // -9200..9200, z -6900..9200. The 5x is by AREA, not by
+        // width: land rect 6000x3700, old ocean area (10000x7700
+        // - 6000x3700) 54,800,000 m^2; new ocean area
+        // (18400x16100 - 6000x3700) 274,040,000 m^2 = 5.0007x.
+        // The coastline and the land rect do not move — the ocean
+        // grows outward, so no town, road or garage floods.
+        // Mars keeps the OLD rect below (MarsOcean*): Mars has no
+        // ocean, its old ocean ring is land, and Jesse's brief
+        // leaves Mars alone — so Mars land and Mars playable
+        // limits stay at the old rect while Terran/Vossk/Void
+        // grow. The For-helpers below return the Mars rect for
+        // Mars and the new rect for every other world, all in
+        // WORLD coords (the X helpers add the world's offset —
+        // Mars included, so Mars reads 55000..65000, not
+        // -5000..5000: WorldBounds, GalaxyTravel and WorldMapUI
+        // all compare world positions against these).
         public const float LandMinX = -3000f;
         public const float LandMaxX = 3000f;
         public const float LandMinZ = -700f;
         public const float LandMaxZ = 3000f;
-        public const float OceanMinX = -5000f;
-        public const float OceanMaxX = 5000f;
-        public const float OceanMinZ = -2700f;
-        public const float OceanMaxZ = 5000f;
+        public const float OceanMinX = -9200f;
+        public const float OceanMaxX = 9200f;
+        public const float OceanMinZ = -6900f;
+        public const float OceanMaxZ = 9200f;
+        public const float MarsOceanMinX = -5000f;
+        public const float MarsOceanMaxX = 5000f;
+        public const float MarsOceanMinZ = -2700f;
+        public const float MarsOceanMaxZ = 5000f;
 
         // 2026-12-02 (Jesse: galaxy map, build 16 world layer):
         // the Vossk homeworld is the whole Terran world copied
@@ -449,11 +471,13 @@ namespace Groundfire
         // 2026-12-06 (build #186 — Martian Prime): four worlds
         // now, three midpoints — Terran/Vossk at x = 10000,
         // Vossk/Void at x = 30000, Void/Mars at x = 50000 (Mars
-        // ocean west edge 55000 minus Void ocean east edge 45000,
-        // halved). The Terran/Vossk corridor (9000..27000) still
-        // routes Vossk; the Vossk/Void corridor (29000..47000)
-        // routes Void; the Void/Mars corridor (49000..67000)
-        // routes Mars.
+        // ocean west edge 50800 and Void ocean east edge 49200
+        // average to 50000 — the midpoints are unchanged by the
+        // #246 ocean growth, only the gaps between the oceans
+        // shrink, 10000 m to 1600 m). The Terran/Vossk corridor
+        // (9000..27000) still routes Vossk; the Vossk/Void
+        // corridor (29000..47000) routes Void; the Void/Mars
+        // corridor (49000..67000) routes Mars.
         public static WorldId WorldForX(float x)
         {
             if (x >= (VoidOffsetX + MarsOffsetX) * 0.5f) return WorldId.Mars;
@@ -477,10 +501,10 @@ namespace Groundfire
         // use in the meantime.)
         public static float LandMinXFor(WorldId world) { return LandMinX + WorldOffsetFor(world); }
         public static float LandMaxXFor(WorldId world) { return LandMaxX + WorldOffsetFor(world); }
-        public static float OceanMinXFor(WorldId world) { return OceanMinX + WorldOffsetFor(world); }
-        public static float OceanMaxXFor(WorldId world) { return OceanMaxX + WorldOffsetFor(world); }
-        public static float OceanMinZFor(WorldId world) { return OceanMinZ; }
-        public static float OceanMaxZFor(WorldId world) { return OceanMaxZ; }
+        public static float OceanMinXFor(WorldId world) { return world == WorldId.Mars ? MarsOceanMinX + WorldOffsetFor(world) : OceanMinX + WorldOffsetFor(world); }
+        public static float OceanMaxXFor(WorldId world) { return world == WorldId.Mars ? MarsOceanMaxX + WorldOffsetFor(world) : OceanMaxX + WorldOffsetFor(world); }
+        public static float OceanMinZFor(WorldId world) { return world == WorldId.Mars ? MarsOceanMinZ : OceanMinZ; }
+        public static float OceanMaxZFor(WorldId world) { return world == WorldId.Mars ? MarsOceanMaxZ : OceanMaxZ; }
 
         public static bool IsOutsideLandRectFor(float x, float z, WorldId world)
         {

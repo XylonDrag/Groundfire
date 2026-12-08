@@ -31,16 +31,21 @@
 //   Trench: centreline x = -150, z -720 -> -950, half-width 45 m,
 //     floor from -25 m down to -30000 m (2026-11-30, Jesse: ocean
 //     depth 30000 m, Deep's max depth; the trench closes just south of the pad, over
-//     z -970..-1010, and the seabed south of there is the -25 m
-//     shelf out to the ocean's -2700 edge).
+//     z -970..-1010, and the seabed south of there drops to the
+//     -30000 m floor (past 150 m out from shore) all the way to
+//     the ocean's -6900 edge (build #246).
 //   Ocean on all four sides (2026-11-30, Jesse: new ground
-//     regions + ocean on all sides): the ocean covers the whole
-//     rect outside the land rect (x -5000..5000, z -2700..5000),
-//     2000 m out from every shore — four water quads (south,
-//     north, west, east), each shore edge tucked 5 m under its
-//     beach, and four seabed meshes starting at the terrain edge.
+//     regions + ocean on all sides; 2026-12-07, build #246,
+//     Jesse: "Increase the ocean areas 5 times as large"): the
+//     ocean covers the whole rect outside the land rect
+//     (x -9200..9200, z -6900..9200), 6200 m out from every
+//     shore — four water quads (south, north, west, east), each
+//     shore edge tucked 5 m under its beach, and four seabed
+//     meshes starting at the terrain edge. The 5x is by area:
+//     old ocean 54,800,000 m^2, new 274,040,000 m^2 = 5.0007x.
 //     The playable limits are 20 m inside the ocean rect
-//     (x ±4980, z -2680..4980).
+//     (x ±9180, z -6880..9180). Mars keeps the old rect
+//     (WorldData.MarsOcean*) — no ocean, no expansion there.
 //
 // How the water works (2026-11-29: Jesse reversed the first brief —
 // the ocean is ENTERABLE, the player can dive in it):
@@ -195,13 +200,27 @@ namespace Groundfire
         /// vehicle on or above the deck still lands on it (the
         /// 0.5 m tolerance covers the ground-follow lerp and the
         /// bridge ramp's per-frame rise). The moon branch is
-        /// unchanged — the moon is terrain, not a deck. Only
-        /// VehicleController uses this overload; every other
-        /// caller keeps the 2D At(x, z).</summary>
+        /// gated on y &gt;= WaterY (build #246) — below the surface
+        /// the caller is in the ocean and the seabed answers
+        /// instead. Only VehicleController uses this overload;
+        /// every other caller keeps the 2D At(x, z).</summary>
         public static float At(float x, float z, float y)
         {
+            // 2026-12-07 (build #246): the moon's (x, z) — Terran
+            // (8750, 650), Vossk (28750, 650) — now sits INSIDE
+            // the expanded ocean (east edge x 9200), where before
+            // it was beyond the ocean rect and the player clamp, so
+            // no ground/ocean caller could ever stand under it.
+            // A diver below the moon would otherwise read the moon
+            // surface (y ~350) as their dive floor — above the
+            // water surface, a degenerate clamp. The moon is only
+            // a valid ground when the caller is at or above the
+            // water surface; below it the caller is in the ocean
+            // and the seabed answers instead. Flyers above the
+            // surface still get the moon as their floor (it is a
+            // solid rock), and moon drivers (y ~350) are unaffected.
             float moonY;
-            if (SpaceEnvironment.TryMoonHeight(x, z, out moonY))
+            if (y >= OceanBuilder.WaterY && SpaceEnvironment.TryMoonHeight(x, z, out moonY))
             {
                 return moonY;
             }
@@ -574,16 +593,26 @@ namespace Groundfire
 
         // 2026-11-30 (Jesse: ocean on all sides): the water plane
         // and seabed run to the ocean rect (WorldData OceanMin/MaxX/Z:
-        // x -5000..5000, z -2700..5000 — 2000 m out from every shore
-        // of the land rect). The playable limits are 20 m inside
-        // those edges (the same margin as the old ±980 clamp inside
-        // the ±1000 terrain); VehicleController clamps the player
-        // there, WorldBounds warns 30 m before them.
-        public const float OceanSouthEdge = -2700f;
-        public const float OceanSouthLimit = -2680f;
-        public const float OceanNorthLimit = 4980f;
-        public const float OceanWestLimit = -4980f;
-        public const float OceanEastLimit = 4980f;
+        // x -9200..9200, z -6900..9200 — 6200 m out from every shore
+        // of the land rect, build #246 5x-area growth from the old
+        // x -5000..5000, z -2700..5000). The playable limits are 20 m
+        // inside those edges (the same margin as the old ±980 clamp
+        // inside the ±1000 terrain); VehicleController clamps the
+        // player there, WorldBounds warns 30 m before them. Mars
+        // keeps the old rect (MarsOcean* limits below) — no ocean,
+        // no expansion, so the Mars clamp and warning stay put.
+        public const float OceanSouthEdge = -6900f;
+        public const float OceanSouthLimit = -6880f;
+        public const float OceanNorthLimit = 9180f;
+        public const float OceanWestLimit = -9180f;
+        public const float OceanEastLimit = 9180f;
+        // 2026-12-07 (build #246): Mars frozen at the old ocean
+        // rect (20 m inside it, as the limits above were) — Mars
+        // has no ocean and Jesse's brief leaves it alone.
+        public const float MarsOceanSouthLimit = -2680f;
+        public const float MarsOceanNorthLimit = 4980f;
+        public const float MarsOceanWestLimit = -4980f;
+        public const float MarsOceanEastLimit = 4980f;
 
         // Trench: centreline x, z range, half-width, floor depths.
         public const float TrenchX = -150f;
@@ -771,8 +800,9 @@ namespace Groundfire
         // station, no guide beacons and no fishing.
         // 2026-12-07 (build #212 — Jesse: "The mars water area
         // should look and act like land"): the Mars terrain mesh
-        // only covers x -3300..3300, z -1000..3300, but the old
-        // ocean rect runs to x -5000..5000, z -2700..5000 — and
+        // only covers x -3300..3300, z -1000..3300, but the Mars
+        // ocean rect runs to x -5000..5000, z -2700..5000 (frozen
+        // there by build #246 — Mars keeps the old rect) — and
         // on Terran/Vossk that ring is covered by the water plane
         // + seabed meshes, neither of which Mars builds. So beyond
         // the terrain edge the player saw the procedural skybox's
@@ -817,17 +847,23 @@ namespace Groundfire
         // Four land meshes over the old ocean ring (the terrain
         // rect's complement inside the ocean rect), at the Mars
         // offset. Same rects as BuildSeabedExtension's bands.
+        // 2026-12-07 (build #246): Mars is FROZEN at the old
+        // rect (WorldData.MarsOcean*) — Mars has no ocean and
+        // Jesse's brief leaves it alone, so its land bands do NOT
+        // grow with the Terran/Vossk/Void ocean. The Mars clamp
+        // and warning use the same frozen rect, so no Mars player
+        // can ever drive past the edge of these bands.
         private void BuildMarsLandExtension()
         {
             float offsetX = WorldData.WorldOffsetFor(WorldId.Mars);
             Material landMat = MarsLandMaterial();
-            BuildMarsLandBand("MarsLandSouth", -5000f + offsetX, 5000f + offsetX,
-                WorldData.OceanMinZ, -1000f, landMat);
-            BuildMarsLandBand("MarsLandNorth", -5000f + offsetX, 5000f + offsetX,
-                3300f, WorldData.OceanMaxZ, landMat);
-            BuildMarsLandBand("MarsLandWest", WorldData.OceanMinX + offsetX, -3300f + offsetX,
+            BuildMarsLandBand("MarsLandSouth", WorldData.MarsOceanMinX + offsetX, WorldData.MarsOceanMaxX + offsetX,
+                WorldData.MarsOceanMinZ, -1000f, landMat);
+            BuildMarsLandBand("MarsLandNorth", WorldData.MarsOceanMinX + offsetX, WorldData.MarsOceanMaxX + offsetX,
+                3300f, WorldData.MarsOceanMaxZ, landMat);
+            BuildMarsLandBand("MarsLandWest", WorldData.MarsOceanMinX + offsetX, -3300f + offsetX,
                 -1000f, 3300f, landMat);
-            BuildMarsLandBand("MarsLandEast", 3300f + offsetX, WorldData.OceanMaxX + offsetX,
+            BuildMarsLandBand("MarsLandEast", 3300f + offsetX, WorldData.MarsOceanMaxX + offsetX,
                 -1000f, 3300f, landMat);
         }
 
@@ -960,8 +996,8 @@ namespace Groundfire
             mat.mainTextureScale = new Vector2(40f, 40f);
             lavaMaterialVoid = mat;
 
-            BuildWaterBand("LavaSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -705f, mat);
-            BuildWaterBand("LavaNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3005f, WorldData.OceanMaxZ, mat);
+            BuildWaterBand("LavaSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("LavaNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3005f, WorldData.OceanMaxZ, mat);
             BuildWaterBand("LavaWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
             BuildWaterBand("LavaEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
         }
@@ -1134,8 +1170,12 @@ namespace Groundfire
         // 2026-12-02 (build 17): the X clamp limits per world —
         // Z limits are identical in both worlds. VehicleController
         // clamps the player to these once outside the land rect.
-        public static float OceanWestLimitFor(WorldId world) { return OceanWestLimit + WorldData.WorldOffsetFor(world); }
-        public static float OceanEastLimitFor(WorldId world) { return OceanEastLimit + WorldData.WorldOffsetFor(world); }
+        // 2026-12-07 (build #246): Mars returns its frozen old
+        // rect — the Mars clamp stays at x ±4980, z -2680..4980.
+        public static float OceanWestLimitFor(WorldId world) { return world == WorldId.Mars ? MarsOceanWestLimit + WorldData.WorldOffsetFor(world) : OceanWestLimit + WorldData.WorldOffsetFor(world); }
+        public static float OceanEastLimitFor(WorldId world) { return world == WorldId.Mars ? MarsOceanEastLimit + WorldData.WorldOffsetFor(world) : OceanEastLimit + WorldData.WorldOffsetFor(world); }
+        public static float OceanSouthLimitFor(WorldId world) { return world == WorldId.Mars ? MarsOceanSouthLimit : OceanSouthLimit; }
+        public static float OceanNorthLimitFor(WorldId world) { return world == WorldId.Mars ? MarsOceanNorthLimit : OceanNorthLimit; }
 
         /// <summary>
         /// True when the position is actually in the water: outside
@@ -1198,12 +1238,12 @@ namespace Groundfire
         // (the berm keeps the beach there at +0.8 m or higher
         // everywhere, so the plane's edge never shows; a -650 edge
         // once showed ponds on land where the raw hills dip below
-        // the waterline). Layout (WorldData ocean rect):
-        //   South: x -5000..5000,  z -705..-2700 (the old quad,
-        //          extended in x)
-        //   North: x -5000..5000,  z 3005..5000
-        //   West:  x -5000..-3005, z -700..3000
-        //   East:  x 3005..5000,   z -700..3000
+        // the waterline). Layout (WorldData ocean rect, build #246:
+        // 6200 m band, x -9200..9200, z -6900..9200):
+        //   South: x -9200..9200,  z -705..-6900
+        //   North: x -9200..9200,  z 3005..9200
+        //   West:  x -9200..-3005, z -700..3000
+        //   East:  x 3005..9200,   z -700..3000
         // The side bands butt-join the south/north bands at z -700 /
         // 3000; the 5 m strips z -705..-700 and 3000..3005 at the
         // corners are beach above the waterline, so no gap shows.
@@ -1261,8 +1301,8 @@ namespace Groundfire
                 waterMaterialVossk = mat;
             }
 
-            BuildWaterBand("OceanSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -705f, mat);
-            BuildWaterBand("OceanNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3005f, WorldData.OceanMaxZ, mat);
+            BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("OceanNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3005f, WorldData.OceanMaxZ, mat);
             BuildWaterBand("OceanWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
             BuildWaterBand("OceanEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
         }
@@ -1310,14 +1350,21 @@ namespace Groundfire
         // each shore), so each band starts exactly at the terrain
         // edge, as the south band always did (its only seam is the
         // heightmap's 0.46 m quantisation, invisible 30 km down in
-        // 55 m fog): South z -1000..-2700 (the old mesh, extended
-        // to x ±5000), North z 3300..5000, West x -5000..-3300,
-        // East x 3300..5000; the side bands span z -1000..3300, so
-        // the four bands tile the whole ocean rect with no gaps and
-        // no overlaps. Grid at terrain density (~7.8 m), so the
-        // trench walls read correctly. Dark blue-grey, near-black
-        // at depth — a floor to catch the dive, not a vista.
-        // 4 draw calls (one per band).
+        // 55 m fog): South z -1000..-6900, North z 3300..9200,
+        // West x -9200..-3300, East x 3300..9200; the side bands
+        // span z -1000..3300, so the four bands tile the whole
+        // ocean rect with no gaps and no overlaps. Dark blue-grey,
+        // near-black at depth — a floor to catch the dive, not a
+        // vista. 4 draw calls (one per band).
+        // 2026-12-07 (build #246): the grid is 100 m, not the
+        // old 7.8 m terrain density. The bands start 300 m past
+        // each shore, and OceanCarve's drop-off completes at
+        // 150 m out — so every point in the bands is flat
+        // -30000 m floor (the trench lives in the terrain mesh,
+        // the station bowls are no-ops where the floor is already
+        // deeper than their target), and a 100 m grid samples a
+        // flat plane exactly. At 7.8 m the 5x ocean would need
+        // 4.4M seabed verts (~247 MB); at 100 m it is ~27k.
         // 2026-12-02 (build 17): offsetX shifts the band rects to
         // the Vossk ocean; the heights sample SampleHeight at world
         // coords, which routes by position to the Vossk copy.
@@ -1331,24 +1378,26 @@ namespace Groundfire
             // rotates Void colours toward green until #147 makes
             // it pink-aware — invisible under the opaque lava.
             WorldId world = WorldData.WorldForX(offsetX);
-            BuildSeabedBand("OceanSeabedSouth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, OceanSouthEdge, -1000f, world);
-            BuildSeabedBand("OceanSeabedNorth" + nameSuffix, -5000f + offsetX, 5000f + offsetX, 3300f, WorldData.OceanMaxZ, world);
+            BuildSeabedBand("OceanSeabedSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -1000f, world);
+            BuildSeabedBand("OceanSeabedNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3300f, WorldData.OceanMaxZ, world);
             BuildSeabedBand("OceanSeabedWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3300f + offsetX, -1000f, 3300f, world);
             BuildSeabedBand("OceanSeabedEast" + nameSuffix, 3300f + offsetX, WorldData.OceanMaxX + offsetX, -1000f, 3300f, world);
         }
 
         // One seabed mesh over (xMin..xMax, zMin..zMax), sampled
-        // from TerrainGenerator.SampleHeight at ~7.8 m grid density.
+        // from TerrainGenerator.SampleHeight at a 100 m grid
+        // (see the BuildSeabedExtension note — the band region
+        // is flat -30000 m floor, so the coarse grid is exact).
         // Winding faces +Y (up): rows run zMin -> zMax (z increases
         // with r), so (a, d, b) / (b, d, e) is the up-facing pair —
         // the same diagonal the old south mesh used, which ran its
         // rows the other way (z -1000 -> -2700) with (a, b, d) /
         // (b, e, d). IndexFormat.UInt32: the south/north bands are
-        // ~281k verts, past the 65k UInt16 limit.
+        // ~11k verts at the 100 m grid (they were ~281k at 7.8 m).
         private void BuildSeabedBand(string name, float xMin, float xMax, float zMin, float zMax, WorldId world)
         {
-            int cols = Mathf.RoundToInt((xMax - xMin) / 7.8f) + 1;
-            int rows = Mathf.RoundToInt((zMax - zMin) / 7.8f) + 1;
+            int cols = Mathf.RoundToInt((xMax - xMin) / 100f) + 1;
+            int rows = Mathf.RoundToInt((zMax - zMin) / 100f) + 1;
             float stepX = (xMax - xMin) / (cols - 1);
             float stepZ = (zMax - zMin) / (rows - 1);
             Vector3[] verts = new Vector3[cols * rows];

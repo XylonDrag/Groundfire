@@ -5242,11 +5242,13 @@ namespace Groundfire
                 // 2026-11-30 (Jesse: ocean on all sides): the player
                 // clamps to the land rect on land (x ±3000,
                 // z -700..3000) and to the ocean rect inset 20 m
-                // once outside it (x ±4980, z -2680..4980) — the
-                // test is the 2D outside-rect test, not IsInOcean,
-                // so a flyer over the ocean is not fenced to the
-                // land rect mid-air. NPCs/raiders keep the ±980
-                // desert clamp — they never leave the desert.
+                // once outside it (x ±9180, z -6880..9180 since
+                // build #246; Mars keeps the old x ±4980,
+                // z -2680..4980) — the test is the 2D outside-rect
+                // test, not IsInOcean, so a flyer over the ocean
+                // is not fenced to the land rect mid-air. NPCs/raiders
+                // keep the ±980 desert clamp — they never leave the
+                // desert.
                 // 2026-11-30 (Jesse: blocked from the water): the
                 // land clamp used to be inset 20 m (z >= -680),
                 // which fenced the player OFF the ocean entirely —
@@ -5292,7 +5294,7 @@ namespace Groundfire
                 {
                     WorldId clampWorld = WorldData.WorldForX(pos.x);
                     pos.x = Mathf.Clamp(pos.x, OceanBuilder.OceanWestLimitFor(clampWorld), OceanBuilder.OceanEastLimitFor(clampWorld));
-                    pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
+                    pos.z = Mathf.Clamp(pos.z, OceanBuilder.OceanSouthLimitFor(clampWorld), OceanBuilder.OceanNorthLimitFor(clampWorld));
                 }
                 else if (IsPlayerVehicle)
                 {
