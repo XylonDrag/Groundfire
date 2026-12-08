@@ -96,6 +96,19 @@ namespace Groundfire
         public static Material BinonStationEmissive { get { return Emissive("BinonStation", Color.white); } }
         public static Material BinonStationLights { get { return Lights("BinonStation", Color.white); } }
 
+        // 2026-12-08 (build #258 — Jesse): Mars uses its OWN
+        // Terran station mesh now — the Decimus station (GoF2
+        // station 005 terran, system 1 Terran), NOT Binon.
+        // Same Terran diffuse texture as Binon (the shared
+        // stations_terran_diffuse atlas — the staged PNG is
+        // byte-identical); the UVs differ per mesh, so the same
+        // texture reads differently on Decimus. Same material
+        // recipe as Binon (URP Lit, metallic 0.3 / smoothness
+        // 0.6, diffuse as emission map, additive lights).
+        public static Material MarsStationBase { get { return Base("MarsStation", Color.white); } }
+        public static Material MarsStationEmissive { get { return Emissive("MarsStation", Color.white); } }
+        public static Material MarsStationLights { get { return Lights("MarsStation", Color.white); } }
+
         // 2026-12-05 (build #160 — Void mothership): the Void
         // station mesh DOES exist in GoF2 — station_void.aem (+
         // _emissive + _add) was in STATIONS_1_oap9.zip all along;

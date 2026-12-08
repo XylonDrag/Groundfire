@@ -642,8 +642,8 @@ namespace Groundfire
         // same step position in the Mars step list).
         //
         // What Mars space CONTAINS: the Mars space station (the
-        // Binon mesh — the Terran template falls through to it,
-        // see BuildStation), the return gate (58700, 250, 370),
+        // Decimus mesh — build #258, Jesse: a different Terran
+        // station from GoF2, NOT Binon; see BuildStation), the
         // the Mars rings of the Terran<->Mars pair (59250, 250,
         // 150, yaw 270°), the Vossk<->Mars pair (59250, 250,
         // 950, yaw 270°) and the Void<->Mars pair (59250, 250,
@@ -1720,7 +1720,11 @@ namespace Groundfire
             // renders it, staged faithfully (see BUILD160_NOTES).
             bool isVoid = world == WorldId.Void;
             bool isVossk = world == WorldId.Vossk;
-            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : "BinonStation";
+            bool isMars = world == WorldId.Mars;
+            // 2026-12-08 (build #258 — Jesse): Mars uses its OWN
+            // Terran station mesh now — the Decimus station (GoF2
+            // station 005 terran), NOT Binon. Terran keeps Binon.
+            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
@@ -1737,9 +1741,9 @@ namespace Groundfire
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
                 meshRoot.transform.localScale = Vector3.one * stationScale;
-                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : StationMaterials.BinonStationBase;
-                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : StationMaterials.BinonStationEmissive;
-                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : StationMaterials.BinonStationLights;
+                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : StationMaterials.BinonStationBase;
+                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : StationMaterials.BinonStationLights;
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
