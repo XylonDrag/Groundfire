@@ -2117,12 +2117,16 @@ namespace Groundfire
             // Mars is the exception to the land rule — on Mars the
             // gate rows show on land too (not underground), so the
             // player can pick a gate from the DEST list where he
-            // stands. Terran / Vossk / Void keep the space-only
-            // rule. The Jumpgate row points at the ground gate
+            // stands. Terran / Void keep the space-only rule.
+            // The Jumpgate row points at the ground gate
             // on land (the ring the autopilot flies through to
             // reach space) and at the return gate in space, as
             // before; the inter-world rows point at the rings
             // either way, pair-A first.
+            // 2026-12-08 (build #254 — Jesse: "The vossk jumpgate
+            // should be in the Dest list"): Vossk joins Mars as
+            // the second exception. On Vossk the gate rows show
+            // on land too (not underground), same shape as #229.
             // 2026-12-07 (build #241 — Jesse): the gate rows use the
             // same Terran-only `underground` local as the filter
             // above — the raw flag is world-blind and sticky, so a
@@ -2130,20 +2134,24 @@ namespace Groundfire
             // Mars gate rows (and the space gate rows) even though
             // there is no mine there.
             if (!underground
-                && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars))
+                && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars
+                    || GameManager.CurrentWorld == WorldId.Vossk))
             {
                 list.Add(new AutopilotDestination
                 {
                     Name = JumpgateDestinationName,
                     // 2026-12-02 (galaxy map, build 18): the return
                     // gate of THIS world's space — Terran (-1300,
-                    // 250, 370) or Vossk (19250, 250, 370).
+                    // 250, 370) or Vossk (18700, 250, 370).
                     // 2026-12-07 (build #251): both moved by
                     // Δ = (−9550, +550) with the space layer.
                     // 2026-12-07 (build #229): on Mars land the
                     // row points at the ground gate instead
                     // (60000, 300, 0) — the ring the autopilot
                     // flies through to reach space.
+                    // 2026-12-08 (build #254): same on Vossk land.
+                    // The row points at the Vossk ground gate
+                    // (20000, 300, 0).
                     Position = JumpGateSystem.IsInSpace
                         ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                         : JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld),
@@ -3131,9 +3139,12 @@ namespace Groundfire
             // leg advances when the space flag flips — same as a
             // Space station from land). Arrive radius 5 m. No
             // teleport — the autopilot flies the whole route.
-            // Other worlds keep the refusal: their rows only
-            // exist in space, so a land tap there can only be a
-            // stale row.
+            // 2026-12-08 (build #254 — Jesse: "The vossk
+            // jumpgate should be in the Dest list"): Vossk
+            // joins Mars. The same land branch below runs
+            // there. Terran and Void keep the refusal: their
+            // rows only exist in space, so a land tap there
+            // can only be a stale row.
             if (!JumpGateSystem.IsInSpace && GameManager.CurrentWorld == WorldId.Mars)
             {
                 WorldId marsWorld = GameManager.CurrentWorld;
@@ -3163,6 +3174,50 @@ namespace Groundfire
                     return;
                 }
                 SetStationLock(marsName, waypoints[waypoints.Length - 1]);
+                return;
+            }
+            // 2026-12-08 (build #254 — Jesse: "The vossk jumpgate
+            // should be in the Dest list"): Vossk joins Mars.
+            // The gate rows exist on Vossk land too, so the
+            // refusal below cannot stand there either. Same
+            // shape as the Mars branch above: a synthetic Space
+            // destination at the ring (VosskDusthaven is the
+            // placeholder town; BuildWaypoints only reads
+            // Position + Kind), BuildWaypoints prefixes the
+            // Vossk ground gate (20000, 300, 0) from a land
+            // start, 6 m past the ring so the 14 m trigger
+            // fires mid-route, gateIndex 0 / gateExpectSpace
+            // true. No teleport. The autopilot flies the
+            // whole route.
+            if (!JumpGateSystem.IsInSpace && GameManager.CurrentWorld == WorldId.Vossk)
+            {
+                WorldId vosskWorld = GameManager.CurrentWorld;
+                Vector3 vosskGatePos = JumpGateSystem.InterWorldGatePositionForPair(
+                    vosskWorld, destination.InterWorldDestination);
+                string vosskName = InterWorldGateDestinationNameForPair(
+                    vosskWorld, destination.InterWorldDestination);
+                StationDestination gate = new StationDestination
+                {
+                    Name = vosskName,
+                    Position = vosskGatePos,
+                    Kind = StationKind.Space,
+                    Town = TownId.VosskDusthaven,
+                    ArriveRadius = 5f
+                };
+                bool startGrounded = !controller.IsFlying && !controller.IsDiving;
+                Vector3[] waypoints = BuildWaypoints(gate, false, controller.IsDiving,
+                    startGrounded, controller.transform.position);
+                waypoints = AppendMineExitDriveThrough(waypoints, controller.transform.position);
+                controller.EngageAutopilot(waypoints, 5f, 0, true);
+                if (!controller.IsAutopilotActive)
+                {
+                    if (HUD.IsCreated)
+                    {
+                        HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                    }
+                    return;
+                }
+                SetStationLock(vosskName, waypoints[waypoints.Length - 1]);
                 return;
             }
             if (!JumpGateSystem.IsInSpace)
@@ -3449,7 +3504,7 @@ namespace Groundfire
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
             // gate legs use THIS station's world's gates — the
             // Terran return gate (-1300, 250, 370) or the Vossk one
-            // (19250, 250, 370), the Terran ground gate (0, 300, 0)
+            // (18700, 250, 370), the Terran ground gate (0, 300, 0)
             // or the Vossk one (20000, 300, 0). The list is
             // world-filtered, so the station's world is the
             // player's world; read it from the station's position
