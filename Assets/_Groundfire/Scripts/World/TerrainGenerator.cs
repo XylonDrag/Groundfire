@@ -186,7 +186,7 @@ namespace Groundfire
                 h = MarsCraters(x, z, h);
             }
             h = FlattenNearTowns(x, z, h);
-            h = FlattenNearRoads(x, z, h);
+            h = FlattenNearRoads(x, z, h, world);
             if (world != WorldId.Mars)
             {
                 h = ShoreBerm(x, z, h);
@@ -607,7 +607,7 @@ namespace Groundfire
             return Mathf.Lerp(h, townPos.y, t);
         }
 
-        private static float FlattenNearRoads(float x, float z, float h)
+        private static float FlattenNearRoads(float x, float z, float h, WorldId world)
         {
             // 2026-11-30 (Jesse: new regions): roads used to exist
             // only in the desert (loop + bridge approach + driveways,
@@ -628,7 +628,28 @@ namespace Groundfire
                 return h;
             }
             float t = 1f - SmoothStep(4f, 12f, dist);
-            float roadHeight = RawHeight(nearest.x, nearest.y);
+            // 2026-12-07 (build #248 — Mars hangar float): on Mars
+            // the road blend used to pull toward the Terran
+            // RawHeight at the nearest road point, digging a trench
+            // the garage apron overhangs (7 of 8 Mars shelters
+            // floated, up to 31 m at Stonepeak). On Mars pull toward
+            // the town-flattened Mars pipeline height instead, so
+            // near a town the road sits at pad height and no trench
+            // forms. The town flattening is essential: without it
+            // the trench becomes a berm up to 18 m above the pad.
+            // Other worlds keep RawHeight, byte-identical.
+            float roadHeight;
+            if (world == WorldId.Mars)
+            {
+                roadHeight = RawHeight(nearest.x, nearest.y);
+                roadHeight = MarsRuggedness(nearest.x, nearest.y, roadHeight);
+                roadHeight = MarsCraters(nearest.x, nearest.y, roadHeight);
+                roadHeight = FlattenNearTowns(nearest.x, nearest.y, roadHeight);
+            }
+            else
+            {
+                roadHeight = RawHeight(nearest.x, nearest.y);
+            }
             return Mathf.Lerp(h, roadHeight, t);
         }
 
