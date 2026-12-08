@@ -190,6 +190,25 @@ namespace Groundfire
             new CreditEntry("MUSIC",
                 "The Hive's Will — Void homeworld music (space)", "Jesse", "Made with Suno", "",
                 "\"The Hive's Will\" by Jesse, played in Void space"),
+            // 2026-12-08 (Jesse, build #277): his tracks — "Deep
+            // Blue Discovery" and "Red Planet Whispers", made with
+            // Suno, supplied by Jesse. "Deep Blue Discovery" is
+            // the Terran homeworld's underwater music, played while
+            // diving on Terran; "Red Planet Whispers" is the Mars
+            // homeworld's music. Both files' own metadata name no
+            // title or artist (the Deep Blue Discovery file's
+            // comment tag says only "made with suno"), so Jesse is
+            // credited as the author, same as the "Ground Fire",
+            // "Methodic Hum" and "The Hive's Will" tracks. The
+            // entries say the music was made by AI with Suno, per
+            // the #215 wording Jesse asked for. No composer is
+            // claimed — the files name none.
+            new CreditEntry("MUSIC",
+                "Deep Blue Discovery — Terran underwater music", "Jesse", "Made by AI with Suno", "",
+                "\"Deep Blue Discovery\" by Jesse, played while diving on the Terran homeworld"),
+            new CreditEntry("MUSIC",
+                "Red Planet Whispers — Mars homeworld music", "Jesse", "Made by AI with Suno", "",
+                "\"Red Planet Whispers\" by Jesse, played on Mars"),
             // 2026-12-01 (Jesse): the seaQuest DSV opening theme
             // (the pilot "To Be or Not to Be" opening credits),
             // played for the SeaQuest submarine. The file's own ID3

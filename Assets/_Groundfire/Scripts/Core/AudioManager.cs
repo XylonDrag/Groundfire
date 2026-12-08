@@ -360,6 +360,33 @@ namespace Groundfire
         // the Void-clip retry in UpdateMusic (one attempt per
         // second, not per frame — same shape as vosskRetryTimer).
         private float voidRetryTimer;
+        // 2026-12-08 (Jesse, build #277): "Deep Blue Discovery"
+        // (Resources/Audio/DeepBlueDiscovery.mp3, made with Suno,
+        // supplied by Jesse) — the Terran homeworld's underwater
+        // music, looped, whenever the player is diving on Terran
+        // (GameManager.CurrentWorld == WorldId.Terran and the
+        // player vehicle IsDiving). It IS Terran's underwater
+        // world track: it replaces the default track while diving
+        // on Terran, and the vehicle rules still apply — same
+        // precedence as the Vossk track after the #119 flip
+        // ("Yes vehicle music wins"): every vehicle track wins
+        // over it, so a vehicle with its own track (e.g. the
+        // SeaQuest theme) keeps playing while diving.
+        private AudioClip terranUnderwaterClip;
+        // 2026-12-08 (Jesse, build #277): "Red Planet Whispers"
+        // (Resources/Audio/RedPlanetWhispers.mp3, made with Suno,
+        // supplied by Jesse — converted from his 53.5 MB WAV to
+        // 320 kbps MP3) — the Mars homeworld's music, looped,
+        // whenever the player is on Mars (WorldId.Mars). Mars had
+        // no world track before this; it fell through to the
+        // default gameplay track.
+        private AudioClip marsHomeworldClip;
+        // 2026-12-08 (Jesse, build #277): throttles for the
+        // Terran-underwater and Mars clip retries in UpdateMusic
+        // (one attempt per second, not per frame — same shape as
+        // vosskRetryTimer / voidRetryTimer).
+        private float terranUnderwaterRetryTimer;
+        private float marsRetryTimer;
         private AudioClip engineClip;
         // 2026-11-30 (Jesse): the Space Commander docking voice line
         // ("Ground crew is ready. Welcome home!") — played once when
@@ -1530,6 +1557,57 @@ namespace Groundfire
                     }
                 }
             }
+            // 2026-12-08 (Jesse, build #277): same retry as the
+            // Vossk / Void blocks above (build #121 / #150 shape)
+            // — once a second while diving on Terran with a null
+            // Terran-underwater clip, so a silent load failure on
+            // the build machine names itself in logcat instead of
+            // playing the wrong track quietly. If the clip is
+            // absent from the build entirely, no retry can conjure
+            // it: that needs a clean rebuild on the build machine.
+            if (GameManager.CurrentWorld == WorldId.Terran
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && GameManager.Instance.PlayerVehicle.IsDiving
+                && terranUnderwaterClip == null)
+            {
+                terranUnderwaterRetryTimer -= dt;
+                if (terranUnderwaterRetryTimer <= 0f)
+                {
+                    terranUnderwaterRetryTimer = 1f;
+                    terranUnderwaterClip = Resources.Load<AudioClip>("Audio/DeepBlueDiscovery");
+                    if (terranUnderwaterClip == null)
+                    {
+                        Debug.LogError("[AudioManager] DeepBlueDiscovery STILL missing while diving on Terran — the clip is not in this build (clean rebuild needed); playing the default track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] DeepBlueDiscovery loaded on retry — the Terran underwater track should start now.");
+                    }
+                }
+            }
+            // 2026-12-08 (Jesse, build #277): same retry as the
+            // Vossk / Void blocks above — once a second while on
+            // Mars with a null Mars clip, so a silent load failure
+            // on the build machine names itself in logcat instead
+            // of playing the wrong track quietly.
+            if (GameManager.CurrentWorld == WorldId.Mars && marsHomeworldClip == null)
+            {
+                marsRetryTimer -= dt;
+                if (marsRetryTimer <= 0f)
+                {
+                    marsRetryTimer = 1f;
+                    marsHomeworldClip = Resources.Load<AudioClip>("Audio/RedPlanetWhispers");
+                    if (marsHomeworldClip == null)
+                    {
+                        Debug.LogError("[AudioManager] RedPlanetWhispers STILL missing on Mars — the clip is not in this build (clean rebuild needed); playing the default track.");
+                    }
+                    else
+                    {
+                        Debug.Log("[AudioManager] RedPlanetWhispers loaded on retry — the Mars track should start now.");
+                    }
+                }
+            }
             // Per-vehicle track (2026-11-29): when the desired track
             // changes — SWITCH, load, New Game, mod select — fade out
             // fast, swap the clip, and let the normal volume lerp
@@ -2152,7 +2230,9 @@ namespace Groundfire
         /// when the vehicle has its own track (the branch at
         /// DesiredMusicClip's head). Vossk: "Methodic Hum" (#119).
         /// Void: "The Hive's Will", planet vs space by
-        /// JumpGateSystem.IsInSpace (#150). Terran (and any missing
+        /// JumpGateSystem.IsInSpace (#150). Mars: "Red Planet
+        /// Whispers" (#277). Terran while diving: "Deep Blue
+        /// Discovery" (#277). Terran on land (and any missing
         /// world track): the default gameplay track.</summary>
         private AudioClip WorldDefaultMusicClip()
         {
@@ -2202,6 +2282,42 @@ namespace Groundfire
                 {
                     return voidHomeworldClip;
                 }
+            }
+            // 2026-12-08 (Jesse, build #277): Mars has its own
+            // music — "Red Planet Whispers" (made with Suno,
+            // supplied by Jesse). It replaces the default track
+            // while the player is on Mars — in the normal tail it
+            // plays only when no vehicle track applies; under the
+            // game-default choice (#177) it plays even when the
+            // vehicle has its own track. Same precedence as the
+            // Vossk track after the #119 flip: vehicle music wins
+            // over it. Mars had no world track before this.
+            if (GameManager.CurrentWorld == WorldId.Mars && marsHomeworldClip != null)
+            {
+                return marsHomeworldClip;
+            }
+            // 2026-12-08 (Jesse, build #277): Terran has its own
+            // underwater music — "Deep Blue Discovery" (made with
+            // Suno, supplied by Jesse). It replaces the default
+            // track while the player is diving on Terran
+            // (GameManager.CurrentWorld == WorldId.Terran and the
+            // player vehicle IsDiving) — in the normal tail it
+            // plays only when no vehicle track applies; under the
+            // game-default choice (#177) it plays even when the
+            // vehicle has its own track. Same precedence as the
+            // Vossk track after the #119 flip: vehicle music wins
+            // over it. Surfacing (IsDiving false) or leaving
+            // Terran returns to the normal track rules through the
+            // every-frame DesiredMusicClip poll — the crossfade in
+            // UpdateMusic swaps the track. If the file is missing,
+            // fall through to the default track.
+            if (GameManager.CurrentWorld == WorldId.Terran
+                && GameManager.Instance != null
+                && GameManager.Instance.PlayerVehicle != null
+                && GameManager.Instance.PlayerVehicle.IsDiving
+                && terranUnderwaterClip != null)
+            {
+                return terranUnderwaterClip;
             }
             return DefaultMusicClip();
         }
@@ -2356,6 +2472,33 @@ namespace Groundfire
                 if (voidHomeworldSpaceClip == null)
                 {
                     Debug.LogWarning("[AudioManager] VoidHomeworldSpaceMusic not found — Void space falls back to the normal track rules.");
+                }
+            }
+            if (terranUnderwaterClip == null)
+            {
+                // 2026-12-08 (Jesse, build #277): his track —
+                // "Deep Blue Discovery"
+                // (Resources/Audio/DeepBlueDiscovery.mp3, made with
+                // Suno, supplied by Jesse) is the Terran
+                // homeworld's underwater music, looped, whenever the
+                // player is diving on Terran.
+                terranUnderwaterClip = Resources.Load<AudioClip>("Audio/DeepBlueDiscovery");
+                if (terranUnderwaterClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] DeepBlueDiscovery not found — diving on Terran falls back to the normal track rules.");
+                }
+            }
+            if (marsHomeworldClip == null)
+            {
+                // 2026-12-08 (Jesse, build #277): his track —
+                // "Red Planet Whispers"
+                // (Resources/Audio/RedPlanetWhispers.mp3, made with
+                // Suno, supplied by Jesse) is the Mars homeworld's
+                // music, looped, whenever the player is on Mars.
+                marsHomeworldClip = Resources.Load<AudioClip>("Audio/RedPlanetWhispers");
+                if (marsHomeworldClip == null)
+                {
+                    Debug.LogWarning("[AudioManager] RedPlanetWhispers not found — Mars falls back to the normal track rules.");
                 }
             }
             // 2026-11-29 per-vehicle music: the default futuristic
