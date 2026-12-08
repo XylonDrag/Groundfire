@@ -3682,15 +3682,34 @@ namespace Groundfire
             // land — SampleHeight answers phantom Terran-mirror
             // hills inside the land rect (up to ~+200 m) and
             // -30,000 m outside it, so a surfaced player would
-            // stand on an invisible hill (or sink to the seabed).
-            // The ground in Water is the water surface itself: a
-            // station deck when one applies (y-aware, decks above
-            // the water never count), else WaterY. This is the
-            // surfacing fix — it also covers FollowAir's floor,
-            // FollowGround (driving on the water surface) and
-            // StallSurfaceY, which all read GroundY. Position-
-            // routed (WorldForX), like the Void branch above —
-            // every other world is untouched.
+            // stand on an invisible hill. The ground in Water is
+            // the flat seabed (SeabedDepth, -30,000 m) — NOT the
+            // water surface: a station deck when one applies
+            // (y-aware, decks above the water never count), else
+            // the seabed. This is the same reference Terran's
+            // ocean already gets (GroundY does NOT floor at the
+            // surface there — see the Void branch's note and
+            // build #162): FollowAir's altitude reference still
+            // floors at WaterY through its own overOcean rule,
+            // and StallSurfaceY still floors a stall at WaterY,
+            // so only the push-down floor changes.
+            // 2026-12-08 (build #285 — Jesse: "in the water
+            // world, the user should be able to dive down into
+            // the water from anywhere"): the old branch returned
+            // WaterY here, which made the surface impenetrable
+            // everywhere in Water — FollowAir's descending floor
+            // sat at WaterY + FlyMinAltitude (+1 m) and
+            // FollowGround held a driver at exactly WaterY, so
+            // the dive-entry check (y < WaterY) could never fire
+            // and the player could never dive, from anywhere.
+            // With the seabed as the ground, a flyer pushes
+            // through the surface and converts to a dive, and a
+            // driver sinks below the surface and converts the
+            // next frame — the whole world acts like water.
+            // The phantom hills are avoided because the seabed
+            // is flat, not SampleHeight. Position-routed
+            // (WorldForX), like the Void branch above — every
+            // other world is untouched.
             if (WorldData.WorldForX(x) == WorldId.Water)
             {
                 float deckY;
@@ -3699,7 +3718,7 @@ namespace Groundfire
                 {
                     return deckY;
                 }
-                return OceanBuilder.WaterY;
+                return OceanBuilder.SeabedDepth;
             }
             return ground;
         }
@@ -4523,7 +4542,19 @@ namespace Groundfire
                 && !stallActive
                 && GameManager.CurrentWorld != WorldId.Void
                 && GameManager.CurrentWorld != WorldId.Mars
-                && !IsFlying && !IsDiving && OceanBuilder.IsInOcean(transform.position)
+                && !IsFlying && !IsDiving
+                && (OceanBuilder.IsInOcean(transform.position)
+                    // 2026-12-08 (build #285 — Water World): a
+                    // driver ON the surface in Water (y == WaterY)
+                    // must dive too — there is no land to drive on,
+                    // and FollowGround's ground is the seabed, so
+                    // without this the driver would plunge toward
+                    // -30,000 m for a frame before the strict
+                    // y < WaterY test could fire. Surface-inclusive
+                    // here only; IsInOcean stays strict everywhere
+                    // else (fishing, sonar, the flying branch).
+                    || (WorldData.WorldForX(transform.position.x) == WorldId.Water
+                        && transform.position.y <= OceanBuilder.WaterY))
                 // 2026-12-05 (build #133 — Jesse: water stunts):
                 // a hydroplaning vehicle does not submerge — the
                 // skim holds it on the surface (see Hydroplane).
