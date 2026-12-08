@@ -1,0 +1,15 @@
+newmtl lambert2SG_0
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub2.png
+illum 2
+
+newmtl lambert3SG_1
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub2.png
+illum 2
+
+newmtl initialShadingGroup_2
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub2.png
+illum 2
+

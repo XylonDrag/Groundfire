@@ -10,7 +10,8 @@ namespace Groundfire
     /// vehicle: the VehicleId enum bands encode the game (GoF2 22-80,
     /// GoF1 81-97, Space Commander 99-124, GoF3 125-203, Deep subs
     /// 204-214, GoF1 Zephyr/VolNoor 217-218, SC colour variants
-    /// 222-244, Crash Drive 2 261-295), and the per-model
+    /// 222-244, Crash Drive 2 261-295, the 20 new submarines
+    /// 334-353), and the per-model
     /// authors for the garagevehicles band come from CreditsUI.cs
     /// (verified from each source GLB's own asset.extras). Only the
     /// 20 garagevehicles need explicit entries — everything else
@@ -45,12 +46,14 @@ namespace Groundfire
         {
             All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
             GoFAlliances, CrashDrive2, Downloaded, MadeByJesse, BuiltInGame,
-            ImportedMods, BatmanVehicles, Babylon5, Unknown
+            ImportedMods, BatmanVehicles, Babylon5, Submarine, Unknown
         }
 
         /// <summary>Categories shown as filter chips on the Vehicles
         /// tab, in display order. BatmanVehicles sits last (after
-        /// ImportedMods) so no existing chip moves.</summary>
+        /// ImportedMods) so no existing chip moves; Babylon5 and
+        /// Submarine append after it, same rule — no existing chip
+        /// ever moves when a cross-origin category is added.</summary>
         public static readonly OriginCategory[] FilterCategories = new OriginCategory[]
         {
             OriginCategory.All, OriginCategory.GoF2, OriginCategory.GoF1,
@@ -59,7 +62,8 @@ namespace Groundfire
             OriginCategory.CrashDrive2, OriginCategory.Downloaded,
             OriginCategory.MadeByJesse,
             OriginCategory.BuiltInGame, OriginCategory.ImportedMods,
-            OriginCategory.BatmanVehicles, OriginCategory.Babylon5
+            OriginCategory.BatmanVehicles, OriginCategory.Babylon5,
+            OriginCategory.Submarine
         };
 
         /// <summary>Short chip label for a category. "Space Cmdr" is
@@ -85,6 +89,7 @@ namespace Groundfire
                 case OriginCategory.ImportedMods: return "Imported mods";
                 case OriginCategory.BatmanVehicles: return "Batman vehicles";
                 case OriginCategory.Babylon5: return "Babylon 5";
+                case OriginCategory.Submarine: return "Submarine";
                 default: return "Unknown";
             }
         }
@@ -153,8 +158,16 @@ namespace Groundfire
             // Downloaded online — any download site, not just Sketchfab.
             // "seaQuest DSV —" is the VAULT renders page tag (ForVehicle:
             // SeaQuest) — same shape as the site — author tags above.
+            // 2026-12-08: the 20 new submarines add five more sites
+            // (NASA 3D Resources, OpenGameArt, BlenderKit, Poly Pizza,
+            // Thingiverse) — same "site — author" tag shape.
             if (tag.StartsWith("Sketchfab —") || tag.StartsWith("3DAssets.dev —")
-                || tag.StartsWith("seaQuest DSV —"))
+                || tag.StartsWith("seaQuest DSV —")
+                || tag.StartsWith("NASA 3D Resources —")
+                || tag.StartsWith("OpenGameArt —")
+                || tag.StartsWith("BlenderKit —")
+                || tag.StartsWith("Poly Pizza —")
+                || tag.StartsWith("Thingiverse —"))
             {
                 return OriginCategory.Downloaded;
             }
@@ -181,7 +194,13 @@ namespace Groundfire
         /// Batman built-in (IsBatmanVehicle) shows here AND under
         /// its primary category (Downloaded for the Sketchfab
         /// Batmobile/Tumblers/Batpod, Made by Jesse for the
-        /// Batwings).</summary>
+        /// Batwings).
+        ///
+        /// 2026-12-08 (Jesse): Submarine is a cross-origin category
+        /// on the same pattern — all 32 submarines show here AND
+        /// under their primary category (Deep for the 11 Deep subs
+        /// + SeaQuest, Downloaded for the 20 new submarines,
+        /// enums 334..353). IsSubmarine is the roster.</summary>
         public static bool IsInCategory(VehicleId id, OriginCategory category)
         {
             if (CategoryFor(id) == category) return true;
@@ -189,6 +208,7 @@ namespace Groundfire
             if (category == OriginCategory.GoFAlliances && id == VehicleId.VoidCommandShip) return true;
             if (category == OriginCategory.BatmanVehicles && IsBatmanVehicle(id)) return true;
             if (category == OriginCategory.Babylon5 && IsBabylon5Vehicle(id)) return true;
+            if (category == OriginCategory.Submarine && IsSubmarine(id)) return true;
             return false;
         }
 
@@ -276,6 +296,59 @@ namespace Groundfire
                 case VehicleId.Spitfire:
                 case VehicleId.ShadowScout:
                 case VehicleId.Tinashi:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether a built-in vehicle is a submarine
+        /// (2026-12-08, Jesse): all 32 — the 11 Deep subs (enums
+        /// 204..214), SeaQuest (221), and the 20 new submarines
+        /// (enums 334..353: 10 realistic + 10 sci-fi). Explicit
+        /// enum set, not name matching: the roster is authoritative
+        /// and a display-name change must not move a vehicle in or
+        /// out of the category. Follows the build #64/#94
+        /// dual-membership pattern: a submarine keeps its primary
+        /// category (Deep for the 11 + SeaQuest, Downloaded for
+        /// the 20 new ones) AND shows under Submarine
+        /// (IsInCategory).</summary>
+        public static bool IsSubmarine(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.SubIno:
+                case VehicleId.SubOkeanos:
+                case VehicleId.SubTriops:
+                case VehicleId.SubDagon:
+                case VehicleId.SubDerketo:
+                case VehicleId.SubNymphe:
+                case VehicleId.SubTitan:
+                case VehicleId.SubHyperion:
+                case VehicleId.SubPontos:
+                case VehicleId.SubLir:
+                case VehicleId.SubAquarius:
+                case VehicleId.SeaQuest:
+                case VehicleId.SubBenFranklin:
+                case VehicleId.SubLowPoly:
+                case VehicleId.SubBallistic:
+                case VehicleId.SubType214:
+                case VehicleId.SubKSSIII:
+                case VehicleId.SubType209:
+                case VehicleId.SubPoly1:
+                case VehicleId.SubPoly2:
+                case VehicleId.SubPoly3:
+                case VehicleId.SubYellowSubmersible:
+                case VehicleId.SubAtlanticExplorer:
+                case VehicleId.SubTitanSub:
+                case VehicleId.SubSciFi:
+                case VehicleId.SubConcept:
+                case VehicleId.SubSword:
+                case VehicleId.SubSpiritWalk:
+                case VehicleId.SubUlysses:
+                case VehicleId.SubUlyssesMiller:
+                case VehicleId.SubNautilus:
+                case VehicleId.SubCyclops:
                     return true;
                 default:
                     return false;
@@ -418,6 +491,32 @@ namespace Groundfire
                 // CreditsUI); the " — Hooker / Kuhn" suffix is what
                 // CategoryFor's download-site prefix check keys on.
                 case VehicleId.SeaQuest: return "seaQuest DSV — Hooker / Kuhn";
+
+                // 2026-12-08: 20 new submarines (enums 334..353) —
+                // downloaded models; the site + author tag is what
+                // CategoryFor keys the Downloaded chip on (see the
+                // prefix check there). Authors / licenses / source
+                // links live in CreditsUI.cs.
+                case VehicleId.SubBenFranklin: return "NASA 3D Resources — NASA / Christopher R. Meaney";
+                case VehicleId.SubLowPoly: return "OpenGameArt — Rudy Phelippeau";
+                case VehicleId.SubBallistic: return "OpenGameArt — Sketlux";
+                case VehicleId.SubType214: return "BlenderKit — utopiachoi";
+                case VehicleId.SubKSSIII: return "BlenderKit — utopiachoi";
+                case VehicleId.SubType209: return "BlenderKit — utopiachoi";
+                case VehicleId.SubPoly1: return "Poly Pizza — Poly by Google";
+                case VehicleId.SubPoly2: return "Poly Pizza — Poly by Google";
+                case VehicleId.SubPoly3: return "Poly Pizza — Poly by Google";
+                case VehicleId.SubYellowSubmersible: return "OpenGameArt — weirdybeardyman";
+                case VehicleId.SubAtlanticExplorer: return "Sketchfab — JosephWPugsley";
+                case VehicleId.SubTitanSub: return "NASA 3D Resources — NASA";
+                case VehicleId.SubSciFi: return "BlenderKit — Avishka Induwara";
+                case VehicleId.SubConcept: return "BlenderKit — vova12zx";
+                case VehicleId.SubSword: return "BlenderKit — Branislav Kubečka";
+                case VehicleId.SubSpiritWalk: return "OpenGameArt — nosycat";
+                case VehicleId.SubUlysses: return "Thingiverse — WEDimagineer";
+                case VehicleId.SubUlyssesMiller: return "Thingiverse — WEDimagineer";
+                case VehicleId.SubNautilus: return "Thingiverse — mactiti";
+                case VehicleId.SubCyclops: return "Thingiverse — T_Zero_Systems";
 
                 // Warthog (20) and CyberpunkTruck (21) are reserved
                 // only as comments in Core/Enums.cs — they are NOT

@@ -1,0 +1,5 @@
+newmtl body_0
+Kd 1.0000 1.0000 1.0000
+map_Kd BallisticSub.png
+illum 2
+

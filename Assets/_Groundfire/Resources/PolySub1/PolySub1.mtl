@@ -1,0 +1,5 @@
+newmtl Cube_0
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub1.png
+illum 2
+

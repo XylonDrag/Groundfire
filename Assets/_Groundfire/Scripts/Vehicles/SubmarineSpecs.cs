@@ -9,6 +9,16 @@
 // 2026-12-01: SeaQuest = 221 added BY HAND (Jesse-provided FBX render
 // set, not from the Deep generator) — this file now also claims 221.
 // If the generator is ever re-run, re-add the SeaQuest case + id.
+// 2026-12-08: 20 new submarines (10 realistic + 10 sci-fi, enums
+// 334..353) added BY HAND — Arwing-scale OBJs (1994.4448 units
+// nose-to-tail), so each carries a BodyScale to real metres (the
+// DeLorean / Crash Drive 2 pattern) and a game-scale Length
+// (8–27 m, in line with SeaQuest's 27 m — the real-world boats are
+// far longer, but the fleet is staged at game scale). Materials are
+// the single baked atlas PNG per sub, white base, metallic 0.35 /
+// smoothness 0.5 (the standing imported-vehicle values, under the
+// 0.6 cap — the converter's 1.00 metallic default for Type209 /
+// KSSIII never reaches the game).
 // Materials: ONE material per ship — the recovered deep.png atlas
 // (128x128 RGBA) with a white base colour so the atlas shows true;
 // metallic 0 / smoothness 0.0 (2026-12-05 build #128: the Deep
@@ -55,15 +65,27 @@ namespace Groundfire
         public string ResourcePath;
         public float Width, Height, Length;
         public float GroundOffset;
+        /// <summary>Body-child scale from staged OBJ units to real
+        /// metres (Arwing-scale OBJs, 1994.4448 nose-to-tail, need
+        /// Length / 1994.4448; Deep / SeaQuest OBJs are already in
+        /// metres, so the default 1.0f is exact for them).</summary>
+        public float BodyScale;
         public bool HasModel;
         public SubmarineMaterialSpec[] Materials;
+
+        public SubmarineSpec()
+        {
+            BodyScale = 1f;
+        }
 
         public float FrontZ { get { return Length * 0.5f; } }
     }
 
     public static class SubmarineSpecs
     {
-        /// <summary>All 12 submarine ids, in enum order (garage append).</summary>
+        /// <summary>All 32 submarine ids, in enum order (garage append).
+        /// The 11 Deep subs + SeaQuest, then the 20 new submarines
+        /// (2026-12-08, enums 334..353) in list order.</summary>
         public static readonly VehicleId[] SubmarineIds = new VehicleId[]
         {
             VehicleId.SubIno,
@@ -77,7 +99,27 @@ namespace Groundfire
             VehicleId.SubPontos,
             VehicleId.SubLir,
             VehicleId.SubAquarius,
-            VehicleId.SeaQuest
+            VehicleId.SeaQuest,
+            VehicleId.SubBenFranklin,
+            VehicleId.SubLowPoly,
+            VehicleId.SubBallistic,
+            VehicleId.SubType214,
+            VehicleId.SubKSSIII,
+            VehicleId.SubType209,
+            VehicleId.SubPoly1,
+            VehicleId.SubPoly2,
+            VehicleId.SubPoly3,
+            VehicleId.SubYellowSubmersible,
+            VehicleId.SubAtlanticExplorer,
+            VehicleId.SubTitanSub,
+            VehicleId.SubSciFi,
+            VehicleId.SubConcept,
+            VehicleId.SubSword,
+            VehicleId.SubSpiritWalk,
+            VehicleId.SubUlysses,
+            VehicleId.SubUlyssesMiller,
+            VehicleId.SubNautilus,
+            VehicleId.SubCyclops
         };
 
         public static bool IsImported(VehicleId id)
@@ -249,6 +291,296 @@ namespace Groundfire
                         Materials = new SubmarineMaterialSpec[]
                         {
                             new SubmarineMaterialSpec(1f, 1f, 1f, 0.5f, 0.5f, "SeaQuest"),
+                        },
+                    };
+                // 2026-12-08: 20 new submarines (enums 334..353).
+                // OBJ bounds measured from the staged OBJs (all
+                // 1994.4448 units nose-to-tail, centred, nose +Z,
+                // up +Y); Width / Height are the X / Y extents x
+                // BodyScale, GroundOffset = Height / 2. Length is
+                // the game-scale staged length (8–27 m, SeaQuest
+                // precedent — see the file header). One material
+                // each: the single baked atlas PNG, white base,
+                // metallic 0.35 / smoothness 0.5.
+                case VehicleId.SubBenFranklin:
+                    // Ben Franklin research submersible (NASA) —
+                    // OBJ 762.26 x 1033.81 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "BenFranklin",
+                        Width = 5.73f, Height = 7.78f, Length = 15.00f,
+                        GroundOffset = 3.89f, BodyScale = 0.007521f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "BenFranklin"),
+                        },
+                    };
+                case VehicleId.SubLowPoly:
+                    // Low-poly DSV (Rudy Phelippeau) —
+                    // OBJ 2069.31 x 1581.93 x 1994.44 units (wide:
+                    // manipulator arms out to the sides).
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "LowPolySub",
+                        Width = 9.34f, Height = 7.14f, Length = 9.00f,
+                        GroundOffset = 3.57f, BodyScale = 0.004513f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "LowPolySub"),
+                        },
+                    };
+                case VehicleId.SubBallistic:
+                    // Ballistic missile submarine (Sketlux) —
+                    // OBJ 340.36 x 618.58 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "BallisticSub",
+                        Width = 4.61f, Height = 8.37f, Length = 27.00f,
+                        GroundOffset = 4.19f, BodyScale = 0.013538f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "BallisticSub"),
+                        },
+                    };
+                case VehicleId.SubType214:
+                    // Type 214 SonWonil (utopiachoi) —
+                    // OBJ 239.83 x 699.63 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "Type214",
+                        Width = 2.89f, Height = 8.42f, Length = 24.00f,
+                        GroundOffset = 4.21f, BodyScale = 0.012033f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "Type214"),
+                        },
+                    };
+                case VehicleId.SubKSSIII:
+                    // KSS-III Dosan Ahn Chang-ho (utopiachoi) —
+                    // OBJ 238.85 x 518.12 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "KSSIII",
+                        Width = 3.11f, Height = 6.75f, Length = 26.00f,
+                        GroundOffset = 3.38f, BodyScale = 0.013036f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "KSSIII"),
+                        },
+                    };
+                case VehicleId.SubType209:
+                    // Type 209 Jangbogo (utopiachoi) —
+                    // OBJ 371.91 x 628.78 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "Type209",
+                        Width = 4.10f, Height = 6.94f, Length = 22.00f,
+                        GroundOffset = 3.47f, BodyScale = 0.011031f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "Type209"),
+                        },
+                    };
+                case VehicleId.SubPoly1:
+                    // Poly Pizza submarine #1 —
+                    // OBJ 401.48 x 523.92 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "PolySub1",
+                        Width = 2.42f, Height = 3.15f, Length = 12.00f,
+                        GroundOffset = 1.58f, BodyScale = 0.006017f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "PolySub1"),
+                        },
+                    };
+                case VehicleId.SubPoly2:
+                    // Poly Pizza submarine #2 —
+                    // OBJ 517.91 x 852.45 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "PolySub2",
+                        Width = 3.12f, Height = 5.13f, Length = 12.00f,
+                        GroundOffset = 2.56f, BodyScale = 0.006017f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "PolySub2"),
+                        },
+                    };
+                case VehicleId.SubPoly3:
+                    // Poly Pizza submarine #3 —
+                    // OBJ 917.32 x 1354.13 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "PolySub3",
+                        Width = 5.52f, Height = 8.15f, Length = 12.00f,
+                        GroundOffset = 4.07f, BodyScale = 0.006017f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "PolySub3"),
+                        },
+                    };
+                case VehicleId.SubYellowSubmersible:
+                    // Yellow Submersible (weirdybeardyman) —
+                    // OBJ 1053.80 x 846.41 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "YellowSubmersible",
+                        Width = 4.23f, Height = 3.40f, Length = 8.00f,
+                        GroundOffset = 1.70f, BodyScale = 0.004011f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "YellowSubmersible"),
+                        },
+                    };
+                case VehicleId.SubAtlanticExplorer:
+                    // Atlantic Explorer (JosephWPugsley) —
+                    // OBJ 796.75 x 805.93 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "AtlanticExplorer",
+                        Width = 7.19f, Height = 7.27f, Length = 18.00f,
+                        GroundOffset = 3.64f, BodyScale = 0.009025f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "AtlanticExplorer"),
+                        },
+                    };
+                case VehicleId.SubTitanSub:
+                    // NASA NIAC Titan Sub —
+                    // OBJ 310.41 x 548.17 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "TitanSub",
+                        Width = 2.49f, Height = 4.40f, Length = 16.00f,
+                        GroundOffset = 2.20f, BodyScale = 0.008022f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "TitanSub"),
+                        },
+                    };
+                case VehicleId.SubSciFi:
+                    // Sci Fi Submarine (Avishka Induwara) —
+                    // OBJ 907.44 x 860.69 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "SciFiSub",
+                        Width = 7.28f, Height = 6.90f, Length = 16.00f,
+                        GroundOffset = 3.45f, BodyScale = 0.008022f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "SciFiSub"),
+                        },
+                    };
+                case VehicleId.SubConcept:
+                    // Concept Submarine (vova12zx) —
+                    // OBJ 1366.75 x 384.96 x 1994.44 units (wide flat hull).
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "ConceptSub",
+                        Width = 12.33f, Height = 3.47f, Length = 18.00f,
+                        GroundOffset = 1.74f, BodyScale = 0.009025f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "ConceptSub"),
+                        },
+                    };
+                case VehicleId.SubSword:
+                    // Sword submarine (Branislav Kubečka) —
+                    // OBJ 963.42 x 1188.47 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "SwordSub",
+                        Width = 9.66f, Height = 11.92f, Length = 20.00f,
+                        GroundOffset = 5.96f, BodyScale = 0.010028f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "SwordSub"),
+                        },
+                    };
+                case VehicleId.SubSpiritWalk:
+                    // Spirit Walk steampunk space sub (nosycat) —
+                    // OBJ 439.57 x 485.54 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "SpiritWalk",
+                        Width = 3.09f, Height = 3.41f, Length = 14.00f,
+                        GroundOffset = 1.70f, BodyScale = 0.007019f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "SpiritWalk"),
+                        },
+                    };
+                case VehicleId.SubUlysses:
+                    // Ulysses (Atlantis, WEDimagineer) —
+                    // OBJ 848.60 x 323.01 x 1994.44 units (wide: side pods).
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "Ulysses",
+                        Width = 10.64f, Height = 4.05f, Length = 25.00f,
+                        GroundOffset = 2.02f, BodyScale = 0.012535f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "Ulysses"),
+                        },
+                    };
+                case VehicleId.SubUlyssesMiller:
+                    // Ulysses "miller" variant (WEDimagineer) —
+                    // OBJ 852.01 x 326.84 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "UlyssesMiller",
+                        Width = 10.68f, Height = 4.10f, Length = 25.00f,
+                        GroundOffset = 2.05f, BodyScale = 0.012535f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "UlyssesMiller"),
+                        },
+                    };
+                case VehicleId.SubNautilus:
+                    // Nautilus — Jules Verne (mactiti) —
+                    // OBJ 349.64 x 268.81 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "Nautilus",
+                        Width = 4.38f, Height = 3.37f, Length = 25.00f,
+                        GroundOffset = 1.68f, BodyScale = 0.012535f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "Nautilus"),
+                        },
+                    };
+                case VehicleId.SubCyclops:
+                    // Cyclops — Subnautica hull (T_Zero_Systems) —
+                    // OBJ 615.81 x 637.47 x 1994.44 units.
+                    return new SubmarineSpec
+                    {
+                        ResourcePath = "Cyclops",
+                        Width = 7.41f, Height = 7.67f, Length = 24.00f,
+                        GroundOffset = 3.84f, BodyScale = 0.012033f,
+                        HasModel = true,
+                        Materials = new SubmarineMaterialSpec[]
+                        {
+                            new SubmarineMaterialSpec(1f, 1f, 1f, 0.35f, 0.5f, "Cyclops"),
                         },
                     };
                 default:

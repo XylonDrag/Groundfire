@@ -1458,6 +1458,96 @@ namespace Groundfire
                     // 5,000,000 flagship, not source data.
                     return new VehicleData(VehicleId.SeaQuest, "SeaQuest",
                         7500000, 44f, 26f, 1.5f, 2000f, 10, "Torpedo", 12f, 1.2f);
+                // 2026-12-08: 20 new submarines (10 realistic + 10
+                // sci-fi, enums 334..353). Prices / stats are
+                // PROPOSED (agent-proposed, not Jesse's decision) —
+                // templated on the Deep subs (SubIno 45000 cr,
+                // SubOkeanos 75000 cr; Torpedo 12 dmg / 1.2 rate;
+                // cargo param ignored — every ship's hold is 2000).
+                // Priced 45,000–150,000 cr: the big boats
+                // (BallisticSub, Nautilus, Cyclops) at the top, the
+                // small DSVs (LowPoly, Yellow Submersible) at the
+                // bottom. All player-drivable, Torpedo-armed.
+                case VehicleId.SubBenFranklin:
+                    // Ben Franklin research submersible (NASA).
+                    return new VehicleData(VehicleId.SubBenFranklin, "Ben Franklin",
+                        60000, 42f, 24f, 1.3f, 900f, 4, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubLowPoly:
+                    // Low-poly DSV (Rudy Phelippeau, CC0).
+                    return new VehicleData(VehicleId.SubLowPoly, "Low Poly Submarine",
+                        45000, 40f, 23f, 1.1f, 750f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubBallistic:
+                    // Ballistic missile submarine (Sketlux, CC0).
+                    return new VehicleData(VehicleId.SubBallistic, "Ballistic Missile Submarine",
+                        150000, 36f, 21f, 0.7f, 2200f, 18, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubType214:
+                    // Type 214 SonWonil attack submarine.
+                    return new VehicleData(VehicleId.SubType214, "Type 214 SonWonil",
+                        120000, 44f, 26f, 1.5f, 1300f, 5, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubKSSIII:
+                    // KSS-III Dosan Ahn Chang-ho (VLS attack submarine).
+                    return new VehicleData(VehicleId.SubKSSIII, "KSS-III Dosan Ahn Chang-ho",
+                        140000, 43f, 25f, 1.4f, 1600f, 6, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubType209:
+                    // Type 209 Jangbogo attack submarine.
+                    return new VehicleData(VehicleId.SubType209, "Type 209 Jangbogo",
+                        110000, 44f, 26f, 1.5f, 1200f, 5, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubPoly1:
+                    // Poly Pizza submarine #1 (U-boat style).
+                    return new VehicleData(VehicleId.SubPoly1, "Poly Submarine 1",
+                        50000, 41f, 23f, 1.2f, 800f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubPoly2:
+                    // Poly Pizza submarine #2.
+                    return new VehicleData(VehicleId.SubPoly2, "Poly Submarine 2",
+                        50000, 41f, 23f, 1.2f, 800f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubPoly3:
+                    // Poly Pizza submarine #3.
+                    return new VehicleData(VehicleId.SubPoly3, "Poly Submarine 3",
+                        50000, 41f, 23f, 1.2f, 800f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubYellowSubmersible:
+                    // Yellow Submersible mini research submersible.
+                    return new VehicleData(VehicleId.SubYellowSubmersible, "Yellow Submersible",
+                        45000, 40f, 23f, 1.1f, 750f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubAtlanticExplorer:
+                    // Atlantic Explorer fictional research submarine.
+                    return new VehicleData(VehicleId.SubAtlanticExplorer, "Atlantic Explorer",
+                        100000, 43f, 25f, 1.4f, 1100f, 4, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubTitanSub:
+                    // NASA NIAC Titan Sub (methane-sea explorer).
+                    return new VehicleData(VehicleId.SubTitanSub, "Titan Sub",
+                        90000, 42f, 24f, 1.3f, 1000f, 4, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubSciFi:
+                    // Sci Fi Submarine (Avishka Induwara).
+                    return new VehicleData(VehicleId.SubSciFi, "Sci-Fi Submarine",
+                        85000, 44f, 26f, 1.6f, 950f, 4, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubConcept:
+                    // Concept Submarine (vova12zx).
+                    return new VehicleData(VehicleId.SubConcept, "Concept Submarine",
+                        95000, 45f, 26f, 1.6f, 1050f, 4, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubSword:
+                    // Sword submarine (Branislav Kubečka).
+                    return new VehicleData(VehicleId.SubSword, "Sword Submarine",
+                        110000, 46f, 27f, 1.8f, 1150f, 5, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubSpiritWalk:
+                    // Spirit Walk steampunk space submarine (nosycat).
+                    return new VehicleData(VehicleId.SubSpiritWalk, "Spirit Walk",
+                        75000, 40f, 23f, 1.1f, 850f, 3, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubUlysses:
+                    // Ulysses (Atlantis: The Lost Empire).
+                    return new VehicleData(VehicleId.SubUlysses, "Ulysses",
+                        130000, 42f, 24f, 1.2f, 1500f, 6, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubUlyssesMiller:
+                    // Ulysses "miller" variant (Atlantis).
+                    return new VehicleData(VehicleId.SubUlyssesMiller, "Ulysses (Miller)",
+                        130000, 42f, 24f, 1.2f, 1500f, 6, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubNautilus:
+                    // Nautilus — Jules Verne.
+                    return new VehicleData(VehicleId.SubNautilus, "Nautilus",
+                        150000, 41f, 24f, 1.1f, 2000f, 10, "Torpedo", 12f, 1.2f);
+                case VehicleId.SubCyclops:
+                    // Cyclops — Subnautica RC submarine hull.
+                    return new VehicleData(VehicleId.SubCyclops, "Cyclops",
+                        150000, 38f, 22f, 0.9f, 2100f, 12, "Torpedo", 12f, 1.2f);
                 // 2026-12-01 spacecommander variants: 23 colour variants
                 // (enums 222..244). Each copies its base hull's stats and
                 // price EXACTLY, changing only the id and the suffixed

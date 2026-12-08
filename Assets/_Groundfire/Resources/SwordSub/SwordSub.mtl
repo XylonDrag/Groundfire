@@ -1,0 +1,5 @@
+newmtl SWORD_submarine_Baked_0
+Kd 1.0000 1.0000 1.0000
+map_Kd SwordSub.png
+illum 2
+

@@ -3692,6 +3692,601 @@ namespace Groundfire
                         new Vector3(-0.93f, 0.18f, -6.75f),
                     },
                     };
+                // 2026-12-08: 20 new submarines (enums 334..353) —
+                // mounts derived from each spec's dims with the Deep
+                // submarines' own proportions (verified against
+                // SubIno / SubOkeanos / SeaQuest): primaries at
+                // ±0.25W / 0.55H / 0.45L, secondaries at ±0.20W /
+                // 0.65H / 0.25L, turrets at 0.80H / 0.15L and -0.25L,
+                // engine at 0.45H / -0.50L, exhaust at ±0.30W / 0.06
+                // / ±0.25L. Exhaust count follows the Deep narrow /
+                // wide rule (W/L < 0.6: 2 rear jets only; >= 0.6:
+                // front + rear pairs) — only LowPolySub and
+                // ConceptSub are wide enough for four.
+                case VehicleId.SubBenFranklin:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.43f, 4.28f, 6.75f),
+                            new Vector3(-1.43f, 4.28f, 6.75f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.15f, 5.05f, 3.75f),
+                            new Vector3(-1.15f, 5.05f, 3.75f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 6.22f, 2.25f),
+                            new Vector3(0.00f, 6.22f, -3.75f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.50f, -7.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.72f, 0.06f, -3.75f),
+                            new Vector3(-1.72f, 0.06f, -3.75f),
+                        },
+                    };
+                case VehicleId.SubLowPoly:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.33f, 3.93f, 4.05f),
+                            new Vector3(-2.33f, 3.93f, 4.05f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.87f, 4.64f, 2.25f),
+                            new Vector3(-1.87f, 4.64f, 2.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.71f, 1.35f),
+                            new Vector3(0.00f, 5.71f, -2.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.21f, -4.50f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.80f, 0.06f, 2.25f),
+                            new Vector3(-2.80f, 0.06f, 2.25f),
+                            new Vector3(2.80f, 0.06f, -2.25f),
+                            new Vector3(-2.80f, 0.06f, -2.25f),
+                        },
+                    };
+                case VehicleId.SubBallistic:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.15f, 4.61f, 12.15f),
+                            new Vector3(-1.15f, 4.61f, 12.15f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.92f, 5.44f, 6.75f),
+                            new Vector3(-0.92f, 5.44f, 6.75f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 6.70f, 4.05f),
+                            new Vector3(0.00f, 6.70f, -6.75f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.77f, -13.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.38f, 0.06f, -6.75f),
+                            new Vector3(-1.38f, 0.06f, -6.75f),
+                        },
+                    };
+                case VehicleId.SubType214:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.72f, 4.63f, 10.80f),
+                            new Vector3(-0.72f, 4.63f, 10.80f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.58f, 5.47f, 6.00f),
+                            new Vector3(-0.58f, 5.47f, 6.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 6.74f, 3.60f),
+                            new Vector3(0.00f, 6.74f, -6.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.79f, -12.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.87f, 0.06f, -6.00f),
+                            new Vector3(-0.87f, 0.06f, -6.00f),
+                        },
+                    };
+                case VehicleId.SubKSSIII:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.78f, 3.71f, 11.70f),
+                            new Vector3(-0.78f, 3.71f, 11.70f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.62f, 4.39f, 6.50f),
+                            new Vector3(-0.62f, 4.39f, 6.50f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.40f, 3.90f),
+                            new Vector3(0.00f, 5.40f, -6.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.04f, -13.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.93f, 0.06f, -6.50f),
+                            new Vector3(-0.93f, 0.06f, -6.50f),
+                        },
+                    };
+                case VehicleId.SubType209:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.03f, 3.81f, 9.90f),
+                            new Vector3(-1.03f, 3.81f, 9.90f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.82f, 4.51f, 5.50f),
+                            new Vector3(-0.82f, 4.51f, 5.50f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.55f, 3.30f),
+                            new Vector3(0.00f, 5.55f, -5.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.12f, -11.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.23f, 0.06f, -5.50f),
+                            new Vector3(-1.23f, 0.06f, -5.50f),
+                        },
+                    };
+                case VehicleId.SubPoly1:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.60f, 1.73f, 5.40f),
+                            new Vector3(-0.60f, 1.73f, 5.40f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.48f, 2.05f, 3.00f),
+                            new Vector3(-0.48f, 2.05f, 3.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.52f, 1.80f),
+                            new Vector3(0.00f, 2.52f, -3.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.42f, -6.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.72f, 0.06f, -3.00f),
+                            new Vector3(-0.72f, 0.06f, -3.00f),
+                        },
+                    };
+                case VehicleId.SubPoly2:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.78f, 2.82f, 5.40f),
+                            new Vector3(-0.78f, 2.82f, 5.40f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.62f, 3.33f, 3.00f),
+                            new Vector3(-0.62f, 3.33f, 3.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 4.10f, 1.80f),
+                            new Vector3(0.00f, 4.10f, -3.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.31f, -6.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.93f, 0.06f, -3.00f),
+                            new Vector3(-0.93f, 0.06f, -3.00f),
+                        },
+                    };
+                case VehicleId.SubPoly3:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.38f, 4.48f, 5.40f),
+                            new Vector3(-1.38f, 4.48f, 5.40f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.10f, 5.30f, 3.00f),
+                            new Vector3(-1.10f, 5.30f, 3.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 6.52f, 1.80f),
+                            new Vector3(0.00f, 6.52f, -3.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.67f, -6.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.66f, 0.06f, -3.00f),
+                            new Vector3(-1.66f, 0.06f, -3.00f),
+                        },
+                    };
+                case VehicleId.SubYellowSubmersible:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.06f, 1.87f, 3.60f),
+                            new Vector3(-1.06f, 1.87f, 3.60f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.85f, 2.21f, 2.00f),
+                            new Vector3(-0.85f, 2.21f, 2.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.72f, 1.20f),
+                            new Vector3(0.00f, 2.72f, -2.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.53f, -4.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.27f, 0.06f, -2.00f),
+                            new Vector3(-1.27f, 0.06f, -2.00f),
+                        },
+                    };
+                case VehicleId.SubAtlanticExplorer:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.80f, 4.00f, 8.10f),
+                            new Vector3(-1.80f, 4.00f, 8.10f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.44f, 4.73f, 4.50f),
+                            new Vector3(-1.44f, 4.73f, 4.50f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.82f, 2.70f),
+                            new Vector3(0.00f, 5.82f, -4.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.27f, -9.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.16f, 0.06f, -4.50f),
+                            new Vector3(-2.16f, 0.06f, -4.50f),
+                        },
+                    };
+                case VehicleId.SubTitanSub:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.62f, 2.42f, 7.20f),
+                            new Vector3(-0.62f, 2.42f, 7.20f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.50f, 2.86f, 4.00f),
+                            new Vector3(-0.50f, 2.86f, 4.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.52f, 2.40f),
+                            new Vector3(0.00f, 3.52f, -4.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.98f, -8.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.75f, 0.06f, -4.00f),
+                            new Vector3(-0.75f, 0.06f, -4.00f),
+                        },
+                    };
+                case VehicleId.SubSciFi:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.82f, 3.80f, 7.20f),
+                            new Vector3(-1.82f, 3.80f, 7.20f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.46f, 4.49f, 4.00f),
+                            new Vector3(-1.46f, 4.49f, 4.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.52f, 2.40f),
+                            new Vector3(0.00f, 5.52f, -4.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.11f, -8.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.18f, 0.06f, -4.00f),
+                            new Vector3(-2.18f, 0.06f, -4.00f),
+                        },
+                    };
+                case VehicleId.SubConcept:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(3.08f, 1.91f, 8.10f),
+                            new Vector3(-3.08f, 1.91f, 8.10f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.47f, 2.26f, 4.50f),
+                            new Vector3(-2.47f, 2.26f, 4.50f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.78f, 2.70f),
+                            new Vector3(0.00f, 2.78f, -4.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.56f, -9.00f),
+                        },
+                        // 4 underside jets (wide hull — front + rear pairs).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.70f, 0.06f, 4.50f),
+                            new Vector3(-3.70f, 0.06f, 4.50f),
+                            new Vector3(3.70f, 0.06f, -4.50f),
+                            new Vector3(-3.70f, 0.06f, -4.50f),
+                        },
+                    };
+                case VehicleId.SubSword:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.42f, 6.55f, 9.00f),
+                            new Vector3(-2.42f, 6.55f, 9.00f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.93f, 7.75f, 5.00f),
+                            new Vector3(-1.93f, 7.75f, 5.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 9.53f, 3.00f),
+                            new Vector3(0.00f, 9.53f, -5.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 5.36f, -10.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.90f, 0.06f, -5.00f),
+                            new Vector3(-2.90f, 0.06f, -5.00f),
+                        },
+                    };
+                case VehicleId.SubSpiritWalk:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.77f, 1.87f, 6.30f),
+                            new Vector3(-0.77f, 1.87f, 6.30f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.62f, 2.22f, 3.50f),
+                            new Vector3(-0.62f, 2.22f, 3.50f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.73f, 2.10f),
+                            new Vector3(0.00f, 2.73f, -3.50f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.53f, -7.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.93f, 0.06f, -3.50f),
+                            new Vector3(-0.93f, 0.06f, -3.50f),
+                        },
+                    };
+                case VehicleId.SubUlysses:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.66f, 2.23f, 11.25f),
+                            new Vector3(-2.66f, 2.23f, 11.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.13f, 2.63f, 6.25f),
+                            new Vector3(-2.13f, 2.63f, 6.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.24f, 3.75f),
+                            new Vector3(0.00f, 3.24f, -6.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.82f, -12.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.19f, 0.06f, -6.25f),
+                            new Vector3(-3.19f, 0.06f, -6.25f),
+                        },
+                    };
+                case VehicleId.SubUlyssesMiller:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.67f, 2.25f, 11.25f),
+                            new Vector3(-2.67f, 2.25f, 11.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.14f, 2.66f, 6.25f),
+                            new Vector3(-2.14f, 2.66f, 6.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.28f, 3.75f),
+                            new Vector3(0.00f, 3.28f, -6.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.84f, -12.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.20f, 0.06f, -6.25f),
+                            new Vector3(-3.20f, 0.06f, -6.25f),
+                        },
+                    };
+                case VehicleId.SubNautilus:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.10f, 1.85f, 11.25f),
+                            new Vector3(-1.10f, 1.85f, 11.25f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.88f, 2.19f, 6.25f),
+                            new Vector3(-0.88f, 2.19f, 6.25f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 2.70f, 3.75f),
+                            new Vector3(0.00f, 2.70f, -6.25f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 1.52f, -12.50f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.31f, 0.06f, -6.25f),
+                            new Vector3(-1.31f, 0.06f, -6.25f),
+                        },
+                    };
+                case VehicleId.SubCyclops:
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.85f, 4.22f, 10.80f),
+                            new Vector3(-1.85f, 4.22f, 10.80f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.48f, 4.99f, 6.00f),
+                            new Vector3(-1.48f, 4.99f, 6.00f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 6.14f, 3.60f),
+                            new Vector3(0.00f, 6.14f, -6.00f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.00f, 3.45f, -12.00f),
+                        },
+                        // 2 underside jets (narrow hull — rear pair only).
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(2.22f, 0.06f, -6.00f),
+                            new Vector3(-2.22f, 0.06f, -6.00f),
+                        },
+                    };
                 case VehicleId.SCHawk:
                     return new HardpointSet
                     {

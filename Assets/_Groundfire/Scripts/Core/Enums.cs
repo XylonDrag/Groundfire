@@ -302,7 +302,21 @@ namespace Groundfire
         TLoth = 330,
         Spitfire = 331,
         ShadowScout = 332,
-        Tinashi = 333 }
+        Tinashi = 333,
+        // 2026-12-08: 20 new submarines (10 realistic + 10 sci-fi)
+        // APPENDED (never insert - the int values are stored in
+        // saves). IDs 334..353, in list order (R1..R10, S1..S10).
+        // 300..319 were NOT free: TumblerCanon = 300 and the
+        // Babylon 5 ships took 301..333 (build #267), so the next
+        // free id after B5 (334) is used. Next free id after this
+        // is 354.
+        SubBenFranklin = 334, SubLowPoly = 335, SubBallistic = 336,
+        SubType214 = 337, SubKSSIII = 338, SubType209 = 339,
+        SubPoly1 = 340, SubPoly2 = 341, SubPoly3 = 342,
+        SubYellowSubmersible = 343, SubAtlanticExplorer = 344,
+        SubTitanSub = 345, SubSciFi = 346, SubConcept = 347,
+        SubSword = 348, SubSpiritWalk = 349, SubUlysses = 350,
+        SubUlyssesMiller = 351, SubNautilus = 352, SubCyclops = 353 }
 
     public static class WorldData
     {

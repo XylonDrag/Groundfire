@@ -1,0 +1,41 @@
+newmtl InsideHull_0
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl Lights_1
+Kd 1.0000 1.0000 1.0000
+Ke 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl OutsideDetails01_2
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl OutsideDetails02_3
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl TransparentItems_4
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl Interior02_5
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl LowerHull_6
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+
+newmtl UpperHull_001_7
+Kd 1.0000 1.0000 1.0000
+map_Kd AtlanticExplorer.png
+illum 2
+

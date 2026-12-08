@@ -1,0 +1,5 @@
+newmtl Cube_Baked_0
+Kd 1.0000 1.0000 1.0000
+map_Kd SciFiSub.png
+illum 2
+

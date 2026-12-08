@@ -1,0 +1,80 @@
+newmtl MI_GlassClear01_0
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Blue_1
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_unique_SM_Prop1_2
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Blue_unique_SM_Prop2_3
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_unique_SM_Prop2_4
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Blue_unique_SM_Prop3_5
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_unique_SM_Prop3_6
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_GlassClear01_unique_SM_SectionA01_7
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_unique_SM_SectionB01_8
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticMatte01Yellow_unique_SM_SectionB01_9
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_unique_SM_SectionC01_10
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticMatte01Yellow_unique_SM_SectionC01_11
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_MetalChromeClean01_12
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_MetalChromeClean01_unique_SM_Shafts01_13
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticGlossy01Black_14
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+
+newmtl MI_PlasticMatte01Yellow_15
+Kd 1.0000 1.0000 1.0000
+map_Kd ConceptSub.png
+illum 2
+

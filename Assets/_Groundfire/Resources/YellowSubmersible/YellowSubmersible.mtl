@@ -1,0 +1,20 @@
+newmtl Sub_0
+Kd 1.0000 1.0000 1.0000
+map_Kd YellowSubmersible.png
+illum 2
+
+newmtl Glass_1
+Kd 1.0000 1.0000 1.0000
+map_Kd YellowSubmersible.png
+illum 2
+
+newmtl Lights_2
+Kd 1.0000 1.0000 1.0000
+map_Kd YellowSubmersible.png
+illum 2
+
+newmtl Prop_3
+Kd 1.0000 1.0000 1.0000
+map_Kd YellowSubmersible.png
+illum 2
+

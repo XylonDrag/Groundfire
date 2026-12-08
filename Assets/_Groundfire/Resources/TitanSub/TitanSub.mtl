@@ -1,0 +1,7 @@
+newmtl TitanSubMat
+Ka 0.4 0.4 0.4
+Kd 0.8200 0.8300 0.8500
+Ks 0.3 0.3 0.3
+Ns 40.0
+map_Kd TitanSub.png
+illum 2

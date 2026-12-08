@@ -996,7 +996,13 @@ namespace Groundfire
                 // because the Sub members live only in the staged
                 // submarine patches, not in the tree yet. SeaQuest = 221
                 // (2026-12-01) is a submarine too — excluded by name.
-                if (((int)id >= 204 && (int)id <= 214) || id == VehicleId.SeaQuest)
+                // 2026-12-08: the 20 new submarines (enums 334..353)
+                // are player-drivable only too — same exclusion, by
+                // range. (The hostile water-NPC roster is the separate
+                // WaterVehicleIds list — the 11 Deep subs only; the
+                // 20 new ones are NOT added there.)
+                if (((int)id >= 204 && (int)id <= 214) || id == VehicleId.SeaQuest
+                    || ((int)id >= 334 && (int)id <= 353))
                 {
                     continue;
                 }

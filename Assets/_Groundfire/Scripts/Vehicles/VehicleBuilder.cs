@@ -2719,11 +2719,16 @@ namespace Groundfire
                 GameObject body = new GameObject("Body");
                 body.transform.SetParent(root.transform, false);
                 body.transform.localPosition = new Vector3(0f, spec.GroundOffset, 0f);
-                body.transform.localScale = Vector3.one;
+                // 2026-12-08: the 20 new submarines are Arwing-scale
+                // OBJs (1994.4448 nose-to-tail) — BodyScale brings
+                // them to real metres (DeLorean / Crash Drive 2
+                // pattern). Deep / SeaQuest OBJs are already in
+                // metres (BodyScale 1.0f), so this is a no-op for them.
+                body.transform.localScale = new Vector3(spec.BodyScale, spec.BodyScale, spec.BodyScale);
                 MeshFilter filter = body.AddComponent<MeshFilter>();
                 filter.mesh = mesh;
                 MeshRenderer renderer = body.AddComponent<MeshRenderer>();
-                renderer.sharedMaterials = BuildSubmarineMaterials(id, spec);
+                renderer.sharedMaterials = BuildSubmarineMaterials(id, spec, mesh.subMeshCount);
             }
             else
             {
@@ -2746,8 +2751,21 @@ namespace Groundfire
         /// (deep_ref/work/cls/ag.txt: setMaterial(null)), so the subs render
         /// diffuse-only. #108's shininess-128 gloss was wrong).
         /// Mirrors BuildGof2ShipMaterials.
+        ///
+        /// 2026-12-08: the 20 new submarines carry ONE atlas material
+        /// in their spec but their OBJs have 1–23 usemtl groups, all
+        /// UV-mapped into the one atlas — so the spec material is
+        /// replicated to every submesh (the Crash Drive 2 pattern),
+        /// instead of leaving the extra submeshes material-less.
+        /// METALLIC CAP (the Magic School Bus / imported-vehicle
+        /// precedent: the runtime world has no reflection probes, so
+        /// a high metallic reads almost black — capped at 0.6 like
+        /// every other imported-vehicle builder): the converter's
+        /// 1.00 metallic default (Type209 / KSSIII, source lacks a
+        /// metallicFactor) can never reach the game. The new specs
+        /// already carry 0.35; the cap is the backstop.
         /// </summary>
-        private static Material[] BuildSubmarineMaterials(VehicleId id, SubmarineSpec spec)
+        private static Material[] BuildSubmarineMaterials(VehicleId id, SubmarineSpec spec, int subMeshCount)
         {
             Shader shader = FindLitShader();
             if (shader == null)
@@ -2755,10 +2773,11 @@ namespace Groundfire
                 Debug.LogError("[VehicleBuilder] No usable shader found for submarine " + id + ".");
                 return new Material[0];
             }
-            Material[] mats = new Material[spec.Materials.Length];
-            for (int i = 0; i < spec.Materials.Length; i++)
+            int count = Mathf.Max(1, subMeshCount);
+            Material[] mats = new Material[count];
+            for (int i = 0; i < count; i++)
             {
-                SubmarineMaterialSpec s = spec.Materials[i];
+                SubmarineMaterialSpec s = spec.Materials[Mathf.Min(i, spec.Materials.Length - 1)];
                 Material mat = new Material(shader);
                 mat.SetColor("_BaseColor", new Color(s.R, s.G, s.B));
                 if (!string.IsNullOrEmpty(s.BaseTexture))
@@ -2769,7 +2788,7 @@ namespace Groundfire
                         mat.SetTexture("_BaseMap", diffuse);
                     }
                 }
-                mat.SetFloat("_Metallic", s.Metallic);
+                mat.SetFloat("_Metallic", Mathf.Min(s.Metallic, 0.6f));
                 mat.SetFloat("_Smoothness", s.Smoothness);
                 mats[i] = mat;
             }

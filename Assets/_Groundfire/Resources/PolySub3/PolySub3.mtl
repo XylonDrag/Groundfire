@@ -1,0 +1,15 @@
+newmtl _crayfishdiffuse_0
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub3.png
+illum 2
+
+newmtl m_03___Default_1
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub3.png
+illum 2
+
+newmtl m_02___Default_2
+Kd 1.0000 1.0000 1.0000
+map_Kd PolySub3.png
+illum 2
+

@@ -1,0 +1,10 @@
+newmtl m_214_hull_0
+Kd 1.0000 1.0000 1.0000
+map_Kd Type214.png
+illum 2
+
+newmtl m_214_Window_1
+Kd 1.0000 1.0000 1.0000
+map_Kd Type214.png
+illum 2
+
