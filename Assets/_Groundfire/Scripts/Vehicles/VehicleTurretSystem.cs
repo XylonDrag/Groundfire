@@ -250,6 +250,14 @@ namespace Groundfire
             head.transform.SetParent(transform, false);
             head.transform.localPosition = mount;
             head.transform.localRotation = Quaternion.identity;
+            // 2026-12-08 (Jesse): turret 25% smaller — the whole
+            // head (base + gun pivot + muzzle) scales 0.75x, so
+            // every turret on every ship shrinks uniformly toward
+            // its mount. No per-ship turret scale exists, so this
+            // is global. Mount position, yaw tracking (a rotation)
+            // and the tracer/flash (world-space, read from the
+            // muzzle tip) are unaffected.
+            head.transform.localScale = Vector3.one * 0.75f;
 
             // Build #155 (2026-12-05, Jesse): the equipped turret's
             // own source-game mesh + texture (TurretModelCatalogue)
