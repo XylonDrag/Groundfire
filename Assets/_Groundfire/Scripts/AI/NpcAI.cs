@@ -904,6 +904,166 @@ namespace Groundfire
             SetupOrbit();
         }
 
+        // --- proximity NPCs (build #257) ---
+        // Jesse, SETTLED 2026-12-08 01:17–01:18 EST: in ALL
+        // worlds, NPCs randomly fly (air/space), drive (land),
+        // or dive (underwater) NEAR THE USER and MAKE PASSES —
+        // they approach and fly/drive/dive PAST the user and
+        // continue on, rather than hovering or circling in
+        // place. A proximity NPC steers toward a pass target on
+        // the far side of the player's CURRENT position; on
+        // arrival it either loops back for another pass (50%)
+        // or disperses (50% — Despawn, and the spawner's top-up
+        // tick re-seeds the slot after the 20 s gate). The
+        // numbers (300 m bubble, 30–60 m closest approach,
+        // 50/50) are PROPOSALS from the #260 design §6.5, not
+        // Jesse's words. Passes only run in Wander — a hostile
+        // proximity NPC fights exactly like any NPC (Chase /
+        // Attack) and resumes passing if it drops back to
+        // Wander. Set once by NpcSpawner right after Setup
+        // (after MarkSpaceNpc for a space passer), via
+        // MarkProximityNpc.
+        public bool IsProximityNpc { get; private set; }
+
+        private Vector3 proximityPassTarget;
+        private bool proximityHasPass;
+        private const float ProximityPassArriveDistance = 40f;
+
+        /// <summary>
+        /// 2026-12-08 (build #257): flag this NPC as a
+        /// proximity passer and pick its first pass target
+        /// (relative to the player's current position). Call
+        /// right after Setup (after MarkSpaceNpc for a space
+        /// passer), before the first Update runs.
+        /// </summary>
+        public void MarkProximityNpc()
+        {
+            IsProximityNpc = true;
+            PickProximityPass();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): pick the far end of the
+        /// next pass — a point on the far side of the player,
+        /// 300 m out (the bubble radius), with a fresh random
+        /// 30–60 m lateral offset, so the straight line from
+        /// here to the target passes the player at 30–60 m.
+        /// Flyers hold their current altitude (space passers:
+        /// the player's altitude, clamped to the space box);
+        /// divers hold the player's depth (clamped to the dive
+        /// band); drivers ignore y (ground follow). A null
+        /// player (no vehicle yet) leaves the pass unset — the
+        /// next UpdateProximityPass retries once the player is
+        /// acquired.
+        /// </summary>
+        private void PickProximityPass()
+        {
+            if (playerTransform == null)
+            {
+                proximityHasPass = false;
+                return;
+            }
+            Vector3 playerPos = playerTransform.position;
+            Vector3 flatToPlayer = playerPos - transform.position;
+            flatToPlayer.y = 0f;
+            if (flatToPlayer.sqrMagnitude < 0.01f)
+            {
+                flatToPlayer = new Vector3(1f, 0f, 0f);
+            }
+            flatToPlayer.Normalize();
+            Vector3 perp = new Vector3(-flatToPlayer.z, 0f, flatToPlayer.x);
+            // Keep the NPC's current side: the pass line from
+            // here to the target then passes the player at
+            // ~(L1+L2)/2 — 30–60 m when both laterals share a
+            // sign. A fresh random sign could put the line
+            // through the player (0 m) when the two cancel.
+            Vector3 toNpc = transform.position - playerPos;
+            toNpc.y = 0f;
+            float currentLateral = Vector3.Dot(toNpc, perp);
+            float lateral = UnityEngine.Random.Range(
+                NpcSpawner.ProximityPassClosestMin, NpcSpawner.ProximityPassClosestMax)
+                * (currentLateral >= 0f ? 1f : -1f);
+            // Continue PAST the player: the target is one bubble
+            // radius beyond them in the NPC-to-player direction.
+            Vector3 target = playerPos + flatToPlayer * NpcSpawner.ProximityBubbleRadius
+                + perp * lateral;
+            if (IsWater)
+            {
+                target.y = Mathf.Clamp(playerPos.y, WaterDiveBottomY, WaterDiveTopY);
+            }
+            else if (IsSpaceNpc)
+            {
+                target.y = Mathf.Clamp(playerPos.y, SpaceRoamMinY, SpaceRoamMaxY);
+            }
+            else if (IsFlyer)
+            {
+                target.y = transform.position.y;
+            }
+            proximityPassTarget = target;
+            proximityHasPass = true;
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): the pass movement — steer
+        /// toward the pass target with the medium's own
+        /// steering (MoveAirToPoint for flyers incl. space,
+        /// MoveWaterToPoint for divers, MoveInDirection for
+        /// drivers) and finish the pass on arrival: 50%
+        /// loop-back (a fresh pass from wherever the player is
+        /// now) / 50% disperse (Despawn — the spawner re-seeds
+        /// the slot after the 20 s gate). The clamps inside the
+        /// steering calls keep the passer in its world's
+        /// bounds; the spawner's top-up tick drops it if the
+        /// player changes medium or outruns it.
+        /// </summary>
+        private void UpdateProximityPass(float dt)
+        {
+            if (!proximityHasPass)
+            {
+                PickProximityPass();
+                if (!proximityHasPass)
+                {
+                    return;
+                }
+            }
+            float speed = flinchTimer > 0f ? cruiseSpeed * 0.5f : cruiseSpeed;
+            if (IsWater)
+            {
+                MoveWaterToPoint(proximityPassTarget, speed, dt);
+                if (Vector3.Distance(transform.position, proximityPassTarget) < ProximityPassArriveDistance)
+                {
+                    ProximityPassComplete();
+                }
+                return;
+            }
+            if (IsFlyer)
+            {
+                MoveAirToPoint(proximityPassTarget, speed, dt);
+                if (FlatDistance(transform.position, proximityPassTarget) < ProximityPassArriveDistance)
+                {
+                    ProximityPassComplete();
+                }
+                return;
+            }
+            Vector3 flatToTarget = proximityPassTarget - transform.position;
+            flatToTarget.y = 0f;
+            MoveInDirection(flatToTarget, speed, dt, true);
+            if (FlatDistance(transform.position, proximityPassTarget) < ProximityPassArriveDistance)
+            {
+                ProximityPassComplete();
+            }
+        }
+
+        private void ProximityPassComplete()
+        {
+            if (UnityEngine.Random.value < 0.5f)
+            {
+                PickProximityPass();
+                return;
+            }
+            Despawn();
+        }
+
         /// <summary>
         /// 2026-12-05 (build #149 — Void homeworld): makes this
         /// NPC hostile from spawn — the Void rule (Jesse: ALL
@@ -1264,6 +1424,28 @@ namespace Groundfire
             // like a hostile's.
             if (IsPolice || wasHostile || IsPracticeTarget)
             {
+                SyncHealth();
+                return;
+            }
+
+            // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+            // SETTLED 2026-12-08 00:55 EST: "If the player shoots
+            // them, they turn hostile."): a FIRST hit on a neutral
+            // pirate NPC breaks the deal — ALL pirate NPCs turn
+            // hostile at once (TriggerPirateHostility), not just
+            // this one after 3 hits. The 3-hit rule below never
+            // runs for a pirate: the bribe rule overrides it.
+            // The hook fires whether the bribe is still pending
+            // or already paid (shooting breaks the deal either
+            // way); it cannot fire twice (TriggerPirateHostility
+            // is idempotent, and a hostile NPC returns early
+            // above). A moon / practice / police NPC never
+            // reaches here, and a non-Pirate NPC's OwningSpawner
+            // is never the Pirate instance.
+            if (OwningSpawner != null && OwningSpawner.World == WorldId.Pirate
+                && !OwningSpawner.PirateHostile)
+            {
+                OwningSpawner.TriggerPirateHostility();
                 SyncHealth();
                 return;
             }
@@ -1745,7 +1927,22 @@ namespace Groundfire
                         shotTimer = 0f;
                         break;
                     }
-                    if (IsMoonNpc)
+                    // 2026-12-08 (build #257 — proximity NPCs,
+                    // Jesse, 2026-12-08 01:17–01:18 EST): a
+                    // proximity NPC makes passes past the player
+                    // (UpdateProximityPass) instead of any land /
+                    // air / water wander. Combat is untouched:
+                    // this branch only runs in Wander, after the
+                    // faction-hostility / defence / cloak-resume
+                    // checks above, so a hostile proximity NPC
+                    // fights (Chase) and a defending one defends,
+                    // and either resumes passing when it drops
+                    // back to Wander.
+                    if (IsProximityNpc)
+                    {
+                        UpdateProximityPass(dt);
+                    }
+                    else if (IsMoonNpc)
                     {
                         UpdateMoonLoop(dt);
                     }

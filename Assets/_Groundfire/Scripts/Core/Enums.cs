@@ -30,7 +30,7 @@ namespace Groundfire
     // 2026-12-02 (Jesse: galaxy map — Terran + Vossk homeworlds,
     // build 16 world layer): the homeworld a town belongs to.
     // Terran is 0, so old saves (no world field) read as Terran.
-    public enum WorldId { Terran, Vossk, Void, Mars }
+    public enum WorldId { Terran, Vossk, Void, Mars, Nivelian, Midorian, Pirate }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -40,7 +40,7 @@ namespace Groundfire
     // 43. No Vossk town exists in the world yet (builds 2a/2b build
     // the copy) — the values exist now so the world layer, save
     // field and destination lists can be written against them.
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth }
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth, NivelianNehebru, NivelianKatashan, NivelianVelar, NivelianOilRig, NivelianSkyStation, NivelianWaterStation, NivelianWaterStationNorth, NivelianWaterStationEast, NivelianWaterStationWest, NivelianDeepStationNorth, NivelianDeepStationEast, NivelianDeepStationWest, NivelianDeepStationSouth, NivelianDeepStationAbyss, NivelianSylvara, NivelianAzzurra, NivelianCaelum, NivelianNivara, NivelianThalassa, NivelianMineCentral, NivelianMineWestDrift, NivelianMineEastDrift, MidorianVarHastra, MidorianSaoNoma, MidorianAurum, MidorianOilRig, MidorianSkyStation, MidorianWaterStation, MidorianWaterStationNorth, MidorianWaterStationEast, MidorianWaterStationWest, MidorianDeepStationNorth, MidorianDeepStationEast, MidorianDeepStationWest, MidorianDeepStationSouth, MidorianDeepStationAbyss, MidorianSolara, MidorianHelios, MidorianCitrine, MidorianTopaz, MidorianSaffron, MidorianMineCentral, MidorianMineWestDrift, MidorianMineEastDrift, PirateJackSparrow, PirateDaveyJones, PirateOneEyedWillie, PirateCaptainHook, PirateBlackbeard, PirateCaptainKidd, PirateAnneBonny, PirateHenryMorgan, PirateLongJohnSilver, PirateCaptainFlint, PirateHectorBarbossa, PirateDreadPirateRoberts, PirateCalicoJack, PirateBartholomewRoberts, PirateMaryRead, PirateEdwardLow, PirateOilRig, PirateSkyStation, PirateWaterStation, PirateWaterStationNorth, PirateWaterStationEast, PirateWaterStationWest, PirateDeepStationNorth, PirateDeepStationEast, PirateDeepStationWest, PirateDeepStationSouth, PirateDeepStationAbyss, PirateMineCentral, PirateMineWestDrift, PirateMineEastDrift }
 
     // 2026-12-07 (build #253 — Jesse: more stations under the
     // water, spread out into the ocean): 12 new underwater
@@ -299,6 +299,25 @@ namespace Groundfire
         public static readonly Vector3 FrostholmPos = new Vector3(-2000f, 12f, 2000f);
         public static readonly Vector3 StonepeakPos = new Vector3(2070f, 38f, 2270f);
 
+        // 2026-12-08 (build #257, Jesse): the Pirate Home World
+        // has SIXTEEN ground towns, not 8 — the Terran template's
+        // 8 ground-town positions cover the first 8 pirate towns
+        // (Jack Sparrow..Henry Morgan), and these 8 extra positions
+        // spread the other 8 (Long John Silver..Edward Low) across
+        // the land rect so the 16 towns connect by intersecting
+        // roads. Y values follow the region the position sits in
+        // (Forest -7, Savanna -1, Jungle -1, Winter 12); the
+        // TownBuilder flattens terrain near each town, as for the
+        // Terran towns.
+        public static readonly Vector3 PirateLongJohnSilverPos = new Vector3(-1500f, -7f, -300f);
+        public static readonly Vector3 PirateCaptainFlintPos = new Vector3(1500f, -1f, -300f);
+        public static readonly Vector3 PirateHectorBarbossaPos = new Vector3(-1500f, -7f, 1200f);
+        public static readonly Vector3 PirateDreadPirateRobertsPos = new Vector3(1500f, -1f, 1200f);
+        public static readonly Vector3 PirateCalicoJackPos = new Vector3(-1000f, 12f, 2500f);
+        public static readonly Vector3 PirateBartholomewRobertsPos = new Vector3(1000f, 12f, 2500f);
+        public static readonly Vector3 PirateMaryReadPos = new Vector3(-2500f, -7f, 1000f);
+        public static readonly Vector3 PirateEdwardLowPos = new Vector3(2500f, -1f, 1000f);
+
         public static readonly Vector3 PlayerSpawn = new Vector3(-580f, 12f, -580f);
 
         // 2026-11-30: station positions (OceanBuilder layout).
@@ -398,6 +417,30 @@ namespace Groundfire
         // not the enum).
         public const int MarsTownOffset = 66;
 
+        // 2026-12-08 (Jesse — build #257, three new worlds): the
+        // Nivelian Home World is the whole Terran world copied
+        // +80,000 m on X, Midorian +100,000 m, Pirate +120,000 m —
+        // the same +20,000 m step again past Mars. Every new-world
+        // position = Terran position + its offset.
+        public const float NivelianOffsetX = 80000f;
+        public static readonly Vector3 NivelianOffset = new Vector3(NivelianOffsetX, 0f, 0f);
+        public const float MidorianOffsetX = 100000f;
+        public static readonly Vector3 MidorianOffset = new Vector3(MidorianOffsetX, 0f, 0f);
+        public const float PirateOffsetX = 120000f;
+        public static readonly Vector3 PirateOffset = new Vector3(PirateOffsetX, 0f, 0f);
+        // First TownId value of each new world: Nivelian 100,
+        // Midorian 122, Pirate 144. Nivelian/Midorian take the
+        // standard 22-slot block (8 ground towns + OilRig +
+        // SkyStation + 9 water/deep + 3 dormant mine slots, same
+        // order as Terran). Pirate takes a 30-slot block (16 ground
+        // towns 144-159 + OilRig 160 + SkyStation 161 + 9
+        // water/deep 162-170 + 3 dormant mine slots 171-173) —
+        // the #260 proposal, used here so the 16 pirate towns fit.
+        // Total TownIds 174 (0-173).
+        public const int NivelianTownOffset = 100;
+        public const int MidorianTownOffset = 122;
+        public const int PirateTownOffset = 144;
+
         // The world a town belongs to: towns 0-21 are Terran,
         // 22-43 are the Vossk mirror, 44-65 the Void mirror,
         // 66-87 the Mars mirror (same order).
@@ -411,6 +454,14 @@ namespace Groundfire
             // are appended in order and never move.)
             if (town >= TownId.WaterStationFarNorth && town <= TownId.DeepStationFarSouth) return WorldId.Terran;
             if (town >= TownId.VosskWaterStationFarNorth && town <= TownId.VosskDeepStationFarSouth) return WorldId.Vossk;
+            // 2026-12-08 (build #257): the three new worlds take
+            // TownIds 100-173 — Nivelian 100-121, Midorian 122-143,
+            // Pirate 144-173 (30-slot block). Explicit cases first,
+            // like the #253 stations above, so the range rule below
+            // (which would read them as Mars) never fires.
+            if (town >= TownId.NivelianNehebru && town <= TownId.NivelianMineEastDrift) return WorldId.Nivelian;
+            if (town >= TownId.MidorianVarHastra && town <= TownId.MidorianMineEastDrift) return WorldId.Midorian;
+            if (town >= TownId.PirateJackSparrow && town <= TownId.PirateMineEastDrift) return WorldId.Pirate;
             if ((int)town >= MarsTownOffset) return WorldId.Mars;
             if ((int)town >= VoidTownOffset) return WorldId.Void;
             return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
@@ -422,6 +473,39 @@ namespace Groundfire
         // the Terran list + 22 — same order, same shapes.
         public static TownId[] GroundTownsFor(WorldId world)
         {
+            if (world == WorldId.Pirate)
+            {
+                // 2026-12-08 (build #257, Jesse): SIXTEEN pirate
+                // towns, each with a hangar, named after real
+                // historical pirates AND mythical/fictional pirates.
+                return new TownId[]
+                {
+                    TownId.PirateJackSparrow, TownId.PirateDaveyJones, TownId.PirateOneEyedWillie,
+                    TownId.PirateCaptainHook, TownId.PirateBlackbeard, TownId.PirateCaptainKidd,
+                    TownId.PirateAnneBonny, TownId.PirateHenryMorgan, TownId.PirateLongJohnSilver,
+                    TownId.PirateCaptainFlint, TownId.PirateHectorBarbossa, TownId.PirateDreadPirateRoberts,
+                    TownId.PirateCalicoJack, TownId.PirateBartholomewRoberts, TownId.PirateMaryRead,
+                    TownId.PirateEdwardLow,
+                };
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new TownId[]
+                {
+                    TownId.MidorianVarHastra, TownId.MidorianSaoNoma, TownId.MidorianAurum,
+                    TownId.MidorianSolara, TownId.MidorianHelios, TownId.MidorianCitrine,
+                    TownId.MidorianTopaz, TownId.MidorianSaffron,
+                };
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return new TownId[]
+                {
+                    TownId.NivelianNehebru, TownId.NivelianKatashan, TownId.NivelianVelar,
+                    TownId.NivelianSylvara, TownId.NivelianAzzurra, TownId.NivelianCaelum,
+                    TownId.NivelianNivara, TownId.NivelianThalassa,
+                };
+            }
             if (world == WorldId.Mars)
             {
                 return new TownId[]
@@ -465,6 +549,12 @@ namespace Groundfire
         // 41-43, Void 63-65, Mars 85-87).
         public static bool IsMineTown(TownId town)
         {
+            // 2026-12-08 (build #257): Pirate takes a 30-slot
+            // block, so its mine towns (171-173) do NOT sit at
+            // %22 == 19..21 (171%22=17, 172%22=18, 173%22=19).
+            // Explicit Pirate cases first; the %22 rule still
+            // covers the four 22-slot worlds + Nivelian/Midorian.
+            if (town >= TownId.PirateMineCentral && town <= TownId.PirateMineEastDrift) return true;
             int i = (int)town % 22;
             return i >= 19 && i <= 21;
         }
@@ -494,15 +584,29 @@ namespace Groundfire
         // corridor (49000..67000) routes Mars.
         public static WorldId WorldForX(float x)
         {
+            // 2026-12-08 (build #257): seven worlds now, six
+            // midpoints — Terran/Vossk 10000, Vossk/Void 30000,
+            // Void/Mars 50000, Mars/Nivelian 70000,
+            // Nivelian/Midorian 90000, Midorian/Pirate 110000.
+            // Each midpoint is the average of the adjacent worlds'
+            // ocean edges (e.g. Mars/Nivelian: Mars ocean east
+            // 69200, Nivelian ocean west 70800 → 70000).
+            if (x >= (MidorianOffsetX + PirateOffsetX) * 0.5f) return WorldId.Pirate;
+            if (x >= (NivelianOffsetX + MidorianOffsetX) * 0.5f) return WorldId.Midorian;
+            if (x >= (MarsOffsetX + NivelianOffsetX) * 0.5f) return WorldId.Nivelian;
             if (x >= (VoidOffsetX + MarsOffsetX) * 0.5f) return WorldId.Mars;
             if (x >= (WorldOffsetX + VoidOffsetX) * 0.5f) return WorldId.Void;
             return x >= WorldOffsetX * 0.5f ? WorldId.Vossk : WorldId.Terran;
         }
 
         // X offset of a world: 0 for Terran, +20000 for Vossk,
-        // +40000 for Void, +60000 for Mars.
+        // +40000 for Void, +60000 for Mars, +80000 for Nivelian,
+        // +100000 for Midorian, +120000 for Pirate.
         public static float WorldOffsetFor(WorldId world)
         {
+            if (world == WorldId.Pirate) return PirateOffsetX;
+            if (world == WorldId.Midorian) return MidorianOffsetX;
+            if (world == WorldId.Nivelian) return NivelianOffsetX;
             if (world == WorldId.Mars) return MarsOffsetX;
             if (world == WorldId.Void) return VoidOffsetX;
             return world == WorldId.Vossk ? WorldOffsetX : 0f;
@@ -662,6 +766,36 @@ namespace Groundfire
                 case TownId.VosskDeepStationSouthEast:
                 case TownId.VosskDeepStationSouthWest:
                 case TownId.VosskDeepStationFarSouth:
+                // 2026-12-08 (build #257): the Nivelian/Midorian/
+                // Pirate water/deep towns are underwater exactly
+                // like their Terran twins.
+                case TownId.NivelianWaterStation:
+                case TownId.NivelianWaterStationNorth:
+                case TownId.NivelianWaterStationEast:
+                case TownId.NivelianWaterStationWest:
+                case TownId.NivelianDeepStationNorth:
+                case TownId.NivelianDeepStationEast:
+                case TownId.NivelianDeepStationWest:
+                case TownId.NivelianDeepStationSouth:
+                case TownId.NivelianDeepStationAbyss:
+                case TownId.MidorianWaterStation:
+                case TownId.MidorianWaterStationNorth:
+                case TownId.MidorianWaterStationEast:
+                case TownId.MidorianWaterStationWest:
+                case TownId.MidorianDeepStationNorth:
+                case TownId.MidorianDeepStationEast:
+                case TownId.MidorianDeepStationWest:
+                case TownId.MidorianDeepStationSouth:
+                case TownId.MidorianDeepStationAbyss:
+                case TownId.PirateWaterStation:
+                case TownId.PirateWaterStationNorth:
+                case TownId.PirateWaterStationEast:
+                case TownId.PirateWaterStationWest:
+                case TownId.PirateDeepStationNorth:
+                case TownId.PirateDeepStationEast:
+                case TownId.PirateDeepStationWest:
+                case TownId.PirateDeepStationSouth:
+                case TownId.PirateDeepStationAbyss:
                     return true;
                 default:
                     return false;
@@ -819,6 +953,99 @@ namespace Groundfire
                 case TownId.MarsMineCentral: return MineCentralPos + MarsOffset;
                 case TownId.MarsMineWestDrift: return MineWestDriftPos + MarsOffset;
                 case TownId.MarsMineEastDrift: return MineEastDriftPos + MarsOffset;
+                // 2026-12-08 (build #257): the Nivelian towns sit
+                // at their Terran twin's position + the Nivelian
+                // offset. The 8 ground towns map to the Terran
+                // ground-town positions in order: Nehébru/Katashán/
+                // Vélar → Dusthaven/IronFlats/Rustport; Sylvara/
+                // Azzurra/Caelum/Nivara/Thalassa → Timberfall/
+                // Goldfield/Canopy/Frostholm/Stonepeak. The
+                // water/deep/mine towns share their Terran twin's
+                // position (mine towns are dormant — no mine built).
+                case TownId.NivelianNehebru: return DusthavenPos + NivelianOffset;
+                case TownId.NivelianKatashan: return IronFlatsPos + NivelianOffset;
+                case TownId.NivelianVelar: return RustportPos + NivelianOffset;
+                case TownId.NivelianOilRig: return OilRigPos + NivelianOffset;
+                case TownId.NivelianSkyStation: return SkyStationPos + NivelianOffset;
+                case TownId.NivelianWaterStation: return WaterStationPos + NivelianOffset;
+                case TownId.NivelianWaterStationNorth: return WaterStationNorthPos + NivelianOffset;
+                case TownId.NivelianWaterStationEast: return WaterStationEastPos + NivelianOffset;
+                case TownId.NivelianWaterStationWest: return WaterStationWestPos + NivelianOffset;
+                case TownId.NivelianDeepStationNorth: return DeepStationNorthPos + NivelianOffset;
+                case TownId.NivelianDeepStationEast: return DeepStationEastPos + NivelianOffset;
+                case TownId.NivelianDeepStationWest: return DeepStationWestPos + NivelianOffset;
+                case TownId.NivelianDeepStationSouth: return DeepStationSouthPos + NivelianOffset;
+                case TownId.NivelianDeepStationAbyss: return DeepStationAbyssPos + NivelianOffset;
+                case TownId.NivelianSylvara: return TimberfallPos + NivelianOffset;
+                case TownId.NivelianAzzurra: return GoldfieldPos + NivelianOffset;
+                case TownId.NivelianCaelum: return CanopyPos + NivelianOffset;
+                case TownId.NivelianNivara: return FrostholmPos + NivelianOffset;
+                case TownId.NivelianThalassa: return StonepeakPos + NivelianOffset;
+                case TownId.NivelianMineCentral: return MineCentralPos + NivelianOffset;
+                case TownId.NivelianMineWestDrift: return MineWestDriftPos + NivelianOffset;
+                case TownId.NivelianMineEastDrift: return MineEastDriftPos + NivelianOffset;
+                // 2026-12-08 (build #257): the Midorian towns,
+                // same pattern — Var Hastra/Sao Noma/Aurum →
+                // Dusthaven/IronFlats/Rustport; Solara/Helios/
+                // Citrine/Topaz/Saffron → Timberfall/Goldfield/
+                // Canopy/Frostholm/Stonepeak.
+                case TownId.MidorianVarHastra: return DusthavenPos + MidorianOffset;
+                case TownId.MidorianSaoNoma: return IronFlatsPos + MidorianOffset;
+                case TownId.MidorianAurum: return RustportPos + MidorianOffset;
+                case TownId.MidorianOilRig: return OilRigPos + MidorianOffset;
+                case TownId.MidorianSkyStation: return SkyStationPos + MidorianOffset;
+                case TownId.MidorianWaterStation: return WaterStationPos + MidorianOffset;
+                case TownId.MidorianWaterStationNorth: return WaterStationNorthPos + MidorianOffset;
+                case TownId.MidorianWaterStationEast: return WaterStationEastPos + MidorianOffset;
+                case TownId.MidorianWaterStationWest: return WaterStationWestPos + MidorianOffset;
+                case TownId.MidorianDeepStationNorth: return DeepStationNorthPos + MidorianOffset;
+                case TownId.MidorianDeepStationEast: return DeepStationEastPos + MidorianOffset;
+                case TownId.MidorianDeepStationWest: return DeepStationWestPos + MidorianOffset;
+                case TownId.MidorianDeepStationSouth: return DeepStationSouthPos + MidorianOffset;
+                case TownId.MidorianDeepStationAbyss: return DeepStationAbyssPos + MidorianOffset;
+                case TownId.MidorianSolara: return TimberfallPos + MidorianOffset;
+                case TownId.MidorianHelios: return GoldfieldPos + MidorianOffset;
+                case TownId.MidorianCitrine: return CanopyPos + MidorianOffset;
+                case TownId.MidorianTopaz: return FrostholmPos + MidorianOffset;
+                case TownId.MidorianSaffron: return StonepeakPos + MidorianOffset;
+                case TownId.MidorianMineCentral: return MineCentralPos + MidorianOffset;
+                case TownId.MidorianMineWestDrift: return MineWestDriftPos + MidorianOffset;
+                case TownId.MidorianMineEastDrift: return MineEastDriftPos + MidorianOffset;
+                // 2026-12-08 (build #257): the Pirate towns — the
+                // first 8 map to the Terran ground-town positions
+                // in order (Jack Sparrow..Henry Morgan), the other
+                // 8 to the extra Pirate positions above (Long John
+                // Silver..Edward Low).
+                case TownId.PirateJackSparrow: return DusthavenPos + PirateOffset;
+                case TownId.PirateDaveyJones: return IronFlatsPos + PirateOffset;
+                case TownId.PirateOneEyedWillie: return RustportPos + PirateOffset;
+                case TownId.PirateCaptainHook: return TimberfallPos + PirateOffset;
+                case TownId.PirateBlackbeard: return GoldfieldPos + PirateOffset;
+                case TownId.PirateCaptainKidd: return CanopyPos + PirateOffset;
+                case TownId.PirateAnneBonny: return FrostholmPos + PirateOffset;
+                case TownId.PirateHenryMorgan: return StonepeakPos + PirateOffset;
+                case TownId.PirateLongJohnSilver: return PirateLongJohnSilverPos + PirateOffset;
+                case TownId.PirateCaptainFlint: return PirateCaptainFlintPos + PirateOffset;
+                case TownId.PirateHectorBarbossa: return PirateHectorBarbossaPos + PirateOffset;
+                case TownId.PirateDreadPirateRoberts: return PirateDreadPirateRobertsPos + PirateOffset;
+                case TownId.PirateCalicoJack: return PirateCalicoJackPos + PirateOffset;
+                case TownId.PirateBartholomewRoberts: return PirateBartholomewRobertsPos + PirateOffset;
+                case TownId.PirateMaryRead: return PirateMaryReadPos + PirateOffset;
+                case TownId.PirateEdwardLow: return PirateEdwardLowPos + PirateOffset;
+                case TownId.PirateOilRig: return OilRigPos + PirateOffset;
+                case TownId.PirateSkyStation: return SkyStationPos + PirateOffset;
+                case TownId.PirateWaterStation: return WaterStationPos + PirateOffset;
+                case TownId.PirateWaterStationNorth: return WaterStationNorthPos + PirateOffset;
+                case TownId.PirateWaterStationEast: return WaterStationEastPos + PirateOffset;
+                case TownId.PirateWaterStationWest: return WaterStationWestPos + PirateOffset;
+                case TownId.PirateDeepStationNorth: return DeepStationNorthPos + PirateOffset;
+                case TownId.PirateDeepStationEast: return DeepStationEastPos + PirateOffset;
+                case TownId.PirateDeepStationWest: return DeepStationWestPos + PirateOffset;
+                case TownId.PirateDeepStationSouth: return DeepStationSouthPos + PirateOffset;
+                case TownId.PirateDeepStationAbyss: return DeepStationAbyssPos + PirateOffset;
+                case TownId.PirateMineCentral: return MineCentralPos + PirateOffset;
+                case TownId.PirateMineWestDrift: return MineWestDriftPos + PirateOffset;
+                case TownId.PirateMineEastDrift: return MineEastDriftPos + PirateOffset;
                 default: return DusthavenPos;
             }
         }
@@ -924,6 +1151,88 @@ namespace Groundfire
                 case TownId.MarsMineCentral: return -500f;
                 case TownId.MarsMineWestDrift: return -500f;
                 case TownId.MarsMineEastDrift: return -500f;
+                // 2026-12-08 (build #257): the Nivelian towns share
+                // their Terran twin's base height, like the
+                // Vossk/Void/Mars mirrors.
+                case TownId.NivelianNehebru: return 12f;
+                case TownId.NivelianKatashan: return 18f;
+                case TownId.NivelianVelar: return 8f;
+                case TownId.NivelianOilRig: return 6f;
+                case TownId.NivelianSkyStation: return 200f;
+                case TownId.NivelianWaterStation: return -1000f;
+                case TownId.NivelianWaterStationNorth: return -1000f;
+                case TownId.NivelianWaterStationEast: return -1000f;
+                case TownId.NivelianWaterStationWest: return -1000f;
+                case TownId.NivelianDeepStationNorth: return -150f;
+                case TownId.NivelianDeepStationEast: return -3000f;
+                case TownId.NivelianDeepStationWest: return -8000f;
+                case TownId.NivelianDeepStationSouth: return -15000f;
+                case TownId.NivelianDeepStationAbyss: return -25000f;
+                case TownId.NivelianSylvara: return -7f;
+                case TownId.NivelianAzzurra: return -1f;
+                case TownId.NivelianCaelum: return -1f;
+                case TownId.NivelianNivara: return 12f;
+                case TownId.NivelianThalassa: return 38f;
+                case TownId.NivelianMineCentral: return -500f;
+                case TownId.NivelianMineWestDrift: return -500f;
+                case TownId.NivelianMineEastDrift: return -500f;
+                // 2026-12-08 (build #257): the Midorian towns,
+                // same pattern.
+                case TownId.MidorianVarHastra: return 12f;
+                case TownId.MidorianSaoNoma: return 18f;
+                case TownId.MidorianAurum: return 8f;
+                case TownId.MidorianOilRig: return 6f;
+                case TownId.MidorianSkyStation: return 200f;
+                case TownId.MidorianWaterStation: return -1000f;
+                case TownId.MidorianWaterStationNorth: return -1000f;
+                case TownId.MidorianWaterStationEast: return -1000f;
+                case TownId.MidorianWaterStationWest: return -1000f;
+                case TownId.MidorianDeepStationNorth: return -150f;
+                case TownId.MidorianDeepStationEast: return -3000f;
+                case TownId.MidorianDeepStationWest: return -8000f;
+                case TownId.MidorianDeepStationSouth: return -15000f;
+                case TownId.MidorianDeepStationAbyss: return -25000f;
+                case TownId.MidorianSolara: return -7f;
+                case TownId.MidorianHelios: return -1f;
+                case TownId.MidorianCitrine: return -1f;
+                case TownId.MidorianTopaz: return 12f;
+                case TownId.MidorianSaffron: return 38f;
+                case TownId.MidorianMineCentral: return -500f;
+                case TownId.MidorianMineWestDrift: return -500f;
+                case TownId.MidorianMineEastDrift: return -500f;
+                // 2026-12-08 (build #257): the Pirate towns — the
+                // first 8 share their Terran twin's base height;
+                // the other 8 use their extra position's Y.
+                case TownId.PirateJackSparrow: return 12f;
+                case TownId.PirateDaveyJones: return 18f;
+                case TownId.PirateOneEyedWillie: return 8f;
+                case TownId.PirateCaptainHook: return -7f;
+                case TownId.PirateBlackbeard: return -1f;
+                case TownId.PirateCaptainKidd: return -1f;
+                case TownId.PirateAnneBonny: return 12f;
+                case TownId.PirateHenryMorgan: return 38f;
+                case TownId.PirateLongJohnSilver: return -7f;
+                case TownId.PirateCaptainFlint: return -1f;
+                case TownId.PirateHectorBarbossa: return -7f;
+                case TownId.PirateDreadPirateRoberts: return -1f;
+                case TownId.PirateCalicoJack: return 12f;
+                case TownId.PirateBartholomewRoberts: return 12f;
+                case TownId.PirateMaryRead: return -7f;
+                case TownId.PirateEdwardLow: return -1f;
+                case TownId.PirateOilRig: return 6f;
+                case TownId.PirateSkyStation: return 200f;
+                case TownId.PirateWaterStation: return -1000f;
+                case TownId.PirateWaterStationNorth: return -1000f;
+                case TownId.PirateWaterStationEast: return -1000f;
+                case TownId.PirateWaterStationWest: return -1000f;
+                case TownId.PirateDeepStationNorth: return -150f;
+                case TownId.PirateDeepStationEast: return -3000f;
+                case TownId.PirateDeepStationWest: return -8000f;
+                case TownId.PirateDeepStationSouth: return -15000f;
+                case TownId.PirateDeepStationAbyss: return -25000f;
+                case TownId.PirateMineCentral: return -500f;
+                case TownId.PirateMineWestDrift: return -500f;
+                case TownId.PirateMineEastDrift: return -500f;
                 default: return 12f;
             }
         }
@@ -956,7 +1265,23 @@ namespace Groundfire
                 TownId.VoidFrostholm, TownId.VoidStonepeak,
                 TownId.MarsDusthaven, TownId.MarsIronFlats, TownId.MarsRustport,
                 TownId.MarsTimberfall, TownId.MarsGoldfield, TownId.MarsCanopy,
-                TownId.MarsFrostholm, TownId.MarsStonepeak
+                TownId.MarsFrostholm, TownId.MarsStonepeak,
+                // 2026-12-08 (build #257): the Nivelian/Midorian
+                // ground towns (8 each) and the Pirate ground towns
+                // (16) join the list — a position in a new world
+                // finds its own nearest town.
+                TownId.NivelianNehebru, TownId.NivelianKatashan, TownId.NivelianVelar,
+                TownId.NivelianSylvara, TownId.NivelianAzzurra, TownId.NivelianCaelum,
+                TownId.NivelianNivara, TownId.NivelianThalassa,
+                TownId.MidorianVarHastra, TownId.MidorianSaoNoma, TownId.MidorianAurum,
+                TownId.MidorianSolara, TownId.MidorianHelios, TownId.MidorianCitrine,
+                TownId.MidorianTopaz, TownId.MidorianSaffron,
+                TownId.PirateJackSparrow, TownId.PirateDaveyJones, TownId.PirateOneEyedWillie,
+                TownId.PirateCaptainHook, TownId.PirateBlackbeard, TownId.PirateCaptainKidd,
+                TownId.PirateAnneBonny, TownId.PirateHenryMorgan, TownId.PirateLongJohnSilver,
+                TownId.PirateCaptainFlint, TownId.PirateHectorBarbossa, TownId.PirateDreadPirateRoberts,
+                TownId.PirateCalicoJack, TownId.PirateBartholomewRoberts, TownId.PirateMaryRead,
+                TownId.PirateEdwardLow
             };
             for (int i = 0; i < towns.Length; i++)
             {

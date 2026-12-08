@@ -98,13 +98,159 @@ namespace Groundfire
                 RowColor = new Color(0.28f, 0.10f, 0.03f, 0.85f),
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
             },
+            // 2026-12-08 (build #257 — Nivelian Home World):
+            // blue row. The 19 built stations are the 8 ground
+            // towns + OilRig + SkyStation + 9 water/deep
+            // stations (no mine — the 3 mine slots stay dormant).
+            // Sky and space are Nivelian blue (Jesse, 00:32 EST).
+            new HomeworldInfo
+            {
+                Id = WorldId.Nivelian,
+                Name = "Nivelian Home World",
+                Subtitle = "19 stations — Nivelian ships, blue skies",
+                RowColor = new Color(0.05f, 0.12f, 0.30f, 0.85f),
+                AccentColor = new Color(0.30f, 0.60f, 1.00f, 1f),
+            },
+            // 2026-12-08 (build #257 — Midorian Planet):
+            // yellow row. Same 19 built stations as Nivelian
+            // (8 ground + OilRig + SkyStation + 9 water/deep,
+            // no mine). Sky and space are Midorian yellow
+            // (Jesse, 00:32 EST).
+            new HomeworldInfo
+            {
+                Id = WorldId.Midorian,
+                Name = "Midorian Planet",
+                Subtitle = "19 stations — Midorian ships, yellow skies",
+                RowColor = new Color(0.28f, 0.22f, 0.05f, 0.85f),
+                AccentColor = new Color(1.00f, 0.85f, 0.20f, 1f),
+            },
+            // 2026-12-08 (build #257 — Pirate Home World):
+            // red row. 27 built stations: SIXTEEN ground towns
+            // (Jesse, 01:02 EST) + OilRig + SkyStation + 9
+            // water/deep stations (no mine). Sky and space are
+            // red (Jesse, 00:36 EST: "Pirate Home World color
+            // is red sky and red space.").
+            new HomeworldInfo
+            {
+                Id = WorldId.Pirate,
+                Name = "Pirate Home World",
+                Subtitle = "27 stations — 16 pirate towns, red skies",
+                RowColor = new Color(0.30f, 0.05f, 0.05f, 0.85f),
+                AccentColor = new Color(1.00f, 0.20f, 0.20f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
         {
-            if (world == WorldId.Mars) return "Martian Prime Homeworld";
-            if (world == WorldId.Void) return "Void Homeworld";
-            return world == WorldId.Vossk ? "Vossk Homeworld" : "Eden Prime";
+            // 2026-12-08 (build #257): data-driven — the
+            // Homeworlds name. Same answers as the old if-chain
+            // for the first four worlds (Terran "Eden Prime",
+            // Vossk / Void / Mars homeworld names).
+            for (int i = 0; i < Homeworlds.Length; i++)
+            {
+                if (Homeworlds[i].Id == world)
+                {
+                    return Homeworlds[i].Name;
+                }
+            }
+            return world.ToString();
+        }
+
+        // --- the three systems (build #257, Jesse 2026-12-08) ---
+        //
+        // System membership, SETTLED by Jesse:
+        //   Astere System (00:42 EST): Eden Prime, Vossk
+        //     Homeworld, Nivelian Home World, Midorian Planet,
+        //     Pirate Home World — 5 worlds. (Mars was PROPOSED
+        //     in Astere in the 00:42 message; Jesse's 00:46
+        //     message moved it OUT into its own system. The
+        //     proposal is superseded, not open.)
+        //   Void System (00:44 EST): the Void Home Planet — 1
+        //     world. Across from the Astere System on the map.
+        //   Sol System (00:46 EST): the Martian Home (Mars) —
+        //     1 world. "Put Mars in it's own system called the
+        //     Sol System" (Jesse's words).
+        // The Galaxy Map UI (MobileControls.cs, owned by another
+        // agent) builds system points from Systems and the
+        // two-tap flow from SystemFor: tap a system, then tap
+        // one of its worlds. Khador is NOT re-grouped by system
+        // — it keeps listing worlds/gates/stations directly.
+        public struct SystemInfo
+        {
+            public string Name;
+            public WorldId[] Members;
+            // Display names of the member worlds, in Members
+            // order. The Sol destination is "Martian Home"
+            // (Jesse's words, 00:46 EST); the Void destination
+            // is the "Void Home Planet" (Jesse, 00:44 EST).
+            public string[] MemberNames;
+            public Color AccentColor;
+        }
+
+        public static readonly SystemInfo[] Systems = new SystemInfo[]
+        {
+            new SystemInfo
+            {
+                Name = "Astere System",
+                Members = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
+                MemberNames = new string[] { "Eden Prime", "Vossk Homeworld", "Nivelian Home World", "Midorian Planet", "Pirate Home World" },
+                // Gold — the existing corridor-line gold
+                // (0.85, 0.65, 0.15); the system holds five
+                // worlds of different colours, so it needs one
+                // neutral system colour (proposed, design §2.4).
+                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Void System",
+                Members = new WorldId[] { WorldId.Void },
+                MemberNames = new string[] { "Void Home Planet" },
+                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
+            },
+            new SystemInfo
+            {
+                Name = "Sol System",
+                Members = new WorldId[] { WorldId.Mars },
+                MemberNames = new string[] { "Martian Home" },
+                AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
+            },
+        };
+
+        /// <summary>The system a world belongs to, by name:
+        /// "Astere System", "Void System" or "Sol System".
+        /// Every world is in exactly one system, so the
+        /// fallback never fires.</summary>
+        public static string SystemFor(WorldId world)
+        {
+            for (int i = 0; i < Systems.Length; i++)
+            {
+                for (int j = 0; j < Systems[i].Members.Length; j++)
+                {
+                    if (Systems[i].Members[j] == world)
+                    {
+                        return Systems[i].Name;
+                    }
+                }
+            }
+            return "Astere System";
+        }
+
+        /// <summary>The system a world belongs to, as its
+        /// Systems entry (index -1 when the world is in no
+        /// system — never for the seven worlds).</summary>
+        public static int SystemIndexFor(WorldId world)
+        {
+            for (int i = 0; i < Systems.Length; i++)
+            {
+                for (int j = 0; j < Systems[i].Members.Length; j++)
+                {
+                    if (Systems[i].Members[j] == world)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return -1;
         }
 
         // --- the corridor ---
@@ -136,6 +282,25 @@ namespace Groundfire
         public const float CorridorMaxXMars = 57450f;
         public const float TransitClampMinXMars = 37450f;
         public const float TransitClampMaxXMars = 59450f;
+        // 2026-12-08 (build #257): three more corridors, same
+        // 18,000 m gaps. Mars↔Nivelian 59450..77450,
+        // Nivelian↔Midorian 79450..97450, Midorian↔Pirate
+        // 99450..117450. SpaceEnvironment.BuildCorridorStars
+        // needs the same three gaps — it lives in
+        // SpaceEnvironment.cs, owned by another agent (see the
+        // #257 handoff note, not this file).
+        public const float CorridorMinXNivelian = 59450f;
+        public const float CorridorMaxXNivelian = 77450f;
+        public const float TransitClampMinXNivelian = 57450f;
+        public const float TransitClampMaxXNivelian = 79450f;
+        public const float CorridorMinXMidorian = 79450f;
+        public const float CorridorMaxXMidorian = 97450f;
+        public const float TransitClampMinXMidorian = 77450f;
+        public const float TransitClampMaxXMidorian = 99450f;
+        public const float CorridorMinXPirate = 99450f;
+        public const float CorridorMaxXPirate = 117450f;
+        public const float TransitClampMinXPirate = 97450f;
+        public const float TransitClampMaxXPirate = 119450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -151,25 +316,24 @@ namespace Groundfire
         /// 9000..27000 / 29000..47000 / 49000..67000.</summary>
         public static float CorridorMinXFor(WorldId from, WorldId to)
         {
-            if ((from == WorldId.Void && to == WorldId.Mars)
-                || (from == WorldId.Mars && to == WorldId.Void)) return CorridorMinXMars;
-            if ((from == WorldId.Vossk && to == WorldId.Mars)
-                || (from == WorldId.Mars && to == WorldId.Vossk)) return CorridorMinXVoid;
-            if ((from == WorldId.Terran && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMinX;
-            if ((from == WorldId.Vossk && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Vossk)) return CorridorMinXVoid;
-            return CorridorMinX;
+            // 2026-12-08 (build #257): arithmetic — the gap
+            // starts at the lower world's space-box east edge
+            // (centre + 1000). Same answers as the old if-chain
+            // for every existing pair, and it covers adjacent
+            // and non-adjacent spans alike (a direct trip flies
+            // straight through the worlds in between).
+            WorldId lo = WorldData.WorldOffsetFor(from) <= WorldData.WorldOffsetFor(to) ? from : to;
+            return JumpGateSystem.SpaceCenterXFor(lo) + JumpGateSystem.SpaceHalfExtent;
         }
 
         public static float CorridorMaxXFor(WorldId from, WorldId to)
         {
-            if (from == WorldId.Mars || to == WorldId.Mars) return CorridorMaxXMars;
-            if ((from == WorldId.Terran && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Terran)) return CorridorMaxXVoid;
-            if ((from == WorldId.Vossk && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Vossk)) return CorridorMaxXVoid;
-            return CorridorMaxX;
+            // 2026-12-08 (build #257): arithmetic — the gap
+            // ends at the higher world's space-box west edge
+            // (centre - 1000). Same answers as the old if-chain
+            // for every existing pair.
+            WorldId hi = WorldData.WorldOffsetFor(from) >= WorldData.WorldOffsetFor(to) ? from : to;
+            return JumpGateSystem.SpaceCenterXFor(hi) - JumpGateSystem.SpaceHalfExtent;
         }
 
         /// <summary>Transit clamp (both space boxes) for a trip
@@ -183,25 +347,22 @@ namespace Groundfire
         /// 7000..29000 / 27000..49000 / 47000..69000.</summary>
         public static float TransitClampMinXFor(WorldId from, WorldId to)
         {
-            if ((from == WorldId.Void && to == WorldId.Mars)
-                || (from == WorldId.Mars && to == WorldId.Void)) return TransitClampMinXMars;
-            if ((from == WorldId.Vossk && to == WorldId.Mars)
-                || (from == WorldId.Mars && to == WorldId.Vossk)) return TransitClampMinXVoid;
-            if ((from == WorldId.Terran && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMinX;
-            if ((from == WorldId.Vossk && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Vossk)) return TransitClampMinXVoid;
-            return TransitClampMinX;
+            // 2026-12-08 (build #257): arithmetic — the clamp
+            // starts at the lower world's space-box west edge
+            // (centre - 1000). Same answers as the old if-chain
+            // for every existing pair.
+            WorldId lo = WorldData.WorldOffsetFor(from) <= WorldData.WorldOffsetFor(to) ? from : to;
+            return JumpGateSystem.SpaceCenterXFor(lo) - JumpGateSystem.SpaceHalfExtent;
         }
 
         public static float TransitClampMaxXFor(WorldId from, WorldId to)
         {
-            if (from == WorldId.Mars || to == WorldId.Mars) return TransitClampMaxXMars;
-            if ((from == WorldId.Terran && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Terran)) return TransitClampMaxXVoid;
-            if ((from == WorldId.Vossk && to == WorldId.Void)
-                || (from == WorldId.Void && to == WorldId.Vossk)) return TransitClampMaxXVoid;
-            return TransitClampMaxX;
+            // 2026-12-08 (build #257): arithmetic — the clamp
+            // ends at the higher world's space-box east edge
+            // (centre + 1000). Same answers as the old if-chain
+            // for every existing pair.
+            WorldId hi = WorldData.WorldOffsetFor(from) >= WorldData.WorldOffsetFor(to) ? from : to;
+            return JumpGateSystem.SpaceCenterXFor(hi) + JumpGateSystem.SpaceHalfExtent;
         }
 
         /// <summary>True while a cross-world trip is active. Set
@@ -239,10 +400,20 @@ namespace Groundfire
             // — Void<->Mars (39450..57450) joins them, the Void
             // space box (37450..39450) sitting between the second
             // and third gaps the same way.
+            // 2026-12-08 (build #257): SIX gaps now —
+            // Mars↔Nivelian (59450..77450), Nivelian↔Midorian
+            // (79450..97450) and Midorian↔Pirate (99450..117450)
+            // join the first three. Each world's space box sits
+            // between its two gaps, so a player in a world's
+            // space is not "in the corridor" — the ranges are
+            // checked separately, never as one span.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
-                    || (pos.x > CorridorMinXMars && pos.x < CorridorMaxXMars));
+                    || (pos.x > CorridorMinXMars && pos.x < CorridorMaxXMars)
+                    || (pos.x > CorridorMinXNivelian && pos.x < CorridorMaxXNivelian)
+                    || (pos.x > CorridorMinXMidorian && pos.x < CorridorMaxXMidorian)
+                    || (pos.x > CorridorMinXPirate && pos.x < CorridorMaxXPirate));
         }
 
         /// <summary>Is this position in the corridor for one

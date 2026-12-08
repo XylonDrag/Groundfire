@@ -590,13 +590,23 @@ namespace Groundfire
             // 2026-12-04 (build #92): the tap-to-travel hint
             // rides in the subtitle — the legend is already
             // full at 12 pt.
+            // 2026-12-08 (build #257 — three new worlds): the
+            // new worlds get their own subtitles; Terran reads
+            // "EDEN PRIME" (build #259 renamed the Terran
+            // Homeworld — the display name only).
             subtitleText.text = shownWorld == WorldId.Void
                 ? "VOID HOMEWORLD — tap a dot to travel"
                 : shownWorld == WorldId.Vossk
                 ? "VOSSK HOMEWORLD — tap a dot to travel"
                 : shownWorld == WorldId.Mars
                 ? "MARTIAN PRIME HOMEWORLD — tap a dot to travel"
-                : "TERRAN HOMEWORLD — tap a dot to travel";
+                : shownWorld == WorldId.Nivelian
+                ? "NIVELIAN HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Midorian
+                ? "MIDORIAN PLANET — tap a dot to travel"
+                : shownWorld == WorldId.Pirate
+                ? "PIRATE HOME WORLD — tap a dot to travel"
+                : "EDEN PRIME — tap a dot to travel";
         }
 
         // ---------- dots (rebuilt on Open + world change) ----------
@@ -647,7 +657,13 @@ namespace Groundfire
             // loop now covers all 100 TownIds; the new stations
             // are water stations, so no skip applies to them —
             // they get dots like the existing water stations.
-            for (int t = 0; t < 100; t++)
+            // 2026-12-08 (build #257): the same bug class a
+            // fourth time — the loop stopped at 100, so the 74
+            // new towns (100..173) never got dots. The loop now
+            // covers all 174 TownIds; the mine skip below keeps
+            // dots to the towns that actually exist in the new
+            // worlds.
+            for (int t = 0; t < 174; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -670,6 +686,25 @@ namespace Groundfire
                 // point at empty rock, the same reason #202
                 // skips the Void/Vossk mine towns above.
                 if (shownWorld == WorldId.Mars && !IsMarsBuiltTown(town))
+                {
+                    continue;
+                }
+                // 2026-12-08 (build #257 — Jesse: no mine in the
+                // new worlds): Nivelian / Midorian / Pirate build
+                // their ground towns + SkyStation (TownBuilder),
+                // OilRig + the main WaterStation (OceanBuilder) —
+                // and nothing else. The WaterStationNorth/East/
+                // West and deep stations have TownIds but no
+                // builder (OceanStations has no per-new-world
+                // Ensure), and the mine towns are dormant by
+                // design, so a dot for any of those would point
+                // at empty ocean/rock — the same reason #202
+                // skips the Void/Vossk mine towns above. (An
+                // earlier comment here claimed the water/deep
+                // stations were built — they are not.)
+                if ((shownWorld == WorldId.Nivelian || shownWorld == WorldId.Midorian
+                        || shownWorld == WorldId.Pirate)
+                    && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
                 }
@@ -715,7 +750,14 @@ namespace Groundfire
             // Mars either — there is no Mars range (no TargetRange
             // EnsureMars). A Mars range is a follow-up, not part
             // of this build.
-            if (shownWorld != WorldId.Void && shownWorld != WorldId.Mars)
+            // 2026-12-08 (build #257 — Jesse: no Target Range in
+            // the new worlds): NO dot in Nivelian / Midorian /
+            // Pirate either — there is no range there, and the dot
+            // would mark an empty field. Terran and Vossk keep
+            // their dots (the condition is now an explicit
+            // allow-list, so a future world gets no dot by
+            // default instead of by exclusion).
+            if (shownWorld == WorldId.Terran || shownWorld == WorldId.Vossk)
             {
                 AddDot(TargetRange.RangeCentreFor(shownWorld), "TARGET RANGE", TargetRangeColor, TapKind.Place);
             }
@@ -785,6 +827,31 @@ namespace Groundfire
                 }
             }
             return false;
+        }
+
+        // 2026-12-08 (build #257): the new worlds' built towns —
+        // ground towns + SkyStation (TownBuilder.Is*BuiltTown),
+        // OilRig + the main WaterStation (OceanBuilder). The
+        // WaterStationNorth/East/West and deep stations have
+        // TownIds but no builder, and the mine towns are dormant
+        // — none of those get dots.
+        private static bool IsNewWorldBuiltTown(TownId town, WorldId world)
+        {
+            if (world == WorldId.Nivelian)
+            {
+                return TownBuilder.IsNivelianBuiltTown(town)
+                    || town == TownId.NivelianOilRig
+                    || town == TownId.NivelianWaterStation;
+            }
+            if (world == WorldId.Midorian)
+            {
+                return TownBuilder.IsMidorianBuiltTown(town)
+                    || town == TownId.MidorianOilRig
+                    || town == TownId.MidorianWaterStation;
+            }
+            return TownBuilder.IsPirateBuiltTown(town)
+                || town == TownId.PirateOilRig
+                || town == TownId.PirateWaterStation;
         }
 
         private void AddDot(Vector3 worldPos, string name, Color color, TownId town)

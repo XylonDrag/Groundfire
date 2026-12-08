@@ -815,6 +815,27 @@ namespace Groundfire
             {
                 MarsWorld.EnsureBuilt();
             }
+            // 2026-12-08 (build #257 — three new worlds): a
+            // Nivelian / Midorian / Pirate save loaded directly
+            // must build that world BEFORE anything that needs it
+            // runs — same rule as Vossk / Void / Mars above.
+            // WorldId serializes as an int, so a Nivelian (4) /
+            // Midorian (5) / Pirate (6) save loads with no format
+            // change. (Travel completeness item 8: save in space
+            // / at a station in a new world, reload restores the
+            // world and position correctly.)
+            if (data.currentWorld == WorldId.Nivelian && !NivelianWorld.IsBuilt)
+            {
+                NivelianWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Midorian && !MidorianWorld.IsBuilt)
+            {
+                MidorianWorld.EnsureBuilt();
+            }
+            if (data.currentWorld == WorldId.Pirate && !PirateWorld.IsBuilt)
+            {
+                PirateWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

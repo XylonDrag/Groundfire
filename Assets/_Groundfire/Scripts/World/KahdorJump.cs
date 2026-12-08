@@ -95,6 +95,13 @@ public class KahdorJump : MonoBehaviour
     // spiral for the Mars world — rust orange, generated at
     // runtime by the same pipeline (no asset invented).
     private static Texture2D spiralTextureMars;
+    // 2026-12-08 (build #257 — three new worlds): three more
+    // cached spirals, generated at runtime by the same pipeline
+    // (no asset invented) — Nivelian blue, Midorian yellow,
+    // Pirate red (Jesse's sky / space colours for the worlds).
+    private static Texture2D spiralTextureNivelian;
+    private static Texture2D spiralTextureMidorian;
+    private static Texture2D spiralTexturePirate;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -157,6 +164,23 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Mars && !MarsWorld.IsBuilt)
         {
             StartCoroutine(BuildMarsThenJump(dest));
+            return;
+        }
+        // 2026-12-08 (build #257 — three new worlds): same
+        // safety net for Nivelian / Midorian / Pirate.
+        if (dest.World == WorldId.Nivelian && !NivelianWorld.IsBuilt)
+        {
+            StartCoroutine(BuildNivelianThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Midorian && !MidorianWorld.IsBuilt)
+        {
+            StartCoroutine(BuildMidorianThenJump(dest));
+            return;
+        }
+        if (dest.World == WorldId.Pirate && !PirateWorld.IsBuilt)
+        {
+            StartCoroutine(BuildPirateThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -227,6 +251,68 @@ public class KahdorJump : MonoBehaviour
             if (HUD.IsCreated)
             {
                 HUD.Instance.ShowMessage("Couldn't build the Martian Prime homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #257 — three new worlds): the Nivelian
+    // mirror of BuildMarsThenJump. A Nivelian build failure is
+    // logged + toasted like a Mars one, but NOT written to the
+    // Vossk travel log.
+    private IEnumerator BuildNivelianThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => NivelianWorld.EnsureBuilt(), "Building the Nivelian homeworld…"));
+        string buildError = NivelianWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Nivelian build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Nivelian homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #257): the Midorian mirror of
+    // BuildNivelianThenJump.
+    private IEnumerator BuildMidorianThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => MidorianWorld.EnsureBuilt(), "Building the Midorian homeworld…"));
+        string buildError = MidorianWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Midorian build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Midorian homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
+    // 2026-12-08 (build #257): the Pirate mirror of
+    // BuildNivelianThenJump.
+    private IEnumerator BuildPirateThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => PirateWorld.EnsureBuilt(), "Building the Pirate homeworld…"));
+        string buildError = PirateWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Pirate build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
                     + buildError + ")", 8f);
             }
             yield break;
@@ -607,6 +693,10 @@ public class KahdorJump : MonoBehaviour
         // then the portal must not inherit a green tint.
         // 2026-12-06 (build #186 — Martian Prime): rust orange
         // for a Mars destination, the same way.
+        // 2026-12-08 (build #257 — three new worlds): blue for
+        // a Nivelian destination, yellow for Midorian, red for
+        // Pirate, the same way (GetSpiralTexture + the
+        // PortalAccentColor branches below).
         WorldId world = target.World;
         portalCentre = centre;
         portalForward = forward;
@@ -676,6 +766,22 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(2.0f, 0.7f, 0.2f);
         }
+        // 2026-12-08 (build #257 — three new worlds): HDR
+        // accents in Jesse's sky / space colours — Nivelian
+        // blue, Midorian yellow, Pirate red — lifted to
+        // emissive strength, like Void's pink and Mars' rust.
+        if (world == WorldId.Nivelian)
+        {
+            return new Color(0.3f, 0.9f, 2.0f);
+        }
+        if (world == WorldId.Midorian)
+        {
+            return new Color(2.0f, 1.6f, 0.3f);
+        }
+        if (world == WorldId.Pirate)
+        {
+            return new Color(2.0f, 0.3f, 0.25f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -698,6 +804,12 @@ public class KahdorJump : MonoBehaviour
         // 2026-12-06 (build #186 — Martian Prime): the Mars
         // spiral is a fourth — bright orange centre fading to
         // dark rust at the rim (the MarsRustAccent theme).
+        // 2026-12-08 (build #257 — three new worlds): the
+        // Nivelian spiral is a fifth — bright blue centre fading
+        // to deep blue at the rim; Midorian a sixth — bright
+        // yellow centre fading to dark gold; Pirate a seventh —
+        // bright red centre fading to dark red at the rim
+        // (Jesse's sky / space colours for the worlds).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
@@ -710,6 +822,27 @@ public class KahdorJump : MonoBehaviour
             if (spiralTextureMars != null)
             {
                 return spiralTextureMars;
+            }
+        }
+        else if (world == WorldId.Nivelian)
+        {
+            if (spiralTextureNivelian != null)
+            {
+                return spiralTextureNivelian;
+            }
+        }
+        else if (world == WorldId.Midorian)
+        {
+            if (spiralTextureMidorian != null)
+            {
+                return spiralTextureMidorian;
+            }
+        }
+        else if (world == WorldId.Pirate)
+        {
+            if (spiralTexturePirate != null)
+            {
+                return spiralTexturePirate;
             }
         }
         else if (world == WorldId.Vossk)
@@ -749,6 +882,12 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(1.0f, 0.45f, 0.80f), new Color(0.6f, 0.10f, 0.50f), r)
                     : world == WorldId.Mars
                     ? Color.Lerp(new Color(1.0f, 0.55f, 0.15f), new Color(0.45f, 0.16f, 0.04f), r)
+                    : world == WorldId.Nivelian
+                    ? Color.Lerp(new Color(0.20f, 0.60f, 1.0f), new Color(0.05f, 0.20f, 0.60f), r)
+                    : world == WorldId.Midorian
+                    ? Color.Lerp(new Color(1.0f, 0.90f, 0.30f), new Color(0.60f, 0.45f, 0.05f), r)
+                    : world == WorldId.Pirate
+                    ? Color.Lerp(new Color(1.0f, 0.25f, 0.20f), new Color(0.50f, 0.05f, 0.05f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -769,6 +908,18 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Mars)
         {
             spiralTextureMars = tex;
+        }
+        else if (world == WorldId.Nivelian)
+        {
+            spiralTextureNivelian = tex;
+        }
+        else if (world == WorldId.Midorian)
+        {
+            spiralTextureMidorian = tex;
+        }
+        else if (world == WorldId.Pirate)
+        {
+            spiralTexturePirate = tex;
         }
         else if (world == WorldId.Vossk)
         {

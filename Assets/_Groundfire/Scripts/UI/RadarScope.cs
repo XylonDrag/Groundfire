@@ -533,6 +533,16 @@ namespace Groundfire
         // 2026-12-07 (build #210): Mars reads "Lowell" — the
         // Mars station is the Binon mesh, but Binon is the
         // Terran station's name.
+        // 2026-12-08 (build #257): the new worlds read their
+        // station names — "Nivelian Station" / "Midorian
+        // Station" / "Pirate Outpost", matching the DEST long
+        // names (TargetLockSystem) and the garage headers
+        // (GarageUI.DisplayTownName). The ground towns Nehébru
+        // and Var Hastra share the stations' names, so the
+        // stations take the distinct "<World> Station" form —
+        // otherwise DEST would list "Nehébru" twice (Ground +
+        // Space). "Pirate Outpost" is a proposal — the outpost
+        // has no town of its own.
         private static string StationNameFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -542,6 +552,18 @@ namespace Groundfire
             if (world == WorldId.Mars)
             {
                 return "Lowell";
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return "Nivelian Station";
+            }
+            if (world == WorldId.Midorian)
+            {
+                return "Midorian Station";
+            }
+            if (world == WorldId.Pirate)
+            {
+                return "Pirate Outpost";
             }
             return world == WorldId.Vossk ? "N'arrki" : "Binon Station";
         }

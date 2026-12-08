@@ -892,6 +892,74 @@ namespace Groundfire
             s_marsBuilt = true;
         }
 
+        // 2026-12-08 (build #257 — Nivelian Home World): lazily
+        // builds the Nivelian terrain (idempotent). Called by
+        // NivelianWorld.EnsureBuilt on first travel, never at
+        // startup. The Nivelian ground is the Terran ground
+        // mirrored at +80,000 m X (SampleHeight routes Nivelian X
+        // through WorldForX, so the hills and the town flattening
+        // match Terran exactly); the blue surfacing is the
+        // _Nivelian ground textures (same recipe as the _Void /
+        // _Mars textures, hue toward blue — see build257/
+        // make_new_world_ground_textures.py).
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureNivelian before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Nivelian, Instance.transform, "Nivelian");
+            s_nivelianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Midorian Planet): lazily builds
+        // the Midorian terrain (idempotent), +100,000 m X, yellow
+        // _Midorian ground textures. Same pattern as EnsureNivelian.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureMidorian before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Midorian, Instance.transform, "Midorian");
+            s_midorianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Pirate Home World): lazily
+        // builds the Pirate terrain (idempotent), +120,000 m X,
+        // red _Pirate ground textures. Same pattern as
+        // EnsureNivelian.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsurePirate before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Pirate, Instance.transform, "Pirate");
+            s_pirateBuilt = true;
+        }
+
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
         // the REAL LVL1 heightmap (1500x1500 m, 257x257 samples, heights
         // 1.1..200 m) from StuntTerrainData. Built lazily by
@@ -1256,6 +1324,12 @@ namespace Groundfire
         // them as <Base>_Mars.jpg (same recipe, hue toward #c1440e
         // at full brightness — see build186/
         // make_mars_ground_textures.py).
+        // 2026-12-08 (build #257): the Nivelian / Midorian /
+        // Pirate ground textures are blue / yellow / red variants,
+        // stored beside them as <Base>_Nivelian.jpg /
+        // <Base>_Midorian.jpg / <Base>_Pirate.jpg (same recipe,
+        // hue toward the world hue — see build257/
+        // make_new_world_ground_textures.py).
         private static string VosskTextureSuffix(WorldId world)
         {
             if (world == WorldId.Vossk)
@@ -1265,6 +1339,18 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return "_Void";
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return "_Nivelian";
+            }
+            if (world == WorldId.Midorian)
+            {
+                return "_Midorian";
+            }
+            if (world == WorldId.Pirate)
+            {
+                return "_Pirate";
             }
             return world == WorldId.Mars ? "_Mars" : "";
         }
@@ -1291,6 +1377,19 @@ namespace Groundfire
             if (world == WorldId.Mars && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
             {
                 return new Color(0.55f, 0.30f, 0.15f);
+            }
+            // 2026-12-08 (build #257): same rule for the new
+            // worlds — a missing texture must never read as snow
+            // on a red Pirate world or a yellow Midorian one (a
+            // near-white fallback on Nivelian reads as pale blue
+            // ice, which is plausible there, so it is left alone).
+            if (world == WorldId.Pirate && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            {
+                return new Color(0.45f, 0.12f, 0.10f);
+            }
+            if (world == WorldId.Midorian && c.r > 0.7f && c.g > 0.7f && c.b > 0.7f)
+            {
+                return new Color(0.65f, 0.55f, 0.25f);
             }
             return c;
         }

@@ -251,6 +251,73 @@ namespace Groundfire
             s_marsBuilt = true;
         }
 
+        // 2026-12-08 (build #257 — Nivelian Home World): scatters
+        // the Nivelian props (same seed, same palette, blue-shifted
+        // through ThemeColor's 215-degree hue). Idempotent; called
+        // by NivelianWorld.EnsureBuilt on first travel, never at
+        // startup. The scatter runs in Terran-local coords (same
+        // seed, same road/town checks); only the final matrices
+        // are shifted +80,000 m on X by Translate below.
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureNivelian before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerNivelian");
+            instance.ScatterForWorld(go.transform, WorldData.NivelianOffsetX, "Nivelian");
+            s_nivelianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Midorian Planet): scatters the
+        // Midorian props (same seed, yellow-shifted). Same pattern
+        // as EnsureNivelian, +100,000 m X.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureMidorian before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerMidorian");
+            instance.ScatterForWorld(go.transform, WorldData.MidorianOffsetX, "Midorian");
+            s_midorianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Pirate Home World): scatters
+        // the Pirate props (same seed, red-shifted). Same pattern
+        // as EnsureNivelian, +120,000 m X.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsurePirate before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerPirate");
+            instance.ScatterForWorld(go.transform, WorldData.PirateOffsetX, "Pirate");
+            s_pirateBuilt = true;
+        }
+
         private void ScatterMars(Transform parent, float offsetX, string nameSuffix)
         {
             System.Random rng = new System.Random(WorldData.TerrainSeed);
@@ -507,7 +574,12 @@ namespace Groundfire
         {
             // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
             // the Vossk props wear the same models with green-shifted colours.
-            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            // 2026-12-08 (build #257): the old form inferred the
+            // world as offsetX==0 ? Terran : Vossk — the same
+            // hardcoded binary as OceanBuilder.BuildWater (design
+            // §7 trap #2) — every new world's props read green.
+            // Route by WorldForX now.
+            WorldId world = WorldData.WorldForX(offsetX);
             System.Random rng = new System.Random(WorldData.TerrainSeed);
             List<Matrix4x4> trunks = new List<Matrix4x4>();
             List<Matrix4x4> foliage = new List<Matrix4x4>();

@@ -841,6 +841,364 @@ namespace Groundfire
                         dest.Name = "Tartarus";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-08 (build #257 — three new worlds):
+                    // the 22 Nivelian towns — same kinds as their
+                    // Terran twins, proposed creative names
+                    // (Nehébru, Katashán, Vélar…), matching the
+                    // garage header and the mission board. The
+                    // Nivelian / Midorian town names and the sky-
+                    // station names ("Azzura" / "Aurea") are
+                    // PROPOSALS (Jesse to approve / adjust). The
+                    // water / deep / mine / oil-rig cases are
+                    // dormant until a builder creates those zones,
+                    // like the Void / Mars blocks above — the list
+                    // reads live GarageZones, not the enum, so they
+                    // can never leak into the pickers today.
+                    // NivelianNehebru mirrors the Void / Mars
+                    // placeholder classification: its zone also
+                    // stands in for the Nivelian space dock
+                    // (78450, 250, 550), tested by proximity
+                    // (500 m) — the real town sits at 79400, 950 m
+                    // from the station, so the two never collide.
+                    // No moon-pad check: there is no moon in the
+                    // Nivelian world. The space station's display
+                    // name "Nivelian Station" is a proposal — the
+                    // station pick is Jesse's call (design §12.1).
+                    case TownId.NivelianNehebru:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Nivelian)) <= 500f)
+                        {
+                            dest.Name = "Nivelian Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Nehébru";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.NivelianKatashan:
+                        dest.Name = "Katashán";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianVelar:
+                        dest.Name = "Vélar";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianOilRig:
+                        dest.Name = "Nivelian Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianSkyStation:
+                        dest.Name = "Azzura";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.NivelianWaterStation:
+                        dest.Name = "Nivelian Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianWaterStationNorth:
+                        dest.Name = "Nivelian North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianWaterStationEast:
+                        dest.Name = "Nivelian East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianWaterStationWest:
+                        dest.Name = "Nivelian West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianDeepStationNorth:
+                        dest.Name = "Nivelian North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianDeepStationEast:
+                        dest.Name = "Nivelian East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianDeepStationWest:
+                        dest.Name = "Nivelian West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianDeepStationSouth:
+                        dest.Name = "Nivelian South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianDeepStationAbyss:
+                        dest.Name = "Nivelian Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.NivelianSylvara:
+                        dest.Name = "Sylvara";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianAzzurra:
+                        dest.Name = "Azzurra";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianCaelum:
+                        dest.Name = "Caelum";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianNivara:
+                        dest.Name = "Nivara";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianThalassa:
+                        dest.Name = "Thalassa";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.NivelianMineCentral:
+                        dest.Name = "Nivelian Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.NivelianMineWestDrift:
+                        dest.Name = "Nivelian West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.NivelianMineEastDrift:
+                        dest.Name = "Nivelian East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    // 2026-12-08 (build #257): the 22 Midorian
+                    // towns — same shape as Nivelian (proposed
+                    // creative names Var Hastra, Sao Noma,
+                    // Aurum…; sky station "Aurea"; space station
+                    // "Midorian Station" is a proposal).
+                    case TownId.MidorianVarHastra:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Midorian)) <= 500f)
+                        {
+                            dest.Name = "Midorian Station";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Var Hastra";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.MidorianSaoNoma:
+                        dest.Name = "Sao Noma";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianAurum:
+                        dest.Name = "Aurum";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianOilRig:
+                        dest.Name = "Midorian Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianSkyStation:
+                        dest.Name = "Aurea";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.MidorianWaterStation:
+                        dest.Name = "Midorian Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianWaterStationNorth:
+                        dest.Name = "Midorian North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianWaterStationEast:
+                        dest.Name = "Midorian East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianWaterStationWest:
+                        dest.Name = "Midorian West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianDeepStationNorth:
+                        dest.Name = "Midorian North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianDeepStationEast:
+                        dest.Name = "Midorian East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianDeepStationWest:
+                        dest.Name = "Midorian West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianDeepStationSouth:
+                        dest.Name = "Midorian South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianDeepStationAbyss:
+                        dest.Name = "Midorian Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.MidorianSolara:
+                        dest.Name = "Solara";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianHelios:
+                        dest.Name = "Helios";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianCitrine:
+                        dest.Name = "Citrine";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianTopaz:
+                        dest.Name = "Topaz";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianSaffron:
+                        dest.Name = "Saffron";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.MidorianMineCentral:
+                        dest.Name = "Midorian Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MidorianMineWestDrift:
+                        dest.Name = "Midorian West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.MidorianMineEastDrift:
+                        dest.Name = "Midorian East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    // 2026-12-08 (build #257 — Jesse, settled
+                    // 2026-12-08 00:58 / 01:00 / 01:02 EST): the
+                    // 30 Pirate towns — SIXTEEN ground towns named
+                    // after real historical pirates AND mythical /
+                    // fictional pirates (all Jesse's words), plus
+                    // the oil rig, sky station and water / deep /
+                    // mine towns. The sky station "The Crow's
+                    // Nest" is a proposal; the space station reads
+                    // "Pirate Outpost" (Jesse: "Use the Pirate
+                    // outpost mesh from gof2").
+                    case TownId.PirateJackSparrow:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Pirate)) <= 500f)
+                        {
+                            dest.Name = "Pirate Outpost";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Jack Sparrow";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.PirateDaveyJones:
+                        dest.Name = "Davey Jones";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateOneEyedWillie:
+                        dest.Name = "One Eyed Willie";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateCaptainHook:
+                        dest.Name = "Captain Hook";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateBlackbeard:
+                        dest.Name = "Blackbeard";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateCaptainKidd:
+                        dest.Name = "Captain Kidd";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateAnneBonny:
+                        dest.Name = "Anne Bonny";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateHenryMorgan:
+                        dest.Name = "Henry Morgan";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateLongJohnSilver:
+                        dest.Name = "Long John Silver";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateCaptainFlint:
+                        dest.Name = "Captain Flint";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateHectorBarbossa:
+                        dest.Name = "Hector Barbossa";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateDreadPirateRoberts:
+                        dest.Name = "Dread Pirate Roberts";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateCalicoJack:
+                        dest.Name = "Calico Jack";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateBartholomewRoberts:
+                        dest.Name = "Bartholomew Roberts";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateMaryRead:
+                        dest.Name = "Mary Read";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateEdwardLow:
+                        dest.Name = "Edward Low";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateOilRig:
+                        dest.Name = "Pirate Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.PirateSkyStation:
+                        dest.Name = "The Crow's Nest";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.PirateWaterStation:
+                        dest.Name = "Pirate Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateWaterStationNorth:
+                        dest.Name = "Pirate North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateWaterStationEast:
+                        dest.Name = "Pirate East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateWaterStationWest:
+                        dest.Name = "Pirate West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateDeepStationNorth:
+                        dest.Name = "Pirate North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateDeepStationEast:
+                        dest.Name = "Pirate East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateDeepStationWest:
+                        dest.Name = "Pirate West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateDeepStationSouth:
+                        dest.Name = "Pirate South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateDeepStationAbyss:
+                        dest.Name = "Pirate Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.PirateMineCentral:
+                        dest.Name = "Pirate Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.PirateMineWestDrift:
+                        dest.Name = "Pirate West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.PirateMineEastDrift:
+                        dest.Name = "Pirate East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     default:
                         // Unknown town (a station added later): name
                         // it from the TownId — names MUST stay unique
@@ -915,7 +1273,13 @@ namespace Groundfire
             // field at (41800, -300). Terran/Vossk keep their
             // rows, named per world so the three-world Kahdor
             // list never holds two "Target Range" rows.
-            if (world != WorldId.Void)
+            // 2026-12-08 (build #257 — Jesse: no Target Range in
+            // the new worlds): NO row for Nivelian / Midorian /
+            // Pirate — there is no range there. The condition is
+            // now an explicit allow-list (Terran / Vossk / Mars
+            // keep exactly the rows they had), so a future world
+            // gets no row by default instead of by exclusion.
+            if (world == WorldId.Terran || world == WorldId.Vossk || world == WorldId.Mars)
             {
                 list.Add(new StationDestination
                 {
@@ -1823,20 +2187,33 @@ namespace Groundfire
         /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
+            // 2026-12-08 (build #257): the new worlds' pair-A
+            // gates (design §3, proposed — nearest-lower
+            // neighbour): Nivelian→Mars, Midorian→Nivelian,
+            // Pirate→Midorian. The name is the DESTINATION
+            // world's gate, like the existing rows.
             return world == WorldId.Void ? "Vossk Gate"
                 : world == WorldId.Vossk ? "Eden Prime Gate"
-                : world == WorldId.Mars ? "Eden Prime Gate" : "Vossk Gate";
+                : world == WorldId.Mars ? "Eden Prime Gate"
+                : world == WorldId.Nivelian ? "Mars Gate"
+                : world == WorldId.Midorian ? "Nivelian Gate"
+                : world == WorldId.Pirate ? "Midorian Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
         /// the inter-world gate row's name for one pair, named
         /// for the DESTINATION world — "Eden Prime Gate",
-        /// "Vossk Gate" or "Void Gate".</summary>
+        /// "Vossk Gate" or "Void Gate".
+        /// 2026-12-08 (build #257): "Nivelian Gate",
+        /// "Midorian Gate" and "Pirate Gate" for the new worlds.</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
                 : to == WorldId.Vossk ? "Vossk Gate"
-                : to == WorldId.Mars ? "Mars Gate" : "Eden Prime Gate";
+                : to == WorldId.Mars ? "Mars Gate"
+                : to == WorldId.Nivelian ? "Nivelian Gate"
+                : to == WorldId.Midorian ? "Midorian Gate"
+                : to == WorldId.Pirate ? "Pirate Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -2135,9 +2512,24 @@ namespace Groundfire
             // stuck flag on Mars/Void/Vossk would hide the #229
             // Mars gate rows (and the space gate rows) even though
             // there is no mine there.
+            // 2026-12-08 (build #257 — three new worlds): Nivelian
+            // / Midorian / Pirate join Mars and Vossk — on the new
+            // worlds the gate rows show on land too (not
+            // underground), same shape as #229 / #254, so DEST
+            // lists every new town, station and gate from where
+            // the player stands and autopilot flies to each.
+            // The inter-world rows below iterate OtherWorlds()
+            // and keep only adjacent pairs
+            // (AreInterWorldPairAdjacent) — the pair table is the
+            // gate agent's (JumpGateSystem.cs); once it covers the
+            // new pairs, each new world lists gates to all 6 other
+            // worlds, pair-A first.
             if (!underground
                 && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars
-                    || GameManager.CurrentWorld == WorldId.Vossk))
+                    || GameManager.CurrentWorld == WorldId.Vossk
+                    || GameManager.CurrentWorld == WorldId.Nivelian
+                    || GameManager.CurrentWorld == WorldId.Midorian
+                    || GameManager.CurrentWorld == WorldId.Pirate))
             {
                 list.Add(new AutopilotDestination
                 {
@@ -2154,6 +2546,12 @@ namespace Groundfire
                     // 2026-12-08 (build #254): same on Vossk land.
                     // The row points at the Vossk ground gate
                     // (20000, 300, 0).
+                    // 2026-12-08 (build #257): same on Nivelian /
+                    // Midorian / Pirate land — the row points at
+                    // that world's ground gate (80000 / 100000 /
+                    // 120000, 300, 0); GroundGatePositionFor is
+                    // arithmetic on the world offset, so no
+                    // per-world case is needed here.
                     Position = JumpGateSystem.IsInSpace
                         ? JumpGateSystem.ReturnGatePositionFor(GameManager.CurrentWorld)
                         : JumpGateSystem.GroundGatePositionFor(GameManager.CurrentWorld),
@@ -2418,6 +2816,16 @@ namespace Groundfire
             // BeginJump builds Mars on demand (BuildMarsThenJump),
             // so the row works before the first trip.
             AddHomeworldRow(list, WorldId.Mars, underground);
+            // 2026-12-08 (build #257 — three new worlds): the
+            // Nivelian / Midorian / Pirate homeworld rows, always
+            // shown like the Mars row — BeginJump builds each on
+            // demand (BuildNivelianThenJump / BuildMidorianThenJump
+            // / BuildPirateThenJump), so the rows work before the
+            // first trip. Khador is NOT re-grouped by system — it
+            // keeps listing worlds / gates / stations directly.
+            AddHomeworldRow(list, WorldId.Nivelian, underground);
+            AddHomeworldRow(list, WorldId.Midorian, underground);
+            AddHomeworldRow(list, WorldId.Pirate, underground);
             return list;
         }
 
@@ -2464,6 +2872,25 @@ namespace Groundfire
             if (world == WorldId.Mars)
             {
                 return MarsWorld.IsBuilt;
+            }
+            // 2026-12-08 (build #257 — three new worlds): the
+            // Nivelian / Midorian / Pirate coordinators report
+            // their own built flags, like Vossk / Mars above.
+            // (The fall-through below used to answer Void for
+            // every other world — the new worlds must NOT fall
+            // through to it, or Kahdor would list an unbuilt
+            // world's stations as built.)
+            if (world == WorldId.Nivelian)
+            {
+                return NivelianWorld.IsBuilt;
+            }
+            if (world == WorldId.Midorian)
+            {
+                return MidorianWorld.IsBuilt;
+            }
+            if (world == WorldId.Pirate)
+            {
+                return PirateWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -3097,9 +3524,10 @@ namespace Groundfire
         /// the destination, and flying through it fires the jump
         /// directly (the trigger calls RequestInterWorldJump).
         /// In space the only route is the in-space one (the
-        /// guards are defensive there); on Mars land (build
-        /// #229) the route runs the ground-gate leg first, like
-        /// a Space station from land — see the Mars branch
+        /// guards are defensive there); on Mars / Vossk /
+        /// Nivelian / Midorian / Pirate land (builds #229 / #254
+        /// / #257) the route runs the ground-gate leg first, like
+        /// a Space station from land — see the land branch
         /// below. The lock HUD reads "TARGET — Vossk Gate N m"
         /// while it flies.
         /// 2026-12-05 (build #145 — Void homeworld): the row
@@ -3143,23 +3571,46 @@ namespace Groundfire
             // teleport — the autopilot flies the whole route.
             // 2026-12-08 (build #254 — Jesse: "The vossk
             // jumpgate should be in the Dest list"): Vossk
-            // joins Mars. The same land branch below runs
-            // there. Terran and Void keep the refusal: their
-            // rows only exist in space, so a land tap there
+            // joins Mars — the same land branch runs there.
+            // 2026-12-08 (build #257 — three new worlds):
+            // Nivelian / Midorian / Pirate join Mars and Vossk —
+            // their gate rows exist on land too (see
+            // GetAutopilotDestinations), so the same land branch
+            // runs there. The two per-world branches (Mars,
+            // Vossk) are merged into one: the bodies were
+            // identical except for the placeholder town, and
+            // BuildWaypoints only reads Position + Kind (the town
+            // is the world's first ground town — the Dusthaven
+            // placeholder). Terran and Void keep the refusal:
+            // their rows only exist in space, so a land tap there
             // can only be a stale row.
-            if (!JumpGateSystem.IsInSpace && GameManager.CurrentWorld == WorldId.Mars)
+            if (!JumpGateSystem.IsInSpace
+                && (GameManager.CurrentWorld == WorldId.Mars
+                    || GameManager.CurrentWorld == WorldId.Vossk
+                    || GameManager.CurrentWorld == WorldId.Nivelian
+                    || GameManager.CurrentWorld == WorldId.Midorian
+                    || GameManager.CurrentWorld == WorldId.Pirate))
             {
-                WorldId marsWorld = GameManager.CurrentWorld;
-                Vector3 marsGatePos = JumpGateSystem.InterWorldGatePositionForPair(
-                    marsWorld, destination.InterWorldDestination);
-                string marsName = InterWorldGateDestinationNameForPair(
-                    marsWorld, destination.InterWorldDestination);
+                WorldId landWorld = GameManager.CurrentWorld;
+                Vector3 landGatePos = JumpGateSystem.InterWorldGatePositionForPair(
+                    landWorld, destination.InterWorldDestination);
+                string landName = InterWorldGateDestinationNameForPair(
+                    landWorld, destination.InterWorldDestination);
+                TownId landPlaceholder = landWorld == WorldId.Vossk
+                    ? TownId.VosskDusthaven
+                    : landWorld == WorldId.Mars
+                    ? TownId.MarsDusthaven
+                    : landWorld == WorldId.Nivelian
+                    ? TownId.NivelianNehebru
+                    : landWorld == WorldId.Midorian
+                    ? TownId.MidorianVarHastra
+                    : TownId.PirateJackSparrow;
                 StationDestination gate = new StationDestination
                 {
-                    Name = marsName,
-                    Position = marsGatePos,
+                    Name = landName,
+                    Position = landGatePos,
                     Kind = StationKind.Space,
-                    Town = TownId.MarsDusthaven,
+                    Town = landPlaceholder,
                     ArriveRadius = 5f
                 };
                 bool startGrounded = !controller.IsFlying && !controller.IsDiving;
@@ -3175,51 +3626,7 @@ namespace Groundfire
                     }
                     return;
                 }
-                SetStationLock(marsName, waypoints[waypoints.Length - 1]);
-                return;
-            }
-            // 2026-12-08 (build #254 — Jesse: "The vossk jumpgate
-            // should be in the Dest list"): Vossk joins Mars.
-            // The gate rows exist on Vossk land too, so the
-            // refusal below cannot stand there either. Same
-            // shape as the Mars branch above: a synthetic Space
-            // destination at the ring (VosskDusthaven is the
-            // placeholder town; BuildWaypoints only reads
-            // Position + Kind), BuildWaypoints prefixes the
-            // Vossk ground gate (20000, 300, 0) from a land
-            // start, 6 m past the ring so the 14 m trigger
-            // fires mid-route, gateIndex 0 / gateExpectSpace
-            // true. No teleport. The autopilot flies the
-            // whole route.
-            if (!JumpGateSystem.IsInSpace && GameManager.CurrentWorld == WorldId.Vossk)
-            {
-                WorldId vosskWorld = GameManager.CurrentWorld;
-                Vector3 vosskGatePos = JumpGateSystem.InterWorldGatePositionForPair(
-                    vosskWorld, destination.InterWorldDestination);
-                string vosskName = InterWorldGateDestinationNameForPair(
-                    vosskWorld, destination.InterWorldDestination);
-                StationDestination gate = new StationDestination
-                {
-                    Name = vosskName,
-                    Position = vosskGatePos,
-                    Kind = StationKind.Space,
-                    Town = TownId.VosskDusthaven,
-                    ArriveRadius = 5f
-                };
-                bool startGrounded = !controller.IsFlying && !controller.IsDiving;
-                Vector3[] waypoints = BuildWaypoints(gate, false, controller.IsDiving,
-                    startGrounded, controller.transform.position);
-                waypoints = AppendMineExitDriveThrough(waypoints, controller.transform.position);
-                controller.EngageAutopilot(waypoints, 5f, 0, true);
-                if (!controller.IsAutopilotActive)
-                {
-                    if (HUD.IsCreated)
-                    {
-                        HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
-                    }
-                    return;
-                }
-                SetStationLock(vosskName, waypoints[waypoints.Length - 1]);
+                SetStationLock(landName, waypoints[waypoints.Length - 1]);
                 return;
             }
             if (!JumpGateSystem.IsInSpace)
@@ -4022,6 +4429,26 @@ namespace Groundfire
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
 
         /// <summary>
+        /// 2026-12-08 (build #257): the world an armed galaxy
+        /// trip is flying to, if one is armed — the Galaxy Map
+        /// reads this to draw the yellow route line to the
+        /// destination's system (GoF2-style). Null when no trip
+        /// is armed (or no player system exists yet).
+        /// </summary>
+        public static WorldId? ActiveGalaxyTripTarget
+        {
+            get
+            {
+                TargetLockSystem system = Instance;
+                if (system == null || !system.galaxyTripArmed)
+                {
+                    return null;
+                }
+                return system.galaxyTripTarget;
+            }
+        }
+
+        /// <summary>
         /// 2026-12-02 (Jesse): galaxy map travel — fly to
         /// another homeworld, through space, not a teleport. From
         /// the ground: ground gate → space → corridor → destination
@@ -4096,6 +4523,23 @@ namespace Groundfire
                 StartCoroutine(BuildMarsThenTravel(target));
                 return;
             }
+            // 2026-12-08 (build #257 — three new worlds): same
+            // lazy build for Nivelian / Midorian / Pirate.
+            if (target == WorldId.Nivelian && !NivelianWorld.IsBuilt)
+            {
+                StartCoroutine(BuildNivelianThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Midorian && !MidorianWorld.IsBuilt)
+            {
+                StartCoroutine(BuildMidorianThenTravel(target));
+                return;
+            }
+            if (target == WorldId.Pirate && !PirateWorld.IsBuilt)
+            {
+                StartCoroutine(BuildPirateThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -4167,6 +4611,65 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Martian Prime homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #257 — three new worlds): the
+        // Nivelian mirror of BuildMarsThenTravel. A Nivelian
+        // build failure is logged + toasted like a Mars one, but
+        // NOT written to the Vossk travel log.
+        private System.Collections.IEnumerator BuildNivelianThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                NivelianWorld.EnsureBuiltAsync(), "Building the Nivelian homeworld…"));
+            string buildError = NivelianWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Nivelian homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #257): the Midorian mirror of
+        // BuildNivelianThenTravel.
+        private System.Collections.IEnumerator BuildMidorianThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                MidorianWorld.EnsureBuiltAsync(), "Building the Midorian homeworld…"));
+            string buildError = MidorianWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Midorian homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #257): the Pirate mirror of
+        // BuildNivelianThenTravel.
+        private System.Collections.IEnumerator BuildPirateThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                PirateWorld.EnsureBuiltAsync(), "Building the Pirate homeworld…"));
+            string buildError = PirateWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Pirate homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;
@@ -4349,10 +4852,29 @@ namespace Groundfire
             // moon station, so the placeholder check never fires
             // there (the Leg 2 route is the same return-gate
             // route in all three worlds).
+            // 2026-12-08 (build #257 — three new worlds): the
+            // Nivelian / Midorian / Pirate trips land at their
+            // first ground towns (Nehébru / Var Hastra / Jack
+            // Sparrow) — the same placeholder-town lookup, so
+            // Leg 2 flies the return-gate route to the pad. Mars
+            // was missing from this chain (its trips fell through
+            // to Terran Dusthaven, matched no Mars station, and
+            // ended in Mars space instead of flying Leg 2) — the
+            // MarsDusthaven line fixes that latent gap in the same
+            // chain; the Mars trip now lands at the Ares pad like
+            // the other worlds.
             TownId dusthaven = galaxyTripTarget == WorldId.Void
                 ? TownId.VoidDusthaven
                 : galaxyTripTarget == WorldId.Vossk
                 ? TownId.VosskDusthaven
+                : galaxyTripTarget == WorldId.Mars
+                ? TownId.MarsDusthaven
+                : galaxyTripTarget == WorldId.Nivelian
+                ? TownId.NivelianNehebru
+                : galaxyTripTarget == WorldId.Midorian
+                ? TownId.MidorianVarHastra
+                : galaxyTripTarget == WorldId.Pirate
+                ? TownId.PirateJackSparrow
                 : TownId.Dusthaven;
             List<StationDestination> stations = BuildStationList();
             for (int i = 0; i < stations.Count; i++)

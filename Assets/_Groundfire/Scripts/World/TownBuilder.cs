@@ -20,6 +20,23 @@ namespace Groundfire
     {
         private static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
 
+        // 2026-12-08 (build #257): the three new worlds — their
+        // palettes are the Terran base colours hue-shifted toward
+        // the world hue by WorldTheme.ThemeColor, so every For()
+        // method below only needs one branch each. The world's
+        // accent colour for neon / beacons / discs.
+        private static bool IsNewWorld(WorldId world)
+        {
+            return world == WorldId.Nivelian || world == WorldId.Midorian || world == WorldId.Pirate;
+        }
+
+        private static Color NewWorldAccent(WorldId world)
+        {
+            if (world == WorldId.Nivelian) return WorldTheme.NivelianBlueAccent;
+            if (world == WorldId.Midorian) return WorldTheme.MidorianYellowAccent;
+            return WorldTheme.PirateRedAccent;
+        }
+
         public static Material Get(Color color, float metallic = 0f, float smoothness = 0.5f)
         {
             string key = color.r.ToString("F2") + "," + color.g.ToString("F2") + "," + color.b.ToString("F2")
@@ -170,6 +187,10 @@ namespace Groundfire
             {
                 return Get(new Color(0.05f, 0.04f, 0.12f), 0.25f, 0.8f);
             }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.16f, 0.32f, 0.52f), world), 0.25f, 0.8f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.14f, 0.40f, 0.28f), 0.25f, 0.8f)
                 : Get(new Color(0.16f, 0.32f, 0.52f), 0.25f, 0.8f);
@@ -193,6 +214,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.09f, 0.06f, 0.17f), 0.25f, 0.8f);
+            }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.20f, 0.38f, 0.58f), world), 0.25f, 0.8f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.18f, 0.46f, 0.32f), 0.25f, 0.8f)
@@ -218,6 +243,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkGlow);
+            }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(WorldTheme.ThemeColor(new Color(1.0f, 0.58f, 0.20f), world));
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.65f, 1.0f, 0.30f))
@@ -248,6 +277,10 @@ namespace Groundfire
             {
                 return GetEmissive(WorldTheme.VoidPinkDeep);
             }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(WorldTheme.ThemeColor(new Color(1.0f, 0.72f, 0.30f), world));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.75f, 1.0f, 0.35f))
                 : GetEmissive(new Color(1.0f, 0.72f, 0.30f));
@@ -272,6 +305,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkPale);
+            }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(WorldTheme.ThemeColor(new Color(1.0f, 0.45f, 0.30f), world));
             }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.35f))
@@ -299,6 +336,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.03f, 0.02f, 0.06f), 0.1f, 0.4f);
+            }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.10f, 0.12f, 0.16f), world), 0.1f, 0.4f);
             }
             return world == WorldId.Vossk
                 ? Get(new Color(0.08f, 0.14f, 0.10f), 0.1f, 0.4f)
@@ -328,6 +369,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return GetEmissive(WorldTheme.VoidPinkAccent, false);
+            }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(NewWorldAccent(world), false);
             }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent, false)
@@ -439,6 +484,10 @@ namespace Groundfire
             {
                 return GetEmissive(WorldTheme.VoidPinkGlow);
             }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(NewWorldAccent(world));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(WorldTheme.VosskGreenAccent)
                 : GetEmissive(new Color(0.12f, 0.55f, 1.0f));
@@ -464,6 +513,10 @@ namespace Groundfire
             {
                 return GetEmissive(new Color(1.00f, 0.35f, 0.78f));
             }
+            if (IsNewWorld(world))
+            {
+                return GetEmissive(WorldTheme.ThemeColor(new Color(0.55f, 0.80f, 1.0f), world));
+            }
             return world == WorldId.Vossk
                 ? GetEmissive(new Color(0.45f, 0.95f, 0.55f))
                 : GetEmissive(new Color(0.55f, 0.80f, 1.0f));
@@ -487,6 +540,10 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return Get(new Color(0.05f, 0.04f, 0.10f), 0f, 0.6f);
+            }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.14f, 0.42f, 0.18f), world), 0f, 0.6f);
             }
             return world == WorldId.Vossk
                 ? Get(WorldTheme.VosskGreenMid, 0f, 0.6f)
@@ -517,6 +574,10 @@ namespace Groundfire
             {
                 return Get(new Color(0.10f, 0.07f, 0.13f), 0f, 0.6f);
             }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.71f, 0.40f, 0.29f), world), 0f, 0.6f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.42f, 0.52f, 0.36f), 0f, 0.6f)
                 : Get(new Color(0.71f, 0.40f, 0.29f), 0f, 0.6f);
@@ -541,6 +602,10 @@ namespace Groundfire
             {
                 return Get(new Color(0.06f, 0.05f, 0.08f), 0f, 0.6f);
             }
+            if (IsNewWorld(world))
+            {
+                return Get(WorldTheme.ThemeColor(new Color(0.48f, 0.32f, 0.21f), world), 0f, 0.6f);
+            }
             return world == WorldId.Vossk
                 ? Get(new Color(0.38f, 0.42f, 0.22f), 0f, 0.6f)
                 : Get(new Color(0.48f, 0.32f, 0.21f), 0f, 0.6f);
@@ -562,6 +627,11 @@ namespace Groundfire
         // (same texture, pink-multiplied base colour, like Vossk's
         // green tint above — no second texture needed).
         private static Material polyTowerMaterialVoid;
+        // 2026-12-08 (build #257): one tinted copy per new world
+        // (blue / yellow / red multiply, same recipe as Vossk/Void).
+        private static Material polyTowerMaterialNivelian;
+        private static Material polyTowerMaterialMidorian;
+        private static Material polyTowerMaterialPirate;
         public static Material PolyTowerFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -600,6 +670,30 @@ namespace Groundfire
                 polyTowerMaterialVossk.CopyPropertiesFromMaterial(baseMat);
                 polyTowerMaterialVossk.SetColor("_BaseColor", new Color(0.7f, 1.0f, 0.7f));
                 return polyTowerMaterialVossk;
+            }
+            if (IsNewWorld(world))
+            {
+                Material tinted = world == WorldId.Nivelian ? polyTowerMaterialNivelian
+                    : world == WorldId.Midorian ? polyTowerMaterialMidorian : polyTowerMaterialPirate;
+                if (tinted != null)
+                {
+                    return tinted;
+                }
+                Material baseMat = PolyTower;
+                if (baseMat == null)
+                {
+                    return GlassBlueFor(world);
+                }
+                // Same texture, world-tinted base colour (a material
+                // colour multiply — no second texture needed).
+                tinted = new Material(baseMat.shader);
+                tinted.CopyPropertiesFromMaterial(baseMat);
+                tinted.SetColor("_BaseColor", world == WorldId.Nivelian ? new Color(0.7f, 0.85f, 1.0f)
+                    : world == WorldId.Midorian ? new Color(1.0f, 0.95f, 0.7f) : new Color(1.0f, 0.7f, 0.7f));
+                if (world == WorldId.Nivelian) polyTowerMaterialNivelian = tinted;
+                else if (world == WorldId.Midorian) polyTowerMaterialMidorian = tinted;
+                else polyTowerMaterialPirate = tinted;
+                return tinted;
             }
             return PolyTower;
         }
@@ -1017,10 +1111,26 @@ namespace Groundfire
         public static readonly Color MarsRustAccent = new Color(1.00f, 0.45f, 0.12f); // bright rust
         public static readonly Color MarsRustDark = new Color(0.45f, 0.16f, 0.04f);   // dark rust
 
+        // 2026-12-08 (build #257 — Nivelian / Midorian / Pirate
+        // homeworlds): canonical colours per world (Jesse: Nivelian
+        // BLUE, Midorian YELLOW, Pirate RED sky and space). Mid is
+        // the world colour itself, accent is the same hue lifted
+        // for beacons / discs / neon, dark is the shadow tone.
+        public static readonly Color NivelianBlueMid = new Color(0.12f, 0.37f, 0.84f);    // #1F5ED6
+        public static readonly Color NivelianBlueAccent = new Color(0.15f, 0.55f, 1.00f); // bright blue
+        public static readonly Color NivelianBlueDark = new Color(0.08f, 0.16f, 0.38f);   // dark blue
+        public static readonly Color MidorianYellowMid = new Color(0.85f, 0.72f, 0.15f);    // #D9B826
+        public static readonly Color MidorianYellowAccent = new Color(1.00f, 0.85f, 0.15f); // bright yellow
+        public static readonly Color MidorianYellowDark = new Color(0.45f, 0.38f, 0.08f);   // dark yellow
+        public static readonly Color PirateRedMid = new Color(0.80f, 0.10f, 0.10f);    // #CC1A1A
+        public static readonly Color PirateRedAccent = new Color(1.00f, 0.15f, 0.15f); // bright red
+        public static readonly Color PirateRedDark = new Color(0.40f, 0.05f, 0.05f);   // dark red
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
-        /// 120 deg, Void pink 320 deg, Mars rust 18 deg) by 75% of
+        /// 120 deg, Void pink 320 deg, Mars rust 18 deg, Nivelian
+        /// blue 215 deg, Midorian yellow 57 deg, Pirate red 2 deg)
         /// the shortest angular distance; saturation and value are
         /// kept, so a bright orange becomes a bright green in
         /// Vossk / a bright pink in Void / a rust orange in Mars
@@ -1049,7 +1159,10 @@ namespace Groundfire
                 return color;
             }
             float target = world == WorldId.Void ? 320f / 360f
-                : world == WorldId.Mars ? 18f / 360f : 120f / 360f;
+                : world == WorldId.Mars ? 18f / 360f
+                : world == WorldId.Nivelian ? 215f / 360f
+                : world == WorldId.Midorian ? 57f / 360f
+                : world == WorldId.Pirate ? 2f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1079,6 +1192,20 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return new Color(VoidPinkAccent.r, VoidPinkAccent.g, VoidPinkAccent.b, alpha);
+            }
+            // 2026-12-08 (build #257): Nivelian blue, Midorian
+            // yellow, Pirate red discs.
+            if (world == WorldId.Nivelian)
+            {
+                return new Color(NivelianBlueAccent.r, NivelianBlueAccent.g, NivelianBlueAccent.b, alpha);
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new Color(MidorianYellowAccent.r, MidorianYellowAccent.g, MidorianYellowAccent.b, alpha);
+            }
+            if (world == WorldId.Pirate)
+            {
+                return new Color(PirateRedAccent.r, PirateRedAccent.g, PirateRedAccent.b, alpha);
             }
             return world == WorldId.Vossk
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
@@ -1162,6 +1289,11 @@ namespace Groundfire
             // this build it fell through to the Terran set (blue
             // sky, no crash).
             bool marsWorld = world == WorldId.Mars;
+            // 2026-12-08 (build #257): Nivelian blue, Midorian
+            // yellow, Pirate red sunset states — same pattern.
+            bool nivelianWorld = world == WorldId.Nivelian;
+            bool midorianWorld = world == WorldId.Midorian;
+            bool pirateWorld = world == WorldId.Pirate;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1179,10 +1311,16 @@ namespace Groundfire
                 sky.SetColor("_SkyTint", voidWorld
                     ? new Color(0.72f, 0.28f, 0.62f)
                     : marsWorld ? new Color(0.76f, 0.27f, 0.05f)
+                    : nivelianWorld ? new Color(0.15f, 0.35f, 0.75f)
+                    : midorianWorld ? new Color(0.75f, 0.65f, 0.20f)
+                    : pirateWorld ? new Color(0.70f, 0.15f, 0.12f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
                     : marsWorld ? new Color(0.55f, 0.20f, 0.08f)
+                    : nivelianWorld ? new Color(0.20f, 0.30f, 0.55f)
+                    : midorianWorld ? new Color(0.55f, 0.48f, 0.20f)
+                    : pirateWorld ? new Color(0.45f, 0.15f, 0.10f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1204,6 +1342,9 @@ namespace Groundfire
             RenderSettings.fogColor = voidWorld
                 ? new Color(0.28f, 0.10f, 0.24f)
                 : marsWorld ? new Color(0.30f, 0.11f, 0.05f)
+                : nivelianWorld ? new Color(0.20f, 0.30f, 0.55f)
+                : midorianWorld ? new Color(0.55f, 0.48f, 0.20f)
+                : pirateWorld ? new Color(0.40f, 0.12f, 0.10f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1224,18 +1365,30 @@ namespace Groundfire
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = voidWorld
                 ? new Color(0.03f, 0.04f, 0.09f)
+                : nivelianWorld ? new Color(0.20f, 0.28f, 0.48f)
+                : midorianWorld ? new Color(0.44f, 0.40f, 0.22f)
+                : pirateWorld ? new Color(0.42f, 0.18f, 0.16f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
                 ? new Color(0.02f, 0.03f, 0.07f)
+                : nivelianWorld ? new Color(0.32f, 0.42f, 0.58f)
+                : midorianWorld ? new Color(0.55f, 0.50f, 0.28f)
+                : pirateWorld ? new Color(0.52f, 0.24f, 0.20f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
                 ? new Color(0.01f, 0.01f, 0.02f)
+                : nivelianWorld ? new Color(0.10f, 0.12f, 0.18f)
+                : midorianWorld ? new Color(0.18f, 0.16f, 0.10f)
+                : pirateWorld ? new Color(0.16f, 0.08f, 0.08f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
             {
                 sun.color = voidWorld
                     ? new Color(0.92f, 0.55f, 0.95f)
+                    : nivelianWorld ? new Color(0.60f, 0.75f, 1.00f)
+                    : midorianWorld ? new Color(1.00f, 0.85f, 0.40f)
+                    : pirateWorld ? new Color(1.00f, 0.45f, 0.35f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -1538,6 +1691,13 @@ namespace Groundfire
         private static readonly Keyframe[] vosskKeys = ShiftKeys(keys, WorldId.Vossk);
         private static readonly Keyframe[] voidKeys = VoidBrightSkyKeys(keys);
         private static readonly Keyframe[] marsKeys = MarsRedSkyKeys(keys);
+        // 2026-12-08 (build #257): the new worlds use ShiftKeys
+        // like Vossk — same sun path, same timings, only the
+        // palette hue-shifts (Nivelian blue, Midorian yellow,
+        // Pirate red).
+        private static readonly Keyframe[] nivelianKeys = ShiftKeys(keys, WorldId.Nivelian);
+        private static readonly Keyframe[] midorianKeys = ShiftKeys(keys, WorldId.Midorian);
+        private static readonly Keyframe[] pirateKeys = ShiftKeys(keys, WorldId.Pirate);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -1650,6 +1810,9 @@ namespace Groundfire
             {
                 if (world == WorldId.Void) return voidKeys;
                 if (world == WorldId.Mars) return marsKeys;
+                if (world == WorldId.Nivelian) return nivelianKeys;
+                if (world == WorldId.Midorian) return midorianKeys;
+                if (world == WorldId.Pirate) return pirateKeys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
         }
@@ -1859,6 +2022,20 @@ namespace Groundfire
             {
                 return WorldTheme.VoidPinkGlow;
             }
+            // 2026-12-08 (build #257): the new worlds glow in
+            // their accent colour — blue / yellow / red.
+            if (world == WorldId.Nivelian)
+            {
+                return WorldTheme.NivelianBlueAccent;
+            }
+            if (world == WorldId.Midorian)
+            {
+                return WorldTheme.MidorianYellowAccent;
+            }
+            if (world == WorldId.Pirate)
+            {
+                return WorldTheme.PirateRedAccent;
+            }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
                 : new Color(0.10f, 0.85f, 1.0f);
@@ -1886,6 +2063,20 @@ namespace Groundfire
             {
                 return new Color(1.00f, 0.20f, 0.73f);
             }
+            // 2026-12-08 (build #257): lamps glow in the world
+            // accent colour — blue / yellow / red.
+            if (world == WorldId.Nivelian)
+            {
+                return new Color(0.20f, 0.55f, 1.00f);
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new Color(1.00f, 0.85f, 0.15f);
+            }
+            if (world == WorldId.Pirate)
+            {
+                return new Color(1.00f, 0.20f, 0.15f);
+            }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
                 : new Color(0.20f, 0.90f, 1.0f);
@@ -1901,6 +2092,20 @@ namespace Groundfire
             if (world == WorldId.Void)
             {
                 return new Color(1.00f, 0.75f, 0.92f);
+            }
+            // 2026-12-08 (build #257): signs read in the world
+            // accent family — pale blue / pale yellow / pale red.
+            if (world == WorldId.Nivelian)
+            {
+                return new Color(0.75f, 0.85f, 1.00f);
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new Color(1.00f, 0.95f, 0.75f);
+            }
+            if (world == WorldId.Pirate)
+            {
+                return new Color(1.00f, 0.75f, 0.75f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
@@ -1937,6 +2142,22 @@ namespace Groundfire
             if (WorldData.WorldOf(town) == WorldId.Void)
             {
                 return WorldTheme.VoidPinkGlow;
+            }
+            // 2026-12-08 (build #257): every new-world town's neon
+            // is its world accent — the homeworld reads as one
+            // faction, not eight (sixteen for Pirate), same
+            // one-faction rule as Vossk/Void.
+            if (WorldData.WorldOf(town) == WorldId.Nivelian)
+            {
+                return WorldTheme.NivelianBlueAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Midorian)
+            {
+                return WorldTheme.MidorianYellowAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Pirate)
+            {
+                return WorldTheme.PirateRedAccent;
             }
             switch (town)
             {
@@ -2183,6 +2404,242 @@ namespace Groundfire
             instance.BuildMarsTowns(go.transform);
             instance.BuildMarsSkyStation(go.transform);
             s_marsBuilt = true;
+        }
+
+        // 2026-12-08 (build #257): sky-station display names are
+        // PROPOSALS, not Jesse's words — Nivelian "Azzura",
+        // Midorian "Aurea", Pirate "The Crow's Nest". Recorded here
+        // so each name lives in one place; the display-name owners
+        // (MissionData / GarageUI / TargetLockSystem) read them
+        // from here when they wire the names.
+        public const string NivelianSkyStationName = "Azzura";
+        public const string MidorianSkyStationName = "Aurea";
+        public const string PirateSkyStationName = "The Crow's Nest";
+
+        // 2026-12-08 (build #257 — Nivelian Home World): builds
+        // the eight Nivelian ground towns (same builder, same
+        // layouts as Terran/Vossk — GroundTownsFor(Nivelian) +
+        // TownPos already route +80,000 m X) + the Nivelian
+        // SkyStation. Idempotent; called by NivelianWorld.
+        // EnsureBuilt on first travel, never at startup. NO mine,
+        // NO stunt area, NO Target Range — the new worlds get none
+        // (design §11); the mine towns stay dormant in Enums.cs.
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureNivelian before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderNivelian");
+            instance.BuildTownsForWorld(WorldId.Nivelian, go.transform, "Nivelian");
+            instance.BuildNivelianSkyStation(go.transform);
+            s_nivelianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Midorian Planet): builds the
+        // eight Midorian ground towns + the Midorian SkyStation,
+        // same pattern as EnsureNivelian (+100,000 m X). No mine,
+        // no stunt area, no Target Range.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureMidorian before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderMidorian");
+            instance.BuildTownsForWorld(WorldId.Midorian, go.transform, "Midorian");
+            instance.BuildMidorianSkyStation(go.transform);
+            s_midorianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Pirate Home World): builds the
+        // SIXTEEN Pirate ground towns (Jesse, 2026-12-08 01:02 EST
+        // — the 8 alternate pirate names each get a new town +
+        // hangar) + the Pirate SkyStation, same pattern
+        // (+120,000 m X). No mine, no stunt area, no Target Range.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsurePirate before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderPirate");
+            instance.BuildTownsForWorld(WorldId.Pirate, go.transform, "Pirate");
+            instance.BuildPirateSkyStation(go.transform);
+            s_pirateBuilt = true;
+        }
+
+        // 2026-12-08 (build #257): the towns that are actually
+        // built in each new world — the ground towns plus the sky
+        // station. Everything else in the world's mirror (oil rig,
+        // water/deep stations, mine towns) has no town building
+        // here — the rig / water station are OceanBuilder's, the
+        // mine towns stay dormant (no mine in the new worlds).
+        // WorldMapUI calls these (same shape as its own
+        // IsMarsBuiltTown) to withhold unbuilt dots/rows.
+        public static bool IsNivelianBuiltTown(TownId town)
+        {
+            if (town == TownId.NivelianSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Nivelian);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsMidorianBuiltTown(TownId town)
+        {
+            if (town == TownId.MidorianSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Midorian);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsPirateBuiltTown(TownId town)
+        {
+            if (town == TownId.PirateSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Pirate);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #257): the three new sky stations —
+        // one shared builder (same 36 m disc, neon rim, Cupola
+        // turret, mast + beacon + beam, 8 rim lights, GarageZone
+        // radius 15 as the Terran/Vossk/Void/Mars sky stations),
+        // parented under each world's TownBuilder root, with the
+        // world's accent colours. SkyStationCentre is the shared
+        // (0, 200, 0) + the world offset, so the pads sit at
+        // (80000, 200, 0) / (100000, 200, 0) / (120000, 200, 0)
+        // like their Terran/Vossk/Void/Mars twins.
+        private void BuildNivelianSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Nivelian, TownId.NivelianSkyStation,
+                "Nivelian", WorldTheme.NivelianBlueAccent);
+        }
+
+        private void BuildMidorianSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Midorian, TownId.MidorianSkyStation,
+                "Midorian", WorldTheme.MidorianYellowAccent);
+        }
+
+        private void BuildPirateSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Pirate, TownId.PirateSkyStation,
+                "Pirate", WorldTheme.PirateRedAccent);
+        }
+
+        private void BuildSkyStationForWorld(Transform parent, WorldId world, TownId skyTown,
+            string nameSuffix, Color accent)
+        {
+            GameObject skyRoot = new GameObject("SkyStation" + nameSuffix);
+            skyRoot.transform.SetParent(parent, false);
+            Vector3 c = OceanBuilder.SkyStationCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
+
+            // Platform disc, 36 m across, 2 m thick, top at 200 m.
+            List<Matrix4x4> disc = new List<Matrix4x4>();
+            disc.Add(Matrix4x4.TRS(new Vector3(c.x, c.y - 1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f, 2f, OceanBuilder.SkyPadRadius * 2f)));
+            PropMeshUtil.CreateCombined("SkyPlatform" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
+                disc, WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.55f, 0.58f, 0.62f), world), 0.4f, 0.6f), false);
+
+            // Accent rim ring (thin cylinder, slightly wider than the disc).
+            List<Matrix4x4> rim = new List<Matrix4x4>();
+            rim.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 0.1f, c.z),
+                Quaternion.identity, new Vector3(OceanBuilder.SkyPadRadius * 2f + 0.6f, 0.4f, OceanBuilder.SkyPadRadius * 2f + 0.6f)));
+            PropMeshUtil.CreateCombined("SkyRim" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
+                rim, WorldMaterials.GetEmissive(accent), false);
+
+            // Control tower at the north rim (same CupolaTurret model
+            // as the Terran/Vossk/Void/Mars sky stations).
+            StructureModels.Place(skyRoot.transform, "CupolaTurret", "SkyTower" + nameSuffix,
+                new Vector3(c.x, c.y + 3.8f, c.z + 15f), 0f, world);
+
+            // Beacon mast at the south rim + beacon + a faint vertical
+            // beam so the station is findable from the ground.
+            List<Matrix4x4> mast = new List<Matrix4x4>();
+            mast.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 6f, c.z - 15f),
+                Quaternion.identity, new Vector3(0.6f, 12f, 0.6f)));
+            PropMeshUtil.CreateCombined("SkyMast" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
+                mast, WorldMaterials.ArchSilverFor(world), false);
+            List<Matrix4x4> beacon = new List<Matrix4x4>();
+            beacon.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 12.6f, c.z - 15f),
+                Quaternion.identity, new Vector3(1.2f, 1.2f, 1.2f)));
+            PropMeshUtil.CreateCombined("SkyBeacon" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
+                beacon, WorldMaterials.BeaconRedFor(world), false);
+            List<Matrix4x4> beam = new List<Matrix4x4>();
+            beam.Add(Matrix4x4.TRS(new Vector3(c.x, c.y + 40f, c.z),
+                Quaternion.identity, new Vector3(3f, 80f, 3f)));
+            PropMeshUtil.CreateCombined("SkyBeam" + nameSuffix, skyRoot.transform, PropMeshUtil.Cylinder,
+                beam, WorldMaterials.GetTransparentUnlit(new Color(accent.r, accent.g, accent.b, 0.10f)), false);
+
+            // Perimeter lights around the rim.
+            List<Matrix4x4> rimLights = new List<Matrix4x4>();
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 2f / 8f;
+                rimLights.Add(Matrix4x4.TRS(
+                    new Vector3(c.x + Mathf.Cos(a) * 17f, c.y + 0.5f, c.z + Mathf.Sin(a) * 17f),
+                    Quaternion.identity, new Vector3(0.8f, 0.8f, 0.8f)));
+            }
+            PropMeshUtil.CreateCombined("SkyRimLights" + nameSuffix, skyRoot.transform, PropMeshUtil.Sphere,
+                rimLights, WorldMaterials.GetEmissive(accent), false);
+
+            // Garage trigger on the pad (dock: fly into the pad zone
+            // and INTERACT — same garage, same roster).
+            GameObject zoneObject = new GameObject("GarageZone_" + skyTown);
+            zoneObject.transform.SetParent(skyRoot.transform, false);
+            zoneObject.transform.position = new Vector3(c.x, c.y, c.z);
+            GarageZone zone = zoneObject.AddComponent<GarageZone>();
+            zone.Town = skyTown;
+            zone.Radius = 15f;
         }
 
         // 2026-12-06 (build #186 — Martian Prime): the Mars
@@ -2612,7 +3069,11 @@ namespace Groundfire
             // 2026-12-05 (build #147 — Void homeworld): 66 — the
             // Void towns are ids 44-65, and the old length-44 array
             // would index out of range for every Void town.
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[66];
+            // 2026-12-08 (build #257): 174 — the Nivelian /
+            // Midorian / Pirate towns are ids 100-173, and the old
+            // length-66 array would index out of range for every
+            // one of them (Pirate has 16 ground towns).
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[174];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();
@@ -3254,23 +3715,38 @@ namespace Groundfire
                 case TownId.Timberfall:
                 case TownId.VosskTimberfall:
                 case TownId.VoidTimberfall:
-                case TownId.MarsTimberfall: return new Vector2(-1f, 0f);
+                case TownId.MarsTimberfall:
+                case TownId.NivelianSylvara:
+                case TownId.MidorianSolara:
+                case TownId.PirateCaptainHook: return new Vector2(-1f, 0f);
                 case TownId.Goldfield:
                 case TownId.VosskGoldfield:
                 case TownId.VoidGoldfield:
-                case TownId.MarsGoldfield: return new Vector2(1700f, -50f).normalized;
+                case TownId.MarsGoldfield:
+                case TownId.NivelianAzzurra:
+                case TownId.MidorianHelios:
+                case TownId.PirateBlackbeard: return new Vector2(1700f, -50f).normalized;
                 case TownId.Canopy:
                 case TownId.VosskCanopy:
                 case TownId.VoidCanopy:
-                case TownId.MarsCanopy: return new Vector2(0f, 1f);
+                case TownId.MarsCanopy:
+                case TownId.NivelianCaelum:
+                case TownId.MidorianCitrine:
+                case TownId.PirateCaptainKidd: return new Vector2(0f, 1f);
                 case TownId.Frostholm:
                 case TownId.VosskFrostholm:
                 case TownId.VoidFrostholm:
-                case TownId.MarsFrostholm: return new Vector2(0f, 1f);
+                case TownId.MarsFrostholm:
+                case TownId.NivelianNivara:
+                case TownId.MidorianTopaz:
+                case TownId.PirateAnneBonny: return new Vector2(0f, 1f);
                 case TownId.Stonepeak:
                 case TownId.VosskStonepeak:
                 case TownId.VoidStonepeak:
-                case TownId.MarsStonepeak: return new Vector2(70f, 270f).normalized;
+                case TownId.MarsStonepeak:
+                case TownId.NivelianThalassa:
+                case TownId.MidorianSaffron:
+                case TownId.PirateHenryMorgan: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
             Vector3 to = WorldData.TownPos(town);
@@ -3294,13 +3770,37 @@ namespace Groundfire
                 // garage driveway landed ~40 km off its road (the
                 // arriveDir pointed +X instead of along the loop).
                 case TownId.MarsDusthaven: from = WorldData.TownPos(TownId.MarsRustport); break;
+                // 2026-12-08 (build #257): the Nivelian / Midorian /
+                // Pirate towns mirror the same loop — without these
+                // the default below read VosskIronFlats and every
+                // new-world garage driveway landed ~60-100 km off
+                // its road. The Pirate extra 8 arrive along their
+                // own intersecting roads, from the nearest town on
+                // that road (see RoadBuilder PirateExtra*Links).
+                case TownId.NivelianNehebru: from = WorldData.TownPos(TownId.NivelianVelar); break;
+                case TownId.MidorianVarHastra: from = WorldData.TownPos(TownId.MidorianAurum); break;
+                case TownId.PirateJackSparrow: from = WorldData.TownPos(TownId.PirateOneEyedWillie); break;
                 case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
                 case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
                 case TownId.VoidIronFlats: from = WorldData.TownPos(TownId.VoidDusthaven); break;
                 case TownId.MarsIronFlats: from = WorldData.TownPos(TownId.MarsDusthaven); break;
+                case TownId.NivelianKatashan: from = WorldData.TownPos(TownId.NivelianNehebru); break;
+                case TownId.MidorianSaoNoma: from = WorldData.TownPos(TownId.MidorianVarHastra); break;
+                case TownId.PirateDaveyJones: from = WorldData.TownPos(TownId.PirateJackSparrow); break;
                 case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
                 case TownId.VoidRustport: from = WorldData.TownPos(TownId.VoidIronFlats); break;
                 case TownId.MarsRustport: from = WorldData.TownPos(TownId.MarsIronFlats); break;
+                case TownId.NivelianVelar: from = WorldData.TownPos(TownId.NivelianKatashan); break;
+                case TownId.MidorianAurum: from = WorldData.TownPos(TownId.MidorianSaoNoma); break;
+                case TownId.PirateOneEyedWillie: from = WorldData.TownPos(TownId.PirateDaveyJones); break;
+                case TownId.PirateLongJohnSilver: from = WorldData.TownPos(TownId.PirateJackSparrow); break;
+                case TownId.PirateCaptainFlint: from = WorldData.TownPos(TownId.PirateDaveyJones); break;
+                case TownId.PirateHectorBarbossa: from = WorldData.TownPos(TownId.PirateLongJohnSilver); break;
+                case TownId.PirateDreadPirateRoberts: from = WorldData.TownPos(TownId.PirateCaptainFlint); break;
+                case TownId.PirateCalicoJack: from = WorldData.TownPos(TownId.PirateCaptainKidd); break;
+                case TownId.PirateBartholomewRoberts: from = WorldData.TownPos(TownId.PirateCaptainKidd); break;
+                case TownId.PirateMaryRead: from = WorldData.TownPos(TownId.PirateCaptainHook); break;
+                case TownId.PirateEdwardLow: from = WorldData.TownPos(TownId.PirateBlackbeard); break;
                 default: from = WorldData.TownPos(TownId.VosskIronFlats); break; // VosskRustport
             }
             Vector2 d = new Vector2(to.x - from.x, to.z - from.z);

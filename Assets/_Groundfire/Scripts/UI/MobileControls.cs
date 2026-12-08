@@ -489,6 +489,26 @@ namespace Groundfire
         private bool worldMapButtonVisible;
         private GameObject galaxyMapPicker;
         private Transform galaxyMapContent;
+        // 2026-12-08 (build #257 — Jesse: three systems, two-tap
+        // flow, GoF2-style map): the system the detail view is
+        // showing (-1 = the top-level system view), the system the
+        // player last tapped (kept across BACK, for the square
+        // highlight + yellow route line on the system view), and
+        // the world the player last tapped (for the orange
+        // selected-world highlight). The detail-view chrome below
+        // is built once in BuildGalaxyMap and toggled per rebuild.
+        private int galaxySelectedSystem = -1;
+        private int galaxyLastTappedSystem = -1;
+        private int galaxySelectedWorld = -1;
+        private Button galaxyCloseButton;
+        private Button galaxyBackTopButton;
+        private Button galaxyDetailCloseButton;
+        private Button galaxyBackBottomButton;
+        private Button galaxyKeyButton;
+        private GameObject galaxyInfoPanel;
+        private Text galaxyInfoNameText;
+        private Text galaxyInfoCountText;
+        private GameObject galaxyLegendPanel;
         // 2026-12-01 (Jesse): DOCK button beside DEST — dock at a
         // hangar (TargetLockSystem.DockNearestGarage): garage opens
         // at once when already down on the pad inside a zone, else
@@ -7169,6 +7189,194 @@ namespace Groundfire
         // → destination pad), never a teleport. Cancel (X / tap
         // outside) closes it with no travel. All offline, all
         // local.
+        // 2026-12-08 (build #257 — Jesse, settled 2026-12-08
+        // 00:42 / 00:44 / 00:46 EST): the three systems on the
+        // Galaxy Map. Astere holds Eden Prime, Vossk, Nivelian,
+        // Midorian and Pirate (5 home worlds); Void holds the Void
+        // Home Planet (1); Sol holds the Martian Home (1) — Mars
+        // is in its OWN system, NOT Astere. The table mirrors the
+        // canonical system definitions (GalaxyTravel.cs, owned by
+        // the gate agent) for the map UI: if the gate agent's
+        // shape differs, this table is the one place to rewire.
+        // Positions are map-area coords (panel 920x600, map area
+        // 900x532): Astere left (-280, +40), Void right (+280,
+        // +40) ACROSS from Astere (Jesse), Sol bottom-centre
+        // (0, -140) — a triangle (proposed; Jesse can move it).
+        // Disc colours: Astere GOLD (proposed — the existing
+        // corridor-line gold 0.85/0.65/0.15; the system holds five
+        // worlds of different colours, so it needs one neutral
+        // system colour), Void pink (0.75/0.13/0.50), Sol Mars
+        // rust (the Mars AccentColor).
+        private struct GalaxySystemInfo
+        {
+            public string Name;
+            public Color AccentColor;
+            public Vector2 Position;
+            public WorldId[] Worlds;
+            public string MemberLabel;
+        }
+
+        private static readonly GalaxySystemInfo[] GalaxySystems = new GalaxySystemInfo[]
+        {
+            new GalaxySystemInfo
+            {
+                Name = "Astere System",
+                AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
+                Position = new Vector2(-280f, 40f),
+                Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
+                MemberLabel = "5 home worlds",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Void System",
+                AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
+                Position = new Vector2(280f, 40f),
+                Worlds = new WorldId[] { WorldId.Void },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Sol System",
+                AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
+                Position = new Vector2(0f, -140f),
+                Worlds = new WorldId[] { WorldId.Mars },
+                MemberLabel = "1 home world",
+            },
+        };
+
+        private static int GalaxySystemIndexFor(WorldId world)
+        {
+            for (int i = 0; i < GalaxySystems.Length; i++)
+            {
+                for (int j = 0; j < GalaxySystems[i].Worlds.Length; j++)
+                {
+                    if (GalaxySystems[i].Worlds[j] == world)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        // The map's name for a home world — Jesse's words:
+        // "Martian Home" for the Sol destination (2026-12-08
+        // 00:46 EST), "Void Home Planet" for the Void destination
+        // (00:44 EST), "Nivelian Home World" / "Midorian Planet"
+        // / "Pirate Home World" (00:32 / 00:35 EST), "Eden Prime"
+        // for Terran (build #259).
+        private static string GalaxyMapWorldName(WorldId world)
+        {
+            if (world == WorldId.Mars) return "Martian Home";
+            if (world == WorldId.Void) return "Void Home Planet";
+            if (world == WorldId.Vossk) return "Vossk Homeworld";
+            if (world == WorldId.Nivelian) return "Nivelian Home World";
+            if (world == WorldId.Midorian) return "Midorian Planet";
+            if (world == WorldId.Pirate) return "Pirate Home World";
+            return "Eden Prime";
+        }
+
+        // The map's disc / label colour for a home world — the
+        // Homeworlds AccentColor when the gate agent has added
+        // the world there, else the world's own colour (Nivelian
+        // blue / Midorian yellow / Pirate red are Jesse's sky /
+        // space colours for the new worlds).
+        private static Color GalaxyMapWorldAccent(WorldId world)
+        {
+            GalaxyTravel.HomeworldInfo[] worlds = GalaxyTravel.Homeworlds;
+            for (int i = 0; i < worlds.Length; i++)
+            {
+                if (worlds[i].Id == world)
+                {
+                    return worlds[i].AccentColor;
+                }
+            }
+            if (world == WorldId.Nivelian) return new Color(0.20f, 0.55f, 1.0f, 1f);
+            if (world == WorldId.Midorian) return new Color(1.0f, 0.85f, 0.20f, 1f);
+            if (world == WorldId.Pirate) return new Color(1.0f, 0.25f, 0.20f, 1f);
+            if (world == WorldId.Vossk) return new Color(0.15f, 0.70f, 0.30f, 1f);
+            if (world == WorldId.Void) return new Color(0.75f, 0.13f, 0.50f, 1f);
+            if (world == WorldId.Mars) return new Color(0.76f, 0.27f, 0.05f, 1f);
+            return new Color(0.25f, 0.55f, 0.85f, 1f);
+        }
+
+        // Map-area position of a member world inside its system's
+        // detail view, by system index + member index (GoF2-style:
+        // planets on orbit rings around a central sun). Astere's
+        // five worlds sit on two rings (r 145 / r 260) around the
+        // sun at (0, +10); the single-world systems put their
+        // world on one ring (r 180) around the sun at (0, 0).
+        // Tap targets are 150 wide, so the Astere neighbours sit
+        // 160+ apart — no overlap; labels are 170 wide, so the
+        // outer labels span to +/-335, inside the +/-450 edge.
+        private static Vector2 GalaxyWorldDetailPosition(int systemIndex, int worldIndex)
+        {
+            if (systemIndex == 0)
+            {
+                if (worldIndex == 0) return new Vector2(-250f, 80f);
+                if (worldIndex == 1) return new Vector2(-80f, 130f);
+                if (worldIndex == 2) return new Vector2(80f, 130f);
+                if (worldIndex == 3) return new Vector2(250f, 80f);
+                return new Vector2(0f, -135f);
+            }
+            return new Vector2(180f, 0f);
+        }
+
+        // The tracked mission's destination, for the GoF2 mission
+        // markers: gold = next story mission, silver = next
+        // freelance (MissionManager.TrackedMission + isStory —
+        // the mission system exposes both, so no new API is
+        // invented). False when nothing is tracked or the target
+        // has no position (Vector3.zero = no target yet).
+        private static bool TryTrackedMissionSystem(out int systemIndex, out WorldId world, out bool isStory)
+        {
+            systemIndex = -1;
+            world = GameManager.CurrentWorld;
+            isStory = false;
+            MissionManager manager = MissionManager.Instance;
+            if (manager == null || manager.TrackedMission == null)
+            {
+                return false;
+            }
+            MissionInstance mission = manager.TrackedMission;
+            Vector3 target = mission.TargetPosition();
+            if (target == Vector3.zero)
+            {
+                return false;
+            }
+            world = WorldData.WorldForX(target.x);
+            systemIndex = GalaxySystemIndexFor(world);
+            isStory = mission.isStory;
+            return systemIndex >= 0;
+        }
+
+        // A dark labelled button for the Galaxy Map chrome (BACK /
+        // Back / Key) — the close button's colours (see
+        // CreatePickerCloseButton) with a text label instead of an
+        // "X". The caller anchors and positions it.
+        private Button CreateGalaxyMapTextButton(Transform parent, string name, string label, int fontSize, Vector2 size)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = new Color(0.12f, 0.14f, 0.18f, 0.90f);
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.12f, 0.14f, 0.18f, 0.90f);
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = size;
+            Text labelText = CreateLabel(go.transform, label, fontSize);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
+        }
+
         private void BuildGalaxyMap()
         {
             galaxyMapPicker = new GameObject("GalaxyMap");
@@ -7229,26 +7437,151 @@ namespace Groundfire
             // (build #97, Jesse): moved from top-right, same
             // reason as the DEST / Kahdor pickers — the top
             // row's WORLD MAP button now sits where the X was.
+            // 2026-12-08 (build #257): the system view keeps this
+            // X; the system detail view hides it and shows BACK in
+            // its place (plus a second X top-right) — see
+            // UpdateGalaxyMapChrome.
             TryBuildChrome("GalaxyMap close button", () =>
             {
-                Button closeButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapClose");
-                RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                galaxyCloseButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapClose");
+                RectTransform closeRect = galaxyCloseButton.GetComponent<RectTransform>();
                 closeRect.anchorMin = new Vector2(0f, 1f);
                 closeRect.anchorMax = new Vector2(0f, 1f);
                 closeRect.pivot = new Vector2(0f, 1f);
                 closeRect.anchoredPosition = new Vector2(10f, -10f);
-                closeButton.onClick.AddListener(CloseGalaxyMap);
+                galaxyCloseButton.onClick.AddListener(CloseGalaxyMap);
+            });
+
+            // 2026-12-08 (build #257 — GoF2-style detail view):
+            // BACK top-left (where the X sits — it returns to the
+            // system view), a second X top-right (the X still
+            // closes the map), the top-left info panel (system
+            // name in its accent colour + member count, where
+            // GoF2 shows faction / security — Groundfire has no
+            // security ratings, so no rating line), Back
+            // bottom-left and Key bottom-right (GoF2's chrome).
+            // All hidden until the detail view opens — Key shows
+            // in both views. Built here, toggled by
+            // UpdateGalaxyMapChrome; each guarded on its own so
+            // one failed button never kills the map.
+            TryBuildChrome("GalaxyMap detail BACK button", () =>
+            {
+                galaxyBackTopButton = CreateGalaxyMapTextButton(panelObj.transform, "GalaxyMapBackTop", "BACK", 16, new Vector2(110f, 44f));
+                RectTransform backRect = galaxyBackTopButton.GetComponent<RectTransform>();
+                backRect.anchorMin = new Vector2(0f, 1f);
+                backRect.anchorMax = new Vector2(0f, 1f);
+                backRect.pivot = new Vector2(0f, 1f);
+                backRect.anchoredPosition = new Vector2(10f, -10f);
+                galaxyBackTopButton.onClick.AddListener(OnGalaxyBackTapped);
+                galaxyBackTopButton.gameObject.SetActive(false);
+            });
+            TryBuildChrome("GalaxyMap detail close button", () =>
+            {
+                galaxyDetailCloseButton = CreatePickerCloseButton(panelObj.transform, "GalaxyMapDetailClose");
+                RectTransform detailCloseRect = galaxyDetailCloseButton.GetComponent<RectTransform>();
+                detailCloseRect.anchorMin = new Vector2(1f, 1f);
+                detailCloseRect.anchorMax = new Vector2(1f, 1f);
+                detailCloseRect.pivot = new Vector2(1f, 1f);
+                detailCloseRect.anchoredPosition = new Vector2(-10f, -10f);
+                galaxyDetailCloseButton.onClick.AddListener(CloseGalaxyMap);
+                galaxyDetailCloseButton.gameObject.SetActive(false);
+            });
+            TryBuildChrome("GalaxyMap info panel", () =>
+            {
+                galaxyInfoPanel = new GameObject("GalaxyMapInfoPanel");
+                galaxyInfoPanel.transform.SetParent(panelObj.transform, false);
+                RectTransform infoRect = galaxyInfoPanel.AddComponent<RectTransform>();
+                infoRect.anchorMin = new Vector2(0f, 1f);
+                infoRect.anchorMax = new Vector2(0f, 1f);
+                infoRect.pivot = new Vector2(0f, 1f);
+                infoRect.anchoredPosition = new Vector2(10f, -64f);
+                infoRect.sizeDelta = new Vector2(300f, 56f);
+                galaxyInfoNameText = CreateLabel(galaxyInfoPanel.transform, "", 18);
+                RectTransform infoNameRect = galaxyInfoNameText.rectTransform;
+                infoNameRect.anchorMin = new Vector2(0f, 1f);
+                infoNameRect.anchorMax = new Vector2(0f, 1f);
+                infoNameRect.pivot = new Vector2(0f, 1f);
+                infoNameRect.anchoredPosition = new Vector2(0f, -4f);
+                infoNameRect.sizeDelta = new Vector2(300f, 26f);
+                galaxyInfoNameText.alignment = TextAnchor.MiddleLeft;
+                galaxyInfoCountText = CreateLabel(galaxyInfoPanel.transform, "", 13);
+                RectTransform infoCountRect = galaxyInfoCountText.rectTransform;
+                infoCountRect.anchorMin = new Vector2(0f, 1f);
+                infoCountRect.anchorMax = new Vector2(0f, 1f);
+                infoCountRect.pivot = new Vector2(0f, 1f);
+                infoCountRect.anchoredPosition = new Vector2(0f, -30f);
+                infoCountRect.sizeDelta = new Vector2(300f, 20f);
+                galaxyInfoCountText.alignment = TextAnchor.MiddleLeft;
+                galaxyInfoCountText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+                galaxyInfoPanel.SetActive(false);
+            });
+            TryBuildChrome("GalaxyMap detail Back button", () =>
+            {
+                galaxyBackBottomButton = CreateGalaxyMapTextButton(panelObj.transform, "GalaxyMapBackBottom", "Back", 16, new Vector2(100f, 44f));
+                RectTransform backBottomRect = galaxyBackBottomButton.GetComponent<RectTransform>();
+                backBottomRect.anchorMin = new Vector2(0f, 0f);
+                backBottomRect.anchorMax = new Vector2(0f, 0f);
+                backBottomRect.pivot = new Vector2(0f, 0f);
+                backBottomRect.anchoredPosition = new Vector2(10f, 10f);
+                galaxyBackBottomButton.onClick.AddListener(OnGalaxyBackTapped);
+                galaxyBackBottomButton.gameObject.SetActive(false);
+            });
+            TryBuildChrome("GalaxyMap Key button", () =>
+            {
+                galaxyKeyButton = CreateGalaxyMapTextButton(panelObj.transform, "GalaxyMapKey", "Key", 16, new Vector2(80f, 44f));
+                RectTransform keyRect = galaxyKeyButton.GetComponent<RectTransform>();
+                keyRect.anchorMin = new Vector2(1f, 0f);
+                keyRect.anchorMax = new Vector2(1f, 0f);
+                keyRect.pivot = new Vector2(1f, 0f);
+                keyRect.anchoredPosition = new Vector2(-10f, 10f);
+                galaxyKeyButton.onClick.AddListener(OnGalaxyKeyTapped);
+            });
+            TryBuildChrome("GalaxyMap legend panel", () =>
+            {
+                galaxyLegendPanel = new GameObject("GalaxyMapLegend");
+                galaxyLegendPanel.transform.SetParent(panelObj.transform, false);
+                Image legendImage = galaxyLegendPanel.AddComponent<Image>();
+                legendImage.color = new Color(0.05f, 0.06f, 0.09f, 0.97f);
+                RectTransform legendRect = galaxyLegendPanel.GetComponent<RectTransform>();
+                legendRect.anchorMin = new Vector2(0.5f, 0.5f);
+                legendRect.anchorMax = new Vector2(0.5f, 0.5f);
+                legendRect.pivot = new Vector2(0.5f, 0.5f);
+                legendRect.sizeDelta = new Vector2(460f, 200f);
+                legendRect.anchoredPosition = Vector2.zero;
+                string[] legendLines = new string[]
+                {
+                    "Tap a system, then tap a home world to travel",
+                    "Yellow line — route to the selected system",
+                    "Gold halo — YOU ARE HERE",
+                    "Gold marker — next story mission",
+                    "Silver marker — next freelance mission",
+                };
+                for (int i = 0; i < legendLines.Length; i++)
+                {
+                    Text lineText = CreateLabel(galaxyLegendPanel.transform, legendLines[i], 14);
+                    RectTransform lineRect = lineText.rectTransform;
+                    lineRect.anchorMin = new Vector2(0f, 1f);
+                    lineRect.anchorMax = new Vector2(1f, 1f);
+                    lineRect.pivot = new Vector2(0f, 1f);
+                    lineRect.anchoredPosition = new Vector2(14f, -14f - i * 34f);
+                    lineRect.sizeDelta = new Vector2(-28f, 30f);
+                    lineText.alignment = TextAnchor.MiddleLeft;
+                }
+                galaxyLegendPanel.SetActive(false);
             });
 
             // 2026-12-04 (build 96, Jesse): drawn star map — one
             // tappable point per homeworld, instead of the row
-            // list. Three points since build #144 (Terran +
-            // Vossk + Void).
-            // The map area below the title is a starfield with
-            // one tappable point per homeworld. The starfield +
-            // corridor line are built once; only the points are
-            // rebuilt on open (so YOU ARE HERE follows the
-            // current world).
+            // list. 2026-12-08 (build #257 — Jesse: three systems,
+            // two-tap flow): the top level shows one tappable
+            // point per SYSTEM (Astere / Void / Sol), and tapping
+            // a system opens its home worlds inside the same
+            // panel (GoF2-style). The map area below the title is
+            // a starfield with the system-connection lines + the
+            // points. The starfield is built once; the lines +
+            // points are rebuilt on open (so YOU ARE HERE, the
+            // yellow route line and the mission markers follow
+            // the current world / trip / tracked mission).
             GameObject mapAreaObj = new GameObject("GalaxyMapStarMap",
                 typeof(RectTransform));
             mapAreaObj.transform.SetParent(panelObj.transform, false);
@@ -7380,6 +7713,14 @@ namespace Groundfire
             CloseStep(CloseWorldMap, "CloseWorldMap");
             CloseStep(LoadoutPanel.HideIfOpen, "LoadoutPanel.HideIfOpen");
             CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
+            // 2026-12-08 (build #257): every open starts at the
+            // top-level system view, with no selection and the
+            // legend closed — a detail view never survives a
+            // close + reopen.
+            galaxySelectedSystem = -1;
+            galaxyLastTappedSystem = -1;
+            galaxySelectedWorld = -1;
+            HideGalaxyLegend();
             try
             {
                 RebuildGalaxyMapPoints();
@@ -7434,50 +7775,208 @@ namespace Groundfire
             {
                 Destroy(galaxyMapContent.GetChild(i).gameObject);
             }
-            // 2026-12-04 (build 84): each point guarded on its
-            // own (see RebuildDestPickerRows) — one bad homeworld
-            // point skips that point instead of emptying the
-            // whole map.
             WorldId current = GameManager.CurrentWorld;
-            GalaxyTravel.HomeworldInfo[] worlds = GalaxyTravel.Homeworlds;
-            for (int i = 0; i < worlds.Length; i++)
+            if (galaxySelectedSystem < 0)
             {
+                RebuildGalaxySystemView(current);
+            }
+            else
+            {
+                OpenSystemDetail(galaxySelectedSystem, current);
+            }
+            UpdateGalaxyMapChrome();
+        }
+
+        // Top level (build #257): the three system points +
+        // the three system-connection lines (the jumpgate
+        // network, GoF2-style). Each point / line is guarded
+        // on its own (see RebuildDestPickerRows) — one bad
+        // point skips that point instead of emptying the map.
+        private void RebuildGalaxySystemView(WorldId current)
+        {
+            int currentSystem = GalaxySystemIndexFor(current);
+            // The yellow route line (GoF2's bright yellow route
+            // line): the line from the current system to the
+            // system the player last tapped, the system holding
+            // the armed galaxy trip's destination, or the system
+            // holding the tracked mission — the rest draw the
+            // existing faint gold. Several yellow lines can show
+            // at once (one per route); each is a route.
+            bool[] routeTarget = new bool[GalaxySystems.Length];
+            if (galaxyLastTappedSystem >= 0)
+            {
+                routeTarget[galaxyLastTappedSystem] = true;
+            }
+            WorldId? tripTarget = TargetLockSystem.ActiveGalaxyTripTarget;
+            if (tripTarget.HasValue)
+            {
+                int tripSystem = GalaxySystemIndexFor(tripTarget.Value);
+                if (tripSystem >= 0)
+                {
+                    routeTarget[tripSystem] = true;
+                }
+            }
+            int trackedMissionSystem;
+            WorldId trackedMissionWorld;
+            bool trackedMissionIsStory;
+            if (TryTrackedMissionSystem(out trackedMissionSystem, out trackedMissionWorld, out trackedMissionIsStory))
+            {
+                routeTarget[trackedMissionSystem] = true;
+            }
+            int[,] pairs = new int[,] { { 0, 1 }, { 0, 2 }, { 1, 2 } };
+            for (int p = 0; p < 3; p++)
+            {
+                int a = pairs[p, 0];
+                int b = pairs[p, 1];
                 try
                 {
-                    AddGalaxyMapPoint(worlds[i], current, i);
+                    bool yellow = currentSystem >= 0
+                        && ((a == currentSystem && routeTarget[b])
+                            || (b == currentSystem && routeTarget[a]));
+                    AddGalaxySystemLine(GalaxySystems[a].Position, GalaxySystems[b].Position, yellow);
                 }
                 catch (System.Exception e)
                 {
-                    Debug.LogError("[MobileControls] GALAXY MAP point skipped: "
+                    Debug.LogError("[MobileControls] GALAXY MAP line skipped: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+            for (int i = 0; i < GalaxySystems.Length; i++)
+            {
+                try
+                {
+                    AddGalaxySystemPoint(i, current, currentSystem);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] GALAXY MAP system point skipped: "
                         + e.GetType().Name + ": " + e.Message);
                 }
             }
         }
 
-        // Map-area position of a homeworld point, by Homeworlds
-        // index: Terran left, Vossk centre, Void right — one
-        // straight row, evenly spaced (180 apart).
-        // 2026-12-05 (build #157 — Jesse): the two-homeworld
-        // version returned +140f for EVERY index != 0, so Void
-        // (index 2) plotted exactly on top of Vossk (index 1)
-        // and its label hid behind the Vossk one. The first
-        // #157 layout put Void below Vossk to keep Terran/Vossk
-        // fixed; Jesse chose the straight row instead (22:45
-        // EST), which moves Terran and Vossk to -180 / 0 so all
-        // three fit inside the 540-wide map area (+/-270).
-        // Tap targets are 150 wide, so 180 apart leaves a
-        // 30 px gap — no overlap; labels are 170 wide, so the
-        // outer labels span to +/-265, 5 px inside the edge.
-        // 2026-12-06 (build #186 — Martian Prime): the fourth
-        // point at +360 — the straight row continues, and the
-        // panel widened 560 -> 920 so the Mars label (to +445)
-        // still fits inside the map area (+/-450).
-        private static Vector2 GalaxyPointPosition(int index)
+        // Second tap (build #257): a system's worlds inside the
+        // same panel (GoF2-style — a central sun disc, the member
+        // worlds as planet points on orbit rings around it, each
+        // in its world colour with its name label). Astere shows
+        // 5 worlds, Void 1 (Void Home Planet), Sol 1 (Martian
+        // Home). The info panel reads the system name + member
+        // count here; the chrome (BACK / X / Back / Key) is
+        // toggled by UpdateGalaxyMapChrome.
+        private void OpenSystemDetail(int systemIndex, WorldId current)
         {
-            if (index == 0) return new Vector2(-180f, 0f);
-            if (index == 1) return new Vector2(0f, 0f);
-            if (index == 2) return new Vector2(180f, 0f);
-            return new Vector2(360f, 0f);
+            GalaxySystemInfo system = GalaxySystems[systemIndex];
+            if (galaxyInfoNameText != null)
+            {
+                galaxyInfoNameText.text = system.Name;
+                galaxyInfoNameText.color = system.AccentColor;
+            }
+            if (galaxyInfoCountText != null)
+            {
+                galaxyInfoCountText.text = system.MemberLabel;
+            }
+            Vector2 sunPos = systemIndex == 0 ? new Vector2(0f, 10f) : Vector2.zero;
+            try
+            {
+                AddGalaxySun(sunPos);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] GALAXY MAP sun skipped: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
+            try
+            {
+                if (systemIndex == 0)
+                {
+                    AddGalaxyOrbitRing(sunPos, 145f);
+                    AddGalaxyOrbitRing(sunPos, 260f);
+                }
+                else
+                {
+                    AddGalaxyOrbitRing(sunPos, 180f);
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[MobileControls] GALAXY MAP orbit ring skipped: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
+            for (int i = 0; i < system.Worlds.Length; i++)
+            {
+                try
+                {
+                    AddGalaxyWorldPoint(system.Worlds[i], GalaxyWorldDetailPosition(systemIndex, i), current);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] GALAXY MAP world point skipped: "
+                        + e.GetType().Name + ": " + e.Message);
+                }
+            }
+        }
+
+        // The detail-view chrome: system view shows the X
+        // top-left; the detail view shows BACK top-left (where
+        // the X sits), a second X top-right, the info panel and
+        // Back bottom-left. Key shows in both views. The legend
+        // never survives a rebuild — Key re-opens it. Every
+        // toggle is null-guarded: a failed chrome build (see
+        // BuildGalaxyMap) leaves the field null, and the map
+        // must still open without it.
+        private void UpdateGalaxyMapChrome()
+        {
+            bool detail = galaxySelectedSystem >= 0;
+            if (galaxyCloseButton != null)
+            {
+                galaxyCloseButton.gameObject.SetActive(!detail);
+            }
+            if (galaxyBackTopButton != null)
+            {
+                galaxyBackTopButton.gameObject.SetActive(detail);
+            }
+            if (galaxyDetailCloseButton != null)
+            {
+                galaxyDetailCloseButton.gameObject.SetActive(detail);
+            }
+            if (galaxyInfoPanel != null)
+            {
+                galaxyInfoPanel.SetActive(detail);
+            }
+            if (galaxyBackBottomButton != null)
+            {
+                galaxyBackBottomButton.gameObject.SetActive(detail);
+            }
+            HideGalaxyLegend();
+        }
+
+        private void HideGalaxyLegend()
+        {
+            if (galaxyLegendPanel != null)
+            {
+                galaxyLegendPanel.SetActive(false);
+            }
+        }
+
+        // BACK (top-left or bottom-left): back to the system
+        // view. The last-tapped system is kept, so the system
+        // view still shows its square highlight + yellow route
+        // line when the player returns.
+        private void OnGalaxyBackTapped()
+        {
+            AudioManager.PlayClick();
+            galaxySelectedSystem = -1;
+            RebuildGalaxyMapPoints();
+        }
+
+        // Key (bottom-right): toggle the legend.
+        private void OnGalaxyKeyTapped()
+        {
+            AudioManager.PlayClick();
+            if (galaxyLegendPanel != null)
+            {
+                galaxyLegendPanel.SetActive(!galaxyLegendPanel.activeSelf);
+            }
         }
 
         // One-off starfield + corridor line for the galaxy map:
@@ -7505,43 +8004,144 @@ namespace Groundfire
                 starRect.sizeDelta = new Vector2(size, size);
                 starRect.anchoredPosition = new Vector2(x, y);
             }
-            // Faint corridor line between the points (drawn
-            // under the points — the points container is a later
-            // sibling, so it renders on top). One straight
-            // horizontal line: Terran (-180) through Vossk (0)
-            // to Void (+180), so the route reads
-            // Terran -> Vossk -> Void. (The bend version's
-            // vertical leg is gone — build #157, straight-row
-            // revision; Jesse chose the straight row,
-            // 2026-12-05 22:45 EST.)
-            // 2026-12-06 (build #186 — Martian Prime): the line
-            // now runs Terran (-180) to Mars (+360) — 540 long,
-            // centred at +90 — so the route reads
-            // Terran -> Vossk -> Void -> Mars.
-            GameObject lineObj = new GameObject("CorridorLine");
-            lineObj.transform.SetParent(parent, false);
+            // 2026-12-08 (build #257): the old single corridor
+            // line (Terran -> Vossk -> Void -> Mars, 540 long,
+            // centred +90) is GONE — the row no longer exists.
+            // The three system-connection lines (Astere<->Void,
+            // Astere<->Sol, Void<->Sol) are built per open in
+            // RebuildGalaxySystemView (AddGalaxySystemLine), so
+            // the yellow route line follows the current
+            // selection / trip / tracked mission. The starfield
+            // itself is still built once here, never rebuilt.
+        }
+
+        // One system-connection line (the jumpgate network,
+        // GoF2-style): a thin straight line between two system
+        // points, drawn under the points. Faint gold by default;
+        // the route to the selected / trip-destination / mission
+        // system draws bright yellow (GoF2's bright yellow route
+        // line), 1 px thicker. Built per open (see
+        // RebuildGalaxySystemView) — never built once, because
+        // the yellow state follows the live selection / trip.
+        private void AddGalaxySystemLine(Vector2 from, Vector2 to, bool yellow)
+        {
+            Vector2 delta = to - from;
+            float length = delta.magnitude;
+            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+            GameObject lineObj = new GameObject("SystemLine");
+            lineObj.transform.SetParent(galaxyMapContent, false);
             Image lineImage = lineObj.AddComponent<Image>();
-            lineImage.color = new Color(0.85f, 0.65f, 0.15f, 0.4f);
+            lineImage.color = yellow
+                ? new Color(1f, 0.85f, 0.1f, 0.95f)
+                : new Color(0.85f, 0.65f, 0.15f, 0.4f);
             lineImage.raycastTarget = false;
             RectTransform lineRect = lineObj.GetComponent<RectTransform>();
             lineRect.anchorMin = new Vector2(0.5f, 0.5f);
             lineRect.anchorMax = new Vector2(0.5f, 0.5f);
             lineRect.pivot = new Vector2(0.5f, 0.5f);
-            lineRect.sizeDelta = new Vector2(540f, 2f);
-            lineRect.anchoredPosition = new Vector2(90f, 0f);
+            lineRect.sizeDelta = new Vector2(length, yellow ? 3f : 2f);
+            lineRect.anchoredPosition = (from + to) * 0.5f;
+            lineRect.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
 
-        private void AddGalaxyMapPoint(GalaxyTravel.HomeworldInfo world, WorldId current, int index)
+        // The detail view's central sun: a pale gold disc with a
+        // faint glow behind it (GoF2's bright central sun, in 2D).
+        private void AddGalaxySun(Vector2 pos)
         {
-            bool isCurrent = world.Id == current;
-            Vector2 pos = GalaxyPointPosition(index);
-            GameObject pointObj = new GameObject("GalaxyPoint_" + world.Id);
+            GameObject glowObj = new GameObject("SunGlow");
+            glowObj.transform.SetParent(galaxyMapContent, false);
+            Image glowImage = glowObj.AddComponent<Image>();
+            glowImage.sprite = GoF2RoundButtonStyle.Centre;
+            glowImage.color = new Color(1f, 0.9f, 0.6f, 0.2f);
+            glowImage.raycastTarget = false;
+            RectTransform glowRect = glowObj.GetComponent<RectTransform>();
+            glowRect.anchorMin = new Vector2(0.5f, 0.5f);
+            glowRect.anchorMax = new Vector2(0.5f, 0.5f);
+            glowRect.pivot = new Vector2(0.5f, 0.5f);
+            glowRect.sizeDelta = new Vector2(84f, 84f);
+            glowRect.anchoredPosition = pos;
+            GameObject sunObj = new GameObject("Sun");
+            sunObj.transform.SetParent(galaxyMapContent, false);
+            Image sunImage = sunObj.AddComponent<Image>();
+            sunImage.sprite = GoF2RoundButtonStyle.Centre;
+            sunImage.color = new Color(1f, 0.9f, 0.6f, 1f);
+            sunImage.raycastTarget = false;
+            RectTransform sunRect = sunObj.GetComponent<RectTransform>();
+            sunRect.anchorMin = new Vector2(0.5f, 0.5f);
+            sunRect.anchorMax = new Vector2(0.5f, 0.5f);
+            sunRect.pivot = new Vector2(0.5f, 0.5f);
+            sunRect.sizeDelta = new Vector2(64f, 64f);
+            sunRect.anchoredPosition = pos;
+        }
+
+        // One orbit ring (GoF2's pale-blue orbit rings, in 2D):
+        // 48 small dots on a circle — a dotted ring reads as an
+        // orbit without a ring sprite (the UI kit has none).
+        private void AddGalaxyOrbitRing(Vector2 centre, float radius)
+        {
+            const int segments = 48;
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (float)i / segments * 360f * Mathf.Deg2Rad;
+                Vector2 p = centre + new Vector2(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius);
+                GameObject dotObj = new GameObject("OrbitDot");
+                dotObj.transform.SetParent(galaxyMapContent, false);
+                Image dotImage = dotObj.AddComponent<Image>();
+                dotImage.sprite = GoF2RoundButtonStyle.Centre;
+                dotImage.color = new Color(0.6f, 0.8f, 1f, 0.5f);
+                dotImage.raycastTarget = false;
+                RectTransform dotRect = dotObj.GetComponent<RectTransform>();
+                dotRect.anchorMin = new Vector2(0.5f, 0.5f);
+                dotRect.anchorMax = new Vector2(0.5f, 0.5f);
+                dotRect.pivot = new Vector2(0.5f, 0.5f);
+                dotRect.sizeDelta = new Vector2(3f, 3f);
+                dotRect.anchoredPosition = p;
+            }
+        }
+
+        // GoF2's mission marker: a gold ship symbol marks the
+        // next story-mission destination, silver the next
+        // freelance one. No ship sprite exists in the UI kit, so
+        // the marker is a small gold / silver diamond above the
+        // point's disc (the legend names it "marker", not "ship").
+        private void AddGalaxyMissionMarker(Transform pointObj, bool isStory)
+        {
+            GameObject markerObj = new GameObject("MissionMarker");
+            markerObj.transform.SetParent(pointObj, false);
+            Image markerImage = markerObj.AddComponent<Image>();
+            markerImage.color = isStory
+                ? new Color(1f, 0.84f, 0f, 1f)
+                : new Color(0.8f, 0.8f, 0.85f, 1f);
+            markerImage.raycastTarget = false;
+            RectTransform markerRect = markerObj.GetComponent<RectTransform>();
+            markerRect.anchorMin = new Vector2(0.5f, 0.5f);
+            markerRect.anchorMax = new Vector2(0.5f, 0.5f);
+            markerRect.pivot = new Vector2(0.5f, 0.5f);
+            markerRect.sizeDelta = new Vector2(16f, 16f);
+            markerRect.anchoredPosition = new Vector2(34f, 56f);
+            markerRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        }
+
+        // One system point on the top level (build #257): the
+        // existing point pattern — 150x150 tap target, 44 px
+        // disc in the system's accent, name label 18pt in the
+        // accent, gold halo + "YOU ARE HERE" on the system
+        // holding the current world — plus a sub-label with the
+        // member count, GoF2's translucent square highlight box
+        // around the star of the last-tapped system, and the
+        // mission marker when the tracked mission sits in this
+        // system.
+        private void AddGalaxySystemPoint(int index, WorldId current, int currentSystem)
+        {
+            GalaxySystemInfo system = GalaxySystems[index];
+            bool isCurrent = index == currentSystem;
+            GameObject pointObj = new GameObject("GalaxySystemPoint_" + system.Name.Replace(" ", ""));
             pointObj.transform.SetParent(galaxyMapContent, false);
             // Tap target: a generous invisible square over the
             // disc + labels, so a thumb tap anywhere on the
-            // point travels. DestRowTapHandler is the rows' tap
-            // (tap, not scroll) — the same behaviour here, with
-            // no scroll to fight.
+            // point opens the system. DestRowTapHandler is the
+            // rows' tap (tap, not scroll) — the same behaviour
+            // here, with no scroll to fight.
             Image hitImage = pointObj.AddComponent<Image>();
             hitImage.color = new Color(1f, 1f, 1f, 0f);
             hitImage.raycastTarget = true;
@@ -7550,8 +8150,8 @@ namespace Groundfire
             pointRect.anchorMax = new Vector2(0.5f, 0.5f);
             pointRect.pivot = new Vector2(0.5f, 0.5f);
             pointRect.sizeDelta = new Vector2(150f, 150f);
-            pointRect.anchoredPosition = pos;
-            // Current world: gold halo behind the disc.
+            pointRect.anchoredPosition = system.Position;
+            // Current system: gold halo behind the disc.
             if (isCurrent)
             {
                 GameObject haloObj = new GameObject("Halo");
@@ -7567,26 +8167,29 @@ namespace Groundfire
                 haloRect.sizeDelta = new Vector2(58f, 58f);
                 haloRect.anchoredPosition = new Vector2(0f, 28f);
             }
-            // The disc itself: Terran steel blue, Vossk green.
+            // The selected system also gets GoF2's translucent
+            // square highlight box around its star, in addition
+            // to the gold halo for YOU ARE HERE.
+            if (index == galaxyLastTappedSystem)
+            {
+                GameObject boxObj = new GameObject("SelectedBox");
+                boxObj.transform.SetParent(pointObj.transform, false);
+                Image boxImage = boxObj.AddComponent<Image>();
+                boxImage.color = new Color(0.85f, 0.65f, 0.15f, 0.18f);
+                boxImage.raycastTarget = false;
+                RectTransform boxRect = boxObj.GetComponent<RectTransform>();
+                boxRect.anchorMin = new Vector2(0.5f, 0.5f);
+                boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+                boxRect.pivot = new Vector2(0.5f, 0.5f);
+                boxRect.sizeDelta = new Vector2(64f, 64f);
+                boxRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            // The disc itself, in the system's accent colour.
             GameObject discObj = new GameObject("Disc");
             discObj.transform.SetParent(pointObj.transform, false);
             Image discImage = discObj.AddComponent<Image>();
             discImage.sprite = GoF2RoundButtonStyle.Centre;
-            // 2026-12-05 (build #151 — Void homeworld): the Void
-            // disc reads pink (the Void accent, build #147) — it
-            // used to fall through to Terran steel blue.
-            // 2026-12-07 (build #207 — Jesse): Mars reads the
-            // same rust as its label — the disc uses the world's
-            // AccentColor (the label colour itself), so the two
-            // can never drift apart. Mars used to fall through
-            // to Terran steel blue.
-            discImage.color = world.Id == WorldId.Void
-                ? new Color(0.75f, 0.13f, 0.50f, 1f)
-                : world.Id == WorldId.Vossk
-                ? new Color(0.15f, 0.70f, 0.30f, 1f)
-                : world.Id == WorldId.Mars
-                ? world.AccentColor
-                : new Color(0.25f, 0.55f, 0.85f, 1f);
+            discImage.color = system.AccentColor;
             discImage.raycastTarget = false;
             RectTransform discRect = discObj.GetComponent<RectTransform>();
             discRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -7594,10 +8197,138 @@ namespace Groundfire
             discRect.pivot = new Vector2(0.5f, 0.5f);
             discRect.sizeDelta = new Vector2(44f, 44f);
             discRect.anchoredPosition = new Vector2(0f, 28f);
+            // Mission marker when the tracked mission sits in
+            // this system (gold = story, silver = freelance).
+            int trackedSystem;
+            WorldId trackedWorld;
+            bool trackedIsStory;
+            if (TryTrackedMissionSystem(out trackedSystem, out trackedWorld, out trackedIsStory)
+                && trackedSystem == index)
+            {
+                AddGalaxyMissionMarker(pointObj.transform, trackedIsStory);
+            }
+            // Name under the disc; member count under that;
+            // "YOU ARE HERE" under that on the current system.
+            Text nameText = CreateLabel(pointObj.transform, system.Name, 18);
+            nameText.color = system.AccentColor;
+            nameText.alignment = TextAnchor.MiddleCenter;
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0.5f, 0.5f);
+            nameRect.anchorMax = new Vector2(0.5f, 0.5f);
+            nameRect.pivot = new Vector2(0.5f, 0.5f);
+            nameRect.sizeDelta = new Vector2(170f, 26f);
+            nameRect.anchoredPosition = new Vector2(0f, -28f);
+            Text countText = CreateLabel(pointObj.transform, system.MemberLabel, 13);
+            countText.color = new Color(0.85f, 0.82f, 0.75f, 1f);
+            countText.alignment = TextAnchor.MiddleCenter;
+            RectTransform countRect = countText.rectTransform;
+            countRect.anchorMin = new Vector2(0.5f, 0.5f);
+            countRect.anchorMax = new Vector2(0.5f, 0.5f);
+            countRect.pivot = new Vector2(0.5f, 0.5f);
+            countRect.sizeDelta = new Vector2(170f, 20f);
+            countRect.anchoredPosition = new Vector2(0f, -52f);
+            if (isCurrent)
+            {
+                Text hereText = CreateLabel(pointObj.transform, "YOU ARE HERE", 13);
+                hereText.color = new Color(0.95f, 0.75f, 0.20f, 1f);
+                hereText.alignment = TextAnchor.MiddleCenter;
+                RectTransform hereRect = hereText.rectTransform;
+                hereRect.anchorMin = new Vector2(0.5f, 0.5f);
+                hereRect.anchorMax = new Vector2(0.5f, 0.5f);
+                hereRect.pivot = new Vector2(0.5f, 0.5f);
+                hereRect.sizeDelta = new Vector2(170f, 20f);
+                hereRect.anchoredPosition = new Vector2(0f, -76f);
+            }
+            // Capture per-point (a loop-variable closure would
+            // send every point to the last system).
+            int captured = index;
+            DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
+            tapHandler.onTap = delegate { OnSystemPointTapped(captured); };
+        }
+
+        // One home-world point inside a system detail view
+        // (build #257): the same point pattern as the system
+        // points — 44 px disc in the world's colour, name label
+        // 18pt in the accent, gold halo + "YOU ARE HERE" on the
+        // current world — plus GoF2's orange rounded-square
+        // highlight on the tapped / selected world and the
+        // mission marker when the tracked mission sits on this
+        // world. The orange highlight is drawn, not seen, under
+        // the single-tap flow: tapping a world travels at once
+        // (see OnGalaxyWorldPointTapped), so the map closes
+        // before the highlight could show — a select-then-tap
+        // flow is a follow-up if Jesse wants it.
+        private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current)
+        {
+            bool isCurrent = world == current;
+            Color accent = GalaxyMapWorldAccent(world);
+            GameObject pointObj = new GameObject("GalaxyPoint_" + world);
+            pointObj.transform.SetParent(galaxyMapContent, false);
+            Image hitImage = pointObj.AddComponent<Image>();
+            hitImage.color = new Color(1f, 1f, 1f, 0f);
+            hitImage.raycastTarget = true;
+            RectTransform pointRect = pointObj.GetComponent<RectTransform>();
+            pointRect.anchorMin = new Vector2(0.5f, 0.5f);
+            pointRect.anchorMax = new Vector2(0.5f, 0.5f);
+            pointRect.pivot = new Vector2(0.5f, 0.5f);
+            pointRect.sizeDelta = new Vector2(150f, 150f);
+            pointRect.anchoredPosition = pos;
+            if (isCurrent)
+            {
+                GameObject haloObj = new GameObject("Halo");
+                haloObj.transform.SetParent(pointObj.transform, false);
+                Image haloImage = haloObj.AddComponent<Image>();
+                haloImage.sprite = GoF2RoundButtonStyle.Centre;
+                haloImage.color = new Color(0.85f, 0.65f, 0.15f, 1f);
+                haloImage.raycastTarget = false;
+                RectTransform haloRect = haloObj.GetComponent<RectTransform>();
+                haloRect.anchorMin = new Vector2(0.5f, 0.5f);
+                haloRect.anchorMax = new Vector2(0.5f, 0.5f);
+                haloRect.pivot = new Vector2(0.5f, 0.5f);
+                haloRect.sizeDelta = new Vector2(58f, 58f);
+                haloRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            // The selected world gets GoF2's orange
+            // rounded-square highlight (a plain translucent
+            // square — the UI kit has no rounded-square sprite).
+            if ((int)world == galaxySelectedWorld)
+            {
+                GameObject boxObj = new GameObject("SelectedBox");
+                boxObj.transform.SetParent(pointObj.transform, false);
+                Image boxImage = boxObj.AddComponent<Image>();
+                boxImage.color = new Color(1f, 0.55f, 0.1f, 0.25f);
+                boxImage.raycastTarget = false;
+                RectTransform boxRect = boxObj.GetComponent<RectTransform>();
+                boxRect.anchorMin = new Vector2(0.5f, 0.5f);
+                boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+                boxRect.pivot = new Vector2(0.5f, 0.5f);
+                boxRect.sizeDelta = new Vector2(64f, 64f);
+                boxRect.anchoredPosition = new Vector2(0f, 28f);
+            }
+            GameObject discObj = new GameObject("Disc");
+            discObj.transform.SetParent(pointObj.transform, false);
+            Image discImage = discObj.AddComponent<Image>();
+            discImage.sprite = GoF2RoundButtonStyle.Centre;
+            discImage.color = accent;
+            discImage.raycastTarget = false;
+            RectTransform discRect = discObj.GetComponent<RectTransform>();
+            discRect.anchorMin = new Vector2(0.5f, 0.5f);
+            discRect.anchorMax = new Vector2(0.5f, 0.5f);
+            discRect.pivot = new Vector2(0.5f, 0.5f);
+            discRect.sizeDelta = new Vector2(44f, 44f);
+            discRect.anchoredPosition = new Vector2(0f, 28f);
+            int trackedSystem;
+            WorldId trackedWorld;
+            bool trackedIsStory;
+            if (TryTrackedMissionSystem(out trackedSystem, out trackedWorld, out trackedIsStory)
+                && trackedWorld == world)
+            {
+                AddGalaxyMissionMarker(pointObj.transform, trackedIsStory);
+            }
             // Name under the disc; "YOU ARE HERE" under that
             // on the current world.
-            Text nameText = CreateLabel(pointObj.transform, world.Name, 18);
-            nameText.color = world.AccentColor;
+            Text nameText = CreateLabel(pointObj.transform, GalaxyMapWorldName(world), 18);
+            nameText.color = accent;
             nameText.alignment = TextAnchor.MiddleCenter;
             RectTransform nameRect = nameText.rectTransform;
             nameRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -7619,21 +8350,37 @@ namespace Groundfire
             }
             // Capture per-point (a loop-variable closure would
             // send every point to the last homeworld).
-            WorldId captured = world.Id;
+            WorldId captured = world;
             DestRowTapHandler tapHandler = pointObj.AddComponent<DestRowTapHandler>();
-            tapHandler.onTap = delegate { OnGalaxyMapPointTapped(captured); };
+            tapHandler.onTap = delegate { OnGalaxyWorldPointTapped(captured); };
         }
 
-        // A galaxy map point was tapped: close the map, then start
-        // the flown trip to that homeworld (the lock system owns
-        // the guards and the toasts). Tapping the current world
-        // just closes the map. The held-input clear is the DEST
-        // row tap's (see OnDestRowTapped): a held button sends no
-        // new press event until lifted, so clearing them is safe
-        // and the autopilot's engagement snapshot agrees with it.
-        private void OnGalaxyMapPointTapped(WorldId world)
+        // A system point was tapped: open its detail view inside
+        // the same panel (GoF2-style — tap system, then tap the
+        // home world). The map stays open; BACK returns to the
+        // system view. The tapped system is remembered for the
+        // square highlight + yellow route line on the system view.
+        private void OnSystemPointTapped(int systemIndex)
         {
             AudioManager.PlayClick();
+            galaxyLastTappedSystem = systemIndex;
+            galaxySelectedSystem = systemIndex;
+            HideGalaxyLegend();
+            RebuildGalaxyMapPoints();
+        }
+
+        // A home-world point was tapped: exactly what today's
+        // single tap does — close the map, then start the flown
+        // trip to that homeworld (the lock system owns the guards
+        // and the toasts). Tapping the current world just closes
+        // the map. The held-input clear is the DEST row tap's
+        // (see OnDestRowTapped): a held button sends no new press
+        // event until lifted, so clearing them is safe and the
+        // autopilot's engagement snapshot agrees with it.
+        private void OnGalaxyWorldPointTapped(WorldId world)
+        {
+            AudioManager.PlayClick();
+            galaxySelectedWorld = (int)world;
             CloseGalaxyMap();
             if (world == GameManager.CurrentWorld)
             {
@@ -7651,6 +8398,7 @@ namespace Groundfire
                 lockSystem.BeginGalaxyTravel(world);
             }
         }
+
 
         private void RebuildKahdorPickerRows(Vector3 fromPos)
         {

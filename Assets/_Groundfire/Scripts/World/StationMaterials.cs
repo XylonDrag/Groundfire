@@ -109,6 +109,28 @@ namespace Groundfire
         public static Material MarsStationEmissive { get { return Emissive("MarsStation", Color.white); } }
         public static Material MarsStationLights { get { return Lights("MarsStation", Color.white); } }
 
+        // 2026-12-08 (build #257): the three new worlds get their
+        // own GoF2 station meshes — Nehébru (GoF2 station 000
+        // nivelian) for Nivelian and Var Hastra (GoF2 station 078
+        // midorian) for Midorian, both converted by build #265
+        // (#124 / #258 pipeline, own faction diffuse atlases), and
+        // the pirate outpost (GoF2 station_pirates.aem, own pirates
+        // diffuse atlas, 2048²) for Pirate, converted by build #257
+        // with the same pipeline. Same material recipe as Binon /
+        // Mars (URP Lit, metallic 0.3 / smoothness 0.6, diffuse as
+        // emission map, additive lights). Same KritoJPK source as
+        // the other stations, so no new credit is owed — the GoF2
+        // entry wording is extended in CreditsUI.cs.
+        public static Material NivelianStationBase { get { return Base("NivelianStation", Color.white); } }
+        public static Material NivelianStationEmissive { get { return Emissive("NivelianStation", Color.white); } }
+        public static Material NivelianStationLights { get { return Lights("NivelianStation", Color.white); } }
+        public static Material MidorianStationBase { get { return Base("MidorianStation", Color.white); } }
+        public static Material MidorianStationEmissive { get { return Emissive("MidorianStation", Color.white); } }
+        public static Material MidorianStationLights { get { return Lights("MidorianStation", Color.white); } }
+        public static Material PirateStationBase { get { return Base("PirateStation", Color.white); } }
+        public static Material PirateStationEmissive { get { return Emissive("PirateStation", Color.white); } }
+        public static Material PirateStationLights { get { return Lights("PirateStation", Color.white); } }
+
         // 2026-12-05 (build #160 — Void mothership): the Void
         // station mesh DOES exist in GoF2 — station_void.aem (+
         // _emissive + _add) was in STATIONS_1_oap9.zip all along;

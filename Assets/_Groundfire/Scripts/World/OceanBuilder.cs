@@ -645,6 +645,12 @@ namespace Groundfire
         // water material instance (same recipe) so Update can
         // scroll both planes.
         private Material waterMaterialVossk;
+        // 2026-12-08 (build #257): one water material instance
+        // per new world (same recipe, own colour) so Update can
+        // scroll all five oceans.
+        private Material waterMaterialNivelian;
+        private Material waterMaterialMidorian;
+        private Material waterMaterialPirate;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -657,6 +663,49 @@ namespace Groundfire
         // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
         // the Vossk ocean is green underwater too.
         private static readonly Color UnderwaterFogVossk = new Color(0.02f, 0.10f, 0.05f);
+        // 2026-12-08 (build #257): the new oceans are blue /
+        // yellow / red underwater too.
+        private static readonly Color UnderwaterFogNivelian = new Color(0.02f, 0.08f, 0.25f);
+        private static readonly Color UnderwaterFogMidorian = new Color(0.12f, 0.10f, 0.02f);
+        private static readonly Color UnderwaterFogPirate = new Color(0.16f, 0.03f, 0.03f);
+
+        // 2026-12-08 (build #257): underwater fog + ambient per
+        // world, following the camera's world (see UpdateEnvironment).
+        private static Color UnderwaterFogFor(WorldId world)
+        {
+            if (world == WorldId.Vossk) return UnderwaterFogVossk;
+            if (world == WorldId.Nivelian) return UnderwaterFogNivelian;
+            if (world == WorldId.Midorian) return UnderwaterFogMidorian;
+            if (world == WorldId.Pirate) return UnderwaterFogPirate;
+            return UnderwaterFog;
+        }
+
+        private static Color UnderwaterAmbientSkyFor(WorldId world)
+        {
+            if (world == WorldId.Vossk) return new Color(0.02f, 0.08f, 0.04f);
+            if (world == WorldId.Nivelian) return new Color(0.02f, 0.06f, 0.18f);
+            if (world == WorldId.Midorian) return new Color(0.10f, 0.08f, 0.02f);
+            if (world == WorldId.Pirate) return new Color(0.12f, 0.02f, 0.02f);
+            return new Color(0.02f, 0.06f, 0.12f);
+        }
+
+        private static Color UnderwaterAmbientEquatorFor(WorldId world)
+        {
+            if (world == WorldId.Vossk) return new Color(0.02f, 0.07f, 0.03f);
+            if (world == WorldId.Nivelian) return new Color(0.02f, 0.05f, 0.14f);
+            if (world == WorldId.Midorian) return new Color(0.08f, 0.07f, 0.02f);
+            if (world == WorldId.Pirate) return new Color(0.10f, 0.02f, 0.02f);
+            return new Color(0.02f, 0.05f, 0.10f);
+        }
+
+        private static Color UnderwaterAmbientGroundFor(WorldId world)
+        {
+            if (world == WorldId.Vossk) return new Color(0.01f, 0.03f, 0.02f);
+            if (world == WorldId.Nivelian) return new Color(0.01f, 0.02f, 0.06f);
+            if (world == WorldId.Midorian) return new Color(0.04f, 0.03f, 0.01f);
+            if (world == WorldId.Pirate) return new Color(0.05f, 0.01f, 0.01f);
+            return new Color(0.01f, 0.02f, 0.04f);
+        }
         private const float UnderwaterFogStart = 0f;
         private const float UnderwaterFogEnd = 55f;
 
@@ -764,6 +813,111 @@ namespace Groundfire
             // builds the harpoon beam, which is world-independent).
             OceanFishing vosskFishing = gameObject.AddComponent<OceanFishing>();
             vosskFishing.World = WorldId.Vossk;
+        }
+
+        // 2026-12-08 (build #257 — Nivelian Home World): builds
+        // the whole Nivelian ocean (water + seabed + bridge + rig
+        // + water station + beacons) at +80,000 m X, blue water.
+        // Idempotent; called by NivelianWorld.EnsureBuilt on first
+        // travel, never at startup. The sky station is
+        // TownBuilder's (BuildNivelianSkyStation), like Void/Mars
+        // — NOT built here, so it is never built twice. Does NOT
+        // call OceanStations.Ensure (its own EnsureNivelian,
+        // called by NivelianWorld). No mine, no stunt area.
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureNivelian before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildNivelianWorld();
+            s_nivelianBuilt = true;
+        }
+
+        private void BuildNivelianWorld()
+        {
+            float offsetX = WorldData.NivelianOffsetX;
+            BuildWater(offsetX, "Nivelian");
+            BuildSeabedExtension(offsetX, "Nivelian");
+            BuildBridge(offsetX, "Nivelian");
+            BuildRig(offsetX, "Nivelian", TownId.NivelianOilRig);
+            BuildWaterStation(offsetX, "Nivelian", TownId.NivelianWaterStation);
+            BuildGuideBeacons(offsetX, "Nivelian");
+            OceanFishing nivelianFishing = gameObject.AddComponent<OceanFishing>();
+            nivelianFishing.World = WorldId.Nivelian;
+        }
+
+        // 2026-12-08 (build #257 — Midorian Planet): builds the
+        // whole Midorian ocean at +100,000 m X, yellow water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureMidorian before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildMidorianWorld();
+            s_midorianBuilt = true;
+        }
+
+        private void BuildMidorianWorld()
+        {
+            float offsetX = WorldData.MidorianOffsetX;
+            BuildWater(offsetX, "Midorian");
+            BuildSeabedExtension(offsetX, "Midorian");
+            BuildBridge(offsetX, "Midorian");
+            BuildRig(offsetX, "Midorian", TownId.MidorianOilRig);
+            BuildWaterStation(offsetX, "Midorian", TownId.MidorianWaterStation);
+            BuildGuideBeacons(offsetX, "Midorian");
+            OceanFishing midorianFishing = gameObject.AddComponent<OceanFishing>();
+            midorianFishing.World = WorldId.Midorian;
+        }
+
+        // 2026-12-08 (build #257 — Pirate Home World): builds the
+        // whole Pirate ocean at +120,000 m X, red water. Same
+        // pattern as EnsureNivelian; sky station is TownBuilder's.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsurePirate before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildPirateWorld();
+            s_pirateBuilt = true;
+        }
+
+        private void BuildPirateWorld()
+        {
+            float offsetX = WorldData.PirateOffsetX;
+            BuildWater(offsetX, "Pirate");
+            BuildSeabedExtension(offsetX, "Pirate");
+            BuildBridge(offsetX, "Pirate");
+            BuildRig(offsetX, "Pirate", TownId.PirateOilRig);
+            BuildWaterStation(offsetX, "Pirate", TownId.PirateWaterStation);
+            BuildGuideBeacons(offsetX, "Pirate");
+            OceanFishing pirateFishing = gameObject.AddComponent<OceanFishing>();
+            pirateFishing.World = WorldId.Pirate;
         }
 
         // 2026-12-05 (build #146 — Void homeworld): builds the
@@ -1257,14 +1411,41 @@ namespace Groundfire
         // tile stays ~50 m on every band with the shared 40x scale.
         // 2026-12-02 (build 17): offsetX shifts the band rects to
         // the Vossk ocean; suffix names the Vossk bands.
+        // 2026-12-08 (build #257): one water colour per world —
+        // Terran blue (0.04, 0.22, 0.45), Vossk green (0.05, 0.35,
+        // 0.15), Nivelian blue, Midorian yellow, Pirate red.
+        private static Color WaterColorFor(WorldId world)
+        {
+            if (world == WorldId.Vossk)
+            {
+                return new Color(0.05f, 0.35f, 0.15f);
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return new Color(0.05f, 0.25f, 0.65f);
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new Color(0.55f, 0.48f, 0.08f);
+            }
+            if (world == WorldId.Pirate)
+            {
+                return new Color(0.55f, 0.08f, 0.08f);
+            }
+            return new Color(0.04f, 0.22f, 0.45f);
+        }
+
         private void BuildWater(float offsetX, string nameSuffix)
         {
             // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
             // the Vossk ocean is green water, same recipe.
-            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
-            Color waterColor = world == WorldId.Vossk
-                ? new Color(0.05f, 0.35f, 0.15f)
-                : new Color(0.04f, 0.22f, 0.45f);
+            // 2026-12-08 (build #257, design §7 trap #2): the old
+            // form inferred the world as offsetX==0 ? Terran :
+            // Vossk — a hardcoded binary that broke for a third+
+            // water world (every new ocean read green). Route by
+            // WorldForX now, so each world gets its own water.
+            WorldId world = WorldData.WorldForX(offsetX);
+            Color waterColor = WaterColorFor(world);
             // Build #117: transparent surface so the water creatures
             // below it are visible from above. Same transparent
             // recipe as WorldMaterials.GetTransparentUnlit, kept on
@@ -1298,13 +1479,25 @@ namespace Groundfire
             // Subtle tiling: each noise tile ~50 m, so the shimmer
             // reads as water texture, not a repeating pattern.
             mat.mainTextureScale = new Vector2(40f, 40f);
-            if (offsetX == 0f)
+            if (world == WorldId.Terran)
             {
                 waterMaterial = mat;
             }
-            else
+            else if (world == WorldId.Vossk)
             {
                 waterMaterialVossk = mat;
+            }
+            else if (world == WorldId.Nivelian)
+            {
+                waterMaterialNivelian = mat;
+            }
+            else if (world == WorldId.Midorian)
+            {
+                waterMaterialMidorian = mat;
+            }
+            else if (world == WorldId.Pirate)
+            {
+                waterMaterialPirate = mat;
             }
 
             BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
@@ -1564,9 +1757,10 @@ namespace Groundfire
         // ------------------------------------------------------------------
         private void BuildBridge(float offsetX, string nameSuffix)
         {
-            // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
-            // the bridge's neon / rails follow this world's theme.
-            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            // 2026-12-08 (build #257): the old form inferred the
+            // world as offsetX==0 ? Terran : Vossk — same binary
+            // trap as BuildWater (see there). Route by WorldForX.
+            WorldId world = WorldData.WorldForX(offsetX);
             // Deck samples every 10 m from the approach road end to
             // the rig deck edge, Y from BridgeDeckHeightAt (ramp then
             // flat +6 m).
@@ -2169,7 +2363,10 @@ namespace Groundfire
         {
             // 2026-12-02 (galaxy map, build 21 — Vossk green theme):
             // the trench beacons glow green in Vossk.
-            WorldId world = offsetX == 0f ? WorldId.Terran : WorldId.Vossk;
+            // 2026-12-08 (build #257): same binary trap as
+            // BuildWater — route by WorldForX so the new worlds'
+            // beacons glow blue / yellow / red, not green.
+            WorldId world = WorldData.WorldForX(offsetX);
             List<Matrix4x4> posts = new List<Matrix4x4>();
             List<Matrix4x4> lights = new List<Matrix4x4>();
             float[] zs = new float[] { -705f, -750f, -795f, -840f, -885f, -930f };
@@ -2224,7 +2421,10 @@ namespace Groundfire
         {
             // 2026-12-02 (build 17): both oceans scroll together
             // (one shared offset — the two materials are identical).
-            if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null)
+            // 2026-12-08 (build #257): all five oceans scroll
+            // together on the same shared offset.
+            if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null
+                || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -2236,6 +2436,18 @@ namespace Groundfire
                 if (waterMaterialVossk != null)
                 {
                     waterMaterialVossk.mainTextureOffset = offset;
+                }
+                if (waterMaterialNivelian != null)
+                {
+                    waterMaterialNivelian.mainTextureOffset = offset;
+                }
+                if (waterMaterialMidorian != null)
+                {
+                    waterMaterialMidorian.mainTextureOffset = offset;
+                }
+                if (waterMaterialPirate != null)
+                {
+                    waterMaterialPirate.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise
@@ -2350,17 +2562,17 @@ namespace Groundfire
                 // fog is about where the camera is submerged, and
                 // the camera can be over the Vossk ocean while the
                 // player is still in Terran airspace (and vice versa).
-                bool vosskWater = WorldData.WorldForX(camPos.x) == WorldId.Vossk;
-                Color uwFog = vosskWater ? UnderwaterFogVossk : UnderwaterFog;
+                // 2026-12-08 (build #257): same rule for the new
+                // worlds — the fog / ambient follow the camera's
+                // world (blue / yellow / red underwater).
+                WorldId camWorld = WorldData.WorldForX(camPos.x);
+                Color uwFog = UnderwaterFogFor(camWorld);
                 RenderSettings.fogColor = uwFog;
                 RenderSettings.fogStartDistance = UnderwaterFogStart;
                 RenderSettings.fogEndDistance = UnderwaterFogEnd;
-                RenderSettings.ambientSkyColor = vosskWater
-                    ? new Color(0.02f, 0.08f, 0.04f) : new Color(0.02f, 0.06f, 0.12f);
-                RenderSettings.ambientEquatorColor = vosskWater
-                    ? new Color(0.02f, 0.07f, 0.03f) : new Color(0.02f, 0.05f, 0.10f);
-                RenderSettings.ambientGroundColor = vosskWater
-                    ? new Color(0.01f, 0.03f, 0.02f) : new Color(0.01f, 0.02f, 0.04f);
+                RenderSettings.ambientSkyColor = UnderwaterAmbientSkyFor(camWorld);
+                RenderSettings.ambientEquatorColor = UnderwaterAmbientEquatorFor(camWorld);
+                RenderSettings.ambientGroundColor = UnderwaterAmbientGroundFor(camWorld);
                 // Underwater background: solid dark-blue clear (see
                 // the field comment above). Transition-guarded so the
                 // pre-dive clear state is saved once and restored

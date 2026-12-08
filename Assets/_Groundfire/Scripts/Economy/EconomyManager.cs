@@ -42,12 +42,22 @@ namespace Groundfire
         // 22 Vossk mirror towns (2026-12-02 build 17: Vossk
         // Dusthaven 22 .. VosskMineEastDrift 43) + 22 Void mirror
         // towns (2026-12-05 build #151 — Void homeworld: Void
-        // Dusthaven 44 .. VoidMineEastDrift 65). Before this fix
-        // the arrays stopped at 44, so a Void town's price drift
-        // never re-rolled (RerollPrices / DriftFor guard on
-        // TownCount) and every Void price sat at drift 1.0.
-        // TownId count is 66.
-        private const int TownCount = 66;
+        // Dusthaven 44 .. VoidMineEastDrift 65) + 22 Mars mirror
+        // towns (2026-12-07 build #210: MarsDusthaven 66 ..
+        // MarsMineEastDrift 87) + 12 #253 underwater stations
+        // (88 .. 99) + 22 Nivelian towns (2026-12-08 build #257:
+        // NivelianNehebru 100 .. NivelianMineEastDrift 121) + 22
+        // Midorian towns (MidorianVarHastra 122 ..
+        // MidorianMineEastDrift 143) + 30 Pirate towns
+        // (PirateJackSparrow 144 .. PirateMineEastDrift 173).
+        // Before this fix the arrays stopped at 66, so a Mars /
+        // #253 / new-world town's price drift never re-rolled
+        // (RerollPrices / DriftFor guard on TownCount) and every
+        // such price sat at drift 1.0 — the new towns share the
+        // existing price column pattern (drift 1.0, like the
+        // #253 stations); no new price data is invented.
+        // TownId count is 174.
+        private const int TownCount = 174;
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 

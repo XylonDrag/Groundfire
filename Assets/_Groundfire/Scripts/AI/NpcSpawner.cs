@@ -140,6 +140,61 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-08 (build #257 — Nivelian Home World): creates
+        /// the Nivelian instance (same pattern as EnsureVossk /
+        /// EnsureVoid / EnsureMars). Called by the NivelianWorld
+        /// NPCs step; idempotent. The population itself is
+        /// presence-gated in Update and only seeds once the player
+        /// is in the Nivelian world.
+        /// </summary>
+        public static void EnsureNivelian()
+        {
+            if (InstanceFor(WorldId.Nivelian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Nivelian;
+            GameObject go = new GameObject("NpcSpawnerNivelian");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257 — Midorian Planet): creates
+        /// the Midorian instance (same pattern as EnsureNivelian).
+        /// Called by the MidorianWorld NPCs step; idempotent. The
+        /// population itself is presence-gated in Update and only
+        /// seeds once the player is in the Midorian world.
+        /// </summary>
+        public static void EnsureMidorian()
+        {
+            if (InstanceFor(WorldId.Midorian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Midorian;
+            GameObject go = new GameObject("NpcSpawnerMidorian");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257 — Pirate Home World): creates
+        /// the Pirate instance (same pattern as EnsureNivelian).
+        /// Called by the PirateWorld NPCs step; idempotent. The
+        /// population itself is presence-gated in Update and only
+        /// seeds once the player is in the Pirate world.
+        /// </summary>
+        public static void EnsurePirate()
+        {
+            if (InstanceFor(WorldId.Pirate) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pirate;
+            GameObject go = new GameObject("NpcSpawnerPirate");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -320,18 +375,50 @@ namespace Groundfire
         // rule, same as a neutral Terran air NPC).
         public const int TerranSpaceNpcCount = 40;
 
+        // 2026-12-08 (build #257, Jesse — "Nivelian Home World
+        // and Space should be full of Nivelian ships, likewise
+        // Midorian for Midorian", and the Pirate world follows the
+        // same guidelines): 40 neutral ships of the world's own
+        // faction in each new world's space — a SEPARATE
+        // population with its own cap, NOT inside the 200
+        // air+land NPCs and NOT counted against the max-2
+        // raider cap (see SpawnSpaceNpc). 40 matches the 40
+        // ambient traffic ships and the Vossk/Terran 40, so
+        // every homeworld's space reads as populated, not
+        // empty. All 40 use the world's own picker
+        // (PickNivelianShipId / PickMidorianShipId /
+        // PickPirateShipId, uniform over the roster) — no
+        // other-faction ship — and the world's hostility rule
+        // applies in space exactly as on the ground (Nivelian /
+        // Midorian: neutral until provoked, retaliation; Pirate:
+        // neutral until the bribe is refused or a pirate is
+        // shot, then all hostile).
+        public const int NivelianSpaceNpcCount = 40;
+        public const int MidorianSpaceNpcCount = 40;
+        public const int PirateSpaceNpcCount = 40;
+
         /// <summary>2026-12-08 (build #255): the space cap for
         /// THIS spawner's world — 40 neutral Vossk ships in
         /// Vossk, 12 hostile Void ships in Void, 12 (unused)
         /// elsewhere. 2026-12-08 (build #256): 40 neutral Terran
-        /// ships in Terran. The manifest, the respawn top-up and
-        /// SpawnSpaceNpc all read this, never SpaceNpcCount
-        /// directly, so a Vossk/Terran slot can never be capped
-        /// by the Void number.
+        /// ships in Terran. 2026-12-08 (build #257): 40 neutral
+        /// ships of the world's own faction in Nivelian,
+        /// Midorian and Pirate. The manifest, the respawn top-up
+        /// and SpawnSpaceNpc all read this, never SpaceNpcCount
+        /// directly, so a faction slot can never be capped by
+        /// the Void number.
         /// </summary>
         private int SpaceNpcCap
         {
-            get { return World == WorldId.Vossk ? VosskSpaceNpcCount : World == WorldId.Terran ? TerranSpaceNpcCount : SpaceNpcCount; }
+            get
+            {
+                if (World == WorldId.Vossk) return VosskSpaceNpcCount;
+                if (World == WorldId.Terran) return TerranSpaceNpcCount;
+                if (World == WorldId.Nivelian) return NivelianSpaceNpcCount;
+                if (World == WorldId.Midorian) return MidorianSpaceNpcCount;
+                if (World == WorldId.Pirate) return PirateSpaceNpcCount;
+                return SpaceNpcCount;
+            }
         }
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
@@ -349,6 +436,35 @@ namespace Groundfire
         // so the road never becomes a warzone.
         public const float RaiderRespawnChance = 0.15f;
         public const int MaxActiveRaiders = 2;
+
+        // 2026-12-08 (build #257 — proximity NPCs, Jesse,
+        // SETTLED 2026-12-08 01:17–01:18 EST: "in ALL worlds,
+        // NPCs randomly fly (air/space), drive (land), or dive
+        // (underwater) NEAR THE USER" and "They MAKE PASSES" —
+        // they approach and fly/drive/dive PAST the user and
+        // continue on, rather than hovering or circling in
+        // place). A SEPARATE set from the world-wide counts
+        // (§6.1) — in addition to, not instead of, the standard
+        // 200 + 4 water + 40 space. The mix / bubble / closest
+        // approach / loop-back numbers are PROPOSALS from the
+        // #260 design §6.5, NOT Jesse's words: 6 per world (3
+        // fly / 2 drive / 1 dive), 300 m bubble, passes at
+        // 30–60 m closest approach, 50% loop-back / 50%
+        // disperse after a pass. A slot only spawns while the
+        // player is in its medium (fly: air or space; drive:
+        // land; dive: underwater), so in space only the 3 fly
+        // slots are live and underwater only the 1 dive slot.
+        public const int ProximityNpcCount = 6;
+        public const int ProximityFlyCount = 3;
+        public const int ProximityDriveCount = 2;
+        public const int ProximityDiveCount = 1;
+        public const float ProximityBubbleRadius = 300f;
+        public const float ProximityPassClosestMin = 30f;
+        public const float ProximityPassClosestMax = 60f;
+        // A proximity slot that freed (destroyed / dispersed /
+        // domain left) waits the standard 20 s before it
+        // re-seeds, like every other respawn.
+        private const float ProximityTopUpInterval = 2f;
 
         // Police car asset (converted from the police GLB by the NPC
         // build's converter run — see npc_work/converted/PoliceCar/;
@@ -386,6 +502,26 @@ namespace Groundfire
         // only). Pruned and swept with the other lists. Empty in
         // Mars (no space population there).
         private readonly List<NpcAI> activeSpaceNpcs = new List<NpcAI>();
+        // 2026-12-08 (build #257 — proximity NPCs, Jesse,
+        // 2026-12-08 01:17–01:18 EST): the near-the-user set —
+        // 6 per world (3 fly / 2 drive / 1 dive), anchored to
+        // the player, making passes past them. Its own list so
+        // it never consumes an air+land slot (MaxActiveNpcs)
+        // and never counts toward the max-2 raider cap
+        // (ActiveRaiders reads activeNpcs only). Pruned and
+        // swept with the other lists; cleared on leaving the
+        // world. Empty while the player is in the stunt area
+        // or underground (no passes there).
+        private readonly List<NpcAI> activeProximityNpcs = new List<NpcAI>();
+        // 2026-12-08 (build #257): per-kind re-seed gate — a
+        // freed proximity slot (destroyed / dispersed / domain
+        // left) may not re-seed until this time (standard 20 s
+        // respawn delay). Indexed by ProximityKind (Fly 0,
+        // Drive 1, Dive 2). The top-up tick reads these, never
+        // the respawn queue — proximity slots never ride
+        // PendingRespawn (no raider roll, no slot-type flags).
+        private readonly float[] proximityNextSpawnTime = new float[3];
+        private float proximityTopUpTimer;
         private readonly List<PendingRespawn> pendingRespawns = new List<PendingRespawn>();
         // 2026-12-04 (build #91): the extra neutral air NPCs
         // (100 per world) — live instances, tracked by reference so
@@ -561,6 +697,21 @@ namespace Groundfire
                     live.Add(npc);
                 }
             }
+            // 2026-12-08 (build #257 — proximity NPCs): the
+            // near-the-user set are live NPCs too — target lock,
+            // turrets and missiles read this list, so a passer
+            // can be locked and shot exactly like a ground NPC.
+            // They are NOT counted in ActiveNpcs /
+            // MaxActiveNpcs (200): the proximity population (6)
+            // is separate and never consumes a ground/air slot.
+            for (int i = 0; i < activeProximityNpcs.Count; i++)
+            {
+                NpcAI npc = activeProximityNpcs[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead)
+                {
+                    live.Add(npc);
+                }
+            }
             MoonNpcSpawner moonSpawner = MoonNpcSpawner.InstanceFor(World);
             if (moonSpawner != null)
             {
@@ -613,6 +764,11 @@ namespace Groundfire
                 for (int i = 0; i < activeSpaceNpcs.Count; i++)
                 {
                     HideNpcRenderers(activeSpaceNpcs[i]);
+                }
+                // 2026-12-08 (build #257): proximity NPCs hide too.
+                for (int i = 0; i < activeProximityNpcs.Count; i++)
+                {
+                    HideNpcRenderers(activeProximityNpcs[i]);
                 }
                 return;
             }
@@ -906,6 +1062,107 @@ namespace Groundfire
                 }
             }
             return VehicleId.Gof2Teneta;
+        }
+
+        // 2026-12-08 (build #257, Jesse — "Nivelian Home World
+        // and Space should be full of Nivelian ships"): the
+        // authoritative Nivelian ship set — the 10 GoF2 ships
+        // whose Gof2ShipSpecs.Faction is "nivelian" (9) or
+        // "elite_nivelian" (1, Ghost) — see BUILD257_NOTES.md
+        // §6.2. Uniform pick, same VehicleData-entry rule as
+        // PickVosskShipId / PickTerranShipId, so a ship whose
+        // entry has not landed yet can never be picked.
+        // GoF3 Nivelian ships (24 entries) are NOT used: they
+        // carry no Faction field (name-prefix only), and the
+        // design (§12.11) leaves that as an open decision for
+        // Jesse — GoF2-only (10 types) until he says otherwise.
+        // GoF1 ships carry no faction data and are excluded,
+        // not invented. Fallback is Gof2Dace.
+        private static readonly VehicleId[] NivelianShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2Dace, VehicleId.Gof2Type43, VehicleId.Gof2Kinzer,
+            VehicleId.Gof2Hatsuyuki, VehicleId.Gof2Aegir, VehicleId.Gof2Salvhn,
+            VehicleId.Gof2NightOwl, VehicleId.Gof2BlueFyre, VehicleId.Gof2KinzerRS,
+            VehicleId.Gof2Ghost,
+        };
+
+        public static VehicleId PickNivelianShipId()
+        {
+            for (int attempt = 0; attempt < NivelianShipIds.Length; attempt++)
+            {
+                VehicleId id = NivelianShipIds[UnityEngine.Random.Range(0, NivelianShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Gof2Dace;
+        }
+
+        // 2026-12-08 (build #257, Jesse — "likewise Midorian
+        // for Midorian"): the authoritative Midorian ship set —
+        // the 7 GoF2 ships whose Gof2ShipSpecs.Faction is
+        // "midorian" (see BUILD257_NOTES.md §6.2). Uniform pick,
+        // same VehicleData-entry rule as the other faction
+        // pickers. 7 types is the weakest variety of the three
+        // (150 air ÷ 7 ≈ 21 each) — flagged to Jesse in the
+        // design (§12.10: accept 7, or approve adding non-GoF2
+        // Midorian hulls, none of which exist in the tree
+        // today). Zero GoF3 / SC / GoF1 Midorian with faction
+        // data. Fallback is Gof2Betty.
+        private static readonly VehicleId[] MidorianShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2Betty, VehicleId.Gof2Badger, VehicleId.Gof2Hector,
+            VehicleId.Gof2NuyangII, VehicleId.Gof2Cicero, VehicleId.Gof2BergerCrossXT,
+            VehicleId.Gof2BergerCrossSpecial,
+        };
+
+        public static VehicleId PickMidorianShipId()
+        {
+            for (int attempt = 0; attempt < MidorianShipIds.Length; attempt++)
+            {
+                VehicleId id = MidorianShipIds[UnityEngine.Random.Range(0, MidorianShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Gof2Betty;
+        }
+
+        // 2026-12-08 (build #257, Jesse — the Pirate Home World
+        // follows all the same guidelines as Nivelian and
+        // Midorian): the authoritative Pirate ship set — the 10
+        // GoF2 ships whose Gof2ShipSpecs.Faction is "pirates"
+        // (see BUILD257_NOTES.md §6.2). Uniform pick, same
+        // VehicleData-entry rule as the other faction pickers.
+        // NOT counted: Black Guard Specter / Scimitar (a
+        // separate hostile faction) and Gr'Gath paint variants
+        // (Nivelian/Terran hulls with a paint job, not pirate
+        // ships). GoF1 ships carry no faction data and are
+        // excluded, not invented. Fallback is Gof2Hiro.
+        private static readonly VehicleId[] PirateShipIds = new VehicleId[]
+        {
+            VehicleId.Gof2Hiro, VehicleId.Gof2Hernstein, VehicleId.Gof2Azov,
+            VehicleId.Gof2Velasco, VehicleId.Gof2Tyrion, VehicleId.Gof2Mantis,
+            VehicleId.Gof2Wasp, VehicleId.Gof2Bloodstar, VehicleId.Gof2GatorCustom,
+            VehicleId.Gof2Darkzov,
+        };
+
+        public static VehicleId PickPirateShipId()
+        {
+            for (int attempt = 0; attempt < PirateShipIds.Length; attempt++)
+            {
+                VehicleId id = PirateShipIds[UnityEngine.Random.Range(0, PirateShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.Gof2Hiro;
         }
 
         // 2026-12-05 (build #149 — Void homeworld, Jesse: "ONLY
@@ -1231,6 +1488,114 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-08 (build #257 — Nivelian Home World):
+            // presence gate, Nivelian mirror of the Vossk/Mars
+            // gates above. Leaving clears the population quietly
+            // and resets the retaliation flag (the Vossk
+            // provisional reset — see TriggerNivelianRetaliation:
+            // a PROPOSAL, not Jesse's decision). Space and the
+            // mine keep the population: CurrentWorld stays
+            // Nivelian there, so the gate does not fire.
+            if (World == WorldId.Nivelian)
+            {
+                if (GameManager.CurrentWorld != WorldId.Nivelian)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (nivelianRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #257 — Midorian Planet):
+            // presence gate, Midorian mirror of the Nivelian gate
+            // above. Same rules: population only while the player
+            // is in the Midorian world; leaving clears it quietly
+            // and resets the retaliation flag (provisional reset
+            // — see TriggerMidorianRetaliation).
+            if (World == WorldId.Midorian)
+            {
+                if (GameManager.CurrentWorld != WorldId.Midorian)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (midorianRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
+            // 2026-12-08 (build #257 — Pirate Home World):
+            // presence gate, Pirate mirror of the Nivelian gate
+            // above. Leaving clears the population quietly and
+            // resets the whole bribe state (offered / paid /
+            // hostile), so re-entering shows a fresh offer
+            // computed from the player's current credits. The
+            // first presence also shows the bribe offer (Jesse,
+            // SETTLED 2026-12-08 00:55 EST — see OfferPirate-
+            // Bribe). No police in the Pirate world (police = 0,
+            // task brief; Vossk/Void precedent) and no raider
+            // roll (a pirate NPC is already a pirate).
+            if (World == WorldId.Pirate)
+            {
+                if (GameManager.CurrentWorld != WorldId.Pirate)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (pirateBribeOffered || pirateBribePaid || pirateHostile)
+                    {
+                        ClearPirateBribeState();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+                if (!pirateBribeOffered)
+                {
+                    OfferPirateBribe();
+                }
+            }
+
+            // 2026-12-08 (build #257 — Pirate bribe): the pay /
+            // refuse window. While the offer is pending, an
+            // INTERACT press pays the bribe (PayPirateBribe —
+            // the provisional input, see the field comment);
+            // silence past the deadline counts as a refusal.
+            // Runs only while the player is in the Pirate world
+            // (the gate above returns otherwise).
+            if (World == WorldId.Pirate && pirateBribeOfferPending)
+            {
+                if (InputProvider.InteractPressed)
+                {
+                    PayPirateBribe();
+                }
+                else if (Time.time > pirateBribeDueTime)
+                {
+                    RefusePirateBribe();
+                }
+            }
+
             // 2026-12-05 (build #121, Jesse — Vossk is very laggy):
             // presence gate, Terran mirror of the Vossk gate above.
             // The Terran population (204 NPCs: 50 ground + 50
@@ -1304,6 +1669,16 @@ namespace Groundfire
             // spawn (a few per frame). Runs after the Vossk presence
             // gate above, so it never builds the Vossk population
             // while the player is elsewhere.
+            // 2026-12-08 (build #257 — proximity NPCs, Jesse,
+            // 2026-12-08 01:17–01:18 EST): top up the
+            // near-the-user set. Placed AFTER every presence gate
+            // (including the Terran gate above — a call before it
+            // would top up the Terran set while the player is in
+            // another world) and after the stunt swap (entering
+            // the stunt area clears the population; the top-up
+            // itself never spawns in the stunt area or
+            // underground — see UpdateProximityNpcs).
+            UpdateProximityNpcs();
             ProcessInitialSpawnQueue();
 
             if (policePending && now >= policeDueTime)
@@ -1560,6 +1935,36 @@ namespace Groundfire
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
+                // 2026-12-08 (build #257): the new worlds' space
+                // manifests — 40 neutral ships of the world's own
+                // faction around its station (NivelianSpaceNpc-
+                // Count / MidorianSpaceNpcCount / PirateSpaceNpc-
+                // Count). Same 200 air+land + 4 water counts as
+                // every other world, so each new world's opening
+                // population is 244 live NpcAI (240 if the sea
+                // were 0 — it is 4 subs, see the water note in
+                // SpawnWaterNpc) + 6 proximity NPCs on top.
+                if (World == WorldId.Nivelian)
+                {
+                    for (int i = 0; i < NivelianSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Midorian)
+                {
+                    for (int i = 0; i < MidorianSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Pirate)
+                {
+                    for (int i = 0; i < PirateSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
                 initialSpawnStarted = true;
             }
             catch (Exception e)
@@ -1738,6 +2143,18 @@ namespace Groundfire
             // PickVoidShipId roll (30/30/20/20 since build #167).
             // Drive NPCs roll on top (the 3 ground slots already
             // guarantee the ground+drive minimum of 3).
+            // 2026-12-08 (build #257 — faction purity, Jesse,
+            // 2026-12-08 00:34 EST: "Nivelian Home World and
+            // Space should be full of Nivelian ships, likewise
+            // Midorian for Midorian", and the Pirate world
+            // follows the same guidelines): a Nivelian /
+            // Midorian / Pirate NPC is ALWAYS one of its own
+            // faction's ships — flyer AND ground alike (the
+            // Void shape: PickVoidShipId is used for flyers
+            // AND ground in Void; the Vossk rule only
+            // restricts the sky, and Vossk ground stays mixed
+            // — design §12.16, an open decision for Jesse, NOT
+            // fixed in this build).
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
@@ -1745,9 +2162,15 @@ namespace Groundfire
                 ? VehicleId.Gof2VoidX
                 : World == WorldId.Void
                     ? PickVoidShipId()
-                    : (World == WorldId.Vossk && isFlyer)
-                        ? PickVosskShipId()
-                        : PickRandomVehicleId();
+                    : World == WorldId.Nivelian
+                        ? PickNivelianShipId()
+                        : World == WorldId.Midorian
+                            ? PickMidorianShipId()
+                            : World == WorldId.Pirate
+                                ? PickPirateShipId()
+                                : (World == WorldId.Vossk && isFlyer)
+                                    ? PickVosskShipId()
+                                    : PickRandomVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -1811,7 +2234,13 @@ namespace Groundfire
                 ? FactionId.Voids
                 : World == WorldId.Vossk
                     ? FactionId.VosskEmpire
-                    : FactionData.PickRandomMajorFaction());
+                    : World == WorldId.Nivelian
+                        ? FactionId.NivelianRepublic
+                        : World == WorldId.Midorian
+                            ? FactionId.MidorianConfederation
+                            : World == WorldId.Pirate
+                                ? FactionId.Pirates
+                                : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -1821,7 +2250,7 @@ namespace Groundfire
             {
                 npcAI.StartHostileOnSight();
             }
-            else if (World == WorldId.Vossk && vosskRetaliationActive)
+            else if (RetaliationActiveForWorld())
             {
                 npcAI.StartRetaliation();
             }
@@ -1962,17 +2391,25 @@ namespace Groundfire
                 return null;
             }
 
-            // 2026-12-05 (build #149 — Void homeworld, Jesse:
-            // "ONLY Void ships"): a Void drive NPC is a Void
-            // ship driving the road network / open terrain —
-            // never a car. A ship driving a road is the same
-            // behaviour the mixed roster already has in Terran
-            // (the 38 generic ground NPCs drive ships on the
-            // road network); the drive-only split (road vs
-            // cross-country) is unchanged, only the hull is.
+            // 2026-12-08 (build #257 — faction purity, Jesse,
+            // 2026-12-08 00:34 EST): a Nivelian / Midorian /
+            // Pirate drive NPC is one of its own faction's
+            // ships driving the road network / open terrain —
+            // never a car. The drive-only PickGroundVehicleId
+            // 22-car list is bypassed for the new worlds (the
+            // Void shape — a Void drive NPC is a Void ship, not
+            // a car); the road / cross-country split is
+            // unchanged, only the hull is. Vossk ground stays
+            // mixed (design §12.16, NOT fixed in this build).
             VehicleId id = World == WorldId.Void
                 ? PickVoidShipId()
-                : PickGroundVehicleId();
+                : World == WorldId.Nivelian
+                    ? PickNivelianShipId()
+                    : World == WorldId.Midorian
+                        ? PickMidorianShipId()
+                        : World == WorldId.Pirate
+                            ? PickPirateShipId()
+                            : PickGroundVehicleId();
             GameObject npcObject = null;
             try
             {
@@ -2014,11 +2451,22 @@ namespace Groundfire
             // drive NPCs fly the Voids faction and are hostile
             // from spawn, like every Void NPC — the Vossk
             // "neutral until destroyed" rule does not apply.
+            // 2026-12-08 (build #257): the new worlds fly their
+            // own faction (NivelianRepublic / MidorianConfed-
+            // eration / Pirates) and start hostile only while
+            // their world's retaliation / bribe-hostile flag is
+            // set (RetaliationActiveForWorld).
             npcAI.SetFaction(World == WorldId.Void
                 ? FactionId.Voids
                 : World == WorldId.Vossk
                     ? FactionId.VosskEmpire
-                    : FactionData.PickRandomMajorFaction());
+                    : World == WorldId.Nivelian
+                        ? FactionId.NivelianRepublic
+                        : World == WorldId.Midorian
+                            ? FactionId.MidorianConfederation
+                            : World == WorldId.Pirate
+                                ? FactionId.Pirates
+                                : FactionData.PickRandomMajorFaction());
             npcAI.OwningSpawner = this;
             if (isStunt)
             {
@@ -2028,7 +2476,7 @@ namespace Groundfire
             {
                 npcAI.StartHostileOnSight();
             }
-            else if (World == WorldId.Vossk && vosskRetaliationActive)
+            else if (RetaliationActiveForWorld())
             {
                 npcAI.StartRetaliation();
             }
@@ -2150,6 +2598,13 @@ namespace Groundfire
         /// a neutral VosskEmpire sub under the 3-hit rule — killing
         /// one triggers Vossk retaliation like any Vossk neutral, and
         /// fresh spawns start hostile while retaliation is active.
+        /// 2026-12-08 (build #257): NIVELIAN / MIDORIAN / PIRATE —
+        /// the same neutral-sub shape, flying the world's faction
+        /// (a Deep hull — no faction submarine exists, so the sea
+        /// breaks faction purity; see the note in the body and
+        /// design §6.4 / §12.6, still open for Jesse). Destroying
+        /// one triggers the world's retaliation / pirate hostility
+        /// like any neutral of that world.
         /// Its own cap (4 per world) — it never consumes an air+land
         /// slot and never counts against the max-2 raider cap. No HUD
         /// warning on spawn: a sub in the ocean cannot reach a player
@@ -2180,16 +2635,53 @@ namespace Groundfire
                 return null;
             }
 
-            bool isVossk = World == WorldId.Vossk;
-            FactionId faction = isVossk
-                ? FactionId.VosskEmpire
-                : FactionData.PickRandomRaiderFaction();
-            if (!isVossk && (!FactionData.IsHostileFaction(faction) || faction == FactionId.Voids))
+            // 2026-12-08 (build #257 — sea, task brief: sea = 4):
+            // the new worlds get 4 Deep submarines each, like
+            // Terran/Vossk — the only water vehicles that exist.
+            // HONEST BREAK OF FACTION PURITY (recorded, not
+            // hidden): there is NO faction submarine, so the sea
+            // cannot be "full of Nivelian / Midorian / Pirate
+            // ships" — the subs are Deep hulls flying the
+            // world's faction, neutral under the world's
+            // hostility rule (destroying one triggers the
+            // world's retaliation / pirate hostility like any
+            // neutral of that world). The sea decision is still
+            // OPEN for Jesse (design §6.4 / §12.6: 0 water NPCs
+            // / faction ships with a dive mode / keep subs and
+            // break purity). Do NOT invent a dive mode for
+            // faction ships — that was explicitly ruled out by
+            // the task brief.
+            bool isNeutralWaterWorld = World == WorldId.Vossk
+                || World == WorldId.Nivelian
+                || World == WorldId.Midorian
+                || World == WorldId.Pirate;
+            FactionId faction;
+            if (World == WorldId.Nivelian)
+            {
+                faction = FactionId.NivelianRepublic;
+            }
+            else if (World == WorldId.Midorian)
+            {
+                faction = FactionId.MidorianConfederation;
+            }
+            else if (World == WorldId.Pirate)
             {
                 faction = FactionId.Pirates;
             }
+            else if (World == WorldId.Vossk)
+            {
+                faction = FactionId.VosskEmpire;
+            }
+            else
+            {
+                faction = FactionData.PickRandomRaiderFaction();
+                if (!FactionData.IsHostileFaction(faction) || faction == FactionId.Voids)
+                {
+                    faction = FactionId.Pirates;
+                }
+            }
 
-            npcObject.name = (isVossk ? "NPC_Water_" : "Raider_Water_") + id.ToString();
+            npcObject.name = (isNeutralWaterWorld ? "NPC_Water_" : "Raider_Water_") + id.ToString();
             Vector3 spawnPosition = PickWaterPoint();
             npcObject.transform.position = spawnPosition;
             npcObject.transform.rotation = Quaternion.Euler(
@@ -2211,9 +2703,9 @@ namespace Groundfire
             npcAI.ApplyDarkGlow(World);
             npcAI.SetFaction(faction);
             npcAI.OwningSpawner = this;
-            if (isVossk)
+            if (isNeutralWaterWorld)
             {
-                if (vosskRetaliationActive)
+                if (RetaliationActiveForWorld())
                 {
                     npcAI.StartRetaliation();
                 }
@@ -2276,17 +2768,14 @@ namespace Groundfire
             // fresh seeding P(zero VoidX) is back to ~1.4%
             // (0.7^12). The planet floors (5 air / 3 ground, see
             // SpawnOne) stay.
-            // 2026-12-08 (build #255, Jesse — Vossk space NPCs):
-            // the pick is per-world. Vossk uses PickVosskShipId
-            // — uniform over the six Vossk ships (H'Soc,
-            // S'Kanarr, K'Suukk, Na'srrk, N'Tirrk, Vossk
-            // Carrier / Hera), so the 40 slots carry real
-            // variety and no Terran or other-faction ship can
-            // ever appear in Vossk space. 2026-12-08 (build
-            // #256, Jesse — Terran space NPCs): Terran uses
-            // PickTerranShipId — uniform over the 17 Terran
-            // ships, so the 40 slots carry real variety and no
-            // other-faction ship can ever appear in Terran
+            // 2026-12-08 (build #257, Jesse — "Nivelian Home
+            // World and Space should be full of Nivelian ships,
+            // likewise Midorian for Midorian", Pirate the same):
+            // the pick is per-world. Nivelian uses PickNivelian-
+            // ShipId, Midorian PickMidorianShipId, Pirate
+            // PickPirateShipId — uniform over the world's own
+            // roster, so the 40 slots carry real variety and no
+            // other-faction ship can ever appear in that world's
             // space. Mars has no space population — the manifest
             // never enqueues a space entry there, so this returns
             // null rather than spawning a wrong-world ship.
@@ -2304,6 +2793,18 @@ namespace Groundfire
             else if (World == WorldId.Terran)
             {
                 id = PickTerranShipId();
+            }
+            else if (World == WorldId.Nivelian)
+            {
+                id = PickNivelianShipId();
+            }
+            else if (World == WorldId.Midorian)
+            {
+                id = PickMidorianShipId();
+            }
+            else if (World == WorldId.Pirate)
+            {
+                id = PickPirateShipId();
             }
             else
             {
@@ -2340,22 +2841,17 @@ namespace Groundfire
             npcAI.Setup(spawnPosition, true, false, id,
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
-            // 2026-12-08 (build #255): faction and hostility are
-            // per-world. Void flies the Voids faction and is
-            // hostile from spawn (StartHostileOnSight, build
-            // #149). Vossk flies VosskEmpire and is NEUTRAL at
-            // spawn — the standing Vossk rule (neutral until the
-            // player destroys one, then they ALL attack) applies
-            // in space exactly as on the ground: a fresh Vossk
-            // space spawn starts hostile only while the
-            // retaliation flag is set (same as SpawnOne).
-            // 2026-12-08 (build #256): Terran flies
-            // TerranFederation and is NEUTRAL at spawn — no
-            // StartHostileOnSight and no retaliation flag (Terran
-            // has no retaliation mechanic); a Terran space NPC
-            // retaliates individually when shot (BecomeHostile),
-            // exactly like a neutral Terran air NPC.
-            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : FactionId.Voids);
+            // 2026-12-08 (build #257): faction and hostility are
+            // per-world. Nivelian flies NivelianRepublic,
+            // Midorian MidorianConfederation, Pirate Pirates —
+            // all NEUTRAL at spawn under their world's rule
+            // (Nivelian / Midorian: neutral until provoked, then
+            // all attack; Pirate: neutral until the bribe is
+            // refused or a pirate is shot, then all hostile). A
+            // fresh space spawn starts hostile only while its
+            // world's retaliation / bribe-hostile flag is set
+            // (RetaliationActiveForWorld — same as SpawnOne).
+            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : World == WorldId.Terran ? FactionId.TerranFederation : World == WorldId.Nivelian ? FactionId.NivelianRepublic : World == WorldId.Midorian ? FactionId.MidorianConfederation : World == WorldId.Pirate ? FactionId.Pirates : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
@@ -2366,7 +2862,7 @@ namespace Groundfire
             {
                 npcAI.StartHostileOnSight();
             }
-            else if (World == WorldId.Vossk && vosskRetaliationActive)
+            else if (RetaliationActiveForWorld())
             {
                 npcAI.StartRetaliation();
             }
@@ -2525,6 +3021,414 @@ namespace Groundfire
             return fallback;
         }
 
+        // ---------- Proximity NPCs (build #257) ----------
+        //
+        // Jesse, SETTLED 2026-12-08 01:17–01:18 EST: in ALL
+        // worlds, NPCs randomly fly (air/space), drive (land),
+        // or dive (underwater) NEAR THE USER — they stay in the
+        // player's vicinity and move randomly around them, and
+        // they MAKE PASSES (flyby / drive-by / dive-by) rather
+        // than hovering or circling in place. This is a standing
+        // rule for every world (existing Eden Prime / Vossk /
+        // Void / Mars, the three #257 worlds, and the seven
+        // #260 worlds). The numbers are PROPOSALS from the #260
+        // design §6.5, not Jesse's words (see the constants
+        // above). A slot only spawns while the player is in its
+        // medium (fly: air or space; drive: land; dive:
+        // underwater) and never in the stunt area or
+        // underground. The pass itself lives in NpcAI
+        // (MarkProximityNpc / UpdateProximityPass); this file
+        // owns the set, the top-up, and the domain gate.
+
+        private enum ProximityKind { Fly, Drive, Dive }
+
+        private enum PlayerDomain { Land, Space, Water, None }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): live proximity NPCs in this
+        /// world (6 per world: 3 fly / 2 drive / 1 dive).
+        /// Separate from ActiveNpcs — the 200 air+land cap never
+        /// counts them.
+        /// </summary>
+        public int ActiveProximityNpcs
+        {
+            get
+            {
+                PruneActive();
+                return activeProximityNpcs.Count;
+            }
+        }
+
+        private PlayerDomain CurrentPlayerDomain()
+        {
+            if (MineGateway.IsUnderground)
+            {
+                return PlayerDomain.None;
+            }
+            Vector3 playerPos = PlayerPosition();
+            if (World == WorldId.Terran && StuntArea.Contains(playerPos.x, playerPos.z))
+            {
+                return PlayerDomain.None;
+            }
+            if (JumpGateSystem.IsInSpace)
+            {
+                return PlayerDomain.Space;
+            }
+            GameManager gm = GameManager.Instance;
+            bool diving = gm != null && gm.PlayerVehicle != null && gm.PlayerVehicle.IsDiving;
+            if (diving || playerPos.y < OceanBuilder.WaterY)
+            {
+                return PlayerDomain.Water;
+            }
+            return PlayerDomain.Land;
+        }
+
+        private bool ProximityKindMatchesDomain(ProximityKind kind, PlayerDomain domain)
+        {
+            // No ocean on Mars, lava (not water) on Void — a
+            // dive slot can never spawn there, whatever the
+            // player is doing.
+            if (kind == ProximityKind.Dive
+                && (World == WorldId.Void || World == WorldId.Mars))
+            {
+                return false;
+            }
+            switch (kind)
+            {
+                case ProximityKind.Fly: return domain == PlayerDomain.Land || domain == PlayerDomain.Space;
+                case ProximityKind.Drive: return domain == PlayerDomain.Land;
+                default: return domain == PlayerDomain.Water;
+            }
+        }
+
+        private int LiveProximityCount(ProximityKind kind)
+        {
+            int count = 0;
+            for (int i = 0; i < activeProximityNpcs.Count; i++)
+            {
+                NpcAI npc = activeProximityNpcs[i];
+                if (npc != null && npc.CurrentState != NpcState.Dead
+                    && ProximityKindOf(npc) == kind)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private int ProximityCountFor(ProximityKind kind)
+        {
+            switch (kind)
+            {
+                case ProximityKind.Fly: return ProximityFlyCount;
+                case ProximityKind.Drive: return ProximityDriveCount;
+                default: return ProximityDiveCount;
+            }
+        }
+
+        private static ProximityKind ProximityKindOf(NpcAI npc)
+        {
+            if (npc.IsWater)
+            {
+                return ProximityKind.Dive;
+            }
+            if (npc.IsDriveOnly)
+            {
+                return ProximityKind.Drive;
+            }
+            return ProximityKind.Fly;
+        }
+
+        private void NoteProximitySlotFreed(NpcAI npc)
+        {
+            proximityNextSpawnTime[(int)ProximityKindOf(npc)] = Time.time + RespawnDelay;
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): the proximity top-up, run
+        /// every 2 s from Update (presence-gated, so only while
+        /// the player is in this world). Drops NPCs whose medium
+        /// no longer matches the player's domain (flew to space,
+        /// dived, landed, left the stunt area) or that the
+        /// player outran (past 2x the bubble), then re-seeds any
+        /// short kind whose domain matches and whose 20 s
+        /// re-seed gate has passed. Never spawns while the
+        /// player is underground or in the stunt area.
+        /// </summary>
+        private void UpdateProximityNpcs()
+        {
+            proximityTopUpTimer -= Time.deltaTime;
+            if (proximityTopUpTimer > 0f)
+            {
+                return;
+            }
+            proximityTopUpTimer = ProximityTopUpInterval;
+            PruneActive();
+            PlayerDomain domain = CurrentPlayerDomain();
+            Vector3 playerPos = PlayerPosition();
+            List<NpcAI> stale = null;
+            for (int i = 0; i < activeProximityNpcs.Count; i++)
+            {
+                NpcAI npc = activeProximityNpcs[i];
+                if (npc == null)
+                {
+                    continue;
+                }
+                ProximityKind kind = ProximityKindOf(npc);
+                bool domainOk = domain != PlayerDomain.None
+                    && ProximityKindMatchesDomain(kind, domain);
+                // Neutrals outran by the player (past 2x the
+                // bubble) despawn at once; hostiles get the
+                // standard 30 s far-grace (FarTimer) so a chase
+                // is never cut short by the top-up tick.
+                bool near = npc.IsHostile
+                    ? npc.FarTimer < HostileFarDespawnTime
+                    : Vector3.Distance(npc.transform.position, playerPos)
+                        <= ProximityBubbleRadius * 2f;
+                if (!domainOk || !near)
+                {
+                    if (stale == null)
+                    {
+                        stale = new List<NpcAI>();
+                    }
+                    stale.Add(npc);
+                }
+            }
+            if (stale != null)
+            {
+                for (int i = 0; i < stale.Count; i++)
+                {
+                    stale[i].Despawn();
+                }
+                PruneActive();
+            }
+            if (domain == PlayerDomain.None)
+            {
+                return;
+            }
+            float now = Time.time;
+            if (LiveProximityCount(ProximityKind.Fly) < ProximityFlyCount
+                && ProximityKindMatchesDomain(ProximityKind.Fly, domain)
+                && now >= proximityNextSpawnTime[(int)ProximityKind.Fly])
+            {
+                SpawnProximityNpc(ProximityKind.Fly);
+            }
+            if (LiveProximityCount(ProximityKind.Drive) < ProximityDriveCount
+                && ProximityKindMatchesDomain(ProximityKind.Drive, domain)
+                && now >= proximityNextSpawnTime[(int)ProximityKind.Drive])
+            {
+                SpawnProximityNpc(ProximityKind.Drive);
+            }
+            if (LiveProximityCount(ProximityKind.Dive) < ProximityDiveCount
+                && ProximityKindMatchesDomain(ProximityKind.Dive, domain)
+                && now >= proximityNextSpawnTime[(int)ProximityKind.Dive])
+            {
+                SpawnProximityNpc(ProximityKind.Dive);
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): spawns one proximity NPC —
+        /// a flyer / driver / diver placed 300 m from the player
+        /// (TryPickProximityStart) whose NpcAI then makes passes
+        /// past the player (MarkProximityNpc). The vehicle and
+        /// faction follow the world's rule: the world's own
+        /// faction picker in the pure worlds (Nivelian /
+        // Midorian / Pirate, flyers AND drivers), PickVoidShipId
+        // in Void, PickVosskShipId for Vossk flyers (Vossk
+        // drivers keep the mixed car list — the Vossk ground
+        // gap, design §12.16, NOT fixed in this build), the
+        // existing mix in Terran / Mars, and always a Deep sub
+        // for divers (the only water vehicles that exist — the
+        // sea purity break, recorded in SpawnWaterNpc). Hostility
+        // follows the world's rule at spawn (Void hostile;
+        // retaliation / bribe-hostile flag if set; otherwise
+        // neutral). Never a raider (no raider roll for this
+        // set). Returns null when the domain does not match, the
+        // kind is at its count, or the vehicle could not be
+        /// built.
+        /// </summary>
+        private GameObject SpawnProximityNpc(ProximityKind kind)
+        {
+            PlayerDomain domain = CurrentPlayerDomain();
+            if (domain == PlayerDomain.None || !ProximityKindMatchesDomain(kind, domain))
+            {
+                return null;
+            }
+            if (LiveProximityCount(kind) >= ProximityCountFor(kind))
+            {
+                return null;
+            }
+            Vector3 start;
+            if (!TryPickProximityStart(kind, domain, out start))
+            {
+                return null;
+            }
+            VehicleId id = PickProximityVehicleId(kind);
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for proximity NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "NPC_Proximity_" + kind.ToString() + "_" + id.ToString();
+            npcObject.transform.position = start;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            bool isSpaceFlyer = kind == ProximityKind.Fly && domain == PlayerDomain.Space;
+            bool isWater = kind == ProximityKind.Dive;
+            npcAI.Setup(start, kind == ProximityKind.Fly, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth,
+                driveMode: kind == ProximityKind.Drive
+                    ? NpcAI.NpcDriveMode.RoadNetwork
+                    : NpcAI.NpcDriveMode.RoadLoop,
+                isWater: isWater);
+            // 2026-12-06 (build #191): dark glow — visible in
+            // space and at night, off by day (NpcDarkGlow).
+            npcAI.ApplyDarkGlow(World);
+            npcAI.SetFaction(ProximityFactionForWorld());
+            npcAI.OwningSpawner = this;
+            if (isSpaceFlyer)
+            {
+                npcAI.MarkSpaceNpc();
+            }
+            npcAI.MarkProximityNpc();
+            if (World == WorldId.Void)
+            {
+                npcAI.StartHostileOnSight();
+            }
+            else if (RetaliationActiveForWorld())
+            {
+                npcAI.StartRetaliation();
+            }
+            activeProximityNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
+            }
+            return npcObject;
+        }
+
+        private VehicleId PickProximityVehicleId(ProximityKind kind)
+        {
+            if (kind == ProximityKind.Dive)
+            {
+                return PickWaterVehicleId();
+            }
+            switch (World)
+            {
+                case WorldId.Void: return PickVoidShipId();
+                case WorldId.Vossk:
+                    return kind == ProximityKind.Fly ? PickVosskShipId() : PickGroundVehicleId();
+                case WorldId.Nivelian: return PickNivelianShipId();
+                case WorldId.Midorian: return PickMidorianShipId();
+                case WorldId.Pirate: return PickPirateShipId();
+                default:
+                    return kind == ProximityKind.Drive ? PickGroundVehicleId() : PickRandomVehicleId();
+            }
+        }
+
+        private FactionId ProximityFactionForWorld()
+        {
+            switch (World)
+            {
+                case WorldId.Void: return FactionId.Voids;
+                case WorldId.Vossk: return FactionId.VosskEmpire;
+                case WorldId.Nivelian: return FactionId.NivelianRepublic;
+                case WorldId.Midorian: return FactionId.MidorianConfederation;
+                case WorldId.Pirate: return FactionId.Pirates;
+                default: return FactionData.PickRandomMajorFaction();
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #257): a pass start point — 300 m
+        /// from the player in a random flat direction, with a
+        /// random 30–60 m lateral offset (the pass line's closest
+        /// approach to the player, NpcAI.PickProximityPass
+        /// re-rolls it per pass). Clamped to the medium's
+        /// bounds: the land rect (air flyers at a layered cruise
+        /// altitude, drivers on the terrain — a water landing
+        /// falls back to the nearest road point), the space box
+        /// (space flyers at the player's altitude, clamped
+        /// 200–300 m), or the ocean rect (divers at the player's
+        /// depth, clamped to the dive band, never on dry land).
+        /// </summary>
+        private bool TryPickProximityStart(ProximityKind kind, PlayerDomain domain, out Vector3 start)
+        {
+            Vector3 playerPos = PlayerPosition();
+            float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            Vector3 dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            Vector3 perp = new Vector3(-dir.z, 0f, dir.x);
+            float lateral = UnityEngine.Random.Range(ProximityPassClosestMin, ProximityPassClosestMax)
+                * (UnityEngine.Random.value < 0.5f ? -1f : 1f);
+            Vector3 flat = playerPos + dir * ProximityBubbleRadius + perp * lateral;
+            if (kind == ProximityKind.Fly && domain == PlayerDomain.Space)
+            {
+                Vector3 centre = JumpGateSystem.StationPositionFor(World);
+                flat.x = Mathf.Clamp(flat.x, centre.x - 800f, centre.x + 800f);
+                flat.z = Mathf.Clamp(flat.z, centre.z - 800f, centre.z + 800f);
+                start = new Vector3(flat.x, Mathf.Clamp(playerPos.y, 200f, 300f), flat.z);
+                return true;
+            }
+            if (kind == ProximityKind.Dive)
+            {
+                flat.x = Mathf.Clamp(flat.x,
+                    OceanBuilder.OceanWestLimitFor(World), OceanBuilder.OceanEastLimitFor(World));
+                flat.z = Mathf.Clamp(flat.z,
+                    OceanBuilder.OceanSouthLimit, OceanBuilder.OceanNorthLimit);
+                if (!WorldData.IsOutsideLandRectFor(flat.x, flat.z, World))
+                {
+                    float centreX = (WorldData.LandMinXFor(World) + WorldData.LandMaxXFor(World)) * 0.5f;
+                    flat.x = flat.x < centreX
+                        ? WorldData.LandMinXFor(World) - 50f
+                        : WorldData.LandMaxXFor(World) + 50f;
+                    flat.x = Mathf.Clamp(flat.x,
+                        OceanBuilder.OceanWestLimitFor(World), OceanBuilder.OceanEastLimitFor(World));
+                }
+                float depth = Mathf.Clamp(playerPos.y, NpcAI.WaterDiveBottomY, NpcAI.WaterDiveTopY);
+                start = new Vector3(flat.x, depth, flat.z);
+                return true;
+            }
+            float offsetX = WorldData.WorldOffsetFor(World);
+            flat.x = Mathf.Clamp(flat.x, offsetX - 2900f, offsetX + 2900f);
+            flat.z = Mathf.Clamp(flat.z, -650f, 2950f);
+            if (kind == ProximityKind.Drive)
+            {
+                if (TerrainGenerator.SampleHeight(flat.x, flat.z) <= OceanBuilder.WaterY)
+                {
+                    float roadDist;
+                    Vector2 near = RoadBuilder.NearestRoadPoint(
+                        new Vector2(flat.x, flat.z), out roadDist);
+                    flat.x = near.x;
+                    flat.z = near.y;
+                }
+                start = new Vector3(flat.x, TerrainGenerator.SampleHeight(flat.x, flat.z), flat.z);
+                return true;
+            }
+            start = new Vector3(flat.x,
+                TerrainGenerator.SampleHeight(flat.x, flat.z) + PickAirAltitude(), flat.z);
+            return true;
+        }
+
         /// <summary>Live hostile raiders (Pirate / Void / Black Guard).</summary>
         public int ActiveRaiders
         {
@@ -2588,6 +3492,36 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #257 — Nivelian / Midorian
+            // hostility, PROPOSAL not Jesse's decision): the
+            // Vossk pattern — destroying one neutral turns the
+            // whole world's population hostile (see
+            // TriggerNivelianRetaliation /
+            // TriggerMidorianRetaliation). No police response
+            // in either world (police = 0, task brief;
+            // Vossk/Void precedent).
+            if (World == WorldId.Nivelian)
+            {
+                TriggerNivelianRetaliation();
+                return;
+            }
+            if (World == WorldId.Midorian)
+            {
+                TriggerMidorianRetaliation();
+                return;
+            }
+
+            // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+            // SETTLED 2026-12-08 00:55 EST): destroying a
+            // neutral pirate breaks the deal — they ALL turn
+            // hostile. No police response in the Pirate world
+            // either (police = 0, task brief).
+            if (World == WorldId.Pirate)
+            {
+                TriggerPirateHostility();
+                return;
+            }
+
             // 2026-12-05 (build #149 — Void homeworld): NO
             // police response in Void either — Midorian marshals
             // are not Void NPCs (they would violate "only Void
@@ -2646,6 +3580,87 @@ namespace Groundfire
             get { return vosskRetaliationActive; }
         }
 
+        // 2026-12-08 (build #257 — Nivelian / Midorian
+        // hostility): the Vossk pattern, generalised per
+        // world — neutral at spawn; destroying one calls
+        // OnNeutralNpcDestroyed → the world's retaliation
+        // (all live ground/water/space NPCs hostile, fresh
+        // spawns start hostile while the flag is set). Reset:
+        // the flag clears when the player leaves the world
+        // (the Vossk provisional reset). PROPOSAL, NOT
+        // Jesse's decision — the design (§6.3 / §12.5) records
+        // Vossk-style neutral-until-provoked for Nivelian /
+        // Midorian as the natural default, still a choice, not
+        // yet his word. Do NOT present it as his decision.
+        private bool nivelianRetaliationActive;
+        private bool midorianRetaliationActive;
+
+        public bool NivelianRetaliationActive
+        {
+            get { return nivelianRetaliationActive; }
+        }
+
+        public bool MidorianRetaliationActive
+        {
+            get { return midorianRetaliationActive; }
+        }
+
+        // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+        // SETTLED 2026-12-08 00:55 EST: "neutral when the
+        // player enters; the pirates offer a bribe of 5% of
+        // the player's credits. If the player agrees (pays),
+        // they remain neutral. If the player refuses, they turn
+        // hostile. If the player shoots them, they turn
+        // hostile."). The three states the task brief names:
+        // offered once per entry, paid, hostile. The offer is
+        // shown on first presence in the Pirate world (Update's
+        // presence gate) via DialogueUI; the player pays with
+        // INTERACT inside PirateBribeWindowSeconds of the
+        // dialogue closing (PayPirateBribe — the entry point a
+        // future PAY button wires to); silence past the window
+        // counts as a refusal (a proposal-level detail — the
+        // window length and timeout-means-refusal are my
+        // choices, not Jesse's words); shooting any neutral
+        // pirate NPC turns them all hostile at once (NpcAI.
+        // OnHit first-shot hook + OnNeutralNpcDestroyed).
+        // Reset: all three clear when the player leaves the
+        // Pirate world, so re-entering shows a fresh offer
+        // computed from the player's current credits.
+        // PROVISIONAL INPUT (flagged in the build report):
+        // there is no shared Yes/No dialog API in the tree —
+        // SaveSlotUI.ShowConfirm and the MobileControls
+        // self-destruct dialog are both private — so the pay
+        // action is bound to INTERACT here. A real PAY /
+        // REFUSE button pair needs a UI build (MobileControls /
+        // HUD) outside this task's two files; the state machine
+        // is written so that button can call PayPirateBribe()
+        // / RefusePirateBribe() without touching the hostility
+        // logic.
+        public const float PirateBribeFraction = 0.05f;
+        public const float PirateBribeWindowSeconds = 60f;
+
+        private bool pirateBribeOffered;
+        private bool pirateBribePaid;
+        private bool pirateHostile;
+        private long pirateBribeAmount;
+        private float pirateBribeDueTime;
+        private bool pirateBribeOfferPending;
+
+        public bool PirateBribeOffered
+        {
+            get { return pirateBribeOffered; }
+        }
+
+        public bool PirateBribePaid
+        {
+            get { return pirateBribePaid; }
+        }
+
+        public bool PirateHostile
+        {
+            get { return pirateHostile; }
+        }
+
         private void TriggerVosskRetaliation()
         {
             if (vosskRetaliationActive)
@@ -2653,6 +3668,103 @@ namespace Groundfire
                 return;
             }
             vosskRetaliationActive = true;
+            RetaliateLiveNpcs("VOSSK — the empire turns on you!");
+        }
+
+        // 2026-12-08 (build #257): the per-world retaliation
+        // test — true while this spawner's world is in its
+        // retaliated / hostile state. Read by every spawn path
+        // (SpawnOne / SpawnDriveNpc / SpawnWaterNpc /
+        // SpawnSpaceNpc / SpawnProximityNpc) so a fresh spawn
+        // starts hostile while the flag is set, exactly like
+        // the Vossk rule. Terran / Mars / Void have no such
+        // flag (Terran retaliates individually; Void is
+        // hostile from spawn), so they read false.
+        private bool RetaliationActiveForWorld()
+        {
+            switch (World)
+            {
+                case WorldId.Vossk: return vosskRetaliationActive;
+                case WorldId.Nivelian: return nivelianRetaliationActive;
+                case WorldId.Midorian: return midorianRetaliationActive;
+                case WorldId.Pirate: return pirateHostile;
+                default: return false;
+            }
+        }
+
+        // 2026-12-08 (build #257 — Nivelian hostility,
+        // PROPOSAL, not Jesse's decision): the Vossk pattern
+        // for the Nivelian world — every live Nivelian NPC
+        // turns hostile at once (ground / water / space /
+        // proximity), and every fresh Nivelian spawn starts
+        // hostile while the flag is set (SpawnOne). Reset is
+        // PROVISIONAL (the Vossk provisional reset): the flag
+        // clears when the player leaves the Nivelian world.
+        // FLAG LOUDLY in the build report as a guess for Jesse
+        // to confirm or change — do NOT present it as his
+        // decision. Standing still applies on top: ~17 Nivelian
+        // kills also push Nivelian standing to Hostile
+        // (≤ -50), which makes Nivelian NPCs attack on sight
+        // via NpcAI.CheckFactionHostility even without the
+        // flag — that is the global standing rule, not this
+        // flag.
+        private void TriggerNivelianRetaliation()
+        {
+            if (nivelianRetaliationActive)
+            {
+                return;
+            }
+            nivelianRetaliationActive = true;
+            RetaliateLiveNpcs("NIVELIAN — the republic turns on you!");
+        }
+
+        // 2026-12-08 (build #257 — Midorian hostility,
+        // PROPOSAL, not Jesse's decision): the Vossk pattern
+        // for the Midorian world — same shape, same
+        // provisional reset, same standing caveat as
+        // TriggerNivelianRetaliation above.
+        private void TriggerMidorianRetaliation()
+        {
+            if (midorianRetaliationActive)
+            {
+                return;
+            }
+            midorianRetaliationActive = true;
+            RetaliateLiveNpcs("MIDORIAN — the confederation turns on you!");
+        }
+
+        // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+        // SETTLED 2026-12-08 00:55 EST): the deal is broken —
+        // every live pirate NPC turns hostile at once (ground /
+        // water / space / proximity), and every fresh pirate
+        // spawn starts hostile while the flag is set
+        // (RetaliationActiveForWorld). Called from three
+        // places: a refused bribe (RefusePirateBribe), a
+        // destroyed neutral pirate (OnNeutralNpcDestroyed),
+        // and a first shot at a neutral pirate (NpcAI.OnHit
+        // first-shot hook). Idempotent: a second call while
+        // already hostile is a no-op, so the three paths can
+        // never double-toast.
+        public void TriggerPirateHostility()
+        {
+            if (pirateHostile)
+            {
+                return;
+            }
+            pirateHostile = true;
+            pirateBribeOfferPending = false;
+            RetaliateLiveNpcs("PIRATES — the deal is off. They turn hostile!");
+        }
+
+        // 2026-12-08 (build #257): the shared body of every
+        // per-world retaliation — turns every live NPC of this
+        // spawner's world hostile (ground + water + space +
+        // proximity; a sub / space ship / proximity passer is
+        // still an NPC of the world) and toasts once. The flag
+        // itself is set by the caller (TriggerVosskRetaliation
+        // etc.), so this never runs twice for one kill.
+        private void RetaliateLiveNpcs(string toast)
+        {
             PruneActive();
             for (int i = 0; i < activeNpcs.Count; i++)
             {
@@ -2685,16 +3797,158 @@ namespace Groundfire
                     npc.StartRetaliation();
                 }
             }
+            // 2026-12-08 (build #257): the proximity population
+            // turns hostile too — a passer near the player is
+            // still an NPC of the world.
+            for (int i = 0; i < activeProximityNpcs.Count; i++)
+            {
+                NpcAI npc = activeProximityNpcs[i];
+                if (npc != null)
+                {
+                    npc.StartRetaliation();
+                }
+            }
             HUD hud = HUD.Instance;
             if (hud != null)
             {
-                hud.ShowMessage("VOSSK — the empire turns on you!", 4f);
+                hud.ShowMessage(toast, 4f);
             }
         }
 
         private void ClearRetaliation()
         {
             vosskRetaliationActive = false;
+            nivelianRetaliationActive = false;
+            midorianRetaliationActive = false;
+        }
+
+        // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+        // SETTLED 2026-12-08 00:55 EST): shows the bribe offer
+        // once per entry into the Pirate world. The amount is
+        // 5% of the player's CURRENT credits at offer time
+        // (integer division — 500 starting credits → 25).
+        // The offer is a DialogueUI speech from the pirates
+        // (the only NPC-speech API in the tree); the pay
+        // window opens when the player dismisses it (onDone),
+        // so the INTERACT press that dismisses the last line
+        // can never accidentally pay (DialogueUI consumes it).
+        // If DialogueUI is not created, the offer falls back
+        // to a HUD toast and the window opens at once.
+        private void OfferPirateBribe()
+        {
+            pirateBribeOffered = true;
+            // A fresh offer supersedes any stale pending window
+            // (e.g. the player left while the previous offer's
+            // dialogue was still open and dismissed it elsewhere
+            // — its onDone already armed a window that must not
+            // refuse the new offer on arrival).
+            pirateBribeOfferPending = false;
+            GameManager gm = GameManager.Instance;
+            long credits = gm != null ? gm.Credits : 0L;
+            pirateBribeAmount = credits / 20L;
+            if (pirateBribeAmount < 0L)
+            {
+                pirateBribeAmount = 0L;
+            }
+            string amountText = pirateBribeAmount.ToString() + " credits";
+            string[] lines = new string[]
+            {
+                "Halt, traveller. These are pirate waters — and pirate space.",
+                "Pay us a tribute of 5% of your credits — " + amountText + " — and we leave you be.",
+                "Tap INTERACT within 60 seconds to pay. Refuse, or shoot at us, and every pirate in this world turns hostile.",
+            };
+            if (DialogueUI.IsCreated && DialogueUI.Instance != null)
+            {
+                DialogueUI.Instance.ShowDialogue("PIRATES", lines, delegate
+                {
+                    pirateBribeOfferPending = true;
+                    pirateBribeDueTime = Time.time + PirateBribeWindowSeconds;
+                    HUD hud = HUD.Instance;
+                    if (hud != null)
+                    {
+                        hud.ShowMessage("PIRATES demand " + amountText + " — INTERACT to pay within 60 s", 5f);
+                    }
+                });
+            }
+            else
+            {
+                HUD hud = HUD.Instance;
+                if (hud != null)
+                {
+                    hud.ShowMessage("PIRATES demand a tribute of " + amountText + " — INTERACT to pay within 60 s, or they turn hostile", 6f);
+                }
+                pirateBribeOfferPending = true;
+                pirateBribeDueTime = Time.time + PirateBribeWindowSeconds;
+            }
+        }
+
+        // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+        // SETTLED 2026-12-08 00:55 EST): the player agrees
+        // and pays. Deducts the offered amount (5% of the
+        // credits at offer time — if the player earned more
+        // since, the deal stays at the offered amount) and
+        // the pirates remain neutral for this entry. Public
+        // so a future PAY button (MobileControls / HUD) can
+        // call it directly — the INTERACT binding in Update
+        // is provisional (see the field comment). A failed
+        // SpendCredits (credits spent down since the offer)
+        // still counts as paid when the amount is 0, and
+        // refuses otherwise — the player cannot pay what they
+        // no longer have, so the deal falls through to a
+        // refusal rather than going negative.
+        public void PayPirateBribe()
+        {
+            if (!pirateBribeOfferPending || pirateBribePaid || pirateHostile)
+            {
+                return;
+            }
+            pirateBribeOfferPending = false;
+            GameManager gm = GameManager.Instance;
+            bool paid = pirateBribeAmount <= 0L;
+            if (!paid && gm != null)
+            {
+                // SpendCredits takes an int: clamp the tribute
+                // (a huge balance's 5% can exceed int range).
+                int amount = pirateBribeAmount > int.MaxValue
+                    ? int.MaxValue
+                    : (int)pirateBribeAmount;
+                paid = gm.SpendCredits(amount);
+            }
+            if (!paid)
+            {
+                RefusePirateBribe();
+                return;
+            }
+            pirateBribePaid = true;
+            HUD hud = HUD.Instance;
+            if (hud != null)
+            {
+                hud.ShowMessage("Tribute paid — the pirates leave you alone", 4f);
+            }
+        }
+
+        // 2026-12-08 (build #257 — Pirate bribe, Jesse,
+        // SETTLED 2026-12-08 00:55 EST): the player refuses
+        // (silence past the window, or a failed payment) — the
+        // pirates turn hostile. Public so a future REFUSE
+        // button can call it directly.
+        public void RefusePirateBribe()
+        {
+            if (pirateBribePaid || pirateHostile)
+            {
+                return;
+            }
+            pirateBribeOfferPending = false;
+            TriggerPirateHostility();
+        }
+
+        private void ClearPirateBribeState()
+        {
+            pirateBribeOffered = false;
+            pirateBribePaid = false;
+            pirateHostile = false;
+            pirateBribeAmount = 0L;
+            pirateBribeOfferPending = false;
         }
 
         /// <summary>
@@ -2741,10 +3995,24 @@ namespace Groundfire
                     UnityEngine.Object.Destroy(npc.gameObject);
                 }
             }
+            // 2026-12-08 (build #257): the proximity population
+            // leaves with the rest of the world (destroyed
+            // directly, like the rest here — no Despawn report,
+            // so no re-seed cooldown is set and the next visit
+            // re-seeds at once).
+            for (int i = activeProximityNpcs.Count - 1; i >= 0; i--)
+            {
+                NpcAI npc = activeProximityNpcs[i];
+                if (npc != null)
+                {
+                    UnityEngine.Object.Destroy(npc.gameObject);
+                }
+            }
             activeNpcs.Clear();
             activePolice.Clear();
             activeWaterNpcs.Clear();
             activeSpaceNpcs.Clear();
+            activeProximityNpcs.Clear();
             extraNeutralAir.Clear();
             pendingRespawns.Clear();
             policePending = false;
@@ -2780,6 +4048,7 @@ namespace Groundfire
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
             activeSpaceNpcs.Remove(npc);
+            activeProximityNpcs.Remove(npc);
             // 2026-12-04 (build #91): an extra neutral air NPC
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
@@ -2831,6 +4100,16 @@ namespace Groundfire
 
             if (!npc.IsPolice)
             {
+                // 2026-12-08 (build #257 — proximity NPCs): a
+                // proximity slot never rides the respawn queue —
+                // the 2 s top-up tick re-seeds it after the 20 s
+                // gate (NoteProximitySlotFreed), and only while
+                // the player is in its medium. Standing above
+                // still applies exactly like any other neutral.
+                if (npc.IsProximityNpc)
+                {
+                    NoteProximitySlotFreed(npc);
+                }
                 // 2026-12-03 (build #74): a drive NPC's slot comes
                 // back as a drive NPC (same road / cross-country
                 // split), never as a generic ground or air NPC.
@@ -2853,7 +4132,7 @@ namespace Groundfire
                 // #255; a Vossk space slot comes back as a
                 // neutral Vossk space NPC, same as a ground
                 // slot comes back neutral).
-                if (npc.IsSpaceNpc)
+                else if (npc.IsSpaceNpc)
                 {
                     ScheduleRespawn(RespawnDelay, false, isSpace: true);
                 }
@@ -2890,12 +4169,22 @@ namespace Groundfire
             activePolice.Remove(npc);
             activeWaterNpcs.Remove(npc);
             activeSpaceNpcs.Remove(npc);
+            activeProximityNpcs.Remove(npc);
             // 2026-12-04 (build #91): an extra neutral air NPC
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
             bool isExtraNeutralAir = extraNeutralAir.Remove(npc);
             if (!npc.IsPolice)
             {
+                // 2026-12-08 (build #257 — proximity NPCs): a
+                // proximity slot never rides the respawn queue —
+                // the 2 s top-up tick re-seeds it after the 20 s
+                // gate (NoteProximitySlotFreed), and only while
+                // the player is in its medium.
+                if (npc.IsProximityNpc)
+                {
+                    NoteProximitySlotFreed(npc);
+                }
                 // 2026-12-03 (build #74): a drive NPC's slot comes
                 // back as a drive NPC (same road / cross-country
                 // split), never as a generic ground or air NPC.
@@ -2911,7 +4200,7 @@ namespace Groundfire
                 // 2026-12-05 (build #149 — Void homeworld): a
                 // space NPC's slot comes back as a space NPC —
                 // no raider roll (see OnNpcDestroyed above).
-                if (npc.IsSpaceNpc)
+                else if (npc.IsSpaceNpc)
                 {
                     ScheduleRespawn(RespawnDelay, false, isSpace: true);
                 }
@@ -3395,7 +4684,20 @@ namespace Groundfire
             // plain hostile Void ships. Every Void respawn is a
             // fresh hostile Void NPC — SpawnOne / SpawnDriveNpc
             // handle that.
-            if (World == WorldId.Vossk || World == WorldId.Void)
+            // 2026-12-08 (build #257): NO raider roll in
+            // Nivelian / Midorian / Pirate either (Vossk/Void
+            // precedent — raiders are hostile-from-spawn Pirates
+            // / Voids / Black Guard, none of them NPCs of these
+            // worlds; a Pirate-world raider roll would add
+            // hostile pirate raiders on top of the bribe
+            // mechanic, and a Nivelian/Midorian roll would break
+            // faction purity). Every respawn there is a fresh
+            // neutral NPC of the world's own faction (or a
+            // hostile one while the retaliation / bribe-hostile
+            // flag is set — SpawnOne handles that).
+            if (World == WorldId.Vossk || World == WorldId.Void
+                || World == WorldId.Nivelian || World == WorldId.Midorian
+                || World == WorldId.Pirate)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;
@@ -3861,6 +5163,10 @@ namespace Groundfire
             // list holds the same instances — prune dead references
             // with the lists above.
             activeSpaceNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
+            // 2026-12-08 (build #257): the proximity list holds
+            // the same instances — prune dead references with the
+            // lists above.
+            activeProximityNpcs.RemoveAll(delegate (NpcAI npc) { return npc == null; });
             // 2026-12-04 (build #91): the extra-neutral index holds
             // the same instances — prune dead references with the
             // lists above so a destroyed NPC can never be mistaken

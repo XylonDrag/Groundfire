@@ -432,6 +432,102 @@ namespace Groundfire
                 case TownId.MarsMineCentral: return "Schiaparelli";
                 case TownId.MarsMineWestDrift: return "Noctis";
                 case TownId.MarsMineEastDrift: return "Tartarus";
+                // 2026-12-08 (build #257 — three new worlds):
+                // the 22 Nivelian towns carry the proposed creative
+                // names (GoF2 Nivelian system/station names — Nehébru,
+                // Katashán, Vélar…); the sky station "Azzura", the
+                // water/deep stations "Nivelian … Station" and the
+                // mine towns "Nivelian …" follow the existing naming
+                // pattern — the Nivelian/Midorian town names and the
+                // sky-station names are PROPOSALS (Jesse to approve /
+                // adjust), matching the garage header and the DEST
+                // list. Only the 8 ground towns + SkyStation are
+                // ever built — the water / deep / mine / oil-rig
+                // cases are named too so the tables stay consistent
+                // if a builder ever creates those zones.
+                case TownId.NivelianNehebru: return "Nehébru";
+                case TownId.NivelianKatashan: return "Katashán";
+                case TownId.NivelianVelar: return "Vélar";
+                case TownId.NivelianOilRig: return "Nivelian Oil Rig";
+                case TownId.NivelianSkyStation: return "Azzura";
+                case TownId.NivelianWaterStation: return "Nivelian Water Station";
+                case TownId.NivelianWaterStationNorth: return "Nivelian North Water Station";
+                case TownId.NivelianWaterStationEast: return "Nivelian East Water Station";
+                case TownId.NivelianWaterStationWest: return "Nivelian West Water Station";
+                case TownId.NivelianDeepStationNorth: return "Nivelian North Deep Station";
+                case TownId.NivelianDeepStationEast: return "Nivelian East Deep Station";
+                case TownId.NivelianDeepStationWest: return "Nivelian West Deep Station";
+                case TownId.NivelianDeepStationSouth: return "Nivelian South Deep Station";
+                case TownId.NivelianDeepStationAbyss: return "Nivelian Abyss Deep Station";
+                case TownId.NivelianSylvara: return "Sylvara";
+                case TownId.NivelianAzzurra: return "Azzurra";
+                case TownId.NivelianCaelum: return "Caelum";
+                case TownId.NivelianNivara: return "Nivara";
+                case TownId.NivelianThalassa: return "Thalassa";
+                case TownId.NivelianMineCentral: return "Nivelian Mine Central";
+                case TownId.NivelianMineWestDrift: return "Nivelian West Drift";
+                case TownId.NivelianMineEastDrift: return "Nivelian East Drift";
+                // 2026-12-08 (build #257): the 22 Midorian towns —
+                // same shape as Nivelian (proposed creative names
+                // Var Hastra, Sao Noma, Aurum…; sky station "Aurea").
+                case TownId.MidorianVarHastra: return "Var Hastra";
+                case TownId.MidorianSaoNoma: return "Sao Noma";
+                case TownId.MidorianAurum: return "Aurum";
+                case TownId.MidorianOilRig: return "Midorian Oil Rig";
+                case TownId.MidorianSkyStation: return "Aurea";
+                case TownId.MidorianWaterStation: return "Midorian Water Station";
+                case TownId.MidorianWaterStationNorth: return "Midorian North Water Station";
+                case TownId.MidorianWaterStationEast: return "Midorian East Water Station";
+                case TownId.MidorianWaterStationWest: return "Midorian West Water Station";
+                case TownId.MidorianDeepStationNorth: return "Midorian North Deep Station";
+                case TownId.MidorianDeepStationEast: return "Midorian East Deep Station";
+                case TownId.MidorianDeepStationWest: return "Midorian West Deep Station";
+                case TownId.MidorianDeepStationSouth: return "Midorian South Deep Station";
+                case TownId.MidorianDeepStationAbyss: return "Midorian Abyss Deep Station";
+                case TownId.MidorianSolara: return "Solara";
+                case TownId.MidorianHelios: return "Helios";
+                case TownId.MidorianCitrine: return "Citrine";
+                case TownId.MidorianTopaz: return "Topaz";
+                case TownId.MidorianSaffron: return "Saffron";
+                case TownId.MidorianMineCentral: return "Midorian Mine Central";
+                case TownId.MidorianMineWestDrift: return "Midorian West Drift";
+                case TownId.MidorianMineEastDrift: return "Midorian East Drift";
+                // 2026-12-08 (build #257 — Jesse, settled
+                // 2026-12-08 00:58 / 01:00 / 01:02 EST): the 30
+                // Pirate towns are named after real historical
+                // pirates AND mythical/fictional pirates — all
+                // sixteen town names are Jesse's words; the sky
+                // station "The Crow's Nest" is a proposal.
+                case TownId.PirateJackSparrow: return "Jack Sparrow";
+                case TownId.PirateDaveyJones: return "Davey Jones";
+                case TownId.PirateOneEyedWillie: return "One Eyed Willie";
+                case TownId.PirateCaptainHook: return "Captain Hook";
+                case TownId.PirateBlackbeard: return "Blackbeard";
+                case TownId.PirateCaptainKidd: return "Captain Kidd";
+                case TownId.PirateAnneBonny: return "Anne Bonny";
+                case TownId.PirateHenryMorgan: return "Henry Morgan";
+                case TownId.PirateLongJohnSilver: return "Long John Silver";
+                case TownId.PirateCaptainFlint: return "Captain Flint";
+                case TownId.PirateHectorBarbossa: return "Hector Barbossa";
+                case TownId.PirateDreadPirateRoberts: return "Dread Pirate Roberts";
+                case TownId.PirateCalicoJack: return "Calico Jack";
+                case TownId.PirateBartholomewRoberts: return "Bartholomew Roberts";
+                case TownId.PirateMaryRead: return "Mary Read";
+                case TownId.PirateEdwardLow: return "Edward Low";
+                case TownId.PirateOilRig: return "Pirate Oil Rig";
+                case TownId.PirateSkyStation: return "The Crow's Nest";
+                case TownId.PirateWaterStation: return "Pirate Water Station";
+                case TownId.PirateWaterStationNorth: return "Pirate North Water Station";
+                case TownId.PirateWaterStationEast: return "Pirate East Water Station";
+                case TownId.PirateWaterStationWest: return "Pirate West Water Station";
+                case TownId.PirateDeepStationNorth: return "Pirate North Deep Station";
+                case TownId.PirateDeepStationEast: return "Pirate East Deep Station";
+                case TownId.PirateDeepStationWest: return "Pirate West Deep Station";
+                case TownId.PirateDeepStationSouth: return "Pirate South Deep Station";
+                case TownId.PirateDeepStationAbyss: return "Pirate Abyss Deep Station";
+                case TownId.PirateMineCentral: return "Pirate Mine Central";
+                case TownId.PirateMineWestDrift: return "Pirate West Drift";
+                case TownId.PirateMineEastDrift: return "Pirate East Drift";
                 default: return town.ToString();
             }
         }

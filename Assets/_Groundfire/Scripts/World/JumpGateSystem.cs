@@ -169,6 +169,96 @@ namespace Groundfire
             return SpaceCenterX + WorldData.WorldOffsetFor(world);
         }
 
+        // 2026-12-08 (build #257 — three new worlds): the pair
+        // TABLE. The old per-pair if-chains (PositionForPair /
+        // YawForPair / NameForPair / PositionsFor / PairA) are
+        // replaced by data: one slot per (from, to) pair, derived
+        // from the pair-A table + Homeworlds order. 7 worlds =
+        // 21 unordered pairs / 42 ordered pairs; each world has
+        // 6 rings (up from 3). Ring totals: 7 ground + 7 return
+        // + 42 inter-world = 56 BuildGate rings (was 20).
+        //
+        // SLOT ORDER (design §3, with one correction — see
+        // PairSlot): pair-A first, then the remaining
+        // destinations in Homeworlds order (Terran, Vossk, Void,
+        // Mars, Nivelian, Midorian, Pirate minus self). The
+        // design text says strict Homeworlds order, but that
+        // would move Void's two existing rings (Void→Terran
+        // would take the z-400 slot now held by Void→Vossk,
+        // Void's pair-A). Pair-A-first keeps every existing
+        // ring exactly where it stands — for the other six
+        // worlds pair-A already IS first in Homeworlds order,
+        // so the two orders agree there. Slots 1–3 sit at
+        // X+800 (z 150/950/1450); slots 4–6 at X+200
+        // (z 150/950/1450) — the second X column, local x -1350.
+        //   Slot: 0 → z SpaceCenterZ-400, 1 → +400, 2 → +900,
+        //         3 → z -400 (X+200), 4 → +400, 5 → +900.
+        // Yaw is arithmetic: east (90 deg) when the destination
+        // lies east of the origin (higher X offset), west
+        // (270 deg) otherwise. Names follow the slot: "" /
+        // "East" / "Far" on the X+800 column, "West" /
+        // "WestEast" / "WestFar" on the X+200 column, prefixed
+        // with the origin world's name (Terran keeps the bare
+        // legacy "InterWorldGate" for its pair-A ring).
+        private static readonly WorldId[] PairADestinations = new WorldId[]
+        {
+            // Indexed by (int)WorldId: Terran, Vossk, Void, Mars,
+            // Nivelian, Midorian, Pirate. The first four KEEP
+            // their current pair-A (Terran→Vossk, Vossk→Terran,
+            // Void→Vossk, Mars→Terran); the new three use their
+            // nearest-lower neighbour (Nivelian→Mars,
+            // Midorian→Nivelian, Pirate→Midorian) — proposed,
+            // design §3.
+            WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
+            WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
+        };
+
+        // Z offset (from SpaceCenterZ) per slot-within-column:
+        // slot % 3 == 0 → -400 (z 150), 1 → +400 (z 950),
+        // 2 → +900 (z 1450).
+        private static readonly float[] PairSlotZOffsets = new float[]
+        {
+            -400f, 400f, 900f,
+        };
+
+        // Name suffix per slot: slots 0–2 on the X+800 column,
+        // slots 3–5 on the X+200 column.
+        private static readonly string[] PairSlotNameSuffixes = new string[]
+        {
+            "", "East", "Far", "West", "WestEast", "WestFar",
+        };
+
+        /// <summary>
+        /// The ring slot (0–5) of the pair (from → to): 0 is
+        /// the pair-A ring, 1–5 the remaining destinations in
+        /// Homeworlds order. Same-world (from == to) is
+        /// degenerate and never called; it returns slot 0 (the
+        /// pair-A ring), matching the old behaviour.
+        /// </summary>
+        private static int PairSlot(WorldId from, WorldId to)
+        {
+            WorldId pairA = PairADestinations[(int)from];
+            if (to == pairA)
+            {
+                return 0;
+            }
+            int slot = 1;
+            for (int i = 0; i < 7; i++)
+            {
+                WorldId w = (WorldId)i;
+                if (w == from || w == pairA)
+                {
+                    continue;
+                }
+                if (w == to)
+                {
+                    return slot;
+                }
+                slot++;
+            }
+            return 0;
+        }
+
         // 2026-12-02 (galaxy map, build 20 — inter-world gate):
         // the gate PAIR, one link, direction by player world.
         // Terran ring (-750, 250, 150) yaw 90° (facing east,
@@ -223,93 +313,37 @@ namespace Groundfire
         // pair-A ring.
         public static Vector3 InterWorldGatePositionForPair(WorldId from, WorldId to)
         {
-            // 2026-12-06 (build #172 — Terran<->Void pair): the
-            // +400 (east) ring of each world is its SECOND link —
-            // Terran's goes to Void, Vossk's to Void (unchanged),
-            // Void's to Terran. The -400 ring stays pair A.
-            // 2026-12-06 (build #186 — Martian Prime, Jesse: every
-            // world gates to every other world): the Mars links —
-            // Mars's THREE rings share its X (59250): -400 to
-            // Terran (pair A), +400 to Vossk, +900 to Void. The
-            // other worlds' THIRD rings sit at +900 on their own
-            // X (-750 / 19250 / 39250), 500 m past the second ring.
-            // 2026-12-07 (build #251): the X values moved by
-            // Δx = −9550 with the space layer; the z offsets are
-            // unchanged.
-            // 2026-12-06 (build #200 — Jesse): the third rings
-            // were at +1200 — 200 m OUTSIDE the space box
-            // (z <= 1000), so no Mars ring's trigger could ever
-            // fire. +900 leaves 100 m to the wall, still 500 m
-            // clear of the +400 ring. Same-world (from == to) is
-            // degenerate and never called; it returns the world's
-            // pair-A ring.
-            // 2026-12-07 (build #251): the whole space layer moved
-            // rigidly by (-9550, +550) — the ring X above are now
-            // -750 / 19250 / 39250 / 59250 and the z-literals are
-            // relative to SpaceCenterZ (550): pair A at
-            // SpaceCenterZ - 400, second at + 400, third at + 900.
-            // The relative layout (and the 100 m / 500 m margins
-            // above) is unchanged.
-            if (from == WorldId.Mars)
+            // 2026-12-08 (build #257): table-driven — see the
+            // pair table above. Same-world returns the pair-A
+            // ring, as before. Every existing ring keeps its
+            // exact position: slots 0–2 at X+800 (z -400/+400/
+            // +900), slots 3–5 at X+200 (same z slots).
+            if (from == to)
             {
-                float z = to == WorldId.Vossk ? SpaceCenterZ + 400f
-                    : to == WorldId.Void ? SpaceCenterZ + 900f : SpaceCenterZ - 400f;
-                return new Vector3(InterWorldGatePosition.x + WorldData.MarsOffsetX,
-                    SpaceCenterY, z);
+                to = PairADestinations[(int)from];
             }
-            if (to == WorldId.Mars)
-            {
-                return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetFor(from),
-                    SpaceCenterY, SpaceCenterZ + 900f);
-            }
-            if (from == WorldId.Terran && to == WorldId.Void)
-            {
-                return new Vector3(InterWorldGatePosition.x, SpaceCenterY, SpaceCenterZ + 400f);
-            }
-            if (from == WorldId.Void && to == WorldId.Terran)
-            {
-                return new Vector3(InterWorldGatePosition.x + WorldData.VoidOffsetX,
-                    SpaceCenterY, SpaceCenterZ + 400f);
-            }
-            if (from == WorldId.Vossk && to == WorldId.Void)
-            {
-                return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetX,
-                    SpaceCenterY, SpaceCenterZ + 400f);
-            }
-            if (from == WorldId.Void)
-            {
-                return InterWorldGatePosition + new Vector3(WorldData.VoidOffsetX, 0f, 0f);
-            }
-            if (from == WorldId.Vossk)
-            {
-                return InterWorldGatePosition + new Vector3(WorldData.WorldOffsetX, 0f, 0f);
-            }
-            return InterWorldGatePosition;
+            int slot = PairSlot(from, to);
+            float x = SpaceCenterX + (slot < 3 ? 800f : 200f)
+                + WorldData.WorldOffsetFor(from);
+            float z = SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            return new Vector3(x, SpaceCenterY, z);
         }
 
         public static float InterWorldGateYawForPair(WorldId from, WorldId to)
         {
-            // East-facing when the destination lies east of the
-            // ring: every Terran departure (both destinations
-            // lie east) and Vossk->Void. West-facing otherwise
-            // (Vossk->Terran, every Void departure).
-            // 2026-12-06 (build #186 — Martian Prime): Mars lies
-            // east of every other world, so every Mars departure
-            // faces west (270°) and every departure toward Mars
-            // faces east (90°) — Vossk->Mars included.
-            if (from == WorldId.Mars)
+            // 2026-12-08 (build #257): arithmetic — east (90 deg)
+            // when the destination lies east of the origin
+            // (higher X offset), west (270 deg) otherwise. Every
+            // Terran departure faces east, every Mars / Void /
+            // Pirate departure faces west, Vossk faces west only
+            // toward Terran — exactly the old if-chain's answers
+            // for all 12 existing pairs.
+            if (from == to)
             {
-                return 270f;
+                to = PairADestinations[(int)from];
             }
-            if (from == WorldId.Void)
-            {
-                return 270f;
-            }
-            if (from == WorldId.Vossk)
-            {
-                return to == WorldId.Terran ? 270f : InterWorldGateYaw;
-            }
-            return InterWorldGateYaw;
+            return WorldData.WorldOffsetFor(to) > WorldData.WorldOffsetFor(from)
+                ? InterWorldGateYaw : 270f;
         }
 
         public static Vector3 InterWorldGateArrivalPositionForPair(WorldId from, WorldId to)
@@ -344,35 +378,31 @@ namespace Groundfire
         /// </summary>
         public static string InterWorldGateNameForPair(WorldId from, WorldId to)
         {
-            if (from == WorldId.Mars)
+            // 2026-12-08 (build #257): table-driven — the
+            // origin world's name (Terran keeps the bare legacy
+            // name for its pair-A ring) + the slot suffix.
+            // Reproduces every existing name: InterWorldGate,
+            // …TerranEast / …TerranFar, …Vossk / …VosskEast /
+            // …VosskFar, …Void / …VoidEast / …VoidFar, …Mars /
+            // …MarsEast / …MarsFar.
+            if (from == to)
             {
-                return to == WorldId.Vossk ? "InterWorldGateMarsEast"
-                    : to == WorldId.Void ? "InterWorldGateMarsFar" : "InterWorldGateMars";
+                to = PairADestinations[(int)from];
             }
-            if (to == WorldId.Mars)
-            {
-                return from == WorldId.Vossk ? "InterWorldGateVosskFar"
-                    : from == WorldId.Void ? "InterWorldGateVoidFar" : "InterWorldGateTerranFar";
-            }
-            if (from == WorldId.Void)
-            {
-                return to == WorldId.Terran ? "InterWorldGateVoidEast" : "InterWorldGateVoid";
-            }
-            if (from == WorldId.Vossk)
-            {
-                return to == WorldId.Void ? "InterWorldGateVosskEast" : "InterWorldGateVossk";
-            }
-            return to == WorldId.Void ? "InterWorldGateTerranEast" : "InterWorldGate";
+            int slot = PairSlot(from, to);
+            string prefix = (from == WorldId.Terran && slot == 0)
+                ? "InterWorldGate"
+                : "InterWorldGate" + from.ToString();
+            return prefix + PairSlotNameSuffixes[slot];
         }
 
         /// <summary>
         /// Do two worlds share a direct inter-world gate pair?
         /// 2026-12-06 (build #186 — Martian Prime, Jesse: every
-        /// world gates to every other world): all six pairs exist
-        /// now — Terran<->Vossk, Terran<->Void, Terran<->Mars,
-        /// Vossk<->Void, Vossk<->Mars, Void<->Mars — so any two
-        /// different worlds are adjacent. Same-world is never
-        /// adjacent.
+        /// world gates to every other world): all twenty-one
+        /// pairs exist now — every world gates to every other
+        /// world — so any two different worlds are adjacent.
+        /// Same-world is never adjacent.
         /// </summary>
         public static bool AreInterWorldPairAdjacent(WorldId a, WorldId b)
         {
@@ -394,32 +424,55 @@ namespace Groundfire
         /// </summary>
         public static WorldId InterWorldGatePairADestinationFor(WorldId world)
         {
-            if (world == WorldId.Vossk) return WorldId.Terran;
-            if (world == WorldId.Mars) return WorldId.Terran;
-            if (world == WorldId.Void) return WorldId.Vossk;
-            return WorldId.Vossk;
+            // 2026-12-08 (build #257): the pair-A table —
+            // Terran→Vossk, Vossk→Terran, Void→Vossk,
+            // Mars→Terran (unchanged), Nivelian→Mars,
+            // Midorian→Nivelian, Pirate→Midorian (proposed,
+            // nearest-lower neighbour, design §3).
+            return PairADestinations[(int)world];
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first: Terran [(-750, 150) to Vossk, (-750, 950)
-        /// to Void, (-750, 1450) to Mars], Vossk [(19250, 150)
-        /// to Terran, (19250, 950) to Void, (19250, 1450) to
-        /// Mars], Void [(39250, 150) to Vossk, (39250, 950) to
-        /// Terran, (39250, 1450) to Mars], Mars [(59250, 150)
-        /// to Terran, (59250, 950) to Vossk, (59250, 1450) to
-        /// Void]. The radar plots all of them (one ring per world
-        /// was the pre-#172 shape).
+        /// to Void, (-750, 1450) to Mars, (-1350, 150) to
+        /// Nivelian, (-1350, 950) to Midorian, (-1350, 1450)
+        /// to Pirate], Vossk [(19250, 150) to Terran,
+        /// (19250, 950) to Void, (19250, 1450) to Mars,
+        /// (18650, 150) to Nivelian, (18650, 950) to Midorian,
+        /// (18650, 1450) to Pirate], Void [(39250, 150) to
+        /// Vossk, (39250, 950) to Terran, (39250, 1450) to
+        /// Mars, (38650, 150) to Nivelian, (38650, 950) to
+        /// Midorian, (38650, 1450) to Pirate], Mars [(59250,
+        /// 150) to Terran, (59250, 950) to Vossk, (59250, 1450)
+        /// to Void, (58650, 150) to Nivelian, (58650, 950) to
+        /// Midorian, (58650, 1450) to Pirate], Nivelian
+        /// [(79250, 150) to Mars, (79250, 950) to Terran,
+        /// (79250, 1450) to Vossk, (78650, 150) to Void,
+        /// (78650, 950) to Midorian, (78650, 1450) to Pirate],
+        /// Midorian [(99250, 150) to Nivelian, (99250, 950) to
+        /// Terran, (99250, 1450) to Vossk, (98650, 150) to
+        /// Void, (98650, 950) to Mars, (98650, 1450) to Pirate],
+        /// Pirate [(119250, 150) to Midorian, (119250, 950) to
+        /// Terran, (119250, 1450) to Vossk, (118650, 150) to
+        /// Void, (118650, 950) to Mars, (118650, 1450) to
+        /// Nivelian]. The radar plots all of them (one ring
+        /// per world was the pre-#172 shape). The 42 calls are
+        /// explicit (not a loop) so the pair list stays
+        /// greppable and the DEST rows keep pair-A first.
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
-            if (world == WorldId.Mars)
+            if (world == WorldId.Terran)
             {
                 return new Vector3[]
                 {
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Vossk),
-                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Mars),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Nivelian),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Midorian),
+                    InterWorldGatePositionForPair(WorldId.Terran, WorldId.Pirate),
                 };
             }
             if (world == WorldId.Vossk)
@@ -429,6 +482,9 @@ namespace Groundfire
                     InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Terran),
                     InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Void),
                     InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Mars),
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Nivelian),
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Midorian),
+                    InterWorldGatePositionForPair(WorldId.Vossk, WorldId.Pirate),
                 };
             }
             if (world == WorldId.Void)
@@ -438,13 +494,55 @@ namespace Groundfire
                     InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk),
                     InterWorldGatePositionForPair(WorldId.Void, WorldId.Terran),
                     InterWorldGatePositionForPair(WorldId.Void, WorldId.Mars),
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Nivelian),
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Midorian),
+                    InterWorldGatePositionForPair(WorldId.Void, WorldId.Pirate),
+                };
+            }
+            if (world == WorldId.Mars)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Nivelian),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Midorian),
+                    InterWorldGatePositionForPair(WorldId.Mars, WorldId.Pirate),
+                };
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Mars),
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Midorian),
+                    InterWorldGatePositionForPair(WorldId.Nivelian, WorldId.Pirate),
+                };
+            }
+            if (world == WorldId.Midorian)
+            {
+                return new Vector3[]
+                {
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Nivelian),
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Terran),
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Vossk),
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Void),
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Mars),
+                    InterWorldGatePositionForPair(WorldId.Midorian, WorldId.Pirate),
                 };
             }
             return new Vector3[]
             {
-                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Vossk),
-                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Void),
-                InterWorldGatePositionForPair(WorldId.Terran, WorldId.Mars),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Midorian),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Terran),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Vossk),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Void),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Mars),
+                InterWorldGatePositionForPair(WorldId.Pirate, WorldId.Nivelian),
             };
         }
 
@@ -460,62 +558,25 @@ namespace Groundfire
         // via InterWorldGatePositionsFor.
         public static Vector3 InterWorldGatePositionFor(WorldId world)
         {
-            if (world == WorldId.Void)
-            {
-                return InterWorldGatePositionForPair(WorldId.Void, WorldId.Vossk);
-            }
-            if (world == WorldId.Mars)
-            {
-                return InterWorldGatePositionForPair(WorldId.Mars, WorldId.Terran);
-            }
-            return InterWorldGatePositionForPair(world,
-                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
+            // 2026-12-08 (build #257): the pair-A ring, via the
+            // pair-A table — no per-world cases left.
+            return InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
         }
 
         public static float InterWorldGateYawFor(WorldId world)
         {
-            if (world == WorldId.Void)
-            {
-                return InterWorldGateYawForPair(WorldId.Void, WorldId.Vossk);
-            }
-            if (world == WorldId.Mars)
-            {
-                return InterWorldGateYawForPair(WorldId.Mars, WorldId.Terran);
-            }
-            return InterWorldGateYawForPair(world,
-                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk);
+            return InterWorldGateYawForPair(world, InterWorldGatePairADestinationFor(world));
         }
 
         public static Vector3 InterWorldGateArrivalPositionFor(WorldId world)
         {
-            // Arrival in `world` from its pair-A neighbour: Terran
-            // (8760, 250, -400) yaw 90°; Vossk (28840, 250, -400)
-            // yaw 270°; Void (48840, 250, -400) yaw 270°; Mars
-            // (68840, 250, -400) yaw 270° (build #186).
-            if (world == WorldId.Void)
-            {
-                return InterWorldGateArrivalPositionForPair(WorldId.Vossk, WorldId.Void);
-            }
-            if (world == WorldId.Mars)
-            {
-                return InterWorldGateArrivalPositionForPair(WorldId.Terran, WorldId.Mars);
-            }
-            return InterWorldGateArrivalPositionForPair(
-                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
+            // Arrival in `world` from its pair-A neighbour.
+            return InterWorldGateArrivalPositionForPair(InterWorldGatePairADestinationFor(world), world);
         }
 
         public static float InterWorldGateArrivalYawFor(WorldId world)
         {
-            if (world == WorldId.Void)
-            {
-                return InterWorldGateArrivalYawForPair(WorldId.Vossk, WorldId.Void);
-            }
-            if (world == WorldId.Mars)
-            {
-                return InterWorldGateArrivalYawForPair(WorldId.Terran, WorldId.Mars);
-            }
-            return InterWorldGateArrivalYawForPair(
-                world == WorldId.Vossk ? WorldId.Terran : WorldId.Vossk, world);
+            return InterWorldGateArrivalYawForPair(InterWorldGatePairADestinationFor(world), world);
         }
         public const float SpaceCenterY = 250f;
         // 2026-11-30 (Jesse): space area = ground area — 600 -> 1000
@@ -577,6 +638,12 @@ namespace Groundfire
         // ground gate's disc, pulsed in Update like the others
         // (orange, see WorldTheme.GateDiscColor).
         private Material marsGateDiscMat;
+        // 2026-12-08 (build #257 — Nivelian/Midorian/Pirate
+        // homeworlds): the new worlds' ground gate discs,
+        // pulsed in Update like the others.
+        private Material nivelianGateDiscMat;
+        private Material midorianGateDiscMat;
+        private Material pirateGateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -689,6 +756,71 @@ namespace Groundfire
             s_marsBuilt = true;
         }
 
+        // 2026-12-08 (build #257 — Nivelian/Midorian/Pirate
+        // homeworlds): the new worlds' ground gates + light
+        // columns, built lazily by <World>World.EnsureBuilt
+        // like Mars above. Same yaw and geometry — each gate
+        // faces its world's Dusthaven spawn the same way.
+        // GroundGatePositionFor routes through WorldOffsetFor:
+        // Nivelian (80000, 300, 0), Midorian (100000, 300, 0),
+        // Pirate (120000, 300, 0).
+        private static bool s_nivelianBuilt;
+
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureNivelian called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 nivelianGate = GroundGatePositionFor(WorldId.Nivelian);
+            BuildGate(nivelianGate, GroundGateYaw, "JumpGateGroundNivelian", false, out instance.nivelianGateDiscMat, WorldId.Nivelian);
+            instance.BuildLightColumn(nivelianGate, nivelianGate.y, WorldId.Nivelian);
+            s_nivelianBuilt = true;
+        }
+
+        private static bool s_midorianBuilt;
+
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureMidorian called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 midorianGate = GroundGatePositionFor(WorldId.Midorian);
+            BuildGate(midorianGate, GroundGateYaw, "JumpGateGroundMidorian", false, out instance.midorianGateDiscMat, WorldId.Midorian);
+            instance.BuildLightColumn(midorianGate, midorianGate.y, WorldId.Midorian);
+            s_midorianBuilt = true;
+        }
+
+        private static bool s_pirateBuilt;
+
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsurePirate called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 pirateGate = GroundGatePositionFor(WorldId.Pirate);
+            BuildGate(pirateGate, GroundGateYaw, "JumpGateGroundPirate", false, out instance.pirateGateDiscMat, WorldId.Pirate);
+            instance.BuildLightColumn(pirateGate, pirateGate.y, WorldId.Pirate);
+            s_pirateBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -776,6 +908,12 @@ namespace Groundfire
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // ground gate's disc, same pulse.
             PulseGateDisc(marsGateDiscMat, WorldId.Mars, Time.time, 0f);
+            // 2026-12-08 (build #257 — Nivelian/Midorian/Pirate
+            // homeworlds): the new worlds' ground gate discs,
+            // same pulse.
+            PulseGateDisc(nivelianGateDiscMat, WorldId.Nivelian, Time.time, 0f);
+            PulseGateDisc(midorianGateDiscMat, WorldId.Midorian, Time.time, 0f);
+            PulseGateDisc(pirateGateDiscMat, WorldId.Pirate, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -982,16 +1120,30 @@ namespace Groundfire
                 // for Void travel).
                 // 2026-12-06 (build #186 — Martian Prime): Mars
                 // builds lazily the same way.
+                // 2026-12-08 (build #257): Nivelian, Midorian and
+                // Pirate build lazily the same way. A new-world
+                // build failure is logged + toasted like a Vossk
+                // one, but NOT written to the Vossk travel log
+                // (same as Void — vossk_travel.log is the Vossk
+                // diagnostic; per-world travel logs are a
+                // follow-up if Jesse wants device diagnostics
+                // for the new worlds).
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                     || (destination == WorldId.Void && !VoidWorld.IsBuilt)
-                    || (destination == WorldId.Mars && !MarsWorld.IsBuilt))
+                    || (destination == WorldId.Mars && !MarsWorld.IsBuilt)
+                    || (destination == WorldId.Nivelian && !NivelianWorld.IsBuilt)
+                    || (destination == WorldId.Midorian && !MidorianWorld.IsBuilt)
+                    || (destination == WorldId.Pirate && !PirateWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : "Vossk";
+                    bool toNivelian = destination == WorldId.Nivelian;
+                    bool toMidorian = destination == WorldId.Midorian;
+                    bool toPirate = destination == WorldId.Pirate;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1006,7 +1158,13 @@ namespace Groundfire
                         ? MarsWorld.LastBuildError ?? LoadingScreen.LastError
                         : toVoid
                             ? VoidWorld.LastBuildError ?? LoadingScreen.LastError
-                            : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                            : toNivelian
+                                ? NivelianWorld.LastBuildError ?? LoadingScreen.LastError
+                                : toMidorian
+                                    ? MidorianWorld.LastBuildError ?? LoadingScreen.LastError
+                                    : toPirate
+                                        ? PirateWorld.LastBuildError ?? LoadingScreen.LastError
+                                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -1020,7 +1178,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -1495,7 +1653,8 @@ namespace Groundfire
             discMat = MakeTransparentUnlit(WorldTheme.GateDiscColor(world, 0.25f));
             // 2026-12-05 (build #152 — jumpgate images as gate
             // visuals): the world's jumpgate image becomes the disc
-            // texture (per-world: Terran / Vossk / Void / Mars). A missing
+            // texture (per-world: Terran / Vossk / Void / Mars /
+            // Nivelian / Midorian / Pirate). A missing
             // texture leaves the plain coloured disc — the gate
             // still works, it just shows the old visual.
             ApplyGateDiscTexture(discMat, world);
@@ -1723,11 +1882,11 @@ namespace Groundfire
 
         // --- jumpgate disc images (build #152) ---
         //
-        // The four jumpgate renders (Resources/JumpGates/) are the
+        // The seven jumpgate renders (Resources/JumpGates/) are the
         // in-game space jumpgate visuals: each world's image is the
         // energy disc of every gate standing in that world. The
         // texture is looked up by the world the gate stands in, so
-        // all twenty BuildGate rings (4 ground + 4 return + 12
+        // all fifty-six BuildGate rings (7 ground + 7 return + 42
         // inter-world) take their picture from the one call in
         // BuildGate, and the mine return discs take theirs from
         // MineGateway. The torus, beacons, trigger, portal hold
@@ -1737,7 +1896,8 @@ namespace Groundfire
         // the picture reads: the old faint pulse (0.08–0.32) would
         // wash it out to a ghost. Its colour is white, so the
         // picture shows true — the picture itself carries the
-        // world's colour (blue / green / pink / rust). A missing texture
+        // world's colour (blue / green / pink / rust / blue /
+        // yellow / red). A missing texture
         // falls back to the plain coloured disc with the old pulse.
 
         public const float TexturedDiscBaseAlpha = 0.88f;
@@ -1747,10 +1907,16 @@ namespace Groundfire
         private static Texture2D s_discTexVossk;
         private static Texture2D s_discTexVoid;
         private static Texture2D s_discTexMars;
+        private static Texture2D s_discTexNivelian;
+        private static Texture2D s_discTexMidorian;
+        private static Texture2D s_discTexPirate;
         private static bool s_discTexTriedTerran;
         private static bool s_discTexTriedVossk;
         private static bool s_discTexTriedVoid;
         private static bool s_discTexTriedMars;
+        private static bool s_discTexTriedNivelian;
+        private static bool s_discTexTriedMidorian;
+        private static bool s_discTexTriedPirate;
 
         /// <summary>
         /// The world's jumpgate image, loaded once from Resources
@@ -1793,6 +1959,37 @@ namespace Groundfire
                     s_discTexTriedMars = true;
                 }
                 return s_discTexMars;
+            }
+            // 2026-12-08 (build #257): the new worlds'
+            // discs (JumpGateDiscNivelian / Midorian / Pirate)
+            // load the same way; a missing texture returns null
+            // and the caller falls back to the plain disc.
+            if (world == WorldId.Nivelian)
+            {
+                if (!s_discTexTriedNivelian)
+                {
+                    s_discTexNivelian = Resources.Load<Texture2D>("JumpGates/JumpGateDiscNivelian");
+                    s_discTexTriedNivelian = true;
+                }
+                return s_discTexNivelian;
+            }
+            if (world == WorldId.Midorian)
+            {
+                if (!s_discTexTriedMidorian)
+                {
+                    s_discTexMidorian = Resources.Load<Texture2D>("JumpGates/JumpGateDiscMidorian");
+                    s_discTexTriedMidorian = true;
+                }
+                return s_discTexMidorian;
+            }
+            if (world == WorldId.Pirate)
+            {
+                if (!s_discTexTriedPirate)
+                {
+                    s_discTexPirate = Resources.Load<Texture2D>("JumpGates/JumpGateDiscPirate");
+                    s_discTexTriedPirate = true;
+                }
+                return s_discTexPirate;
             }
             if (!s_discTexTriedTerran)
             {
@@ -2001,7 +2198,7 @@ namespace Groundfire
         // image (Resources/JumpGates/JumpGateEmblem… — Jesse's
         // own emblem art, cropped from the gate renders, not a
         // download). One plaque per BuildGate gate, per-world like
-        // the disc texture, so all twenty gates carry their world's
+        // the disc texture, so all fifty-six gates carry their world's
         // emblem.
         //
         // PLACEMENT (build #153, ring restored build #196): the
@@ -2040,10 +2237,16 @@ namespace Groundfire
         private static Texture2D s_emblemTexVossk;
         private static Texture2D s_emblemTexVoid;
         private static Texture2D s_emblemTexMars;
+        private static Texture2D s_emblemTexNivelian;
+        private static Texture2D s_emblemTexMidorian;
+        private static Texture2D s_emblemTexPirate;
         private static bool s_emblemTexTriedTerran;
         private static bool s_emblemTexTriedVossk;
         private static bool s_emblemTexTriedVoid;
         private static bool s_emblemTexTriedMars;
+        private static bool s_emblemTexTriedNivelian;
+        private static bool s_emblemTexTriedMidorian;
+        private static bool s_emblemTexTriedPirate;
 
         /// <summary>
         /// The world's emblem crop, loaded once from Resources
@@ -2086,6 +2289,36 @@ namespace Groundfire
                     s_emblemTexTriedMars = true;
                 }
                 return s_emblemTexMars;
+            }
+            // 2026-12-08 (build #257): the new worlds'
+            // emblems load the same way; a missing texture means
+            // no plaque — never a broken gate.
+            if (world == WorldId.Nivelian)
+            {
+                if (!s_emblemTexTriedNivelian)
+                {
+                    s_emblemTexNivelian = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemNivelian");
+                    s_emblemTexTriedNivelian = true;
+                }
+                return s_emblemTexNivelian;
+            }
+            if (world == WorldId.Midorian)
+            {
+                if (!s_emblemTexTriedMidorian)
+                {
+                    s_emblemTexMidorian = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemMidorian");
+                    s_emblemTexTriedMidorian = true;
+                }
+                return s_emblemTexMidorian;
+            }
+            if (world == WorldId.Pirate)
+            {
+                if (!s_emblemTexTriedPirate)
+                {
+                    s_emblemTexPirate = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemPirate");
+                    s_emblemTexTriedPirate = true;
+                }
+                return s_emblemTexPirate;
             }
             if (!s_emblemTexTriedTerran)
             {

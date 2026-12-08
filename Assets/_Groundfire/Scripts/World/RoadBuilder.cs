@@ -153,6 +153,123 @@ namespace Groundfire
         private static readonly Vector2[][] MarsRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.MarsOffsetX);
 
+        // 2026-12-08 (build #257): the same road graph at
+        // +80,000 / +100,000 m X for Nivelian / Midorian — every
+        // polyline offset, same shapes.
+        private static readonly Vector2[][] NivelianRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.NivelianOffsetX);
+
+        private static readonly Vector2[][] MidorianRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.MidorianOffsetX);
+
+        // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
+        // world has SIXTEEN towns, connected by intersecting
+        // roads): the Pirate extra-8 towns sit OFF the Terran
+        // graph, so they need their own links — and the links
+        // INTERSECT each other and the Terran graph, so the
+        // network is a grid, not a single loop. Every link joins
+        // the graph at a town (T-junction discipline, like the
+        // new-region connectors above), so every one of the 16
+        // towns is reachable by road from every other town:
+        //   SouthLink: Dusthaven -> Long John Silver -> Captain
+        //     Flint -> IronFlats (crosses both loop legs).
+        //   WestVertical / EastVertical: the south pair up to the
+        //     north pair (x -1500 / +1500, z -300 -> 1200).
+        //   MidLink: Mary Read -> Edward Low (z 1000, crosses
+        //     both verticals AND the JungleConnector at (0,1000)).
+        //   WestLink / EastLink: Timberfall / Goldfield out to
+        //     Mary Read / Edward Low and up to Barbossa / Roberts.
+        //   NorthLink: Calico Jack -> Canopy -> Bartholomew
+        //     Roberts; NorthWestLink / NorthEastLink: Frostholm /
+        //     Stonepeak in to Calico Jack / Bartholomew Roberts.
+        // Local coords — offset +120,000 m X like the rest.
+        public static readonly Vector2[] PirateSouthLinkPoints = new Vector2[]
+        {
+            new Vector2(-600f, -600f),
+            new Vector2(-1500f, -300f),
+            new Vector2(1500f, -300f),
+            new Vector2(600f, -500f)
+        };
+
+        public static readonly Vector2[] PirateWestVerticalPoints = new Vector2[]
+        {
+            new Vector2(-1500f, -300f),
+            new Vector2(-1500f, 1200f)
+        };
+
+        public static readonly Vector2[] PirateEastVerticalPoints = new Vector2[]
+        {
+            new Vector2(1500f, -300f),
+            new Vector2(1500f, 1200f)
+        };
+
+        public static readonly Vector2[] PirateMidLinkPoints = new Vector2[]
+        {
+            new Vector2(-2500f, 1000f),
+            new Vector2(2500f, 1000f)
+        };
+
+        public static readonly Vector2[] PirateWestLinkPoints = new Vector2[]
+        {
+            new Vector2(-2000f, 0f),
+            new Vector2(-2500f, 1000f),
+            new Vector2(-1500f, 1200f)
+        };
+
+        public static readonly Vector2[] PirateEastLinkPoints = new Vector2[]
+        {
+            new Vector2(2000f, 0f),
+            new Vector2(2500f, 1000f),
+            new Vector2(1500f, 1200f)
+        };
+
+        public static readonly Vector2[] PirateNorthLinkPoints = new Vector2[]
+        {
+            new Vector2(-1000f, 2500f),
+            new Vector2(0f, 2000f),
+            new Vector2(1000f, 2500f)
+        };
+
+        public static readonly Vector2[] PirateNorthWestLinkPoints = new Vector2[]
+        {
+            new Vector2(-2000f, 2000f),
+            new Vector2(-1000f, 2500f)
+        };
+
+        public static readonly Vector2[] PirateNorthEastLinkPoints = new Vector2[]
+        {
+            new Vector2(2070f, 2270f),
+            new Vector2(1000f, 2500f)
+        };
+
+        private static readonly Vector2[][] PirateExtraRoadPolylines = new Vector2[][]
+        {
+            PirateSouthLinkPoints, PirateWestVerticalPoints, PirateEastVerticalPoints,
+            PirateMidLinkPoints, PirateWestLinkPoints, PirateEastLinkPoints,
+            PirateNorthLinkPoints, PirateNorthWestLinkPoints, PirateNorthEastLinkPoints
+        };
+
+        // The full Pirate graph: the Terran graph at +120,000 m X
+        // PLUS the nine intersecting extra links above.
+        private static readonly Vector2[][] PirateRoadPolylines =
+            ConcatPolylines(
+                OffsetPolylines(RoadPolylines, WorldData.PirateOffsetX),
+                OffsetPolylines(PirateExtraRoadPolylines, WorldData.PirateOffsetX));
+
+        private static Vector2[][] ConcatPolylines(Vector2[][] first, Vector2[][] second)
+        {
+            Vector2[][] result = new Vector2[first.Length + second.Length][];
+            for (int i = 0; i < first.Length; i++)
+            {
+                result[i] = first[i];
+            }
+            for (int i = 0; i < second.Length; i++)
+            {
+                result[first.Length + i] = second[i];
+            }
+            return result;
+        }
+
         private static Vector2[][] OffsetPolylines(Vector2[][] source, float offsetX)
         {
             Vector2[][] result = new Vector2[source.Length][];
@@ -188,6 +305,18 @@ namespace Groundfire
             if (world == WorldId.Mars)
             {
                 return MarsRoadPolylines;
+            }
+            if (world == WorldId.Nivelian)
+            {
+                return NivelianRoadPolylines;
+            }
+            if (world == WorldId.Midorian)
+            {
+                return MidorianRoadPolylines;
+            }
+            if (world == WorldId.Pirate)
+            {
+                return PirateRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -287,6 +416,77 @@ namespace Groundfire
             instance.BuildRoadsForWorld(go.transform, MarsRoadPolylines,
                 WorldData.GroundTownsFor(WorldId.Mars), "Mars", WorldId.Mars);
             s_marsBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Nivelian Home World): builds
+        // the Nivelian roads (same graph, blue palette through the
+        // Nivelian branches of the WorldMaterials For(world)
+        // methods). Idempotent; called by NivelianWorld.
+        // EnsureBuilt on first travel, never at startup.
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureNivelian before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderNivelian");
+            instance.BuildRoadsForWorld(go.transform, NivelianRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Nivelian), "Nivelian", WorldId.Nivelian);
+            s_nivelianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Midorian Planet): builds the
+        // Midorian roads (same graph, yellow palette). Same
+        // pattern as EnsureNivelian.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureMidorian before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderMidorian");
+            instance.BuildRoadsForWorld(go.transform, MidorianRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Midorian), "Midorian", WorldId.Midorian);
+            s_midorianBuilt = true;
+        }
+
+        // 2026-12-08 (build #257 — Pirate Home World): builds the
+        // Pirate roads (the Terran graph PLUS the nine
+        // intersecting extra links, red palette through the Pirate
+        // branches of the WorldMaterials For(world) methods — all
+        // 16 towns connected). Idempotent; called by
+        // PirateWorld.EnsureBuilt on first travel, never at startup.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsurePirate before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderPirate");
+            instance.BuildRoadsForWorld(go.transform, PirateRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Pirate), "Pirate", WorldId.Pirate);
+            s_pirateBuilt = true;
         }
 
         public static bool IsOnRoad(Vector3 pos)
@@ -405,6 +605,58 @@ namespace Groundfire
             DrivewayPoints(TownId.MarsStonepeak),
         };
 
+        // 2026-12-08 (build #257): the same 8 driveways for the
+        // Nivelian towns (+80,000 m X) and the Midorian towns
+        // (+100,000 m X) — DrivewayPoints is world-aware (TownPos
+        // + ArriveDir, extended with the new cases by #257).
+        private static readonly Vector2[][] NivelianDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.NivelianNehebru),
+            DrivewayPoints(TownId.NivelianKatashan),
+            DrivewayPoints(TownId.NivelianVelar),
+            DrivewayPoints(TownId.NivelianSylvara),
+            DrivewayPoints(TownId.NivelianAzzurra),
+            DrivewayPoints(TownId.NivelianCaelum),
+            DrivewayPoints(TownId.NivelianNivara),
+            DrivewayPoints(TownId.NivelianThalassa),
+        };
+
+        private static readonly Vector2[][] MidorianDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.MidorianVarHastra),
+            DrivewayPoints(TownId.MidorianSaoNoma),
+            DrivewayPoints(TownId.MidorianAurum),
+            DrivewayPoints(TownId.MidorianSolara),
+            DrivewayPoints(TownId.MidorianHelios),
+            DrivewayPoints(TownId.MidorianCitrine),
+            DrivewayPoints(TownId.MidorianTopaz),
+            DrivewayPoints(TownId.MidorianSaffron),
+        };
+
+        // 2026-12-08 (build #257): all SIXTEEN Pirate driveways
+        // (+120,000 m X) — the first 8 mirror the Terran towns,
+        // the extra 8 arrive along their intersecting roads
+        // (ArriveDir, extended with the Pirate cases by #257).
+        private static readonly Vector2[][] PirateDrivewayPolylines = new Vector2[][]
+        {
+            DrivewayPoints(TownId.PirateJackSparrow),
+            DrivewayPoints(TownId.PirateDaveyJones),
+            DrivewayPoints(TownId.PirateOneEyedWillie),
+            DrivewayPoints(TownId.PirateCaptainHook),
+            DrivewayPoints(TownId.PirateBlackbeard),
+            DrivewayPoints(TownId.PirateCaptainKidd),
+            DrivewayPoints(TownId.PirateAnneBonny),
+            DrivewayPoints(TownId.PirateHenryMorgan),
+            DrivewayPoints(TownId.PirateLongJohnSilver),
+            DrivewayPoints(TownId.PirateCaptainFlint),
+            DrivewayPoints(TownId.PirateHectorBarbossa),
+            DrivewayPoints(TownId.PirateDreadPirateRoberts),
+            DrivewayPoints(TownId.PirateCalicoJack),
+            DrivewayPoints(TownId.PirateBartholomewRoberts),
+            DrivewayPoints(TownId.PirateMaryRead),
+            DrivewayPoints(TownId.PirateEdwardLow),
+        };
+
         public static bool IsOnDriveway(Vector3 pos)
         {
             return DistanceToDriveway(pos) <= DrivewayWidth * 0.5f;
@@ -439,6 +691,20 @@ namespace Groundfire
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
+            // 2026-12-08 (build #257): the Nivelian / Midorian /
+            // Pirate driveways — same nearest-wins rule.
+            foreach (Vector2[] poly in NivelianDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in MidorianDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in PirateDrivewayPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
             return bestDist;
         }
 
@@ -468,6 +734,20 @@ namespace Groundfire
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // road graph — same nearest-wins rule.
             foreach (Vector2[] poly in MarsRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            // 2026-12-08 (build #257): the Nivelian / Midorian /
+            // Pirate road graphs — same nearest-wins rule.
+            foreach (Vector2[] poly in NivelianRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in MidorianRoadPolylines)
+            {
+                NearestOnPolyline(p, poly, ref best, ref bestDist);
+            }
+            foreach (Vector2[] poly in PirateRoadPolylines)
             {
                 NearestOnPolyline(p, poly, ref best, ref bestDist);
             }
