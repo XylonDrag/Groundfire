@@ -222,16 +222,21 @@ namespace Groundfire
         /// pad, never a stale constant. Rebuilt on every AUTO tap
         /// (the zones are all built by then). The space dock's zone
         /// carries Town = Dusthaven (placeholder), so it is classified
-        /// by POSITION (x &gt; 4000 = space), not by
+        /// by PROXIMITY (within 500 m of the station), not by
         /// TownId — the check lives inside the Dusthaven case, so
-        /// the east ocean stations (x 4000-4200, all underwater)
-        /// are never mistaken for the space dock (x 8000, y 250).
+        /// the east ocean stations (local x 4000-4200, all
+        /// underwater) are never mistaken for the space dock
+        /// (local -1550, y 250): they sit ~5600 m from it.
         /// The moon station's zone carries the same placeholder at
-        /// (8750, 350, 650), so the Dusthaven case checks proximity
+        /// (-800, 350, 1200), so the Dusthaven case checks proximity
         /// to the moon pad first and names it "Moon Station" —
         /// otherwise AUTO would list two "Space Station" entries
         /// and CycleStationLock's name match could never advance
         /// past the first one. Names are unique across the list.
+        /// 2026-12-07 (build #251): the dock and the moon moved
+        /// by Δ = (−9550, +550) — the old test was x > 4000,
+        /// which no longer separates the dock from the ground
+        /// (the dock now sits inside the ground x-range).
         /// 2026-12-01 (Jesse): while the player is underground a
         /// twenty-fifth entry is appended below — the mine exit
         /// ("Mine Exit — Surface"), a synthetic destination, not
@@ -242,10 +247,12 @@ namespace Groundfire
         /// the split is clean). DEST stays current-world-only
         /// (cross-world DEST is build 6). The 22 Vossk towns get their own cases with
         /// " — Vossk" names; the VosskDusthaven case mirrors the
-        /// Terran placeholder classification (moon pad (28750,
-        /// 350, 650), space dock (28000, 250, 0), real town
-        /// (19400, ground)) — the Terran x &gt; 4000 test would
+        /// Terran placeholder classification (moon pad (19250,
+        /// 350, 1200), space dock (18450, 250, 550), real town
+        /// (19400, ground)) — the old Terran x &gt; 4000 test would
         /// misclassify the Vossk town itself.
+        /// 2026-12-07 (build #251): the moon pad and the dock
+        /// moved by Δ = (−9550, +550) with the space layer.
         /// </summary>
         private static List<StationDestination> BuildStationList()
         {
@@ -288,26 +295,33 @@ namespace Groundfire
                 {
                     case TownId.Dusthaven:
                         // The space dock's zone carries Town =
-                        // Dusthaven (placeholder): x > 4000 is the
-                        // space dock (x 8000, y 250); the real town
-                        // is at x -600. The check must live here,
-                        // not before the switch — DeepStationEast
-                        // sits at x 4200 underwater and must never
+                        // Dusthaven (placeholder): proximity to the
+                        // station is the space dock (station
+                        // (-1550, 250, 550)); the real town is at
+                        // x -600. The check must live here, not
+                        // before the switch — DeepStationEast sits
+                        // at x 4200 underwater and must never
                         // classify as the space dock.
                         // 2026-11-30 moon station: its zone carries
-                        // the same placeholder at (8750, 350, 650),
+                        // the same placeholder at (-800, 350, 1200),
                         // so check proximity to the moon pad first —
                         // 500 m cleanly separates the two pads
                         // (~1000 m apart). Kind stays Space: the
                         // route (ground gate, then a straight flight
                         // from the space arrival point) is the same
                         // as the space station's.
+                        // 2026-12-07 (build #251): the old test was
+                        // pos.x > 4000 — after the move the station
+                        // sits at x -1550, inside the ground
+                        // x-range, so the test is proximity to the
+                        // station (500 m), the same pattern as the
+                        // moon-pad test above.
                         if (Vector3.Distance(pos, MoonStation.PadPosition) <= 500f)
                         {
                             dest.Name = "Moon Station";
                             dest.Kind = StationKind.Space;
                         }
-                        else if (pos.x > 4000f)
+                        else if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Terran)) <= 500f)
                         {
                             dest.Name = "Space Station";
                             dest.Kind = StationKind.Space;
@@ -422,20 +436,24 @@ namespace Groundfire
                     // the same way). VosskDusthaven mirrors the
                     // Terran placeholder classification: its zone
                     // also stands in for the Vossk space dock
-                    // (28000, 250, 0) and the Vossk moon station
-                    // (28750, 350, 650) — the moon-pad proximity
+                    // (18450, 250, 550) and the Vossk moon station
+                    // (19200, 350, 1200) — the moon-pad proximity
                     // check first (500 m cleanly separates the two
-                    // pads, ~1000 m apart), then x > 24000 for the
-                    // space dock (the real Vossk town sits at
-                    // x 19400; the Terran x > 4000 test would call
-                    // the town itself the space dock).
+                    // pads, ~1000 m apart), then proximity to the
+                    // station for the space dock (the real Vossk
+                    // town sits at x 19400).
+                    // 2026-12-07 (build #251): the old test was
+                    // pos.x > 24000 — after the move the station
+                    // sits at x 18450, inside the ground x-range,
+                    // so the test is proximity (500 m), the same
+                    // pattern as the moon-pad test.
                     case TownId.VosskDusthaven:
                         if (Vector3.Distance(pos, MoonStation.PadPositionFor(WorldId.Vossk)) <= 500f)
                         {
                             dest.Name = "Moon Station — Vossk";
                             dest.Kind = StationKind.Space;
                         }
-                        else if (pos.x > 24000f)
+                        else if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk)) <= 500f)
                         {
                             dest.Name = "N'arrki";
                             dest.Kind = StationKind.Space;
@@ -544,10 +562,15 @@ namespace Groundfire
                     // VoidDusthaven has NO moon-pad check: there
                     // is no moon in the Void world, so no moon
                     // station zone can ever carry this town. The
-                    // space dock (48000, 250, 0) is the only zone
-                    // past x 44000 (the real town sits at 39400).
+                    // space dock (38450, 250, 550) is tested by
+                    // proximity (500 m) — the real town sits at
+                    // 39400, 950 m from the station, so the two
+                    // never collide.
+                    // 2026-12-07 (build #251): the old test was
+                    // pos.x > 44000 — after the move the station
+                    // sits at x 38450, inside the ground x-range.
                     case TownId.VoidDusthaven:
-                        if (pos.x > 44000f)
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Void)) <= 500f)
                         {
                             dest.Name = "Zhar'vox";
                             dest.Kind = StationKind.Space;
@@ -658,11 +681,15 @@ namespace Groundfire
                     // GarageZones, not the enum). MarsDusthaven
                     // has NO moon-pad check: there is no moon in
                     // the Mars world, so no moon station zone can
-                    // ever carry this town. The space dock (68000,
-                    // 250, 0) is the only zone past x 64000 (the
-                    // real town sits at 59400).
+                    // ever carry this town. The space dock (58450,
+                    // 250, 550) is tested by proximity (500 m) —
+                    // the real town sits at 59400, 950 m from the
+                    // station, so the two never collide.
+                    // 2026-12-07 (build #251): the old test was
+                    // pos.x > 64000 — after the move the station
+                    // sits at x 58450, inside the ground x-range.
                     case TownId.MarsDusthaven:
-                        if (pos.x > 64000f)
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Mars)) <= 500f)
                         {
                             dest.Name = "Lowell";
                             dest.Kind = StationKind.Space;
@@ -2052,8 +2079,10 @@ namespace Groundfire
                 {
                     Name = JumpgateDestinationName,
                     // 2026-12-02 (galaxy map, build 18): the return
-                    // gate of THIS world's space — Terran (8250,
-                    // 250, -180) or Vossk (28250, 250, -180).
+                    // gate of THIS world's space — Terran (-1300,
+                    // 250, 370) or Vossk (19250, 250, 370).
+                    // 2026-12-07 (build #251): both moved by
+                    // Δ = (−9550, +550) with the space layer.
                     // 2026-12-07 (build #229): on Mars land the
                     // row points at the ground gate instead
                     // (60000, 300, 0) — the ring the autopilot
@@ -2968,9 +2997,11 @@ namespace Groundfire
             }
             bool startInSpace = JumpGateSystem.IsInSpace;
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-            // gate of THIS world's space — Terran return (8250,
-            // 250, -180) / ground (0, 300, 0), Vossk return (28250,
-            // 250, -180) / ground (20000, 300, 0).
+            // gate of THIS world's space — Terran return (-1300,
+            // 250, 370) / ground (0, 300, 0), Vossk return (19250,
+            // 250, 370) / ground (20000, 300, 0).
+            // 2026-12-07 (build #251): the return gates moved by
+            // Δ = (−9550, +550) with the space layer.
             WorldId world = GameManager.CurrentWorld;
             Vector3 gatePos = startInSpace
                 ? JumpGateSystem.ReturnGatePositionFor(world)
@@ -3360,8 +3391,8 @@ namespace Groundfire
             List<Vector3> points = new List<Vector3>();
             // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
             // gate legs use THIS station's world's gates — the
-            // Terran return gate (8250, 250, -180) or the Vossk one
-            // (28250, 250, -180), the Terran ground gate (0, 300, 0)
+            // Terran return gate (-1300, 250, 370) or the Vossk one
+            // (19250, 250, 370), the Terran ground gate (0, 300, 0)
             // or the Vossk one (20000, 300, 0). The list is
             // world-filtered, so the station's world is the
             // player's world; read it from the station's position
@@ -4045,11 +4076,16 @@ namespace Groundfire
                 gateIndex = 0;
             }
             // Corridor waypoints: straight east/west at y 250,
-            // z 280, every ~4000 m, then the destination space
+            // z SpaceCenterZ + 280, every ~4000 m, then the destination space
             // arrival. The autopilot steers directly at each in
             // turn; the spacing keeps the path on the corridor
             // line instead of cutting a diagonal across deep
             // space from an arbitrary space start (e.g. the moon).
+            // 2026-12-07 (build #251): z was hardcoded 280 (the
+            // old arrival's z) — after the move the arrival is at
+            // SpaceCenterZ + 280 = 830, so the waypoints fly at
+            // the same z or the autopilot doglegs 550 m north at
+            // the end of every trip.
             float fromX = startInSpace
                 ? controller.transform.position.x
                 : JumpGateSystem.SpaceCenterXFor(origin);
@@ -4060,7 +4096,7 @@ namespace Groundfire
                 dir > 0f ? x < toX : x > toX;
                 x += dir * step)
             {
-                points.Add(new Vector3(x, 250f, 280f));
+                points.Add(new Vector3(x, 250f, JumpGateSystem.SpaceCenterZ + 280f));
             }
             Vector3 destArrival = JumpGateSystem.SpaceArrivalPositionFor(target);
             points.Add(destArrival);

@@ -94,9 +94,15 @@ namespace Groundfire
         // Shared fixed layout — see the header comment. The
         // moon-body sibling owns the terrain; these constants are
         // the station's half of the contract.
-        public static readonly Vector3 MoonCentre = new Vector3(8750f, 0f, 650f);
+        // 2026-12-07 (build #251): the whole space layer moved
+        // rigidly by (-9550, +550) — the old centre was
+        // (8750, 0, 650) and the old pad (8750, 350, 650). Both
+        // copies (here and SpaceEnvironment.MoonCentre) must move
+        // together — they are the same numbers, expressed through
+        // SpaceCenterX / SpaceCenterZ so they can never drift.
+        public static readonly Vector3 MoonCentre = new Vector3(JumpGateSystem.SpaceCenterX + 750f, 0f, JumpGateSystem.SpaceCenterZ + 650f);
         public const float MoonRadius = 350f;
-        public static readonly Vector3 PadPosition = new Vector3(8750f, 350f, 650f);
+        public static readonly Vector3 PadPosition = new Vector3(JumpGateSystem.SpaceCenterX + 750f, 350f, JumpGateSystem.SpaceCenterZ + 650f);
         // 2026-12-06 (build #187): PadTopY is gone with the pad
         // disc — the plain (y 350) is the landing surface now.
         // PadPosition stays: it is the station centre (the dock
@@ -104,8 +110,8 @@ namespace Groundfire
         // hangar-environment poller.
 
         // 2026-12-06 (build #174): the Vossk moon station is the
-        // same station at the +20,000 m X offset — centre (28750,
-        // 350, 650). The build is all local parts, so only the
+        // same station at the +20,000 m X offset — centre (19200,
+        // 350, 1200). The build is all local parts, so only the
         // root position and the dock town change. Town =
         // VosskDusthaven (the real Vossk twin — TownPos,
         // GarageUI.TownName and MissionData.TownName all know it),
@@ -113,6 +119,9 @@ namespace Groundfire
         // (DisplayTownName) and the Dusthaven placeholder
         // classifier in TargetLockSystem can tell it from the
         // Terran moon station centre by proximity.
+        // 2026-12-07 (build #251): the old Vossk moon station
+        // centre was (28750, 350, 650) — the whole space layer
+        // moved rigidly by (-9550, +550).
         public static Vector3 MoonCentreFor(WorldId world)
         {
             return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);

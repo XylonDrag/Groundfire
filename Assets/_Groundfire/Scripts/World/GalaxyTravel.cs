@@ -105,40 +105,47 @@ namespace Groundfire
         }
 
         // --- the corridor ---
-        // Terran space box ends x 9000; Vossk space box starts
-        // x 27000. Between them is 18,000 m of deep space.
-        public const float CorridorMinX = 9000f;
-        public const float CorridorMaxX = 27000f;
+        // 2026-12-07 (build #251): the whole space layer moved
+        // rigidly by (-9550, +550), so every corridor edge moved
+        // with the boxes — the gaps are still 18,000 m wide, the
+        // worlds still 20,000 m apart, the boxes still 2000 m
+        // wide. Terran space box ends x -550; Vossk space box
+        // starts x 17450. Between them is 18,000 m of deep space.
+        public const float CorridorMinX = -550f;
+        public const float CorridorMaxX = 17450f;
         // The clamp while in transit spans BOTH space boxes
-        // (Terran 7000..9000, Vossk 27000..29000).
-        public const float TransitClampMinX = 7000f;
-        public const float TransitClampMaxX = 29000f;
+        // (Terran -2550..-550, Vossk 17450..19450).
+        public const float TransitClampMinX = -2550f;
+        public const float TransitClampMaxX = 19450f;
         // 2026-12-05 (build #144 — Void homeworld): the second
-        // corridor. Vossk space box ends x 29000; Void space
-        // box starts x 47000 (centre 48000 ± 1000). Same 18,000 m
-        // of deep space; the clamp spans both boxes (27000..49000).
-        public const float CorridorMinXVoid = 29000f;
-        public const float CorridorMaxXVoid = 47000f;
-        public const float TransitClampMinXVoid = 27000f;
-        public const float TransitClampMaxXVoid = 49000f;
+        // corridor. Vossk space box ends x 19450; Void space
+        // box starts x 37450 (centre 38450 ± 1000). Same 18,000 m
+        // of deep space; the clamp spans both boxes (17450..39450).
+        public const float CorridorMinXVoid = 19450f;
+        public const float CorridorMaxXVoid = 37450f;
+        public const float TransitClampMinXVoid = 17450f;
+        public const float TransitClampMaxXVoid = 39450f;
         // 2026-12-06 (build #186 — Martian Prime): the third
-        // corridor. Void space box ends x 49000; Mars space box
-        // starts x 67000 (centre 68000 ± 1000). Same 18,000 m
-        // of deep space; the clamp spans both boxes (47000..69000).
-        public const float CorridorMinXMars = 49000f;
-        public const float CorridorMaxXMars = 67000f;
-        public const float TransitClampMinXMars = 47000f;
-        public const float TransitClampMaxXMars = 69000f;
+        // corridor. Void space box ends x 39450; Mars space box
+        // starts x 57450 (centre 58450 ± 1000). Same 18,000 m
+        // of deep space; the clamp spans both boxes (37450..59450).
+        public const float CorridorMinXMars = 39450f;
+        public const float CorridorMaxXMars = 57450f;
+        public const float TransitClampMinXMars = 37450f;
+        public const float TransitClampMaxXMars = 59450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
-        /// Terran↔Vossk 9000..27000, Vossk↔Void 29000..47000,
-        /// Terran↔Void the whole span 9000..47000 (a direct trip
+        /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
+        /// Terran↔Void the whole span -550..37450 (a direct trip
         /// flies straight through Vossk space). The pair is
         /// unordered — (a, b) and (b, a) give the same gap.
         /// 2026-12-06 (build #186 — Martian Prime): Void↔Mars
-        /// 49000..67000, Vossk↔Mars 29000..67000, Terran↔Mars the
-        /// whole span 9000..67000 (a direct trip flies straight
-        /// through Vossk and Void space).</summary>
+        /// 39450..57450, Vossk↔Mars 19450..57450, Terran↔Mars the
+        /// whole span -550..57450 (a direct trip flies straight
+        /// through Vossk and Void space).
+        /// 2026-12-07 (build #251): the whole space layer moved
+        /// rigidly by (-9550, +550) — the old gaps were
+        /// 9000..27000 / 29000..47000 / 49000..67000.</summary>
         public static float CorridorMinXFor(WorldId from, WorldId to)
         {
             if ((from == WorldId.Void && to == WorldId.Mars)
@@ -163,11 +170,14 @@ namespace Groundfire
         }
 
         /// <summary>Transit clamp (both space boxes) for a trip
-        /// between two worlds: Terran↔Vossk 7000..29000,
-        /// Vossk↔Void 27000..49000, Terran↔Void the whole span
-        /// 7000..49000. 2026-12-06 (build #186 — Martian Prime):
-        /// Void↔Mars 47000..69000, Vossk↔Mars 27000..69000,
-        /// Terran↔Mars the whole span 7000..69000.</summary>
+        /// between two worlds: Terran↔Vossk -2550..19450,
+        /// Vossk↔Void 17450..39450, Terran↔Void the whole span
+        /// -2550..39450. 2026-12-06 (build #186 — Martian Prime):
+        /// Void↔Mars 37450..59450, Vossk↔Mars 17450..59450,
+        /// Terran↔Mars the whole span -2550..59450.
+        /// 2026-12-07 (build #251): the whole space layer moved
+        /// rigidly by (-9550, +550) — the old clamps were
+        /// 7000..29000 / 27000..49000 / 47000..69000.</summary>
         public static float TransitClampMinXFor(WorldId from, WorldId to)
         {
             if ((from == WorldId.Void && to == WorldId.Mars)
@@ -217,14 +227,14 @@ namespace Groundfire
         public static bool IsInCorridor(Vector3 pos)
         {
             // 2026-12-05 (build #145 — Void homeworld): TWO gaps
-            // now — Terran<->Vossk (9000..27000) and Vossk<->Void
-            // (29000..47000). The Vossk space box (27000..29000)
+            // now — Terran<->Vossk (-550..17450) and Vossk<->Void
+            // (19450..37450). The Vossk space box (17450..19450)
             // sits BETWEEN the gaps, so a player in Vossk space
             // is not "in the corridor" — the two ranges are
-            // checked separately, never as one 9000..47000 span.
+            // checked separately, never as one -550..37450 span.
             // 2026-12-06 (build #186 — Martian Prime): THREE gaps
-            // — Void<->Mars (49000..67000) joins them, the Void
-            // space box (47000..49000) sitting between the second
+            // — Void<->Mars (39450..57450) joins them, the Void
+            // space box (37450..39450) sitting between the second
             // and third gaps the same way.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
@@ -236,8 +246,8 @@ namespace Groundfire
         /// pair — the deep-space gap between `from` and `to`?
         /// The pair-aware form of IsInCorridor, for callers that
         /// know the trip (the trip state machine, the clamp):
-        /// Terran<->Vossk 9000..27000, Vossk<->Void 29000..47000,
-        /// Terran<->Void the whole span 9000..47000.</summary>
+        /// Terran<->Vossk -550..17450, Vossk<->Void 19450..37450,
+        /// Terran<->Void the whole span -550..37450.</summary>
         public static bool IsInCorridorFor(Vector3 pos, WorldId from, WorldId to)
         {
             return JumpGateSystem.IsInSpace
@@ -264,8 +274,11 @@ namespace Groundfire
                 return false;
             }
             float centreX = JumpGateSystem.SpaceCenterXFor(world);
+            // 2026-12-07 (build #251): the box is centred on
+            // SpaceCenterZ (550) now, not on z=0 — the whole
+            // space layer moved rigidly by (-9550, +550).
             return Mathf.Abs(pos.x - centreX) <= JumpGateSystem.SpaceHalfExtent
-                && Mathf.Abs(pos.z) <= JumpGateSystem.SpaceHalfExtent;
+                && Mathf.Abs(pos.z - JumpGateSystem.SpaceCenterZ) <= JumpGateSystem.SpaceHalfExtent;
         }
 
         /// <summary>Is this position on the given world's ground

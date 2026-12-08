@@ -5176,12 +5176,15 @@ namespace Groundfire
             // space station instead (player only; NPCs/raiders always
             // use the ground clamp).
             // 2026-11-30 moon (spherical wrap): the box edge at
-            // x = 9000 sits INSIDE the moon's east limb (8750 + 350
-            // = 9100), so the box clamp would fence a moon driver
+            // x = -550 sits INSIDE the moon's east limb (-800 + 350
+            // = -450), so the box clamp would fence a moon driver
             // off the limb before the wrap could ever fire. Ground
             // driving near the moon skips the box clamp — the moon's
             // own wrap (below) is the boundary there instead. Flying
             // over the moon still clamps to the box as before.
+            // 2026-12-07 (build #251): the box edge and the moon
+            // both moved by Δ = (−9550, +550) — the edge is still
+            // 100 m inside the limb, as before.
             bool moonGroundDrive = !flying && !diving
                 && SpaceEnvironment.TryMoonHeight(pos.x, pos.z, out _);
             if (IsPlayerVehicle && JumpGateSystem.IsInSpace && !moonGroundDrive)
@@ -5233,9 +5236,12 @@ namespace Groundfire
                     spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
                 }
                 pos.x = Mathf.Clamp(pos.x, spaceMinX, spaceMaxX);
+                // 2026-12-07 (build #251): the space box is centred
+                // on SpaceCenterZ (550) now, not on z=0 — the whole
+                // space layer moved rigidly by (-9550, +550).
                 pos.z = Mathf.Clamp(pos.z,
-                    -JumpGateSystem.SpaceHalfExtent,
-                    JumpGateSystem.SpaceHalfExtent);
+                    JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent,
+                    JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent);
             }
             else if (!IsPlayerVehicle || !JumpGateSystem.IsInSpace)
             {

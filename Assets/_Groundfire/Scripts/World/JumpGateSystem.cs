@@ -27,6 +27,17 @@ namespace Groundfire
     /// mode: ground clamp replaced by a box around the station, no
     /// terrain follow, no landing — the return gate is the way
     /// home). Both jumps are covered by LoadingScreen.Run().
+    /// 2026-12-07 (build #251 — Jesse: space dock above the land
+    /// that is already there): the space zone is no longer 8 km
+    /// east of the ground world — the whole space layer moved
+    /// rigidly by (-9550, +550) so the station sits above the
+    /// existing land rect (station (-1550, 250, 550) local). The
+    /// ground IS visible from space now, and the station, rings
+    /// and moon are visible from the ground — SpaceVisibility
+    /// still hides the land-side roots while IN space, but nothing
+    /// hides the space layer while on the ground (accepted by
+    /// Jesse). The #249 dock-ground plateau is reverted with the
+    /// move (the old dock ground is ocean again).
     ///
     /// LAYOUT (metres, world space):
     ///   Ground gate .... (0, 300, 0), ring radius 18 m, tube 3 m,
@@ -35,34 +46,42 @@ namespace Groundfire
     ///                     Findable by a cyan light column from the
     ///                     ground to the ring (visible from anywhere
     ///                     in the world) + the ring itself.
-    ///   Space zone ...... centre (8000, 250, 0); play box
-    ///                     X 7000..9000, Z -1000..+1000, Y 60..500.
+    ///   Space zone ...... centre (-1550, 250, 550); play box
+    ///                     X -2550..-550, Z -450..+1550, Y 60..500.
+    ///                     (2026-12-07, build #251: was (8000, 250,
+    ///                     0) / X 7000..9000, Z -1000..+1000 — the
+    ///                     whole space layer moved rigidly by
+    ///                     (-9550, +550) so the dock sits above the
+    ///                     existing land.)
     ///                     (2026-11-30, Jesse: space area = ground
     ///                     area — 2000x2000 m, the same 4 km² as the
     ///                     2000x2000 ground; same centre, same Y band.)
-    ///   Arrival ......... (8000, 260, 280), yaw 180 deg — facing
+    ///   Arrival ......... (-1550, 260, 830), yaw 180 deg — facing
     ///                     -Z, straight at the station.
-    ///   Station ......... (8000, 250, 0); ships dock at the
+    ///   Station ......... (-1550, 250, 550); ships dock at the
     ///                     station centre itself (build #187 — the
     ///                     old dock pad at (8000, 262, 0) is gone).
-    ///   Return gate ..... (8250, 250, -180), ring radius 18 m,
+    ///   Return gate ..... (-1300, 250, 370), ring radius 18 m,
     ///                     yaw -54 deg (faces the station).
     ///   Ground return ... (0, 300, -60), yaw 0 deg — flying, 60 m
     ///                     south of the ground gate, facing it; the
     ///                     player descends and lands to drive.
-    ///   Planet .......... centre (8000, -2600, 0), radius 2200 m —
+    ///   Planet .......... centre (-1550, -2600, 550), radius 2200 m —
     ///                     surface 400 m below the station, plus a
     ///                     haze shell at radius 2260 m.
     ///   Stars ........... shell radius 3500 m around the station.
     ///
-    /// SAVE COMPATIBILITY: a Terran space save is detected by
-    /// position — the saved player position is in the space zone
-    /// (x &gt; 4000). The save's world field (SaveData.currentWorld,
-    /// build 16) is checked first: a Vossk save never takes this
-    /// restore, so the position heuristic is now the fallback for
-    /// Terran saves only (which includes every old save). A loaded
-    /// space save spawns the player at the station, flying, in
-    /// space mode.
+    /// SAVE COMPATIBILITY: a space save is detected by the
+    /// SaveData.isInSpace flag (build #251), set on save from
+    /// JumpGateSystem.IsInSpace (via the OnBuildSaveData hook
+    /// below). The position heuristic — the saved player position
+    /// in the OLD space zone (x &gt; 4000 / 26000 / 46000) — stays
+    /// as the fallback for old saves, which have no flag: it still
+    /// works for them, and they restore to the NEW station. The
+    /// save's world field (SaveData.currentWorld, build 16) is
+    /// checked first: a Vossk save never takes the Terran restore.
+    /// A loaded space save spawns the player at the station,
+    /// flying, in space mode.
     ///
     /// Created by GameManager.Start via Ensure(); idempotent — the
     /// GameObject is created once per scene load and survives nothing
@@ -74,7 +93,18 @@ namespace Groundfire
         public static readonly Vector3 GroundGatePosition = new Vector3(0f, 300f, 0f);
         public const float GroundGateYaw = 225f;
 
-        public const float SpaceCenterX = 8000f;
+        // 2026-12-07 (build #251 — Jesse: space dock above the land
+        // that is already there): the whole space layer moved
+        // rigidly by (-9550, +550) — SpaceCenterX 8000 -> -1550,
+        // SpaceCenterZ 0 -> 550 — so the station sits above the
+        // existing land rect (station (-1550, 250, 550) local, box
+        // x -2550..-550, z -450..1550). Every position below is
+        // expressed through SpaceCenterX / SpaceCenterZ, so the
+        // station, arrival, return gate, rings, moon and planet all
+        // follow the constants; the ground gate stays put at
+        // (0, 300, 0).
+        public const float SpaceCenterX = -1550f;
+        public const float SpaceCenterZ = 550f;
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the same
         // positions mirrored at the +20,000 m X offset. The Terran
@@ -141,11 +171,11 @@ namespace Groundfire
 
         // 2026-12-02 (galaxy map, build 20 — inter-world gate):
         // the gate PAIR, one link, direction by player world.
-        // Terran ring (8800, 250, -400) yaw 90° (facing east,
+        // Terran ring (-750, 250, 150) yaw 90° (facing east,
         // into the corridor); Vossk ring the exact mirror
-        // (28800, 250, -400) yaw 270° (facing west). Clearances
-        // (Terran): return gate (8250, 250, -180) ~592 m, moon
-        // centre (8750, 0, 650) ~1051 m, station (8000, 250, 0)
+        // (19250, 250, 150) yaw 270° (facing west). Clearances
+        // (Terran): return gate (-1300, 250, 370) ~592 m, moon
+        // centre (-800, 0, 1200) ~1051 m, station (-1550, 250, 550)
         // ~894 m — all inside the space box. Traffic ships carry
         // NO colliders (SpaceEnvironment), so the ring needs no
         // lane clearance. Arrivals are 40 m from the destination
@@ -153,31 +183,37 @@ namespace Groundfire
         // its trigger (sphere r14) and jump the player straight
         // back; 40 m + the 5 s cooldown prevent that (same rule
         // as Kahdor's jumpgate arrival).
-        public static readonly Vector3 InterWorldGatePosition = new Vector3(8800f, SpaceCenterY, -400f);
+        // 2026-12-07 (build #251): the whole space layer moved
+        // rigidly by (-9550, +550) — the old ring coordinates were
+        // (8800, 250, -400) / (28800, 250, -400). Clearances are
+        // unchanged (rigid move).
+        public static readonly Vector3 InterWorldGatePosition = new Vector3(SpaceCenterX + 800f, SpaceCenterY, SpaceCenterZ - 400f);
         public const float InterWorldGateYaw = 90f;
 
         // 2026-12-05 (build #145 — Void homeworld): the gate
         // PAIRS. There are two links now, not one — and the
         // middle world (Vossk) has TWO rings, one per link:
         //   Terran<->Vossk — the original rings, NUMBERS
-        //     UNCHANGED: Terran (8800, 250, -400) yaw 90° (facing
-        //     east, into the corridor), Vossk (28800, 250, -400)
+        //     UNCHANGED: Terran (-750, 250, 150) yaw 90° (facing
+        //     east, into the corridor), Vossk (19250, 250, 150)
         //     yaw 270° (facing west).
-        //   Vossk<->Void — Vossk's SECOND ring (28800, 250, +400)
-        //     yaw 90° (facing east, into the 29000..47000
+        //   Vossk<->Void — Vossk's SECOND ring (19250, 250, 950)
+        //     yaw 90° (facing east, into the 19450..37450
         //     corridor): same X as the first Vossk ring, mirrored
         //     in Z so the two rings never share a trigger sphere
-        //     (800 m apart, r14 each). Void's ring (48800, 250,
-        //     -400) yaw 270° (facing west) mirrors the Vossk
+        //     (800 m apart, r14 each). Void's ring (39250, 250,
+        //     150) yaw 270° (facing west) mirrors the Vossk
         //     pair-A ring.
         // 2026-12-06 (build #172 — Terran<->Void pair, Jesse):
-        // the THIRD link, direct — Terran's SECOND ring (8800,
-        // 250, +400) yaw 90° (facing east) and Void's SECOND
-        // ring (48800, 250, +400) yaw 270° (facing west): same
+        // the THIRD link, direct — Terran's SECOND ring (-750,
+        // 250, 950) yaw 90° (facing east) and Void's SECOND
+        // ring (39250, 250, 950) yaw 270° (facing west): same
         // X as each world's first ring, mirrored in Z (800 m
         // apart, r14 each). Clearances (Terran east ring):
-        // return gate (8250, 250, -180) ~800 m, station (8000,
-        // 250, 0) ~894 m, moon centre (8750, 0, 650) ~357 m.
+        // return gate (-1300, 250, 370) ~800 m, station (-1550,
+        // 250, 550) ~894 m, moon centre (-800, 0, 1200) ~357 m.
+        // 2026-12-07 (build #251): every coordinate above moved
+        // by Δ = (−9550, +550) — the clearances are unchanged.
         // All three pairs are adjacent now; the galaxy-map trip
         // still flies straight through Vossk space. The helpers
         // below are per-PAIR (from, to): the ring in `from` on
@@ -193,10 +229,13 @@ namespace Groundfire
             // Void's to Terran. The -400 ring stays pair A.
             // 2026-12-06 (build #186 — Martian Prime, Jesse: every
             // world gates to every other world): the Mars links —
-            // Mars's THREE rings share its X (68800): -400 to
+            // Mars's THREE rings share its X (59250): -400 to
             // Terran (pair A), +400 to Vossk, +900 to Void. The
             // other worlds' THIRD rings sit at +900 on their own
-            // X (8800 / 28800 / 48800), 500 m past the second ring.
+            // X (-750 / 19250 / 39250), 500 m past the second ring.
+            // 2026-12-07 (build #251): the X values moved by
+            // Δx = −9550 with the space layer; the z offsets are
+            // unchanged.
             // 2026-12-06 (build #200 — Jesse): the third rings
             // were at +1200 — 200 m OUTSIDE the space box
             // (z <= 1000), so no Mars ring's trigger could ever
@@ -204,31 +243,38 @@ namespace Groundfire
             // clear of the +400 ring. Same-world (from == to) is
             // degenerate and never called; it returns the world's
             // pair-A ring.
+            // 2026-12-07 (build #251): the whole space layer moved
+            // rigidly by (-9550, +550) — the ring X above are now
+            // -750 / 19250 / 39250 / 59250 and the z-literals are
+            // relative to SpaceCenterZ (550): pair A at
+            // SpaceCenterZ - 400, second at + 400, third at + 900.
+            // The relative layout (and the 100 m / 500 m margins
+            // above) is unchanged.
             if (from == WorldId.Mars)
             {
-                float z = to == WorldId.Vossk ? 400f
-                    : to == WorldId.Void ? 900f : -400f;
+                float z = to == WorldId.Vossk ? SpaceCenterZ + 400f
+                    : to == WorldId.Void ? SpaceCenterZ + 900f : SpaceCenterZ - 400f;
                 return new Vector3(InterWorldGatePosition.x + WorldData.MarsOffsetX,
                     SpaceCenterY, z);
             }
             if (to == WorldId.Mars)
             {
                 return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetFor(from),
-                    SpaceCenterY, 900f);
+                    SpaceCenterY, SpaceCenterZ + 900f);
             }
             if (from == WorldId.Terran && to == WorldId.Void)
             {
-                return new Vector3(InterWorldGatePosition.x, SpaceCenterY, 400f);
+                return new Vector3(InterWorldGatePosition.x, SpaceCenterY, SpaceCenterZ + 400f);
             }
             if (from == WorldId.Void && to == WorldId.Terran)
             {
                 return new Vector3(InterWorldGatePosition.x + WorldData.VoidOffsetX,
-                    SpaceCenterY, 400f);
+                    SpaceCenterY, SpaceCenterZ + 400f);
             }
             if (from == WorldId.Vossk && to == WorldId.Void)
             {
                 return new Vector3(InterWorldGatePosition.x + WorldData.WorldOffsetX,
-                    SpaceCenterY, 400f);
+                    SpaceCenterY, SpaceCenterZ + 400f);
             }
             if (from == WorldId.Void)
             {
@@ -356,12 +402,12 @@ namespace Groundfire
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
-        /// first: Terran [(8800, -400) to Vossk, (8800, +400)
-        /// to Void, (8800, +900) to Mars], Vossk [(28800, -400)
-        /// to Terran, (28800, +400) to Void, (28800, +900) to
-        /// Mars], Void [(48800, -400) to Vossk, (48800, +400) to
-        /// Terran, (48800, +900) to Mars], Mars [(68800, -400)
-        /// to Terran, (68800, +400) to Vossk, (68800, +900) to
+        /// first: Terran [(-750, 150) to Vossk, (-750, 950)
+        /// to Void, (-750, 1450) to Mars], Vossk [(19250, 150)
+        /// to Terran, (19250, 950) to Void, (19250, 1450) to
+        /// Mars], Void [(39250, 150) to Vossk, (39250, 950) to
+        /// Terran, (39250, 1450) to Mars], Mars [(59250, 150)
+        /// to Terran, (59250, 950) to Vossk, (59250, 1450) to
         /// Void]. The radar plots all of them (one ring per world
         /// was the pre-#172 shape).
         /// </summary>
@@ -479,11 +525,11 @@ namespace Groundfire
         public const float SpaceMinY = 60f;
         public const float SpaceMaxY = 500f;
 
-        public static readonly Vector3 StationPosition = new Vector3(SpaceCenterX, SpaceCenterY, 0f);
-        public static readonly Vector3 SpaceArrivalPosition = new Vector3(SpaceCenterX, 260f, 280f);
+        public static readonly Vector3 StationPosition = new Vector3(SpaceCenterX, SpaceCenterY, SpaceCenterZ);
+        public static readonly Vector3 SpaceArrivalPosition = new Vector3(SpaceCenterX, 260f, SpaceCenterZ + 280f);
         public const float SpaceArrivalYaw = 180f;
 
-        public static readonly Vector3 ReturnGatePosition = new Vector3(SpaceCenterX + 250f, SpaceCenterY, -180f);
+        public static readonly Vector3 ReturnGatePosition = new Vector3(SpaceCenterX + 250f, SpaceCenterY, SpaceCenterZ - 180f);
         public const float ReturnGateYaw = -54f;
 
         public static readonly Vector3 GroundReturnPosition = new Vector3(0f, 300f, -60f);
@@ -587,10 +633,12 @@ namespace Groundfire
         // / ReturnGatePositionFor already route through
         // WorldOffsetFor, so the Void positions are the Terran
         // positions +40,000 m X with no new constants: ground
-        // gate (40000, 300, 0), return gate (48771, 250, -555)
+        // gate (40000, 300, 0), return gate (39221, 250, -5)
         // (build #189 moved it out x5 with the 5x Void station;
         // build #200 pulled it back inside the space box on the
-        // same bearing).
+        // same bearing; build #251 moved the whole space layer
+        // rigidly by (-9550, +550), so the gate follows the
+        // station — same 771 m east, 555 m south offset).
         private static bool s_voidBuilt;
 
         public static void EnsureVoid()
@@ -618,7 +666,9 @@ namespace Groundfire
         // Dusthaven spawn the same way. GroundGatePositionFor
         // routes through WorldOffsetFor, so the Mars position is
         // the Terran position +60,000 m X: ground gate (60000,
-        // 300, 0), return gate (68250, 250, -180).
+        // 300, 0), return gate (58700, 250, 370).
+        // 2026-12-07 (build #251): the return gate moved by
+        // Δ = (−9550, +550) with the rest of the space layer.
         private static bool s_marsBuilt;
 
         public static void EnsureMars()
@@ -690,6 +740,12 @@ namespace Groundfire
             if (GameManager.Instance != null)
             {
                 GameManager.OnApplySaveData += OnApplySaveData;
+                // 2026-12-07 (build #251): record whether the save
+                // is made in space (SaveData.isInSpace) — the
+                // position heuristic alone can no longer tell a
+                // space save from a ground save, because the new
+                // space boxes sit inside the ground x-ranges.
+                GameManager.OnBuildSaveData += OnBuildSaveData;
             }
         }
 
@@ -700,6 +756,7 @@ namespace Groundfire
                 instance = null;
             }
             GameManager.OnApplySaveData -= OnApplySaveData;
+            GameManager.OnBuildSaveData -= OnBuildSaveData;
         }
 
         private void Update()
@@ -1178,6 +1235,22 @@ namespace Groundfire
             vc.ExitDiveToFly();
         }
 
+        // 2026-12-07 (build #251): stamp the save with the space
+        // flag so OnApplySaveData can restore a space save to the
+        // station even though the new space boxes sit inside the
+        // ground x-ranges. Additive — old saves have no field,
+        // JsonUtility leaves it false, so old saves load via the
+        // position heuristic below, as before. Save version is NOT
+        // bumped.
+        private void OnBuildSaveData(SaveData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+            data.isInSpace = IsInSpace;
+        }
+
         private void OnApplySaveData(SaveData data)
         {
             // 2026-12-02 (build 16 world layer): the save's world
@@ -1195,6 +1268,27 @@ namespace Groundfire
             {
                 return;
             }
+            // 2026-12-07 (build #251): the flag first. The new
+            // space boxes sit INSIDE the ground x-ranges (Terran
+            // box x -2550..-550, Vossk 17450..19450, Void
+            // 37450..39450, Mars 57450..59450), so the position
+            // heuristic below can no longer tell a space save from
+            // a ground save — a space save would load on the ground
+            // at the saved position. A save stamped isInSpace
+            // restores to its world's station (Mars included — the
+            // old heuristic never handled a Mars space save). The
+            // heuristic below stays as the fallback for old saves
+            // (no flag).
+            if (data.isInSpace)
+            {
+                IsInSpace = true;
+                StartCoroutine(RestoreSpaceAfterLoad(data.currentWorld));
+                return;
+            }
+            // Fallback for old saves (no isInSpace flag): the
+            // position heuristic. Old space saves are all at
+            // x > 4000 / 26000 / 46000 and restore to the NEW
+            // station, which is what they should do.
             if (data.currentWorld == WorldId.Vossk && data.playerPosition.x > 26000f)
             {
                 IsInSpace = true;
@@ -1300,9 +1394,9 @@ namespace Groundfire
             }
             // 2026-12-02 (build #37, Jesse): the far clip plane
             // (6000 m) never hid the ground world — the ocean
-            // reaches x 5000 (2-3 km from any space position) and
-            // the terrain x 3300 (3.7-4.7 km). Hide the land-side
-            // roots outright while in space.
+            // reaches x 9200 (build #246; it now runs under the
+            // space box itself) and the terrain x 3300 (3.7-4.7
+            // km). Hide the land-side roots outright while in space.
             SpaceVisibility.SetSpaceMode(true);
         }
 

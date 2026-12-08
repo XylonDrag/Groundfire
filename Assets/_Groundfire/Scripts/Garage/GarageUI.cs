@@ -5842,18 +5842,24 @@ namespace Groundfire
         /// zone both carry Town = Dusthaven (placeholder), so plain
         /// TownName() reads "Dusthaven" at both. Classified by
         /// POSITION exactly like TargetLockSystem.BuildStationList:
-        /// within 500 m of the moon pad is the Moon Station, x > 4000
-        /// is the Space Station, otherwise the real Dusthaven. The
-        /// player is inside the zone while the garage is open, so the
-        /// player position IS the station position. Only the DISPLAY
-        /// name changes: the saved currentTown and the economy price
-        /// column stay Dusthaven, and the best-buy / best-sell rows
-        /// keep plain TownName() (they name real towns).
+        /// within 500 m of the moon pad is the Moon Station, within
+        /// 500 m of the station is the Space Station, otherwise the
+        /// real Dusthaven. The player is inside the zone while the
+        /// garage is open, so the player position IS the station
+        /// position. Only the DISPLAY name changes: the saved
+        /// currentTown and the economy price column stay Dusthaven,
+        /// and the best-buy / best-sell rows keep plain TownName()
+        /// (they name real towns).
         /// 2026-12-06 (build #174): the same classification runs
         /// for the Vossk/Void Dusthaven placeholders — Vossk moon
-        /// pad → "Moon Station — Vossk", x > 24000 → N'arrki,
-        /// Void x > 44000 → Zhar'vox, otherwise the town name
-        /// (B'akrram / Xy'thar).
+        /// pad → "Moon Station — Vossk", within 500 m of the Vossk
+        /// station → N'arrki, within 500 m of the Void station →
+        /// Zhar'vox, otherwise the town name (B'akrram / Xy'thar).
+        /// 2026-12-07 (build #251): the old tests were pos.x >
+        /// 4000 / 24000 / 44000 / 64000 — after the move the
+        /// stations sit inside the ground x-ranges, so the tests
+        /// are proximity to the station (500 m), the same pattern
+        /// as the moon-pad test.
         /// </summary>
         private string DisplayTownName(TownId town)
         {
@@ -5876,7 +5882,11 @@ namespace Groundfire
                     {
                         return "Moon Station — Vossk";
                     }
-                    if (pos.x > 24000f)
+                    // 2026-12-07 (build #251): proximity to the
+                    // station (500 m), not pos.x > 24000 — after
+                    // the move the station sits at x 18450, inside
+                    // the ground x-range.
+                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Vossk)) <= 500f)
                     {
                         return "N'arrki";
                     }
@@ -5888,7 +5898,11 @@ namespace Groundfire
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (pos.x > 44000f)
+                    // 2026-12-07 (build #251): proximity to the
+                    // station (500 m), not pos.x > 44000 — after
+                    // the move the station sits at x 38450, inside
+                    // the ground x-range.
+                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Void)) <= 500f)
                     {
                         return "Zhar'vox";
                     }
@@ -5897,17 +5911,20 @@ namespace Groundfire
             }
             // 2026-12-06 (build #186 — Martian Prime): the Mars
             // space dock's zone carries Town = MarsDusthaven too —
-            // x > 64000 (the Mars space box) reads "Lowell" (build
+            // proximity to the station (500 m) reads "Lowell" (build
             // #210 — the Mars space station's name; the mesh is
             // Binon, but Binon is the Terran station's name),
             // otherwise the real town (Ares). No moon on Mars, so
             // no moon-pad branch.
+            // 2026-12-07 (build #251): the old test was
+            // pos.x > 64000 — after the move the station sits at
+            // x 58450, inside the ground x-range.
             if (town == TownId.MarsDusthaven)
             {
                 if (GameManager.Instance != null && GameManager.Instance.PlayerVehicle != null)
                 {
                     Vector3 pos = GameManager.Instance.PlayerVehicle.transform.position;
-                    if (pos.x > 64000f)
+                    if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Mars)) <= 500f)
                     {
                         return "Lowell";
                     }
@@ -5925,7 +5942,11 @@ namespace Groundfire
                 {
                     return "Moon Station";
                 }
-                if (pos.x > 4000f)
+                // 2026-12-07 (build #251): proximity to the
+                // station (500 m), not pos.x > 4000 — after the
+                // move the station sits at x -1550, inside the
+                // ground x-range.
+                if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Terran)) <= 500f)
                 {
                     return "Space Station";
                 }

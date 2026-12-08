@@ -183,6 +183,19 @@ namespace Groundfire
         // false, so old saves load grounded, as before. Save version
         // is NOT bumped.
         public bool isFlying;
+        // 2026-12-07 (build #251 — Jesse: space dock above the land
+        // that is already there): whether the player was in space
+        // when the save was made. Read first by
+        // JumpGateSystem.OnApplySaveData's space restore — after the
+        // move the space boxes sit INSIDE the ground x-ranges, so
+        // the position heuristic (saved x > 4000 / 26000 / 46000)
+        // can no longer tell a space save from a ground save. Set
+        // on save by JumpGateSystem's OnBuildSaveData hook, from
+        // JumpGateSystem.IsInSpace. Additive — old saves have no
+        // field, JsonUtility leaves it false, so old saves load via
+        // the position heuristic, as before. Save version is NOT
+        // bumped.
+        public bool isInSpace;
         // 2026-12-03 (build #71 — Jesse: a save made from within
         // a hangar must load docked at that hangar): whether the
         // player was docked in a hangar when the save was made,

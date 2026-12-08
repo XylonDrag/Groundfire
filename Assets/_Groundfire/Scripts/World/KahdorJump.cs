@@ -416,9 +416,12 @@ public class KahdorJump : MonoBehaviour
                 spaceMaxX = spaceCenterX + JumpGateSystem.SpaceHalfExtent;
             }
             centre.x = Mathf.Clamp(centre.x, spaceMinX + PortalBoxMargin, spaceMaxX - PortalBoxMargin);
+            // 2026-12-07 (build #251): the portal box is centred
+            // on SpaceCenterZ (550) now, not on z=0 — the whole
+            // space layer moved rigidly by (-9550, +550).
             centre.z = Mathf.Clamp(centre.z,
-                -JumpGateSystem.SpaceHalfExtent + PortalBoxMargin,
-                JumpGateSystem.SpaceHalfExtent - PortalBoxMargin);
+                JumpGateSystem.SpaceCenterZ - JumpGateSystem.SpaceHalfExtent + PortalBoxMargin,
+                JumpGateSystem.SpaceCenterZ + JumpGateSystem.SpaceHalfExtent - PortalBoxMargin);
             centre.y = Mathf.Clamp(centre.y,
                 JumpGateSystem.SpaceMinY + PortalBoxMargin,
                 JumpGateSystem.SpaceMaxY - PortalBoxMargin);

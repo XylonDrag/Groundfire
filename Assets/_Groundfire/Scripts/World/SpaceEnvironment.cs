@@ -27,10 +27,12 @@ namespace Groundfire
     ///   - Dock = garage: a GarageZone at the station centre
     ///     (Town = Dusthaven — any town works, the garage UI is
     ///     identical everywhere; the uniform roster applies, same
-    ///     as the town garages). The zone is at (8000, 250, 0),
+    ///     as the town garages). The zone is at (-1550, 250, 550),
     ///     radius 25 m.
-    ///   - Return jump gate: (8250, 250, -180), yaw -54 deg (faces
+    ///   - Return jump gate: (-1300, 250, 370), yaw -54 deg (faces
     ///     the station), built by JumpGateSystem.BuildGate.
+    ///     (2026-12-07, build #251: the station and the gate
+    ///     moved by Δ = (−9550, +550) — above the land now.)
     ///   - Traffic: 40 code-built ships on straight passes through
     ///     a 2000 m box around the station (see SpaceTraffic) — the
     ///     ships the player sees flying by outside the hangar.
@@ -76,18 +78,20 @@ namespace Groundfire
     /// seas / dark magenta land, build #148), the Void space
     /// station (Vossk station mesh re-skinned pink — no GoF2
     /// Void station mesh exists in-tree), the return gate
-    /// (49250, 250, -900 — build #189: moved out x5 with the
-    /// 5x station; the old (48250, 250, -180) sat inside the
-    /// 700 m crown disc), the Void inter-world ring (48800,
-    /// 250, -400, yaw 270°), and the dock zone + hangar
-    /// environment on the pad. The Vossk end of the pair (the
-    /// east ring at 28800, 250, +400, yaw 90°) builds with the
-    /// Vossk world (2026-12-05 (build #145 — Void homeworld)). Deliberately absent: no moon,
-    /// no space traffic, no asteroids, no space creatures.
+    /// (39221, 250, -5 — build #200: pulled back in from #189's
+    /// (49250, 250, -900) so the trigger sits inside the box;
+    /// the old (48250, 250, -180) sat inside the 700 m crown
+    /// disc; build #251 moved it by Δ = (−9550, +550)), the
+    /// Void inter-world ring (39250, 250, 150, yaw 270°), and
+    /// the dock zone + hangar environment on the pad. The Vossk
+    /// end of the pair (the east ring at 19250, 250, 950,
+    /// yaw 90°) builds with the Vossk world (2026-12-05
+    /// (build #145 — Void homeworld)). Deliberately absent: no
+    /// moon, no space traffic, no asteroids, no space creatures.
     /// </summary>
     public class SpaceEnvironment : MonoBehaviour
     {
-        public static readonly Vector3 PlanetCenter = new Vector3(JumpGateSystem.SpaceCenterX, -2600f, 0f);
+        public static readonly Vector3 PlanetCenter = new Vector3(JumpGateSystem.SpaceCenterX, -2600f, JumpGateSystem.SpaceCenterZ);
         public const float PlanetRadius = 2200f;
         public const float AtmosphereRadius = 2260f;
         public const float StarShellRadius = 3500f;
@@ -109,24 +113,31 @@ namespace Groundfire
 
         // --- moon (2026-11-30, Jesse: landable moon in space) ---
         // Fixed layout shared with the moon station / rover agents:
-        // centre (8750, 0, 650) — 750 m east, 650 m north of the
+        // centre (-800, 0, 1200) — 750 m east, 650 m north of the
         // space station — radius 350 m, so the top of the moon is
         // y = 350, inside the space Y band (60–500). The station
-        // pad (sibling agent's) sits at (8750, 350, 650), the top
+        // pad (sibling agent's) sits at (-800, 350, 1200), the top
         // point of the moon.
-        public static readonly Vector3 MoonCentre = new Vector3(8750f, 0f, 650f);
+        // 2026-12-07 (build #251): the whole space layer moved
+        // rigidly by (-9550, +550) — the old centre was
+        // (8750, 0, 650) and the old pad (8750, 350, 650). The
+        // offsets from the station (+750, +650) are unchanged.
+        public static readonly Vector3 MoonCentre = new Vector3(JumpGateSystem.SpaceCenterX + 750f, 0f, JumpGateSystem.SpaceCenterZ + 650f);
         public const float MoonRadius = 350f;
         public const float MoonTopY = 350f;
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the Vossk
         // moon sits at the same +20,000 m X offset as everything
-        // else in the Vossk world — centre (28750, 0, 650), same
+        // else in the Vossk world — centre (19200, 0, 1200), same
         // radius, same terrain (same craters, same relief: the two
         // moons are identical rock, 20 km apart). The planet is
         // mirrored the same way. The two moons are 20 km apart, so
         // the nearer centre is unambiguous for any position in
         // either space zone — the moon helpers below route by
         // nearest centre instead of taking a world.
+        // 2026-12-07 (build #251): the old Vossk moon centre was
+        // (28750, 0, 650) — the whole space layer moved rigidly by
+        // (-9550, +550).
         public static Vector3 MoonCentreFor(WorldId world)
         {
             return MoonCentre + new Vector3(WorldData.WorldOffsetFor(world), 0f, 0f);
@@ -524,17 +535,23 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Vossk, WorldId.Terran);
             // 2026-12-05 (build #145 — Void homeworld): Vossk's
             // SECOND inter-world ring — the east-facing ring for
-            // the Vossk<->Void link (28800, 250, +400). It builds
+            // the Vossk<->Void link (19250, 250, 950). It builds
             // with the Vossk world like the first ring, so a
             // player who reaches Vossk before ever travelling
             // finds both rings in place.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer.
             BuildInterWorldGate(WorldId.Vossk, WorldId.Void);
             // 2026-12-06 (build #186 — Martian Prime): Vossk's
             // THIRD inter-world ring — the east-facing ring for
-            // the Vossk<->Mars link (28800, 250, +1200), same
+            // the Vossk<->Mars link (19250, 250, 1450), same
             // shape as the second ring. The fully connected
             // six-pair gate graph (Jesse 2026-12-06) is complete
             // once all three Mars pairs land.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer (its z was
+            // +900, not +1200 as an older comment said — the
+            // #200 fix moved the third rings from +1200 to +900).
             BuildInterWorldGate(WorldId.Vossk, WorldId.Mars);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
@@ -545,7 +562,7 @@ namespace Groundfire
 
         // 2026-12-05 (build #148 — Void homeworld): the whole
         // Void space zone — star shell, planet, station, return
-        // gate, the Void inter-world rings (48800, facing west)
+        // gate, the Void inter-world rings (39250, facing west)
         // and dock zone — built lazily by VoidWorld.EnsureBuilt
         // (same shape as EnsureVossk, called from the same step
         // position in the Void step list).
@@ -553,12 +570,12 @@ namespace Groundfire
         // What Void space CONTAINS: the Void space station
         // (Vossk station mesh re-skinned pink — no GoF2 Void
         // station mesh exists in-tree, see BuildStation), the
-        // return gate (48250, 250, -180), the Void rings of the
-        // Vossk<->Void pair (48800, 250, -400, yaw 270°) and
-        // the Terran<->Void pair (48800, 250, +400, yaw 270°,
+        // return gate (39221, 250, -5), the Void rings of the
+        // Vossk<->Void pair (39250, 250, 150, yaw 270°) and
+        // the Terran<->Void pair (39250, 250, 950, yaw 270°,
         // build #172), the pink planet below, and the dock zone
         // / hangar environment on the pad. The Vossk end of
-        // pair B (the east ring at 28800, 250, +400, yaw 90°)
+        // pair B (the east ring at 19250, 250, 950, yaw 90°)
         // already builds with the Vossk world (BuildVossk,
         // 2026-12-05 (build #145 — Void homeworld)) — it is
         // NOT rebuilt here.
@@ -600,13 +617,18 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Void, WorldId.Vossk);
             // 2026-12-06 (build #172 — Terran<->Void pair):
             // Void's SECOND inter-world ring — the east-facing
-            // ring for the direct Terran<->Void link (48800,
-            // 250, +400), same shape as the Vossk second ring.
+            // ring for the direct Terran<->Void link (39250,
+            // 250, 950), same shape as the Vossk second ring.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer.
             BuildInterWorldGate(WorldId.Void, WorldId.Terran);
             // 2026-12-06 (build #186 — Martian Prime): Void's
             // THIRD inter-world ring — the east-facing ring for
-            // the Void<->Mars link (48800, 250, +1200), same
+            // the Void<->Mars link (39250, 250, 1450), same
             // shape as the second ring.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer (its z was
+            // +900, not +1200 as an older comment said).
             BuildInterWorldGate(WorldId.Void, WorldId.Mars);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
@@ -614,18 +636,18 @@ namespace Groundfire
 
         // 2026-12-06 (build #186 — Martian Prime): the whole
         // Mars space zone — star shell, planet, station, return
-        // gate, the three Mars inter-world rings (68800, facing
+        // gate, the three Mars inter-world rings (59250, facing
         // west) and dock zone — built lazily by MarsWorld.
         // EnsureBuilt (same shape as EnsureVoid, called from the
         // same step position in the Mars step list).
         //
         // What Mars space CONTAINS: the Mars space station (the
         // Binon mesh — the Terran template falls through to it,
-        // see BuildStation), the return gate (68250, 250, -180),
-        // the Mars rings of the Terran<->Mars pair (68800, 250,
-        // -400, yaw 270°), the Vossk<->Mars pair (68800, 250,
-        // +400, yaw 270°) and the Void<->Mars pair (68800, 250,
-        // +1200, yaw 270°), the rust planet below, space traffic
+        // see BuildStation), the return gate (58700, 250, 370),
+        // the Mars rings of the Terran<->Mars pair (59250, 250,
+        // 150, yaw 270°), the Vossk<->Mars pair (59250, 250,
+        // 950, yaw 270°) and the Void<->Mars pair (59250, 250,
+        // 1450, yaw 270°), the rust planet below, space traffic
         // + asteroids (Terran template — Mars space is alive
         // like Terran's, not empty like Void's), and the dock
         // zone / hangar environment on the pad.
@@ -690,15 +712,20 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Terran, WorldId.Vossk);
             // 2026-12-06 (build #172 — Terran<->Void pair):
             // Terran's SECOND inter-world ring — the east-facing
-            // ring for the direct Terran<->Void link (8800, 250,
-            // +400). It exists from startup like the first ring,
+            // ring for the direct Terran<->Void link (-750, 250,
+            // 950). It exists from startup like the first ring,
             // so a player who reaches Terran space before ever
             // travelling finds both rings in place.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer.
             BuildInterWorldGate(WorldId.Terran, WorldId.Void);
             // 2026-12-06 (build #186 — Martian Prime): Terran's
             // THIRD inter-world ring — the east-facing ring for
-            // the Terran<->Mars link (8800, 250, +1200), same
+            // the Terran<->Mars link (-750, 250, 1450), same
             // shape as the second ring.
+            // 2026-12-07 (build #251): the ring moved by
+            // Δ = (−9550, +550) with the space layer (its z was
+            // +900, not +1200 as an older comment said).
             BuildInterWorldGate(WorldId.Terran, WorldId.Mars);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
@@ -957,26 +984,34 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-12-02 (galaxy map, build 19): sparse stars along
-        /// the corridor between the two space boxes (x 9000..27000,
+        /// the corridor between the two space boxes (x -550..17450,
         /// y -100..700, z -1500..1500), so the 18,000 m of deep
         /// space is not a featureless black stretch. Two tiers —
         /// bright (80, 14–24 m) and dim (160, 8–14 m), seed 777,
         /// the same quad recipe as BuildStarTier (one combined
         /// mesh per tier, one emissive material, glow:false —
         /// full-bright always). Every star sits at least 350 m
-        /// off the flight lane (y 250, z 280), and its quad faces
-        /// the lane, so the stars read from the corridor without
-        /// ever sitting in the flight path. The GameObject's world
-        /// position is zero, so the mesh vertices are world
-        /// coordinates whatever the parent's offset is. Invisible
-        /// from the ground: the nearest corridor star is 9,000 m
-        /// out, beyond the 1000 m ground far plane.
+        /// off the flight lane (y 250, z SpaceCenterZ + 280), and
+        /// its quad faces the lane, so the stars read from the
+        /// corridor without ever sitting in the flight path. The
+        /// GameObject's world position is zero, so the mesh
+        /// vertices are world coordinates whatever the parent's
+        /// offset is. Invisible from the ground: the nearest
+        /// corridor star is 9,000 m out, beyond the 1000 m ground
+        /// far plane.
         /// 2026-12-05 (build #151 — Void homeworld): the second
-        /// gap too (x 29000..47000, the Vossk↔Void corridor) —
+        /// gap too (x 19450..37450, the Vossk↔Void corridor) —
         /// the same two tiers at the same density, one mesh per
         /// tier per gap. The flight lane is the same line (y 250,
-        /// z 280) in both gaps (StartGalaxyTrip), so the 350 m
-        /// exclusion and the lane-facing quads are unchanged.
+        /// z SpaceCenterZ + 280) in both gaps (StartGalaxyTrip),
+        /// so the 350 m exclusion and the lane-facing quads are
+        /// unchanged.
+        /// 2026-12-07 (build #251): the three gaps moved with the
+        /// space boxes (Δ = −9550, +550): Terran↔Vossk −550..17450,
+        /// Vossk↔Void 19450..37450, Void↔Mars 39450..57450, and
+        /// the lane is at SpaceCenterZ + 280 = 830. The gaps are
+        /// the space BETWEEN the boxes (box edge to box edge), so
+        /// the ranges are the box edges, not the centres.
         /// </summary>
         private void BuildCorridorStars()
         {
@@ -985,21 +1020,21 @@ namespace Groundfire
             parent.transform.position = Vector3.zero;
             System.Random rng = new System.Random(777);
             BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
-                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBright", 9000f, 27000f);
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBright", -550f, 17450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
-                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDim", 9000f, 27000f);
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDim", -550f, 17450f);
             BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
-                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightVoid", 29000f, 47000f);
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightVoid", 19450f, 37450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
-                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimVoid", 29000f, 47000f);
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimVoid", 19450f, 37450f);
             // 2026-12-06 (build #186 — Martian Prime): the third
-            // gap — Void<->Mars (49000..67000), same recipe, so
+            // gap — Void<->Mars (39450..57450), same recipe, so
             // the 18,000 m between the Void and Mars space boxes
             // is not a featureless black stretch either.
             BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
-                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightMars", 49000f, 67000f);
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightMars", 39450f, 57450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
-                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimMars", 49000f, 67000f);
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimMars", 39450f, 57450f);
         }
 
         private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
@@ -1011,8 +1046,12 @@ namespace Groundfire
             {
                 // Uniform in the corridor box, resampled until at
                 // least 350 m off the flight lane (the lane is the
-                // line y 250, z 280 — the distance is the 2D
-                // distance in the y-z plane).
+                // line y 250, z SpaceCenterZ + 280 — the distance is
+                // the 2D distance in the y-z plane).
+                // 2026-12-07 (build #251): the lane z was hardcoded
+                // 280 — after the move it is SpaceCenterZ + 280 =
+                // 830, or the stars would be excluded from the OLD
+                // lane and could sit in the new flight path.
                 Vector3 centre;
                 do
                 {
@@ -1022,9 +1061,9 @@ namespace Groundfire
                         -1500f + (float)rng.NextDouble() * 3000f);
                 } while (Mathf.Sqrt(
                     (centre.y - 250f) * (centre.y - 250f)
-                    + (centre.z - 280f) * (centre.z - 280f)) < 350f);
+                    + (centre.z - (JumpGateSystem.SpaceCenterZ + 280f)) * (centre.z - (JumpGateSystem.SpaceCenterZ + 280f))) < 350f);
                 // Quad facing the flight lane (visible from it).
-                Vector3 normal = (new Vector3(centre.x, 250f, 280f) - centre).normalized;
+                Vector3 normal = (new Vector3(centre.x, 250f, JumpGateSystem.SpaceCenterZ + 280f) - centre).normalized;
                 Vector3 right = Vector3.Cross(Vector3.up, normal);
                 if (right.sqrMagnitude < 0.01f)
                 {
