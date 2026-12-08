@@ -1805,36 +1805,38 @@ namespace Groundfire
         /// <summary>2026-12-02 (galaxy map, build 20 — inter-world
         /// gate): the DEST row for this world's end of the
         /// inter-world link, named for where it goes — "Vossk
-        /// Gate" in Terran space, "Terran Gate" in Vossk space
+        /// Gate" in Terran space, "Eden Prime Gate" in Vossk space
         /// (one row, like the existing "Jumpgate" row, which is
         /// named for the gate that leaves the current zone).
         /// 2026-12-05 (build #145 — Void homeworld): the
         /// single-world form is the pair-A name (Terran ->
-        /// "Vossk Gate", Vossk -> "Terran Gate", Void -> "Vossk
-        /// Gate", Mars -> "Terran Gate") — the world-map edge
+        /// "Vossk Gate", Vossk -> "Eden Prime Gate", Void -> "Vossk
+        /// Gate", Mars -> "Eden Prime Gate") — the world-map edge
         /// marker and the radar use it, and Vossk's pair-A ring
         /// is the one the map marks.
         /// 2026-12-07 (build #230 — Jesse): Mars's pair-A ring
-        /// goes to Terran, so Mars -> "Terran Gate" (was
+        /// goes to Eden Prime, so Mars -> "Eden Prime Gate" (was
         /// "Vossk Gate" — the else branch's Terran answer
         /// leaked into Mars).
+        /// 2026-12-08 (build #259 — Jesse): the Terran world is
+        /// renamed Eden Prime, so the gate to it is "Eden Prime Gate".
         /// The per-pair form below names any pair.</summary>
         public static string InterWorldGateDestinationName(WorldId world)
         {
             return world == WorldId.Void ? "Vossk Gate"
-                : world == WorldId.Vossk ? "Terran Gate"
-                : world == WorldId.Mars ? "Terran Gate" : "Vossk Gate";
+                : world == WorldId.Vossk ? "Eden Prime Gate"
+                : world == WorldId.Mars ? "Eden Prime Gate" : "Vossk Gate";
         }
 
         /// <summary>2026-12-05 (build #145 — Void homeworld):
         /// the inter-world gate row's name for one pair, named
-        /// for the DESTINATION world — "Terran Gate",
+        /// for the DESTINATION world — "Eden Prime Gate",
         /// "Vossk Gate" or "Void Gate".</summary>
         public static string InterWorldGateDestinationNameForPair(WorldId from, WorldId to)
         {
             return to == WorldId.Void ? "Void Gate"
                 : to == WorldId.Vossk ? "Vossk Gate"
-                : to == WorldId.Mars ? "Mars Gate" : "Terran Gate";
+                : to == WorldId.Mars ? "Mars Gate" : "Eden Prime Gate";
         }
 
         /// <summary>2026-12-01 (Jesse): the mine exit as an
@@ -1864,7 +1866,7 @@ namespace Groundfire
             public bool IsInterWorldGate;
             // 2026-12-05 (build #145 — Void homeworld): the far
             // end of this inter-world row's link — which world
-            // the ring goes to. Vossk has two rings (Terran Gate
+            // the ring goes to. Vossk has two rings (Eden Prime Gate
             // / Void Gate), so the row must carry its pair; the
             // autopilot flies to the ring for (World,
             // InterWorldDestination). Meaningless for non-gate
@@ -2161,7 +2163,7 @@ namespace Groundfire
                 });
                 // 2026-12-02 (galaxy map, build 20 — inter-world
                 // gate): this world's end of the inter-world link
-                // ("Vossk Gate" in Terran space, "Terran Gate" in
+                // ("Vossk Gate" in Terran space, "Eden Prime Gate" in
                 // Vossk space). Space only, like the Jumpgate row
                 // above — the ring is only reachable in space, and
                 // the HUD marker follows from this same list.
@@ -2173,7 +2175,7 @@ namespace Groundfire
                 // row PER PAIR the current world participates in
                 // — Terran gets two ("Vossk Gate" then "Void
                 // Gate"), Void gets two ("Vossk Gate" then
-                // "Terran Gate"), Vossk gets two ("Terran Gate"
+                // "Eden Prime Gate"), Vossk gets two ("Eden Prime Gate"
                 // then "Void Gate"). The pair-A row is FIRST in
                 // every world (see the reorder below) — the
                 // world-map tap matches the FIRST IsInterWorldGate
@@ -3103,7 +3105,7 @@ namespace Groundfire
         /// 2026-12-05 (build #145 — Void homeworld): the row
         /// carries its pair (InterWorldDestination), so this
         /// flies to the right ring — the Vossk west ring for a
-        /// Terran Gate row, the east ring for a Void Gate row.
+        /// Eden Prime Gate row, the east ring for a Void Gate row.
         /// </summary>
         private void EngageInterWorldGate(AutopilotDestination destination)
         {

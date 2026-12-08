@@ -51,7 +51,10 @@ namespace Groundfire
             new HomeworldInfo
             {
                 Id = WorldId.Terran,
-                Name = "Terran Homeworld",
+                // 2026-12-08 (build #259 — Jesse): the Terran Home
+                // World is renamed "Eden Prime" — the display name
+                // only; WorldId, faction and offsets are unchanged.
+                Name = "Eden Prime",
                 Subtitle = "22 stations — land, sea, space, mine",
                 RowColor = new Color(0.12f, 0.14f, 0.18f, 0.85f),
                 AccentColor = new Color(0.85f, 0.82f, 0.75f, 1f),
@@ -101,7 +104,7 @@ namespace Groundfire
         {
             if (world == WorldId.Mars) return "Martian Prime Homeworld";
             if (world == WorldId.Void) return "Void Homeworld";
-            return world == WorldId.Vossk ? "Vossk Homeworld" : "Terran Homeworld";
+            return world == WorldId.Vossk ? "Vossk Homeworld" : "Eden Prime";
         }
 
         // --- the corridor ---
