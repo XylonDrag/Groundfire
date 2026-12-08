@@ -49,7 +49,9 @@ namespace Groundfire
     ///   colour-coded by category (town/station gold, gate cyan,
     ///   NPC white — hostile red, police blue — animal green,
     ///   traffic pale blue-grey, asteroid grey, space creature
-    ///   purple).
+    ///   purple, wingman bright green (build #262, Jesse — GoF2
+    ///   friendly green dots, plotted in land AND space since
+    ///   wingmen follow the player everywhere).
     /// - Refreshes every 0.2 s (the RefreshReadouts cadence), from
     ///   live game state only — no canned targets. Reuses pooled
     ///   blips/labels and caller-filled snapshot lists, so a
@@ -135,6 +137,12 @@ namespace Groundfire
         private static readonly Color TrafficColor = new Color(0.75f, 0.78f, 0.82f, 1f);
         private static readonly Color AsteroidColor = new Color(0.60f, 0.60f, 0.62f, 1f);
         private static readonly Color SpaceCreatureColor = new Color(0.70f, 0.45f, 1f, 1f);
+        // 2026-12-08 (build #262, Jesse): wingmen plot as friendly
+        // GREEN dots (GoF2 — "friendly green dots to any scanner"),
+        // distinct from neutral NPC white, hostile red, police blue
+        // and animal green. Brighter than the animal green above
+        // (0.25, 0.85, 0.30) so a wingman never reads as an animal.
+        private static readonly Color WingmanColor = new Color(0.15f, 1.00f, 0.35f, 1f);
         private static readonly Color ScopeLineColor = new Color(1f, 1f, 1f, 0.25f);
         private static readonly Color ScopeFrameColor = new Color(1f, 1f, 1f, 0.35f);
 
@@ -383,6 +391,12 @@ namespace Groundfire
             {
                 CollectLand(world);
             }
+            // 2026-12-08 (build #262, Jesse): wingmen plot in BOTH
+            // regimes — they follow the player everywhere (air /
+            // space / land / water surface), unlike NpcSpawner
+            // NPCs, which are atmosphere-bound and are NOT plotted
+            // in space (see CollectSpace).
+            CollectWingmen(playerPos);
 
             // Nearest first; the range filter then just walks off
             // the end of the sorted list.
@@ -706,6 +720,36 @@ namespace Groundfire
             {
                 AddContact(PrettyDrifterName(drifterSnapshots[i].Name),
                     drifterSnapshots[i].Position, SpaceCreatureColor, playerPos);
+            }
+        }
+
+        // 2026-12-08 (build #262, Jesse): wingmen plot as friendly
+        // GREEN dots (GoF2 — "friendly green dots to any scanner"),
+        // distinct from neutral (white), hostile (red) and police
+        // (blue) NPCs. Wingmen follow the player in every regime,
+        // so this runs in both the land and the space pass (called
+        // from Refresh, after CollectLand / CollectSpace). The live
+        // list comes from WingmanManager (Worker C):
+        // GetLiveWingmen() returns the live wingmen as NpcAI,
+        // modelled on NpcSpawner.GetLiveNpcs(). INTEGRATION POINT:
+        // if Worker C names the accessor differently, this is the
+        // one call to reconcile — the rest of this file only needs
+        // a Transform + position per live wingman.
+        private void CollectWingmen(Vector3 playerPos)
+        {
+            List<NpcAI> live = WingmanManager.GetLiveWingmen();
+            if (live == null)
+            {
+                return;
+            }
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI wingman = live[i];
+                if (wingman == null || wingman.transform == null)
+                {
+                    continue;
+                }
+                AddContact("Wingman", wingman.transform.position, WingmanColor, playerPos);
             }
         }
 

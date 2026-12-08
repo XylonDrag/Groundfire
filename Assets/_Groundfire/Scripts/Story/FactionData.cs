@@ -552,5 +552,144 @@ namespace Groundfire
                 default: return string.Empty;
             }
         }
+
+        // ---------- wingman names (2026-12-08, build #262) ----------
+        //
+        // GoF2 wingmen have names, and survivors keep them through
+        // save/load — so a bought wingman is auto-named from its
+        // race's list (WingmanStore.GenerateName picks an unused one).
+        // Where GoF2 has a lounge name pool for the race (LoungeNames,
+        // parsed from the GoF2 FHD OBB by build #261), the list is
+        // built from that pool verbatim — first + surname combos for
+        // races with surnames, first names only for Grey and Cyborgs
+        // (their pools have no surnames file). The five races with no
+        // GoF2 pool (Leonid, Voids, Ceti, Occular, Old Ones) get small
+        // plain Groundfire-side lists below — plausible names in the
+        // race's flavour, NOT GoF2-sourced and NOT lore claims.
+        // Lists are built once and cached (the combos run to a few
+        // hundred names per race — far above the 100-wingman cap, so
+        // GenerateName only falls back to a numbered suffix when a
+        // player buys 100 wingmen of one small-pool race).
+        private static string[][] wingmanNameCache;
+
+        /// <summary>Full names ("First Surname", or first name only
+        /// where the race has no surnames) for auto-naming wingmen of
+        /// a race. One list per SpeciesId, 12 species.</summary>
+        public static string[] WingmanNames(SpeciesId species)
+        {
+            if (wingmanNameCache == null)
+            {
+                wingmanNameCache = new string[SpeciesCount][];
+            }
+            int i = (int)species;
+            if (wingmanNameCache[i] != null)
+            {
+                return wingmanNameCache[i];
+            }
+            string[] names = BuildWingmanNames(species);
+            wingmanNameCache[i] = names;
+            return names;
+        }
+
+        private static string[] BuildWingmanNames(SpeciesId species)
+        {
+            switch (species)
+            {
+                case SpeciesId.Terrans:
+                    return CombineNames(JoinArrays(LoungeNames.TerranMaleFirst, LoungeNames.TerranFemaleFirst),
+                        LoungeNames.TerranSurnames);
+                case SpeciesId.Vossk:
+                    return CombineNames(LoungeNames.VosskFirst, LoungeNames.VosskSurnames);
+                case SpeciesId.Nivelians:
+                    return CombineNames(LoungeNames.NivelianFirst, LoungeNames.NivelianSurnames);
+                case SpeciesId.Grey:
+                    return LoungeNames.GreyFirst;
+                case SpeciesId.Octopod:
+                    return CombineNames(LoungeNames.MultipodFirst, LoungeNames.MultipodSurnames);
+                case SpeciesId.Bobolian:
+                    return CombineNames(LoungeNames.BobolianFirst, LoungeNames.BobolianSurnames);
+                case SpeciesId.Cyborgs:
+                    return LoungeNames.CyborgFirst;
+                case SpeciesId.Leonid:
+                    return LeonidWingmanNames;
+                case SpeciesId.Voids:
+                    return VoidsWingmanNames;
+                case SpeciesId.Ceti:
+                    return CetiWingmanNames;
+                case SpeciesId.Occular:
+                    return OccularWingmanNames;
+                case SpeciesId.OldOnes:
+                    return OldOnesWingmanNames;
+                default:
+                    return new string[0];
+            }
+        }
+
+        private static string[] JoinArrays(string[] a, string[] b)
+        {
+            string[] joined = new string[a.Length + b.Length];
+            for (int i = 0; i < a.Length; i++)
+            {
+                joined[i] = a[i];
+            }
+            for (int i = 0; i < b.Length; i++)
+            {
+                joined[a.Length + i] = b[i];
+            }
+            return joined;
+        }
+
+        private static string[] CombineNames(string[] first, string[] surnames)
+        {
+            string[] names = new string[first.Length * surnames.Length];
+            int n = 0;
+            for (int i = 0; i < first.Length; i++)
+            {
+                for (int j = 0; j < surnames.Length; j++)
+                {
+                    names[n++] = first[i] + " " + surnames[j];
+                }
+            }
+            return names;
+        }
+
+        // Plain Groundfire-side wingman names for the five races with
+        // no GoF2 name pool. Not GoF2-sourced, not lore — just
+        // plausible names in each race's flavour, so GenerateName has
+        // something to pick from.
+        private static readonly string[] LeonidWingmanNames = new string[]
+        {
+            "Aldric Mane", "Bram Roar", "Cassia Prowl", "Dmitri Fang",
+            "Elowen Whisker", "Fergus Talon", "Greta Pounce", "Henrik Stripe",
+            "Isolde Claw", "Jasper Mane", "Kira Roar", "Lars Prowl"
+        };
+
+        private static readonly string[] VoidsWingmanNames = new string[]
+        {
+            "Nyx Hollow", "Mira Shade", "Kael Rift", "Sable Wraith",
+            "Orin Null", "Lyra Umbra", "Dax Nether", "Iris Gloom",
+            "Thane Eclipse", "Wren Abyss", "Zara Dark", "Nox Veil"
+        };
+
+        private static readonly string[] CetiWingmanNames = new string[]
+        {
+            "Marin Tide", "Coral Finn", "Dorian Wave", "Selene Deep",
+            "Triton Bay", "Nerissa Reef", "Caspian Shore", "Delphine Current",
+            "Marina Swell", "Orca Blue", "Pearl Lagoon", "Sailor Cove"
+        };
+
+        private static readonly string[] OccularWingmanNames = new string[]
+        {
+            "Iris Lens", "Owen Sight", "Vera Focus", "Felix Gaze",
+            "Clara Vision", "Hugo Scope", "Mona Optic", "Rex Behold",
+            "Lena Watch", "Otto Peer", "Sana See", "Victor Look"
+        };
+
+        private static readonly string[] OldOnesWingmanNames = new string[]
+        {
+            "Aldous Prime", "Elena Elder", "Mordecai Ancient", "Sybil Old",
+            "Thaddeus First", "Agatha Dawn", "Cornelius Age", "Mabel Origin",
+            "Silas Before", "Ursula Early", "Nathaniel Alpha", "Prudence Omega"
+        };
     }
 }

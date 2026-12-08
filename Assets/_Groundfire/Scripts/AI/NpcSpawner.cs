@@ -485,6 +485,55 @@ namespace Groundfire
         // add up to AirNpcCount; keep them in sync.
         public const int RegularAirNpcCount = 50;
         public const int ExtraAirNpcCount = 100;
+        // 2026-12-08 (build #262 — wingmen, Jesse: purchase 3–100
+        // wingmen in the hangars). The wingman caps (settled range)
+        // and the live squad list. Wingmen are a SEPARATE population
+        // (design §6.2): they live in activeWingmen, modelled on
+        // activeSpaceNpcs / activeWaterNpcs, and are NOT counted in
+        // MaxActiveNpcs (200), which stays 200. They are global —
+        // they follow the player across worlds — so the list is
+        // static and world-independent (one squad, not one per
+        // world). Spawned by SpawnWingman below; owned by
+        // WingmanManager (lifecycle) + WingmanStore (roster).
+        public const int WingmanMaxOwned = 100;
+        public const int WingmanMinPurchase = 3;
+        public static List<WingmanRuntime> activeWingmen = new List<WingmanRuntime>();
+
+        /// <summary>Live wingmen right now (runtimes with a live
+        /// NpcAI). Read by WingmanManager.LiveCount and by the
+        /// ambient scale-down below.</summary>
+        public static int LiveWingmanCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < activeWingmen.Count; i++)
+                {
+                    if (activeWingmen[i] != null && activeWingmen[i].alive
+                        && activeWingmen[i].ai != null)
+                    {
+                        count++;
+                    }
+                }
+                return count;
+            }
+        }
+
+        /// <summary>2026-12-08 (build #262 §6.2(c), PROPOSAL):
+        /// ambient scale-down. The effective extra-air count is
+        /// max(0, 100 − live wingmen), so live wingmen + extra air
+        /// never exceed 100. ExtraAirNpcCount itself stays 100 (the
+        /// field is the design cap); this is the RUNTIME effective
+        /// count, enforced at spawn time in SpawnExtraAirNpc (both
+        /// the initial seeding and the 20 s respawn top-up flow
+        /// through there). As extra-air NPCs die while a full squad
+        /// is live they are not replaced, so the air+land total
+        /// drifts back toward 200 — the squad trades ambient
+        /// traffic for the player's own wingmen.</summary>
+        public static int EffectiveExtraAirNpcCount
+        {
+            get { return Mathf.Max(0, ExtraAirNpcCount - LiveWingmanCount); }
+        }
         // 2026-12-03 (build #74, Jesse — drive-only NPCs): 12 more
         // per world on top of the 20 + 20 — ground vehicles that
         // NEVER fly: 8 follow the road network (any of the 10 road
@@ -1047,6 +1096,24 @@ namespace Groundfire
                 return;
             }
             garageHidden = hidden;
+            // 2026-12-08 (build #262 — wingmen): the garage open /
+            // close IS the hangar dock / exit — dock the squad when
+            // the player docks (despawn, keep the roster), launch it
+            // in Formation when the player leaves. Only the current
+            // world's spawner fires it (SetGarageHiddenAll calls
+            // every world's spawner; the squad is global, so one
+            // launch / dock is enough). Both calls are idempotent.
+            if (World == GameManager.CurrentWorld)
+            {
+                if (hidden)
+                {
+                    WingmanManager.DockWingmen();
+                }
+                else
+                {
+                    WingmanManager.LaunchWingmen();
+                }
+            }
             if (hidden)
             {
                 PruneActive();
@@ -1953,6 +2020,17 @@ namespace Groundfire
         /// </summary>
         public GameObject SpawnExtraAirNpc(bool isStunt = false)
         {
+            // 2026-12-08 (build #262 §6.2(c)): ambient scale-down —
+            // an extra-air slot only spawns while the live extra-air
+            // count is below the effective count (100 − live
+            // wingmen). Gates both the initial seeding and the 20 s
+            // respawn top-up (both flow through here); the initial
+            // queue treats this as at-cap (see the atCap branch),
+            // so a gated entry is dropped, not retried forever.
+            if (extraNeutralAir.Count >= EffectiveExtraAirNpcCount)
+            {
+                return null;
+            }
             GameObject npcObject = SpawnOne(true, isStunt);
             if (npcObject == null)
             {
@@ -1962,6 +2040,97 @@ namespace Groundfire
             if (npcAI != null)
             {
                 extraNeutralAir.Add(npcAI);
+            }
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #262 — wingmen, Jesse: GoF2-style
+        /// wingmen): spawn one owned wingman in Formation around the
+        /// player, reusing the ship-spawn machinery (VehicleBuilder +
+        /// NpcAI.Setup, like SpawnSpaceNpc) — NOT the roam manifests.
+        /// Wingmen live in activeWingmen, a separate population: they
+        /// are NEVER counted in MaxActiveNpcs (200), never in the
+        /// air+land lists, never in the respawn queue, and never
+        /// subject to the raider roll. The five GoF2 orders the squad
+        /// obeys (WingmanManager.CurrentOrder) are "Fire at will",
+        /// "Attack my target", "Secure next waypoint",
+        /// "Use EMP blaster" and "Use Laser" (the last two are the
+        /// gun toggle, WingmanManager.CurrentGun — one shows at a
+        /// time). A submarine ship (204–214) spawns as a water NPC so it can
+        /// dive with the player; every other ship spawns as a flyer.
+        /// Returns null when the vehicle could not be built.
+        /// </summary>
+        public GameObject SpawnWingman(WingmanRuntime runtime)
+        {
+            if (runtime == null || runtime.data == null)
+            {
+                return null;
+            }
+            VehicleId id = runtime.data.shipId;
+            bool isSub = (int)id >= 204 && (int)id <= 214;
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for wingman vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            // 2026-12-08 (build #260): Grey / Leonid shade tint —
+            // before Setup / ApplyDarkGlow, so the dark-glow clones
+            // inherit the tint. No-op outside Grey / Leonid.
+            ApplyWorldShadeTint(npcObject, id);
+
+            npcObject.name = "NPC_Wingman_" + id.ToString() + "_" + runtime.rosterIndex;
+            Vector3 playerPos = PlayerPosition();
+            Vector3 playerFwd = Vector3.forward;
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.PlayerVehicle != null)
+            {
+                playerFwd = gm.PlayerVehicle.transform.forward;
+            }
+            Vector3 spawnPosition = WingmanManager.FormationSlotFor(
+                runtime.rosterIndex, playerPos, playerFwd, 10f);
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            // 2026-11-30 (Jesse): NPC hull comes from the source
+            // games (NpcAI.HullForNpcVehicle — GoF2 / source-game
+            // hull, else the 3000 fallback), never from the player's
+            // weapon damage. The chosen ship's hull / armour / speed /
+            // handling apply (design §3.2); the guns do not vary by
+            // ship — lasers + EMP only (NpcAI wingman mode).
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, !isSub, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth,
+                isWater: isSub);
+            npcAI.OwningSpawner = this;
+            npcAI.MarkWingman(runtime);
+            // 2026-12-06 (build #191): dark glow — visible in
+            // space and at night, off by day (NpcDarkGlow).
+            npcAI.ApplyDarkGlow(World);
+            runtime.ai = npcAI;
+            runtime.alive = true;
+            activeWingmen.Add(runtime);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
             }
             return npcObject;
         }
@@ -3238,6 +3407,14 @@ namespace Groundfire
                 else if (entry.IsSpace)
                 {
                     atCap = ActiveSpaceNpcs >= SpaceNpcCap;
+                }
+                else if (entry.IsExtraNeutralAir)
+                {
+                    // 2026-12-08 (build #262 §6.2(c)): an extra-air
+                    // entry gated by the ambient scale-down (live
+                    // wingmen + extra air ≤ 100) is at-cap — drop
+                    // it, do not retry it 3 times.
+                    atCap = extraNeutralAir.Count >= EffectiveExtraAirNpcCount;
                 }
                 else
                 {

@@ -38,12 +38,17 @@ namespace Groundfire
 
         /// <summary>Wingman hire price (PROPOSAL — the design sets no
         /// price; 5,000 matches build #262's proposed flat wingman
-        /// price). Wingman flight itself is build #262's system; #261
-        /// records the hire and the remaining time.</summary>
+        /// price, WingmanStore.HireFeePerWingman). Build #262: the
+        /// lounge hire charges this price through WingmanStore as
+        /// permanent ownership — the 10-minute contract
+        /// (WingmanHireSeconds) is a GoF2 rule, not adopted.</summary>
         public const int WingmanHirePrice = 5000;
 
         /// <summary>Wingman hire duration (GoF2 rule, design §3.3):
-        /// 10 minutes of active flight time.</summary>
+        /// 10 minutes of active flight time. Build #262: NOT adopted
+        /// — Groundfire wingmen are permanent ownership, and no hire
+        /// records this value any more. Retained for the #261 save
+        /// shape only.</summary>
         public const float WingmanHireSeconds = 600f;
 
         /// <summary>The six Kaamo special ships (design §3.3 — the
@@ -1015,14 +1020,28 @@ namespace Groundfire
 
         /// <summary>Hired wingmen (persisted through save/load per the
         /// GoF2 rule). The countdown + in-flight behaviour is build
-        /// #262's wingman system; #261 records the hire.</summary>
+        /// #262's wingman system; #261 records the hire.
+        ///
+        /// Build #262 SUPERSEDED this path: lounge hires now go
+        /// through WingmanStore.HireFromLounge as permanent ownership
+        /// (no 10-minute timer — the timer is a GoF2 rule, not
+        /// adopted), recorded in SaveData.ownedWingmen. This list and
+        /// HireWingman below are retained, uncalled, so #261's save
+        /// shape (SaveData.loungeWingmen) still deserialises — do NOT
+        /// call HireWingman for a new hire.</summary>
         public static List<LoungeWingmanSave> HiredWingmen
         {
             get { return hiredWingmen; }
         }
 
         /// <summary>Hire a wingman (charges nothing here — the caller
-        /// spends the credits first, then records the hire).</summary>
+        /// spends the credits first, then records the hire).
+        ///
+        /// Build #262 SUPERSEDED: no longer called by the lounge UI
+        /// (LoungeUI now calls WingmanStore.HireFromLounge). Retained
+        /// only so the #261 save shape stays intact; a hire recorded
+        /// here would live in a second roster with a 600-second
+        /// contract timer, which build #262 does not adopt.</summary>
         public static void HireWingman(string name, LoungeVoiceRace race)
         {
             EnsureSaveHooks();

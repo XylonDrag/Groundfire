@@ -58,7 +58,9 @@ namespace Groundfire
         // labels array below is positional). Never insert a tab
         // in the middle — the indices are stored nowhere, but the
         // order is the UI order and reordering would shuffle it.
-        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge }
+        // 2026-12-08 (build #262 — wingmen store, Jesse): WINGMEN
+        // is appended after LOUNGE the same way — the 12th tab.
+        private enum GarageTab { Vehicles, Repair, Upgrades, Refuel, Trading, Missions, Mods, Weapons, Equipment, Paint, Lounge, Wingmen }
 
         private enum UpgradeKind { Engine, Armor, Cargo }
 
@@ -171,6 +173,22 @@ namespace Groundfire
         // selected save slot (0..9, shown as 1..10). Survives tab
         // rebuilds; the slot row highlights it.
         private int paintSelectedSaveSlot;
+
+        // 2026-12-08 (build #262 — wingmen store, Jesse): the
+        // Wingmen tab's purchase state. Survives tab rebuilds (a
+        // tap rebuilds the tab); reset by OpenGarage like the
+        // other filters. Squad-uniform picks: one race + one ship
+        // per purchase — the design's per-wingman pick (§3.3) would
+        // need up to 100 race+ship pickers in one scrolling list,
+        // which the existing row patterns cannot carry, so every
+        // wingman in a purchase flies the picked ship; the
+        // BuyWingmen list is built by repeating that pick.
+        // wingmanSelectedShip is corrected to the selected race's
+        // first eligible ship on every tab build (ShowWingmenTab),
+        // so the Duster default below never survives a render.
+        private int wingmanBuyQty = 3;
+        private SpeciesId wingmanSelectedRace = SpeciesId.Terrans;
+        private VehicleId wingmanSelectedShip = VehicleId.Duster;
 
         // 2026-12-01 (Jesse): ship stats panel — true while the
         // SHIP STATS panel is open on the Vehicles tab (ShowVehiclesTab
@@ -379,6 +397,13 @@ namespace Groundfire
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
             selectedTradingCategory = null;
+            // 2026-12-08 (build #262 — wingmen store): every
+            // garage visit starts a fresh squad pick — a half-built
+            // pick from the last visit never survives into the
+            // next one.
+            wingmanBuyQty = 3;
+            wingmanSelectedRace = SpeciesId.Terrans;
+            wingmanSelectedShip = VehicleId.Duster;
             // 2026-12-02 (Jesse, build #33): every garage visit
             // starts in the normal split view.
             SetFullScreen(false);
@@ -740,7 +765,13 @@ namespace Groundfire
             // appended last, matching the enum) — ~50 px each at
             // font 18; "Lounge" (6 chars) fits the same way "Repair"
             // does. The HorizontalLayoutGroup shrinks them evenly.
-            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint", "Lounge" };
+            // 2026-12-08 (build #262): twelve tabs now (WINGMEN
+            // appended last, matching the enum) — ~44 px each at
+            // font 18. "Wingmen" (7 chars) is the longest label;
+            // it may clip a pixel at the narrowest widths, the
+            // same way the 6-char labels sit tight — the row
+            // shrinks them evenly and no tab overlaps another.
+            string[] labels = new string[] { "Vehicles", "Repair", "Upgrades", "Refuel", "Trading", "Missions", "Mods", "Weapons", "Equip", "Paint", "Lounge", "Wingmen" };
             for (int i = 0; i < labels.Length; i++)
             {
                 GarageTab tab = (GarageTab)i;
@@ -2038,6 +2069,9 @@ namespace Groundfire
                     break;
                 case GarageTab.Lounge:
                     ShowLoungeTab();
+                    break;
+                case GarageTab.Wingmen:
+                    ShowWingmenTab();
                     break;
             }
             // 2026-11-29 fix3: force the new content to lay out and
@@ -4033,6 +4067,295 @@ namespace Groundfire
             ClearContent();
             AudioManager.PlayLoungeAmbience();
             LoungeUI.BuildPanel(contentRoot, currentTown, this);
+        }
+
+        // 2026-12-08 (build #262 — wingmen store, Jesse):
+        // WINGMEN tab. Hire a squad of 3–100 wingmen (squad-uniform:
+        // one race + one ship per purchase), see the owned roster,
+        // dismiss wingmen, and respawn dead ones for the settled
+        // 2,500 cr fee (paid immediately, the wingman rejoins the
+        // formation right away — WingmanManager.RespawnWingman).
+        // Prices, eligibility and the roster live in WingmanStore
+        // (Worker A); the live squad lives in WingmanManager
+        // (Worker C). This tab only presents them and calls them —
+        // it never deducts credits itself (WingmanStore.BuyWingmen
+        // owns the credits check + the save, like every other
+        // garage buy path). Present in every hangar (the tab row
+        // is built once for the garage, and every town opens the
+        // same garage — the every-world rule).
+        private void ShowWingmenTab()
+        {
+            ClearContent();
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                AddInfoRow("Game data is not available yet.");
+                return;
+            }
+
+            int owned = WingmanStore.OwnedCount;
+            int headroom = WingmanStore.Headroom;
+            int fee = WingmanStore.HireFeePerWingman;
+            int maxQty = Mathf.Max(0, headroom);
+            wingmanBuyQty = Mathf.Clamp(wingmanBuyQty, 3, Mathf.Max(3, maxQty));
+
+            AddInfoRow("Wingmen for hire — " + fee + " cr each. You own " + owned
+                + " / 100. A purchase hires one squad of 3–100 wingmen; every wingman in the squad flies the ship picked below.");
+            if (headroom < 3)
+            {
+                AddInfoRow("Only " + headroom + " roster slot" + (headroom == 1 ? "" : "s")
+                    + " left — a squad needs at least 3 free slots. Dismiss a wingman below to hire more.");
+            }
+
+            // Race picker — all 12 species (WingmanStore.WingmanRaces).
+            // One tap row per race, trading-tab pattern: the whole row
+            // is the button, the picked race is highlighted.
+            AddInfoRow("RACE — tap to pick (all 12 species):");
+            List<SpeciesId> races = WingmanStore.WingmanRaces;
+            if (races != null)
+            {
+                foreach (SpeciesId race in races)
+                {
+                    SpeciesId rowRace = race;
+                    GameObject rowGO = AddRow(56f);
+                    Button rowButton = rowGO.AddComponent<Button>();
+                    rowButton.colors = ButtonColorBlock(rowColor);
+                    rowButton.onClick.AddListener(delegate { OnWingmanRacePicked(rowRace); });
+                    Image rowImage = rowGO.GetComponent<Image>();
+                    if (rowImage != null && rowRace == wingmanSelectedRace)
+                    {
+                        rowImage.color = rowSelectedColor;
+                    }
+                    Text info = CreateText(rowGO.transform, FactionData.SpeciesName(rowRace), 20, textColor, TextAnchor.MiddleLeft);
+                    LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+                    infoSize.flexibleWidth = 1f;
+                }
+            }
+
+            // Ship picker — the selected race's eligible ships
+            // (WingmanStore.EligibleShipsForRace). The picked ship is
+            // re-validated here: a race change (or a stale pick) falls
+            // back to the race's first eligible ship.
+            AddInfoRow("SHIP — tap to pick (the race's eligible ships):");
+            List<VehicleId> ships = WingmanStore.EligibleShipsForRace(wingmanSelectedRace);
+            if (ships == null)
+            {
+                ships = new List<VehicleId>();
+            }
+            if (ships.Count > 0 && !ships.Contains(wingmanSelectedShip))
+            {
+                wingmanSelectedShip = ships[0];
+            }
+            foreach (VehicleId ship in ships)
+            {
+                VehicleId rowShip = ship;
+                GameObject rowGO = AddRow(56f);
+                Button rowButton = rowGO.AddComponent<Button>();
+                rowButton.colors = ButtonColorBlock(rowColor);
+                rowButton.onClick.AddListener(delegate
+                {
+                    wingmanSelectedShip = rowShip;
+                    RefreshTabPreservingScroll();
+                });
+                Image rowImage = rowGO.GetComponent<Image>();
+                if (rowImage != null && rowShip == wingmanSelectedShip)
+                {
+                    rowImage.color = rowSelectedColor;
+                }
+                Text info = CreateText(rowGO.transform, VehicleData.Get(rowShip).DisplayName, 20, textColor, TextAnchor.MiddleLeft);
+                LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+            }
+            if (ships.Count == 0)
+            {
+                AddInfoRow("No eligible ship for this race — pick another race.");
+            }
+
+            // Ship eligibility, in the player's words (GoF2 rules,
+            // relaxed where a ban would empty a race — design §3.2):
+            // Grey wingmen fly the Vol Noor (Gof2VolNoor), the Grey
+            // race's only ship; Leonid wingmen fly the Draaken;
+            // Vossk wingmen fly Vossk ships; the shipless races fly
+            // Pirate ships, the GoF2 fallback for races with no ship
+            // of their own.
+            AddInfoRow("Grey wingmen fly the Vol Noor (Gof2VolNoor); Leonid wingmen fly the Draaken; Vossk wingmen fly Vossk ships.");
+            AddInfoRow("Octopod, Bobolian, Ceti, Occular, Old Ones and Cyborgs wingmen fly Pirate ships (GoF2 fallback).");
+
+            // Quantity stepper 3–100, clamped to the remaining
+            // headroom (100 − owned). Same − / + pattern as the
+            // filter-row toggles; 10 px gaps from the row layout.
+            GameObject qtyRowGO = AddRow(76f);
+            Text qtyLabel = CreateText(qtyRowGO.transform, "Squad size:", 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement qtyLabelSize = qtyLabel.gameObject.AddComponent<LayoutElement>();
+            qtyLabelSize.flexibleWidth = 1f;
+            Button minusButton = CreateButton(qtyRowGO.transform, "-", 24, buttonNormal, delegate
+            {
+                wingmanBuyQty = Mathf.Max(3, wingmanBuyQty - 1);
+                RefreshTabPreservingScroll();
+            });
+            AddFixedSize(minusButton.gameObject, 64f, 64f);
+            minusButton.interactable = wingmanBuyQty > 3;
+            Text qtyText = CreateText(qtyRowGO.transform, wingmanBuyQty.ToString(), 24, textColor, TextAnchor.MiddleCenter);
+            AddFixedSize(qtyText.gameObject, 80f, 64f);
+            Button plusButton = CreateButton(qtyRowGO.transform, "+", 24, buttonNormal, delegate
+            {
+                wingmanBuyQty = Mathf.Min(Mathf.Max(3, maxQty), wingmanBuyQty + 1);
+                RefreshTabPreservingScroll();
+            });
+            AddFixedSize(plusButton.gameObject, 64f, 64f);
+            plusButton.interactable = maxQty >= 3 && wingmanBuyQty < maxQty;
+
+            // Total price + BUY. The price comes from the store
+            // (WingmanStore.TotalPrice); the buy goes through the
+            // store too (WingmanStore.BuyWingmen) — the credits
+            // check here only gates the button, like every other
+            // garage buy row.
+            long total = WingmanStore.TotalPrice(wingmanBuyQty);
+            GameObject buyRowGO = AddRow(76f);
+            Text totalText = CreateText(buyRowGO.transform, "Total: " + total + " cr (" + wingmanBuyQty + " × " + fee + " cr)", 20, textColor, TextAnchor.MiddleLeft);
+            LayoutElement totalSize = totalText.gameObject.AddComponent<LayoutElement>();
+            totalSize.flexibleWidth = 1f;
+            Button buyButton = CreateButton(buyRowGO.transform, "BUY", 22, buyColor, OnWingmanBuyClicked);
+            AddFixedSize(buyButton.gameObject, 200f, 64f);
+            buyButton.interactable = headroom >= 3 && wingmanBuyQty >= 3 && wingmanBuyQty <= headroom
+                && ships.Count > 0 && WingmanStore.CanBuy(wingmanBuyQty)
+                && gameManager.Credits >= total;
+
+            // Owned roster — one row per wingman: race, ship, name,
+            // alive/dead state, plus DISMISS (free, no refund) and,
+            // for dead wingmen only, RESPAWN for the 2,500 cr fee.
+            List<WingmanSaveData> roster = ReadWingmanRoster();
+            AddInfoRow("YOUR WINGMEN — " + roster.Count + " / 100");
+            if (roster.Count == 0)
+            {
+                AddInfoRow("No wingmen hired yet. Pick a race and a ship above, set the squad size, and tap BUY.");
+            }
+            for (int i = 0; i < roster.Count; i++)
+            {
+                WingmanSaveData wingman = roster[i];
+                int index = i;
+                string name = string.IsNullOrEmpty(wingman.name) ? "Wingman " + (i + 1) : wingman.name;
+                string state = wingman.alive ? "ALIVE" : "DEAD";
+                string label = name + " — " + FactionData.SpeciesName(wingman.race)
+                    + " — " + VehicleData.Get(wingman.shipId).DisplayName + " — " + state;
+                GameObject rowGO = AddRow(76f);
+                Text info = CreateText(rowGO.transform, label, 18, wingman.alive ? textColor : mutedColor, TextAnchor.MiddleLeft);
+                LayoutElement infoSize = info.gameObject.AddComponent<LayoutElement>();
+                infoSize.flexibleWidth = 1f;
+                if (!wingman.alive)
+                {
+                    // Respawn — 2,500 cr, paid immediately on payment,
+                    // the wingman rejoins the formation right away
+                    // (the settled rule, design §4.6).
+                    Button respawnButton = CreateButton(rowGO.transform, "RESPAWN — " + WingmanStore.RespawnFee + " cr", 18, buyColor, delegate { OnWingmanRespawnClicked(index); });
+                    AddFixedSize(respawnButton.gameObject, 230f, 56f);
+                    respawnButton.interactable = gameManager.Credits >= WingmanStore.RespawnFee;
+                }
+                Button dismissButton = CreateButton(rowGO.transform, "DISMISS", 18, buttonNormal, delegate { OnWingmanDismissClicked(index); });
+                AddFixedSize(dismissButton.gameObject, 130f, 56f);
+            }
+        }
+
+        // 2026-12-08 (build #262): the owned-wingman roster for
+        // this tab. The live roster is the save list
+        // (SaveData.ownedWingmen) — GameManager.BuildSaveData
+        // assembles it from WingmanStore on every call (the same
+        // path a save writes), so reading it here always shows the
+        // current roster, including purchases made this visit.
+        // Worker A wires ownedWingmen into BuildSaveData; until
+        // then this reads an empty list, never a stale one.
+        private List<WingmanSaveData> ReadWingmanRoster()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return new List<WingmanSaveData>();
+            }
+            SaveData data = gameManager.BuildSaveData();
+            if (data == null || data.ownedWingmen == null)
+            {
+                return new List<WingmanSaveData>();
+            }
+            return data.ownedWingmen;
+        }
+
+        private void OnWingmanRacePicked(SpeciesId race)
+        {
+            wingmanSelectedRace = race;
+            // A new race means a new ship list — the old pick may
+            // not be eligible here, so fall back to the race's
+            // first eligible ship (ShowWingmenTab re-validates too).
+            List<VehicleId> ships = WingmanStore.EligibleShipsForRace(race);
+            if (ships != null && ships.Count > 0 && !ships.Contains(wingmanSelectedShip))
+            {
+                wingmanSelectedShip = ships[0];
+            }
+            RefreshTabPreservingScroll();
+        }
+
+        // 2026-12-08 (build #262): squad-uniform purchase — every
+        // wingman in this purchase gets the same race + ship (the
+        // design's per-wingman pick, §3.3, is not built: up to 100
+        // race+ship pickers do not fit this tab's row patterns).
+        // The picks list is built by repeating the one pick.
+        private void OnWingmanBuyClicked()
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return;
+            }
+            int qty = wingmanBuyQty;
+            int ownedBefore = WingmanStore.OwnedCount;
+            List<(SpeciesId race, VehicleId ship)> picks = new List<(SpeciesId race, VehicleId ship)>();
+            for (int i = 0; i < qty; i++)
+            {
+                picks.Add((wingmanSelectedRace, wingmanSelectedShip));
+            }
+            WingmanStore.BuyWingmen(qty, picks);
+            int hired = WingmanStore.OwnedCount - ownedBefore;
+            if (hired > 0)
+            {
+                ShowMessage("Hired " + hired + " " + FactionData.SpeciesName(wingmanSelectedRace)
+                    + " wingmen flying the " + VehicleData.Get(wingmanSelectedShip).DisplayName + ".");
+            }
+            else
+            {
+                ShowMessage("Could not hire wingmen — check credits and free roster slots.");
+            }
+            RefreshTabPreservingScroll();
+        }
+
+        // 2026-12-08 (build #262): dismiss a wingman — free, no
+        // refund (the design's proposal, §2.2). Frees a roster slot.
+        private void OnWingmanDismissClicked(int rosterIndex)
+        {
+            WingmanStore.DismissWingman(rosterIndex);
+            ShowMessage("Wingman dismissed (no refund).");
+            RefreshTabPreservingScroll();
+        }
+
+        // 2026-12-08 (build #262): respawn a dead wingman for the
+        // settled 2,500 cr fee — paid immediately on payment, the
+        // wingman rejoins the formation right away (design §4.6).
+        // WingmanManager.RespawnWingman charges + respawns; a false
+        // return means it could not (credits or a stale index).
+        private void OnWingmanRespawnClicked(int rosterIndex)
+        {
+            GameManager gameManager = GameManager.Instance;
+            if (gameManager == null)
+            {
+                return;
+            }
+            if (WingmanManager.RespawnWingman(rosterIndex))
+            {
+                ShowMessage("Wingman respawned for " + WingmanStore.RespawnFee + " cr — back in formation.");
+            }
+            else
+            {
+                ShowMessage("Could not respawn that wingman — check credits.");
+            }
+            RefreshTabPreservingScroll();
         }
 
         private void AddPaintSlotRow(string label, int slot, Color color)

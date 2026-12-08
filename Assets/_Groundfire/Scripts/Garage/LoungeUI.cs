@@ -268,16 +268,21 @@ namespace Groundfire
             {
                 case LoungeOfferKind.Wingman:
                 {
-                    if (GameManager.Instance != null && GameManager.Instance.SpendCredits(agent.OfferPrice))
+                    // Build #262: the lounge hire goes through
+                    // WingmanStore so there is ONE roster — permanent
+                    // ownership (no 10-minute timer), charged at
+                    // WingmanHirePrice, capped at 100 owned. The store
+                    // reports the outcome; this method only shows it.
+                    string hireMessage;
+                    if (WingmanStore.HireFromLounge(agent, out hireMessage))
                     {
-                        LoungeAgents.HireWingman(agent.Name, agent.VoiceRace);
                         PlayConfirmBark(agent);
-                        garage.ShowMessage(agent.Name + " hired as a wingman.");
+                        garage.ShowMessage(hireMessage);
                         garage.RefreshTab();
                     }
                     else
                     {
-                        garage.ShowMessage("Not enough credits to hire " + agent.Name + ".");
+                        garage.ShowMessage(hireMessage);
                     }
                     break;
                 }

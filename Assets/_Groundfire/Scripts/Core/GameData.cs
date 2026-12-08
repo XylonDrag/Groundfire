@@ -164,6 +164,12 @@ namespace Groundfire
     /// system; #261 records the hire and the remaining time).
     /// voiceRace is the LoungeAgents.LoungeVoiceRace int, so the
     /// wingman's greeting voice survives save/load.
+    ///
+    /// Build #262 SUPERSEDES this for lounge hires: the lounge now
+    /// hires through WingmanStore (permanent ownership, no 10-minute
+    /// timer — the timer is a GoF2 rule, not adopted), recorded as
+    /// WingmanSaveData in SaveData.ownedWingmen. This type stays so
+    /// old saves still deserialise.
     /// </summary>
     [Serializable]
     public class LoungeWingmanSave
@@ -171,6 +177,26 @@ namespace Groundfire
         public string name;
         public int voiceRace;
         public float remainingSeconds;
+    }
+
+    /// <summary>
+    /// One owned wingman (2026-12-08, build #262 — wingmen store in
+    /// the hangars, Jesse: purchase 3–100 wingmen, any race and/or
+    /// ships). Race + ship are the player's picks (design §3);
+    /// name is auto-generated per race at purchase (GoF2 wingmen
+    /// have names — survivors keep names through save/load); alive
+    /// tracks whether the wingman is currently live (false =
+    /// destroyed, awaiting respawn for the fee, design §4.6).
+    /// Owned by WingmanStore; persisted via the GameManager save
+    /// hooks (same pattern as LoungeAgents).
+    /// </summary>
+    [Serializable]
+    public class WingmanSaveData
+    {
+        public SpeciesId race;
+        public VehicleId shipId;
+        public string name;
+        public bool alive = true;
     }
 
     /// <summary>
@@ -329,5 +355,17 @@ namespace Groundfire
         // Save version is NOT bumped.
         public List<LoungeWingmanSave> loungeWingmen = new List<LoungeWingmanSave>();
         public List<LoungeHangarSave> loungeHangars = new List<LoungeHangarSave>();
+
+        // Wingmen store (2026-12-08, build #262, Jesse: purchase
+        // 3–100 wingmen in the hangars, any race and/or ships).
+        // One entry per owned wingman (see WingmanSaveData); the
+        // roster is per-save, not per-world, and wingmen are NOT
+        // vehicles in ownedVehicles. Owned by WingmanStore, which
+        // copies its in-memory roster into this field via the
+        // GameManager save hooks. Additive — old saves have no
+        // entry, JsonUtility leaves the field as the initializer
+        // (empty list = no wingmen owned). Save version is NOT
+        // bumped.
+        public List<WingmanSaveData> ownedWingmen = new List<WingmanSaveData>();
     }
 }

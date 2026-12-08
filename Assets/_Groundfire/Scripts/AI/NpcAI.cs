@@ -751,6 +751,63 @@ namespace Groundfire
         /// </summary>
         public bool IsMoonNpc { get; private set; }
         public bool IsHostile { get { return wasHostile || IsPolice; } }
+
+        // 2026-12-08 (build #262 — GoF2-style wingmen): wingman mode.
+        // A wingman is the player's own squad, not ambient traffic: it
+        // flies in Formation around the player (UpdateWingman), never
+        // roams / patrols, never scans randomly (it only engages the
+        // player's lock, ships hostile to the player, or its ordered
+        // target), never retaliates when shot by the player (OnHit),
+        // and reports its death to WingmanManager, not the spawner
+        // (Die). MarkWingman is called by NpcSpawner.SpawnWingman
+        // right after Setup.
+        public bool IsWingman { get; private set; }
+        public WingmanRuntime Wingman { get; set; }
+        private bool wingmanIsSubmarine;
+        private NpcAI wingmanTarget;
+        private float wingmanScanTimer;
+        // EMP paralyze (wingman guns, design §4.3): seconds left
+        // frozen. Set by ApplyEmpParalyze; Update freezes the NPC
+        // while it runs — no movement, no firing, no state change.
+        private float empParalyzeTimer;
+        // Lighter wingman update (design §6.2(a)): the hostile scan
+        // runs on a staggered timer, not every frame.
+        private const float WingmanScanRange = 200f;
+        private const float WingmanScanInterval = 0.5f;
+        private const float EmpParalyzeSeconds = 3f;
+        private const float WingmanFormationHeight = 10f;
+        private const float WingmanLandCoverHeight = 30f;
+        private const float WingmanWaypointArriveDistance = 30f;
+
+        /// <summary>Mark this NPC as a wingman of the given runtime.
+        /// Called by NpcSpawner.SpawnWingman right after Setup (so
+        /// Vehicle / marker / tracer already exist).</summary>
+        public void MarkWingman(WingmanRuntime runtime)
+        {
+            IsWingman = true;
+            Wingman = runtime;
+            wingmanIsSubmarine = (int)Vehicle >= 204 && (int)Vehicle <= 214;
+            CurrentState = NpcState.Wander;
+            // Friendly green dot (GoF2 §1.3): green marker + green
+            // tracer, distinct from neutral cyan and hostile red.
+            // UpdateMarker never recolors, so this survives.
+            if (markerMaterial != null)
+            {
+                RaiderAI.SetFlatColor(markerMaterial, new Color(0.1f, 0.9f, 0.2f));
+            }
+            if (tracerMaterial != null)
+            {
+                RaiderAI.SetFlatColor(tracerMaterial, new Color(0.3f, 1f, 0.4f));
+            }
+        }
+
+        /// <summary>Paralyze this NPC for `seconds` (wingman EMP
+        /// blaster, design §4.3): frozen, no hull damage. A second
+        /// hit refreshes the timer, never shortens it.</summary>
+        public void ApplyEmpParalyze(float seconds)
+        {
+            empParalyzeTimer = Mathf.Max(empParalyzeTimer, seconds);
+        }
         /// <summary>
         /// 2026-12-04 (build #112): the hostile this NPC is
         /// currently defending the player against (Defend state),
@@ -1507,6 +1564,19 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #262, GoF2 §1.3): a wingman shot by
+            // the player never returns fire nor turns hostile — no
+            // provoke count, no BecomeHostile, no police call, no
+            // world retaliation. Damage still applies through the
+            // health pools (the player CAN destroy their own
+            // wingman); the standing cost lands in Die, as for a
+            // neutral.
+            if (IsWingman)
+            {
+                SyncHealth();
+                return;
+            }
+
             // Police and pre-hostile raiders arrive hostile: hits only damage them.
             // 2026-12-02 (build #46): practice targets too — a dummy
             // never provokes, never turns hostile, never heals to a
@@ -1967,6 +2037,19 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #262): EMP paralyze — frozen solid
+            // while the timer runs: no movement, no firing, no state
+            // change. In-flight shots still resolve (they were fired
+            // before the paralyze landed).
+            if (empParalyzeTimer > 0f)
+            {
+                empParalyzeTimer -= dt;
+                SyncHealth();
+                ResolvePendingShots();
+                UpdateMarker(dt);
+                return;
+            }
+
             if (playerTransform == null)
             {
                 reacquireTimer -= dt;
@@ -2010,6 +2093,16 @@ namespace Groundfire
                     ? Vector3.Distance(transform.position, playerTransform.position)
                     : FlatDistance(transform.position, playerTransform.position))
                 : float.MaxValue;
+
+            // 2026-12-08 (build #262): wingmen run the lighter
+            // Formation-follow update (UpdateWingman) instead of the
+            // roam / chase / attack state machine — no roam/patrol,
+            // no faction-hostility check, no defence scan.
+            if (IsWingman)
+            {
+                UpdateWingman(dt);
+                return;
+            }
 
             switch (CurrentState)
             {
@@ -2159,6 +2252,14 @@ namespace Groundfire
 
         private void UpdateFarTimer(float dt)
         {
+            // 2026-12-08 (build #262): wingmen never despawn for
+            // distance — they hold Formation near the player (or hold
+            // outside the mine / lava while the player is inside).
+            if (IsWingman)
+            {
+                FarTimer = 0f;
+                return;
+            }
             // 2026-12-03 (build #79): water NPCs measure the
             // far timer in 3D — a flat distance would despawn a
             // sub directly below a player on the surface, or keep
@@ -2216,7 +2317,7 @@ namespace Groundfire
             // — they persist at the cap, like the moon / water
             // NPCs. This is the same guard the moon / water NPCs
             // get.
-            if (IsMoonNpc || IsWater || IsSpaceNpc)
+            if (IsMoonNpc || IsWater || IsSpaceNpc || IsWingman)
             {
                 return false;
             }
@@ -4351,6 +4452,252 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-08 (build #262): the lighter wingman update
+        /// (design §6.2(a)) — Formation-follow + simple ordered
+        /// attack only. No roam/patrol state machine, no
+        /// random-target scanning (the hostile scan runs on a
+        /// staggered 0.5 s timer and only for Fire at will /
+        /// Secure next waypoint; Attack my target reads the
+        /// player's lock directly). Reuses MoveAirToPoint /
+        /// MoveWaterToPoint for steering and the burst cadence
+        /// (UpdateFiring's timers) for firing; the 20 m fire range
+        /// is the same AttackRange every NPC uses.
+        /// </summary>
+        private void UpdateWingman(float dt)
+        {
+            if (playerTransform == null || playerController == null)
+            {
+                return;
+            }
+            Vector3 playerPos = playerTransform.position;
+
+            // Hold outside (design §4.5): never enter the mine, never
+            // follow below crush depth or into the Void lava sea —
+            // hover where we are and rejoin in Formation on exit.
+            if (MineGateway.IsUnderground
+                || (GameManager.CurrentWorld == WorldId.Void && LavaDamage.IsUnderLava(playerPos)))
+            {
+                wingmanTarget = null;
+                return;
+            }
+
+            bool diving = playerController.IsDiving;
+            int slotIndex = Wingman != null ? Wingman.rosterIndex : 0;
+            Vector3 slot;
+            if (diving && !wingmanIsSubmarine)
+            {
+                // Water mode (design §4.4): hold at the surface above
+                // the dive point — ships cannot dive, submarines aside.
+                slot = new Vector3(playerPos.x, OceanBuilder.WaterY + 2f, playerPos.z);
+            }
+            else if (!diving && wingmanIsSubmarine)
+            {
+                // A submarine wingman cannot fly: hold at the surface
+                // under the player's Formation slot while the player
+                // is in the air / on land / in space.
+                Vector3 airSlot = WingmanManager.FormationSlotFor(
+                    slotIndex, playerPos, playerTransform.forward, WingmanFormationHeight);
+                slot = new Vector3(airSlot.x, OceanBuilder.WaterY - 2f, airSlot.z);
+            }
+            else
+            {
+                // Air / space: Formation slot around the player.
+                // Land (player driving): fly above the player — air
+                // cover at +30 m (design §4.4). A diving submarine
+                // holds Formation at the player's depth (+4 m).
+                float height = diving ? 4f
+                    : (playerController.IsFlying || JumpGateSystem.IsInSpace)
+                        ? WingmanFormationHeight
+                        : WingmanLandCoverHeight;
+                slot = WingmanManager.FormationSlotFor(
+                    slotIndex, playerPos, playerTransform.forward, height);
+            }
+
+            // Secure next waypoint (GoF2): fly to the player's current
+            // DEST / autopilot waypoint instead of the Formation slot
+            // and attack hostiles nearby. No waypoint set = idle in
+            // Formation (the order waits until one is set).
+            if (WingmanManager.CurrentOrder == WingmanOrder.SecureWaypoint
+                && playerController.IsAutopilotActive)
+            {
+                Vector3 dest = playerController.AutopilotTarget;
+                if (Vector3.Distance(transform.position, dest) > WingmanWaypointArriveDistance)
+                {
+                    slot = dest;
+                }
+                else
+                {
+                    slot = transform.position;
+                }
+            }
+
+            NpcAI target = PickWingmanTarget(dt);
+            if (target != null)
+            {
+                Vector3 targetPos = target.transform.position;
+                float dist = Vector3.Distance(transform.position, targetPos);
+                if (dist > AttackRange)
+                {
+                    if (wingmanIsSubmarine && diving)
+                    {
+                        MoveWaterToPoint(SeparatedAimPoint(targetPos), chaseSpeed, dt);
+                    }
+                    else
+                    {
+                        MoveAirToPoint(SeparatedAimPoint(targetPos), chaseSpeed, dt);
+                    }
+                }
+                else
+                {
+                    WingmanFiring(dt, HasLineOfSightTo(target.transform), target);
+                }
+                return;
+            }
+
+            // No target: hold Formation (chase speed to catch up
+            // after a world change, cruise once in slot).
+            float slotDist = Vector3.Distance(transform.position, slot);
+            float followSpeed = slotDist > 100f ? chaseSpeed : cruiseSpeed;
+            if (wingmanIsSubmarine)
+            {
+                MoveWaterToPoint(slot, followSpeed, dt);
+            }
+            else
+            {
+                MoveAirToPoint(slot, followSpeed, dt);
+            }
+        }
+
+        /// <summary>Ordered target for this frame (design §4.3).
+        /// Attack my target reads the player's shared LockedNpc
+        /// (idle until a lock exists); Fire at will / Secure next
+        /// waypoint scan for the nearest ship hostile to the player
+        /// (staggered 0.5 s — the lighter update). A locked neutral
+        /// is a valid ordered target (the existing standing rule
+        /// prices destroying it); wingmen are never targets.</summary>
+        private NpcAI PickWingmanTarget(float dt)
+        {
+            if (WingmanManager.CurrentOrder == WingmanOrder.AttackMyTarget)
+            {
+                TargetLockSystem tls = TargetLockSystem.Instance;
+                NpcAI locked = tls != null ? tls.LockedNpc : null;
+                if (locked == null || locked == this || locked.IsWingman
+                    || locked.CurrentState == NpcState.Dead)
+                {
+                    wingmanTarget = null;
+                    return null;
+                }
+                wingmanTarget = locked;
+                return wingmanTarget;
+            }
+
+            wingmanScanTimer -= dt;
+            if (wingmanScanTimer > 0f && wingmanTarget != null
+                && wingmanTarget.CurrentState != NpcState.Dead)
+            {
+                return wingmanTarget;
+            }
+            wingmanScanTimer = WingmanScanInterval;
+            wingmanTarget = null;
+            float bestSq = WingmanScanRange * WingmanScanRange;
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc == this || npc.IsWingman)
+                {
+                    continue;
+                }
+                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile)
+                {
+                    continue;
+                }
+                float dSq = (npc.transform.position - transform.position).sqrMagnitude;
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    wingmanTarget = npc;
+                }
+            }
+            return wingmanTarget;
+        }
+
+        /// <summary>Burst cadence for wingman fire — UpdateFiring's
+        /// timers, but the shot goes to the ordered victim, never the
+        /// player.</summary>
+        private void WingmanFiring(float dt, bool hasSight, NpcAI victim)
+        {
+            burstTimer += dt;
+            float cycle = BurstOnTime + BurstOffTime;
+            if (burstTimer >= cycle)
+            {
+                burstTimer -= cycle;
+            }
+            if (burstTimer >= BurstOnTime || !hasSight)
+            {
+                return;
+            }
+            shotTimer -= dt;
+            if (shotTimer <= 0f)
+            {
+                shotTimer = ShotInterval;
+                WingmanFireOnce(victim);
+            }
+        }
+
+        /// <summary>One wingman shot at the ordered victim (design
+        /// §4.3): lasers + EMP only, 20 m fire range, no secondaries /
+        /// turrets / equipment. Laser deals the same one-player-gun
+        /// hit Defend fire deals; EMP paralyzes with NO hull damage.
+        /// Only the ordered victim ever takes damage — a ray that hits
+        /// anything else (terrain, a neutral, another wingman) deals
+        /// no damage: no friendly fire, ever.</summary>
+        private void WingmanFireOnce(NpcAI victim)
+        {
+            if (victim == null || victim.CurrentState == NpcState.Dead)
+            {
+                return;
+            }
+            if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
+            {
+                return;
+            }
+            if (MainMenuUI.IsCreated && MainMenuUI.Instance.IsShowing)
+            {
+                return;
+            }
+            Vector3 muzzlePos = MuzzlePosition();
+            Vector3 aimPoint = victim.transform.position + Vector3.up * 1f;
+            Vector3 direction = AimedDirection(muzzlePos, aimPoint, MaxAimErrorDeg);
+            RaycastHit shotHit;
+            bool hitSomething = Physics.Raycast(muzzlePos, direction, out shotHit, WeaponRange);
+            Vector3 endPoint = hitSomething
+                ? shotHit.point
+                : muzzlePos + direction * WeaponRange;
+            ShowTracer(muzzlePos, endPoint);
+            ShowMuzzleFlash();
+            if (!hitSomething || shotHit.collider == null)
+            {
+                return;
+            }
+            NpcAI victimNpc = shotHit.transform.GetComponentInParent<NpcAI>();
+            if (victimNpc == null || victimNpc != victim)
+            {
+                return;
+            }
+            if (WingmanManager.CurrentGun == WingmanGun.EMP)
+            {
+                victimNpc.ApplyEmpParalyze(EmpParalyzeSeconds);
+                return;
+            }
+            VehicleHealth victimHealth = victimNpc.GetComponent<VehicleHealth>();
+            if (victimHealth != null)
+            {
+                victimHealth.ApplyDamage(CurrentPlayerWeaponDamage());
+            }
+        }
+
         private void FireOnce()
         {
             // 2026-11-30 (item 6): no firing while the garage is
@@ -4667,7 +5014,28 @@ namespace Groundfire
             // never to NpcSpawner: no police, no Vossk retaliation,
             // no faction standing, no traffic respawn, and no bounty
             // (bounties only count RaiderAI deaths anyway).
-            if (IsMoonNpc)
+            // 2026-12-08 (build #262): a wingman's death is owned by
+            // the roster, not the ambient population — no police, no
+            // ambient respawn, no world retaliation. Standing cost
+            // mirrors destroying a neutral (NpcSpawner.OnNpcDestroyed's
+            // NeutralDestroyedDelta rule; the killer is not
+            // distinguished there either, so a wingman lost to an
+            // enemy costs the same — suppressed while driving the
+            // police car, same as the neutral rule). The respawn
+            // itself is for a fee (WingmanManager.RespawnWingman),
+            // not automatic.
+            if (IsWingman)
+            {
+                if (!NpcSpawner.PlayerIsDrivingPoliceCar())
+                {
+                    FactionStanding.Add(Faction, FactionStanding.NeutralDestroyedDelta);
+                }
+                if (Wingman != null)
+                {
+                    WingmanManager.OnWingmanDestroyed(Wingman);
+                }
+            }
+            else if (IsMoonNpc)
             {
                 MoonNpcSpawner moonSpawner = OwningMoonSpawner
                     ?? MoonNpcSpawner.InstanceFor(WorldData.WorldForX(transform.position.x));

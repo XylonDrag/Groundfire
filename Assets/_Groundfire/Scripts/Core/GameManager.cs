@@ -531,6 +531,10 @@ namespace Groundfire
             // missing, so a New Game kept the previous game's paints
             // and slots in memory and wrote them into the new save).
             VehiclePaintStore.ResetForNewGame();
+            // Wingmen (build #262): no owned wingmen on a new game
+            // (same rule — without this, a New Game kept the previous
+            // game's roster in memory and wrote it into the new save).
+            WingmanStore.ResetForNewGame();
             SpawnPlayerVehicle(WorldData.PlayerSpawn, true);
             // A new game starts at the spawn with no dock yet — seed
             // the autosave here so a death before the first dock

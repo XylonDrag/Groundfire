@@ -635,6 +635,20 @@ namespace Groundfire
         public static WorldId TransitFrom { get; set; } = WorldId.Terran;
         public static WorldId TransitTo { get; set; } = WorldId.Vossk;
 
+        /// <summary>2026-12-08 (build #262 — wingmen): the wingman
+        /// re-spawn hook for a world change / Khador jump. Call this
+        /// when CurrentWorld flips (trip end / gate arrival): the live
+        /// squad despawns in the old world and re-spawns in Formation
+        /// at the arrival point — wingmen do not fly the corridor
+        /// themselves (design §4.2). WingmanManager also polls
+        /// CurrentWorld every frame, so a caller that cannot reach
+        /// this hook still gets the re-spawn; this is the explicit
+        /// hook for the trip state machine to call directly.</summary>
+        public static void NotifyWorldChanged()
+        {
+            WingmanManager.OnWorldChanged();
+        }
+
         /// <summary>Is this position in the corridor — in space,
         /// between the two space boxes? True for a trip flyer AND
         /// for a player who took over mid-corridor: the space

@@ -455,6 +455,33 @@ namespace Groundfire
         private GameObject destPickerObj;
         private Transform destPickerContent;
         private ScrollRect destPickerScroll;
+        // 2026-12-08 (build #262, Jesse): WINGMEN command popup —
+        // a grid of tap buttons (the DEST picker / stunt radial
+        // shape, NOT a nested options menu) listing the five GoF2
+        // orders. Own runtime canvas (sortingOrder 121, see
+        // BuildWingmanPopup), built hidden; OpenWingmanPopup shows
+        // it. The count / order / gun status lines are refreshed
+        // on every open (RefreshWingmanPopup); the three order
+        // buttons highlight the current order, and the gun button
+        // shows only the switch-to action for the other gun.
+        // WingmanOwnedCap is Jesse's settled maximum (design §2.2:
+        // purchase 3–100 wingmen) — the "Wingmen: N / 100" count
+        // line reads against it.
+        private const int WingmanOwnedCap = 100;
+        private GameObject wingmanPopupCanvasObj;
+        private GameObject wingmanPopupObj;
+        private Text wingmanCountText;
+        private Text wingmanOrderText;
+        private Text wingmanGunText;
+        private Button wingmanFireAtWillButton;
+        private Button wingmanAttackTargetButton;
+        private Button wingmanSecureWaypointButton;
+        private Button wingmanGunButton;
+        private Text wingmanGunLabel;
+        private static readonly Color WingmanCmdIdleColor =
+            new Color(0.12f, 0.14f, 0.18f, 0.80f);
+        private static readonly Color WingmanCmdActiveColor =
+            new Color(1.00f, 0.72f, 0.15f, 0.90f);
         // 2026-12-02 (Jesse): DEST from inside the hangar —
         // true while the picker was opened from the garage DEST
         // button. A row tap then closes the garage first and
@@ -1319,6 +1346,18 @@ namespace Groundfire
         private Text secToggleLabel;
         private string lastSecToggleDefaultId;
         private int lastSecToggleVersion = -1;
+        // 2026-12-08 (build #262, Jesse): WINGMEN — the tap button
+        // that opens the wingman command popup (the five GoF2
+        // orders). Hidden when the player owns 0 wingmen (same
+        // pattern as SEC TOGGLE, which hides when no secondary is
+        // fitted); the Update poll owns the hide, gated with
+        // !ButtonsHidden like the other conditional buttons — NOT
+        // in hideableButtons, so the hide can never fight the
+        // poll's change-detection. Shows in all modes (air /
+        // space / land / water) and all control schemes whenever
+        // wingmen are owned.
+        private Button wingmanButton;
+        private GameObject wingmanButtonObj;
         private RectTransform schemeFireRect;
         private RectTransform schemeBrakeRect;
         private RectTransform schemeLockRect;
@@ -1716,6 +1755,14 @@ namespace Groundfire
             if (secToggleButtonObj != null)
             {
                 UpdateSecToggleButton();
+            }
+            // 2026-12-08 (build #262, Jesse): WINGMEN — hide when
+            // the player owns 0 wingmen (same cached poll pattern
+            // as SEC TOGGLE above) and close the command popup
+            // with it, so it can never sit open with no squad.
+            if (wingmanButtonObj != null)
+            {
+                UpdateWingmanButton();
             }
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons): show PAY + REFUSE only while the Pirate
@@ -2907,6 +2954,10 @@ namespace Groundfire
                 // main menu / photo mode) — it must never sit open
                 // over one of those screens, or reopen with them.
                 CloseDestPicker();
+                // 2026-12-08 (build #262, Jesse): same for the
+                // WINGMEN command popup — it must never sit open
+                // over one of those screens either.
+                CloseWingmanPopup();
                 // 2026-12-02 (Jesse): same for the Kahdor picker
                 // — it must never sit open over one of those
                 // screens, or reopen with them.
@@ -4341,6 +4392,193 @@ namespace Groundfire
             {
                 pirateRefuseButton.gameObject.SetActive(show);
             }
+        }
+
+        /// <summary>2026-12-08 (build #262, Jesse): WINGMEN poll —
+        /// hides the button when the player owns 0 wingmen (same
+        /// pattern as SEC TOGGLE) and gates it with !ButtonsHidden
+        /// (the same poll-gate convention as the other conditional
+        /// buttons — the button is NOT in hideableButtons, so the
+        /// hide can never fight the poll). Shows in all modes and
+        /// all control schemes whenever wingmen are owned. Runs
+        /// every frame from Update. Closing the popup here covers
+        /// the 0-wingmen and HIDE BUTTONS cases; SetVisible(false)
+        /// covers pause / garage / main menu / photo mode.</summary>
+        private void UpdateWingmanButton()
+        {
+            if (wingmanButtonObj == null)
+            {
+                return;
+            }
+            bool show = !ButtonsHidden && WingmanManager.HasWingmen;
+            if (wingmanButtonObj.activeSelf != show)
+            {
+                wingmanButtonObj.SetActive(show);
+            }
+            if (!show)
+            {
+                CloseWingmanPopup();
+            }
+        }
+
+        /// <summary>2026-12-08 (build #262, Jesse): WINGMEN tap —
+        /// opens the command popup. A tap with no wingmen owned
+        /// cannot happen (the button hides), but the guard reports
+        /// instead of failing silently if it ever does.</summary>
+        private void OnWingmanTapped()
+        {
+            AudioManager.PlayClick();
+            OpenWingmanPopup();
+        }
+
+        private void OpenWingmanPopup()
+        {
+            if (!WingmanManager.HasWingmen)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("No wingmen", 1.5f);
+                }
+                return;
+            }
+            if (wingmanPopupObj == null)
+            {
+                // 2026-12-02 (Jesse): self-heal — the OpenDestPicker
+                // shape: if BuildUI failed to build the popup, build
+                // it on demand instead of refusing silently.
+                if (wingmanPopupCanvasObj != null)
+                {
+                    Destroy(wingmanPopupCanvasObj);
+                    wingmanPopupCanvasObj = null;
+                    wingmanPopupObj = null;
+                }
+                try { BuildWingmanPopup(); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildWingmanPopup failed on demand: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                }
+            }
+            if (wingmanPopupObj == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("WINGMEN unavailable", 1.5f);
+                }
+                return;
+            }
+            // One modal at a time — opening WINGMEN closes the other
+            // pickers (the same CloseStep shape as OpenDestPicker).
+            CloseStep(CloseDestPicker, "CloseDestPicker");
+            CloseStep(CloseKahdorPicker, "CloseKahdorPicker");
+            CloseStep(CloseGalaxyMap, "CloseGalaxyMap");
+            CloseStep(LoadoutPanel.HideIfOpen, "LoadoutPanel.HideIfOpen");
+            CloseStep(SkyRingCourse.ClosePopup, "SkyRingCourse.ClosePopup");
+            RefreshWingmanPopup();
+            wingmanPopupObj.SetActive(true);
+            Debug.Log("[MobileControls] Wingman command popup opened");
+        }
+
+        private void CloseWingmanPopup()
+        {
+            if (wingmanPopupObj != null)
+            {
+                wingmanPopupObj.SetActive(false);
+            }
+        }
+
+        /// <summary>2026-12-08 (build #262, Jesse): refreshes the
+        /// popup's live state on every open — the live wingman
+        /// count ("Wingmen: N / 100"), the current order (also
+        /// highlighted on its button below) and the current gun
+        /// (also shown by the gun button's label, which is always
+        /// the switch-to action for the OTHER gun — GoF2 shows
+        /// only one gun command at a time).</summary>
+        private void RefreshWingmanPopup()
+        {
+            if (wingmanCountText != null)
+            {
+                wingmanCountText.text = "Wingmen: " + WingmanManager.LiveCount
+                    + " / " + WingmanOwnedCap;
+            }
+            WingmanOrder order = WingmanManager.CurrentOrder;
+            if (wingmanOrderText != null)
+            {
+                wingmanOrderText.text = "Order: " + WingmanOrderName(order);
+            }
+            WingmanGun gun = WingmanManager.CurrentGun;
+            if (wingmanGunText != null)
+            {
+                wingmanGunText.text = "Guns: " + (gun == WingmanGun.Laser ? "Laser" : "EMP");
+            }
+            if (wingmanGunLabel != null)
+            {
+                wingmanGunLabel.text = gun == WingmanGun.Laser
+                    ? "Use EMP blaster" : "Use Laser";
+            }
+            // Highlight the current order's button (gold); the
+            // other two stay dark. The gun button is an action,
+            // not a state, so it never highlights.
+            SetWingmanCmdHighlight(wingmanFireAtWillButton,
+                order == WingmanOrder.FireAtWill);
+            SetWingmanCmdHighlight(wingmanAttackTargetButton,
+                order == WingmanOrder.AttackMyTarget);
+            SetWingmanCmdHighlight(wingmanSecureWaypointButton,
+                order == WingmanOrder.SecureWaypoint);
+        }
+
+        private static string WingmanOrderName(WingmanOrder order)
+        {
+            if (order == WingmanOrder.AttackMyTarget)
+            {
+                return "Attack my target";
+            }
+            if (order == WingmanOrder.SecureWaypoint)
+            {
+                return "Secure next waypoint";
+            }
+            return "Fire at will";
+        }
+
+        private static void SetWingmanCmdHighlight(Button button, bool active)
+        {
+            if (button == null)
+            {
+                return;
+            }
+            Color color = active ? WingmanCmdActiveColor : WingmanCmdIdleColor;
+            Image image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                image.color = color;
+            }
+            ColorBlock colors = button.colors;
+            colors.normalColor = color;
+            button.colors = colors;
+        }
+
+        /// <summary>2026-12-08 (build #262, Jesse): tapping a
+        /// command issues it to ALL live wingmen at once (through
+        /// WingmanManager) and closes the popup.</summary>
+        private void OnWingmanOrderTapped(WingmanOrder order)
+        {
+            AudioManager.PlayClick();
+            WingmanManager.IssueOrder(order);
+            CloseWingmanPopup();
+        }
+
+        /// <summary>2026-12-08 (build #262, Jesse): tapping the
+        /// gun button toggles the wingmen's guns (Laser ↔ EMP)
+        /// and closes the popup. The button's label always names
+        /// the gun being switched TO, so this is the inverse of
+        /// the current gun.</summary>
+        private void OnWingmanGunTapped()
+        {
+            AudioManager.PlayClick();
+            WingmanManager.SetGun(WingmanManager.CurrentGun == WingmanGun.Laser
+                ? WingmanGun.EMP : WingmanGun.Laser);
+            CloseWingmanPopup();
         }
 
         /// <summary>Sets the SEC TOGGLE label to a secondary's
@@ -5955,6 +6193,47 @@ namespace Groundfire
             sonarButton.onClick.AddListener(OnSonarTapped);
             UpdateSonarLabel();
 
+            // 2026-12-08 (build #262, Jesse): WINGMEN — tap button
+            // that opens the wingman command popup (the five GoF2
+            // orders). Position: the top-row gap between SONAR and
+            // the tracker panel — centre (safeLeft+746,
+            // safeBottom+562), 84x80, label "WINGMEN" at 14 pt
+            // (69.2 px in the 73.9 px round fill, Liberation Sans
+            // via fontTools — the same method as the other
+            // entries). SONAR's right edge is ≈ 665 and the tracker
+            // panel's left edge is 828 — the button at x 704–788
+            // sits ~39 px clear of SONAR and ~40 px clear of the
+            // tracker panel, both ≥ the 10 px minimum
+            // (hud_layout_check.py proves it). Same row as the
+            // other top-row toggles; lime rim (the wingman /
+            // friendly-green colour, same as the radar wingman
+            // dots). Hidden when the player owns 0 wingmen — the
+            // Update poll owns that (see UpdateWingmanButton),
+            // NOT hideableButtons, so the hide can never fight
+            // the poll. The sizeDelta reset below is the TURRET /
+            // STEALTH pattern: CreateTapButton's internal fit grows
+            // a single-word 18 pt label ("WINGMEN" cannot wrap),
+            // so the size is pinned back to 84x80 before the
+            // 14 pt fit, exactly as the layout check models it.
+            wingmanButton = CreateTapButton("WingmanButton", "WINGMEN", 84f);
+            wingmanButtonObj = wingmanButton.gameObject;
+            RectTransform wingmanRect = wingmanButtonObj.GetComponent<RectTransform>();
+            wingmanRect.anchorMin = new Vector2(0f, 0f);
+            wingmanRect.anchorMax = new Vector2(0f, 0f);
+            wingmanRect.anchoredPosition = new Vector2(safeLeft + 746f, safeBottom + 562f);
+            wingmanRect.sizeDelta = new Vector2(84f, 80f);
+            Text wingmanLabelText = wingmanButtonObj.GetComponentInChildren<Text>();
+            if (wingmanLabelText != null)
+            {
+                wingmanLabelText.fontSize = 14;
+            }
+            FitButtonToLabel(wingmanButtonObj, 84f, ButtonLabelPad);
+            SetRimColor(wingmanButtonObj, RimLime);
+            wingmanButton.onClick.AddListener(OnWingmanTapped);
+            // Hidden until the Update poll sees owned wingmen —
+            // a fresh save owns none, so the button starts off.
+            wingmanButtonObj.SetActive(false);
+
             // 2026-12-05 (build #163, Jesse — correction of the
             // #156 SPEED button): RADAR toggle — tap = hide the
             // radar scope box; tap again = show it. The label
@@ -6135,6 +6414,26 @@ namespace Groundfire
                 destPickerObj = null;
                 destPickerContent = null;
                 destPickerScroll = null;
+            }
+            // 2026-12-08 (build #262, Jesse): the WINGMEN command
+            // popup builds on its own, like the pickers above — a
+            // failure here must never kill the hideableButtons list
+            // or the label sync below. It rebuilds on demand when
+            // first opened, so a failed build here is recoverable.
+            try { BuildWingmanPopup(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                wingmanPopupCanvasObj = null;
+                wingmanPopupObj = null;
+                wingmanCountText = null;
+                wingmanOrderText = null;
+                wingmanGunText = null;
+                wingmanFireAtWillButton = null;
+                wingmanAttackTargetButton = null;
+                wingmanSecureWaypointButton = null;
+                wingmanGunButton = null;
+                wingmanGunLabel = null;
             }
             try { BuildKahdorPicker(); }
             catch (System.Exception e)
@@ -6435,6 +6734,217 @@ namespace Groundfire
                 destPickerScroll = null;
                 throw;
             }
+        }
+
+        // 2026-12-08 (build #262, Jesse): WINGMEN command popup —
+        // the same modal shape as the DEST picker (own runtime
+        // canvas, dim fullscreen blocker, centred panel, title, X
+        // — tap outside = close), but a GRID of tap buttons, not a
+        // scrollable row list and not a nested options menu: the
+        // five GoF2 orders as a 2x2 grid (the gun row shows only
+        // the switch-to action for the other gun, so four buttons
+        // are ever visible). Panel 440x300, centred: title +
+        // three live status lines (count / order / guns) + the
+        // grid. The panel is a modal like the DEST picker — while
+        // it is open the dim blocker swallows every touch, so no
+        // HUD button under it can be tapped (Jesse's rule: no
+        // button may cover up any other button — the DEST picker
+        // is the same shape, and the check script does not model
+        // modal panels, only their X / dialog buttons). The panel
+        // itself is the smallest that fits the grid + status lines,
+        // and its top edge (y 510) clears the WINGMEN button
+        // (bottom 522) by 12 px. Built hidden; OpenWingmanPopup
+        // shows it. Own canvas at sortingOrder 121 (DEST is 120),
+        // above the garage (100) and the hangar view (110).
+        private void BuildWingmanPopup()
+        {
+            GameObject canvasGO = new GameObject("WingmanPopupCanvas");
+            canvasGO.transform.SetParent(transform, false);
+            Canvas popupCanvas = canvasGO.AddComponent<Canvas>();
+            popupCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            popupCanvas.sortingOrder = 121;
+            CanvasScaler popupScaler = canvasGO.AddComponent<CanvasScaler>();
+            popupScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            popupScaler.referenceResolution = new Vector2(1280f, 720f);
+            popupScaler.matchWidthOrHeight = 0.5f;
+            canvasGO.AddComponent<GraphicRaycaster>();
+            wingmanPopupCanvasObj = canvasGO;
+            try
+            {
+                wingmanPopupObj = new GameObject("WingmanPopup");
+                wingmanPopupObj.transform.SetParent(canvasGO.transform, false);
+                RectTransform popupRect = wingmanPopupObj.AddComponent<RectTransform>();
+                popupRect.anchorMin = Vector2.zero;
+                popupRect.anchorMax = Vector2.one;
+                popupRect.offsetMin = Vector2.zero;
+                popupRect.offsetMax = Vector2.zero;
+
+                // Dim blocker: taps outside the panel close the popup.
+                // It is a sibling UNDER the panel (added first), so
+                // taps on the panel never reach it.
+                TryBuildChrome("WingmanPopup blocker", () =>
+                {
+                    GameObject blockerObj = new GameObject("WingmanPopupBlocker");
+                    blockerObj.transform.SetParent(wingmanPopupObj.transform, false);
+                    Image blockerImage = blockerObj.AddComponent<Image>();
+                    blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                    RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                    blockerRect.anchorMin = Vector2.zero;
+                    blockerRect.anchorMax = Vector2.one;
+                    blockerRect.offsetMin = Vector2.zero;
+                    blockerRect.offsetMax = Vector2.zero;
+                    Button blockerButton = blockerObj.AddComponent<Button>();
+                    blockerButton.onClick.AddListener(CloseWingmanPopup);
+                });
+
+                // Centred panel.
+                GameObject panelObj = new GameObject("WingmanPopupPanel");
+                panelObj.transform.SetParent(wingmanPopupObj.transform, false);
+                Image panelImage = panelObj.AddComponent<Image>();
+                panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+                RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+                panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                panelRect.pivot = new Vector2(0.5f, 0.5f);
+                panelRect.sizeDelta = new Vector2(440f, 300f);
+                panelRect.anchoredPosition = Vector2.zero;
+
+                // Title.
+                TryBuildChrome("WingmanPopup title", () =>
+                {
+                    Text titleText = CreateLabel(panelObj.transform, "WINGMEN", 22);
+                    RectTransform titleRect = titleText.rectTransform;
+                    titleRect.anchorMin = new Vector2(0f, 1f);
+                    titleRect.anchorMax = new Vector2(1f, 1f);
+                    titleRect.pivot = new Vector2(0.5f, 1f);
+                    titleRect.anchoredPosition = new Vector2(0f, -14f);
+                    titleRect.sizeDelta = new Vector2(0f, 36f);
+                });
+
+                // X button, top-LEFT of the panel (the build #97
+                // DEST picker rule: the top row's WORLD MAP button
+                // sits where a top-right X would be).
+                TryBuildChrome("WingmanPopup close button", () =>
+                {
+                    Button closeButton = CreatePickerCloseButton(panelObj.transform, "WingmanPopupClose");
+                    RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                    closeRect.anchorMin = new Vector2(0f, 1f);
+                    closeRect.anchorMax = new Vector2(0f, 1f);
+                    closeRect.pivot = new Vector2(0f, 1f);
+                    closeRect.anchoredPosition = new Vector2(10f, -10f);
+                    closeButton.onClick.AddListener(CloseWingmanPopup);
+                });
+
+                // Live status lines (refreshed on every open by
+                // RefreshWingmanPopup): the live wingman count,
+                // the current order, and the current gun.
+                wingmanCountText = CreateLabel(panelObj.transform, "Wingmen: 0 / 100", 16);
+                RectTransform countRect = wingmanCountText.rectTransform;
+                countRect.anchorMin = new Vector2(0f, 1f);
+                countRect.anchorMax = new Vector2(1f, 1f);
+                countRect.pivot = new Vector2(0.5f, 1f);
+                countRect.anchoredPosition = new Vector2(0f, -56f);
+                countRect.sizeDelta = new Vector2(0f, 24f);
+                wingmanOrderText = CreateLabel(panelObj.transform, "Order: Fire at will", 14);
+                RectTransform orderRect = wingmanOrderText.rectTransform;
+                orderRect.anchorMin = new Vector2(0f, 1f);
+                orderRect.anchorMax = new Vector2(1f, 1f);
+                orderRect.pivot = new Vector2(0.5f, 1f);
+                orderRect.anchoredPosition = new Vector2(0f, -82f);
+                orderRect.sizeDelta = new Vector2(0f, 22f);
+                wingmanGunText = CreateLabel(panelObj.transform, "Guns: Laser", 14);
+                RectTransform gunRect = wingmanGunText.rectTransform;
+                gunRect.anchorMin = new Vector2(0f, 1f);
+                gunRect.anchorMax = new Vector2(1f, 1f);
+                gunRect.pivot = new Vector2(0.5f, 1f);
+                gunRect.anchoredPosition = new Vector2(0f, -106f);
+                gunRect.sizeDelta = new Vector2(0f, 22f);
+
+                // Command grid, 2x2 (200x56 buttons, 10 px gaps;
+                // the widest label, "Secure next waypoint" at
+                // 14 pt = 133.9 px, fits the 192 px strip fill).
+                // Row 1: the two attack orders; row 2: the
+                // waypoint order + the gun toggle.
+                wingmanFireAtWillButton = CreateWingmanCommandButton(
+                    panelObj.transform, "WingmanCmdFireAtWill",
+                    "Fire at will", new Vector2(-105f, -18f));
+                wingmanFireAtWillButton.onClick.AddListener(
+                    () => OnWingmanOrderTapped(WingmanOrder.FireAtWill));
+                wingmanAttackTargetButton = CreateWingmanCommandButton(
+                    panelObj.transform, "WingmanCmdAttackTarget",
+                    "Attack my target", new Vector2(105f, -18f));
+                wingmanAttackTargetButton.onClick.AddListener(
+                    () => OnWingmanOrderTapped(WingmanOrder.AttackMyTarget));
+                wingmanSecureWaypointButton = CreateWingmanCommandButton(
+                    panelObj.transform, "WingmanCmdSecureWaypoint",
+                    "Secure next waypoint", new Vector2(-105f, -84f));
+                wingmanSecureWaypointButton.onClick.AddListener(
+                    () => OnWingmanOrderTapped(WingmanOrder.SecureWaypoint));
+                // The gun button is built with the Laser-side
+                // label; RefreshWingmanPopup corrects it on every
+                // open (only one gun command is ever shown).
+                wingmanGunButton = CreateWingmanCommandButton(
+                    panelObj.transform, "WingmanCmdGun",
+                    "Use EMP blaster", new Vector2(105f, -84f));
+                wingmanGunLabel = wingmanGunButton.GetComponentInChildren<Text>();
+                wingmanGunButton.onClick.AddListener(OnWingmanGunTapped);
+
+                wingmanPopupObj.SetActive(false);
+            }
+            catch (System.Exception)
+            {
+                // Same half-built cleanup as BuildDestPicker: no
+                // stray empty canvas left behind.
+                if (wingmanPopupCanvasObj != null)
+                {
+                    Destroy(wingmanPopupCanvasObj);
+                    wingmanPopupCanvasObj = null;
+                }
+                wingmanPopupObj = null;
+                wingmanCountText = null;
+                wingmanOrderText = null;
+                wingmanGunText = null;
+                wingmanFireAtWillButton = null;
+                wingmanAttackTargetButton = null;
+                wingmanSecureWaypointButton = null;
+                wingmanGunButton = null;
+                wingmanGunLabel = null;
+                throw;
+            }
+        }
+
+        /// <summary>Builds one command button for the WINGMEN popup
+        /// grid — a 200x56 strip (the widest label, "Secure next
+        /// waypoint" at 14 pt, is 133.9 px in the 192 px strip
+        /// fill), dark idle fill, positioned panel-centre-relative
+        /// by anchoredPosition. Not CreateTapButton: that builds
+        /// square round canvas children, not panel grid strips.</summary>
+        private Button CreateWingmanCommandButton(Transform parent, string name,
+            string label, Vector2 anchoredPosition)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            image.color = WingmanCmdIdleColor;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = WingmanCmdIdleColor;
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(200f, 56f);
+            rect.anchoredPosition = anchoredPosition;
+            Text labelText = CreateLabel(go.transform, label, 14);
+            RectTransform labelRect = labelText.rectTransform;
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+            return button;
         }
 
         // DEST tap: toggle the picker (same tap pattern as the
