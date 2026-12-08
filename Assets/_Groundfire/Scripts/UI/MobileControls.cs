@@ -4862,22 +4862,41 @@ namespace Groundfire
             SetRimColor(autoButton.gameObject, RimCyan);
 
             // 2026-12-02 (Jesse): DIVE + ASCEND are 84x80 now (the
-            // BRAKE floor) and sit SIDE BY SIDE on one row — DIVE
-            // at centre (204, 430), ASCEND 94 px right of it
-            // (298, 430), 10 px gap, both spanning +390..+470.
-            // 2026-12-04 (build #97, Jesse): both moved right 94
-            // px — at the old spots they would overlap the new
-            // left column (AUTO at (29, 452)). Both at the dive
-            // cruise speed, both dive-only: they start hidden and
-            // the Update poll shows them only while the player
+            // BRAKE floor). 2026-12-04 (build #97, Jesse): both
+            // moved right 94 px — at the old spots they would
+            // overlap the new left column (AUTO at (29, 452)).
+            // 2026-12-08 (build #274, Jesse): moved to the left
+            // of TURRET — but the pair split (DIVE (856, 430) in
+            // TURRET's row, ASCEND (746, 520) in the top strip)
+            // because same-row side-by-side did not fit (PAY
+            // blocks it) and the stack cell is USE's now (build
+            // #272). 2026-12-08 (build #274 REVISED, Jesse
+            // 12:23 EST): "Put dive and ascend above drive
+            // button in a row" — the split placement is
+            // SUPERSEDED. The exact spot directly above DRIVE
+            // (pair centred on DRIVE's column, y 480..560) is
+            // blocked: it sits fully inside the tracker panel
+            // (x 828..1268, y 468..636) and would cover the
+            // mission rows. The only other x at that height,
+            // the SONAR-to-tracker gap, is 163.4 px while the
+            // pair needs 178 px. So the pair takes the closest
+            // valid spot above DRIVE: a row in the top strip,
+            // DIVE (682, 652) / ASCEND (776, 652) — bottom edge
+            // 10 px clear of SONAR's top (602), right edge 10 px
+            // clear of the tracker panel's left edge (828) and
+            // 19 px clear of WORLD MAP (837). Both are
+            // right-anchored now, like TURRET, so the gaps
+            // survive safe-area insets. Both at the dive cruise
+            // speed, both dive-only: they start hidden and the
+            // Update poll shows them only while the player
             // vehicle is diving. Editor keys X / C live in
             // InputProvider.
             diveButtonObj = CreateHoldButton("DiveButton", "DIVE", 64f,
                 new Color(0.05f, 0.35f, 0.65f, 0.85f), 18);
             RectTransform diveRect = diveButtonObj.GetComponent<RectTransform>();
-            diveRect.anchorMin = new Vector2(0f, 0f);
-            diveRect.anchorMax = new Vector2(0f, 0f);
-            diveRect.anchoredPosition = new Vector2(safeLeft + 204f, safeBottom + 430f);
+            diveRect.anchorMin = new Vector2(1f, 0f);
+            diveRect.anchorMax = new Vector2(1f, 0f);
+            diveRect.anchoredPosition = new Vector2(-(safeRight + 598f), safeBottom + 652f);
             HoldButtonHandler diveHold = diveButtonObj.AddComponent<HoldButtonHandler>();
             diveHold.onHoldChanged = OnDiveChanged;
             diveButtonObj.SetActive(false);
@@ -4885,9 +4904,9 @@ namespace Groundfire
             ascendButtonObj = CreateHoldButton("AscendButton", "ASCEND", 64f,
                 new Color(0.05f, 0.65f, 0.55f, 0.85f), 16);
             RectTransform ascendRect = ascendButtonObj.GetComponent<RectTransform>();
-            ascendRect.anchorMin = new Vector2(0f, 0f);
-            ascendRect.anchorMax = new Vector2(0f, 0f);
-            ascendRect.anchoredPosition = new Vector2(safeLeft + 298f, safeBottom + 430f);
+            ascendRect.anchorMin = new Vector2(1f, 0f);
+            ascendRect.anchorMax = new Vector2(1f, 0f);
+            ascendRect.anchoredPosition = new Vector2(-(safeRight + 504f), safeBottom + 652f);
             HoldButtonHandler ascendHold = ascendButtonObj.AddComponent<HoldButtonHandler>();
             ascendHold.onHoldChanged = OnAscendChanged;
             ascendButtonObj.SetActive(false);
@@ -5360,7 +5379,15 @@ namespace Groundfire
             // default); bright gold while on, dark while off. The
             // button stays visible with no turret fitted — tapping
             // it then just flips a flag nothing reads. Editor key U
-            // lives in InputProvider.
+            // lives in InputProvider. 2026-12-08 (build #274,
+            // Jesse): DIVE + ASCEND were first moved left of
+            // TURRET as a split pair — DIVE in this row at
+            // (856, 430); ASCEND in the top strip at (746, 520).
+            // 2026-12-08 (build #274 REVISED, Jesse 12:23 EST):
+            // "Put dive and ascend above drive button in a row"
+            // — the split is superseded; DIVE + ASCEND now sit
+            // together in a row in the top strip at (682, 652) /
+            // (776, 652), above DRIVE. TURRET itself never moved.
             turretButton = CreateTapButton("TurretButton", "TURRET", 80f);
             RectTransform turretRect = turretButton.GetComponent<RectTransform>();
             turretRect.anchorMin = new Vector2(1f, 0f);
