@@ -220,34 +220,58 @@ namespace Groundfire
         // output for all 182 existing ordered pairs by
         // simulation before this edit: 0 differences.
         //
+        // 2026-12-08 (build #266 — Water World): the table
+        // extends to 16 worlds = 120 unordered pairs / 240
+        // ordered pairs; each world has 15 rings. Ring totals:
+        // 16 ground + 16 return + 240 inter-world = 272
+        // BuildGate rings. ONE new slot: slot 15 (index 14)
+        // at column D, z SpaceCenterZ+600 (1150) — 200 m
+        // clear of slot 11 (z 950) and 300 m clear of slot 12
+        // (z 1450), well clear of the 21 m ring outer radius,
+        // inside the space box. The slot order stays
+        // pair-A-first, then the remaining destinations in
+        // Homeworlds order — Water is LAST in Homeworlds
+        // order, so for every existing world Water occupies
+        // slot 15 only, and slots 1–14 are byte-identical to
+        // #264; for Water itself, pair-A Kaamo takes slot 1
+        // and the other fourteen worlds fill slots 2–15 in
+        // Homeworlds order. The table output was compared
+        // against the #264 table output for all 210 existing
+        // ordered pairs by simulation before this edit:
+        // 0 differences (see /tmp/gate_sim266.py).
+        //
         // SLOT ORDER (design §3, with one correction — see
         // PairSlot): pair-A first, then the remaining
         // destinations in Homeworlds order (Terran, Vossk, Void,
         // Mars, Nivelian, Midorian, Pirate, Octopod, Grey,
-        // Bobolian, Ceti, Leonid, Occular, Old Ones, Kaamo
-        // minus self). The design text says strict Homeworlds
-        // order, but that would move Void's two existing rings
-        // (Void→Terran would take the z-400 slot now held by
-        // Void→Vossk, Void's pair-A). Pair-A-first keeps every
-        // existing ring exactly where it stands — for the other
-        // six worlds pair-A already IS first in Homeworlds
-        // order, so the two orders agree there. Slots 1–3 sit
-        // at X+800 (z 150/950/1450); slots 4–6 at X+200
-        // (z 150/950/1450) — the second X column, local x -1350.
+        // Bobolian, Ceti, Leonid, Occular, Old Ones, Kaamo,
+        // Water minus self). The design text says strict
+        // Homeworlds order, but that would move Void's two
+        // existing rings (Void→Terran would take the z-400 slot
+        // now held by Void→Vossk, Void's pair-A). Pair-A-first
+        // keeps every existing ring exactly where it stands —
+        // for the other six worlds pair-A already IS first in
+        // Homeworlds order, so the two orders agree there.
+        // Slots 1–3 sit at X+800 (z 150/950/1450); slots 4–6
+        // at X+200 (z 150/950/1450) — the second X column,
+        // local x -1350.
         // 2026-12-08 (build #260): slots 7–9 at X−400 (local
         // x -1950, same z slots) — the third X column; slots
         // 10–12 at X−1000 (local x -2550, same z slots) and
         // slot 13 at X−1000, z −350 — the fourth X column.
         // 2026-12-08 (build #264): slot 14 at X−1000 (local
         // x -2550), z 550 (SpaceCenterZ) — the fourth X column.
-        // All 14 ring positions sit inside the space box
-        // (local x −2550..−550, z −450..1550).
+        // 2026-12-08 (build #266): slot 15 at X−1000 (local
+        // x -2550), z 1150 (SpaceCenterZ+600) — the fourth X
+        // column. All 15 ring positions sit inside the space
+        // box (local x −2550..−550, z −450..1550).
         //   Slot: 0 → z SpaceCenterZ-400, 1 → +400, 2 → +900,
         //         3 → z -400 (X+200), 4 → +400, 5 → +900,
         //         6 → z -400 (X-400), 7 → +400, 8 → +900,
         //         9 → z -400 (X-1000), 10 → +400, 11 → +900,
         //         12 → z -350 (X-1000, SpaceCenterZ-900),
-        //         13 → z SpaceCenterZ (X-1000, the station's z).
+        //         13 → z SpaceCenterZ (X-1000, the station's z),
+        //         14 → z SpaceCenterZ+600 (X-1000, z 1150).
         // Yaw is arithmetic: east (90 deg) when the destination
         // lies east of the origin (higher X offset), west
         // (270 deg) otherwise. Names follow the slot: "" /
@@ -262,7 +286,7 @@ namespace Groundfire
         {
             // Indexed by (int)WorldId: Terran, Vossk, Void, Mars,
             // Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian,
-            // Ceti, Leonid, Occular, Old Ones, Kaamo. The first four KEEP
+            // Ceti, Leonid, Occular, Old Ones, Kaamo, Water. The first four KEEP
             // their current pair-A (Terran→Vossk, Vossk→Terran,
             // Void→Vossk, Mars→Terran); the #257 three use their
             // nearest-lower neighbour (Nivelian→Mars,
@@ -273,10 +297,13 @@ namespace Groundfire
             // proposed, design §3.
             // 2026-12-08 (build #264): Kaamo→Old Ones
             // (nearest-lower neighbour — proposed, design §3).
+            // 2026-12-08 (build #266 — Water World): Water→Kaamo
+            // (nearest-lower neighbour — proposed, design §3).
             WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
             WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
             WorldId.Pirate, WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
             WorldId.Ceti, WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
+            WorldId.Kaamo,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -289,20 +316,24 @@ namespace Groundfire
 
         // Name suffix per slot: slots 0–2 on the X+800 column,
         // slots 3–5 on the X+200 column, slots 6–8 on the X-400
-        // column, slots 9–13 on the X-1000 column (slot 12 at
-        // z -350, slot 13 at z SpaceCenterZ). 2026-12-08 (build
-        // #260): slots 6–12 added. 2026-12-08 (build #264):
-        // slot 13 ("West3Centre") added.
+        // column, slots 9–14 on the X-1000 column (slot 12 at
+        // z -350, slot 13 at z SpaceCenterZ, slot 14 at z
+        // SpaceCenterZ+600). 2026-12-08 (build #260): slots 6–12
+        // added. 2026-12-08 (build #264): slot 13 ("West3Centre")
+        // added. 2026-12-08 (build #266): slot 14 ("West3North")
+        // added — APPENDED, not inserted: slots 0–13 are
+        // byte-identical to #264, so no existing ring moves.
         private static readonly string[] PairSlotNameSuffixes = new string[]
         {
             "", "East", "Far", "West", "WestEast", "WestFar",
             "West2", "West2East", "West2Far",
             "West3", "West3East", "West3Far", "West3South", "West3Centre",
+            "West3North",
         };
 
         /// <summary>
-        /// The ring slot (0–13) of the pair (from → to): 0 is
-        /// the pair-A ring, 1–13 the remaining destinations in
+        /// The ring slot (0–14) of the pair (from → to): 0 is
+        /// the pair-A ring, 1–14 the remaining destinations in
         /// Homeworlds order. Same-world (from == to) is
         /// degenerate and never called; it returns slot 0 (the
         /// pair-A ring), matching the old behaviour.
@@ -314,6 +345,10 @@ namespace Groundfire
         /// 15 worlds; for the first 14 worlds the answers are
         /// identical to #260 (Kaamo sorts last, so it only
         /// fills slot 13).
+        /// 2026-12-08 (build #266): the loop now runs over all
+        /// 16 worlds; for the first 15 worlds the answers are
+        /// identical to #264 (Water sorts last, so it only
+        /// fills slot 14).
         /// </summary>
         private static int PairSlot(WorldId from, WorldId to)
         {
@@ -323,7 +358,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 15; i++)
+            for (int i = 0; i < 16; i++)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -413,6 +448,19 @@ namespace Groundfire
             // 182 existing ordered pairs keep their exact
             // positions (verified by simulation before this
             // edit — see /tmp/gate_sim264.py, 0 moved).
+            // 2026-12-08 (build #266): slot 14 at X-1000, z
+            // SpaceCenterZ+600 (z 1150) — the fifteenth ring
+            // per world, APPENDED. All 15 positions sit inside
+            // the space box (local x −2550..−550, z −450..1550);
+            // column D is exactly on the box's west edge
+            // (−2550), 1000 m west of the station/dock at local
+            // x −1550; z 1150 is 200 m clear of slot 11 (z 950)
+            // and 300 m clear of slot 12 (z 1450) — well clear
+            // of the 21 m ring outer radius. Slots 0–13 are
+            // unchanged from #264, so all 210 existing ordered
+            // pairs keep their exact positions (verified by
+            // simulation before this edit — see
+            // /tmp/gate_sim266.py, 0 moved).
             if (from == to)
             {
                 to = PairADestinations[(int)from];
@@ -420,7 +468,7 @@ namespace Groundfire
             int slot = PairSlot(from, to);
             float x = SpaceCenterX + (slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : slot == 14 ? SpaceCenterZ + 600f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -494,9 +542,9 @@ namespace Groundfire
         /// <summary>
         /// Do two worlds share a direct inter-world gate pair?
         /// 2026-12-06 (build #186 — Martian Prime, Jesse: every
-        /// world gates to every other world): all twenty-one
-        /// pairs exist now — every world gates to every other
-        /// world — so any two different worlds are adjacent.
+        /// world gates to every other world): all one-hundred-
+        /// twenty pairs exist now — every world gates to every
+        /// other world — so any two different worlds are adjacent.
         /// Same-world is never adjacent.
         /// </summary>
         public static bool AreInterWorldPairAdjacent(WorldId a, WorldId b)
@@ -531,13 +579,15 @@ namespace Groundfire
             // proposed, design §3.
             // 2026-12-08 (build #264): Kaamo→Old Ones
             // (nearest-lower neighbour — proposed, design §3).
+            // 2026-12-08 (build #266): Water→Kaamo
+            // (nearest-lower neighbour — proposed, design §3).
             return PairADestinations[(int)world];
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first, then the remaining destinations in Homeworlds
-        /// order: 14 rings per world, 210 ordered pairs total.
+        /// order: 15 rings per world, 240 ordered pairs total.
         /// 2026-12-08 (build #260): the per-world if-chains
         /// (7 worlds × 6 calls) are replaced by this loop over
         /// GalaxyTravel.Homeworlds — 14 worlds makes explicit
@@ -550,6 +600,10 @@ namespace Groundfire
         /// worlds — Kaamo appends last, so the first 14 worlds
         /// keep their 13 #260 rings in place and gain Kaamo as
         /// their 14th.
+        /// 2026-12-08 (build #266): the loop now covers 16
+        /// worlds — Water appends last, so the first 15 worlds
+        /// keep their 14 #264 rings in place and gain Water as
+        /// their 15th.
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
@@ -561,6 +615,8 @@ namespace Groundfire
             // Leonid, Occular, Old Ones).
             // 2026-12-08 (build #264): Kaamo appends last in
             // Homeworlds order (after Old Ones).
+            // 2026-12-08 (build #266): Water appends last in
+            // Homeworlds order (after Kaamo).
             Vector3[] positions = new Vector3[GalaxyTravel.Homeworlds.Length - 1];
             int index = 0;
             positions[index++] = InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
@@ -689,6 +745,10 @@ namespace Groundfire
         // ground gate's disc, pulsed in Update like the others
         // (dark red — see WorldTheme.GateDiscColor).
         private Material kaamoGateDiscMat;
+        // 2026-12-08 (build #266 — Water World): the Water
+        // ground gate's disc, pulsed in Update like the others
+        // (water blue — see WorldTheme.GateDiscColor).
+        private Material waterGateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -1033,6 +1093,42 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World): the Water
+        // ground gate + light column, built lazily by
+        // WaterWorld.EnsureBuilt like Kaamo above. Same yaw
+        // and geometry — the gate faces the Water Dusthaven
+        // spawn the same way. GroundGatePositionFor routes
+        // through WorldOffsetFor: Water (300000, 300, 0).
+        // WaterSurfaceGate — the Water ground gate FLOATS AT
+        // THE SURFACE at local (0, 300, 0): there is no land
+        // in Water World, so the gate GameObject must NOT snap
+        // to a land height. BuildGate places the gate at the
+        // position it is given (no terrain sample anywhere in
+        // the build path), and the return gate likewise floats
+        // at the surface at local (−1300, 250, 370) via
+        // ReturnGatePositionFor — the same coordinates as every
+        // other world's ground / return gate, so all gate /
+        // DEST / autopilot code routes identically (the uniform
+        // rule, design §3).
+        private static bool s_waterBuilt;
+
+        public static void EnsureWater()
+        {
+            if (s_waterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureWater called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 waterGate = GroundGatePositionFor(WorldId.Water);
+            BuildGate(waterGate, GroundGateYaw, "JumpGateGroundWater", false, out instance.waterGateDiscMat, WorldId.Water);
+            instance.BuildLightColumn(waterGate, waterGate.y, WorldId.Water);
+            s_waterBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -1138,6 +1234,9 @@ namespace Groundfire
             // 2026-12-08 (build #264 — Kaamo World): the Kaamo
             // ground gate's disc, same pulse.
             PulseGateDisc(kaamoGateDiscMat, WorldId.Kaamo, Time.time, 0f);
+            // 2026-12-08 (build #266 — Water World): the Water
+            // ground gate's disc, same pulse.
+            PulseGateDisc(waterGateDiscMat, WorldId.Water, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -1356,6 +1455,8 @@ namespace Groundfire
                 // build lazily the same way.
                 // 2026-12-08 (build #264): Kaamo builds lazily
                 // the same way.
+                // 2026-12-08 (build #266): Water builds lazily
+                // the same way.
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                     || (destination == WorldId.Void && !VoidWorld.IsBuilt)
                     || (destination == WorldId.Mars && !MarsWorld.IsBuilt)
@@ -1369,7 +1470,8 @@ namespace Groundfire
                     || (destination == WorldId.Leonid && !LeonidWorld.IsBuilt)
                     || (destination == WorldId.Occular && !OccularWorld.IsBuilt)
                     || (destination == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
-                    || (destination == WorldId.Kaamo && !KaamoWorld.IsBuilt))
+                    || (destination == WorldId.Kaamo && !KaamoWorld.IsBuilt)
+                    || (destination == WorldId.Water && !WaterWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -1384,10 +1486,11 @@ namespace Groundfire
                     bool toOccular = destination == WorldId.Occular;
                     bool toOldOnes = destination == WorldId.OldOnes;
                     bool toKaamo = destination == WorldId.Kaamo;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : "Vossk";
+                    bool toWater = destination == WorldId.Water;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : toWater ? "Water World" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : toWater ? WaterWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1424,7 +1527,9 @@ namespace Groundfire
                                                                     ? OldOnesWorld.LastBuildError ?? LoadingScreen.LastError
                                                                     : toKaamo
                                                                         ? KaamoWorld.LastBuildError ?? LoadingScreen.LastError
-                                                                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                                                                        : toWater
+                                                                            ? WaterWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                            : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -1438,7 +1543,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo && !toWater)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -2154,6 +2259,9 @@ namespace Groundfire
         // and travel are untouched — visuals only.
         // 2026-12-08 (build #264): two-hundred-forty BuildGate
         // rings now (15 ground + 15 return + 210 inter-world).
+        // 2026-12-08 (build #266): two-hundred-seventy-two
+        // BuildGate rings now (16 ground + 16 return + 240
+        // inter-world).
         //
         // A textured disc pulses near-opaque (0.81–0.95 alpha) so
         // the picture reads: the old faint pulse (0.08–0.32) would
@@ -2190,6 +2298,11 @@ namespace Groundfire
         // Resources by the asset step; a missing texture falls
         // back to the plain disc).
         private static Texture2D s_discTexKaamo;
+        // 2026-12-08 (build #266): the Water disc
+        // (JumpGateDiscWater — the #266 4k image, staged as
+        // Resources by the asset step; a missing texture falls
+        // back to the plain disc).
+        private static Texture2D s_discTexWater;
         private static bool s_discTexTriedTerran;
         private static bool s_discTexTriedVossk;
         private static bool s_discTexTriedVoid;
@@ -2205,6 +2318,7 @@ namespace Groundfire
         private static bool s_discTexTriedOccular;
         private static bool s_discTexTriedOldOnes;
         private static bool s_discTexTriedKaamo;
+        private static bool s_discTexTriedWater;
 
         /// <summary>
         /// The world's jumpgate image, loaded once from Resources
@@ -2354,6 +2468,17 @@ namespace Groundfire
                     s_discTexTriedKaamo = true;
                 }
                 return s_discTexKaamo;
+            }
+            // 2026-12-08 (build #266): the Water disc, same
+            // shape as Kaamo above.
+            if (world == WorldId.Water)
+            {
+                if (!s_discTexTriedWater)
+                {
+                    s_discTexWater = Resources.Load<Texture2D>("JumpGates/JumpGateDiscWater");
+                    s_discTexTriedWater = true;
+                }
+                return s_discTexWater;
             }
             if (!s_discTexTriedTerran)
             {
@@ -2622,6 +2747,11 @@ namespace Groundfire
         // as Resources by the asset step; a missing texture
         // means no plaque, never a broken gate).
         private static Texture2D s_emblemTexKaamo;
+        // 2026-12-08 (build #266): the Water emblem
+        // (JumpGateEmblemWater — the #266 emblem crop, staged
+        // as Resources by the asset step; a missing texture
+        // means no plaque, never a broken gate).
+        private static Texture2D s_emblemTexWater;
         private static bool s_emblemTexTriedTerran;
         private static bool s_emblemTexTriedVossk;
         private static bool s_emblemTexTriedVoid;
@@ -2637,6 +2767,7 @@ namespace Groundfire
         private static bool s_emblemTexTriedOccular;
         private static bool s_emblemTexTriedOldOnes;
         private static bool s_emblemTexTriedKaamo;
+        private static bool s_emblemTexTriedWater;
 
         /// <summary>
         /// The world's emblem crop, loaded once from Resources
@@ -2785,6 +2916,17 @@ namespace Groundfire
                     s_emblemTexTriedKaamo = true;
                 }
                 return s_emblemTexKaamo;
+            }
+            // 2026-12-08 (build #266): the Water emblem, same
+            // shape as Kaamo above.
+            if (world == WorldId.Water)
+            {
+                if (!s_emblemTexTriedWater)
+                {
+                    s_emblemTexWater = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemWater");
+                    s_emblemTexTriedWater = true;
+                }
+                return s_emblemTexWater;
             }
             if (!s_emblemTexTriedTerran)
             {

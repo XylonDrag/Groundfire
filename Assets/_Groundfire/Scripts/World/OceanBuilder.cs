@@ -565,6 +565,14 @@ namespace Groundfire
         // ------------------------------------------------------------------
         public const float ShoreZ = -700f;
         public const float WaterY = -1f;
+        // 2026-12-08 (build #266 — Water World): the seabed depth
+        // for the all-water world — the Deep depth, flat across the
+        // whole ocean rect (design #266 §1). The Terran/Vossk
+        // seabed reaches the same floor past the shore drop-off;
+        // Water has no shore, so its whole floor sits here.
+        // VehicleController's dive floor reads this too (the
+        // phantom Terran-mirror terrain must never answer there).
+        public const float SeabedDepth = -30000f;
         // 2026-12-04 (build #117, Jesse: "I don't see any animals"):
         // the ocean surface was opaque, so the 100 water creatures
         // (fish/sharks/whales/subs, −3..−170 m) were invisible from
@@ -662,6 +670,10 @@ namespace Groundfire
         private Material waterMaterialOccular;
         private Material waterMaterialOldOnes;
         private Material waterMaterialKaamo;
+        // 2026-12-08 (build #266): one water material instance
+        // for the Water World (same recipe, own colour) so Update
+        // can scroll all fourteen oceans.
+        private Material waterMaterialWater;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -1241,6 +1253,112 @@ namespace Groundfire
             kaamoFishing.World = WorldId.Kaamo;
         }
 
+        // 2026-12-08 (build #266 — Water World): the Water
+        // ocean at +300,000 m X — the ocean IS the world (design
+        // §1, §9). Same Ensure pattern as EnsureKaamo, but the
+        // build is NOT the Terran mirror: there is no land, so
+        // there is no bridge (it crosses land), no oil rig (no
+        // OilRig town — the slot is the Benthic station), no
+        // single water station (the 19 underwater stations are
+        // OceanStations' — the WaterWorld stations step), and no
+        // guide beacons (they mark the Terran shore). Water +
+        // flat seabed + fishing only. Idempotent; called by
+        // WaterWorld.EnsureBuilt on first travel, never at
+        // startup.
+        private static bool s_waterBuilt;
+        public static void EnsureWater()
+        {
+            if (s_waterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureWater before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildWaterWorld();
+            s_waterBuilt = true;
+        }
+
+        private void BuildWaterWorld()
+        {
+            float offsetX = WorldData.WaterOffsetX;
+            BuildWater(offsetX, "Water");
+            BuildSeabedWaterFlat(offsetX, "Water");
+            OceanFishing waterFishing = gameObject.AddComponent<OceanFishing>();
+            waterFishing.World = WorldId.Water;
+        }
+
+        // 2026-12-08 (build #266 — Water World): the flat seabed
+        // for the all-water world — ONE mesh over the whole ocean
+        // rect at SeabedDepth (-30,000 m), 100 m grid like
+        // BuildSeabedBand. BuildSeabedExtension is unusable here:
+        // its four bands tile around the land rect and would leave
+        // the middle of the world with no floor, and its heights
+        // come from SampleHeight — phantom Terran-mirror terrain
+        // in Water (LandHeight no longer branches on world since
+        // #170), not a flat floor. Same dark seabed material as
+        // BuildSeabedBand, same +Y winding, 1 draw call.
+        private void BuildSeabedWaterFlat(float offsetX, string nameSuffix)
+        {
+            WorldId world = WorldId.Water;
+            float xMin = WorldData.OceanMinX + offsetX;
+            float xMax = WorldData.OceanMaxX + offsetX;
+            float zMin = WorldData.OceanMinZ;
+            float zMax = WorldData.OceanMaxZ;
+            int cols = Mathf.RoundToInt((xMax - xMin) / 100f) + 1;
+            int rows = Mathf.RoundToInt((zMax - zMin) / 100f) + 1;
+            float stepX = (xMax - xMin) / (cols - 1);
+            float stepZ = (zMax - zMin) / (rows - 1);
+            Vector3[] verts = new Vector3[cols * rows];
+            Vector2[] uvs = new Vector2[cols * rows];
+            for (int r = 0; r < rows; r++)
+            {
+                float z = zMin + stepZ * r;
+                for (int c = 0; c < cols; c++)
+                {
+                    float x = xMin + stepX * c;
+                    int i = r * cols + c;
+                    verts[i] = new Vector3(x, SeabedDepth, z);
+                    uvs[i] = new Vector2((x - xMin) / (xMax - xMin), (z - zMin) / (zMax - zMin));
+                }
+            }
+            int[] tris = new int[(cols - 1) * (rows - 1) * 6];
+            int t = 0;
+            for (int r = 0; r < rows - 1; r++)
+            {
+                for (int c = 0; c < cols - 1; c++)
+                {
+                    int a = r * cols + c;
+                    int b = a + 1;
+                    int d = a + cols;
+                    int e = d + 1;
+                    tris[t++] = a;
+                    tris[t++] = d;
+                    tris[t++] = b;
+                    tris[t++] = b;
+                    tris[t++] = d;
+                    tris[t++] = e;
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "OceanSeabed" + nameSuffix;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            GameObject go = new GameObject("OceanSeabed" + nameSuffix);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial =
+                WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.08f, 0.10f, 0.13f), world), 0.05f, 0.4f);
+        }
+
         // 2026-12-05 (build #146 — Void homeworld): builds the
         // Void lava sea (lava surface + seabed extension) at
         // +40,000 m X — the lava replaces the ocean, so there is
@@ -1793,6 +1911,13 @@ namespace Groundfire
             {
                 return new Color(0.45f, 0.05f, 0.08f);
             }
+            // 2026-12-08 (build #266): Water water — deep water
+            // blue to match the theme (#0E3042, design #266 §7,
+            // ~201 deg, measured from the jumpgate image).
+            if (world == WorldId.Water)
+            {
+                return new Color(0.05f, 0.19f, 0.26f);
+            }
             return new Color(0.04f, 0.22f, 0.45f);
         }
 
@@ -1897,7 +2022,28 @@ namespace Groundfire
             {
                 waterMaterialKaamo = mat;
             }
+            // 2026-12-08 (build #266): the Water ocean.
+            else if (world == WorldId.Water)
+            {
+                waterMaterialWater = mat;
+            }
 
+            // 2026-12-08 (build #266 — Water World, marker
+            // WaterBuildWater): the ocean IS the world — there is
+            // no land rect inside it, so there is no land mask to
+            // cut the four bands around. One band covers the whole
+            // ocean rect (x -9200..9200, z -6900..9200) instead of
+            // the four bands below, which tile around the land
+            // rect and would leave the whole middle of the Water
+            // World with no water surface. The BuildWater call
+            // for Water is explicit (BuildWaterWorld below) — the
+            // per-world table the design §7 wants, not a
+            // Terran/Vossk binary.
+            if (world == WorldId.Water)
+            {
+                BuildWaterBand("OceanWater", WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, WorldData.OceanMinZ, WorldData.OceanMaxZ, mat);
+                return;
+            }
             BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
             BuildWaterBand("OceanNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3005f, WorldData.OceanMaxZ, mat);
             BuildWaterBand("OceanWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
@@ -2824,12 +2970,14 @@ namespace Groundfire
             // 2026-12-08 (build #260): all twelve oceans scroll
             // together on the same shared offset.
             // 2026-12-08 (build #264): thirteen with Kaamo.
+            // 2026-12-08 (build #266): fourteen with Water.
             if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null
                 || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null
                 || waterMaterialOctopod != null || waterMaterialGrey != null || waterMaterialBobolian != null
                 || waterMaterialCeti != null || waterMaterialLeonid != null || waterMaterialOccular != null
                 || waterMaterialOldOnes != null
-                || waterMaterialKaamo != null)
+                || waterMaterialKaamo != null
+                || waterMaterialWater != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -2887,6 +3035,11 @@ namespace Groundfire
                 if (waterMaterialKaamo != null)
                 {
                     waterMaterialKaamo.mainTextureOffset = offset;
+                }
+                // 2026-12-08 (build #266): the Water ocean.
+                if (waterMaterialWater != null)
+                {
+                    waterMaterialWater.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise

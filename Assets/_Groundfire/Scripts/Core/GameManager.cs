@@ -882,6 +882,15 @@ namespace Groundfire
             {
                 KaamoWorld.EnsureBuilt();
             }
+            // 2026-12-08 (build #266 — Water World): a Water
+            // save loaded directly must build that world BEFORE
+            // anything that needs it runs — same rule as Kaamo
+            // above. WorldId serializes as an int, so a
+            // Water (15) save loads with no format change.
+            if (data.currentWorld == WorldId.Water && !WaterWorld.IsBuilt)
+            {
+                WaterWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

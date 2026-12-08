@@ -7417,6 +7417,17 @@ namespace Groundfire
         // it holds five worlds; Shima last — it holds the newest
         // world, offset +280,000). Shima's disc is dark red
         // (the Kaamo world's colour, design §7).
+        // 2026-12-08 (build #266 — Aqua System, design §2.2):
+        // TWELVE systems now — the 4+4+3 layout is REPLACED by
+        // three rows of 4+4+4 (panel stays 920x600; #264's
+        // 4+4+3 layout never shipped, so no map positions exist
+        // to preserve — Aqua is new). Bottom row y −170 gains
+        // Aqua / Water (+270), far right, next to Shima. The
+        // fit check is unchanged (same x span, same y span).
+        // Systems stay in offset order, left-to-right,
+        // top-to-bottom (Astere first; Aqua last — it holds the
+        // newest world, offset +300,000). Aqua's disc is water
+        // blue ~201° (the Water World's colour, design §7).
         private struct GalaxySystemInfo
         {
             public string Name;
@@ -7524,6 +7535,18 @@ namespace Groundfire
                 Worlds = new WorldId[] { WorldId.Kaamo },
                 MemberLabel = "1 home world",
             },
+            // 2026-12-08 (build #266 — Aqua System, design
+            // §2.2): the 12th system — bottom row, far right
+            // (+270, −170), completing the 4+4+4 layout. Its
+            // single world is the Water World, in water blue.
+            new GalaxySystemInfo
+            {
+                Name = "Aqua System",
+                AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
+                Position = new Vector2(270f, -170f),
+                Worlds = new WorldId[] { WorldId.Water },
+                MemberLabel = "1 home world",
+            },
         };
 
         private static int GalaxySystemIndexFor(WorldId world)
@@ -7568,6 +7591,9 @@ namespace Groundfire
             // 2026-12-08 (build #264): the Kaamo World's map
             // name (the Homeworlds name — see GalaxyTravel.cs).
             if (world == WorldId.Kaamo) return "Kaamo World";
+            // 2026-12-08 (build #266): the Water World's map
+            // name (the Homeworlds name — see GalaxyTravel.cs).
+            if (world == WorldId.Water) return "Water World";
             return "Eden Prime";
         }
 
@@ -7602,6 +7628,10 @@ namespace Groundfire
             // (the Homeworlds AccentColor — dark red #7A0C14,
             // design §7).
             if (world == WorldId.Kaamo) return new Color(0.48f, 0.05f, 0.08f, 1f);
+            // 2026-12-08 (build #266): the Water World's colour
+            // (the Homeworlds AccentColor — water blue ~201°,
+            // design §7).
+            if (world == WorldId.Water) return new Color(0.10f, 0.60f, 0.85f, 1f);
             if (world == WorldId.Vossk) return new Color(0.15f, 0.70f, 0.30f, 1f);
             if (world == WorldId.Void) return new Color(0.75f, 0.13f, 0.50f, 1f);
             if (world == WorldId.Mars) return new Color(0.76f, 0.27f, 0.05f, 1f);
@@ -7886,7 +7916,8 @@ namespace Groundfire
             // systems — Astere / Void / Sol / Tjeya / Lynx /
             // Jinetali / Bobolian / Hydra / Occular / Old Ones;
             // 2026-12-08, build #264: ELEVEN systems — Shima /
-            // Kaamo joins them),
+            // Kaamo joins them; 2026-12-08, build #266: TWELVE
+            // systems — Aqua / Water joins them),
             // and tapping a system opens its home worlds inside
             // the same panel (GoF2-style). The map area below the title is
             // a starfield with the system-connection lines + the
@@ -8112,12 +8143,15 @@ namespace Groundfire
         // order now, so the chain indices ARE sequential:
         // Astere 0, Void 1, Sol 2, Jinetali 3, Tjeya 4,
         // Bobolian 5, Hydra 6, Lynx 7, Occular 8, Old Ones 9,
-        // Shima 10. Each point / line is guarded on its own
+        // Shima 10, Aqua 11. Each point / line is guarded on its own
         // (see RebuildDestPickerRows) — one bad point skips
         // that point instead of emptying the map.
         // 2026-12-08 (build #264): ELEVEN system points + TEN
         // system-connection lines — the chain gains Old
         // Ones—Shima.
+        // 2026-12-08 (build #266): TWELVE system points +
+        // ELEVEN system-connection lines — the chain gains
+        // Shima—Aqua.
         private void RebuildGalaxySystemView(WorldId current)
         {
             int currentSystem = GalaxySystemIndexFor(current);
@@ -8163,8 +8197,14 @@ namespace Groundfire
             // Ones—Shima). The table is in offset order now, so
             // the chain is sequential indices 0—1—…—10. The
             // fully-connected graph has 55 system pairs.
-            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 } };
-            for (int p = 0; p < 10; p++)
+            // 2026-12-08 (build #266): the adjacency chain —
+            // 11 lines in offset order (Astere—Void—Sol—
+            // Jinetali—Tjeya—Bobolian—Hydra—Lynx—Occular—Old
+            // Ones—Shima—Aqua). The chain is sequential indices
+            // 0—1—…—11. The fully-connected graph has 66 system
+            // pairs.
+            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 10, 11 } };
+            for (int p = 0; p < 11; p++)
             {
                 int a = pairs[p, 0];
                 int b = pairs[p, 1];
@@ -8207,6 +8247,9 @@ namespace Groundfire
         // 2026-12-08 (build #264): Shima shows the Kaamo World
         // alone the same way (generic branch — checked, no
         // change needed for the 11th system).
+        // 2026-12-08 (build #266): Aqua shows the Water World
+        // alone the same way (generic branch — checked, no
+        // change needed for the 12th system).
         // The info panel reads the system name + member
         // count here; the chrome (BACK / X / Back / Key) is
         // toggled by UpdateGalaxyMapChrome.

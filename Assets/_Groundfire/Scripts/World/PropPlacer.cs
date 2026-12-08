@@ -488,6 +488,73 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World): coral + kelp
+        // ONLY — Water has no land, so the land scatter (trees,
+        // rocks, signs, crates, region vegetation) is skipped
+        // outright: ScatterForWorld would plant trees and rocks
+        // on the phantom Terran-mirror terrain (SampleHeight
+        // answers hills above the waterline there), i.e. floating
+        // trees over the ocean. The water-appropriate props are
+        // the ocean-floor coral/kelp (ScatterCoralZone shelf +
+        // trench + side shelves, same counts as Terran): they sit
+        // on the flat -30,000 m seabed outside the phantom shore
+        // drop-off, and PlaceCoralAt skips any point whose
+        // sampled height is at/above the waterline. NO pad-ring
+        // coral: the ring clusters around the single Terran pad
+        // position, and Water has 19 pads at their own depths,
+        // not one pad at -1,000 m. Idempotent; called by
+        // WaterWorld.EnsureBuilt on first travel, never at
+        // startup. (WaterWorld has no separate props step —
+        // the coordinator calls this from its ocean step,
+        // alongside OceanBuilder.EnsureWater; see WaterWorld.cs.)
+        private static bool s_waterBuilt;
+        public static void EnsureWater()
+        {
+            if (s_waterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureWater before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerWater");
+            instance.ScatterWaterCoral(go.transform, WorldData.WaterOffsetX, "Water");
+            s_waterBuilt = true;
+        }
+
+        // Coral + kelp only (see EnsureWater): the shelf/trench/
+        // side-shelf zones of ScatterCoral, translated to the
+        // Water offset — same lists, same combine calls as the
+        // coral section of ScatterForWorld, no land props.
+        private void ScatterWaterCoral(Transform parent, float offsetX, string nameSuffix)
+        {
+            WorldId world = WorldData.WorldForX(offsetX);
+            System.Random rng = new System.Random(WorldData.TerrainSeed);
+            List<Matrix4x4> coralBranches = new List<Matrix4x4>();
+            List<Matrix4x4> coralTubes = new List<Matrix4x4>();
+            List<Matrix4x4> coralBrains = new List<Matrix4x4>();
+            List<Matrix4x4> kelp = new List<Matrix4x4>();
+            ScatterCoralZone(rng, ShelfBranchCoralCount, ShelfTubeCoralCount,
+                ShelfBrainCoralCount, ShelfKelpCount, 1f, coralBranches, coralTubes, coralBrains, kelp);
+            ScatterCoralZone(rng, TrenchBranchCoralCount, TrenchTubeCoralCount,
+                0, TrenchKelpCount, 1f, coralBranches, coralTubes, coralBrains, kelp, true);
+            ScatterSideShelfCoral(rng, coralBranches, coralTubes, coralBrains, kelp);
+            PropMeshUtil.CreateCombined("CoralBranches" + nameSuffix, parent,
+                PropModel("CoralBranch", PropMeshUtil.Cylinder),
+                Translate(coralBranches, offsetX), PropTexturedMat(Color.white, "Props/CoralBranch/CoralBranch_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralTubes" + nameSuffix, parent,
+                PropModel("CoralTube", PropMeshUtil.Cylinder),
+                Translate(coralTubes, offsetX), PropTexturedMat(Color.white, "Props/CoralTube/CoralTube_tex0", false, false), false);
+            PropMeshUtil.CreateCombined("CoralBrains" + nameSuffix, parent, PropMeshUtil.Sphere,
+                Translate(coralBrains, offsetX), WorldMaterials.Get(WorldTheme.ThemeColor(new Color(0.62f, 0.52f, 0.30f), world)), false);
+            PropMeshUtil.CreateCombined("Kelp" + nameSuffix, parent,
+                PropModel("Kelp", PropMeshUtil.Cone),
+                Translate(kelp, offsetX), PropTexturedMat(Color.white, "Props/Kelp/Kelp_tex0", true, true), false);
+        }
+
         private void ScatterMars(Transform parent, float offsetX, string nameSuffix)
         {
             System.Random rng = new System.Random(WorldData.TerrainSeed);

@@ -55,15 +55,17 @@ namespace Groundfire
         // 262-283, Occular 284-305, OldOnes 306-327 - 22 each,
         // same order as Terran) + 22 build #264 towns
         // (2026-12-08: Kaamo 328-349 - 22, same order as
-        // Terran).
+        // Terran) + 22 build #266 towns (2026-12-08: Water
+        // 350-371 - 19 underwater stations + 3 dormant mine
+        // slots).
         // Before this fix the arrays stopped at 66, so a Mars /
         // #253 / new-world town's price drift never re-rolled
         // (RerollPrices / DriftFor guard on TownCount) and every
         // such price sat at drift 1.0 — the new towns share the
         // existing price column pattern (drift 1.0, like the
         // #253 stations); no new price data is invented.
-        // TownId count is 350.
-        private const int TownCount = 350;
+        // TownId count is 372.
+        private const int TownCount = 372;
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 

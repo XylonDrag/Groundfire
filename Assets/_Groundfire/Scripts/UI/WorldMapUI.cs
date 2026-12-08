@@ -624,6 +624,8 @@ namespace Groundfire
                 ? "OLD ONES HOME WORLD — tap a dot to travel"
                 : shownWorld == WorldId.Kaamo
                 ? "KAAMO WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Water
+                ? "WATER WORLD — tap a dot to travel"
                 : "EDEN PRIME — tap a dot to travel";
         }
 
@@ -693,7 +695,13 @@ namespace Groundfire
             // covers all 350 TownIds; the mine skip below keeps
             // dots to the towns that actually exist in the new
             // worlds.
-            for (int t = 0; t < 350; t++)
+            // 2026-12-08 (build #266): the same bug class a
+            // seventh time - the loop stopped at 350, so the 22
+            // new towns (350..371) never got dots. The loop now
+            // covers all 372 TownIds; the Water built-town
+            // skip below keeps dots to the 19 underwater
+            // stations that actually exist in Water World.
+            for (int t = 0; t < 372; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -738,12 +746,16 @@ namespace Groundfire
                 // IsNewWorldBuiltTown.
                 // 2026-12-08 (build #264): Kaamo builds the same
                 // set - see IsNewWorldBuiltTown.
+                // 2026-12-08 (build #266): Water builds ONLY its
+                // 19 underwater stations (350-368) - no ground
+                // towns, no OilRig, no SkyStation, no mine -
+                // see IsBuild266BuiltTown.
                 if ((shownWorld == WorldId.Nivelian || shownWorld == WorldId.Midorian
                         || shownWorld == WorldId.Pirate || shownWorld == WorldId.Octopod
                         || shownWorld == WorldId.Grey || shownWorld == WorldId.Bobolian
                         || shownWorld == WorldId.Ceti || shownWorld == WorldId.Leonid
                         || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes
-                        || shownWorld == WorldId.Kaamo)
+                        || shownWorld == WorldId.Kaamo || shownWorld == WorldId.Water)
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -925,6 +937,10 @@ namespace Groundfire
             {
                 return IsBuild264BuiltTown(town, world, TownId.KaamoSkyStation, TownId.KaamoOilRig, TownId.KaamoWaterStation);
             }
+            if (world == WorldId.Water)
+            {
+                return IsBuild266BuiltTown(town);
+            }
             return TownBuilder.IsPirateBuiltTown(town)
                 || town == TownId.PirateOilRig
                 || town == TownId.PirateWaterStation;
@@ -973,6 +989,17 @@ namespace Groundfire
                 }
             }
             return false;
+        }
+
+        // 2026-12-08 (build #266): the Water World's built
+        // towns — its 19 underwater stations (TownIds
+        // 350-368) and nothing else. No ground towns, no
+        // OilRig, no SkyStation (the world has no land for
+        // any of them) and the 3 mine slots are dormant, so
+        // none of those get dots.
+        private static bool IsBuild266BuiltTown(TownId town)
+        {
+            return town >= TownId.WaterAbyss && town <= TownId.WaterNadir;
         }
 
         private void AddDot(Vector3 worldPos, string name, Color color, TownId town)

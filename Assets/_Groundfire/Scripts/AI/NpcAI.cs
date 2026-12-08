@@ -446,6 +446,17 @@ namespace Groundfire
             // Kaamo — the #264 enum / world-data work), and a
             // Kaamo space NPC clamps to its own world's space
             // box below, same as before.
+            // 2026-12-08 (build #266 — Water World, offset
+            // +300,000): same — Water needs no branch here
+            // either. An NPC at Water +300000 clamps to its own
+            // world's ±980 m rect (WorldForX midpoint 290000,
+            // Kaamo / Water — the #266 enum / world-data work),
+            // and a Water space NPC clamps to its own world's
+            // space box below, same as before. Water has no
+            // land rect (the whole planet is ocean), so a Water
+            // ground clamp never runs — the spawner never
+            // creates a ground NPC there — but the rect form is
+            // the same, so no special case is needed.
             if (IsSpaceNpc)
             {
                 float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
@@ -478,6 +489,11 @@ namespace Groundfire
             // need no branch here — same clamp as the seven
             // older worlds. A space NPC clamps to its own
             // world's space box in Z too (see ClampWorldX).
+            // 2026-12-08 (build #266 — Water World, offset
+            // +300,000): same — Water needs no branch here
+            // either. The Z clamp never moves between worlds,
+            // and a Water space NPC clamps to its own world's
+            // space box in Z too (see ClampWorldX).
             if (IsSpaceNpc)
             {
                 float centreZ = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).z;
@@ -979,6 +995,24 @@ namespace Groundfire
         // KaamoNoRetaliation in NpcSpawner.cs). No per-world
         // branch is needed here: the steering, the anchor and
         // the clamps are all world-agnostic.
+        // 2026-12-08 (build #266 — Water World, design §6.5,
+        // PROPOSED): Water uses this same pass steering
+        // unchanged, with a 3 fly / 0 drive / 3 dive split
+        // (see NpcSpawner.ProximityCountFor). Dive behaviour
+        // for the 3 proximity divers: a diver is a Deep sub
+        // (IsWater) — PickProximityPass holds the player's
+        // depth clamped to the dive band, and
+        // UpdateProximityPass steers it with MoveWaterToPoint,
+        // so it makes dive-by passes under/around the player
+        // underwater, at the same 30–60 m closest approach
+        // and 50% loop-back / 50% disperse as the flyers. No
+        // drive behaviour in Water: there is no land, the
+        // spawner seeds 0 drive slots (WaterProximityDrive-
+        // Count), and the MoveInDirection driver branch below
+        // never runs for a Water NPC. No per-world branch is
+        // needed here either: the steering, the anchor and
+        // the clamps are all world-agnostic (ClampWorldX/Z
+        // route through WorldForX, offset +300,000).
         public bool IsProximityNpc { get; private set; }
 
         private Vector3 proximityPassTarget;
@@ -2849,7 +2883,7 @@ namespace Groundfire
                 return;
             }
             orbitCentre = transform.position;
-            orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+            orbitCentre.y = NpcSpawner.FlyerGroundY(orbitCentre.x, orbitCentre.z);
             orbitRadius = UnityEngine.Random.Range(60f, 100f);
             // 2026-12-05 (build #125): the orbit altitude comes
             // from the shared layered pick — the same bands the
@@ -2959,7 +2993,7 @@ namespace Groundfire
                 // stunt rect (ClampWorldX/Z are stunt-aware).
                 orbitCentre.x = IsStuntNpc ? ClampWorldX(orbitCentre.x) : ClampRoamX(orbitCentre.x);
                 orbitCentre.z = IsStuntNpc ? ClampWorldZ(orbitCentre.z) : ClampRoamZ(orbitCentre.z);
-                orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+                orbitCentre.y = NpcSpawner.FlyerGroundY(orbitCentre.x, orbitCentre.z);
             }
 
             // 2026-12-04 (build #112, Jesse — air NPCs should fly
@@ -2985,7 +3019,7 @@ namespace Groundfire
                     orbitCentre += toRoam.normalized * OrbitRoamSpeed * dt;
                     orbitCentre.x = ClampRoamX(orbitCentre.x);
                     orbitCentre.z = ClampRoamZ(orbitCentre.z);
-                    orbitCentre.y = TerrainGenerator.SampleHeight(orbitCentre.x, orbitCentre.z);
+                    orbitCentre.y = NpcSpawner.FlyerGroundY(orbitCentre.x, orbitCentre.z);
                 }
             }
 
@@ -2993,7 +3027,7 @@ namespace Groundfire
             Vector3 pos = centre + new Vector3(
                 Mathf.Cos(orbitAngle) * orbitRadius, 0f,
                 Mathf.Sin(orbitAngle) * orbitRadius);
-            pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + groundAltitude;
+            pos.y = NpcSpawner.FlyerGroundY(pos.x, pos.z) + groundAltitude;
             // 2026-12-04 (build #103): a stunt orbit's position is
             // clamped to the rect too (the centre clamp alone lets
             // the circle hang up to a radius past the edge, where
@@ -3114,6 +3148,13 @@ namespace Groundfire
         /// Old Ones roams its own world's station box exactly
         /// like the older worlds (the #260 enum / world-data
         /// work supplies the offsets and station positions).
+        /// 2026-12-08 (build #266 — Water World, offset
+        /// +300,000): same — Water needs no branch here
+        /// either. A Water space NPC (WorldForX midpoint
+        /// 290000, Kaamo / Water) roams its own world's
+        /// station box exactly like the older worlds (the #266
+        /// enum / world-data work supplies the offset and
+        /// station position).
         /// </summary>
         private void PickSpaceRoamTarget()
         {
@@ -3195,7 +3236,7 @@ namespace Groundfire
             pos += ForwardFromHeading() * speed * dt;
             pos.x = ClampWorldX(pos.x);
             pos.z = ClampWorldZ(pos.z);
-            pos.y = TerrainGenerator.SampleHeight(pos.x, pos.z) + groundAltitude;
+            pos.y = NpcSpawner.FlyerGroundY(pos.x, pos.z) + groundAltitude;
             transform.position = pos;
             transform.rotation = Quaternion.Euler(pitch, yaw, roll);
 
@@ -3676,7 +3717,7 @@ namespace Groundfire
                 // steers the same way, so MoveAirTowards is deleted.
                 Vector3 chaseAim = playerTransform.position;
                 chaseAim.y = Mathf.Max(chaseAim.y + 6f,
-                    TerrainGenerator.SampleHeight(chaseAim.x, chaseAim.z) + 6f);
+                    NpcSpawner.FlyerGroundY(chaseAim.x, chaseAim.z) + 6f);
                 MoveAirToPoint(SeparatedAimPoint(chaseAim), chaseSpeed, dt);
             }
             else if (IsWater)
@@ -3988,7 +4029,7 @@ namespace Groundfire
             Vector3 nearPoint = playerPos + passPerp * passLateral;
             Vector3 aim = nearPoint + passDirection * PassOvershootDistance;
             aim.y = Mathf.Max(playerPos.y + 3f,
-                TerrainGenerator.SampleHeight(nearPoint.x, nearPoint.z) + 6f);
+                NpcSpawner.FlyerGroundY(nearPoint.x, nearPoint.z) + 6f);
             aim.x = ClampWorldX(aim.x);
             aim.z = ClampWorldZ(aim.z);
             return aim;
@@ -4000,7 +4041,7 @@ namespace Groundfire
             Vector3 playerPos = playerTransform.position;
             Vector3 aim = playerPos + passDirection * PassBreakDistance;
             aim.y = Mathf.Max(playerPos.y + 3f,
-                TerrainGenerator.SampleHeight(aim.x, aim.z) + 6f);
+                NpcSpawner.FlyerGroundY(aim.x, aim.z) + 6f);
             aim.x = ClampWorldX(aim.x);
             aim.z = ClampWorldZ(aim.z);
             return aim;
@@ -4023,7 +4064,7 @@ namespace Groundfire
             point.x = ClampWorldX(point.x);
             point.z = ClampWorldZ(point.z);
             point.y = Mathf.Max(playerPos.y + UnityEngine.Random.Range(10f, 25f),
-                TerrainGenerator.SampleHeight(point.x, point.z) + 8f);
+                NpcSpawner.FlyerGroundY(point.x, point.z) + 8f);
             repositionPoint = point;
         }
 

@@ -55,6 +55,19 @@ namespace Groundfire
             // below is exactly equivalent to the old |x| check in
             // Terran (the Terran ocean rect is symmetric, -5000..5000).
             WorldId world = GameManager.CurrentWorld;
+            // 2026-12-08 (build #266 — Water World): NO edge
+            // warning — the ocean IS the world (design §1, §11).
+            // LandMin/MaxFor(Water) is an empty rect (see
+            // Enums.cs), so IsOutsideLandRectFor(Water) is true
+            // everywhere and the check below would warn 50 m
+            // inside every ocean edge — but Water has no beach/
+            // land edge to warn about. The carve-out lives here
+            // at the call site because IsOutsideLandRectFor
+            // itself is in Core/Enums.cs (Worker A's file).
+            if (world == WorldId.Water)
+            {
+                return;
+            }
             bool pastEdge = WorldData.IsOutsideLandRectFor(p, world)
                 && (p.x < WorldData.OceanMinXFor(world) + 50f
                     || p.x > WorldData.OceanMaxXFor(world) - 50f

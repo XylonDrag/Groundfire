@@ -339,6 +339,24 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-08 (build #266 — Water World, Aqua System):
+        /// creates the Water instance (same pattern as
+        /// EnsureKaamo). Called by the WaterWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Water world.
+        /// </summary>
+        public static void EnsureWater()
+        {
+            if (InstanceFor(WorldId.Water) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Water;
+            GameObject go = new GameObject("NpcSpawnerWater");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -444,6 +462,21 @@ namespace Groundfire
             }
             return UnityEngine.Random.Range(
                 AirAltitudeHighMin, AirAltitudeHighMax);
+        }
+
+        // 2026-12-08 (build #266 — Water World): the ground reference
+        // for FLYERS (spawn, orbit centre, chase/pass/reposition aims).
+        // Water World has no land, so SampleHeight answers the -30,000 m
+        // seabed and a flyer would spawn/orbit 30 km underwater. In
+        // Water World the reference is the water surface (WaterY = -1 m);
+        // everywhere else this is SampleHeight, unchanged. Divers use
+        // the seabed directly (seabed = SampleHeight + 3f) and are
+        // unaffected — this helper is flyers only.
+        public static float FlyerGroundY(float x, float z)
+        {
+            return WorldData.WorldForX(x) == WorldId.Water
+                ? OceanBuilder.WaterY
+                : TerrainGenerator.SampleHeight(x, z);
         }
         // 2026-12-04 (build #91): the air split — 50 regular air
         // NPCs (same as #76: subject to the 15% raider roll on
@@ -590,6 +623,27 @@ namespace Groundfire
         // KaamoNoRetaliation (TriggerKaamoRetaliation).
         public const int KaamoSpaceNpcCount = 40;
 
+        // 2026-12-08 (build #266 — Water World, Jesse, SETTLED
+        // 2026-12-08 ~01:52 EST: "Mixture NPCs"): 40 neutral
+        // ships of the mixture roster in Water's space — the
+        // same separate population as #260/#264 (own cap, NOT
+        // inside the 200 air+land NPCs, NOT counted against
+        // the max-2 raider cap — see SpawnSpaceNpc). Water uses
+        // PickMixtureShipId (uniform over the 184-type pool,
+        // via IsMixtureWorld) — the Water World has no faction
+        // of its own, so faction purity cannot apply here.
+        // All 40 are neutral-until-provoked under the world's
+        // retaliation rule — see TriggerWaterRetaliation
+        // (PROPOSED, design §6.3, not Jesse's decision).
+        public const int WaterSpaceNpcCount = 40;
+
+        // 2026-12-08 (build #266 — Water World): the sea count
+        // — 12 Deep submarines in Water (PROPOSED, design §6.1:
+        // 3x the standard 4, because the world is all water).
+        // Read by WaterNpcCap, the sea cap for this spawner's
+        // world; the standard 4 stays WaterNpcCount.
+        public const int WaterSeaNpcCount = 12;
+
         /// <summary>2026-12-08 (build #255): the space cap for
         /// THIS spawner's world — 40 neutral Vossk ships in
         /// Vossk, 12 hostile Void ships in Void, 12 (unused)
@@ -623,7 +677,27 @@ namespace Groundfire
                 // 2026-12-08 (build #264): Kaamo carries 40 space
                 // NPCs (see KaamoSpaceNpcCount above).
                 if (World == WorldId.Kaamo) return KaamoSpaceNpcCount;
+                // 2026-12-08 (build #266): Water carries 40 space
+                // NPCs (see WaterSpaceNpcCount above).
+                if (World == WorldId.Water) return WaterSpaceNpcCount;
                 return SpaceNpcCount;
+            }
+        }
+
+        /// <summary>2026-12-08 (build #266 — Water World): the sea
+        /// cap for THIS spawner's world — 12 Deep submarines in
+        /// Water (WaterSeaNpcCount), the standard 4 (WaterNpcCount)
+        /// everywhere else. SpawnWaterNpc, the respawn top-up, the
+        /// initial-spawn drain and the SpawnInitial manifest all
+        /// read this, never WaterNpcCount directly, so a sea slot
+        /// can never be capped by the standard number.
+        /// </summary>
+        private int WaterNpcCap
+        {
+            get
+            {
+                if (World == WorldId.Water) return WaterSeaNpcCount;
+                return WaterNpcCount;
             }
         }
         public const float MinSpawnDistanceFromPlayer = 150f;
@@ -664,6 +738,16 @@ namespace Groundfire
         public const int ProximityFlyCount = 3;
         public const int ProximityDriveCount = 2;
         public const int ProximityDiveCount = 1;
+        // 2026-12-08 (build #266 — Water World, design §6.5,
+        // PROPOSED): the proximity split for Water — 3 fly /
+        // 0 drive / 3 dive (the 2 drive slots become divers;
+        // there is no land to drive on). Read by
+        // ProximityCountFor when this spawner's world is
+        // Water; the shared Proximity*Count consts above are
+        // untouched and still serve every other world.
+        public const int WaterProximityFlyCount = 3;
+        public const int WaterProximityDriveCount = 0;
+        public const int WaterProximityDiveCount = 3;
         public const float ProximityBubbleRadius = 300f;
         public const float ProximityPassClosestMin = 30f;
         public const float ProximityPassClosestMax = 60f;
@@ -1417,19 +1501,28 @@ namespace Groundfire
         // purity cannot apply here). IsNewWorld is now the
         // eight worlds Octopod 7 .. Kaamo 14; IsMixtureWorld
         // is now the six with no ship of their own.
+        // 2026-12-08 (build #266 — Water World, Aqua System):
+        // Water (15) joins both lists — it is the seventh
+        // mixture world (Jesse, settled: "Mixture NPCs"; the
+        // Water World has no faction of its own, so faction
+        // purity cannot apply here). IsNewWorld is now the
+        // nine worlds Octopod 7 .. Water 15; IsMixtureWorld
+        // is now the seven with no ship of their own.
         private static bool IsNewWorld(WorldId world)
         {
             return world == WorldId.Octopod || world == WorldId.Grey
                 || world == WorldId.Bobolian || world == WorldId.Ceti
                 || world == WorldId.Leonid || world == WorldId.Occular
-                || world == WorldId.OldOnes || world == WorldId.Kaamo;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo
+                || world == WorldId.Water;
         }
 
         private static bool IsMixtureWorld(WorldId world)
         {
             return world == WorldId.Octopod || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Occular
-                || world == WorldId.OldOnes || world == WorldId.Kaamo;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo
+                || world == WorldId.Water;
         }
 
         // 2026-12-08 (build #260): the faction placeholder for
@@ -1442,6 +1535,10 @@ namespace Groundfire
         // 2026-12-08 (build #264): Kaamo joins the same
         // placeholder (no Kaamo faction exists either — the
         // Kaamo Club is a station, not a faction with ships).
+        // 2026-12-08 (build #266): Water joins the same
+        // placeholder (no Water faction exists either — the
+        // Water World is a planet of water, not a race's
+        // homeworld with ships of its own).
         // The faction value is only the marker / tracer colour
         // and the -3 standing hit on a neutral kill; the
         // world's hostility grouping is the per-spawner
@@ -2476,6 +2573,34 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-08 (build #266 — Water World, Aqua
+            // System): presence gate, Water mirror of the
+            // Kaamo gate above. Population only while the
+            // player is in the Water world; leaving clears it
+            // quietly and resets the retaliation flag (the
+            // Vossk provisional reset — see TriggerWater-
+            // Retaliation: a PROPOSAL, not Jesse's decision).
+            // No police, no raider roll.
+            if (World == WorldId.Water)
+            {
+                if (GameManager.CurrentWorld != WorldId.Water)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    if (waterRetaliationActive)
+                    {
+                        ClearRetaliation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
             // pirate pay/refuse button"): the pay / refuse window.
@@ -2615,7 +2740,7 @@ namespace Groundfire
                 bool atCap;
                 if (pending.IsWater)
                 {
-                    atCap = ActiveWaterNpcs >= WaterNpcCount;
+                    atCap = ActiveWaterNpcs >= WaterNpcCap;
                 }
                 else if (pending.IsSpace)
                 {
@@ -2768,9 +2893,16 @@ namespace Groundfire
                 initialB5Spawned = 0;
                 initialFailed = 0;
                 bool stunt = stuntPopulationActive;
-                for (int i = 0; i < GroundNpcCount; i++)
+                // 2026-12-08 (build #266 — Water World): ground
+                // 0 — there is no land, so no ground NPCs. The
+                // loop is skipped for Water (the air / extra /
+                // B5 / water / space entries below still seed).
+                if (World != WorldId.Water)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = false, IsStunt = stunt });
+                    for (int i = 0; i < GroundNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = false, IsStunt = stunt });
+                    }
                 }
                 for (int i = 0; i < RegularAirNpcCount; i++)
                 {
@@ -2790,13 +2922,21 @@ namespace Groundfire
                 {
                     initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsB5Npc = true, IsStunt = stunt });
                 }
-                for (int i = 0; i < RoadDriveNpcCount; i++)
+                // 2026-12-08 (build #266 — Water World): no
+                // drive entries in the Water manifest either —
+                // there is no land to drive on. SpawnDriveNpc
+                // also returns null for Water (WaterNoDrive),
+                // so a stale drive entry can never spawn there.
+                if (World != WorldId.Water)
                 {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = true, IsStunt = stunt });
-                }
-                for (int i = 0; i < CrossCountryDriveNpcCount; i++)
-                {
-                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = false, IsStunt = stunt });
+                    for (int i = 0; i < RoadDriveNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = true, IsStunt = stunt });
+                    }
+                    for (int i = 0; i < CrossCountryDriveNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsDriveNpc = true, DriveOnRoad = false, IsStunt = stunt });
+                    }
                 }
                 // No water entries in the stunt manifest (no water
                 // in the stunt area — see the header above).
@@ -2819,10 +2959,15 @@ namespace Groundfire
                 // (design §6.1 / §6.4, proposed). The guard
                 // below already admits Kaamo (it excludes only
                 // Void / Mars / Grey / Leonid).
+                // 2026-12-08 (build #266): Water keeps its sea
+                // too — the seventh mixture world, same rule,
+                // but 12 subs (WaterNpcCap), not 4 (design
+                // §6.1, proposed: 3x the standard count,
+                // because the world is all water).
                 if (!stunt && World != WorldId.Void && World != WorldId.Mars
                     && World != WorldId.Grey && World != WorldId.Leonid)
                 {
-                    for (int i = 0; i < WaterNpcCount; i++)
+                    for (int i = 0; i < WaterNpcCap; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsWater = true });
                     }
@@ -2965,6 +3110,22 @@ namespace Groundfire
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
                 }
+                // 2026-12-08 (build #266 — Water World): the
+                // Water space manifest — 40 neutral mixture
+                // ships around the Water station
+                // (WaterSpaceNpcCount). Ground 0 / air 150 /
+                // sea 12 / space 40, so Water's opening
+                // population is 202 live NpcAI (plus the 6 B5
+                // flyers, which still seed in every world) + 6
+                // proximity NPCs on top. Neutral-until-provoked
+                // — see TriggerWaterRetaliation (PROPOSED).
+                if (World == WorldId.Water)
+                {
+                    for (int i = 0; i < WaterSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
                 initialSpawnStarted = true;
             }
             catch (Exception e)
@@ -3072,7 +3233,7 @@ namespace Groundfire
                 bool atCap;
                 if (entry.IsWater)
                 {
-                    atCap = ActiveWaterNpcs >= WaterNpcCount;
+                    atCap = ActiveWaterNpcs >= WaterNpcCap;
                 }
                 else if (entry.IsSpace)
                 {
@@ -3179,6 +3340,12 @@ namespace Groundfire
             // exclusions (design §6.2 / §12.9 — the pool
             // includes Vol Noor and Draaken; that is correct
             // under "mixture").
+            // 2026-12-08 (build #266 — Water World): Water is
+            // the seventh mixture world — IsMixtureWorld covers
+            // it, so a Water NPC is a PickMixtureShipId pick,
+            // no new picker, no exclusions. Water has no ground
+            // NPCs (the manifest never enqueues one), so the
+            // flyer branch is the live one here.
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
@@ -3424,6 +3591,16 @@ namespace Groundfire
         /// </summary>
         public GameObject SpawnDriveNpc(bool onRoad, bool isStunt = false)
         {
+            // 2026-12-08 (build #266 — Water World):
+            // WaterNoDrive — there is no land to drive on, so
+            // Water has no drive NPCs. Returns null immediately;
+            // the manifest never enqueues a drive entry for
+            // Water, and this is the guard for a stale respawn
+            // entry.
+            if (World == WorldId.Water)
+            {
+                return null;
+            }
             if (ActiveNpcs >= MaxActiveNpcs)
             {
                 return null;
@@ -3452,6 +3629,9 @@ namespace Groundfire
             // drive NPC is a mixture ship too — IsMixtureWorld
             // covers Kaamo, so the 22-car list is bypassed
             // here exactly like the five #260 mixture worlds.
+            // 2026-12-08 (build #266 — Water World): moot —
+            // Water has no drive NPCs at all (WaterNoDrive
+            // above), so the mixture bypass never runs here.
             VehicleId id = World == WorldId.Void
                 ? PickVoidShipId()
                 : World == WorldId.Nivelian
@@ -3690,7 +3870,7 @@ namespace Groundfire
                 return null;
             }
 
-            if (ActiveWaterNpcs >= WaterNpcCount)
+            if (ActiveWaterNpcs >= WaterNpcCap)
             {
                 return null;
             }
@@ -3732,6 +3912,14 @@ namespace Groundfire
             // destroying one triggers NO retaliation at all
             // (KaamoNoRetaliation — see OnNeutralNpcDestroyed
             // / TriggerKaamoRetaliation).
+            // 2026-12-08 (build #266 — Water World): Water's
+            // sea is 12 Deep subs (WaterNpcCap — the only
+            // water vehicles that exist, uniform over the band
+            // 204–214 via PickWaterVehicleId), neutral under
+            // Water's rule — destroying one triggers Water
+            // retaliation like any neutral of that world (see
+            // TriggerWaterRetaliation; explicitly NOT Kaamo's
+            // KaamoNoRetaliation carve-out).
             bool isNeutralWaterWorld = World == WorldId.Vossk
                 || World == WorldId.Nivelian
                 || World == WorldId.Midorian
@@ -3878,6 +4066,10 @@ namespace Groundfire
             // mixture (mixture worlds).
             // 2026-12-08 (build #264 — Kaamo World): Kaamo is
             // the sixth mixture world — IsMixtureWorld covers
+            // it in the pick below, so the 40 slots are
+            // PickMixtureShipId picks (no exclusions).
+            // 2026-12-08 (build #266 — Water World): Water is
+            // the seventh mixture world — IsMixtureWorld covers
             // it in the pick below, so the 40 slots are
             // PickMixtureShipId picks (no exclusions).
             VehicleId id;
@@ -4235,6 +4427,19 @@ namespace Groundfire
 
         private int ProximityCountFor(ProximityKind kind)
         {
+            // 2026-12-08 (build #266 — Water World, design
+            // §6.5, PROPOSED): Water runs 3 fly / 0 drive /
+            // 3 dive (WaterProximity*Count) — the drive slots
+            // become divers; there is no land to drive on.
+            if (World == WorldId.Water)
+            {
+                switch (kind)
+                {
+                    case ProximityKind.Fly: return WaterProximityFlyCount;
+                    case ProximityKind.Drive: return WaterProximityDriveCount;
+                    default: return WaterProximityDiveCount;
+                }
+            }
             switch (kind)
             {
                 case ProximityKind.Fly: return ProximityFlyCount;
@@ -4324,19 +4529,24 @@ namespace Groundfire
                 return;
             }
             float now = Time.time;
-            if (LiveProximityCount(ProximityKind.Fly) < ProximityFlyCount
+            // 2026-12-08 (build #266 — Water World): the top-up
+            // reads ProximityCountFor(kind), not the shared
+            // consts directly — so in Water the drive slot
+            // never seeds (WaterProximityDriveCount = 0) and
+            // the dive slots top up to 3.
+            if (LiveProximityCount(ProximityKind.Fly) < ProximityCountFor(ProximityKind.Fly)
                 && ProximityKindMatchesDomain(ProximityKind.Fly, domain)
                 && now >= proximityNextSpawnTime[(int)ProximityKind.Fly])
             {
                 SpawnProximityNpc(ProximityKind.Fly);
             }
-            if (LiveProximityCount(ProximityKind.Drive) < ProximityDriveCount
+            if (LiveProximityCount(ProximityKind.Drive) < ProximityCountFor(ProximityKind.Drive)
                 && ProximityKindMatchesDomain(ProximityKind.Drive, domain)
                 && now >= proximityNextSpawnTime[(int)ProximityKind.Drive])
             {
                 SpawnProximityNpc(ProximityKind.Drive);
             }
-            if (LiveProximityCount(ProximityKind.Dive) < ProximityDiveCount
+            if (LiveProximityCount(ProximityKind.Dive) < ProximityCountFor(ProximityKind.Dive)
                 && ProximityKindMatchesDomain(ProximityKind.Dive, domain)
                 && now >= proximityNextSpawnTime[(int)ProximityKind.Dive])
             {
@@ -4481,6 +4691,14 @@ namespace Groundfire
             // KaamoNoRetaliation — no retaliation flag, no
             // raider roll, no police; the pass steering itself
             // is world-agnostic, see NpcAI.MarkProximityNpc).
+            // 2026-12-08 (build #266 — Water World): Water is
+            // the seventh mixture world — the explicit case
+            // below returns PickMixtureShipId for flyers AND
+            // drivers (the #260 coordinator's explicit-case
+            // pattern). The 6 proximity NPCs run 3 fly / 0
+            // drive / 3 dive here (ProximityCountFor), so the
+            // drive case never seeds; the divers are Deep subs
+            // (the Dive branch above).
             switch (World)
             {
                 case WorldId.Void: return PickVoidShipId();
@@ -4497,6 +4715,7 @@ namespace Groundfire
                 case WorldId.Occular: return PickMixtureShipId();
                 case WorldId.OldOnes: return PickMixtureShipId();
                 case WorldId.Kaamo: return PickMixtureShipId();
+                case WorldId.Water: return PickMixtureShipId();
                 default:
                     if (IsMixtureWorld(World))
                     {
@@ -4594,7 +4813,7 @@ namespace Groundfire
                 return true;
             }
             start = new Vector3(flat.x,
-                TerrainGenerator.SampleHeight(flat.x, flat.z) + PickAirAltitude(), flat.z);
+                FlyerGroundY(flat.x, flat.z) + PickAirAltitude(), flat.z);
             return true;
         }
 
@@ -4724,6 +4943,22 @@ namespace Groundfire
             if (World == WorldId.OldOnes)
             {
                 TriggerOldOnesRetaliation();
+                return;
+            }
+
+            // 2026-12-08 (build #266 — Water World, hostility
+            // PROPOSAL, not Jesse's decision): the Vossk
+            // pattern — destroying one neutral turns the whole
+            // world's population hostile (see TriggerWater-
+            // Retaliation). This is explicitly NOT Kaamo's
+            // KaamoNoRetaliation carve-out: Water NPCs are
+            // neutral-until-provoked, not neutral-always
+            // (design §6.3). No police response in Water
+            // (police = 0, task brief; Vossk/Void precedent)
+            // — this return arms none.
+            if (World == WorldId.Water)
+            {
+                TriggerWaterRetaliation();
                 return;
             }
 
@@ -4902,6 +5137,25 @@ namespace Groundfire
             get { return oldOnesRetaliationActive; }
         }
 
+        // 2026-12-08 (build #266 — Water World, hostility):
+        // the Vossk pattern, generalised per world — neutral
+        // at spawn; destroying one calls OnNeutralNpcDestroyed
+        // → TriggerWaterRetaliation (all live air/water/space
+        // NPCs hostile, fresh spawns start hostile while the
+        // flag is set). Reset: the flag clears when the player
+        // leaves the world (the Vossk provisional reset).
+        // PROPOSAL, NOT Jesse's decision — the design (§6.3 /
+        // §12.3) records Vossk-style neutral-until-provoked
+        // for Water as the natural default, still a choice,
+        // not yet his word. Do NOT present it as his decision.
+        // Explicitly NOT Kaamo's KaamoNoRetaliation carve-out.
+        private bool waterRetaliationActive;
+
+        public bool WaterRetaliationActive
+        {
+            get { return waterRetaliationActive; }
+        }
+
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
         // SETTLED 2026-12-08 00:55 EST: "neutral when the
         // player enters; the pirates offer a bribe of 5% of
@@ -5004,6 +5258,9 @@ namespace Groundfire
                 case WorldId.Leonid: return leonidRetaliationActive;
                 case WorldId.Occular: return occularRetaliationActive;
                 case WorldId.OldOnes: return oldOnesRetaliationActive;
+                // 2026-12-08 (build #266): Water reads its own
+                // flag (see TriggerWaterRetaliation below).
+                case WorldId.Water: return waterRetaliationActive;
                 // 2026-12-08 (build #264 — Kaamo World):
                 // Kaamo has NO case here by design — there is
                 // no Kaamo retaliation flag (KaamoNoRetaliation),
@@ -5136,6 +5393,27 @@ namespace Groundfire
             RetaliateLiveNpcs("OLD ONES — the guardians turn on you!");
         }
 
+        // 2026-12-08 (build #266 — Water World, hostility
+        // PROPOSAL, not Jesse's decision): the Vossk pattern
+        // for the Water world — every live Water NPC turns
+        // hostile at once (air / water / space / proximity,
+        // via RetaliateLiveNpcs), and every fresh spawn starts
+        // hostile while the flag is set (RetaliationActive-
+        // ForWorld). Reset is PROVISIONAL (the Vossk
+        // provisional reset): the flag clears when the player
+        // leaves the Water world. FLAG LOUDLY in the build
+        // report as a guess for Jesse to confirm or change —
+        // do NOT present it as his decision.
+        private void TriggerWaterRetaliation()
+        {
+            if (waterRetaliationActive)
+            {
+                return;
+            }
+            waterRetaliationActive = true;
+            RetaliateLiveNpcs("WATER — the seas turn on you!");
+        }
+
         // 2026-12-08 (build #264 — Kaamo World, Jesse,
         // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
         // no hostiles" — design §6.3 proposal (a)).
@@ -5259,6 +5537,10 @@ namespace Groundfire
             leonidRetaliationActive = false;
             occularRetaliationActive = false;
             oldOnesRetaliationActive = false;
+            // 2026-12-08 (build #266): Water's flag clears
+            // the same way (its presence gate calls this when
+            // the player leaves the world).
+            waterRetaliationActive = false;
         }
 
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
@@ -5693,6 +5975,10 @@ namespace Groundfire
             // — IsNewWorld covers Kaamo, and OnNeutralNpc-
             // Destroyed returns via TriggerKaamoRetaliation
             // (KaamoNoRetaliation) before arming a response.
+            // 2026-12-08 (build #266): Water too (police = 0)
+            // — IsNewWorld covers Water, and OnNeutralNpc-
+            // Destroyed returns via TriggerWaterRetaliation
+            // before arming a response.
             if (IsNewWorld(World))
             {
                 return;
@@ -6193,13 +6479,23 @@ namespace Groundfire
             // Every Kaamo respawn is a fresh neutral mixture
             // NPC, always (there is no retaliation flag that
             // could flip one hostile — KaamoNoRetaliation).
+            // 2026-12-08 (build #266 — Water World): NO raider
+            // roll in Water either (same precedent — a raider
+            // is a hostile-from-spawn Pirate / Void / Black
+            // Guard, none of them an NPC of this world; a roll
+            // would add hostile raiders on top of the
+            // neutral-until-provoked rule). Every Water respawn
+            // is a fresh neutral mixture NPC (or a hostile one
+            // while the world's retaliation flag is set —
+            // SpawnOne handles that).
             if (World == WorldId.Vossk || World == WorldId.Void
                 || World == WorldId.Nivelian || World == WorldId.Midorian
                 || World == WorldId.Pirate
                 || World == WorldId.Octopod || World == WorldId.Grey
                 || World == WorldId.Bobolian || World == WorldId.Ceti
                 || World == WorldId.Leonid || World == WorldId.Occular
-                || World == WorldId.OldOnes || World == WorldId.Kaamo)
+                || World == WorldId.OldOnes || World == WorldId.Kaamo
+                || World == WorldId.Water)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;
@@ -6447,7 +6743,7 @@ namespace Groundfire
                 Vector3 point = nearest + new Vector3(
                     Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
                 float altitude = PickAirAltitude();
-                point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+                point.y = FlyerGroundY(point.x, point.z) + altitude;
                 return point;
             }
 
@@ -6486,7 +6782,7 @@ namespace Groundfire
             }
 
             float rectAltitude = PickAirAltitude();
-            rectPoint.y = TerrainGenerator.SampleHeight(rectPoint.x, rectPoint.z) + rectAltitude;
+            rectPoint.y = FlyerGroundY(rectPoint.x, rectPoint.z) + rectAltitude;
             return rectPoint;
         }
 
@@ -6542,7 +6838,7 @@ namespace Groundfire
             }
 
             float altitude = PickAirAltitude();
-            point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+            point.y = FlyerGroundY(point.x, point.z) + altitude;
             return point;
         }
 
@@ -6599,7 +6895,7 @@ namespace Groundfire
             }
 
             float altitude = PickAirAltitude();
-            point.y = TerrainGenerator.SampleHeight(point.x, point.z) + altitude;
+            point.y = FlyerGroundY(point.x, point.z) + altitude;
             return point;
         }
 

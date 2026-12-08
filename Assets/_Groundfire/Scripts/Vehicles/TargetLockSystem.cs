@@ -1305,6 +1305,119 @@ namespace Groundfire
                         dest.Name = "Kaamo East Drift";
                         dest.Kind = StationKind.Mine;
                         break;
+                    // 2026-12-08 (build #266 — Water World): the
+                    // 19 Water underwater stations (TownIds
+                    // 350–368) + 3 dormant mine slots (369–371,
+                    // no mine in Water World — design §11). Names
+                    // are the §5.3 water-themed proposals (Jesse
+                    // to approve / adjust). WaterAbyss mirrors
+                    // the KaamoJackpot placeholder
+                    // classification: its zone also stands in for
+                    // the Water space dock (298450, 250, 550),
+                    // tested by proximity (500 m) — the real town
+                    // sits at (300000, −500, 8000), ~7.6 km from
+                    // the station, so the two never collide. No
+                    // moon-pad check: there is no moon in the
+                    // Water world. The space station's display
+                    // name "Aqua" is the §5.1 proposal (Jesse's
+                    // call). All 19 stations are Kind.Water —
+                    // there is no land in Water World.
+                    case TownId.WaterAbyss:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Water)) <= 500f)
+                        {
+                            dest.Name = "Aqua";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Abyss";
+                            dest.Kind = StationKind.Water;
+                        }
+                        break;
+                    case TownId.WaterCoral:
+                        dest.Name = "Coral";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterReef:
+                        dest.Name = "Reef";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterKelp:
+                        dest.Name = "Kelp";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterMarina:
+                        dest.Name = "Marina";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterLagoon:
+                        dest.Name = "Lagoon";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterAtoll:
+                        dest.Name = "Atoll";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterNautilus:
+                        dest.Name = "Nautilus";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterBenthic:
+                        dest.Name = "Benthic";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterShoal:
+                        dest.Name = "Shoal";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterTrench:
+                        dest.Name = "Trench";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterMariana:
+                        dest.Name = "Mariana";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterHydro:
+                        dest.Name = "Hydro";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterPelagic:
+                        dest.Name = "Pelagic";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterHadal:
+                        dest.Name = "Hadal";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterBrine:
+                        dest.Name = "Brine";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterVent:
+                        dest.Name = "Vent";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterChasm:
+                        dest.Name = "Chasm";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterNadir:
+                        dest.Name = "Nadir";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.WaterMineCentral:
+                        dest.Name = "Water Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.WaterMineWestDrift:
+                        dest.Name = "Water West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.WaterMineEastDrift:
+                        dest.Name = "Water East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     case TownId.PirateWaterStation:
                         dest.Name = "Pirate Water Station";
                         dest.Kind = StationKind.Water;
@@ -2672,6 +2785,18 @@ namespace Groundfire
             // underground), same shape as #229 / #254, so DEST
             // lists every new town, station and gate from where
             // the player stands and autopilot flies to each.
+            // 2026-12-08 (build #266 — Water World): Water joins
+            // Mars / Vossk / Nivelian / Midorian / Pirate — there
+            // is no land in Water World, so the gate rows show in
+            // space AND at the surface / underwater (the ground
+            // gate floats at the surface at local (0, 300, 0) —
+            // see JumpGateSystem.EnsureWater, marker
+            // WaterSurfaceGate), same shape as #229 / #254. The
+            // Jumpgate row points at the ground gate when not in
+            // space (the ring the autopilot flies through to
+            // reach space) and at the return gate in space, as
+            // before; the inter-world rows point at the rings
+            // either way, pair-A first.
             // The inter-world rows below iterate OtherWorlds()
             // and keep only adjacent pairs
             // (AreInterWorldPairAdjacent) — the pair table is the
@@ -2683,7 +2808,8 @@ namespace Groundfire
                     || GameManager.CurrentWorld == WorldId.Vossk
                     || GameManager.CurrentWorld == WorldId.Nivelian
                     || GameManager.CurrentWorld == WorldId.Midorian
-                    || GameManager.CurrentWorld == WorldId.Pirate))
+                    || GameManager.CurrentWorld == WorldId.Pirate
+                    || GameManager.CurrentWorld == WorldId.Water))
             {
                 list.Add(new AutopilotDestination
                 {
@@ -3004,6 +3130,13 @@ namespace Groundfire
             // first trip. Khador is NOT re-grouped by system —
             // it keeps listing worlds / gates / stations directly.
             AddHomeworldRow(list, WorldId.Kaamo, underground);
+            // 2026-12-08 (build #266 — Water World): the Water
+            // homeworld row, always shown like the Kaamo row —
+            // BeginJump builds it on demand
+            // (BuildWaterThenJump), so the row works before the
+            // first trip. Khador is NOT re-grouped by system —
+            // it keeps listing worlds / gates / stations directly.
+            AddHomeworldRow(list, WorldId.Water, underground);
             return list;
         }
 
@@ -3107,6 +3240,13 @@ namespace Groundfire
             if (world == WorldId.Kaamo)
             {
                 return KaamoWorld.IsBuilt;
+            }
+            // 2026-12-08 (build #266 — Water World): the Water
+            // coordinator reports its own built flag, like
+            // Kaamo above.
+            if (world == WorldId.Water)
+            {
+                return WaterWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -3800,12 +3940,24 @@ namespace Groundfire
             // placeholder). Terran and Void keep the refusal:
             // their rows only exist in space, so a land tap there
             // can only be a stale row.
+            // 2026-12-08 (build #266 — Water World): Water joins
+            // Mars / Vossk / Nivelian / Midorian / Pirate — its
+            // gate rows exist at the surface / underwater too
+            // (see GetAutopilotDestinations), so the same land
+            // branch runs there: waypoints via the surface ground
+            // gate (local (0, 300, 0)), like the Mars / Vossk-land
+            // branches. The placeholder town is Water's first
+            // underwater town (WaterAbyss) — BuildWaypoints only
+            // reads Position + Kind, so the town is a placeholder
+            // like Dusthaven above; a diving start routes from
+            // the dive, a surface / flying start from the air.
             if (!JumpGateSystem.IsInSpace
                 && (GameManager.CurrentWorld == WorldId.Mars
                     || GameManager.CurrentWorld == WorldId.Vossk
                     || GameManager.CurrentWorld == WorldId.Nivelian
                     || GameManager.CurrentWorld == WorldId.Midorian
-                    || GameManager.CurrentWorld == WorldId.Pirate))
+                    || GameManager.CurrentWorld == WorldId.Pirate
+                    || GameManager.CurrentWorld == WorldId.Water))
             {
                 WorldId landWorld = GameManager.CurrentWorld;
                 Vector3 landGatePos = JumpGateSystem.InterWorldGatePositionForPair(
@@ -3820,6 +3972,8 @@ namespace Groundfire
                     ? TownId.NivelianNehebru
                     : landWorld == WorldId.Midorian
                     ? TownId.MidorianVarHastra
+                    : landWorld == WorldId.Water
+                    ? TownId.WaterAbyss
                     : TownId.PirateJackSparrow;
                 StationDestination gate = new StationDestination
                 {
@@ -4801,6 +4955,13 @@ namespace Groundfire
                 StartCoroutine(BuildKaamoThenTravel(target));
                 return;
             }
+            // 2026-12-08 (build #266 — Water World): same lazy
+            // build for Water.
+            if (target == WorldId.Water && !WaterWorld.IsBuilt)
+            {
+                StartCoroutine(BuildWaterThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -5083,6 +5244,25 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Kaamo homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #266): the Water mirror of
+        // BuildKaamoThenTravel.
+        private System.Collections.IEnumerator BuildWaterThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                WaterWorld.EnsureBuiltAsync(), "Building the Water homeworld…"));
+            string buildError = WaterWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Water homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;

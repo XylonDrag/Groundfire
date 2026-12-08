@@ -740,6 +740,16 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World, marker
+        // WaterNoLand): NO roads for Water World — there is
+        // deliberately NO EnsureWater here. The entire planet is
+        // water (design §1, §11): no land, no ground towns, so
+        // there is nothing to connect by road; the 19 underwater
+        // stations connect by water travel. WaterWorld never
+        // calls this class. GroundTownsFor(Water) is empty, so
+        // even a stray BuildRoadsForWorld call would build
+        // nothing — but no such call exists.
+
         public static bool IsOnRoad(Vector3 pos)
         {
             return DistanceToRoad(pos) <= RoadWidth * 0.5f;

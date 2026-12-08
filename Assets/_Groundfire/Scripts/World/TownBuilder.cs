@@ -33,7 +33,7 @@ namespace Groundfire
             return world == WorldId.Nivelian || world == WorldId.Midorian || world == WorldId.Pirate
                 || world == WorldId.Octopod || world == WorldId.Grey || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Leonid || world == WorldId.Occular
-                || world == WorldId.OldOnes || world == WorldId.Kaamo;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo || world == WorldId.Water;
         }
 
         private static Color NewWorldAccent(WorldId world)
@@ -48,6 +48,7 @@ namespace Groundfire
             if (world == WorldId.Occular) return WorldTheme.OccularLimeAccent;
             if (world == WorldId.OldOnes) return WorldTheme.OldOnesMagentaAccent;
             if (world == WorldId.Kaamo) return WorldTheme.KaamoDarkRedAccent;
+            if (world == WorldId.Water) return WorldTheme.WaterBlueAccent;
             return WorldTheme.PirateRedAccent;
         }
 
@@ -1219,6 +1220,20 @@ namespace Groundfire
         public static readonly Color KaamoDarkRedAccent = new Color(0.85f, 0.10f, 0.14f); // bright dark red
         public static readonly Color KaamoDarkRedDark = new Color(0.24f, 0.02f, 0.04f);   // dark crimson
 
+        // 2026-12-08 (build #266 — Water World): canonical water
+        // blue (design #266 §7 — Jesse-settled "water color",
+        // confirmed by the jumpgate image: dominant hue ~201 deg,
+        // mean saturation 0.79, mean value 0.26). Mid is the world
+        // colour itself (#0E3042), accent is the same hue lifted
+        // for beacons / discs / neon, dark is the shadow tone.
+        // What keeps Water distinct from Nivelian blue (~210-220
+        // deg) and Octopod teal (~188 deg) is hue AND darkness:
+        // the image is a deep ocean blue, dark with high
+        // saturation — the theme target is ~201 deg (design §7).
+        public static readonly Color WaterBlueMid = new Color(0.05f, 0.19f, 0.26f);    // #0E3042
+        public static readonly Color WaterBlueAccent = new Color(0.10f, 0.62f, 1.00f); // bright water blue
+        public static readonly Color WaterBlueDark = new Color(0.03f, 0.10f, 0.16f);   // dark water blue
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
@@ -1226,7 +1241,8 @@ namespace Groundfire
         /// blue 215 deg, Midorian yellow 57 deg, Pirate red 2 deg,
         /// Octopod teal 188 deg, Bobolian violet 262 deg, Ceti
         /// orange 30 deg, Leonid gold 45 deg, Occular lime 85 deg,
-        /// Old Ones magenta 300 deg, Kaamo dark red 355 deg).
+        /// Old Ones magenta 300 deg, Kaamo dark red 355 deg,
+        /// Water water blue 201 deg).
         /// Grey has no hue — it DESATURATES instead (see the Grey
         /// branch below). Kaamo's hue (~355 deg) collides with
         /// Pirate red (~0-5 deg) — what makes Kaamo dark red is
@@ -1284,7 +1300,8 @@ namespace Groundfire
                 : world == WorldId.Leonid ? 45f / 360f
                 : world == WorldId.Occular ? 85f / 360f
                 : world == WorldId.OldOnes ? 300f / 360f
-                : world == WorldId.Kaamo ? 355f / 360f : 120f / 360f;
+                : world == WorldId.Kaamo ? 355f / 360f
+                : world == WorldId.Water ? 201f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1376,6 +1393,11 @@ namespace Groundfire
             if (world == WorldId.Kaamo)
             {
                 return new Color(KaamoDarkRedAccent.r, KaamoDarkRedAccent.g, KaamoDarkRedAccent.b, alpha);
+            }
+            // 2026-12-08 (build #266): water-blue disc.
+            if (world == WorldId.Water)
+            {
+                return new Color(WaterBlueAccent.r, WaterBlueAccent.g, WaterBlueAccent.b, alpha);
             }
             return world == WorldId.Vossk
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
@@ -1476,6 +1498,9 @@ namespace Groundfire
             // 2026-12-08 (build #264): Kaamo's dark red sunset
             // state — same pattern.
             bool kaamoWorld = world == WorldId.Kaamo;
+            // 2026-12-08 (build #266): Water's water-blue sunset
+            // state — same pattern (design #266 §7, ~201 deg).
+            bool waterWorld = world == WorldId.Water;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1504,6 +1529,7 @@ namespace Groundfire
                     : occularWorld ? new Color(0.45f, 0.68f, 0.10f)
                     : oldOnesWorld ? new Color(0.65f, 0.20f, 0.80f)
                     : kaamoWorld ? new Color(0.48f, 0.05f, 0.08f)
+                    : waterWorld ? new Color(0.06f, 0.28f, 0.45f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
@@ -1519,6 +1545,7 @@ namespace Groundfire
                     : occularWorld ? new Color(0.32f, 0.48f, 0.10f)
                     : oldOnesWorld ? new Color(0.45f, 0.15f, 0.55f)
                     : kaamoWorld ? new Color(0.35f, 0.04f, 0.06f)
+                    : waterWorld ? new Color(0.05f, 0.19f, 0.26f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1551,6 +1578,7 @@ namespace Groundfire
                 : occularWorld ? new Color(0.28f, 0.40f, 0.10f)
                 : oldOnesWorld ? new Color(0.38f, 0.12f, 0.48f)
                 : kaamoWorld ? new Color(0.16f, 0.04f, 0.05f)
+                : waterWorld ? new Color(0.04f, 0.15f, 0.22f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1582,6 +1610,7 @@ namespace Groundfire
                 : occularWorld ? new Color(0.28f, 0.40f, 0.12f)
                 : oldOnesWorld ? new Color(0.38f, 0.14f, 0.45f)
                 : kaamoWorld ? new Color(0.30f, 0.06f, 0.08f)
+                : waterWorld ? new Color(0.10f, 0.25f, 0.38f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
                 ? new Color(0.02f, 0.03f, 0.07f)
@@ -1596,6 +1625,7 @@ namespace Groundfire
                 : occularWorld ? new Color(0.38f, 0.52f, 0.16f)
                 : oldOnesWorld ? new Color(0.48f, 0.20f, 0.55f)
                 : kaamoWorld ? new Color(0.40f, 0.10f, 0.12f)
+                : waterWorld ? new Color(0.15f, 0.35f, 0.48f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
                 ? new Color(0.01f, 0.01f, 0.02f)
@@ -1610,6 +1640,7 @@ namespace Groundfire
                 : occularWorld ? new Color(0.10f, 0.15f, 0.06f)
                 : oldOnesWorld ? new Color(0.14f, 0.06f, 0.16f)
                 : kaamoWorld ? new Color(0.12f, 0.03f, 0.04f)
+                : waterWorld ? new Color(0.05f, 0.10f, 0.15f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
@@ -1627,6 +1658,7 @@ namespace Groundfire
                     : occularWorld ? new Color(0.70f, 0.95f, 0.25f)
                     : oldOnesWorld ? new Color(0.90f, 0.45f, 1.00f)
                     : kaamoWorld ? new Color(1.00f, 0.45f, 0.40f)
+                    : waterWorld ? new Color(0.65f, 0.85f, 1.00f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -1956,6 +1988,12 @@ namespace Groundfire
         // ThemeColor pins the value dark, so the Kaamo keyframes
         // come out dark crimson through the same path.
         private static readonly Keyframe[] kaamoKeys = ShiftKeys(keys, WorldId.Kaamo);
+        // 2026-12-08 (build #266): Water uses ShiftKeys like
+        // Kaamo — same sun path, same timings, only the palette
+        // hue-shifts to water blue (~201 deg, design #266 §7);
+        // the deep-ocean darkness comes from the image-measured
+        // palette itself (mean value 0.26), not a value pin.
+        private static readonly Keyframe[] waterKeys = ShiftKeys(keys, WorldId.Water);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -2079,6 +2117,7 @@ namespace Groundfire
                 if (world == WorldId.Occular) return occularKeys;
                 if (world == WorldId.OldOnes) return oldOnesKeys;
                 if (world == WorldId.Kaamo) return kaamoKeys;
+                if (world == WorldId.Water) return waterKeys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
         }
@@ -3107,6 +3146,37 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World): builds the
+        // Water World towns — which are NO ground towns at all
+        // (design §5.3: the entire planet is water, all 19 towns
+        // are underwater stations). BuildTownsForWorld loops
+        // GroundTownsFor(Water), which is EMPTY by design
+        // (WorldData marker WaterNoLand), so this builds only the
+        // shared sky pieces — clouds + stars over the ocean — and
+        // no town geometry, no sky station (the SkyStation slot
+        // 359 is the Shoal underwater station instead). The 19
+        // underwater stations are built by OceanStations.
+        // EnsureWater (the WaterWorld stations step). Idempotent;
+        // called by WaterWorld.EnsureBuilt on first travel, never
+        // at startup.
+        private static bool s_waterBuilt;
+        public static void EnsureWater()
+        {
+            if (s_waterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureWater before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderWater");
+            instance.BuildTownsForWorld(WorldId.Water, go.transform, "Water");
+            s_waterBuilt = true;
+        }
+
         // 2026-12-08 (build #257): the towns that are actually
         // built in each new world — the ground towns plus the sky
         // station. Everything else in the world's mirror (oil rig,
@@ -3324,6 +3394,20 @@ namespace Groundfire
                 }
             }
             return false;
+        }
+
+        // 2026-12-08 (build #266 — Water World): the towns
+        // actually built in the Water World — the 19 underwater
+        // stations (TownIds 350-368, design §5.3). NO ground
+        // towns and NO sky station (design §5.2: the SkyStation
+        // slot 359 is repurposed as the Shoal underwater
+        // station), so this is a plain range check, not the
+        // ground-towns + sky-station shape above. The stations
+        // themselves are built by OceanStations.EnsureWater
+        // (the WaterWorld stations step), not here.
+        public static bool IsWaterBuiltTown(TownId town)
+        {
+            return town >= TownId.WaterAbyss && town <= TownId.WaterNadir;
         }
 
         // 2026-12-08 (build #257): the three new sky stations —
@@ -3938,7 +4022,13 @@ namespace Groundfire
             // Midorian / Pirate towns are ids 100-173, and the old
             // length-66 array would index out of range for every
             // one of them (Pirate has 16 ground towns).
-            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[174];
+            // 2026-12-08 (build #266): 372 — the Water towns are
+            // ids 350-371, and the old length-174 array would index
+            // out of range for every one of them. Water builds no
+            // ground towns (GroundTownsFor is empty), so nothing
+            // indexes it today — the size is the same guard as
+            // above, for the full TownId range.
+            List<Matrix4x4>[] neonByTown = new List<Matrix4x4>[372];
             for (int i = 0; i < neonByTown.Length; i++)
             {
                 neonByTown[i] = new List<Matrix4x4>();

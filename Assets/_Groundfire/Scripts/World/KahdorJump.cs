@@ -119,6 +119,11 @@ public class KahdorJump : MonoBehaviour
     private static Texture2D spiralTextureOccular;
     private static Texture2D spiralTextureOldOnes;
     private static Texture2D spiralTextureKaamo;
+    // 2026-12-08 (build #266 — Water World): one more cached
+    // spiral, generated at runtime by the same pipeline (no
+    // asset invented) — Water water blue (Jesse's sky / space
+    // colour, design §7).
+    private static Texture2D spiralTextureWater;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -243,6 +248,13 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.Kaamo && !KaamoWorld.IsBuilt)
         {
             StartCoroutine(BuildKaamoThenJump(dest));
+            return;
+        }
+        // 2026-12-08 (build #266 — Water World): same safety
+        // net for Water.
+        if (dest.World == WorldId.Water && !WaterWorld.IsBuilt)
+        {
+            StartCoroutine(BuildWaterThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -542,6 +554,26 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-08 (build #266): the Water mirror of
+    // BuildKaamoThenJump.
+    private IEnumerator BuildWaterThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => WaterWorld.EnsureBuilt(), "Building the Water homeworld…"));
+        string buildError = WaterWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Water build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Water homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -721,7 +753,10 @@ public class KahdorJump : MonoBehaviour
                 // 2026-12-08 (build #264): the widest span now
                 // ends at the Kaamo clamp (Old Ones was the
                 // easternmost world before Kaamo).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXKaamo;
+                // 2026-12-08 (build #266): the widest span now
+                // ends at the Water clamp (Kaamo was the
+                // easternmost world before Water).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXWater;
             }
             else
             {
@@ -1052,6 +1087,13 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(1.6f, 0.12f, 0.18f);
         }
+        // 2026-12-08 (build #266 — Water World): HDR accent
+        // in the world's water blue ~201° — lifted to emissive
+        // strength, like Void's pink and Mars' rust (design §7).
+        if (world == WorldId.Water)
+        {
+            return new Color(0.2f, 1.0f, 2.0f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -1088,6 +1130,9 @@ public class KahdorJump : MonoBehaviour
         // 2026-12-08 (build #264 — Kaamo World): spiral
         // fifteen — Kaamo dark red, bright crimson centre
         // fading to dark red at the rim (design §7).
+        // 2026-12-08 (build #266 — Water World): spiral
+        // sixteen — Water water blue, bright aqua centre
+        // fading to deep water blue at the rim (design §7).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
@@ -1179,6 +1224,13 @@ public class KahdorJump : MonoBehaviour
                 return spiralTextureKaamo;
             }
         }
+        else if (world == WorldId.Water)
+        {
+            if (spiralTextureWater != null)
+            {
+                return spiralTextureWater;
+            }
+        }
         else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
@@ -1238,6 +1290,8 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(0.90f, 0.25f, 1.0f), new Color(0.40f, 0.05f, 0.45f), r)
                     : world == WorldId.Kaamo
                     ? Color.Lerp(new Color(1.0f, 0.15f, 0.20f), new Color(0.35f, 0.02f, 0.05f), r)
+                    : world == WorldId.Water
+                    ? Color.Lerp(new Color(0.15f, 0.75f, 1.0f), new Color(0.03f, 0.18f, 0.30f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -1302,6 +1356,10 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.Kaamo)
         {
             spiralTextureKaamo = tex;
+        }
+        else if (world == WorldId.Water)
+        {
+            spiralTextureWater = tex;
         }
         else if (world == WorldId.Vossk)
         {

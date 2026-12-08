@@ -337,6 +337,51 @@ namespace Groundfire
             new StationDef(TownId.KaamoDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.KaamoOffset),
         };
 
+        // 2026-12-08 (build #266 — Water World): the 19
+        // underwater stations (TownIds 350-368, design §5.3) —
+        // the world's ONLY towns. Positions/depths are WorldData's
+        // (the single source of truth, never retyped): the 8
+        // shallow towns (350-357, -500..-3000 m, inside the bare
+        // crush band [0, 3750] m) + the 9 deep stations (360-368,
+        // Ballistic -5000/-8000, Crust -12000/-15000, Repulsor
+        // -20000/-25000, the #253 gear ladder unchanged). The 3
+        // dormant mine slots (369-371) are NOT stations — no mine
+        // in Water World. Submarines are stocked at the shallow
+        // town stations (350-357): they ARE water stations
+        // (WorldData.IsUnderwaterStation covers all 19).
+        // SPACING NOTE (verified 2026-12-08, build #266): the
+        // design table's Kelp-Benthic and Marina-Shoal pairs sit
+        // at 3,800 m 3D separation — under the 4,000 m rule
+        // (horizontal 3,606 m, depth split only 1,200 m). Every
+        // other pair passes (horizontal >= 4,000 m, or 3D
+        // separation by depth). The fix is a Worker A change to
+        // the WorldData positions (Benthic/Shoal x +/-8500 ->
+        // +/-9000, which clears all pairs) — NOT made here,
+        // because the positions live in Enums.cs, outside this
+        // build's files. This array follows WorldData as staged.
+        private static readonly StationDef[] WaterStations = new StationDef[]
+        {
+            new StationDef(TownId.WaterAbyss, WorldData.WaterAbyssPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterCoral, WorldData.WaterCoralPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterReef, WorldData.WaterReefPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterKelp, WorldData.WaterKelpPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterMarina, WorldData.WaterMarinaPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterLagoon, WorldData.WaterLagoonPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterAtoll, WorldData.WaterAtollPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterNautilus, WorldData.WaterNautilusPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterBenthic, WorldData.WaterBenthicPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterShoal, WorldData.WaterShoalPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterTrench, WorldData.WaterTrenchPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterMariana, WorldData.WaterMarianaPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterHydro, WorldData.WaterHydroPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterPelagic, WorldData.WaterPelagicPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterHadal, WorldData.WaterHadalPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterBrine, WorldData.WaterBrinePos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterVent, WorldData.WaterVentPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterChasm, WorldData.WaterChasmPos + WorldData.WaterOffset),
+            new StationDef(TownId.WaterNadir, WorldData.WaterNadirPos + WorldData.WaterOffset),
+        };
+
         private const float PadHalfSize = 20f;
         private const float GarageZoneRadius = 15f;
 
@@ -414,6 +459,8 @@ namespace Groundfire
             if (TryDeckHeightIn(x, z, OccularStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, OldOnesStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, KaamoStations, out deckY)) return true;
+            // 2026-12-08 (build #266): the 19 Water stations.
+            if (TryDeckHeightIn(x, z, WaterStations, out deckY)) return true;
             deckY = 0f;
             return false;
         }
@@ -639,6 +686,33 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World): builds the 19
+        // Water underwater stations at +300,000 m X — same
+        // pattern as EnsureKaamo. Unlike Kaamo, this IS a
+        // WaterWorld step (the stations step): the stations ARE
+        // the world's towns, so the coordinator calls it.
+        // Idempotent; called by WaterWorld.EnsureBuilt on first
+        // travel, never at startup.
+        private static bool s_waterBuilt;
+        public static void EnsureWater()
+        {
+            if (s_waterBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureWater before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < WaterStations.Length; i++)
+            {
+                instance.BuildStation(WaterStations[i].Town, WaterStations[i].Pos);
+            }
+            s_waterBuilt = true;
+        }
+
         private void Awake()
         {
             instance = this;
@@ -690,7 +764,8 @@ namespace Groundfire
                 || IsNearPad(p, OctopodStations) || IsNearPad(p, GreyStations)
                 || IsNearPad(p, BobolianStations) || IsNearPad(p, CetiStations)
                 || IsNearPad(p, LeonidStations) || IsNearPad(p, OccularStations)
-                || IsNearPad(p, OldOnesStations) || IsNearPad(p, KaamoStations))
+                || IsNearPad(p, OldOnesStations) || IsNearPad(p, KaamoStations)
+                || IsNearPad(p, WaterStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
@@ -704,7 +779,8 @@ namespace Groundfire
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.LeonidOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

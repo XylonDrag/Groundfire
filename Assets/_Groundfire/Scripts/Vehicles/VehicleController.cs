@@ -3678,6 +3678,29 @@ namespace Groundfire
             {
                 return OceanBuilder.WaterY;
             }
+            // 2026-12-08 (build #266 — Water World): Water has no
+            // land — SampleHeight answers phantom Terran-mirror
+            // hills inside the land rect (up to ~+200 m) and
+            // -30,000 m outside it, so a surfaced player would
+            // stand on an invisible hill (or sink to the seabed).
+            // The ground in Water is the water surface itself: a
+            // station deck when one applies (y-aware, decks above
+            // the water never count), else WaterY. This is the
+            // surfacing fix — it also covers FollowAir's floor,
+            // FollowGround (driving on the water surface) and
+            // StallSurfaceY, which all read GroundY. Position-
+            // routed (WorldForX), like the Void branch above —
+            // every other world is untouched.
+            if (WorldData.WorldForX(x) == WorldId.Water)
+            {
+                float deckY;
+                if (OceanBuilder.TryDeckHeightAtY(x, z, y, out deckY)
+                    && deckY < OceanBuilder.WaterY)
+                {
+                    return deckY;
+                }
+                return OceanBuilder.WaterY;
+            }
             return ground;
         }
 
@@ -4509,7 +4532,14 @@ namespace Groundfire
                 && maneuverKind != SpecialManeuver.Hydroplane)
             {
                 float seabed = TerrainGenerator.SampleHeight(transform.position.x, transform.position.z);
-                if (seabed < OceanBuilder.WaterY - DiveSubmergeDepth)
+                // 2026-12-08 (build #266 — Water World): a surface
+                // driver in Water can always dive — the phantom
+                // Terran-mirror hills inside the land rect would
+                // otherwise fail the depth check (seabed reads
+                // above the waterline there) and block diving over
+                // the phantom land.
+                if (WorldData.WorldForX(transform.position.x) == WorldId.Water
+                    || seabed < OceanBuilder.WaterY - DiveSubmergeDepth)
                 {
                     IsDiving = true;
                     flyPitch = 0f;
@@ -5881,7 +5911,14 @@ namespace Groundfire
         /// </summary>
         private static float DiveFloorY(Vector3 pos)
         {
-            float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z);
+            // 2026-12-08 (build #266 — Water World): the seabed
+            // is the flat -30,000 m floor (OceanBuilder.SeabedDepth)
+            // — SampleHeight answers phantom Terran-mirror hills
+            // inside the land rect, which would put the dive floor
+            // above the water surface there.
+            float seabed = WorldData.WorldForX(pos.x) == WorldId.Water
+                ? OceanBuilder.SeabedDepth
+                : TerrainGenerator.SampleHeight(pos.x, pos.z);
             float deckY;
             // 2026-11-30 (Jesse): y-aware — a diving vehicle below
             // a floating pad (approaching under it) does not pop up
@@ -5914,7 +5951,13 @@ namespace Groundfire
             float floorY = DiveFloorY(pos);
             float ceilingY = OceanBuilder.WaterY - DiveCeilingClearance;
             float seabed = TerrainGenerator.SampleHeight(pos.x, pos.z);
-            if (seabed > OceanBuilder.WaterY - DiveSubmergeDepth)
+            // 2026-12-08 (build #266 — Water World): no beach
+            // exit in Water — the phantom Terran-mirror hills
+            // inside the land rect read above the waterline, so
+            // without this guard a dive would be kicked into
+            // drive mode mid-ocean.
+            if (seabed > OceanBuilder.WaterY - DiveSubmergeDepth
+                && WorldData.WorldForX(pos.x) != WorldId.Water)
             {
                 IsDiving = false;
                 DiveDepth = 0f;

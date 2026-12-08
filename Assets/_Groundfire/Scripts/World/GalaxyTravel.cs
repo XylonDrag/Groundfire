@@ -220,6 +220,24 @@ namespace Groundfire
                 RowColor = new Color(0.22f, 0.03f, 0.05f, 0.85f),
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
             },
+            // 2026-12-08 (build #266 — Water World): water-blue
+            // row. 19 built stations — ALL underwater stations
+            // (8 shallow towns + OilRig / SkyStation slots
+            // repurposed as underwater stations + 9 water/deep
+            // stations, no mine, no land at all — design §5.3).
+            // Sky and space are water blue ~201° (Jesse,
+            // 01:51 EST: "water color" — confirmed by the #266
+            // jumpgate image, design §7; canonical dark
+            // #0E3042). RowColor is the dark water blue at
+            // 0.37 value; accent is the bright water blue.
+            new HomeworldInfo
+            {
+                Id = WorldId.Water,
+                Name = "Water World",
+                Subtitle = "19 stations — all underwater, water-blue skies",
+                RowColor = new Color(0.03f, 0.12f, 0.18f, 0.85f),
+                AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -238,8 +256,9 @@ namespace Groundfire
             return world.ToString();
         }
 
-        // --- the eleven systems (build #257, Jesse 2026-12-08;
-        // build #260 adds seven more; build #264 adds Shima) ---
+        // --- the twelve systems (build #257, Jesse 2026-12-08;
+        // build #260 adds seven more; build #264 adds Shima;
+        // build #266 adds Aqua) ---
         //
         // System membership, SETTLED by Jesse:
         //   Astere System (00:42 EST): Eden Prime, Vossk
@@ -369,6 +388,18 @@ namespace Groundfire
                 MemberNames = new string[] { "Kaamo World" },
                 AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
             },
+            // 2026-12-08 (build #266 — Aqua System, design
+            // §2.1): one single-world system, its own separate
+            // spot on the Galaxy Map (Jesse, 01:51 EST: "Water
+            // World gets it's own Aqua System"). AccentColor is
+            // the member world's water blue ~201° (design §7).
+            new SystemInfo
+            {
+                Name = "Aqua System",
+                Members = new WorldId[] { WorldId.Water },
+                MemberNames = new string[] { "Water World" },
+                AccentColor = new Color(0.10f, 0.60f, 0.85f, 1f),
+            },
         };
 
         /// <summary>The system a world belongs to, by name.
@@ -377,7 +408,9 @@ namespace Groundfire
         /// systems now — SystemFor loops over Systems, so the
         /// seven new worlds are picked up automatically.
         /// 2026-12-08 (build #264): eleven systems now — the
-        /// Shima System is picked up the same way.</summary>
+        /// Shima System is picked up the same way.
+        /// 2026-12-08 (build #266): twelve systems now — the
+        /// Aqua System is picked up the same way.</summary>
         public static string SystemFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -395,7 +428,7 @@ namespace Groundfire
 
         /// <summary>The system a world belongs to, as its
         /// Systems entry (index -1 when the world is in no
-        /// system — never for the fifteen worlds).</summary>
+        /// system — never for the sixteen worlds).</summary>
         public static int SystemIndexFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -509,6 +542,18 @@ namespace Groundfire
         public const float CorridorMaxXKaamo = 277450f;
         public const float TransitClampMinXKaamo = 257450f;
         public const float TransitClampMaxXKaamo = 279450f;
+        // 2026-12-08 (build #266): one more corridor, same
+        // 18,000 m gap. Kaamo↔Water 279450..297450 (pattern:
+        // (offset_N − 550)..(offset_{N+1} − 2550)).
+        // SpaceEnvironment.BuildCorridorStars needs the same
+        // gap — it lives in SpaceEnvironment.cs, owned by
+        // another agent. CorridorMin/MaxXFor and
+        // TransitClampMin/MaxXFor are arithmetic (see below),
+        // so they cover the new world with no new branches.
+        public const float CorridorMinXWater = 279450f;
+        public const float CorridorMaxXWater = 297450f;
+        public const float TransitClampMinXWater = 277450f;
+        public const float TransitClampMaxXWater = 299450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -625,6 +670,9 @@ namespace Groundfire
             // 2026-12-08 (build #264): FOURTEEN gaps now —
             // Old Ones↔Kaamo (259450..277450) joins the
             // thirteen, same shape.
+            // 2026-12-08 (build #266): FIFTEEN gaps now —
+            // Kaamo↔Water (279450..297450) joins the
+            // fourteen, same shape.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
@@ -639,7 +687,8 @@ namespace Groundfire
                     || (pos.x > CorridorMinXLeonid && pos.x < CorridorMaxXLeonid)
                     || (pos.x > CorridorMinXOccular && pos.x < CorridorMaxXOccular)
                     || (pos.x > CorridorMinXOldOnes && pos.x < CorridorMaxXOldOnes)
-                    || (pos.x > CorridorMinXKaamo && pos.x < CorridorMaxXKaamo));
+                    || (pos.x > CorridorMinXKaamo && pos.x < CorridorMaxXKaamo)
+                    || (pos.x > CorridorMinXWater && pos.x < CorridorMaxXWater));
         }
 
         /// <summary>Is this position in the corridor for one

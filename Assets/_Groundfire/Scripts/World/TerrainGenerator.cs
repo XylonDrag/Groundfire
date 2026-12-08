@@ -1109,6 +1109,20 @@ namespace Groundfire
             s_kaamoBuilt = true;
         }
 
+        // 2026-12-08 (build #266 — Water World, marker
+        // WaterNoLand): NO terrain for Water World — there is
+        // deliberately NO EnsureWater here. The entire planet is
+        // water (design §1, §11): no land mesh, no
+        // FlattenNearRoads, no Mars-style trench, no town/road
+        // flattening — nothing to generate. WaterWorld never
+        // calls this class. SampleHeight still answers for Water
+        // positions (phantom Terran-mirror heights — LandHeight
+        // no longer branches on world since #170), so every
+        // consumer that must not read land in Water carries its
+        // own Water branch (VehicleController GroundY /
+        // DiveFloorY / dive entry, OceanBuilder's flat seabed) —
+        // do NOT "fix" this by generating a Water terrain.
+
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
         // the REAL LVL1 heightmap (1500x1500 m, 257x257 samples, heights
         // 1.1..200 m) from StuntTerrainData. Built lazily by

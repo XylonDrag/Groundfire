@@ -151,6 +151,21 @@ namespace Groundfire
         public static Material KaamoClubStationEmissive { get { return Emissive("KaamoClubStation", Color.white); } }
         public static Material KaamoClubStationLights { get { return Lights("KaamoClubStation", Color.white); } }
 
+        // 2026-12-08 (build #266 — Water World): the Coppolite
+        // station (GoF2 station_009_terran, converted + staged
+        // by Worker E under Resources/Stations/ as
+        // CoppoliteStation (+ _Emissive + _LightsAdd) with its
+        // own diffuse texture). Same material recipe as Binon /
+        // Mars (URP Lit, metallic 0.3 / smoothness 0.6, diffuse
+        // as emission map, additive lights). All three meshes
+        // exist, so BuildStation takes the standard three-mesh
+        // path — no Kaamo-style null tolerance is needed. Same
+        // KritoJPK source as the other stations, so no new
+        // credit is owed (CreditsUI.cs already names it).
+        public static Material CoppoliteStationBase { get { return Base("CoppoliteStation", Color.white); } }
+        public static Material CoppoliteStationEmissive { get { return Emissive("CoppoliteStation", Color.white); } }
+        public static Material CoppoliteStationLights { get { return Lights("CoppoliteStation", Color.white); } }
+
         // 2026-12-05 (build #160 — Void mothership): the Void
         // station mesh DOES exist in GoF2 — station_void.aem (+
         // _emissive + _add) was in STATIONS_1_oap9.zip all along;

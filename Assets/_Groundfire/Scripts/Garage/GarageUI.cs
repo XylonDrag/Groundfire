@@ -6492,6 +6492,56 @@ namespace Groundfire
                     return "Kaamo West Drift";
                 case TownId.KaamoMineEastDrift:
                     return "Kaamo East Drift";
+                // 2026-12-08 (build #266): the 22 Water towns —
+                // same shape as Kaamo (creative water-themed
+                // station names, matching MissionText.TownName
+                // and the DEST list). All 19 stations are built —
+                // the 3 mine slots are dormant but named too so
+                // the tables stay consistent.
+                case TownId.WaterAbyss:
+                    return "Abyss";
+                case TownId.WaterCoral:
+                    return "Coral";
+                case TownId.WaterReef:
+                    return "Reef";
+                case TownId.WaterKelp:
+                    return "Kelp";
+                case TownId.WaterMarina:
+                    return "Marina";
+                case TownId.WaterLagoon:
+                    return "Lagoon";
+                case TownId.WaterAtoll:
+                    return "Atoll";
+                case TownId.WaterNautilus:
+                    return "Nautilus";
+                case TownId.WaterBenthic:
+                    return "Benthic";
+                case TownId.WaterShoal:
+                    return "Shoal";
+                case TownId.WaterTrench:
+                    return "Trench";
+                case TownId.WaterMariana:
+                    return "Mariana";
+                case TownId.WaterHydro:
+                    return "Hydro";
+                case TownId.WaterPelagic:
+                    return "Pelagic";
+                case TownId.WaterHadal:
+                    return "Hadal";
+                case TownId.WaterBrine:
+                    return "Brine";
+                case TownId.WaterVent:
+                    return "Vent";
+                case TownId.WaterChasm:
+                    return "Chasm";
+                case TownId.WaterNadir:
+                    return "Nadir";
+                case TownId.WaterMineCentral:
+                    return "Water Mine Central";
+                case TownId.WaterMineWestDrift:
+                    return "Water West Drift";
+                case TownId.WaterMineEastDrift:
+                    return "Water East Drift";
                 default:
                     return "Dusthaven";
             }
