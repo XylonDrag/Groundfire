@@ -2328,7 +2328,18 @@ namespace Groundfire
                 UpdateMineCreatures();
                 return;
             }
-            elapsed += Time.deltaTime;
+            // 2026-12-08 (bird fix — Jesse: "This bird should
+            // actually fly, not sit there"): ambient creatures run
+            // on UNSCALED time. PhotoMode sets Time.timeScale = 0,
+            // which zeroes Time.deltaTime — every creature driven
+            // by scaled time froze mid-air in photos (the eagle
+            // sat motionless in the sky). The action freeze is for
+            // vehicles / NPCs / missiles / mission timers, not for
+            // wildlife: a soaring eagle must keep soaring while the
+            // player frames a shot. The #121 far-world gate above
+            // still freezes the far world (it returns before
+            // elapsed advances), so the lag fix is untouched.
+            elapsed += Time.unscaledDeltaTime;
             for (int i = 0; i < creatures.Count; i++)
             {
                 Creature c = creatures[i];
@@ -2351,7 +2362,7 @@ namespace Groundfire
                     // Struct: write back below (mine creatures
                     // already do; surface creatures never mutated
                     // before this).
-                    c.diveHoldTimer -= Time.deltaTime;
+                    c.diveHoldTimer -= Time.unscaledDeltaTime;
                     if (c.diveHoldTimer <= 0f
                         && Mathf.Abs(c.diveY - c.diveTargetY) < 0.05f)
                     {
@@ -2359,9 +2370,9 @@ namespace Groundfire
                     }
                     float prevY = c.diveY;
                     c.diveY = Mathf.MoveTowards(c.diveY, c.diveTargetY,
-                        c.diveSpeed * Time.deltaTime);
-                    c.diveVerticalRate = Time.deltaTime > 0.0001f
-                        ? (c.diveY - prevY) / Time.deltaTime : 0f;
+                        c.diveSpeed * Time.unscaledDeltaTime);
+                    c.diveVerticalRate = Time.unscaledDeltaTime > 0.0001f
+                        ? (c.diveY - prevY) / Time.unscaledDeltaTime : 0f;
                     if (Mathf.Abs(c.diveY - c.diveTargetY) < 0.05f
                         && c.diveHoldTimer <= 0f)
                     {
@@ -2408,7 +2419,7 @@ namespace Groundfire
             // player's area so driving around meets animals. Only
             // the current world's spawner runs this (the #121 gate
             // above already returned for the far world).
-            roamCheckTimer -= Time.deltaTime;
+            roamCheckTimer -= Time.unscaledDeltaTime;
             if (roamCheckTimer <= 0f)
             {
                 roamCheckTimer = RoamCheckInterval;
@@ -2708,7 +2719,7 @@ namespace Groundfire
             for (int i = 0; i < mineCreatures.Count; i++)
             {
                 Creature c = mineCreatures[i];
-                c.pathDist += c.pathSpeed * Time.deltaTime;
+                c.pathDist += c.pathSpeed * Time.unscaledDeltaTime;
                 if (c.pathDist >= c.pathLength)
                 {
                     c.pathDist -= c.pathLength;
