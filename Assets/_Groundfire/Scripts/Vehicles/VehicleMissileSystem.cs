@@ -45,15 +45,24 @@ namespace Groundfire
     /// cooldown) goes to the same target.
     /// VOLLEY (2026-12-07, Jesse, build #232: "Allow the user to
     /// equip multiples of every primary and secondary weapon"):
-    /// one tap / hold launches EVERY fitted secondary — each with
+    /// one tap / hold launched EVERY fitted secondary — each with
     /// its own behaviour, damage, range, speed and lifetime —
     /// then the same shared 2 s cooldown. A homing secondary with
-    /// no lock sits the volley out (silent on hold; the NO LOCK
-    /// toast shows on the tap only when nothing fired at all).
-    /// GoF2 ships launch ONE secondary — a 4-secondary volley is
-    /// NOT original-game behaviour; Jesse ordered it anyway, so
-    /// this deliberately overrides the build #127 fidelity rule
-    /// for the player's secondaries.
+    /// no lock sat the volley out (silent on hold; the NO LOCK
+    /// toast showed on the tap only when nothing fired at all).
+    /// Build #237 (2026-12-07): one quantity of EACH weapon per
+    /// volley (dedup by id). Build #239 (2026-12-07, Jesse:
+    /// "the secondary fire button is still firing all secondarys
+    /// at one time"): the volley is GONE — one trigger fires
+    /// exactly ONE secondary, cycling through the fitted slots
+    /// in slot order and wrapping around, starting at the
+    /// stored default secondary (like GoF2, where the player
+    /// picks the active secondary). A homing secondary that
+    /// cannot fire is skipped for the next fitted secondary
+    /// that can — the NO LOCK toast shows only when none can
+    /// fire. GoF2 ships launch ONE secondary; the #232 volley
+    /// was NOT original-game behaviour, and Jesse ordered it
+    /// removed.
     ///
     /// (2026-11-30) UNIFIED LOCK: TargetLockSystem's player-held NPC
     /// lock (LOCK / T) is used as-is — no cone, no 0.8 s re-acquire,
@@ -176,6 +185,31 @@ namespace Groundfire
         public Transform[] LaunchPoints { get; set; }
 
         private int launchIndex;
+
+        // 2026-12-07 (build #239, Jesse): ONE secondary per
+        // trigger — the cycle position. Index into the
+        // fitted-secondary SLOT list (one entry per distinct
+        // weapon, slot order — NOT the expanded list, so a slot
+        // with quantity 5 is one cycle step, not five). -1 = not
+        // synced yet. Lives here, on this component: one
+        // component per player vehicle, so the cycle is per
+        // vehicle by construction. It re-syncs to the stored
+        // default secondary (or the first fitted one) whenever
+        // the vehicle changes, the fitted SLOT list changes
+        // (fit / unfit / a slot emptying at 0), or the stored
+        // default changes (the SEC TOGGLE) — see
+        // SecondaryCycleNeedsResync. A trigger's own ammo
+        // consumption changes NONE of those (it only drops a
+        // quantity), so firing never re-syncs the cycle — that
+        // is what lets it advance. (The first version of this
+        // watched WeaponLoadoutStore.Version, but
+        // ConsumeSecondaryAmmo bumps Version on every launch,
+        // so the cycle re-synced to the default on every trigger
+        // and never advanced — caught by the after harness, A2.)
+        private int secondaryCycleIndex = -1;
+        private string secondaryCycleVehicleKey;
+        private string secondaryCycleSlotIds;
+        private string secondaryCycleDefaultId;
 
         private VehicleController controller;
         private VehicleWeapon weapon;
@@ -593,15 +627,16 @@ namespace Groundfire
             return true;
         }
 
-        /// <summary>Hold-to-fire gate for the whole fitted volley
-        /// (build #232): nothing fitted = no fire; cooling down =
-        /// no fire; every fitted secondary homing with no lock = no
-        /// fire, SILENT (the NO LOCK toast in TryFireMissile
-        /// belongs to the MISSILE tap — a hold would re-show it
-        /// every frame). Anything else = fire through
-        /// TryFireMissile, which re-validates each weapon's lock
-        /// and the cooldown itself. Kept static + pure so the
-        /// build verifier can execute it verbatim in a harness.
+        /// <summary>Hold-to-fire gate for the fitted secondaries
+        /// (build #232, updated #239): nothing fitted = no fire;
+        /// cooling down = no fire; every fitted secondary homing
+        /// with no lock = no fire, SILENT (the NO LOCK toast in
+        /// TryFireMissile belongs to the MISSILE tap — a hold
+        /// would re-show it every frame). Anything else = fire
+        /// through TryFireMissile, which re-validates the lock and
+        /// the cooldown itself and fires ONE secondary (the
+        /// cycle, build #239). Kept static + pure so the build
+        /// verifier can execute it verbatim in a harness.
         /// </summary>
         internal static bool SecondaryHoldShouldFireAny(List<WeaponDef> fitted,
             bool hasLock, float cooldownTimer)
@@ -647,15 +682,121 @@ namespace Groundfire
             return defs;
         }
 
+        /// <summary>All fitted secondary SLOTS as defs, slot order,
+        /// one entry per slot (build #239: the cycle walks SLOTS,
+        /// not the expanded list — a slot with quantity 5 is one
+        /// cycle step, not five). Nulls skipped, as above.</summary>
+        private List<WeaponDef> FittedSecondarySlotDefs()
+        {
+            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            List<WeaponDef> defs = new List<WeaponDef>();
+            for (int i = 0; i < slots.Count; i++)
+            {
+                WeaponDef def = WeaponCatalogue.Find(slots[i].id);
+                if (def != null)
+                {
+                    defs.Add(def);
+                }
+            }
+            return defs;
+        }
+
+        /// <summary>Build #239: the slot index the cycle starts
+        /// at — the stored default secondary's slot, or slot 0
+        /// when none is set or the stored default is no longer
+        /// fitted (GetDefaultSecondary already falls back that
+        /// way; the loop is belt-and-braces). -1 when nothing is
+        /// fitted.</summary>
+        private int DefaultSecondarySlotIndex()
+        {
+            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            if (slots.Count == 0)
+            {
+                return -1;
+            }
+            string defId = WeaponLoadoutStore.GetDefaultSecondary(
+                WeaponLoadoutStore.KeyForCurrentVehicle());
+            if (!string.IsNullOrEmpty(defId))
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (slots[i].id == defId)
+                    {
+                        return i;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>Build #239: the fitted slot ids as one
+        /// string ("id|id"), for the cycle re-sync check below —
+        /// the ORDER matters (it is the cycle order), the
+        /// quantities do not.</summary>
+        private string SecondarySlotIdsKey(string key)
+        {
+            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
+            string joined = "";
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (i > 0)
+                {
+                    joined += "|";
+                }
+                joined += slots[i].id;
+            }
+            return joined;
+        }
+
+        /// <summary>Build #239: true when the cycle must re-sync
+        /// to the stored default — the vehicle changed, the fitted
+        /// SLOT list changed (fit / unfit / a slot emptying at 0),
+        /// or the stored default changed (the SEC TOGGLE). A
+        /// trigger's own ammo consumption changes NONE of these
+        /// (it only drops a quantity), so firing never re-syncs
+        /// the cycle. The first trigger for this vehicle always
+        /// re-syncs (the caches start null).</summary>
+        private bool SecondaryCycleNeedsResync(string key)
+        {
+            if (secondaryCycleVehicleKey != key)
+            {
+                return true;
+            }
+            if (secondaryCycleSlotIds != SecondarySlotIdsKey(key))
+            {
+                return true;
+            }
+            string defId = WeaponLoadoutStore.GetDefaultSecondary(key);
+            if (secondaryCycleDefaultId != defId)
+            {
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Build #239: re-syncs the cycle to the stored
+        /// default secondary (or the first fitted one) and
+        /// snapshots the slot list + default it synced to, so the
+        /// next trigger can tell whether anything changed.</summary>
+        private void SyncSecondaryCycle(string key)
+        {
+            secondaryCycleIndex = DefaultSecondarySlotIndex();
+            secondaryCycleVehicleKey = key;
+            secondaryCycleSlotIds = SecondarySlotIdsKey(key);
+            secondaryCycleDefaultId = WeaponLoadoutStore.GetDefaultSecondary(key);
+        }
+
         /// <summary>Secondary fire hold (build #223): the gate,
         /// then the same TryFireMissile the MISSILE tap uses —
         /// same cooldown, same lock re-validation, same per-weapon
-        /// behaviour (homing volley / dumb-fire / mine / shock
-        /// blast / sentry) and the same stock-Edo fallback is NOT
+        /// behaviour (homing / dumb-fire / mine / shock blast /
+        /// sentry) and the same stock-Edo fallback is NOT
         /// reached here: with nothing fitted the gate returns
         /// false, so the hold button does nothing, exactly as Jesse
-        /// asked. Build #232: the gate is now the whole volley —
-        /// any fitted secondary that can fire, fires.</summary>
+        /// asked. Build #239: each hold tick fires ONE secondary
+        /// (the cycle), not the old volley.</summary>
         private void TryFireMissileHeld()
         {
             List<WeaponDef> fitted = FittedSecondaryDefs();
@@ -668,27 +809,22 @@ namespace Groundfire
 
         private void TryFireMissile()
         {
-            // Build #232 (Jesse): the VOLLEY — one tap launches
-            // EVERY fitted secondary, each with its own behaviour,
-            // damage, range, speed and lifetime, then the same
-            // shared 2 s cooldown. A homing secondary with no lock
-            // sits the volley out; the NO LOCK toast shows only
-            // when nothing fired at all (one toast per tap, not
-            // one per skipped weapon). Nothing fitted = the stock
-            // Edo path below, exactly as before.
-            // Build #237 (Jesse, 2026-12-07): one quantity of
-            // EACH weapon per volley — a duplicate copy of an
-            // already-fired secondary id sits this volley out.
-            // The first occurrence fires; later duplicates are
-            // skipped. The set is local to this call, so the next
-            // volley (after the cooldown) fires one of each again.
-            // Build #236 (Jesse, 2026-12-07): a secondary is AMMO
-            // — each launch that actually fires consumes one from
-            // its slot (ConsumeSecondaryAmmo, below the dedup, so a
-            // skipped duplicate consumes nothing); the slot empties
-            // at 0. The stock-Edo fallback (null def) consumes
-            // nothing — it is the vehicle's own gun, not ammo.
-            List<WeaponDef> fitted = FittedSecondaryDefs();
+            // Build #239 (Jesse, 2026-12-07): ONE secondary per
+            // trigger — the cycle replaces the #232 volley and the
+            // #237 one-of-each rule. Each MISSILE tap / SEC FIRE
+            // hold tick fires exactly ONE secondary — the cycled-to
+            // slot — and consumes exactly one ammo from that slot.
+            // The cycle walks the fitted slots in slot order and
+            // wraps around, so every fitted type stays reachable
+            // one at a time. The cycle starts at the stored
+            // default secondary (WeaponLoadoutStore) and re-syncs
+            // to it whenever the vehicle changes, the fitted slot
+            // list changes, or the stored default changes (see
+            // SecondaryCycleNeedsResync) — and on the first
+            // trigger for this vehicle — so a stale index can
+            // never fire the wrong weapon. Nothing fitted =
+            // the stock Edo path below, exactly as before.
+            List<WeaponDef> fitted = FittedSecondarySlotDefs();
             if (cooldownTimer > 0f)
             {
                 return;
@@ -699,11 +835,28 @@ namespace Groundfire
                 cooldownTimer = MissileCooldown;
                 return;
             }
-            bool anyFired = false;
-            bool anyHomingSkippedNoLock = false;
-            HashSet<string> firedIds = new HashSet<string>();
-            for (int i = 0; i < fitted.Count; i++)
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            if (SecondaryCycleNeedsResync(key))
             {
+                SyncSecondaryCycle(key);
+            }
+            if (secondaryCycleIndex < 0 || secondaryCycleIndex >= fitted.Count)
+            {
+                SyncSecondaryCycle(key);
+            }
+            // Lock-skip: if the cycled-to secondary is homing and
+            // cannot fire (no lock, or the lock fails its own
+            // range/cone validation), step to the next fitted
+            // secondary that CAN fire — only when none can fire
+            // does the tap show NO LOCK. This matches the old
+            // volley's lock behaviour most closely: a homing
+            // weapon that cannot fire never blocked a non-homing
+            // weapon from firing in the same trigger.
+            bool anyHomingSkippedNoLock = false;
+            int startIndex = secondaryCycleIndex;
+            for (int step = 0; step < fitted.Count; step++)
+            {
+                int i = (startIndex + step) % fitted.Count;
                 WeaponDef def = fitted[i];
                 if (def.Behaviour == SecondaryBehaviour.Homing)
                 {
@@ -725,46 +878,40 @@ namespace Groundfire
                         continue;
                     }
                 }
-                // Build #237: the dedup sits AFTER the homing
-                // validation on purpose — a duplicate that fails
-                // validation never fired, so it must not consume
-                // the first occurrence's slot.
-                if (!firedIds.Add(def.Id))
-                {
-                    continue;
-                }
                 FireSecondary(def);
                 // Build #236: the launch consumed one ammo from
-                // the slot (and the owned stockpile) — see the
-                // comment above. A duplicate skipped by the #237
-                // dedup never reaches here.
-                WeaponLoadoutStore.ConsumeSecondaryAmmo(
-                    WeaponLoadoutStore.KeyForCurrentVehicle(), def.Id);
-                anyFired = true;
+                // the slot (and the owned stockpile).
+                WeaponLoadoutStore.ConsumeSecondaryAmmo(key, def.Id);
+                // Advance the cycle past the weapon that just
+                // fired, so the next trigger fires the next fitted
+                // secondary. The lock is kept: the next trigger
+                // (after the cooldown) goes to the same target
+                // without re-acquiring.
+                secondaryCycleIndex = (i + 1) % fitted.Count;
+                cooldownTimer = MissileCooldown;
+                return;
             }
-            if (!anyFired && anyHomingSkippedNoLock)
+            // Nothing could fire. The NO LOCK toast shows only
+            // when a homing weapon was skipped for lack of a lock
+            // at all (lockedTarget == null — the same rule as the
+            // old volley; a lock that fails validation stays
+            // silent, as before). The hold path never reaches
+            // here: its gate already returned false when nothing
+            // can fire.
+            if (anyHomingSkippedNoLock)
             {
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage(
                         "NO LOCK — aim at an NPC to lock on", 1.5f);
                 }
-                return;
-            }
-            if (anyFired)
-            {
-                // The lock is kept: the next volley (after the
-                // cooldown) goes to the same target without
-                // re-acquiring.
-                cooldownTimer = MissileCooldown;
             }
         }
 
         /// <summary>
-        /// One secondary's launch (build #232: called once per
-        /// DISTINCT fitted secondary in the volley — build #237
-        /// skips duplicate copies of an id already fired in this
-        /// volley — or once with null for the stock-Edo fallback). Behaviour routing — only
+        /// One secondary's launch (build #239: called once per
+        /// trigger for the cycled-to secondary — or once with null
+        /// for the stock-Edo fallback). Behaviour routing — only
         /// guided (homing) missiles need a lock (validated by the
         /// caller). Mines drop behind the ship, Shock Blast
         /// detonates in place, a sentry gun deploys, dumb-fire

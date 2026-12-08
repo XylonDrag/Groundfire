@@ -1017,6 +1017,16 @@ namespace Groundfire
             {
                 secFireButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
             }
+            // 2026-12-07 (build #239, Jesse): SEC TOGGLE hides in
+            // GoF3 with FIRE / SEC FIRE (the secondary fire
+            // controls go together; the MISSILE tap stays). The
+            // Update poll re-asserts the same state every frame
+            // (it also owns the no-secondary-fitted hide), so the
+            // two cannot fight — same dual ownership as REAR.
+            if (secToggleButtonObj != null)
+            {
+                secToggleButtonObj.SetActive(scheme != ControlScheme.GalaxyOnFire3);
+            }
             // Space Commander: swipe to look — free-look on when the
             // scheme is picked (the LOOK button still toggles it
             // afterwards). Only on pick, not on Awake restore: the
@@ -1263,6 +1273,23 @@ namespace Groundfire
         // when buttons are hidden (not in hideableButtons — the
         // fire buttons stay by design, same as FIRE).
         private GameObject secFireButtonObj;
+        // 2026-12-07 (build #239, Jesse): SEC TOGGLE — the tap
+        // button left of SEC FIRE that picks the default secondary
+        // (the cycle start). Its label shows the current default
+        // secondary's name. Hidden when no secondary is fitted
+        // and in GoF3 with FIRE / SEC FIRE (the scheme method owns
+        // GoF3, the Update poll owns the fitted check — both agree,
+        // same dual ownership as REAR). Stays visible with FIRE
+        // when buttons are hidden (not in hideableButtons — the
+        // fire buttons stay by design, same as FIRE / SEC FIRE).
+        // lastSecToggleDefaultId / lastSecToggleVersion are the
+        // label cache: the label is re-read only when the default
+        // or the loadout Version changes.
+        private Button secToggleButton;
+        private GameObject secToggleButtonObj;
+        private Text secToggleLabel;
+        private string lastSecToggleDefaultId;
+        private int lastSecToggleVersion = -1;
         private RectTransform schemeFireRect;
         private RectTransform schemeBrakeRect;
         private RectTransform schemeLockRect;
@@ -1650,6 +1677,16 @@ namespace Groundfire
             if (flyButton != null)
             {
                 UpdateFlyButton();
+            }
+            // 2026-12-07 (build #239, Jesse): SEC TOGGLE — hide
+            // when no secondary is fitted (and in GoF3, same as
+            // FIRE / SEC FIRE) and keep its label on the current
+            // default secondary. Same cached poll pattern as FLY /
+            // LOOK above; the label itself is re-read only when
+            // the default or the loadout Version changes.
+            if (secToggleButtonObj != null)
+            {
+                UpdateSecToggleButton();
             }
             if (lookButton != null)
             {
@@ -4117,6 +4154,168 @@ namespace Groundfire
             }
         }
 
+        /// <summary>2026-12-07 (build #239, Jesse): SEC TOGGLE tap
+        /// — advances the default secondary to the NEXT fitted
+        /// secondary in slot order, wrapping around (one fitted =
+        /// stays on it). The tap sets the STORED default
+        /// (WeaponLoadoutStore.SetDefaultSecondary), which bumps
+        /// Version — the missile system's cycle re-syncs to the new
+        /// default on the next trigger, so the next MISSILE tap /
+        /// SEC FIRE hold tick fires the newly selected weapon. The
+        /// label refreshes at once below (and the Update poll
+        /// re-reads it anyway when the Version changes).</summary>
+        private void OnSecToggleTapped()
+        {
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
+            if (slots == null || slots.Count == 0)
+            {
+                return;
+            }
+            string current = WeaponLoadoutStore.GetDefaultSecondary(key);
+            int idx = 0;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].id == current)
+                {
+                    idx = i;
+                    break;
+                }
+            }
+            // GetDefaultSecondary already falls back to the first
+            // fitted secondary, so current is a fitted id and idx
+            // is its slot; the next slot wraps around. One fitted
+            // secondary: (0 + 1) % 1 = 0 — stays on it.
+            string next = slots[(idx + 1) % slots.Count].id;
+            WeaponLoadoutStore.SetDefaultSecondary(key, next);
+            AudioManager.PlayClick();
+            lastSecToggleDefaultId = null;
+            UpdateSecToggleButton();
+        }
+
+        /// <summary>2026-12-07 (build #239, Jesse): SEC TOGGLE
+        /// poll — hides the button when no secondary is fitted
+        /// and in GoF3 (same as FIRE / SEC FIRE), and keeps its
+        /// label on the current default secondary's name. The
+        /// label is re-read only when the default id or the
+        /// loadout Version changes (fitting / unfitting / buying
+        /// all bump Version, so a loadout change updates the
+        /// label at once). Runs every frame from Update, after
+        /// the IsVisible early return — like the FLY / LOOK polls.</summary>
+        private void UpdateSecToggleButton()
+        {
+            if (secToggleButtonObj == null)
+            {
+                return;
+            }
+            string key = WeaponLoadoutStore.KeyForCurrentVehicle();
+            List<WeaponSlot> slots = WeaponLoadoutStore.FittedSecondarySlots(key);
+            bool show = slots != null && slots.Count > 0
+                && CurrentControlScheme != ControlScheme.GalaxyOnFire3;
+            if (secToggleButtonObj.activeSelf != show)
+            {
+                secToggleButtonObj.SetActive(show);
+            }
+            if (!show)
+            {
+                return;
+            }
+            string defId = WeaponLoadoutStore.GetDefaultSecondary(key);
+            if (defId == lastSecToggleDefaultId
+                && WeaponLoadoutStore.Version == lastSecToggleVersion)
+            {
+                return;
+            }
+            lastSecToggleDefaultId = defId;
+            lastSecToggleVersion = WeaponLoadoutStore.Version;
+            string name = null;
+            if (!string.IsNullOrEmpty(defId))
+            {
+                WeaponDef def = WeaponCatalogue.Find(defId);
+                if (def != null)
+                {
+                    name = def.Name;
+                }
+            }
+            if (string.IsNullOrEmpty(name) && slots.Count > 0)
+            {
+                WeaponDef first = WeaponCatalogue.Find(slots[0].id);
+                if (first != null)
+                {
+                    name = first.Name;
+                }
+            }
+            if (!string.IsNullOrEmpty(name))
+            {
+                SetSecToggleLabel(name);
+            }
+        }
+
+        /// <summary>Sets the SEC TOGGLE label to a secondary's
+        /// name (build #239). One line when it fits the round
+        /// fill; the longest names split across two lines (see
+        /// SplitSecToggleName). The fill is 0.88 x the 84 px
+        /// button and the layout checker allows text up to
+        /// fill - 4 px (hud_layout_check.py check 4) — the same
+        /// rule, measured here with the label's own
+        /// preferredWidth, so the real in-game font decides.</summary>
+        private void SetSecToggleLabel(string name)
+        {
+            if (secToggleLabel == null)
+            {
+                return;
+            }
+            secToggleLabel.text = name;
+            float fillW = 84f * 0.88f;
+            if (secToggleLabel.preferredWidth > fillW - 4f)
+            {
+                secToggleLabel.text = SplitSecToggleName(name);
+            }
+        }
+
+        /// <summary>Splits a secondary name across two lines at
+        /// the space that makes the widest line narrowest (build
+        /// #239: "EMP Rocket Mk II" does not fit the 84 px round
+        /// button on one line at 12 pt — "EMP" / "Rocket Mk II"
+        /// does). Measured with the label's own preferredWidth
+        /// per candidate line, so the real in-game font decides.
+        /// Returns the name unchanged when it has no space to
+        /// split at (no single-word secondary name exceeds the
+        /// fill at 12 pt — the widest, "Tormentor", is ~55 px).</summary>
+        private string SplitSecToggleName(string name)
+        {
+            if (secToggleLabel == null || string.IsNullOrEmpty(name))
+            {
+                return name;
+            }
+            int bestSplit = -1;
+            float bestWidth = float.MaxValue;
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (name[i] != ' ')
+                {
+                    continue;
+                }
+                string first = name.Substring(0, i);
+                string second = name.Substring(i + 1);
+                secToggleLabel.text = first;
+                float w1 = secToggleLabel.preferredWidth;
+                secToggleLabel.text = second;
+                float w2 = secToggleLabel.preferredWidth;
+                float m = w1 > w2 ? w1 : w2;
+                if (m < bestWidth)
+                {
+                    bestWidth = m;
+                    bestSplit = i;
+                }
+            }
+            if (bestSplit < 0)
+            {
+                return name;
+            }
+            return name.Substring(0, bestSplit) + "\n" + name.Substring(bestSplit + 1);
+        }
+
         // 2026-12-02 (build #49): REAR tap — jump the camera to
         // the HighRear view (GoF2's rear-view button, attached to
         // FIRE). CAM still cycles; this only ever goes to rear.
@@ -4696,6 +4895,64 @@ namespace Groundfire
             secFireHold.onHoldChanged = OnSecondaryFireChanged;
             FitButtonToLabel(secFireObj, 92f, ButtonLabelPad);
             SetRimColor(secFireObj, RimRedOrange);
+
+            // 2026-12-07 (build #239, Jesse): SEC TOGGLE — tap
+            // button that picks the default secondary, directly
+            // left of SEC FIRE in the same row (centre (1128, 146)
+            // in the layout script's 1280x720 coords; code anchor
+            // (-(safeRight + 152), safeBottom + 146)): 13 px clear
+            // of SEC FIRE to the right and of SELF-DESTRUCT to the
+            // left, 20 px clear of BOOST above, 20 px clear of STOP
+            // below, 3 px clear of the boost bar (189). The spot
+            // DIRECTLY above SEC FIRE is AUTO FIRE's — the FIRE
+            // column is packed end to end (FIRE / SEC FIRE / AUTO
+            // FIRE / TARGET / FLY), so no 84x80 button fits there
+            // without moving one; this is the nearest legal spot,
+            // at SEC FIRE's height in the BOOST / MISSILE column.
+            // Same size (84x80), same warm orange-red fill and
+            // red-orange rim as SEC FIRE. Label = the current
+            // default secondary's name at 12 pt (the longest names
+            // — "EMP Rocket Mk II" — split across two lines; see
+            // SetSecToggleLabel). One secondary fitted = the label
+            // shows it and a tap stays on it. Hidden when no
+            // secondary is fitted and in GoF3 with FIRE (the Update
+            // poll owns the fitted check, the scheme method owns
+            // GoF3). The build label is the widest one-line
+            // secondary name ("Mamba EMP", 69.4 px at 12 pt) so
+            // the fit is proven against the worst case; the Update
+            // poll replaces it at once.
+            Button secToggleButtonLocal = CreateTapButton("SecToggleButton", "Mamba EMP", 84f);
+            secToggleButton = secToggleButtonLocal;
+            secToggleButtonObj = secToggleButtonLocal.gameObject;
+            RectTransform secToggleRect = secToggleButtonObj.GetComponent<RectTransform>();
+            secToggleRect.anchorMin = new Vector2(1f, 0f);
+            secToggleRect.anchorMax = new Vector2(1f, 0f);
+            secToggleRect.anchoredPosition = new Vector2(-(safeRight + 152f), safeBottom + 146f);
+            // SEC FIRE's fill, not the tap default dark fill.
+            Image secToggleImage = secToggleButtonObj.GetComponent<Image>();
+            if (secToggleImage != null)
+            {
+                secToggleImage.color = new Color(0.85f, 0.38f, 0.10f, 0.85f);
+            }
+            ColorBlock secToggleColors = secToggleButtonLocal.colors;
+            secToggleColors.normalColor = new Color(0.85f, 0.38f, 0.10f, 0.85f);
+            secToggleColors.highlightedColor = new Color(0.95f, 0.55f, 0.20f, 0.90f);
+            secToggleColors.pressedColor = new Color(0.95f, 0.55f, 0.10f, 0.90f);
+            secToggleButtonLocal.colors = secToggleColors;
+            secToggleLabel = secToggleButtonObj.GetComponentInChildren<Text>();
+            if (secToggleLabel != null)
+            {
+                // 12 pt: the longest secondary names fit the
+                // 73.9 px round fill on one line, or split across
+                // two (SetSecToggleLabel); at 14 pt "EMP Rocket"
+                // alone is already at the limit.
+                secToggleLabel.fontSize = 12;
+            }
+            // Cap 84: the button must never grow into the 13 px
+            // gaps to SEC FIRE / SELF-DESTRUCT.
+            FitButtonToLabel(secToggleButtonObj, 84f, ButtonLabelPad);
+            SetRimColor(secToggleButtonObj, RimRedOrange);
+            secToggleButtonLocal.onClick.AddListener(OnSecToggleTapped);
 
             // 2026-12-01 (Jesse): AUTO FIRE — tap toggle, 90x36,
             // directly above FIRE in the same bottom-right column

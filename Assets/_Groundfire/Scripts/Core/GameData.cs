@@ -63,6 +63,11 @@ namespace Groundfire
         public List<string> primaries = new List<string>();
         public List<string> secondaries = new List<string>();
         public List<string> turrets = new List<string>();
+        // Build #239 (Jesse, 2026-12-07): the per-vehicle DEFAULT
+        // secondary id — the fitted secondary the cycle starts at.
+        // Null / empty = none set (old saves have none) — the
+        // cycle falls back to the first fitted secondary.
+        public string defaultSecondary;
     }
 
     /// <summary>

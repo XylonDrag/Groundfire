@@ -291,6 +291,71 @@ namespace Groundfire
             return FittedSecondarySlots(key).Count;
         }
 
+        /// <summary>Default secondary for a vehicle (build #239,
+        /// Jesse, 2026-12-07: "let the user choose which secondary
+        /// weapon is default. Like gof2"). The id of the fitted
+        /// secondary the missile cycle starts at. Returns null
+        /// when none is set, nothing is fitted, or the stored
+        /// default is no longer fitted — the caller falls back to
+        /// the first fitted secondary. The stored id is validated
+        /// here, never trusted blind: unfitting the default (or
+        /// loading an old save with a stale id) falls back cleanly
+        /// instead of pointing the cycle at a weapon that is gone.</summary>
+        public static string GetDefaultSecondary(string key)
+        {
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout == null || string.IsNullOrEmpty(loadout.defaultSecondary))
+            {
+                return null;
+            }
+            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].id == loadout.defaultSecondary)
+                {
+                    return loadout.defaultSecondary;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Sets the default secondary for a vehicle
+        /// (build #239 — the in-game toggle above SEC FIRE calls
+        /// this). Only a FITTED secondary id is stored; anything
+        /// else (unfitted, unknown, null) is ignored and the
+        /// default stays what it was. Setting the same id again
+        /// is a no-op. Bumps Version, so the missile system's
+        /// cycle re-syncs to the new default on the next trigger
+        /// and the HUD toggle re-reads its label.</summary>
+        public static void SetDefaultSecondary(string key, string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId))
+            {
+                return;
+            }
+            List<WeaponSlot> slots = FittedSecondarySlots(key);
+            bool fitted = false;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i].id == weaponId)
+                {
+                    fitted = true;
+                    break;
+                }
+            }
+            if (!fitted)
+            {
+                return;
+            }
+            WeaponLoadout loadout = GetLoadout(key);
+            if (loadout.defaultSecondary == weaponId)
+            {
+                return;
+            }
+            loadout.defaultSecondary = weaponId;
+            Version++;
+        }
+
         /// <summary>The QUANTITY of one weapon id in its fitted
         /// primary slot (build #236: one slot per id, so this is
         /// the slot's qty — 0 when not fitted). The garage shows
@@ -512,6 +577,10 @@ namespace Groundfire
                     return true;
                 }
                 loadout.secondaries.Clear();
+                // Build #239: clearing the secondaries clears the
+                // default with them (GetDefaultSecondary would
+                // fall back anyway — this keeps the save clean).
+                loadout.defaultSecondary = null;
                 Version++;
                 return true;
             }
@@ -559,6 +628,12 @@ namespace Groundfire
             if (loadout.secondaries == null || slot < 0 || slot >= loadout.secondaries.Count)
             {
                 return;
+            }
+            // Build #239: unequipping the default clears it (the
+            // cycle falls back to the first fitted secondary).
+            if (loadout.secondaries[slot].id == loadout.defaultSecondary)
+            {
+                loadout.defaultSecondary = null;
             }
             loadout.secondaries.RemoveAt(slot);
             Version++;
@@ -913,6 +988,13 @@ namespace Groundfire
                     {
                         loadout.turretSlot2 = saved.turrets[1];
                     }
+                    // Build #239: the per-vehicle default secondary
+                    // (stored id). Null on old saves (no field) —
+                    // no migration needed: GetDefaultSecondary
+                    // falls back to the first fitted secondary, and
+                    // a stored id that is no longer fitted is
+                    // ignored the same way.
+                    loadout.defaultSecondary = saved.defaultSecondary;
                     loadouts[saved.vehicleKey] = loadout;
                 }
             }
@@ -972,6 +1054,8 @@ namespace Groundfire
                 saved.turrets = new List<string>();
                 saved.turrets.Add(loadout.turretSlot1);
                 saved.turrets.Add(loadout.turretSlot2);
+                // Build #239: the per-vehicle default secondary.
+                saved.defaultSecondary = loadout.defaultSecondary;
                 data.weaponLoadouts.Add(saved);
             }
         }
@@ -1028,5 +1112,11 @@ namespace Groundfire
         public List<WeaponSlot> secondaries = new List<WeaponSlot>();
         public string turretSlot1;
         public string turretSlot2;
+        // Build #239 (Jesse, 2026-12-07): the per-vehicle DEFAULT
+        // secondary id — the fitted secondary the missile cycle
+        // starts at. Null = none set (first fitted is the
+        // default). Validated on read: an id that is no longer
+        // fitted is ignored (GetDefaultSecondary).
+        public string defaultSecondary;
     }
 }
