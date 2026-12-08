@@ -785,7 +785,16 @@ namespace Groundfire
             // lists it and the HUD marks it — one entry, three
             // surfaces. The name must stay unique (see the
             // CycleStationLock name match).
-            if (MineGateway.IsUnderground)
+            // 2026-12-07 (build #241 — Jesse: "Mars should not
+            // have a mine"): Terran-only. Only Terran has a mine
+            // (Void and Vossk had theirs removed in #202; Mars was
+            // built with none), so a Mine Exit row for any other
+            // world points at a return portal that does not exist
+            // — and IsUnderground is a world-blind latch that can
+            // stay true on a mineless world, which is how the row
+            // reached the Mars DEST picker while the player stood
+            // on the surface in the Ares hangar.
+            if (world == WorldId.Terran && MineGateway.IsUnderground)
             {
                 list.Add(new StationDestination
                 {
@@ -1476,7 +1485,10 @@ namespace Groundfire
             // Without this the cycle would walk every surface
             // station and toast a refusal for each one before
             // reaching a mine station.
-            if (MineGateway.IsUnderground)
+            // 2026-12-07 (build #241): Terran-only, like the
+            // DEST picker — a stuck underground flag on a
+            // mineless world must not empty the AUTO cycle.
+            if (MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran)
             {
                 stations.RemoveAll(delegate (StationDestination s)
                 {
@@ -1932,7 +1944,14 @@ namespace Groundfire
             // BuildStationList only while underground, and the
             // jump gate row below only while in space.
             bool inSpace = JumpGateSystem.IsInSpace;
-            bool underground = MineGateway.IsUnderground;
+            // 2026-12-07 (build #241): the underground branch is
+            // Terran-only — only Terran has a mine. IsUnderground
+            // is a world-blind latch that can stay true on a
+            // mineless world (Mars/Void/Vossk); applying the
+            // Kind.Mine filter there would hide every real
+            // destination and leave the picker empty (before this
+            // build it left only the Mine Exit row).
+            bool underground = MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran;
             for (int i = 0; i < stations.Count; i++)
             {
                 // 2026-12-02 (Jesse): "In the mine only the mine
@@ -2020,7 +2039,13 @@ namespace Groundfire
             // reach space) and at the return gate in space, as
             // before; the inter-world rows point at the rings
             // either way, pair-A first.
-            if (!MineGateway.IsUnderground
+            // 2026-12-07 (build #241 — Jesse): the gate rows use the
+            // same Terran-only `underground` local as the filter
+            // above — the raw flag is world-blind and sticky, so a
+            // stuck flag on Mars/Void/Vossk would hide the #229
+            // Mars gate rows (and the space gate rows) even though
+            // there is no mine there.
+            if (!underground
                 && (JumpGateSystem.IsInSpace || GameManager.CurrentWorld == WorldId.Mars))
             {
                 list.Add(new AutopilotDestination
@@ -2278,7 +2303,13 @@ namespace Groundfire
             // station — BeginJump would refuse it there); the
             // cross-world row is never filtered (the teleport
             // leaves the zone).
-            bool underground = MineGateway.IsUnderground;
+            // 2026-12-07 (build #241 — Jesse): same Terran-only
+            // meaning as the DEST filter — the flag is world-blind
+            // and sticky, so a stuck flag on Mars/Void/Vossk would
+            // hide this world's own homeworld row (AddHomeworldRow
+            // skips the current world when underground). There is
+            // no mine outside Terran, so the flag only counts there.
+            bool underground = MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran;
             AddHomeworldRow(list, WorldId.Terran, underground);
             AddHomeworldRow(list, WorldId.Vossk, underground);
             // 2026-12-05 (build #145 — Void homeworld): the Void
@@ -2525,7 +2556,13 @@ namespace Groundfire
         {
             List<AutopilotDestination> list = new List<AutopilotDestination>();
             MissionManager manager = MissionManager.Instance;
-            if (manager == null || MineGateway.IsUnderground)
+            // 2026-12-07 (build #241 — Jesse): mission rows are
+            // hidden in the mine — but only the Terran mine. The
+            // flag is world-blind and sticky, so a stuck flag on
+            // Mars/Void/Vossk would empty the mission picker even
+            // though there is no mine there.
+            if (manager == null
+                || (MineGateway.IsUnderground && GameManager.CurrentWorld == WorldId.Terran))
             {
                 return list;
             }
