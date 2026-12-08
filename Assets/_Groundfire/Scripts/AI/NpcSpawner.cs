@@ -324,6 +324,22 @@ namespace Groundfire
         // 200 = 38 ground + 150 air + 12 drive, unchanged) and NOT
         // counted against the max-2 raider cap (see SpawnWaterNpc).
         public const int WaterNpcCount = 4;
+        // 2026-12-08 (build #270, Jesse — "B5 ships as npcs and
+        // user ships"): 6 Babylon 5 ships per world in the sky — a
+        // SEPARATE population with its own picker (PickB5ShipId),
+        // NOT inside any faction roster (the B5 ships are Jesse's
+        // own ships from many B5 races and do not belong to a
+        // Groundfire faction — they are never added to
+        // VosskShipIds / TerranShipIds / NivelianShipIds /
+        // MidorianShipIds / PirateShipIds / VoidShipIds). 6 matches
+        // ProximityNpcCount, the smallest flyer group, so the
+        // per-world total rises by exactly 6 (204 -> 210 planet
+        // NPCs where the sea is 4; 200 -> 206 in Void/Mars) and
+        // the 200 air+land cap is unchanged. B5 NPCs are flyers
+        // only — never ground (they are spaceships), never water
+        // (not submarines), never space (space stays faction-pure
+        // by Jesse's #255/#256/#257 decisions).
+        public const int B5NpcCount = 6;
         // 2026-12-05 (build #149 — Void homeworld): 12 hostile
         // Void ships in Void space — a SEPARATE population with
         // its own cap, NOT inside the 200 air+land NPCs (the 200
@@ -534,6 +550,16 @@ namespace Groundfire
         // by ClearPopulation (leaving the world drops the whole
         // population, extra slots included).
         private readonly HashSet<NpcAI> extraNeutralAir = new HashSet<NpcAI>();
+        // 2026-12-08 (build #270, Jesse — "B5 ships as npcs and
+        // user ships"): the B5 index — the same shape as
+        // extraNeutralAir (NpcAI carries no B5 flag, so the
+        // spawner owns the index): entries are added by
+        // SpawnB5Npc, removed by OnNpcDestroyed /
+        // OnNpcDespawned, and null-pruned by PruneActive. Cleared
+        // by ClearPopulation (leaving the world drops the whole
+        // population, B5 slots included). A B5 NPC's death /
+        // despawn comes back as a B5 NPC (no raider roll, ever).
+        private readonly HashSet<NpcAI> b5Npcs = new HashSet<NpcAI>();
         // 2026-12-04 (build #91): staggered initial spawn — the
         // opening population (204 vehicles) is enqueued by
         // SpawnInitial and built a few per frame by Update, instead
@@ -554,6 +580,10 @@ namespace Groundfire
         // 2026-12-05 (build #149 — Void homeworld): the space
         // manifest count (12 in Void, 40 in Vossk, 0 elsewhere).
         private int initialSpaceSpawned;
+        // 2026-12-08 (build #270): the B5 manifest count (6 per
+        // world, B5NpcCount) — successes only, reset in
+        // SpawnInitial.
+        private int initialB5Spawned;
         private int initialFailed;
         private bool initialSpawnDone;
         // 2026-12-05 (build #151 — Void homeworld): the one-shot
@@ -849,6 +879,13 @@ namespace Groundfire
             // hostile Void ships, so no raider roll runs for
             // them (see OnNpcDestroyed / OnNpcDespawned).
             public bool IsSpace;
+            // 2026-12-08 (build #270): a B5 respawn — the slot
+            // comes back as a B5 NPC (SpawnB5Npc), never as a
+            // regular air NPC and never as a raider: no raider
+            // roll runs for it (see OnNpcDestroyed /
+            // OnNpcDespawned). Never combined with IsRaider,
+            // IsDriveNpc, IsWater, IsExtraNeutralAir or IsSpace.
+            public bool IsB5Npc;
             // 2026-12-04 (build #103, Jesse — same NPC count in
             // the stunt area): a stunt respawn — the slot comes
             // back as a stunt-area NPC (SpawnOne / SpawnDriveNpc /
@@ -880,6 +917,10 @@ namespace Groundfire
             // neutral Vossk ship in Vossk (build #255), a neutral
             // Terran ship in Terran (build #256) — never on land.
             public bool IsSpace;
+            // 2026-12-08 (build #270): a B5 manifest entry —
+            // spawned as a B5 flyer (SpawnB5Npc) in the world's
+            // sky, never on land and never in space.
+            public bool IsB5Npc;
             // 2026-12-04 (build #103): a stunt-manifest entry —
             // spawned in the stunt area (MarkStuntNpc), driving
             // the race courses / flying the air maneuvers, never
@@ -1244,6 +1285,52 @@ namespace Groundfire
             return VehicleId.Gof2VoidX;
         }
 
+        // 2026-12-08 (build #270, Jesse — "B5 ships as npcs and
+        // user ships"): the authoritative Babylon 5 ship set — all
+        // 35 B5 ships (the 33 added by build #267, VehicleIds
+        // 301–333, plus the 2 already in the tree: StarFury = 257
+        // and ShadowShip = 258, "Babylon 5 Shadow Ship"). These
+        // are Jesse's own ships, from many B5 races (Minbari,
+        // Vorlon, Narn, Centauri, Shadow, etc.) — they do NOT
+        // belong to any Groundfire faction, so they are NEVER
+        // added to the faction rosters above. Instead they get
+        // their own picker and their own NPC group (B5NpcCount
+        // per world, SpawnB5Npc), so B5 ships fly as NPC traffic
+        // in EVERY world alongside the faction rosters. Uniform
+        // pick, same VehicleData-entry rule as the faction
+        // pickers, so a ship whose entry has not landed yet can
+        // never be picked. Fallback is StarFury — the most
+        // established B5 ship in the tree (in since before #267).
+        private static readonly VehicleId[] B5ShipIds = new VehicleId[]
+        {
+            VehicleId.StarFury, VehicleId.ShadowShip,
+            VehicleId.BlueStarScout, VehicleId.NarnFrazi, VehicleId.MinbariNial,
+            VehicleId.ShadowVessel, VehicleId.MinbariSharlin, VehicleId.VorlonTransport,
+            VehicleId.VorlonDreadnaught, VehicleId.VorlonPlanetKiller, VehicleId.NarnBinTak,
+            VehicleId.Zephyr109, VehicleId.Liandra, VehicleId.VorlonLightning,
+            VehicleId.Whitestar, VehicleId.CentauriSentri, VehicleId.Excalibur,
+            VehicleId.SoulHunter, VehicleId.AuroraStarfury, VehicleId.BadgerStarfury,
+            VehicleId.ThunderboltStarfury, VehicleId.DraziSunHawk, VehicleId.VreeXorr,
+            VehicleId.AuroraStarfuryV2, VehicleId.TestStarFury, VehicleId.DilgarCruiser,
+            VehicleId.StribeCruiser, VehicleId.TechnomageShip, VehicleId.Lintira,
+            VehicleId.MinbariGlider, VehicleId.GQuan, VehicleId.TLoth,
+            VehicleId.Spitfire, VehicleId.ShadowScout, VehicleId.Tinashi,
+        };
+
+        public static VehicleId PickB5ShipId()
+        {
+            for (int attempt = 0; attempt < B5ShipIds.Length; attempt++)
+            {
+                VehicleId id = B5ShipIds[UnityEngine.Random.Range(0, B5ShipIds.Length)];
+                VehicleData data = VehicleData.Get(id);
+                if (data != null && data.DisplayName != id.ToString())
+                {
+                    return id;
+                }
+            }
+            return VehicleId.StarFury;
+        }
+
         /// <summary>
         /// 2026-12-04 (build #91): spawns one EXTRA neutral air NPC
         /// — one of the 100-per-world sky slots that are neutral
@@ -1270,6 +1357,101 @@ namespace Groundfire
             if (npcAI != null)
             {
                 extraNeutralAir.Add(npcAI);
+            }
+            return npcObject;
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #270, Jesse — "B5 ships as npcs and
+        /// user ships"): spawns one Babylon 5 NPC — a flyer from
+        /// the B5 roster (PickB5ShipId), at least 150 m from the
+        /// player. Same build path as SpawnOne(true) plus the
+        /// b5Npcs index entry, so its death / despawn comes back
+        /// as a B5 NPC (no raider roll, ever — like the extra
+        /// neutral air slots). Returns null at the cap of 200 or
+        /// when the vehicle could not be built. The ship is a B5
+        /// ship, but the NPC's faction follows the world's rule
+        /// (SpawnOne's rule: the world's own faction in Vossk /
+        /// Void / Nivelian / Midorian / Pirate, a random major
+        /// faction in Terran / Mars) — faction here is the
+        /// marker / tracer / retaliation grouping every NPC in
+        /// the world shares, NOT a claim that the B5 ship
+        /// belongs to that faction (no B5 ship is in any faction
+        /// roster). In Void the slot is hostile from spawn, like
+        /// every Void NPC (the b5Npcs index is a slot-type marker,
+        /// not a neutrality guarantee, in Void).
+        /// </summary>
+        public GameObject SpawnB5Npc(bool isStunt = false)
+        {
+            if (ActiveNpcs >= MaxActiveNpcs)
+            {
+                return null;
+            }
+
+            VehicleId id = PickB5ShipId();
+            GameObject npcObject = null;
+            try
+            {
+                npcObject = VehicleBuilder.BuildVehicle(id, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[NpcSpawner] Build failed for B5 NPC vehicle " + id + " (skipped): " + e.Message);
+                return null;
+            }
+            if (npcObject == null)
+            {
+                return null;
+            }
+
+            npcObject.name = "NPC_B5_" + id.ToString();
+            Vector3 spawnPosition = isStunt
+                ? PickStuntAirPoint()
+                : PickAirPoint();
+            npcObject.transform.position = spawnPosition;
+            npcObject.transform.rotation = Quaternion.Euler(
+                0f, UnityEngine.Random.Range(0f, 360f), 0f);
+
+            NpcAI npcAI = npcObject.GetComponent<NpcAI>();
+            if (npcAI == null)
+            {
+                npcAI = npcObject.AddComponent<NpcAI>();
+            }
+
+            float playerMaxHealth = PlayerMaxHealth();
+            npcAI.Setup(spawnPosition, true, false, id,
+                NpcAI.HullForNpcVehicle(id),
+                NpcAI.HostileDamageFraction * playerMaxHealth);
+            npcAI.ApplyDarkGlow(World);
+            npcAI.SetFaction(World == WorldId.Void
+                ? FactionId.Voids
+                : World == WorldId.Vossk
+                    ? FactionId.VosskEmpire
+                    : World == WorldId.Nivelian
+                        ? FactionId.NivelianRepublic
+                        : World == WorldId.Midorian
+                            ? FactionId.MidorianConfederation
+                            : World == WorldId.Pirate
+                                ? FactionId.Pirates
+                                : FactionData.PickRandomMajorFaction());
+            npcAI.OwningSpawner = this;
+            if (isStunt)
+            {
+                npcAI.MarkStuntNpc();
+            }
+            if (World == WorldId.Void)
+            {
+                npcAI.StartHostileOnSight();
+            }
+            else if (RetaliationActiveForWorld())
+            {
+                npcAI.StartRetaliation();
+            }
+            b5Npcs.Add(npcAI);
+            activeNpcs.Add(npcAI);
+            if (garageHidden)
+            {
+                HideNpcRenderers(npcAI);
             }
             return npcObject;
         }
@@ -1765,6 +1947,10 @@ namespace Groundfire
                         {
                             spawned = SpawnExtraAirNpc(pending.IsStunt);
                         }
+                        else if (pending.IsB5Npc)
+                        {
+                            spawned = SpawnB5Npc(pending.IsStunt);
+                        }
                         else
                         {
                             spawned = SpawnOne(pending.IsFlyer, pending.IsStunt);
@@ -1862,6 +2048,7 @@ namespace Groundfire
                 initialDriveSpawned = 0;
                 initialWaterSpawned = 0;
                 initialSpaceSpawned = 0;
+                initialB5Spawned = 0;
                 initialFailed = 0;
                 bool stunt = stuntPopulationActive;
                 for (int i = 0; i < GroundNpcCount; i++)
@@ -1875,6 +2062,16 @@ namespace Groundfire
                 for (int i = 0; i < ExtraAirNpcCount; i++)
                 {
                     initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsExtraNeutralAir = true, IsStunt = stunt });
+                }
+                // 2026-12-08 (build #270, Jesse — "B5 ships as
+                // npcs and user ships"): the B5 manifest — 6 B5
+                // flyers per world (B5NpcCount), in EVERY world
+                // (the every-world rule) including the stunt area
+                // (they are flyers, and the stunt area has
+                // airspace). Same 20 s respawn as every other NPC.
+                for (int i = 0; i < B5NpcCount; i++)
+                {
+                    initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsFlyer = true, IsB5Npc = true, IsStunt = stunt });
                 }
                 for (int i = 0; i < RoadDriveNpcCount; i++)
                 {
@@ -2013,6 +2210,10 @@ namespace Groundfire
                     {
                         spawned = SpawnExtraAirNpc(entry.IsStunt);
                     }
+                    else if (entry.IsB5Npc)
+                    {
+                        spawned = SpawnB5Npc(entry.IsStunt);
+                    }
                     else
                     {
                         spawned = SpawnOne(entry.IsFlyer, entry.IsStunt);
@@ -2039,6 +2240,10 @@ namespace Groundfire
                     else if (entry.IsExtraNeutralAir)
                     {
                         initialExtraSpawned++;
+                    }
+                    else if (entry.IsB5Npc)
+                    {
+                        initialB5Spawned++;
                     }
                     else if (entry.IsFlyer)
                     {
@@ -2092,6 +2297,7 @@ namespace Groundfire
                         + initialGroundSpawned + " ground, "
                         + initialAirSpawned + " air, "
                         + initialExtraSpawned + " extra air, "
+                        + initialB5Spawned + " B5, "
                         + initialDriveSpawned + " drive, "
                         + initialWaterSpawned + " water, "
                         + initialSpaceSpawned + " space ("
@@ -4022,6 +4228,7 @@ namespace Groundfire
             activeSpaceNpcs.Clear();
             activeProximityNpcs.Clear();
             extraNeutralAir.Clear();
+            b5Npcs.Clear();
             pendingRespawns.Clear();
             policePending = false;
             // 2026-12-03 (build #76 — minimum 100): the population
@@ -4061,6 +4268,10 @@ namespace Groundfire
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
             bool isExtraNeutralAir = extraNeutralAir.Remove(npc);
+            // 2026-12-08 (build #270): a B5 NPC leaves the index
+            // with its slot — its respawn below comes back as a
+            // B5 NPC (no raider roll, ever).
+            bool isB5Npc = b5Npcs.Remove(npc);
 
             // 2026-11-29 (factions): standing for the kill. Police:
             // -5 Midorian (you destroyed a marshal). Hostile raider
@@ -4128,6 +4339,8 @@ namespace Groundfire
                 // 2026-12-04 (build #91): an extra neutral air slot
                 // comes back as an extra neutral air NPC — no raider
                 // roll, ever.
+                // 2026-12-08 (build #270): a B5 slot comes back as
+                // a B5 NPC — no raider roll, ever.
                 // 2026-12-04 (build #103): a stunt NPC's slot comes
                 // back as a stunt NPC (same kind, same area) — the
                 // IsStunt flag rides along in both respawn paths
@@ -4147,6 +4360,10 @@ namespace Groundfire
                 else if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else if (isB5Npc)
+                {
+                    ScheduleRespawn(RespawnDelay, true, isB5Npc: true, isStunt: npc.IsStuntNpc);
                 }
                 else if (isExtraNeutralAir)
                 {
@@ -4182,6 +4399,10 @@ namespace Groundfire
             // leaves the index with its slot — its respawn below
             // comes back neutral (no raider roll).
             bool isExtraNeutralAir = extraNeutralAir.Remove(npc);
+            // 2026-12-08 (build #270): a B5 NPC leaves the index
+            // with its slot — its respawn below comes back as a
+            // B5 NPC (no raider roll, ever).
+            bool isB5Npc = b5Npcs.Remove(npc);
             if (!npc.IsPolice)
             {
                 // 2026-12-08 (build #257 — proximity NPCs): a
@@ -4203,6 +4424,8 @@ namespace Groundfire
                 // 2026-12-04 (build #91): an extra neutral air slot
                 // comes back as an extra neutral air NPC — no raider
                 // roll, ever.
+                // 2026-12-08 (build #270): a B5 slot comes back as
+                // a B5 NPC — no raider roll, ever.
                 // 2026-12-04 (build #103): a stunt slot comes back
                 // as a stunt NPC (see OnNpcDestroyed above).
                 // 2026-12-05 (build #149 — Void homeworld): a
@@ -4215,6 +4438,10 @@ namespace Groundfire
                 else if (npc.IsWater)
                 {
                     ScheduleRespawn(RespawnDelay, false, isWater: true);
+                }
+                else if (isB5Npc)
+                {
+                    ScheduleRespawn(RespawnDelay, true, isB5Npc: true, isStunt: npc.IsStuntNpc);
                 }
                 else if (isExtraNeutralAir)
                 {
@@ -4646,7 +4873,8 @@ namespace Groundfire
 
         private void ScheduleRespawn(float delay, bool isFlyer,
             bool isDriveNpc = false, bool driveOnRoad = true, bool isWater = false,
-            bool isExtraNeutralAir = false, bool isStunt = false, bool isSpace = false)
+            bool isExtraNeutralAir = false, bool isStunt = false, bool isSpace = false,
+            bool isB5Npc = false)
         {
             PendingRespawn pending = new PendingRespawn();
             pending.DueTime = Time.time + delay;
@@ -4661,6 +4889,10 @@ namespace Groundfire
             // as a space NPC (SpawnSpaceNpc), never as a ground
             // or air NPC.
             pending.IsSpace = isSpace;
+            // 2026-12-08 (build #270): a B5 respawn rides the
+            // same queue — the slot comes back as a B5 NPC
+            // (SpawnB5Npc), never as a regular air NPC.
+            pending.IsB5Npc = isB5Npc;
             pendingRespawns.Add(pending);
         }
 
@@ -5180,6 +5412,11 @@ namespace Groundfire
             // lists above so a destroyed NPC can never be mistaken
             // for a live extra slot.
             extraNeutralAir.RemoveWhere(delegate (NpcAI npc) { return npc == null; });
+            // 2026-12-08 (build #270): the B5 index holds the same
+            // instances — prune dead references with the lists
+            // above so a destroyed NPC can never be mistaken for
+            // a live B5 slot.
+            b5Npcs.RemoveWhere(delegate (NpcAI npc) { return npc == null; });
         }
 
         private Vector3 PlayerPosition()
