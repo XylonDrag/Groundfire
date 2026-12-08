@@ -166,6 +166,46 @@ namespace Groundfire
         public static Material CoppoliteStationEmissive { get { return Emissive("CoppoliteStation", Color.white); } }
         public static Material CoppoliteStationLights { get { return Lights("CoppoliteStation", Color.white); } }
 
+        // 2026-12-08 (build #265 — unique station meshes): the seven
+        // minor-race worlds get their own GoF2 station meshes — Emisto
+        // (GoF2 station 006 terran) for Octopod, Taygete (station 008
+        // terran) for Grey, station 037 terran for Bobolian, station
+        // 010 terran for Leonid, station 035 terran for Occular and
+        // station 036 terran for Old Ones (all converted by build #265,
+        // #124 / #258 pipeline, shared Terran diffuse atlas — the
+        // staged PNGs are byte-identical to Binon's, the UVs differ
+        // per mesh so the same texture reads differently), plus the
+        // NASA ISS (A) for Ceti (downloaded, public domain — see
+        // CreditsUI.cs; single OBJ + 384x64 palette PNG, no emissive
+        // or lights_add parts, so Ceti has a Base property only and
+        // BuildStation's stationReady gate is null-tolerant for it,
+        // like Kaamo). Same material recipe as Binon / Mars (URP Lit,
+        // metallic 0.3 / smoothness 0.6, diffuse as emission map,
+        // additive lights). The palette PNG needs no size assumption
+        // — Base() just loads Stations/<name>_tex0. Same KritoJPK
+        // source as the other stations for the six GoF2 meshes, so
+        // no new credit is owed for them; the ISS is credited in its
+        // own DOWNLOADED MODELS entry.
+        public static Material OctopodStationBase { get { return Base("OctopodStation", Color.white); } }
+        public static Material OctopodStationEmissive { get { return Emissive("OctopodStation", Color.white); } }
+        public static Material OctopodStationLights { get { return Lights("OctopodStation", Color.white); } }
+        public static Material GreyStationBase { get { return Base("GreyStation", Color.white); } }
+        public static Material GreyStationEmissive { get { return Emissive("GreyStation", Color.white); } }
+        public static Material GreyStationLights { get { return Lights("GreyStation", Color.white); } }
+        public static Material BobolianStationBase { get { return Base("BobolianStation", Color.white); } }
+        public static Material BobolianStationEmissive { get { return Emissive("BobolianStation", Color.white); } }
+        public static Material BobolianStationLights { get { return Lights("BobolianStation", Color.white); } }
+        public static Material CetiStationBase { get { return Base("CetiStation", Color.white); } }
+        public static Material LeonidStationBase { get { return Base("LeonidStation", Color.white); } }
+        public static Material LeonidStationEmissive { get { return Emissive("LeonidStation", Color.white); } }
+        public static Material LeonidStationLights { get { return Lights("LeonidStation", Color.white); } }
+        public static Material OccularStationBase { get { return Base("OccularStation", Color.white); } }
+        public static Material OccularStationEmissive { get { return Emissive("OccularStation", Color.white); } }
+        public static Material OccularStationLights { get { return Lights("OccularStation", Color.white); } }
+        public static Material OldOnesStationBase { get { return Base("OldOnesStation", Color.white); } }
+        public static Material OldOnesStationEmissive { get { return Emissive("OldOnesStation", Color.white); } }
+        public static Material OldOnesStationLights { get { return Lights("OldOnesStation", Color.white); } }
+
         // 2026-12-05 (build #160 — Void mothership): the Void
         // station mesh DOES exist in GoF2 — station_void.aem (+
         // _emissive + _add) was in STATIONS_1_oap9.zip all along;

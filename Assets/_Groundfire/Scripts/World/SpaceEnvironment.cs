@@ -957,11 +957,9 @@ namespace Groundfire
             StationDockEnvironment.EnsurePirate();
         }
 
-        // 2026-12-08 (build #260): the Octopod world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Octopod world's space zone -
+        // star shell, nebula shell, planet, Emisto station (GoF2
+        // station 006 terran, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1012,11 +1010,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureOctopod();
         }
 
-        // 2026-12-08 (build #260): the Grey world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Grey world's space zone -
+        // star shell, nebula shell, planet, Taygete station (GoF2
+        // station 008 terran, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1067,11 +1063,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureGrey();
         }
 
-        // 2026-12-08 (build #260): the Bobolian world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Bobolian world's space zone -
+        // star shell, nebula shell, planet, station 037 terran
+        // (GoF2, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1122,11 +1116,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureBobolian();
         }
 
-        // 2026-12-08 (build #260): the Ceti world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Ceti world's space zone -
+        // star shell, nebula shell, planet, NASA ISS station
+        // (downloaded, public domain, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1177,11 +1169,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureCeti();
         }
 
-        // 2026-12-08 (build #260): the Leonid world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Leonid world's space zone -
+        // star shell, nebula shell, planet, station 010 terran
+        // (GoF2, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1232,11 +1222,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureLeonid();
         }
 
-        // 2026-12-08 (build #260): the Occular world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the Occular world's space zone -
+        // star shell, nebula shell, planet, station 035 terran
+        // (GoF2, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -1287,11 +1275,9 @@ namespace Groundfire
             StationDockEnvironment.EnsureOccular();
         }
 
-        // 2026-12-08 (build #260): the OldOnes world's space zone —
-        // star shell, nebula shell, planet, Binon-fallback station
-        // (see BuildStation — no GoF2 station mesh exists for any
-        // of the seven minor races, design #260 §5.1; unique station
-        // meshes are build #265's scope), return gate, the thirteen
+        // 2026-12-08 (build #260): the OldOnes world's space zone -
+        // star shell, nebula shell, planet, station 036 terran
+        // (GoF2, build #265), return gate, the thirteen
         // inter-world rings (one per other world), dock zone, space
         // traffic + asteroids (Terran template). DELIBERATELY
         // OMITTED: no moon, no space creatures — same as #257.
@@ -2785,7 +2771,24 @@ namespace Groundfire
             // (standard, DockZoneRadiusFor). All three meshes
             // exist, so the standard three-mesh path applies —
             // no Kaamo-style lights null-tolerance is needed.
-            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "BinonStation" : isGrey ? "BinonStation" : isBobolian ? "BinonStation" : isCeti ? "BinonStation" : isLeonid ? "BinonStation" : isOccular ? "BinonStation" : isOldOnes ? "BinonStation" : isKaamo ? "KaamoClubStation" : isWater ? "CoppoliteStation" : "BinonStation";
+            // 2026-12-08 (build #265): the seven minor-race worlds
+            // DO get their own station meshes now - Octopod gets
+            // Emisto (GoF2 station 006 terran), Grey gets Taygete
+            // (008 terran), Bobolian gets station 037 terran, Ceti
+            // gets the NASA ISS (A) (downloaded, public domain -
+            // single OBJ + palette PNG, no emissive / lights_add
+            // parts), Leonid gets station 010 terran, Occular gets
+            // station 035 terran, Old Ones gets station 036 terran.
+            // All seven are staged under Resources/Stations/ as
+            // <World>Station (+ _Emissive + _LightsAdd, Ceti base
+            // only) with their own materials in StationMaterials.cs.
+            // The #260 "no GoF2 mesh for any minor race" claim is
+            // superseded - the Terran AEMs ARE usable as stand-ins,
+            // and the ISS is the one downloaded mesh (design #265
+            // sections 1-2). Nivelian / Midorian / Water keep the
+            // meshes #257 / #266 already wired (Nehbru, Var Hastra,
+            // Coppolite); Pirate and Kaamo are untouched.
+            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "OctopodStation" : isGrey ? "GreyStation" : isBobolian ? "BobolianStation" : isCeti ? "CetiStation" : isLeonid ? "LeonidStation" : isOccular ? "OccularStation" : isOldOnes ? "OldOnesStation" : isKaamo ? "KaamoClubStation" : isWater ? "CoppoliteStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
@@ -2796,8 +2799,13 @@ namespace Groundfire
             // suffice, and the lights sub-mesh is skipped when null
             // (AddMeshPart already no-ops on a null mesh). Every
             // other world still requires all three meshes.
-            bool stationReady = baseMesh != null && emissiveMesh != null
-                && (lightsMesh != null || isKaamo);
+            // 2026-12-08 (build #265): the gate is null-tolerant
+            // for Ceti too - the NASA ISS stages base ONLY (single
+            // OBJ + palette PNG, no emissive / lights_add parts),
+            // so base alone suffices for Ceti and both missing
+            // sub-meshes are skipped by AddMeshPart's null no-op.
+            bool stationReady = baseMesh != null && (emissiveMesh != null || isCeti)
+                && (lightsMesh != null || isKaamo || isCeti);
             if (stationReady)
             {
                 // 2026-12-06 (build #189): per-world scale — 700 m
@@ -2811,9 +2819,14 @@ namespace Groundfire
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
                 meshRoot.transform.localScale = Vector3.one * stationScale;
-                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : isKaamo ? StationMaterials.KaamoClubStationBase : isWater ? StationMaterials.CoppoliteStationBase : StationMaterials.BinonStationBase;
-                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : isKaamo ? StationMaterials.KaamoClubStationEmissive : isWater ? StationMaterials.CoppoliteStationEmissive : StationMaterials.BinonStationEmissive;
-                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : isKaamo ? StationMaterials.KaamoClubStationLights : isWater ? StationMaterials.CoppoliteStationLights : StationMaterials.BinonStationLights;
+                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : isOctopod ? StationMaterials.OctopodStationBase : isGrey ? StationMaterials.GreyStationBase : isBobolian ? StationMaterials.BobolianStationBase : isCeti ? StationMaterials.CetiStationBase : isLeonid ? StationMaterials.LeonidStationBase : isOccular ? StationMaterials.OccularStationBase : isOldOnes ? StationMaterials.OldOnesStationBase : isKaamo ? StationMaterials.KaamoClubStationBase : isWater ? StationMaterials.CoppoliteStationBase : StationMaterials.BinonStationBase;
+                // 2026-12-08 (build #265): Ceti has NO emissive /
+                // lights_add meshes (ISS is base-only), so it falls
+                // through to the Binon materials below on both
+                // ternaries - the materials are never applied, since
+                // AddMeshPart no-ops on the null meshes.
+                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : isOctopod ? StationMaterials.OctopodStationEmissive : isGrey ? StationMaterials.GreyStationEmissive : isBobolian ? StationMaterials.BobolianStationEmissive : isLeonid ? StationMaterials.LeonidStationEmissive : isOccular ? StationMaterials.OccularStationEmissive : isOldOnes ? StationMaterials.OldOnesStationEmissive : isKaamo ? StationMaterials.KaamoClubStationEmissive : isWater ? StationMaterials.CoppoliteStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : isOctopod ? StationMaterials.OctopodStationLights : isGrey ? StationMaterials.GreyStationLights : isBobolian ? StationMaterials.BobolianStationLights : isLeonid ? StationMaterials.LeonidStationLights : isOccular ? StationMaterials.OccularStationLights : isOldOnes ? StationMaterials.OldOnesStationLights : isKaamo ? StationMaterials.KaamoClubStationLights : isWater ? StationMaterials.CoppoliteStationLights : StationMaterials.BinonStationLights;
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");

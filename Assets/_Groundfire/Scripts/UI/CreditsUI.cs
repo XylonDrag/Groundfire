@@ -382,6 +382,21 @@ namespace Groundfire
             // the gem as-is (a faceted aqua crystal; the wave mark
             // reads clearly in the emblem crop) — generated, no
             // credit owed.
+            // 2026-12-08 build 265: seven more stations - the
+            // Emisto station (GoF2 station 006 terran, Octopod),
+            // the Taygete station (station 008 terran, Grey), the
+            // GoF2 station 037 terran (Bobolian), the GoF2 station
+            // 010 terran (Leonid), the GoF2 station 035 terran
+            // (Occular) and the GoF2 station 036 terran (Old Ones)
+            // - so the sixteen space stations are Binon, Vossk,
+            // Void, Decimus, Nehébru, Var Hastra, the pirate
+            // outpost, the Kaamo Club, the Coppolite, the Emisto,
+            // the Taygete, 037, 010, 035 and 036. Same KritoJPK
+            // source, so no new credit is owed for the six GoF2
+            // meshes; wording only. The sixteenth station, Ceti's,
+            // is NOT a GoF2 mesh - it is the real NASA ISS (A),
+            // downloaded from NASA 3D Resources (public domain),
+            // credited in its own DOWNLOADED MODELS entry below.
             // The Midorian jumpgate emblem is NOT a Fishlabs asset
             // — it is a fan recreation by Forrixxx (ArtStation),
             // credited in its own entry below.
@@ -395,7 +410,7 @@ namespace Groundfire
             new CreditEntry("SOURCE GAMES",
                 "Galaxy on Fire 2 — ships, weapons, equipment, commodities, stations, turrets, hangars",
                 "Fishlabs", "Galaxy on Fire 2", "",
-                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Station meshes and their 1024² textures are from the same KritoJPK release — the Vossk station mesh shapes every building in the Vossk homeworld, and the nine space stations are the Binon station (Terran), the Vossk station (Vossk), the Void station (Void, build #160, with its own glow texture for the emissive pass), the Decimus station (Mars, build #258), the Nehébru station (Nivelian, build #257), the Var Hastra station (Midorian, build #257), the pirate outpost (Pirate, build #257, with its own 2048² pirates diffuse texture), the Kaamo Club station (Kaamo, build #264, base + emissive only — no lights_add file exists) and the Coppolite station (Water World, build #266), including their emissive and lights sub-meshes. Turret meshes and their 256² textures are from the Galaxy on Fire 2 v1.1.4 iOS IPA (the game's own files) — the Hammerhead, L'ksaar, Valkyrie auto-turret, Matador and plasma-collector models. Hangar meshes and their 1024² textures are from the same iOS IPA — the Terran hangar and the alien (Vossk) hangar, including their lights sub-meshes; the Void hangar is built from the alien hangar mesh in Void pink (build #172). Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb). The Void docking voice line (build #184) is the Void vocal from the main-story mission-24 radio dialogue in the game's own voice bank (FMOD_GOF2_VOICE_eng.fsb, RADIO_24_0) — the unintelligible alien speech immediately before Keith Maxwell’s \"They don’t sound too friendly, do they?\" (RADIO_24_1). It replaces the build #175 Cornelius Tenner line (\"Boss, a ship is approaching!\", MISSION_VOID_SYSTEM_DLG_7_0)"),
+                "59 ships, 80 weapons, 66 equipment items, 86 commodities, and faction and species names — data from the game's own files (package net.fishlabs.gof2hdallandroid2012). Ship meshes and their 2048² textures are from the KritoJPK GOF2-FHD-Android release GOF2FHD11102026 (github.com/KiritoJPK/GOF2-FHD-Android/releases/tag/GOF2FHD11102026) — the stock APK held only 4 ship textures; the FHD build's OBB holds a unique texture per ship. Station meshes and their 1024² textures are from the same KritoJPK release — the Vossk station mesh shapes every building in the Vossk homeworld, and the sixteen space stations are the Binon station (Terran), the Vossk station (Vossk), the Void station (Void, build #160, with its own glow texture for the emissive pass), the Decimus station (Mars, build #258), the Nehébru station (Nivelian, build #257), the Var Hastra station (Midorian, build #257), the pirate outpost (Pirate, build #257, with its own 2048² pirates diffuse texture), the Kaamo Club station (Kaamo, build #264, base + emissive only — no lights_add file exists), the Coppolite station (Water World, build #266), the Emisto station (Octopod, build #265), the Taygete station (Grey, build #265), the GoF2 station 037 terran (Bobolian, build #265), the GoF2 station 010 terran (Leonid, build #265), the GoF2 station 035 terran (Occular, build #265) and the GoF2 station 036 terran (Old Ones, build #265), including their emissive and lights sub-meshes. The sixteenth station, Ceti's, is the real NASA ISS - credited in its own DOWNLOADED MODELS entry below. Turret meshes and their 256² textures are from the Galaxy on Fire 2 v1.1.4 iOS IPA (the game's own files) — the Hammerhead, L'ksaar, Valkyrie auto-turret, Matador and plasma-collector models. Hangar meshes and their 1024² textures are from the same iOS IPA — the Terran hangar and the alien (Vossk) hangar, including their lights sub-meshes; the Void hangar is built from the alien hangar mesh in Void pink (build #172). Firing sound effects for primaries, secondaries and turrets, and the collision sound, are also from the game's own audio banks (FMOD_GOF2_SFX_SPACE.fsb). The Void docking voice line (build #184) is the Void vocal from the main-story mission-24 radio dialogue in the game's own voice bank (FMOD_GOF2_VOICE_eng.fsb, RADIO_24_0) — the unintelligible alien speech immediately before Keith Maxwell’s \"They don’t sound too friendly, do they?\" (RADIO_24_1). It replaces the build #175 Cornelius Tenner line (\"Boss, a ship is approaching!\", MISSION_VOID_SYSTEM_DLG_7_0)"),
             // 2026-12-08 build 257: the Midorian jumpgate emblem is
             // a FAN recreation, not a Fishlabs asset — the Mido
             // Confederation logo by Forrixxx on ArtStation, redrawn
@@ -1084,6 +1099,19 @@ namespace Groundfire
                 "NASA NIAC Titan Sub", "NASA", "Public domain",
                 "https://science.nasa.gov/3d-resources/niac-titan-sub/",
                 "Titan Sub methane-sea explorer concept from NASA 3D Resources"),
+            // 2026-12-08 build 265: Ceti's space station is the real
+            // International Space Station (ISS) (A) from NASA 3D
+            // Resources - downloaded, public domain (US Government
+            // work, 17 U.S.C. section 105; NASA 3D Resources: "These
+            // assets are free and without copyright."). Converted
+            // from the Draco GLB by build265/convert_iss_draco.js;
+            // renders from a 384x64 palette PNG (one 64x64 swatch
+            // per material colour). The ISS preview was delivered
+            // to Jesse with the design.
+            new CreditEntry("DOWNLOADED MODELS",
+                "International Space Station (ISS) (A)", "NASA", "Public domain",
+                "https://science.nasa.gov/3d-resources/international-space-station-iss-a/",
+                "Ceti space station - the real International Space Station from NASA 3D Resources"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Sci Fi Submarine", "Avishka Induwara", "BlenderKit royalty_free",
                 "https://www.blenderkit.com/asset-gallery-detail/cd79374e-a64a-4808-9759-d6098e8e8609/",

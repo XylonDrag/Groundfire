@@ -1,0 +1,29 @@
+newmtl ISSGray2_0
+Kd 0.6474 0.6474 0.6474
+map_Kd CetiStation_tex0.png
+illum 2
+
+newmtl ISSSolarPanels_1
+Kd 0.2895 0.2118 0.7156
+map_Kd CetiStation_tex0.png
+illum 2
+
+newmtl ISSMetal1_2
+Kd 0.7953 0.7953 0.7953
+map_Kd CetiStation_tex0.png
+illum 2
+
+newmtl ISSDarkMetal_3
+Kd 0.3649 0.3649 0.3649
+map_Kd CetiStation_tex0.png
+illum 2
+
+newmtl ISSWhiteMetal_4
+Kd 0.9437 0.9437 0.9437
+map_Kd CetiStation_tex0.png
+illum 2
+
+newmtl Brown_5
+Kd 0.6442 0.5798 0.4375
+map_Kd CetiStation_tex0.png
+illum 2
