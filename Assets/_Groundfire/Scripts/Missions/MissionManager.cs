@@ -321,8 +321,19 @@ namespace Groundfire
                 // 2026-12-06 (build #186 — Martian Prime): the
                 // same rule for Mars (66..71) — before this fix a
                 // Mars board delivered to a Terran town (base 0).
+                // 2026-12-08 (build #260 — mission-board offset
+                // fix): the same rule for the three #257 worlds —
+                // Nivelian (100..105), Midorian (122..127), Pirate
+                // (144..149). Before this fix a Nivelian/Midorian/
+                // Pirate board delivered to a Terran town (base 0).
                 WorldId boardWorld = WorldData.WorldOf(town);
-                int baseTown = boardWorld == WorldId.Void
+                int baseTown = boardWorld == WorldId.Pirate
+                    ? WorldData.PirateTownOffset
+                    : boardWorld == WorldId.Midorian
+                    ? WorldData.MidorianTownOffset
+                    : boardWorld == WorldId.Nivelian
+                    ? WorldData.NivelianTownOffset
+                    : boardWorld == WorldId.Void
                     ? WorldData.VoidTownOffset
                     : boardWorld == WorldId.Vossk
                     ? WorldData.VosskTownOffset
@@ -362,10 +373,13 @@ namespace Groundfire
             // or Vossk raiders; neither is invented here.
             // 2026-12-05 (build #151 — Void homeworld): the offset
             // is the board world's own (WorldOffsetFor: 0 / 20000 /
-            // 40000) — before this fix a Void bounty marked the
-            // Terran road. Same wart as Vossk: no raiders exist in
-            // Void either, so a Void bounty still completes on any
-            // raider kill anywhere (Terran).
+            // 40000 / 60000 / 80000 / 100000 / 120000) — before this
+            // fix a Void bounty marked the Terran road. Same wart as
+            // Vossk: no raiders exist in Void either, so a Void bounty
+            // still completes on any raider kill anywhere (Terran).
+            // 2026-12-08 (build #260): verified WorldOffsetFor covers
+            // all seven worlds (Nivelian/Midorian/Pirate included) —
+            // no code change needed here.
             huntArea.x += WorldData.WorldOffsetFor(WorldData.WorldOf(town));
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_bounty";
             MissionTemplate template = new MissionTemplate(id, MissionType.Bounty, town, town,
@@ -388,8 +402,11 @@ namespace Groundfire
             // point 20 km away.
             // 2026-12-05 (build #151 — Void homeworld): the offset
             // is the board world's own (WorldOffsetFor: 0 / 20000 /
-            // 40000) — before this fix a Void scan marked the
-            // Terran point.
+            // 40000 / 60000 / 80000 / 100000 / 120000) — before this
+            // fix a Void scan marked the Terran point.
+            // 2026-12-08 (build #260): verified WorldOffsetFor covers
+            // all seven worlds (Nivelian/Midorian/Pirate included) —
+            // no code change needed here.
             point.x += WorldData.WorldOffsetFor(WorldData.WorldOf(town));
             int reward = ApplyReputationMultiplier(250);
             string id = "board_" + (int)town + "_" + visits + "_" + slot + "_scan";

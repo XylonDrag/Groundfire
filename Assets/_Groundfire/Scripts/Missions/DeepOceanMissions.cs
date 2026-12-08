@@ -103,10 +103,53 @@ namespace Groundfire
             TownId.VosskDeepStationSouth, TownId.VosskDeepStationAbyss
         };
 
+        // 2026-12-08 (build #260 — mission-board offset fix):
+        // the three #257 worlds build only the main WaterStation
+        // each (no North/East/West or Deep stations — OceanBuilder
+        // builds only the WaterStation + OilRig per new world, and
+        // OceanStations has no per-new-world Ensure). The ocean
+        // board is offered at the main WaterStation; the OilRig is
+        // the second dest-pool member so the `while (dest == town)`
+        // pick in MakeOceanMission / MakeMercForADay can terminate
+        // (a one-element pool whose only member is the board town
+        // would loop forever). The OilRig is a dest only, never an
+        // ocean town — it keeps its land board, like the Terran
+        // OilRig. Before this fix no ocean board appeared in the
+        // new worlds at all (IsOceanTown knew only Terran/Vossk),
+        // and OceanTownsFor handed them the Terran pool.
+        public static readonly TownId[] NivelianOceanTowns = new TownId[]
+        {
+            TownId.NivelianWaterStation
+        };
+        public static readonly TownId[] MidorianOceanTowns = new TownId[]
+        {
+            TownId.MidorianWaterStation
+        };
+        public static readonly TownId[] PirateOceanTowns = new TownId[]
+        {
+            TownId.PirateWaterStation
+        };
+        private static readonly TownId[] NivelianOceanDestPool = new TownId[]
+        {
+            TownId.NivelianWaterStation, TownId.NivelianOilRig
+        };
+        private static readonly TownId[] MidorianOceanDestPool = new TownId[]
+        {
+            TownId.MidorianWaterStation, TownId.MidorianOilRig
+        };
+        private static readonly TownId[] PirateOceanDestPool = new TownId[]
+        {
+            TownId.PirateWaterStation, TownId.PirateOilRig
+        };
+
         /// <summary>The ocean towns of one world — the dest pool for ocean boards (a Vossk board never sends the player to a Terran station).</summary>
         private static TownId[] OceanTownsFor(WorldId world)
         {
-            return world == WorldId.Vossk ? VosskOceanTowns : OceanTowns;
+            if (world == WorldId.Vossk) return VosskOceanTowns;
+            if (world == WorldId.Nivelian) return NivelianOceanDestPool;
+            if (world == WorldId.Midorian) return MidorianOceanDestPool;
+            if (world == WorldId.Pirate) return PirateOceanDestPool;
+            return OceanTowns;
         }
 
         public static bool IsOceanTown(TownId town)
@@ -121,6 +164,27 @@ namespace Groundfire
             for (int i = 0; i < VosskOceanTowns.Length; i++)
             {
                 if (VosskOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < NivelianOceanTowns.Length; i++)
+            {
+                if (NivelianOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < MidorianOceanTowns.Length; i++)
+            {
+                if (MidorianOceanTowns[i] == town)
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < PirateOceanTowns.Length; i++)
+            {
+                if (PirateOceanTowns[i] == town)
                 {
                     return true;
                 }
@@ -158,6 +222,9 @@ namespace Groundfire
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the four
         // Vossk water stations offer it too (their hunt point sits
         // over the Vossk whale grounds, see MakeNautilusHunt).
+        // 2026-12-08 (build #260): the three #257 worlds offer it
+        // at their main WaterStation each (the only floating water
+        // station they build).
         public static bool IsNautilusOffered(TownId town)
         {
             return town == TownId.WaterStation
@@ -167,7 +234,10 @@ namespace Groundfire
                 || town == TownId.VosskWaterStation
                 || town == TownId.VosskWaterStationNorth
                 || town == TownId.VosskWaterStationEast
-                || town == TownId.VosskWaterStationWest;
+                || town == TownId.VosskWaterStationWest
+                || town == TownId.NivelianWaterStation
+                || town == TownId.MidorianWaterStation
+                || town == TownId.PirateWaterStation;
         }
 
         public static string DeepName(DeepType type)
@@ -583,14 +653,16 @@ namespace Groundfire
         /// grounds arrays are Terran coords; a Vossk board's hunt
         /// sits over the Vossk schools (+20,000 m X), not the
         /// Terran ones 20 km away.
+        /// 2026-12-08 (build #260): the offset is the board world's
+        /// own (WorldOffsetFor covers all seven worlds) — before
+        /// this fix only Vossk was offset, so a Nivelian/Midorian/
+        /// Pirate board's grounds sat in the Terran ocean 80–120 km
+        /// away.
         /// </summary>
         private static Vector3 RandomGround(Vector3[] grounds, TownId boardTown, System.Random rng)
         {
             Vector3 p = grounds[rng.Next(grounds.Length)];
-            if (WorldData.WorldOf(boardTown) == WorldId.Vossk)
-            {
-                p.x += WorldData.WorldOffsetX;
-            }
+            p.x += WorldData.WorldOffsetFor(WorldData.WorldOf(boardTown));
             return p;
         }
     }
