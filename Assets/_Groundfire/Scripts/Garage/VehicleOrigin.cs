@@ -45,7 +45,7 @@ namespace Groundfire
         {
             All, GoF2, GoF1, SpaceCommander, GoF3Manticore, Deep,
             GoFAlliances, CrashDrive2, Downloaded, MadeByJesse, BuiltInGame,
-            ImportedMods, BatmanVehicles, Unknown
+            ImportedMods, BatmanVehicles, Babylon5, Unknown
         }
 
         /// <summary>Categories shown as filter chips on the Vehicles
@@ -59,7 +59,7 @@ namespace Groundfire
             OriginCategory.CrashDrive2, OriginCategory.Downloaded,
             OriginCategory.MadeByJesse,
             OriginCategory.BuiltInGame, OriginCategory.ImportedMods,
-            OriginCategory.BatmanVehicles
+            OriginCategory.BatmanVehicles, OriginCategory.Babylon5
         };
 
         /// <summary>Short chip label for a category. "Space Cmdr" is
@@ -84,6 +84,7 @@ namespace Groundfire
                 case OriginCategory.BuiltInGame: return "Built in-game";
                 case OriginCategory.ImportedMods: return "Imported mods";
                 case OriginCategory.BatmanVehicles: return "Batman vehicles";
+                case OriginCategory.Babylon5: return "Babylon 5";
                 default: return "Unknown";
             }
         }
@@ -187,6 +188,7 @@ namespace Groundfire
             if (category == OriginCategory.MadeByJesse && id == VehicleId.VoidCarrierV2) return true;
             if (category == OriginCategory.GoFAlliances && id == VehicleId.VoidCommandShip) return true;
             if (category == OriginCategory.BatmanVehicles && IsBatmanVehicle(id)) return true;
+            if (category == OriginCategory.Babylon5 && IsBabylon5Vehicle(id)) return true;
             return false;
         }
 
@@ -219,6 +221,61 @@ namespace Groundfire
                 case VehicleId.TumblerRigged:
                 case VehicleId.TumblerTracks:
                 case VehicleId.TumblerCanon:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether a built-in vehicle is a Babylon 5 ship
+        /// (2026-12-08, Jesse, build #267): all 35 — the 33 new
+        /// ships (enums 301..333) plus StarFury (257) and
+        /// ShadowShip (258), already in the tree. Explicit enum
+        /// set, not name matching: the roster is authoritative
+        /// and a display-name change must not move a vehicle in
+        /// or out of the category. Follows the build #64/#94
+        /// dual-membership pattern: a B5 ship keeps its primary
+        /// category ("Made by Jesse") AND shows under Babylon 5
+        /// (IsInCategory).</summary>
+        public static bool IsBabylon5Vehicle(VehicleId id)
+        {
+            switch (id)
+            {
+                case VehicleId.StarFury:
+                case VehicleId.ShadowShip:
+                case VehicleId.BlueStarScout:
+                case VehicleId.NarnFrazi:
+                case VehicleId.MinbariNial:
+                case VehicleId.ShadowVessel:
+                case VehicleId.MinbariSharlin:
+                case VehicleId.VorlonTransport:
+                case VehicleId.VorlonDreadnaught:
+                case VehicleId.VorlonPlanetKiller:
+                case VehicleId.NarnBinTak:
+                case VehicleId.Zephyr109:
+                case VehicleId.Liandra:
+                case VehicleId.VorlonLightning:
+                case VehicleId.Whitestar:
+                case VehicleId.CentauriSentri:
+                case VehicleId.Excalibur:
+                case VehicleId.SoulHunter:
+                case VehicleId.AuroraStarfury:
+                case VehicleId.BadgerStarfury:
+                case VehicleId.ThunderboltStarfury:
+                case VehicleId.DraziSunHawk:
+                case VehicleId.VreeXorr:
+                case VehicleId.AuroraStarfuryV2:
+                case VehicleId.TestStarFury:
+                case VehicleId.DilgarCruiser:
+                case VehicleId.StribeCruiser:
+                case VehicleId.TechnomageShip:
+                case VehicleId.Lintira:
+                case VehicleId.MinbariGlider:
+                case VehicleId.GQuan:
+                case VehicleId.TLoth:
+                case VehicleId.Spitfire:
+                case VehicleId.ShadowScout:
+                case VehicleId.Tinashi:
                     return true;
                 default:
                     return false;
@@ -390,8 +447,42 @@ namespace Groundfire
                 case VehicleId.InnerspaceXForm:
                 case VehicleId.StarFury:
                 case VehicleId.ShadowShip:
-                case VehicleId.VoidNecro:
                 case VehicleId.VoidCommandShip:
+                // 2026-12-08 build #267: the 33 missing Babylon 5
+                // ships (enums 301..333) — also Made by Jesse.
+                case VehicleId.BlueStarScout:
+                case VehicleId.NarnFrazi:
+                case VehicleId.MinbariNial:
+                case VehicleId.ShadowVessel:
+                case VehicleId.MinbariSharlin:
+                case VehicleId.VorlonTransport:
+                case VehicleId.VorlonDreadnaught:
+                case VehicleId.VorlonPlanetKiller:
+                case VehicleId.NarnBinTak:
+                case VehicleId.Zephyr109:
+                case VehicleId.Liandra:
+                case VehicleId.VorlonLightning:
+                case VehicleId.Whitestar:
+                case VehicleId.CentauriSentri:
+                case VehicleId.Excalibur:
+                case VehicleId.SoulHunter:
+                case VehicleId.AuroraStarfury:
+                case VehicleId.BadgerStarfury:
+                case VehicleId.ThunderboltStarfury:
+                case VehicleId.DraziSunHawk:
+                case VehicleId.VreeXorr:
+                case VehicleId.AuroraStarfuryV2:
+                case VehicleId.TestStarFury:
+                case VehicleId.DilgarCruiser:
+                case VehicleId.StribeCruiser:
+                case VehicleId.TechnomageShip:
+                case VehicleId.Lintira:
+                case VehicleId.MinbariGlider:
+                case VehicleId.GQuan:
+                case VehicleId.TLoth:
+                case VehicleId.Spitfire:
+                case VehicleId.ShadowScout:
+                case VehicleId.Tinashi:
                     return "Made by Jesse";
 
                 // Drivable moon rovers — 3DAssets.dev "Moon Base

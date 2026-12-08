@@ -265,7 +265,44 @@ namespace Groundfire
         // 299 is build #55 (Tank Tracks Tumbler); this takes
         // the next free id after that. Next free id after this
         // is 301.
-        TumblerCanon = 300 }
+        TumblerCanon = 300,
+        // 2026-12-08 build #267: the 33 missing Babylon 5 ships
+        // (catalog #1..#35 minus #13 StarFury = 257 and #17
+        // ShadowShip = 258, already in the tree). IDs 301..333,
+        // in catalog order. Next free id after this is 334.
+        BlueStarScout = 301,
+        NarnFrazi = 302,
+        MinbariNial = 303,
+        ShadowVessel = 304,
+        MinbariSharlin = 305,
+        VorlonTransport = 306,
+        VorlonDreadnaught = 307,
+        VorlonPlanetKiller = 308,
+        NarnBinTak = 309,
+        Zephyr109 = 310,
+        Liandra = 311,
+        VorlonLightning = 312,
+        Whitestar = 313,
+        CentauriSentri = 314,
+        Excalibur = 315,
+        SoulHunter = 316,
+        AuroraStarfury = 317,
+        BadgerStarfury = 318,
+        ThunderboltStarfury = 319,
+        DraziSunHawk = 320,
+        VreeXorr = 321,
+        AuroraStarfuryV2 = 322,
+        TestStarFury = 323,
+        DilgarCruiser = 324,
+        StribeCruiser = 325,
+        TechnomageShip = 326,
+        Lintira = 327,
+        MinbariGlider = 328,
+        GQuan = 329,
+        TLoth = 330,
+        Spitfire = 331,
+        ShadowScout = 332,
+        Tinashi = 333 }
 
     public static class WorldData
     {

@@ -1792,6 +1792,1187 @@ namespace Groundfire
                             new Vector3(-0.7500f, 0.0600f, -2.9500f),
                         },
                     };
+                case VehicleId.BlueStarScout:
+                    // 2026-12-08 build #267: Babylon 5 #1 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2342f, 0.5407f, 2.9500f),
+                            new Vector3(-0.2342f, 0.5407f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.7025f, 0.7894f, 0.0000f),
+                            new Vector3(-0.7025f, 0.7894f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.7570f, 0.7000f),
+                            new Vector3(0.0000f, 0.7354f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.7025f, 0.7679f, -2.9500f),
+                            new Vector3(-0.7025f, 0.7657f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.7025f, 0.7679f, -2.9500f),
+                            new Vector3(-0.7025f, 0.7657f, -2.9500f),
+                        },
+                    };
+                case VehicleId.NarnFrazi:
+                    // 2026-12-08 build #267: Babylon 5 #2 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4191f, 0.3479f, 2.9500f),
+                            new Vector3(-0.4191f, 0.3479f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5072f, 0.5916f, 0.0000f),
+                            new Vector3(-0.5072f, 0.5916f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.5673f, 0.7000f),
+                            new Vector3(0.0000f, 0.4072f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.5072f, 0.4052f, -2.9500f),
+                            new Vector3(-0.5072f, 0.4052f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.5072f, 0.0600f, -2.9500f),
+                            new Vector3(-0.5072f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.MinbariNial:
+                    // 2026-12-08 build #267: Babylon 5 #3 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.3114f, 1.6950f, 2.9500f),
+                            new Vector3(-0.0614f, 1.7087f, 2.4500f),
+                            new Vector3(1.6843f, 1.7814f, 2.9500f),
+                            new Vector3(-0.1843f, 1.7087f, 2.4500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.6843f, 4.2124f, 0.0000f),
+                            new Vector3(-1.6843f, 4.0898f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.6114f, 0.7000f),
+                            new Vector3(0.0000f, 2.4044f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.9343f, 1.6655f, -2.9500f),
+                            new Vector3(-0.6843f, 1.7245f, -2.2000f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.9343f, 1.4880f, -2.9500f),
+                            new Vector3(-0.6843f, 1.5175f, -2.2000f),
+                        },
+                    };
+                case VehicleId.ShadowVessel:
+                    // 2026-12-08 build #267: Babylon 5 #4 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0395f, 0.3921f, 2.9500f),
+                            new Vector3(-0.0395f, 0.3921f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1184f, 0.4007f, 0.0000f),
+                            new Vector3(-0.1184f, 0.4007f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.3989f, 0.7000f),
+                            new Vector3(0.0000f, 0.4564f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.1184f, 0.3921f, -2.9500f),
+                            new Vector3(-0.1184f, 0.3921f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.1184f, 0.1385f, -2.9500f),
+                            new Vector3(-0.1184f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.MinbariSharlin:
+                    // 2026-12-08 build #267: Babylon 5 #5 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2014f, 6.0365f, 2.9500f),
+                            new Vector3(-0.2014f, 6.0365f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6043f, 8.8133f, 0.0000f),
+                            new Vector3(-0.6043f, 8.8133f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 8.4511f, 0.7000f),
+                            new Vector3(0.0000f, 8.2096f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.6043f, 6.0365f, -2.9500f),
+                            new Vector3(-0.6043f, 6.0365f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.6043f, 5.5151f, -2.9500f),
+                            new Vector3(-0.6043f, 5.5586f, -2.9500f),
+                        },
+                    };
+                case VehicleId.VorlonTransport:
+                    // 2026-12-08 build #267: Babylon 5 #6 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0777f, 0.7812f, 2.9500f),
+                            new Vector3(-0.0777f, 0.7812f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2330f, 0.9629f, 0.0000f),
+                            new Vector3(-0.2330f, 0.9629f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.9636f, 0.7000f),
+                            new Vector3(0.0000f, 0.9358f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.2330f, 0.7812f, -2.9500f),
+                            new Vector3(-0.2330f, 0.7812f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.2330f, 0.0600f, -2.9500f),
+                            new Vector3(-0.2330f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.VorlonDreadnaught:
+                    // 2026-12-08 build #267: Babylon 5 #7 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6574f, 0.5805f, 2.9500f),
+                            new Vector3(-0.6574f, 0.5805f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4723f, 0.8475f, 0.0000f),
+                            new Vector3(-0.4723f, 0.8475f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.6537f, 0.7000f),
+                            new Vector3(0.0000f, 0.6537f, 0.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.4723f, 0.5805f, -2.9500f),
+                            new Vector3(-0.4723f, 0.5805f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.4723f, 0.1073f, -2.9500f),
+                            new Vector3(-0.4723f, 0.1062f, -2.9500f),
+                        },
+                    };
+                case VehicleId.VorlonPlanetKiller:
+                    // 2026-12-08 build #267: Babylon 5 #8 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2787f, 0.8830f, 2.9500f),
+                            new Vector3(-0.2787f, 0.8830f, 2.9500f),
+                            new Vector3(0.5861f, 0.8830f, 2.9500f),
+                            new Vector3(-0.5861f, 0.8830f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.8361f, 1.3525f, 0.0000f),
+                            new Vector3(-0.8361f, 1.3525f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.0588f, 0.7000f),
+                            new Vector3(0.0000f, 0.8061f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.8361f, 0.5512f, -2.9500f),
+                            new Vector3(-0.8361f, 0.5538f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.8361f, 0.3717f, -2.9500f),
+                            new Vector3(-0.8361f, 0.3651f, -2.9500f),
+                        },
+                    };
+                case VehicleId.NarnBinTak:
+                    // 2026-12-08 build #267: Babylon 5 #9 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4272f, 0.4715f, 2.9500f),
+                            new Vector3(-0.4272f, 0.4715f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5315f, 0.5933f, 0.0000f),
+                            new Vector3(-0.5315f, 0.5947f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.6601f, 0.7000f),
+                            new Vector3(0.0000f, 0.6413f, 0.7500f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.2815f, 0.4715f, -2.9500f),
+                            new Vector3(-0.2815f, 0.4715f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.2815f, 0.3893f, -2.9500f),
+                            new Vector3(-0.2815f, 0.4006f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Zephyr109:
+                    // 2026-12-08 build #267: Babylon 5 #10 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6342f, 0.2714f, 2.9500f),
+                            new Vector3(-0.1342f, 0.2886f, 2.2000f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4027f, 0.4283f, 0.0000f),
+                            new Vector3(-0.4027f, 0.4283f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.4107f, 0.7000f),
+                            new Vector3(0.0000f, 0.3436f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.6527f, 0.2703f, -2.9500f),
+                            new Vector3(-0.1527f, 0.2861f, -2.2000f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.6527f, 0.1429f, -2.9500f),
+                            new Vector3(-0.1527f, 0.1769f, -2.2000f),
+                        },
+                    };
+                case VehicleId.Liandra:
+                    // 2026-12-08 build #267: Babylon 5 #11 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2037f, 0.2714f, 2.9500f),
+                            new Vector3(-0.2037f, 0.2714f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6110f, 0.5717f, 0.0000f),
+                            new Vector3(-0.6110f, 0.5739f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.5753f, 0.7000f),
+                            new Vector3(0.0000f, 0.4647f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.3610f, 0.4109f, -2.9500f),
+                            new Vector3(-0.3610f, 0.4109f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.3610f, 0.0879f, -2.9500f),
+                            new Vector3(-0.3610f, 0.0941f, -2.9500f),
+                        },
+                    };
+                case VehicleId.VorlonLightning:
+                    // 2026-12-08 build #267: Babylon 5 #12 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0959f, 1.2133f, 2.9500f),
+                            new Vector3(-0.0959f, 1.2133f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2878f, 1.7714f, 0.0000f),
+                            new Vector3(-0.2878f, 1.7714f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.6986f, 0.7000f),
+                            new Vector3(0.0000f, 1.6501f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.2878f, 1.2133f, -2.9500f),
+                            new Vector3(-0.2878f, 1.2133f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.2878f, 0.4951f, -2.9500f),
+                            new Vector3(-0.2878f, 0.4977f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Whitestar:
+                    // 2026-12-08 build #267: Babylon 5 #14 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1357f, 0.8973f, 2.9500f),
+                            new Vector3(-0.1357f, 0.8973f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4070f, 1.4670f, 0.0000f),
+                            new Vector3(-0.4070f, 1.4670f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.4067f, 0.7000f),
+                            new Vector3(0.0000f, 1.3163f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.4070f, 1.6389f, -2.9500f),
+                            new Vector3(-0.4070f, 1.0621f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.4070f, 1.6389f, -2.9500f),
+                            new Vector3(-0.4070f, 1.0621f, -2.9500f),
+                        },
+                    };
+                case VehicleId.CentauriSentri:
+                    // 2026-12-08 build #267: Babylon 5 #15 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.5735f, 10.4453f, 2.9500f),
+                            new Vector3(-2.5735f, 10.4630f, 2.9500f),
+                            new Vector3(2.7206f, 10.4453f, 2.9500f),
+                            new Vector3(-2.7206f, 10.4630f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(2.4706f, 8.2405f, 0.0000f),
+                            new Vector3(-2.4706f, 8.2405f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 7.9019f, 0.7000f),
+                            new Vector3(0.0000f, 9.2559f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.2206f, 5.6442f, -2.9500f),
+                            new Vector3(-1.2206f, 5.6442f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.2206f, 5.2308f, -2.9500f),
+                            new Vector3(-1.2206f, 5.2002f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Excalibur:
+                    // 2026-12-08 build #267: Babylon 5 #16 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0689f, 0.4519f, 2.9500f),
+                            new Vector3(-0.0689f, 0.4519f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2068f, 0.3904f, 0.0000f),
+                            new Vector3(-0.2068f, 0.3904f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.3970f, 0.7000f),
+                            new Vector3(0.0000f, 0.4852f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.2068f, 0.5385f, -2.9500f),
+                            new Vector3(-0.2068f, 0.5385f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.2068f, 0.2607f, -2.9500f),
+                            new Vector3(-0.2068f, 0.2607f, -2.9500f),
+                        },
+                    };
+                case VehicleId.SoulHunter:
+                    // 2026-12-08 build #267: Babylon 5 #18 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2218f, 2.9925f, 2.9500f),
+                            new Vector3(-0.2218f, 2.9925f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6654f, 3.6477f, 0.0000f),
+                            new Vector3(-0.6654f, 4.3472f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 4.1895f, 0.7000f),
+                            new Vector3(0.0000f, 4.0698f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.1654f, 2.9925f, -2.9500f),
+                            new Vector3(-0.6654f, 2.9925f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.1654f, 2.9888f, -2.9500f),
+                            new Vector3(-0.6654f, 2.5754f, -2.9500f),
+                        },
+                    };
+                case VehicleId.AuroraStarfury:
+                    // 2026-12-08 build #267: Babylon 5 #19 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4384f, 2.2483f, 2.9500f),
+                            new Vector3(-0.4384f, 2.2483f, 2.9500f),
+                            new Vector3(0.8153f, 2.2483f, 2.9500f),
+                            new Vector3(-0.8153f, 2.2483f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.3153f, 3.2825f, 0.0000f),
+                            new Vector3(-1.3153f, 3.2825f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.1476f, 0.7000f),
+                            new Vector3(0.0000f, 3.0577f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(3.5653f, 3.4181f, -2.9500f),
+                            new Vector3(-3.5653f, 3.4411f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.5653f, 3.4181f, -2.9500f),
+                            new Vector3(-3.5653f, 3.4411f, -2.9500f),
+                        },
+                    };
+                case VehicleId.BadgerStarfury:
+                    // 2026-12-08 build #267: Babylon 5 #20 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4325f, 2.2980f, 2.9500f),
+                            new Vector3(-0.4325f, 2.2980f, 2.9500f),
+                            new Vector3(1.2975f, 2.8421f, 2.9500f),
+                            new Vector3(-1.0475f, 2.9788f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2975f, 1.8088f, 0.0000f),
+                            new Vector3(-1.2975f, 1.7935f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.2172f, 0.7000f),
+                            new Vector3(0.0000f, 3.1253f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(3.2975f, 0.3849f, -2.9500f),
+                            new Vector3(-3.5475f, 0.2682f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.2975f, 0.1351f, -2.9500f),
+                            new Vector3(-3.5475f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.ThunderboltStarfury:
+                    // 2026-12-08 build #267: Babylon 5 #21 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2835f, 1.3164f, 2.9500f),
+                            new Vector3(-0.2835f, 1.3164f, 2.9500f),
+                            new Vector3(0.3504f, 1.3164f, 2.9500f),
+                            new Vector3(-0.3504f, 1.3164f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.8504f, 1.7575f, 0.0000f),
+                            new Vector3(-0.8504f, 1.7506f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.6579f, 0.7000f),
+                            new Vector3(0.0000f, 1.5927f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.8504f, 1.3164f, -2.9500f),
+                            new Vector3(-0.8504f, 1.3164f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.8504f, 0.0600f, -2.9500f),
+                            new Vector3(-0.8504f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.DraziSunHawk:
+                    // 2026-12-08 build #267: Babylon 5 #22 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2076f, 0.4928f, 2.9500f),
+                            new Vector3(-0.2076f, 0.4928f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6228f, 0.7195f, 0.0000f),
+                            new Vector3(-0.6228f, 0.7195f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.6899f, 0.7000f),
+                            new Vector3(0.0000f, 0.6702f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.6228f, 0.4928f, -2.9500f),
+                            new Vector3(-0.6228f, 0.4928f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.6228f, 0.3985f, -2.9500f),
+                            new Vector3(-0.6228f, 0.4234f, -2.9500f),
+                        },
+                    };
+                case VehicleId.VreeXorr:
+                    // 2026-12-08 build #267: Babylon 5 #23 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3002f, 0.7355f, 2.9500f),
+                            new Vector3(-0.3002f, 0.7358f, 2.9500f),
+                            new Vector3(0.9006f, 0.7142f, 2.9500f),
+                            new Vector3(-0.9006f, 0.7142f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.9006f, 1.2311f, 0.0000f),
+                            new Vector3(-0.9006f, 1.2311f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.1719f, 0.7000f),
+                            new Vector3(0.0000f, 0.9224f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.9006f, 0.7094f, -2.9500f),
+                            new Vector3(-0.9006f, 0.7142f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.9006f, 0.4723f, -2.9500f),
+                            new Vector3(-0.9006f, 0.4701f, -2.9500f),
+                        },
+                    };
+                case VehicleId.AuroraStarfuryV2:
+                    // 2026-12-08 build #267: Babylon 5 #24 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4318f, 2.1384f, 2.9500f),
+                            new Vector3(-0.4318f, 2.1384f, 2.9500f),
+                            new Vector3(0.7954f, 2.1384f, 2.9500f),
+                            new Vector3(-0.7954f, 1.6410f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2954f, 3.1221f, 0.0000f),
+                            new Vector3(-1.2954f, 3.1221f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.9938f, 0.7000f),
+                            new Vector3(0.0000f, 2.9082f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(3.5454f, 3.2589f, -2.9500f),
+                            new Vector3(-3.5454f, 3.2488f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(3.5454f, 3.2589f, -2.9500f),
+                            new Vector3(-3.5454f, 3.2488f, -2.9500f),
+                        },
+                    };
+                case VehicleId.TestStarFury:
+                    // 2026-12-08 build #267: Babylon 5 #25 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4522f, 2.3701f, 2.9500f),
+                            new Vector3(-0.4522f, 2.3701f, 2.9500f),
+                            new Vector3(0.8567f, 2.3701f, 2.9500f),
+                            new Vector3(-0.8567f, 2.0659f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.3567f, 3.4603f, 0.0000f),
+                            new Vector3(-1.3567f, 3.4603f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.3181f, 0.7000f),
+                            new Vector3(0.0000f, 3.2233f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.3567f, 0.3550f, -2.9500f),
+                            new Vector3(-1.3567f, 0.3787f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.3567f, 0.3070f, -2.9500f),
+                            new Vector3(-1.3567f, 0.2899f, -2.9500f),
+                        },
+                    };
+                case VehicleId.DilgarCruiser:
+                    // 2026-12-08 build #267: Babylon 5 #26 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4267f, 0.4167f, 2.9500f),
+                            new Vector3(-0.1767f, 0.2063f, 2.9500f),
+                            new Vector3(1.2800f, 0.4167f, 2.9500f),
+                            new Vector3(-0.0300f, 0.2063f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2800f, 1.7267f, 0.0000f),
+                            new Vector3(-1.2800f, 1.7267f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.6558f, 0.7000f),
+                            new Vector3(0.0000f, 1.6085f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.2800f, 0.4266f, -2.9500f),
+                            new Vector3(-0.0300f, 0.1922f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.2800f, 0.0600f, -2.9500f),
+                            new Vector3(-0.0300f, 0.0600f, -2.9500f),
+                        },
+                    };
+                case VehicleId.StribeCruiser:
+                    // 2026-12-08 build #267: Babylon 5 #27 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2441f, 2.2692f, 2.9500f),
+                            new Vector3(-2.2441f, 1.3803f, 2.7000f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.7323f, 2.4748f, 0.0000f),
+                            new Vector3(-0.7323f, 2.3486f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 2.2406f, 0.7000f),
+                            new Vector3(0.0000f, 1.4906f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.7323f, 2.6728f, -2.9500f),
+                            new Vector3(-0.4823f, 2.6823f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.7323f, 2.6728f, -2.9500f),
+                            new Vector3(-0.4823f, 2.6823f, -2.9500f),
+                        },
+                    };
+                case VehicleId.TechnomageShip:
+                    // 2026-12-08 build #267: Babylon 5 #28 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.3100f, 0.5331f, 2.9500f),
+                            new Vector3(-0.3100f, 0.3430f, 2.9500f),
+                            new Vector3(0.4300f, 0.5331f, 2.9500f),
+                            new Vector3(-0.4300f, 0.3430f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.9300f, 0.6004f, 0.0000f),
+                            new Vector3(-0.9300f, 0.6004f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.0618f, 0.7000f),
+                            new Vector3(0.0000f, 0.6818f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.4300f, 1.0059f, -2.9500f),
+                            new Vector3(-0.4300f, 1.0059f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.4300f, 0.1867f, -2.9500f),
+                            new Vector3(-0.4300f, 0.1867f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Lintira:
+                    // 2026-12-08 build #267: Babylon 5 #29 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6605f, 5.2107f, 2.9500f),
+                            new Vector3(-1.9105f, 4.9270f, 2.9500f),
+                            new Vector3(1.2316f, 4.7090f, 2.9500f),
+                            new Vector3(-1.9816f, 4.9270f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2316f, 3.7829f, 0.0000f),
+                            new Vector3(-1.2316f, 4.1562f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.9107f, 0.7000f),
+                            new Vector3(0.0000f, 3.9107f, 1.0000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.2316f, 1.0094f, -2.9500f),
+                            new Vector3(-1.7316f, 0.9693f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.2316f, 0.4501f, -2.9500f),
+                            new Vector3(-1.7316f, 0.8826f, -2.9500f),
+                        },
+                    };
+                case VehicleId.MinbariGlider:
+                    // 2026-12-08 build #267: Babylon 5 #30 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0594f, 3.7007f, 2.9500f),
+                            new Vector3(-0.0594f, 3.7007f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1783f, 5.4030f, 0.0000f),
+                            new Vector3(-0.1783f, 4.0101f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 5.1810f, 0.7000f),
+                            new Vector3(0.0000f, 5.0330f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.1783f, 3.7007f, -2.9500f),
+                            new Vector3(-0.1783f, 3.7007f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.1783f, 3.5813f, -2.9500f),
+                            new Vector3(-0.1783f, 3.6442f, -2.9500f),
+                        },
+                    };
+                case VehicleId.GQuan:
+                    // 2026-12-08 build #267: Babylon 5 #31 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1451f, 0.4298f, 2.9500f),
+                            new Vector3(-0.1451f, 0.4298f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4352f, 0.6275f, 0.0000f),
+                            new Vector3(-0.4352f, 0.6275f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 0.6017f, 0.7000f),
+                            new Vector3(0.0000f, 0.5845f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.4352f, 0.4298f, -2.9500f),
+                            new Vector3(-0.4352f, 0.4298f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.4352f, 0.4043f, -2.9500f),
+                            new Vector3(-0.4352f, 0.4054f, -2.9500f),
+                        },
+                    };
+                case VehicleId.TLoth:
+                    // 2026-12-08 build #267: Babylon 5 #32 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1806f, 1.1650f, 2.9500f),
+                            new Vector3(-0.1806f, 1.1650f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.5417f, 1.4023f, 0.0000f),
+                            new Vector3(-0.5417f, 1.4023f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3551f, 0.7000f),
+                            new Vector3(0.0000f, 1.5459f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.5417f, 1.1650f, -2.9500f),
+                            new Vector3(-0.5417f, 1.1650f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.5417f, 0.5970f, -2.9500f),
+                            new Vector3(-0.5417f, 0.6127f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Spitfire:
+                    // 2026-12-08 build #267: Babylon 5 #33 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.4171f, 0.9954f, 2.9500f),
+                            new Vector3(-1.4171f, 0.9399f, 2.9500f),
+                            new Vector3(1.2512f, 0.8900f, 2.9500f),
+                            new Vector3(-1.2512f, 0.9399f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(1.2512f, 1.4533f, 0.0000f),
+                            new Vector3(-1.2512f, 1.4533f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.3936f, 0.7000f),
+                            new Vector3(0.0000f, 1.3537f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(1.2512f, 0.8238f, -2.9500f),
+                            new Vector3(-0.2512f, 0.9954f, -2.7000f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(1.2512f, 0.6980f, -2.9500f),
+                            new Vector3(-0.2512f, 0.8900f, -2.7000f),
+                        },
+                    };
+                case VehicleId.ShadowScout:
+                    // 2026-12-08 build #267: Babylon 5 #34 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.2250f, 2.7086f, 2.9500f),
+                            new Vector3(-0.2250f, 2.7171f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.6749f, 3.2203f, 0.0000f),
+                            new Vector3(-0.6749f, 3.2221f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 3.1379f, 0.7000f),
+                            new Vector3(0.0000f, 2.9097f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.6749f, 2.7438f, -2.9500f),
+                            new Vector3(-0.6749f, 2.7438f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.6749f, 1.4136f, -2.9500f),
+                            new Vector3(-0.6749f, 1.3657f, -2.9500f),
+                        },
+                    };
+                case VehicleId.Tinashi:
+                    // 2026-12-08 build #267: Babylon 5 #35 — mounts computed
+                    // from the staged mesh (root space; foremost z where the
+                    // hull is wide enough, y clamped to the local hull range
+                    // so every mount sits on the hull. The meshes are NOT
+                    // left-right symmetric, so each side is placed on its
+                    // own. Model Settings can adjust them later.
+                    return new HardpointSet
+                    {
+                        PrimaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.0523f, 0.8561f, 2.9500f),
+                            new Vector3(-0.0523f, 0.8561f, 2.9500f),
+                        },
+                        SecondaryMounts = new Vector3[]
+                        {
+                            new Vector3(0.1568f, 1.2499f, 0.0000f),
+                            new Vector3(-0.1568f, 1.2499f, 0.0000f),
+                        },
+                        TurretMounts = new Vector3[]
+                        {
+                            new Vector3(0.0000f, 1.1985f, 0.7000f),
+                            new Vector3(0.0000f, 1.1643f, 1.5000f),
+                        },
+                        EngineMounts = new Vector3[]
+                        {
+                            new Vector3(0.1568f, 0.8561f, -2.9500f),
+                            new Vector3(-0.1568f, 0.8561f, -2.9500f),
+                        },
+                        ExhaustPorts = new Vector3[]
+                        {
+                            new Vector3(0.1568f, 0.6523f, -2.9500f),
+                            new Vector3(-0.1568f, 0.6523f, -2.9500f),
+                        },
+                    };
                 case VehicleId.Gof3Inouac600:
                     // 2026-11-29 driveships (GoF3): Nunam — hardpoints
                     // from the pack's own nodes (see Gof3ShipSpecs.Hardpoints).

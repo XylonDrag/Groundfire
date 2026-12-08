@@ -2581,6 +2581,13 @@ namespace Groundfire
                 // (enums 246..260), appended after the full existing
                 // order — one uniform roster in every garage.
                 VehicleId.BatwingFlash, VehicleId.BatwingArkhamAsylum, VehicleId.BatwingBatplane1985, VehicleId.BatwingShadowbot, VehicleId.BatwingTAS, VehicleId.BatwingForever, VehicleId.BatwingJLCrisis, VehicleId.BatwingTDKR, VehicleId.BatwingArkhamKnight, VehicleId.Batwing1989, VehicleId.InnerspaceXForm, VehicleId.StarFury, VehicleId.ShadowShip, VehicleId.VoidNecro, VehicleId.VoidCommandShip,
+                // 2026-12-08 build #267: the 33 missing Babylon 5
+                // ships (catalog #1..#35 minus #13 StarFury and #17
+                // ShadowShip, already in the roster above) — enums
+                // 301..333, in catalog order.
+                VehicleId.BlueStarScout, VehicleId.NarnFrazi, VehicleId.MinbariNial, VehicleId.ShadowVessel, VehicleId.MinbariSharlin, VehicleId.VorlonTransport, VehicleId.VorlonDreadnaught, VehicleId.VorlonPlanetKiller, VehicleId.NarnBinTak, VehicleId.Zephyr109, VehicleId.Liandra,
+                VehicleId.VorlonLightning, VehicleId.Whitestar, VehicleId.CentauriSentri, VehicleId.Excalibur, VehicleId.SoulHunter, VehicleId.AuroraStarfury, VehicleId.BadgerStarfury, VehicleId.ThunderboltStarfury, VehicleId.DraziSunHawk, VehicleId.VreeXorr, VehicleId.AuroraStarfuryV2,
+                VehicleId.TestStarFury, VehicleId.DilgarCruiser, VehicleId.StribeCruiser, VehicleId.TechnomageShip, VehicleId.Lintira, VehicleId.MinbariGlider, VehicleId.GQuan, VehicleId.TLoth, VehicleId.Spitfire, VehicleId.ShadowScout, VehicleId.Tinashi,
                 VehicleId.Gof3Inouac600, VehicleId.Gof3Inouac601, VehicleId.Gof3Nivelian208Sutoeshii, VehicleId.Gof3Nivelian222KhadorE2017s03,
                 VehicleId.Gof3Nivelian206, VehicleId.Gof3Nivelian208Gold, VehicleId.Gof3Vossk100, VehicleId.Gof3Terran000,
                 VehicleId.Gof3Terran000Red, VehicleId.Gof3Terran004Acheron2, VehicleId.Gof3Terran005, VehicleId.Gof3Vossk108,
