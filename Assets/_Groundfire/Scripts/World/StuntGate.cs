@@ -276,6 +276,34 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-07 (build #242, Jesse — "blue rings still
+            // showing on mars"): the stunt-area flag is sticky (set
+            // by the Terran gate transit, cleared only by the
+            // return gate) and PlayerInStuntArea trusts
+            // GameManager.CurrentWorld — but CurrentWorld is only
+            // set on jumps/teleports/loads, never during manual
+            // corridor flight (#219). A player who gates into the
+            // stunt area and then flies to Mars manually keeps
+            // flag=true AND CurrentWorld=Terran, so the race rings
+            // (and the park) render on Mars land in the rect. In
+            // space the worlds are disjoint in X, so position IS
+            // the authority there: leaving Terran space clears the
+            // flag, and the rings/park can never follow the player
+            // to Mars. Gate/Khador jumps already set CurrentWorld,
+            // so they need no clear here; this covers only the
+            // manual-flight gap. Cleared before ApplyStuntMode so
+            // the same frame's mode application sees it.
+            if (IsInStuntArea)
+            {
+                VehicleController vc = GameManager.Instance != null
+                    ? GameManager.Instance.PlayerVehicle : null;
+                if (vc != null && JumpGateSystem.IsInSpace
+                    && WorldData.WorldForX(vc.transform.position.x) != WorldId.Terran)
+                {
+                    IsInStuntArea = false;
+                }
+            }
+
             // 2026-12-07 (build #213): the CD2 area's meshes follow
             // the stunt mode — shown for a stunt-area player, hidden
             // on Mars (bones + rocks stay). Cached inside
