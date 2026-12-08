@@ -2323,7 +2323,28 @@ namespace Groundfire
             // where they left off, no jump) and the mine creatures
             // still run: UpdateMineCreatures gates itself on the
             // player's x-world, so it stays correct for both mines.
-            if (World != GameManager.CurrentWorld)
+            // 2026-12-08 (bird fix, normal play — Jesse: the eagle
+            // hung motionless in normal gameplay, not just PhotoMode):
+            // the gate used to read the cached GameManager.CurrentWorld,
+            // but that only updates on load / respawn / gate / galaxy
+            // trip — it goes stale during manual corridor flight (the
+            // known corridor defect: CurrentWorld does not update while
+            // flying between worlds), and a stale CurrentWorld froze
+            // the world the player was physically in: its elapsed
+            // never advanced, so every creature hung motionless, while
+            // the far world's spawner (which nobody could see) kept
+            // animating. Gate on the player's ACTUAL position instead
+            // — WorldForX is the ground truth, same pattern as
+            // UpdateMineCreatures below. Falls back to CurrentWorld
+            // when there is no player vehicle yet (scene load).
+            WorldId playerWorld = GameManager.CurrentWorld;
+            VehicleController playerVc = GameManager.Instance != null
+                ? GameManager.Instance.PlayerVehicle : null;
+            if (playerVc != null)
+            {
+                playerWorld = WorldData.WorldForX(playerVc.transform.position.x);
+            }
+            if (World != playerWorld)
             {
                 UpdateMineCreatures();
                 return;
