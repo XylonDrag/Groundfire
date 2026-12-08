@@ -84,6 +84,12 @@ namespace Groundfire
     {
         public const int CommodityCount = 134;
 
+        // 2026-12-08 (build #292 — Trading freeze): total towns in
+        // the TownId enum (0..371). Must match EconomyManager.TownCount.
+        // TownMultiplier's old bound was 65 (the 66-town era), so every
+        // town past Void warned on every price lookup — see below.
+        private const int TownCount = 372;
+
         private static readonly int[] basePrices = new int[]
         {
             12,   // Scrap Metal (legacy id 0)
@@ -557,9 +563,24 @@ namespace Groundfire
             // back to 1.0f, so Void prices never had a town
             // multiplier at all. Void towns share column 5 like
             // the Vossk mirrors (see below).
-            if (c < 0 || c >= basePrices.Length || t < 0 || t > 65)
+            // 2026-12-08 (build #292 — Trading freeze): the bound
+            // was still 65, but there are 372 towns now. Every town
+            // past Void (Mars 66..87 and all newer worlds) fell
+            // into this warning branch, so one Trading tab open
+            // fired ~81,000 Debug.LogWarnings — BestBuyTown and
+            // BestSellTown scan all 372 towns per commodity, 134
+            // commodities — and froze the game on the main thread.
+            // Towns 66..371 are VALID towns; they have no dedicated
+            // price column, so they keep multiplier 1.0 (no new
+            // price data invented, prices unchanged) — they just no
+            // longer log. Only a truly out-of-range id still warns.
+            if (c < 0 || c >= basePrices.Length || t < 0 || t >= TownCount)
             {
                 Debug.LogWarning("[CommodityData] Unknown commodity/town: " + c + "/" + t);
+                return 1.0f;
+            }
+            if (t > 65)
+            {
                 return 1.0f;
             }
             // The eight ocean stations (TownIds 6-13), the five
