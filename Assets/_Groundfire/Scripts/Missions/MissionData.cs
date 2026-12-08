@@ -309,6 +309,14 @@ namespace Groundfire
                 case TownId.DeepStationWest: return "West Deep Station";
                 case TownId.DeepStationSouth: return "South Deep Station";
                 case TownId.DeepStationAbyss: return "Abyss Deep Station";
+                // 2026-12-07 (build #253): the six new Terran
+                // underwater stations (TownIds 88-93).
+                case TownId.WaterStationFarNorth: return "Far North Water Station";
+                case TownId.DeepStationNorthEast: return "North-East Deep Station";
+                case TownId.DeepStationNorthWest: return "North-West Deep Station";
+                case TownId.DeepStationSouthEast: return "South-East Deep Station";
+                case TownId.DeepStationSouthWest: return "South-West Deep Station";
+                case TownId.DeepStationFarSouth: return "Far South Deep Station";
                 // 2026-11-30 (Jesse: new ground regions): the five
                 // new towns (single-word names, so the default
                 // ToString fallback would have spelled them right —
@@ -343,6 +351,17 @@ namespace Groundfire
                 case TownId.VosskDeepStationWest: return "Ekrr U'rra";
                 case TownId.VosskDeepStationSouth: return "K'ane";
                 case TownId.VosskDeepStationAbyss: return "Narsaxa";
+                // 2026-12-07 (build #253): the six new Vossk
+                // underwater stations (TownIds 94-99) — real GoF2
+                // Vossk station names, continuing the #174 list
+                // in wiki system/table order (same names as the
+                // garage header and the DEST list).
+                case TownId.VosskWaterStationFarNorth: return "Me'tokka";
+                case TownId.VosskDeepStationNorthEast: return "P'errka";
+                case TownId.VosskDeepStationNorthWest: return "Ma'rrkka";
+                case TownId.VosskDeepStationSouthEast: return "M'Ankk";
+                case TownId.VosskDeepStationSouthWest: return "Va'lerrm";
+                case TownId.VosskDeepStationFarSouth: return "O'muarkk";
                 case TownId.VosskTimberfall: return "Kkit S'ukk";
                 case TownId.VosskGoldfield: return "L'ikirr";
                 case TownId.VosskCanopy: return "S'inokk";

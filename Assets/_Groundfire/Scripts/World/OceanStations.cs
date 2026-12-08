@@ -2,7 +2,7 @@
 // new ground regions + ocean on all sides + a station on each
 // side, plus more stations UNDER the water at varying depths).
 //
-// Eight stations (positions from WorldData — never retyped here):
+// Fourteen stations (positions from WorldData — never retyped here):
 //   Floating at -1000 m (same build as OceanBuilder.BuildWaterStation:
 //   40x40 m pad slab, habitat dome OFF the pad, walkway, dock tower
 //   + beacon, perimeter neon, GarageZone radius 15):
@@ -18,11 +18,21 @@
 //     DeepStationSouth  (-150, -15000, -950)  Crust armour (trench shaft)
 //     DeepStationAbyss  (-150, -25000, -950)  Repulsor (trench shaft)
 //
+//   2026-12-07 (build #253 — Jesse: more stations under the
+//   water, spread out into the ocean): six more per water
+//   world, 4000+ m out from the land rect on every side:
+//     WaterStationFarNorth (0, -500, 8500)       bare
+//     DeepStationNorthEast (7000, -1500, 6500)   bare
+//     DeepStationNorthWest (-7000, -3000, 6500)  bare
+//     DeepStationSouthEast (7000, -8000, -4500)  Ballistic armour
+//     DeepStationSouthWest (-7000, -15000, -4500) Crust armour
+//     DeepStationFarSouth  (0, -25000, -6000)   Repulsor
+//
 // Wiring (all in the station agent's own files):
 //   * TryDeckHeight below: one entry per pad (40x40 m, pad Y).
 //     OceanBuilder.TryDeckHeight already calls it — that is what
 //     makes DiveFloorY deck-aware and lets vehicles land on the pads.
-//   * Ensure()/Awake: builds all eight stations, each with a
+//   * Ensure()/Awake: builds all fourteen stations, each with a
 //     GarageZone trigger (radius 15) on its pad. OceanBuilder.Awake
 //     does NOT call OceanStations.Ensure() yet (checked 2026-11-30),
 //     so this file self-bootstraps via RuntimeInitializeOnLoadMethod
@@ -47,7 +57,7 @@
 //   * Names: GarageUI town-name switch + MissionData.TownName.
 //   * Submarines: VehicleData.IsStockedAt stocks the subs at every
 //     garage (2026-12-01 Jesse: Deep subs at all hangars), including
-//     all nine underwater garages.
+//     all fifteen underwater garages (build #253: nine + six new).
 //   * GarageZone is town-agnostic (OpenGarage + autosave +
 //     PlayWelcomeHome flow through for any TownId), and
 //     SaveData.currentTown stores TownId as int, so appending
@@ -72,7 +82,7 @@ namespace Groundfire
         private static OceanStations instance;
         private bool built;
 
-        // The eight stations: town + pad centre (WorldData — the
+        // The fourteen stations: town + pad centre (WorldData — the
         // single source of truth for positions, never retyped).
         private struct StationDef
         {
@@ -95,10 +105,18 @@ namespace Groundfire
             new StationDef(TownId.DeepStationWest, WorldData.DeepStationWestPos),
             new StationDef(TownId.DeepStationSouth, WorldData.DeepStationSouthPos),
             new StationDef(TownId.DeepStationAbyss, WorldData.DeepStationAbyssPos),
+            // 2026-12-07 (build #253): six more stations, spread
+            // out into the expanded ocean (positions from WorldData).
+            new StationDef(TownId.WaterStationFarNorth, WorldData.WaterStationFarNorthPos),
+            new StationDef(TownId.DeepStationNorthEast, WorldData.DeepStationNorthEastPos),
+            new StationDef(TownId.DeepStationNorthWest, WorldData.DeepStationNorthWestPos),
+            new StationDef(TownId.DeepStationSouthEast, WorldData.DeepStationSouthEastPos),
+            new StationDef(TownId.DeepStationSouthWest, WorldData.DeepStationSouthWestPos),
+            new StationDef(TownId.DeepStationFarSouth, WorldData.DeepStationFarSouthPos),
         };
 
         // 2026-12-02 (galaxy map, build 17 — Vossk copy): the same
-        // eight stations at +20,000 m X (positions are the Terran
+        // fourteen stations at +20,000 m X (positions are the Terran
         // positions + WorldOffset — the same rule TownPos uses for
         // the Vossk towns). Same build, same palette (build 5
         // greens them); built lazily by EnsureVossk.
@@ -112,6 +130,15 @@ namespace Groundfire
             new StationDef(TownId.VosskDeepStationWest, WorldData.DeepStationWestPos + WorldData.WorldOffset),
             new StationDef(TownId.VosskDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.WorldOffset),
             new StationDef(TownId.VosskDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.WorldOffset),
+            // 2026-12-07 (build #253): the six new Vossk stations
+            // (TownIds 94-99) — same positions as their Terran
+            // twins + WorldOffset.
+            new StationDef(TownId.VosskWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.WorldOffset),
+            new StationDef(TownId.VosskDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.WorldOffset),
         };
 
         private const float PadHalfSize = 20f;
@@ -154,7 +181,7 @@ namespace Groundfire
         }
 
         /// <summary>
-        /// True when (x, z) is over one of the eight new station
+        /// True when (x, z) is over one of the fourteen station
         /// pads, with its top height in deckY. One entry per pad
         /// (40x40 m, pad Y from WorldData). Called by
         /// OceanBuilder.TryDeckHeight. 2026-12-02 (build 17):
@@ -187,7 +214,7 @@ namespace Groundfire
         }
 
         // 2026-12-02 (galaxy map, build 17 — Vossk copy): builds
-        // the eight Vossk stations. Idempotent; called by
+        // the fourteen Vossk stations. Idempotent; called by
         // VosskWorld.EnsureBuilt on first travel, never at startup.
         private static bool s_vosskBuilt;
         public static void EnsureVossk()
@@ -236,7 +263,7 @@ namespace Groundfire
         // agent's, Ground is the towns' + rig's default — and this
         // resets only the value it sets: the reset branch requires
         // the player to be clear of EVERY underwater pad (these
-        // eight plus the south WaterStation), so it can never
+        // fourteen plus the south WaterStation), so it can never
         // clobber OceanBuilder's Underwater while the player is
         // at the south pad. Runs after OceanBuilder (see the
         // [DefaultExecutionOrder(100)] above), so while the player

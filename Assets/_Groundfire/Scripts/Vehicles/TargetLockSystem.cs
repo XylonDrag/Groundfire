@@ -384,6 +384,34 @@ namespace Groundfire
                         dest.Name = "Abyss Deep Station";
                         dest.Kind = StationKind.Water;
                         break;
+                    // 2026-12-07 (build #253 — Jesse: more stations
+                    // under the water): the six new Terran underwater
+                    // stations (TownIds 88-93) — Kind Water, so the
+                    // water route (dive to the pad) applies.
+                    case TownId.WaterStationFarNorth:
+                        dest.Name = "Far North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationNorthEast:
+                        dest.Name = "North-East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationNorthWest:
+                        dest.Name = "North-West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationSouthEast:
+                        dest.Name = "South-East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationSouthWest:
+                        dest.Name = "South-West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.DeepStationFarSouth:
+                        dest.Name = "Far South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
                     // 2026-11-30 (Jesse: new ground regions): one
                     // garage town per new region — ground garages
                     // like the desert towns, so the ground route
@@ -514,6 +542,35 @@ namespace Groundfire
                         break;
                     case TownId.VosskDeepStationAbyss:
                         dest.Name = "Narsaxa";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    // 2026-12-07 (build #253): the six new Vossk
+                    // underwater stations (TownIds 94-99) — real
+                    // GoF2 Vossk station names, continuing the #174
+                    // list in wiki system/table order (same names
+                    // as the garage header), Kind Water.
+                    case TownId.VosskWaterStationFarNorth:
+                        dest.Name = "Me'tokka";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationNorthEast:
+                        dest.Name = "P'errka";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationNorthWest:
+                        dest.Name = "Ma'rrkka";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationSouthEast:
+                        dest.Name = "M'Ankk";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationSouthWest:
+                        dest.Name = "Va'lerrm";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.VosskDeepStationFarSouth:
+                        dest.Name = "O'muarkk";
                         dest.Kind = StationKind.Water;
                         break;
                     case TownId.VosskTimberfall:

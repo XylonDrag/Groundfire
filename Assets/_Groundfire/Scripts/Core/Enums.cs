@@ -40,7 +40,13 @@ namespace Groundfire
     // 43. No Vossk town exists in the world yet (builds 2a/2b build
     // the copy) — the values exist now so the world layer, save
     // field and destination lists can be written against them.
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift }
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth }
+
+    // 2026-12-07 (build #253 — Jesse: more stations under the
+    // water, spread out into the ocean): 12 new underwater
+    // stations APPENDED (never insert — the int values are stored
+    // in saves): 88-93 Terran, 94-99 Vossk (mirror +20,000 X).
+    // Same floating-platform build as the existing stations.
 
     // 2026-11-30 (Jesse: new ground regions): the landmass is six
     // desert-sized regions (2000x2000 m each) in a 3x2 grid.
@@ -397,6 +403,14 @@ namespace Groundfire
         // 66-87 the Mars mirror (same order).
         public static WorldId WorldOf(TownId town)
         {
+            // 2026-12-07 (build #253): the 12 new underwater
+            // stations (TownIds 88-99) are appended ABOVE the
+            // Mars band, so the range rule below would read them
+            // as Mars. Explicit cases first: 88-93 Terran, 94-99
+            // Vossk. (Enum comparisons are safe here — the values
+            // are appended in order and never move.)
+            if (town >= TownId.WaterStationFarNorth && town <= TownId.DeepStationFarSouth) return WorldId.Terran;
+            if (town >= TownId.VosskWaterStationFarNorth && town <= TownId.VosskDeepStationFarSouth) return WorldId.Vossk;
             if ((int)town >= MarsTownOffset) return WorldId.Mars;
             if ((int)town >= VoidTownOffset) return WorldId.Void;
             return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
@@ -558,6 +572,29 @@ namespace Groundfire
         public static readonly Vector3 DeepStationSouthPos = new Vector3(-150f, -15000f, -950f);
         public static readonly Vector3 DeepStationAbyssPos = new Vector3(-150f, -25000f, -950f);
 
+        // 2026-12-07 (build #253 — Jesse: more underwater
+        // stations, spread out into the expanded ocean): six new
+        // stations per water world, 4000+ m out from the land rect
+        // on every side. Depths reuse the existing crush-gear
+        // ladder exactly (bare 0-3750, Ballistic 11250, Crust
+        // 18000, Repulsor 30000):
+        //   WaterStationFarNorth   (0, -500, 8500)      bare
+        //   DeepStationNorthEast   (7000, -1500, 6500)  bare
+        //   DeepStationNorthWest   (-7000, -3000, 6500) bare
+        //   DeepStationSouthEast   (7000, -8000, -4500) Ballistic
+        //   DeepStationSouthWest   (-7000, -15000, -4500) Crust
+        //   DeepStationFarSouth    (0, -25000, -6000)   Repulsor
+        // Vossk mirrors are the same positions + WorldOffset (see
+        // TownPos); the seabed under all 12 is flat -30000 m, so
+        // the pads float above it, below the surface — no
+        // carving needed.
+        public static readonly Vector3 WaterStationFarNorthPos = new Vector3(0f, -500f, 8500f);
+        public static readonly Vector3 DeepStationNorthEastPos = new Vector3(7000f, -1500f, 6500f);
+        public static readonly Vector3 DeepStationNorthWestPos = new Vector3(-7000f, -3000f, 6500f);
+        public static readonly Vector3 DeepStationSouthEastPos = new Vector3(7000f, -8000f, -4500f);
+        public static readonly Vector3 DeepStationSouthWestPos = new Vector3(-7000f, -15000f, -4500f);
+        public static readonly Vector3 DeepStationFarSouthPos = new Vector3(0f, -25000f, -6000f);
+
         // 2026-11-30 (Jesse: underground mine): three mine stations
         // on the tunnel-grid junctions (project contract, FIXED) —
         // Mine Central on the centre junction, also the arrival
@@ -609,6 +646,22 @@ namespace Groundfire
                 case TownId.VoidDeepStationWest:
                 case TownId.VoidDeepStationSouth:
                 case TownId.VoidDeepStationAbyss:
+                // 2026-12-07 (build #253): the 12 new underwater
+                // stations — Terran 88-93 and their Vossk mirrors
+                // 94-99 — are underwater exactly like their
+                // shallower twins.
+                case TownId.WaterStationFarNorth:
+                case TownId.DeepStationNorthEast:
+                case TownId.DeepStationNorthWest:
+                case TownId.DeepStationSouthEast:
+                case TownId.DeepStationSouthWest:
+                case TownId.DeepStationFarSouth:
+                case TownId.VosskWaterStationFarNorth:
+                case TownId.VosskDeepStationNorthEast:
+                case TownId.VosskDeepStationNorthWest:
+                case TownId.VosskDeepStationSouthEast:
+                case TownId.VosskDeepStationSouthWest:
+                case TownId.VosskDeepStationFarSouth:
                     return true;
                 default:
                     return false;
@@ -661,6 +714,14 @@ namespace Groundfire
                 case TownId.DeepStationWest: return DeepStationWestPos;
                 case TownId.DeepStationSouth: return DeepStationSouthPos;
                 case TownId.DeepStationAbyss: return DeepStationAbyssPos;
+                // 2026-12-07 (build #253): the six new Terran
+                // underwater stations (TownIds 88-93).
+                case TownId.WaterStationFarNorth: return WaterStationFarNorthPos;
+                case TownId.DeepStationNorthEast: return DeepStationNorthEastPos;
+                case TownId.DeepStationNorthWest: return DeepStationNorthWestPos;
+                case TownId.DeepStationSouthEast: return DeepStationSouthEastPos;
+                case TownId.DeepStationSouthWest: return DeepStationSouthWestPos;
+                case TownId.DeepStationFarSouth: return DeepStationFarSouthPos;
                 case TownId.Timberfall: return TimberfallPos;
                 case TownId.Goldfield: return GoldfieldPos;
                 case TownId.Canopy: return CanopyPos;
@@ -685,6 +746,15 @@ namespace Groundfire
                 case TownId.VosskDeepStationWest: return DeepStationWestPos + WorldOffset;
                 case TownId.VosskDeepStationSouth: return DeepStationSouthPos + WorldOffset;
                 case TownId.VosskDeepStationAbyss: return DeepStationAbyssPos + WorldOffset;
+                // 2026-12-07 (build #253): the six new Vossk
+                // underwater stations (TownIds 94-99) — same
+                // positions as their Terran twins + WorldOffset.
+                case TownId.VosskWaterStationFarNorth: return WaterStationFarNorthPos + WorldOffset;
+                case TownId.VosskDeepStationNorthEast: return DeepStationNorthEastPos + WorldOffset;
+                case TownId.VosskDeepStationNorthWest: return DeepStationNorthWestPos + WorldOffset;
+                case TownId.VosskDeepStationSouthEast: return DeepStationSouthEastPos + WorldOffset;
+                case TownId.VosskDeepStationSouthWest: return DeepStationSouthWestPos + WorldOffset;
+                case TownId.VosskDeepStationFarSouth: return DeepStationFarSouthPos + WorldOffset;
                 case TownId.VosskTimberfall: return TimberfallPos + WorldOffset;
                 case TownId.VosskGoldfield: return GoldfieldPos + WorldOffset;
                 case TownId.VosskCanopy: return CanopyPos + WorldOffset;

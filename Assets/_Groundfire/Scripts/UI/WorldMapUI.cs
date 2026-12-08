@@ -641,7 +641,13 @@ namespace Groundfire
             // towns at all. The loop now covers all 88 TownIds;
             // the Mars built-town skip below keeps dots to the
             // towns that actually exist there.
-            for (int t = 0; t < 88; t++)
+            // 2026-12-07 (build #253): the same bug class a third
+            // time — the loop stopped at 88, so the 12 new
+            // underwater stations (88..99) never got dots. The
+            // loop now covers all 100 TownIds; the new stations
+            // are water stations, so no skip applies to them —
+            // they get dots like the existing water stations.
+            for (int t = 0; t < 100; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
