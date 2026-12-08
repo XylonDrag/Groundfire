@@ -206,6 +206,7 @@ namespace Groundfire
         private GameObject tradingSubcatBar;
         private Transform tradingSubcatContent;
         private WeaponRole? selectedWeaponRole = null;
+        private bool weaponFittedOnly = false;
         private EquipmentCategory? selectedEquipmentCategory = null;
         private bool equipmentFittedOnly = false;
         private CommodityData.TradeCategory? selectedTradingCategory = null;
@@ -364,6 +365,7 @@ namespace Groundfire
             // 2026-12-02 (Jesse, build #33): same reset for the
             // subcategory filters — every garage visit starts at All.
             selectedWeaponRole = null;
+            weaponFittedOnly = false;
             selectedEquipmentCategory = null;
             equipmentFittedOnly = false;
             selectedTradingCategory = null;
@@ -1125,6 +1127,10 @@ namespace Groundfire
 
         private string WeaponsSubcatCollapsedText()
         {
+            if (weaponFittedOnly)
+            {
+                return "Role: FITTED";
+            }
             if (!selectedWeaponRole.HasValue)
             {
                 return "Role: All";
@@ -1721,6 +1727,26 @@ namespace Groundfire
                     }
                 }
             }
+            // Build #271 (Jesse): the FITTED chip, mirroring the
+            // Equipment tab — n is the occupied weapon slots on
+            // the current vehicle (fitted primary slots +
+            // fitted secondary slots + fitted turret slots), the
+            // same count the ship-stats view builds from
+            // FittedPrimaryCount / FittedSecondaryCount /
+            // FittedTurret. One slot per weapon id (build #236
+            // slot-quantity model), so a slot with quantity 3
+            // counts as 1 fitted weapon.
+            string weaponKey = WeaponLoadoutStore.KeyForCurrentVehicle();
+            int fittedCount = WeaponLoadoutStore.FittedPrimaryCount(weaponKey)
+                + WeaponLoadoutStore.FittedSecondaryCount(weaponKey)
+                + (WeaponLoadoutStore.FittedTurret(weaponKey, 1) != null ? 1 : 0)
+                + (WeaponLoadoutStore.FittedTurret(weaponKey, 2) != null ? 1 : 0);
+            // A selection that no longer exists under this filter
+            // (or an empty FITTED) resets to All.
+            if (weaponFittedOnly && fittedCount == 0)
+            {
+                weaponFittedOnly = false;
+            }
             if (selectedWeaponRole.HasValue)
             {
                 int i = System.Array.IndexOf(roles, selectedWeaponRole.Value);
@@ -1729,8 +1755,13 @@ namespace Groundfire
                     selectedWeaponRole = null;
                 }
             }
-            AddSubcatChip(weaponsSubcatContent, "All", !selectedWeaponRole.HasValue,
-                delegate { SetWeaponSubcategory(null); });
+            AddSubcatChip(weaponsSubcatContent, "All", !weaponFittedOnly && !selectedWeaponRole.HasValue,
+                delegate { SetWeaponSubcategory(null, false); });
+            if (fittedCount > 0)
+            {
+                AddSubcatChip(weaponsSubcatContent, "FITTED (" + fittedCount + ")", weaponFittedOnly,
+                    delegate { SetWeaponSubcategory(null, true); });
+            }
             for (int r = 0; r < roles.Length; r++)
             {
                 if (counts[r] == 0)
@@ -1739,14 +1770,15 @@ namespace Groundfire
                 }
                 WeaponRole captured = roles[r];
                 AddSubcatChip(weaponsSubcatContent, labels[r] + " (" + counts[r] + ")",
-                    selectedWeaponRole.HasValue && selectedWeaponRole.Value == roles[r],
-                    delegate { SetWeaponSubcategory(captured); });
+                    !weaponFittedOnly && selectedWeaponRole.HasValue && selectedWeaponRole.Value == roles[r],
+                    delegate { SetWeaponSubcategory(captured, false); });
             }
         }
 
-        private void SetWeaponSubcategory(WeaponRole? role)
+        private void SetWeaponSubcategory(WeaponRole? role, bool fittedOnly)
         {
             selectedWeaponRole = role;
+            weaponFittedOnly = fittedOnly;
             RefreshSubcatBars();
             RefreshTab();
         }
@@ -3077,11 +3109,18 @@ namespace Groundfire
             AddInfoRow("Galaxy on Fire weapons — buy as many copies as you want and fit them to this vehicle. Guns and missiles fire on your command; turrets fire on their own at hostile NPCs. Slots: 10 primary, 4 secondary, 2 turret. Every fitted gun fires on FIRE and every fitted missile type launches once per MISSILE / SEC FIRE. A weapon's copies all live in one slot: a primary slot's quantity is how many guns are mounted, a secondary slot's quantity is its ammo — one launch spends one.");
 
             // 2026-12-02 (Jesse, build #33): a role subcategory
-            // shows only that role's fitted slots.
+            // shows only that role's fitted slots. Build #271:
+            // FITTED shows only the fitted weapons — empty slots
+            // (and the stock-gun fallback) are skipped, across
+            // all three roles.
             if (!selectedWeaponRole.HasValue || selectedWeaponRole.Value == WeaponRole.Primary)
             {
                 for (int slot = 0; slot < WeaponLoadoutStore.MaxPrimarySlots; slot++)
                 {
+                    if (weaponFittedOnly && WeaponLoadoutStore.FittedPrimary(key, slot) == null)
+                    {
+                        continue;
+                    }
                     AddFittedWeaponRow(key, WeaponRole.Primary, slot, gameManager);
                 }
             }
@@ -3089,6 +3128,10 @@ namespace Groundfire
             {
                 for (int slot = 0; slot < WeaponLoadoutStore.MaxSecondarySlots; slot++)
                 {
+                    if (weaponFittedOnly && WeaponLoadoutStore.FittedSecondary(key, slot) == null)
+                    {
+                        continue;
+                    }
                     AddFittedWeaponRow(key, WeaponRole.Secondary, slot, gameManager);
                 }
             }
@@ -3096,6 +3139,10 @@ namespace Groundfire
             {
                 for (int slot = 1; slot <= WeaponLoadoutStore.MaxTurretSlots; slot++)
                 {
+                    if (weaponFittedOnly && WeaponLoadoutStore.FittedTurret(key, slot) == null)
+                    {
+                        continue;
+                    }
                     AddFittedWeaponRow(key, WeaponRole.Turret, slot, gameManager);
                 }
             }
@@ -3108,17 +3155,24 @@ namespace Groundfire
             // still build), and the build logs its counts so a
             // phone logcat settles any "weapons missing" report.
             int catalogueRows = 0;
-            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Primary,
-                "— PRIMARY GUNS (fire from the primary hardpoints) —", key, gameManager);
-            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Secondary,
-                "— SECONDARIES (missiles lock on; rockets fly straight; mines drop behind the ship; Shock Blast needs no lock) —", key, gameManager);
-            catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Turret,
-                "— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —", key, gameManager);
+            // Build #271: FITTED shows only the fitted rows —
+            // the catalogue sections stay hidden, like the
+            // Equipment tab's early return after its fitted block.
+            if (!weaponFittedOnly)
+            {
+                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Primary,
+                    "— PRIMARY GUNS (fire from the primary hardpoints) —", key, gameManager);
+                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Secondary,
+                    "— SECONDARIES (missiles lock on; rockets fly straight; mines drop behind the ship; Shock Blast needs no lock) —", key, gameManager);
+                catalogueRows += AddWeaponRoleSectionSafe(WeaponRole.Turret,
+                    "— TURRETS (auto-fire at hostile NPCs within 3000 m; two slots per vehicle) —", key, gameManager);
+            }
             Debug.Log("[GarageUI] Weapons tab built: " + catalogueRows
                 + " catalogue rows (origin filter " + weaponsFilter
                 + ", role " + (selectedWeaponRole.HasValue ? selectedWeaponRole.Value.ToString() : "All")
+                + ", fittedOnly " + weaponFittedOnly
                 + ", catalogue " + WeaponCatalogue.All.Length + " weapons)");
-            if (catalogueRows == 0)
+            if (!weaponFittedOnly && catalogueRows == 0)
             {
                 AddInfoRow("No weapons match the current filter (origin "
                     + weaponsFilter + ", role "
