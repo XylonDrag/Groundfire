@@ -1577,20 +1577,19 @@ namespace Groundfire
                 }
             }
 
-            // 2026-12-08 (build #257 — Pirate bribe): the pay /
-            // refuse window. While the offer is pending, an
-            // INTERACT press pays the bribe (PayPirateBribe —
-            // the provisional input, see the field comment);
-            // silence past the deadline counts as a refusal.
-            // Runs only while the player is in the Pirate world
-            // (the gate above returns otherwise).
+            // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+            // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
+            // pirate pay/refuse button"): the pay / refuse window.
+            // While the offer is pending, the player pays with the
+            // PAY button or refuses with the REFUSE button
+            // (MobileControls — the provisional INTERACT binding
+            // is REMOVED: an unrelated INTERACT press could
+            // accidentally pay). Silence past the deadline counts
+            // as a refusal. Runs only while the player is in the
+            // Pirate world (the gate above returns otherwise).
             if (World == WorldId.Pirate && pirateBribeOfferPending)
             {
-                if (InputProvider.InteractPressed)
-                {
-                    PayPirateBribe();
-                }
-                else if (Time.time > pirateBribeDueTime)
+                if (Time.time > pirateBribeDueTime)
                 {
                     RefusePirateBribe();
                 }
@@ -3614,28 +3613,29 @@ namespace Groundfire
         // hostile."). The three states the task brief names:
         // offered once per entry, paid, hostile. The offer is
         // shown on first presence in the Pirate world (Update's
-        // presence gate) via DialogueUI; the player pays with
-        // INTERACT inside PirateBribeWindowSeconds of the
-        // dialogue closing (PayPirateBribe — the entry point a
-        // future PAY button wires to); silence past the window
-        // counts as a refusal (a proposal-level detail — the
-        // window length and timeout-means-refusal are my
+        // presence gate) via DialogueUI; the player pays with the
+        // PAY button (or refuses with REFUSE) inside
+        // PirateBribeWindowSeconds of the dialogue closing
+        // (PayPirateBribe / RefusePirateBribe — wired to the
+        // MobileControls buttons, build #269); silence past the
+        // window counts as a refusal (a proposal-level detail —
+        // the window length and timeout-means-refusal are my
         // choices, not Jesse's words); shooting any neutral
         // pirate NPC turns them all hostile at once (NpcAI.
         // OnHit first-shot hook + OnNeutralNpcDestroyed).
         // Reset: all three clear when the player leaves the
         // Pirate world, so re-entering shows a fresh offer
         // computed from the player's current credits.
-        // PROVISIONAL INPUT (flagged in the build report):
-        // there is no shared Yes/No dialog API in the tree —
-        // SaveSlotUI.ShowConfirm and the MobileControls
-        // self-destruct dialog are both private — so the pay
-        // action is bound to INTERACT here. A real PAY /
-        // REFUSE button pair needs a UI build (MobileControls /
-        // HUD) outside this task's two files; the state machine
-        // is written so that button can call PayPirateBribe()
-        // / RefusePirateBribe() without touching the hostility
-        // logic.
+        // 2026-12-08 (build #269 — Jesse, 2026-12-08 10:45 EST):
+        // the provisional INTERACT binding is REMOVED — an
+        // unrelated INTERACT press could accidentally pay. The
+        // real PAY / REFUSE button pair lives in MobileControls
+        // (UpdatePirateBribeButtons polls PirateBribeOfferPending
+        // and shows the buttons; OnPiratePayTapped /
+        // OnPirateRefuseTapped call PayPirateBribe() /
+        // RefusePirateBribe()). The state machine is unchanged:
+        // the buttons call the same public methods the INTERACT
+        // binding used to, without touching the hostility logic.
         public const float PirateBribeFraction = 0.05f;
         public const float PirateBribeWindowSeconds = 60f;
 
@@ -3649,6 +3649,14 @@ namespace Groundfire
         public bool PirateBribeOffered
         {
             get { return pirateBribeOffered; }
+        }
+
+        // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+        // buttons): the pay / refuse window is open — read by
+        // MobileControls to show the PAY / REFUSE buttons.
+        public bool PirateBribeOfferPending
+        {
+            get { return pirateBribeOfferPending; }
         }
 
         public bool PirateBribePaid
@@ -3855,7 +3863,7 @@ namespace Groundfire
             {
                 "Halt, traveller. These are pirate waters — and pirate space.",
                 "Pay us a tribute of 5% of your credits — " + amountText + " — and we leave you be.",
-                "Tap INTERACT within 60 seconds to pay. Refuse, or shoot at us, and every pirate in this world turns hostile.",
+                "Tap PAY within 60 seconds to pay, or REFUSE to decline. Refuse, or shoot at us, and every pirate in this world turns hostile.",
             };
             if (DialogueUI.IsCreated && DialogueUI.Instance != null)
             {
@@ -3866,7 +3874,7 @@ namespace Groundfire
                     HUD hud = HUD.Instance;
                     if (hud != null)
                     {
-                        hud.ShowMessage("PIRATES demand " + amountText + " — INTERACT to pay within 60 s", 5f);
+                        hud.ShowMessage("PIRATES demand " + amountText + " — PAY to pay, REFUSE to decline (60 s)", 5f);
                     }
                 });
             }
@@ -3875,7 +3883,7 @@ namespace Groundfire
                 HUD hud = HUD.Instance;
                 if (hud != null)
                 {
-                    hud.ShowMessage("PIRATES demand a tribute of " + amountText + " — INTERACT to pay within 60 s, or they turn hostile", 6f);
+                    hud.ShowMessage("PIRATES demand a tribute of " + amountText + " — PAY within 60 s or REFUSE, or they turn hostile", 6f);
                 }
                 pirateBribeOfferPending = true;
                 pirateBribeDueTime = Time.time + PirateBribeWindowSeconds;
@@ -3888,9 +3896,9 @@ namespace Groundfire
         // credits at offer time — if the player earned more
         // since, the deal stays at the offered amount) and
         // the pirates remain neutral for this entry. Public
-        // so a future PAY button (MobileControls / HUD) can
+        // so the PAY button (MobileControls, build #269) can
         // call it directly — the INTERACT binding in Update
-        // is provisional (see the field comment). A failed
+        // was provisional and is removed (build #269). A failed
         // SpendCredits (credits spent down since the offer)
         // still counts as paid when the amount is 0, and
         // refuses otherwise — the player cannot pay what they
@@ -3930,8 +3938,8 @@ namespace Groundfire
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
         // SETTLED 2026-12-08 00:55 EST): the player refuses
         // (silence past the window, or a failed payment) — the
-        // pirates turn hostile. Public so a future REFUSE
-        // button can call it directly.
+        // pirates turn hostile. Public so the REFUSE button
+        // (MobileControls, build #269) can call it directly.
         public void RefusePirateBribe()
         {
             if (pirateBribePaid || pirateHostile)

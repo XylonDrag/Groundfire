@@ -522,6 +522,15 @@ namespace Groundfire
         // (pause / garage / main menu / photo mode). selfDestructStep
         // is 0 = closed, 1 = first confirm, 2 = final confirm.
         private Button selfDestructButton;
+        // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+        // buttons, Jesse, 2026-12-08 10:45 EST): shown only
+        // while the Pirate bribe offer is pending
+        // (UpdatePirateBribeButtons polls NpcSpawner.
+        // PirateBribeOfferPending). NOT in hideableButtons:
+        // a hidden bribe prompt would force a refusal on
+        // timeout, so these always show during the window.
+        private Button piratePayButton;
+        private Button pirateRefuseButton;
         private GameObject selfDestructDialogObj;
         private Text selfDestructQuestionText;
         private Button selfDestructYesButton;
@@ -1708,6 +1717,12 @@ namespace Groundfire
             {
                 UpdateSecToggleButton();
             }
+            // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+            // buttons): show PAY + REFUSE only while the Pirate
+            // bribe offer is pending; hide on timeout / after
+            // either press (the spawner clears the pending flag).
+            // Same cached poll pattern as FLY / SEC TOGGLE.
+            UpdatePirateBribeButtons();
             if (lookButton != null)
             {
                 if (cachedCamera == null)
@@ -3054,6 +3069,34 @@ namespace Groundfire
             AudioManager.PlayClick();
         }
 
+        // 2026-12-08 (build #269 — Pirate bribe PAY): pay the
+        // tribute (NpcSpawner.PayPirateBribe); the spawner
+        // clears the pending flag, so UpdatePirateBribeButtons
+        // hides both buttons. Null-safe: no Pirate spawner
+        // means no offer is pending, so there is nothing to pay.
+        private void OnPiratePayTapped()
+        {
+            NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
+            if (pirateSpawner != null)
+            {
+                pirateSpawner.PayPirateBribe();
+            }
+            AudioManager.PlayClick();
+        }
+
+        // 2026-12-08 (build #269 — Pirate bribe REFUSE): decline
+        // the tribute (NpcSpawner.RefusePirateBribe); the pirates
+        // turn hostile and the buttons hide.
+        private void OnPirateRefuseTapped()
+        {
+            NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
+            if (pirateSpawner != null)
+            {
+                pirateSpawner.RefusePirateBribe();
+            }
+            AudioManager.PlayClick();
+        }
+
         private void OnFlyTapped()
         {
             flyPressed = true;
@@ -4271,6 +4314,35 @@ namespace Groundfire
             }
         }
 
+        // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+        // buttons): the buttons show only while the Pirate
+        // world's bribe offer is pending (NpcSpawner.
+        // PirateBribeOfferPending). The spawner clears the
+        // pending flag on PAY, on REFUSE, and on timeout, so
+        // the buttons hide on their own in all three cases.
+        // Not in hideableButtons (see the field comment): a
+        // hidden prompt would force a refusal on timeout.
+        // Null-safe: the Pirate spawner is created by
+        // NpcSpawner.EnsurePirate when the player enters the
+        // Pirate world; before that InstanceFor returns null.
+        private void UpdatePirateBribeButtons()
+        {
+            bool show = false;
+            NpcSpawner pirateSpawner = NpcSpawner.InstanceFor(WorldId.Pirate);
+            if (pirateSpawner != null)
+            {
+                show = pirateSpawner.PirateBribeOfferPending;
+            }
+            if (piratePayButton != null)
+            {
+                piratePayButton.gameObject.SetActive(show);
+            }
+            if (pirateRefuseButton != null)
+            {
+                pirateRefuseButton.gameObject.SetActive(show);
+            }
+        }
+
         /// <summary>Sets the SEC TOGGLE label to a secondary's
         /// name (build #239). One line when it fits the round
         /// fill; the longest names split across two lines (see
@@ -5139,6 +5211,72 @@ namespace Groundfire
             // to the steel ring.
             SetHazardRing(selfDestructButton.gameObject);
             selfDestructButton.onClick.AddListener(OnSelfDestructTapped);
+
+            // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
+            // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
+            // pirate pay/refuse button"): the provisional
+            // INTERACT-within-60-seconds bribe input is REMOVED
+            // (NpcSpawner) — these are the real buttons. Shown
+            // only while the Pirate bribe offer is pending
+            // (UpdatePirateBribeButtons polls NpcSpawner.
+            // PirateBribeOfferPending); hidden on timeout or
+            // after either press. Placement: a vertical stack in
+            // the free centre-right column — PAY (760,430) /
+            // REFUSE (760,330), 84x80 each, 20 px gap between
+            // them. The centre of the screen is NOT free: the
+            // stunt radial options occupy x 256..697, y 210..470
+            // (AIR / GROUND / SPACE rows at cy 250/340, WATER at
+            // cy 430) and the overlap check runs on them for real
+            // — the first two placements (y 465, then y 335)
+            // both overlapped the radials. This column clears
+            // them: 21 px clear of the widest radial option
+            // (SPACE B U-TURN ends x 697), 26 px clear of the
+            // tracker panel to the right (starts x 828), and
+            // 16 px clear of the self-destruct NO modal button
+            // below (top edge 274 — REFUSE's bottom is 290; the
+            // first stack, REFUSE at y 285, overlapped it). The
+            // stack sits 103 px clear of the stunt pair below
+            // (top edges 187). PAY is green-rimmed (agree, pirates stay
+            // neutral); REFUSE is red-rimmed (decline, pirates
+            // turn hostile). Both live on this canvas, so they
+            // hide with the rest of the controls in the garage /
+            // pause / photo mode / main menu — but they are NOT
+            // in hideableButtons (see the field comment): a
+            // hidden prompt would force a refusal.
+            piratePayButton = CreateTapButton("PiratePayButton", "PAY", 64f);
+            RectTransform piratePayRect = piratePayButton.GetComponent<RectTransform>();
+            piratePayRect.anchorMin = new Vector2(0f, 0f);
+            piratePayRect.anchorMax = new Vector2(0f, 0f);
+            piratePayRect.anchoredPosition = new Vector2(safeLeft + 760f, safeBottom + 430f);
+            piratePayButton.onClick.AddListener(OnPiratePayTapped);
+            // "PAY" / "REFUSE" share 14 pt so the pair reads as
+            // one prompt: "REFUSE" at the tap default 18 pt is
+            // ~73 px wide and does not fit the 73.9 px round fill
+            // (hud_layout_check.py check 4); at 14 pt it is
+            // 56.8 px and both buttons stay the 84x80 floor.
+            Text piratePayLabel = piratePayButton.GetComponentInChildren<Text>();
+            if (piratePayLabel != null)
+            {
+                piratePayLabel.fontSize = 14;
+            }
+            FitButtonToLabel(piratePayButton.gameObject, 120f, ButtonLabelPad);
+            SetRimColor(piratePayButton.gameObject, RimLime);
+            piratePayButton.gameObject.SetActive(false);
+
+            pirateRefuseButton = CreateTapButton("PirateRefuseButton", "REFUSE", 64f);
+            RectTransform pirateRefuseRect = pirateRefuseButton.GetComponent<RectTransform>();
+            pirateRefuseRect.anchorMin = new Vector2(0f, 0f);
+            pirateRefuseRect.anchorMax = new Vector2(0f, 0f);
+            pirateRefuseRect.anchoredPosition = new Vector2(safeLeft + 760f, safeBottom + 330f);
+            pirateRefuseButton.onClick.AddListener(OnPirateRefuseTapped);
+            Text pirateRefuseLabel = pirateRefuseButton.GetComponentInChildren<Text>();
+            if (pirateRefuseLabel != null)
+            {
+                pirateRefuseLabel.fontSize = 14;
+            }
+            FitButtonToLabel(pirateRefuseButton.gameObject, 120f, ButtonLabelPad);
+            SetRimColor(pirateRefuseButton.gameObject, RimRed);
+            pirateRefuseButton.gameObject.SetActive(false);
 
             // 2026-11-30 (Jesse): AUTODOCK — tap toggle, 80x64,
             // directly above SELF-DESTRUCT in the same bottom-right
