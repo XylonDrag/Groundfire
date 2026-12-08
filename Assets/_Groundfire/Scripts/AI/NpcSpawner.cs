@@ -18,6 +18,12 @@
 // population simulates only while CurrentWorld == Void (the #121
 // presence-gate pattern, same as Vossk) and clears on leaving.
 //
+// 2026-12-08 (build #255, Jesse): Vossk has the same space
+// mechanism now — 40 neutral Vossk ships around the Vossk
+// station, all six Vossk ships (PickVosskShipId), neutral until
+// the player destroys one, then they ALL attack (space included,
+// TriggerVosskRetaliation). Terran/Mars still have no space NPCs.
+//
 // ROSTER (Jesse, 2026-11-29): neutral NPCs use RANDOM vehicles from
 // the garages. The roster is NOT hardcoded: at spawn time the spawner
 // enumerates the VehicleId enum and keeps every id that has a real
@@ -275,6 +281,38 @@ namespace Groundfire
         // Terran/Vossk space, and 12 NpcAI chasers is a small
         // frame cost next to the 200 on the ground. Void-only.
         public const int SpaceNpcCount = 12;
+
+        // 2026-12-08 (build #255, Jesse — "many vossk npcs in
+        // vossk space", "only vossk ships", "variety"): 40
+        // neutral Vossk ships in Vossk space — a SEPARATE
+        // population with its own cap, NOT inside the 200
+        // air+land NPCs and NOT counted against the max-2
+        // raider cap (see SpawnSpaceNpc). 40 matches the 40
+        // ambient traffic ships, so real Vossk ships at least
+        // match the generic traffic numerically and Vossk space
+        // reads as populated, not empty. All 40 use
+        // PickVosskShipId (the six Vossk ships, uniform) — no
+        // Terran or other-faction ship — and the neutral-until-
+        // attacked Vossk rule applies in space exactly as on
+        // the ground (TriggerVosskRetaliation covers the space
+        // list too). Frame cost is the same NpcAI Update loop
+        // as the 200 ground/air NPCs, and the presence gate
+        // clears the far world's population, so only one
+        // world's population simulates at a time.
+        public const int VosskSpaceNpcCount = 40;
+
+        /// <summary>2026-12-08 (build #255): the space cap for
+        /// THIS spawner's world — 40 neutral Vossk ships in
+        /// Vossk, 12 hostile Void ships in Void, 12 (unused)
+        /// elsewhere. The manifest, the respawn top-up and
+        /// SpawnSpaceNpc all read this, never SpaceNpcCount
+        /// directly, so a Vossk slot can never be capped by
+        /// the Void number.
+        /// </summary>
+        private int SpaceNpcCap
+        {
+            get { return World == WorldId.Vossk ? VosskSpaceNpcCount : SpaceNpcCount; }
+        }
         public const float MinSpawnDistanceFromPlayer = 150f;
         public const float RespawnDelay = 20f;
         public const float NeutralDespawnDistance = 300f;
@@ -356,7 +394,7 @@ namespace Groundfire
         private int initialDriveSpawned;
         private int initialWaterSpawned;
         // 2026-12-05 (build #149 — Void homeworld): the space
-        // manifest count (12 in Void, 0 elsewhere).
+        // manifest count (12 in Void, 40 in Vossk, 0 elsewhere).
         private int initialSpaceSpawned;
         private int initialFailed;
         private bool initialSpawnDone;
@@ -1028,7 +1066,12 @@ namespace Groundfire
             {
                 if (GameManager.CurrentWorld != WorldId.Vossk)
                 {
-                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    // 2026-12-08 (build #255): the clear guard
+                    // includes activeSpaceNpcs — the Void gate
+                    // below already does. Without it the 40
+                    // Vossk space NPCs would keep simulating
+                    // after the player left Vossk.
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || pendingRespawns.Count > 0)
                     {
                         ClearPopulation();
                     }
@@ -1233,6 +1276,8 @@ namespace Groundfire
                 // 2026-12-05 (build #149 — Void homeworld):
                 // space slots top up against their own cap (12)
                 // the same way.
+                // 2026-12-08 (build #255): the cap is per-world
+                // (SpaceNpcCap — 40 in Vossk, 12 in Void).
                 bool atCap;
                 if (pending.IsWater)
                 {
@@ -1240,7 +1285,7 @@ namespace Groundfire
                 }
                 else if (pending.IsSpace)
                 {
-                    atCap = ActiveSpaceNpcs >= SpaceNpcCount;
+                    atCap = ActiveSpaceNpcs >= SpaceNpcCap;
                 }
                 else
                 {
@@ -1423,12 +1468,23 @@ namespace Groundfire
                 }
                 // 2026-12-05 (build #149 — Void homeworld): the
                 // space manifest — 12 hostile Void ships around
-                // the Void station. Void-only: Terran/Vossk have
-                // no space NPCs (their space traffic is the
-                // ambient SpaceTraffic population).
+                // the Void station.
+                // 2026-12-08 (build #255, Jesse — Vossk space
+                // NPCs): the Vossk manifest is 40 neutral Vossk
+                // ships around the Vossk station (VosskSpaceNpc-
+                // Count). Terran/Mars have no space NPCs (their
+                // space traffic is the ambient SpaceTraffic
+                // population).
                 if (World == WorldId.Void)
                 {
                     for (int i = 0; i < SpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                if (World == WorldId.Vossk)
+                {
+                    for (int i = 0; i < VosskSpaceNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
@@ -1527,6 +1583,8 @@ namespace Groundfire
                 // 2026-12-05 (build #149 — Void homeworld): a
                 // space entry tops up against its own cap (12),
                 // not the 200 air+land cap.
+                // 2026-12-08 (build #255): the cap is per-world
+                // (SpaceNpcCap — 40 in Vossk, 12 in Void).
                 bool atCap;
                 if (entry.IsWater)
                 {
@@ -1534,7 +1592,7 @@ namespace Groundfire
                 }
                 else if (entry.IsSpace)
                 {
-                    atCap = ActiveSpaceNpcs >= SpaceNpcCount;
+                    atCap = ActiveSpaceNpcs >= SpaceNpcCap;
                 }
                 else
                 {
@@ -2105,13 +2163,15 @@ namespace Groundfire
         /// 2026-12-05 (build #149 — Void homeworld, Jesse:
         /// hostile Void ships flying in space too): spawns one
         /// space NPC — a hostile Void ship in the Void space box
-        /// around the station (48000, 250, 0). Void-only; there
-        /// is no space-NPC mechanism in Terran/Vossk to mirror:
-        /// land/air NPCs clamp to the land rect (NpcAI.
-        /// ClampWorldX/Z) and can never reach the station 8 km
-        /// out, and SpaceTraffic is ambient code-built hulls
-        /// with no AI, no health and no weapons. So this is a
-        /// real NpcAI flyer with the space mode (MarkSpaceNpc):
+        /// around the station (48000, 250, 0), or — 2026-12-08
+        /// (build #255, Jesse) — a neutral Vossk ship in the
+        /// Vossk space box around the Vossk station. Terran /
+        /// Mars have no space-NPC mechanism to mirror: land/air
+        /// NPCs clamp to the land rect (NpcAI.ClampWorldX/Z)
+        /// and can never reach the station 8 km out, and
+        /// SpaceTraffic is ambient code-built hulls with no AI,
+        /// no health and no weapons. So this is a real NpcAI
+        /// flyer with the space mode (MarkSpaceNpc):
         /// it orbits a space centre at a fixed altitude, chases
         /// and attack-passes the player ONLY while the player
         /// is in space (NpcAI's space gates), and measures
@@ -2119,7 +2179,8 @@ namespace Groundfire
         /// hostile NPC (8 hits to kill — the kill window is
         /// BecomeHostile's, via StartHostileOnSight at spawn),
         /// same 20 m fire range, same 20 s respawn as a fresh
-        /// hostile Void ship. Its own cap (12) — it never
+        /// hostile Void ship (a fresh neutral Vossk ship in
+        /// Vossk). Its own cap (12 Void / 40 Vossk) — it never
         /// consumes an air+land slot and never counts toward
         /// the max-2 raider cap. No HUD warning on spawn: the
         /// ships orbit 8 km from the ground towns, so a
@@ -2130,22 +2191,45 @@ namespace Groundfire
         /// </summary>
         public GameObject SpawnSpaceNpc()
         {
-            if (ActiveSpaceNpcs >= SpaceNpcCount)
+            if (ActiveSpaceNpcs >= SpaceNpcCap)
             {
                 return null;
             }
 
             // 2026-12-05 (build #167 revision — Jesse: "Make space
             // exactly 30% VoidX"): the space floor is GONE — all
-            // 12 space slots use the weighted PickVoidShipId roll
-            // (30/30/20/20), so the space distribution is exactly
-            // 30/30/20/20 on average. Consequence: the VoidX
-            // guarantee in space is gone too — on a fresh seeding
-            // P(zero VoidX) is back to ~1.4% (0.7^12). The planet
-            // floors (5 air / 3 ground, see SpawnOne) stay.
+            // 12 Void space slots use the weighted PickVoidShipId
+            // roll (30/30/20/20), so the Void space distribution
+            // is exactly 30/30/20/20 on average. Consequence:
+            // the VoidX guarantee in space is gone too — on a
+            // fresh seeding P(zero VoidX) is back to ~1.4%
+            // (0.7^12). The planet floors (5 air / 3 ground, see
+            // SpawnOne) stay.
+            // 2026-12-08 (build #255, Jesse — Vossk space NPCs):
+            // the pick is per-world. Vossk uses PickVosskShipId
+            // — uniform over the six Vossk ships (H'Soc,
+            // S'Kanarr, K'Suukk, Na'srrk, N'Tirrk, Vossk
+            // Carrier / Hera), so the 40 slots carry real
+            // variety and no Terran or other-faction ship can
+            // ever appear in Vossk space. Terran/Mars have no
+            // space population — the manifest never enqueues a
+            // space entry there, so this returns null rather
+            // than spawning a wrong-world ship.
             // initialSpaceSpawned counts successes only (reset in
             // SpawnInitial).
-            VehicleId id = PickVoidShipId();
+            VehicleId id;
+            if (World == WorldId.Vossk)
+            {
+                id = PickVosskShipId();
+            }
+            else if (World == WorldId.Void)
+            {
+                id = PickVoidShipId();
+            }
+            else
+            {
+                return null;
+            }
             GameObject npcObject = null;
             try
             {
@@ -2177,14 +2261,30 @@ namespace Groundfire
             npcAI.Setup(spawnPosition, true, false, id,
                 NpcAI.HullForNpcVehicle(id),
                 NpcAI.HostileDamageFraction * playerMaxHealth);
-            npcAI.SetFaction(FactionId.Voids);
+            // 2026-12-08 (build #255): faction and hostility are
+            // per-world. Void flies the Voids faction and is
+            // hostile from spawn (StartHostileOnSight, build
+            // #149). Vossk flies VosskEmpire and is NEUTRAL at
+            // spawn — the standing Vossk rule (neutral until the
+            // player destroys one, then they ALL attack) applies
+            // in space exactly as on the ground: a fresh Vossk
+            // space spawn starts hostile only while the
+            // retaliation flag is set (same as SpawnOne).
+            npcAI.SetFaction(World == WorldId.Vossk ? FactionId.VosskEmpire : FactionId.Voids);
             npcAI.OwningSpawner = this;
             npcAI.MarkSpaceNpc();
             // 2026-12-06 (build #191): dark glow — space is always
             // dark, so a space NPC's glow never toggles off. After
             // MarkSpaceNpc so the first state is right.
             npcAI.ApplyDarkGlow(World);
-            npcAI.StartHostileOnSight();
+            if (World == WorldId.Void)
+            {
+                npcAI.StartHostileOnSight();
+            }
+            else if (World == WorldId.Vossk && vosskRetaliationActive)
+            {
+                npcAI.StartRetaliation();
+            }
             activeSpaceNpcs.Add(npcAI);
             if (garageHidden)
             {
@@ -2195,7 +2295,7 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-12-05 (build #149 — Void homeworld): a spawn
-        /// point in the Void space box — inside the roam box
+        /// point in this world's space box — inside the roam box
         /// (station X ±800 m, z ±800 m, y 200–300 m), at least
         /// 150 m (3D) from the player, so a space NPC never
         /// spawns on top of a player gating in. 8 retries,
@@ -2204,11 +2304,16 @@ namespace Groundfire
         /// can never land outside it. The box is the NpcAI
         /// space roam box (same extents as its clamps), so a
         /// spawn can never start outside the orbit's bounds.
+        /// 2026-12-08 (build #255): the centre is THIS
+        /// spawner's world's station (StationPositionFor
+        /// (World)) — the Void centre was hardcoded before,
+        /// which would have spawned every Vossk space NPC in
+        /// the Void box.
         /// </summary>
         private Vector3 PickSpacePoint()
         {
             Vector3 playerPosition = PlayerPosition();
-            float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+            float centreX = JumpGateSystem.StationPositionFor(World).x;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector3 point = new Vector3(
@@ -2475,6 +2580,19 @@ namespace Groundfire
                     npc.StartRetaliation();
                 }
             }
+            // 2026-12-08 (build #255): the space population
+            // turns hostile too — a Vossk space NPC is a Vossk
+            // NPC. Without this the 40 space ships would stay
+            // neutral forever after a kill, even though the
+            // flag itself is set by OnNeutralNpcDestroyed.
+            for (int i = 0; i < activeSpaceNpcs.Count; i++)
+            {
+                NpcAI npc = activeSpaceNpcs[i];
+                if (npc != null)
+                {
+                    npc.StartRetaliation();
+                }
+            }
             HUD hud = HUD.Instance;
             if (hud != null)
             {
@@ -2639,7 +2757,10 @@ namespace Groundfire
                 // 2026-12-05 (build #149 — Void homeworld): a
                 // space NPC's slot comes back as a space NPC —
                 // no raider roll (space slots are always hostile
-                // Void ships).
+                // Void ships — or neutral Vossk ships, build
+                // #255; a Vossk space slot comes back as a
+                // neutral Vossk space NPC, same as a ground
+                // slot comes back neutral).
                 if (npc.IsSpaceNpc)
                 {
                     ScheduleRespawn(RespawnDelay, false, isSpace: true);
@@ -3106,14 +3227,19 @@ namespace Groundfire
             }
 
             // 2026-12-05 (build #149 — Void homeworld): the space
-            // population sweeps by the hostile rule only — space
-            // NPCs are always hostile, so there is no neutral
-            // branch (no roam-bounds despawn: IsOutsideRoamBounds
-            // never reports outside for a space NPC). Their
-            // FarTimer is 3D (NpcAI.UpdateFarTimer), so a space
-            // NPC 300 m above a player on the ground counts as
-            // far and despawns after the 30 s grace — the slot
-            // refills with a fresh hostile Void ship 20 s later.
+            // population sweeps by the hostile rule only — Void
+            // space NPCs are always hostile, so there is no
+            // neutral branch (no roam-bounds despawn:
+            // IsOutsideRoamBounds never reports outside for a
+            // space NPC). Their FarTimer is 3D (NpcAI.
+            // UpdateFarTimer), so a space NPC 300 m above a
+            // player on the ground counts as far and despawns
+            // after the 30 s grace — the slot refills with a
+            // fresh hostile Void ship 20 s later.
+            // 2026-12-08 (build #255): Vossk space NPCs are
+            // neutral, so the hostile-only sweep never despawns
+            // them — they persist at the cap (destroyed ones
+            // still respawn via OnNpcDestroyed, 20 s later).
             for (int i = activeSpaceNpcs.Count - 1; i >= 0; i--)
             {
                 NpcAI npc = activeSpaceNpcs[i];

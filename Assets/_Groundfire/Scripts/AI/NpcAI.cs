@@ -413,15 +413,23 @@ namespace Groundfire
         private float ClampWorldX(float x)
         {
             // 2026-12-05 (build #149 — Void homeworld): a space
-            // NPC clamps to the Void space box, not the land
+            // NPC clamps to its world's space box, not the land
             // rect — the land clamp (±980 m around the world
             // offset, 39020..40980 for Void) would drag a space
             // NPC 7 km back to the desert on its first chase
-            // frame. The centre is the Void station X, so the
-            // box follows StationPositionFor if it ever moves.
+            // frame. The centre is the NPC's own world's station
+            // X, so the box follows StationPositionFor if it ever
+            // moves. 2026-12-08 (build #255): the centre was the
+            // Void station X hardcoded — a Vossk space NPC would
+            // have been dragged 20 km to the Void box on its
+            // first chase frame. WorldForX of the NPC's own
+            // position is the established pattern (see
+            // IsOutsideRoamBounds): the Vossk space box
+            // (17650..19250) routes to Vossk, the Void box to
+            // Void.
             if (IsSpaceNpc)
             {
-                float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+                float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
                 return Mathf.Clamp(x, centreX - SpaceRoamHalfX, centreX + SpaceRoamHalfX);
             }
             if (IsStuntNpc)
@@ -435,7 +443,7 @@ namespace Groundfire
         private float ClampWorldZ(float z)
         {
             // 2026-12-05 (build #149 — Void homeworld): a space
-            // NPC clamps to the Void space box in Z too (see
+            // NPC clamps to its world's space box in Z too (see
             // ClampWorldX) — the land clamp (±980 m) would pin a
             // space NPC to the desert strip.
             if (IsSpaceNpc)
@@ -1865,13 +1873,18 @@ namespace Groundfire
         public bool IsOutsideRoamBounds()
         {
             // 2026-12-05 (build #149 — Void homeworld): a space
-            // NPC never reports outside — it lives in the Void
-            // space box (x 47200..48800), far outside the land
+            // NPC never reports outside — it lives in its
+            // world's space box (Void x 47200..48800, Vossk x
+            // 17650..19250 post-#251), far outside the land
             // rect the bounds below test, so without this every
-            // space NPC would read as escaped. Space NPCs are
-            // always hostile, so the sweep never uses this for
-            // them anyway (hostiles use the FarTimer grace);
-            // this is the same guard the moon / water NPCs get.
+            // space NPC would read as escaped. Void space NPCs
+            // are always hostile, so the sweep never uses this
+            // for them anyway (hostiles use the FarTimer grace);
+            // Vossk space NPCs are neutral (build #255) but the
+            // same guard keeps them from being swept as escaped
+            // — they persist at the cap, like the moon / water
+            // NPCs. This is the same guard the moon / water NPCs
+            // get.
             if (IsMoonNpc || IsWater || IsSpaceNpc)
             {
                 return false;
@@ -2783,16 +2796,20 @@ namespace Groundfire
 
         /// <summary>
         /// 2026-12-05 (build #149 — Void homeworld): pick a
-        /// random roam target inside the Void space box for a
-        /// space orbit centre to migrate toward. Retargeting is
+        /// random roam target inside this world's space box for
+        /// a space orbit centre to migrate toward. Retargeting is
         /// arrival-only (see UpdateSpaceOrbit) — no timer, so
         /// the centre walks the full leg. The altitude is a
         /// fresh roll in the 200–300 m band each time, so the
         /// orbit slowly changes height across legs.
+        /// 2026-12-08 (build #255): the centre X was the Void
+        /// station X hardcoded — same 20 km drag as
+        /// ClampWorldX. Now the NPC's own world (WorldForX of
+        /// its position).
         /// </summary>
         private void PickSpaceRoamTarget()
         {
-            float centreX = JumpGateSystem.StationPositionFor(WorldId.Void).x;
+            float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
             orbitRoamTarget = new Vector3(
                 centreX + UnityEngine.Random.Range(-SpaceRoamHalfX, SpaceRoamHalfX),
                 UnityEngine.Random.Range(SpaceRoamMinY, SpaceRoamMaxY),
@@ -3311,8 +3328,8 @@ namespace Groundfire
             // the flag JumpGateSystem sets on gate teleport and
             // clears when the player grounds in a ground rect;
             // a space NPC only ever exists while CurrentWorld
-            // is Void, so "in space" here always means Void
-            // space.)
+            // is Void or Vossk, so "in space" here means Void
+            // or Vossk space — build #255.)
             if (IsSpaceNpc && !JumpGateSystem.IsInSpace)
             {
                 CurrentState = NpcState.Wander;
