@@ -197,6 +197,13 @@ namespace Groundfire
             new SpeciesDef { DisplayName = "Tooth whale", CommodityNames = new string[] { "ToothWhale" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 111, Tons = 3 },
             new SpeciesDef { DisplayName = "Manta", CommodityNames = new string[] { "Manta", "MantaRay" }, Difficulty = 1, Stamina = 200f, FleeSpeed = 9f, MidPriceCr = 124, Tons = 1 },
             new SpeciesDef { DisplayName = "Nautilus", CommodityNames = new string[] { "Nautilus" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 100, Tons = 1 },
+            // 2026-12-08 (build #273): Loricate-turtle had no
+            // SpeciesDef despite being in the difficulty ladder and
+            // goods.txt (row 11, 40-244 cr; CommodityId.LoricateTurtle
+            // exists) — so it was uncatchable. MidPriceCr 142 is
+            // (40+244)/2. Home: the Whales array (slow, hard,
+            // whale-sized). FleeSpeed 12 follows the hard ladder.
+            new SpeciesDef { DisplayName = "Loricate-turtle", CommodityNames = new string[] { "LoricateTurtle" }, Difficulty = 2, Stamina = 320f, FleeSpeed = 12f, MidPriceCr = 142, Tons = 1 },
         };
 
         // ------------------------------------------------------------------
@@ -468,7 +475,25 @@ namespace Groundfire
                 string n = t.name;
                 if (n.StartsWith("Creature_Fish", StringComparison.Ordinal)
                     || n.StartsWith("Creature_Shark", StringComparison.Ordinal)
-                    || n.StartsWith("Creature_Whale", StringComparison.Ordinal))
+                    || n.StartsWith("Creature_Whale", StringComparison.Ordinal)
+                    // 2026-12-08 (build #273): Deep sea creatures —
+                    // one branch per new catchable kind. DeepAquar
+                    // and the 5 algae have no fishing mapping (the
+                    // Aquar is not a Deep catch good; algae are not
+                    // catchable). Vossk fishing is NOT fixed here
+                    // (ScanTargets never matched VosskFish/Angler/
+                    // Whale — pre-existing gap, Jesse's call).
+                    || n.StartsWith("Creature_DeepFishSwarm", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepAnglerfish", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepDevilfish", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepMarlin", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepJellyfish", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepNautilus", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepManta", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepGulperEel", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepColorsquid", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepGoliathShrimp", StringComparison.Ordinal)
+                    || n.StartsWith("Creature_DeepLoricateTurtle", StringComparison.Ordinal))
                 {
                     fishTargets.Add(t);
                 }
@@ -509,6 +534,71 @@ namespace Groundfire
             if (n.StartsWith("Creature_Whale", StringComparison.Ordinal))
             {
                 species = Whales[index % Whales.Length];
+                return true;
+            }
+            // 2026-12-08 (build #273): Deep sea creatures map 1:1
+            // to their SpeciesDef (no index-modulo — the modulo
+            // trick exists only because one generic kind stood in
+            // for many species; with real kinds the mapping is
+            // exact). EasyFish/Sharks/Whales indices are the
+            // existing arrays above: Fish swarm 0, Jellyfish 1,
+            // Gulper eel 2, Anglerfish 3, Colorsquid 4, Goliath
+            // shrimp 5; Devilfish Sharks[1], Marlin Sharks[2];
+            // Manta Whales[1], Nautilus Whales[2], Loricate-turtle
+            // Whales[3]. DeepAquar and the algae have no mapping.
+            if (n.StartsWith("Creature_DeepFishSwarm", StringComparison.Ordinal))
+            {
+                species = EasyFish[0]; // Fish swarm
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepJellyfish", StringComparison.Ordinal))
+            {
+                species = EasyFish[1]; // Jellyfish
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepGulperEel", StringComparison.Ordinal))
+            {
+                species = EasyFish[2]; // Gulper eel
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepAnglerfish", StringComparison.Ordinal))
+            {
+                species = EasyFish[3]; // Anglerfish
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepColorsquid", StringComparison.Ordinal))
+            {
+                species = EasyFish[4]; // Colorsquid
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepGoliathShrimp", StringComparison.Ordinal))
+            {
+                species = EasyFish[5]; // Goliath shrimp
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepDevilfish", StringComparison.Ordinal))
+            {
+                species = Sharks[1]; // Devilfish
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepMarlin", StringComparison.Ordinal))
+            {
+                species = Sharks[2]; // Marlin
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepManta", StringComparison.Ordinal))
+            {
+                species = Whales[1]; // Manta
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepNautilus", StringComparison.Ordinal))
+            {
+                species = Whales[2]; // Nautilus
+                return true;
+            }
+            if (n.StartsWith("Creature_DeepLoricateTurtle", StringComparison.Ordinal))
+            {
+                species = Whales[3]; // Loricate-turtle
                 return true;
             }
             species = default(SpeciesDef);

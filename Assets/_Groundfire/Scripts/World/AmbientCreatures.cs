@@ -12,12 +12,13 @@
 // wants them hostile it is a deliberate new system, not a flip.
 //
 // What lives where (all code-built from primitives, one combined mesh
-// + one material per kind, shared across instances — 255 creatures
-// (the old "175" was the pre-#201 count — #201 added 80 sea creatures
-// so fish/sharks/whales live at all depths, see below),
-// ~255 draw calls, no per-frame allocation; 2026-11-30, Jesse: 5x
-// neutral population in the ocean — fish/sharks/whales/submersibles
-// x5, sky kinds unchanged):
+// + one material per kind, shared across instances — 408 creatures
+// in Terran (255 in Vossk, which has no Deep kinds) since #273 added
+// 153 Deep sea creatures (the old "175" was the pre-#201 count —
+// #201 added 80 sea creatures so fish/sharks/whales live at all
+// depths, see below), ~408 draw calls in Terran, no per-frame
+// allocation; 2026-11-30, Jesse: 5x neutral population in the ocean
+// — fish/sharks/whales/submersibles x5, sky kinds unchanged):
 //   Fish (120, 6 schools of 20): shallow water by the bridge, over the
 //     trench, open ocean east — and mid, deep and very-deep schools by
 //     the east/west water stations and in the trench, so fish live at
@@ -32,6 +33,20 @@
 //     south-east (-50..-170 m, slow, build #75) plus deep
 //     (-170..-600 m) and very-deep (-600..-1000 m) centres by the
 //     west water station and in the trench (#201).
+//   Deep sea creatures (2026-12-08, build #273 — Jesse: Deep sea
+//     creatures as sea creatures): 153 per Terran world, all from
+//     Deep's own files (data/3d/*.m3g, shared Creatures/fx.png
+//     atlas). Bone shark REPLACES the Quaternius Terran shark
+//     (5.45 m, not 4.00 m — faithful Deep size, flagged for Jesse);
+//     tooth whale REPLACES the jeremy Terran whale (12.00 m);
+//     Deep anglerfish REPLACES the Quaternius Vossk anglerfish and
+//     is also a new Terran kind; fish swarm is a NEW kind (14-fish
+//     cluster, not a Fish replace). 11 more new animals (devilfish,
+//     marlin, jellyfish, nautilus, manta, gulper eel, colorsquid,
+//     goliath shrimp, loricate-turtle, aquar) + 5 algae as static
+//     zero-drift ambient kinds (mid-water, not seabed-anchored).
+//     Terran only — Vossk keeps its green alien animals. Sea
+//     creatures: 165 -> 318 per Terran world.
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
 //   Pteranodons (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
@@ -168,7 +183,17 @@ namespace Groundfire
                 if (c.kind != Kind.Fish && c.kind != Kind.Shark
                     && c.kind != Kind.Whale && c.kind != Kind.Submersible
                     && c.kind != Kind.VosskFish && c.kind != Kind.VosskAngler
-                    && c.kind != Kind.VosskWhale)
+                    && c.kind != Kind.VosskWhale
+                    // 2026-12-08 (build #273): Deep sea creatures.
+                    && c.kind != Kind.DeepAnglerfish && c.kind != Kind.DeepDevilfish
+                    && c.kind != Kind.DeepMarlin && c.kind != Kind.DeepJellyfish
+                    && c.kind != Kind.DeepNautilus && c.kind != Kind.DeepManta
+                    && c.kind != Kind.DeepGulperEel && c.kind != Kind.DeepColorsquid
+                    && c.kind != Kind.DeepGoliathShrimp && c.kind != Kind.DeepLoricateTurtle
+                    && c.kind != Kind.DeepAquar && c.kind != Kind.DeepFishSwarm
+                    && c.kind != Kind.DeepGoldenAlgae && c.kind != Kind.DeepBlueAlgae
+                    && c.kind != Kind.DeepBrownAlgae && c.kind != Kind.DeepRedAlgae
+                    && c.kind != Kind.DeepGreenAlgae)
                 {
                     continue;
                 }
@@ -243,7 +268,17 @@ namespace Groundfire
             return kind == Kind.Fish || kind == Kind.Shark
                 || kind == Kind.Whale || kind == Kind.Submersible
                 || kind == Kind.VosskFish || kind == Kind.VosskAngler
-                || kind == Kind.VosskWhale;
+                || kind == Kind.VosskWhale
+                // 2026-12-08 (build #273): Deep sea creatures.
+                || kind == Kind.DeepAnglerfish || kind == Kind.DeepDevilfish
+                || kind == Kind.DeepMarlin || kind == Kind.DeepJellyfish
+                || kind == Kind.DeepNautilus || kind == Kind.DeepManta
+                || kind == Kind.DeepGulperEel || kind == Kind.DeepColorsquid
+                || kind == Kind.DeepGoliathShrimp || kind == Kind.DeepLoricateTurtle
+                || kind == Kind.DeepAquar || kind == Kind.DeepFishSwarm
+                || kind == Kind.DeepGoldenAlgae || kind == Kind.DeepBlueAlgae
+                || kind == Kind.DeepBrownAlgae || kind == Kind.DeepRedAlgae
+                || kind == Kind.DeepGreenAlgae;
         }
 
         private static string PrettyKindName(Kind kind)
@@ -270,6 +305,24 @@ namespace Groundfire
                 case Kind.VosskFish: return "Alien Fish";
                 case Kind.VosskAngler: return "Alien Angler";
                 case Kind.VosskWhale: return "Alien Whale";
+                // 2026-12-08 (build #273): Deep sea creatures.
+                case Kind.DeepAnglerfish: return "Anglerfish";
+                case Kind.DeepDevilfish: return "Devilfish";
+                case Kind.DeepMarlin: return "Marlin";
+                case Kind.DeepJellyfish: return "Jellyfish";
+                case Kind.DeepNautilus: return "Nautilus";
+                case Kind.DeepManta: return "Manta Ray";
+                case Kind.DeepGulperEel: return "Gulper Eel";
+                case Kind.DeepColorsquid: return "Colorsquid";
+                case Kind.DeepGoliathShrimp: return "Goliath Shrimp";
+                case Kind.DeepLoricateTurtle: return "Loricate-turtle";
+                case Kind.DeepAquar: return "Aquar";
+                case Kind.DeepFishSwarm: return "Fish Swarm";
+                case Kind.DeepGoldenAlgae: return "Golden Algae";
+                case Kind.DeepBlueAlgae: return "Blue Algae";
+                case Kind.DeepBrownAlgae: return "Brown Algae";
+                case Kind.DeepRedAlgae: return "Red Algae";
+                case Kind.DeepGreenAlgae: return "Green Algae";
                 default: return kind.ToString();
             }
         }
@@ -345,7 +398,18 @@ namespace Groundfire
             // on land, fish/angler/whale in the sea. Terran spawns
             // exactly what it spawned before.
             VosskGrazer, VosskPredator, VosskScuttler,
-            VosskFish, VosskAngler, VosskWhale }
+            VosskFish, VosskAngler, VosskWhale,
+            // 2026-12-08 (build #273 — Jesse: Deep sea creatures
+            // as sea creatures): 17 new kinds, all Terran-only
+            // (Vossk keeps its green alien animals — see SpawnAll).
+            // All named Deep<Name> so fishing's Creature_Fish /
+            // Creature_Shark / Creature_Whale prefix match never
+            // misreads one as a generic fish/shark/whale.
+            DeepAnglerfish, DeepDevilfish, DeepMarlin, DeepJellyfish,
+            DeepNautilus, DeepManta, DeepGulperEel, DeepColorsquid,
+            DeepGoliathShrimp, DeepLoricateTurtle, DeepAquar,
+            DeepFishSwarm, DeepGoldenAlgae, DeepBlueAlgae,
+            DeepBrownAlgae, DeepRedAlgae, DeepGreenAlgae }
 
         // 2026-12-04 (build #118 — Jesse: bigger, more land
         // animals; the 16 land animals were ~5 px from a driving
@@ -394,6 +458,17 @@ namespace Groundfire
             public float YawOffset;      // deg added to the travel yaw
             public float Height;         // bbox height in metres
             public float Smoothness;     // URP Lit _Smoothness (0.5 default; 0.15 fur)
+            // 2026-12-08 (build #273): per-submesh material modes.
+            // Additive — the submesh is a glow sprite (Deep anglerfish
+            // lure, gulper sac): additive blending, no depth write,
+            // GlowColor as base + emission (no _BaseMap — the loader
+            // textures exactly one submesh). Cutout — the submesh is
+            // a double-sided alpha-cutout quad (Deep algae): _AlphaClip
+            // + _Cutoff, texture alpha decides the silhouette. Null
+            // (or all-false) = plain opaque URP Lit, as before.
+            public bool[] Additive;
+            public bool[] Cutout;
+            public Color GlowColor;      // Color.clear = none
         }
 
         public static CreatureModelSpec GetCreatureModelSpec(string name)
@@ -402,6 +477,7 @@ namespace Groundfire
             s.TexturePath = "";
             s.TextureIndex = -1;
             s.Emissive = Color.clear;
+            s.GlowColor = Color.clear;
             s.YawOffset = 0f;
             s.Smoothness = 0.5f;
             switch (name)
@@ -500,17 +576,28 @@ namespace Groundfire
                     };
                     s.DoubleSided = new bool[] { true, true, true };
                     break;
-                case "VosskAngler": // Anglerfish by Quaternius, CC0 1.0
-                    s.Name = "VosskAngler"; s.Folder = "Creatures/VosskAngler"; s.Height = 2.437f;
-                    s.Colors = new Color[] {
-                        new Color(1.0000f, 1.0000f, 1.0000f), // Teeth -> white
-                        new Color(0.1804f, 0.4353f, 0.1529f), // Fins -> dark green
-                        new Color(0.1490f, 0.6510f, 0.2627f), // Main (body) -> mid green
-                        new Color(0.5834f, 0.8750f, 0.9063f), // Light (lure bulb) kept cyan
-                        new Color(0.0859f, 0.0859f, 0.0859f), // Eyes kept near-black
-                        new Color(0.1255f, 0.9412f, 0.3765f), // Anglerfish_Light (face) -> bright green
-                    };
-                    s.DoubleSided = new bool[] { true, true, true, true, true, true };
+                // 2026-12-08 (build #273 — Jesse: Deep sea
+                // creatures as sea creatures): the Vossk patrol
+                // predator is now Deep's anglerfish (data/3d/
+                // anglerfish_01+02.m3g, combined 2.43 m, Height
+                // 1.5278 m — smaller than the 4.0 m Quaternius
+                // anglerfish it replaces; faithful Deep size kept).
+                // Textured: the opaque body samples the shared
+                // Creatures/fx.png atlas (TextureIndex 0, white
+                // base); the lure is a crossed-quad glow sprite
+                // (submesh 1, additive, cyan — see BuildCreatureMaterials).
+                // The Quaternius VosskAngler.obj stays on disk,
+                // superseded; its credits entry is removed in
+                // CreditsUI.cs. Same case serves Kind.VosskAngler
+                // (Vossk) and Kind.DeepAnglerfish (Terran).
+                case "DeepAnglerfish": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepAnglerfish"; s.Folder = "Creatures/DeepAnglerfish"; s.Height = 1.5278f;
+                    s.Colors = new Color[] { Color.white, new Color(0f, 1f, 1f) };
+                    s.DoubleSided = new bool[] { false, true };
+                    s.Additive = new bool[] { false, true };
+                    s.GlowColor = new Color(0f, 1f, 1f); // cyan lure
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
                     break;
                 case "VosskWhale": // Whale by jeremy, CC-BY 3.0
                     s.Name = "VosskWhale"; s.Folder = "Creatures/VosskWhale"; s.Height = 2.645f;
@@ -525,10 +612,13 @@ namespace Groundfire
                 // render as cylinders — the Fish/Shark/Whale are stretched
                 // spheres by design). The Terran kinds now load real models
                 // through the same LoadModelKind path as the Vossk kinds.
-                // TerranFish/TerranWhale REUSE the already-staged Vossk
-                // meshes (same tuna / same jeremy whale) with NATURAL
-                // colours — so Name/Folder stay the Vossk file; only the
-                // spec colours change. TerranShark is a new model (below).
+                // TerranFish REUSES the already-staged Vossk mesh (same
+                // tuna) with NATURAL colours — so Name/Folder stay the
+                // Vossk file; only the spec colours change.
+                // 2026-12-08 (build #273): the Terran shark and whale
+                // now load Deep meshes instead (DeepBoneShark /
+                // DeepToothWhale cases below) — the old TerranShark /
+                // TerranWhale cases were deleted with the repoint.
                 // The primitive Combine() blocks stay in BuildPrototypes
                 // as fallback: LoadModelKind overwrites meshes[kind] only
                 // when the mesh actually loads, so a missing mesh can never
@@ -542,22 +632,201 @@ namespace Groundfire
                     };
                     s.DoubleSided = new bool[] { true, true, true };
                     break;
-                case "TerranWhale": // Whale by jeremy, CC-BY 3.0
-                    s.Name = "VosskWhale"; s.Folder = "Creatures/VosskWhale"; s.Height = 2.645f;
-                    s.Colors = new Color[] {
-                        new Color(0.3000f, 0.4200f, 0.5500f), // 039BE5 (body) blue-grey
-                        new Color(0.9000f, 0.9200f, 0.9300f), // FFFFFF (belly) near-white
-                        new Color(0.1000f, 0.1000f, 0.1000f), // 1A1A1A (eye) kept black
-                    };
-                    s.DoubleSided = new bool[] { false, false, false };
+                // 2026-12-08 (build #273): the Terran whale is now
+                // Deep's tooth whale (data/3d/whale_01+02.m3g,
+                // combined 12.00 m — the scale anchor, Height
+                // 3.4826 m). Textured (shared Creatures/fx.png
+                // atlas, TextureIndex 0, white base). The jeremy
+                // whale OBJ stays in place — Kind.VosskWhale still
+                // uses it — only this Terran spec repoints.
+                case "DeepToothWhale": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepToothWhale"; s.Folder = "Creatures/DeepToothWhale"; s.Height = 3.4826f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
                     break;
-                case "TerranShark": // Shark by Quaternius, CC0 1.0
-                    s.Name = "TerranShark"; s.Folder = "Creatures/TerranShark"; s.Height = 1.31f;
-                    s.Colors = new Color[] {
-                        new Color(0.8800f, 0.8900f, 0.9000f), // Bottom (belly) near-white
-                        new Color(0.2500f, 0.3300f, 0.4200f), // Top (back) slate blue-grey
-                    };
-                    s.DoubleSided = new bool[] { true, true };
+                // 2026-12-08 (build #273): the Terran shark is now
+                // Deep's bone shark (data/3d/shark_01+02.m3g,
+                // combined 5.4455 m, Height 1.9912 m — 36% over the
+                // old 4.00 m Quaternius shark; faithful Deep size
+                // kept per the whale anchor, flagged for Jesse's
+                // call in build273/wiring/WIRING_NOTES.md).
+                // Textured (shared Creatures/fx.png atlas,
+                // TextureIndex 0, white base). The Quaternius
+                // TerranShark.obj stays on disk, superseded; its
+                // credits entry is removed in CreditsUI.cs.
+                case "DeepBoneShark": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepBoneShark"; s.Folder = "Creatures/DeepBoneShark"; s.Height = 1.9912f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                // 2026-12-08 (build #273 — Jesse: Deep sea
+                // creatures as sea creatures). All 16 below are NEW
+                // Terran-only kinds (SpawnAll guards them with
+                // if (!vossk)). Every one is textured from Deep's
+                // own files (data/3d/*.m3g) with the shared
+                // Creatures/fx.png atlas (TextureIndex 0, white
+                // base — GiantMole precedent); Heights are the
+                // staged OBJ bbox Y-extents from
+                // build273/converted/manifest.json; nose +Z verified
+                // by preview for every animal kind (YawOffset 0).
+                case "DeepDevilfish": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepDevilfish"; s.Folder = "Creatures/DeepDevilfish"; s.Height = 1.2162f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepMarlin": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepMarlin"; s.Folder = "Creatures/DeepMarlin"; s.Height = 1.2202f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepJellyfish": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Opaque per the data (white specular, blend 0,
+                    // single-sided) — NOT made translucent; a
+                    // translucent jellyfish would be a deliberate
+                    // deviation, Jesse's call if he wants it. Kept
+                    // dome-up: Height 2.0661 m is dome-to-tentacle-tip,
+                    // Z-length 0.80 m is the dome diameter.
+                    s.Name = "DeepJellyfish"; s.Folder = "Creatures/DeepJellyfish"; s.Height = 2.0661f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepNautilus": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Head/eyes +Z, shell at -Z (rear) — already
+                    // correct in the staged OBJ, no rotation needed.
+                    s.Name = "DeepNautilus"; s.Folder = "Creatures/DeepNautilus"; s.Height = 1.028f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepManta": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // 5.35 m long, 4.10 m wingspan (X).
+                    s.Name = "DeepManta"; s.Folder = "Creatures/DeepManta"; s.Height = 1.8395f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepGulperEel": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Glow sac under the head: crossed-quad sprite
+                    // (submesh 1, additive, red — see
+                    // BuildCreatureMaterials). Body textured as usual.
+                    s.Name = "DeepGulperEel"; s.Folder = "Creatures/DeepGulperEel"; s.Height = 0.771f;
+                    s.Colors = new Color[] { Color.white, new Color(1f, 0.15f, 0.15f) };
+                    s.DoubleSided = new bool[] { false, true };
+                    s.Additive = new bool[] { false, true };
+                    s.GlowColor = new Color(1f, 0.15f, 0.15f); // red sac
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepColorsquid": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Mantle point +Z (leads — squids jet
+                    // mantle-first); arms trail to -Z.
+                    s.Name = "DeepColorsquid"; s.Folder = "Creatures/DeepColorsquid"; s.Height = 0.9066f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepGoliathShrimp": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    s.Name = "DeepGoliathShrimp"; s.Folder = "Creatures/DeepGoliathShrimp"; s.Height = 1.0523f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepLoricateTurtle": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Flippers baked in the rest position under the
+                    // shell (hinged in Deep; no rig here).
+                    s.Name = "DeepLoricateTurtle"; s.Folder = "Creatures/DeepLoricateTurtle"; s.Height = 1.1616f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepAquar": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // 5.17 m (NOT the design doc's 12.0 m — that was
+                    // a hand target, never a measurement). Frame 0 of
+                    // the 8-frame swim cycle baked as a static OBJ;
+                    // the cycle is not carried. Trident/head +Z,
+                    // tail -Z. A different thing from the drivable
+                    // SubAquarius vehicle. No fishing mapping (the
+                    // Aquar is not a Deep catch good).
+                    s.Name = "DeepAquar"; s.Folder = "Creatures/DeepAquar"; s.Height = 0.9892f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepFishSwarm": // Fishlabs, Deep 3D Submarine Odyssey (2007)
+                    // Multi-fish cluster (14 fish in 7 close pairs,
+                    // 4.31 m across) — a NEW kind, NOT a Fish
+                    // REPLACE; TerranFish keeps the Quaternius tuna.
+                    s.Name = "DeepFishSwarm"; s.Folder = "Creatures/DeepFishSwarm"; s.Height = 2.6327f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { false };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                // Deep algae (Fishlabs, Deep 3D Submarine Odyssey,
+                // 2007): static plants, wired as ambient kinds with
+                // a zero-radius orbit (no drift — see SpawnAll), NOT
+                // as PropPlacer scenery. That scenery alternative is
+                // recorded in build273/wiring/WIRING_NOTES.md for
+                // Jesse to correct. Single `half`-blend submesh:
+                // double-sided crossed cutout quads — Cutout renders
+                // the silhouette from the fx.png alpha (_AlphaClip +
+                // _Cutoff in BuildCreatureMaterials). Kept upright
+                // (long axis stays Y, like kelp); no nose.
+                case "DeepGoldenAlgae":
+                    s.Name = "DeepGoldenAlgae"; s.Folder = "Creatures/DeepGoldenAlgae"; s.Height = 2.4405f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.Cutout = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepBlueAlgae":
+                    s.Name = "DeepBlueAlgae"; s.Folder = "Creatures/DeepBlueAlgae"; s.Height = 2.2624f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.Cutout = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepBrownAlgae":
+                    s.Name = "DeepBrownAlgae"; s.Folder = "Creatures/DeepBrownAlgae"; s.Height = 2.7683f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.Cutout = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepRedAlgae":
+                    s.Name = "DeepRedAlgae"; s.Folder = "Creatures/DeepRedAlgae"; s.Height = 2.8209f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.Cutout = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
+                    break;
+                case "DeepGreenAlgae":
+                    s.Name = "DeepGreenAlgae"; s.Folder = "Creatures/DeepGreenAlgae"; s.Height = 4.5207f;
+                    s.Colors = new Color[] { Color.white };
+                    s.DoubleSided = new bool[] { true };
+                    s.Cutout = new bool[] { true };
+                    s.TexturePath = "Creatures/fx";
+                    s.TextureIndex = 0;
                     break;
                 case "FlyingEagle": // Google Data Arts Team, CC-BY 3.0
                     s.Name = "FlyingEagle"; s.Folder = "Creatures/FlyingEagle"; s.Height = 1.37f;
@@ -763,6 +1032,43 @@ namespace Groundfire
                     // URP Lit "Render Face: Both" — the Quaternius
                     // animals are flagged double-sided in the manifest.
                     mat.SetFloat("_CullMode", 0f);
+                }
+                // 2026-12-08 (build #273): per-submesh material
+                // modes. Additive (Deep anglerfish lure, gulper
+                // sac): crossed-quad glow sprites — additive
+                // blending (One/One, same shape as the harpoon
+                // beam in OceanFishing.BuildBeam), no depth write,
+                // transparent queue, GlowColor as base + emission.
+                // The glow gets no _BaseMap (the loader textures
+                // exactly one submesh and the body keeps it), so
+                // the radial gradient is lost and the sprite reads
+                // as a flat-coloured glow star — shape intact.
+                if (spec.Additive != null && i < spec.Additive.Length && spec.Additive[i]
+                    && spec.GlowColor != Color.clear)
+                {
+                    mat.SetColor("_BaseColor", spec.GlowColor);
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetFloat("_Blend", 2f);
+                    mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.DisableKeyword("_ALPHATEST_ON");
+                    mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", spec.GlowColor);
+                }
+                // Cutout (Deep algae): double-sided `half`-blend
+                // quads — the silhouette comes from the fx.png
+                // alpha, so _AlphaClip + _Cutoff 0.5 discards the
+                // transparent texels and the clump reads as cutout
+                // foliage instead of solid quads. Opaque queue and
+                // depth write stay on (unlike Additive above).
+                if (spec.Cutout != null && i < spec.Cutout.Length && spec.Cutout[i])
+                {
+                    mat.SetFloat("_AlphaClip", 1f);
+                    mat.SetFloat("_Cutoff", 0.5f);
+                    mat.EnableKeyword("_ALPHATEST_ON");
                 }
                 if (spec.Emissive != Color.clear)
                 {
@@ -983,9 +1289,10 @@ namespace Groundfire
         /// swallowed Awake/SpawnAll fault, this line reads 0 and
         /// names it in logcat instead of the player just seeing an
         /// empty world. Also corrects the old "~143" header count:
-        /// the true total is 175/world since #118 tripled the land
-        /// animals (mine creatures live in a separate list and are
-        /// not counted here).
+        /// the true total is 408 in Terran since #273 added 153 Deep
+        /// sea creatures (255 in Vossk, which has no Deep kinds);
+        /// mine creatures live in a separate list and are not
+        /// counted here.
         /// </summary>
         private void LogSpawnCounts()
         {
@@ -1014,6 +1321,24 @@ namespace Groundfire
                     case Kind.VosskFish:
                     case Kind.VosskAngler:
                     case Kind.VosskWhale:
+                    // 2026-12-08 (build #273): Deep sea creatures.
+                    case Kind.DeepAnglerfish:
+                    case Kind.DeepDevilfish:
+                    case Kind.DeepMarlin:
+                    case Kind.DeepJellyfish:
+                    case Kind.DeepNautilus:
+                    case Kind.DeepManta:
+                    case Kind.DeepGulperEel:
+                    case Kind.DeepColorsquid:
+                    case Kind.DeepGoliathShrimp:
+                    case Kind.DeepLoricateTurtle:
+                    case Kind.DeepAquar:
+                    case Kind.DeepFishSwarm:
+                    case Kind.DeepGoldenAlgae:
+                    case Kind.DeepBlueAlgae:
+                    case Kind.DeepBrownAlgae:
+                    case Kind.DeepRedAlgae:
+                    case Kind.DeepGreenAlgae:
                         water++;
                         break;
                     default:
@@ -1128,8 +1453,11 @@ namespace Groundfire
             // reptile): the Pterodactyl kind loads the real Pteranodon
             // (polyfork.dev, CC BY 4.0) — see BUILD218_NOTES.md.
             LoadModelKind(Kind.Fish, "TerranFish");
-            LoadModelKind(Kind.Shark, "TerranShark");
-            LoadModelKind(Kind.Whale, "TerranWhale");
+            // 2026-12-08 (build #273): Terran shark/whale now load
+            // Deep meshes (bone shark / tooth whale); the old
+            // TerranShark/TerranWhale spec cases were deleted.
+            LoadModelKind(Kind.Shark, "DeepBoneShark");
+            LoadModelKind(Kind.Whale, "DeepToothWhale");
             LoadModelKind(Kind.Bird, "FlyingGull");
             LoadModelKind(Kind.SkyFlyer, "SkyFlyer");
             LoadModelKind(Kind.Pterodactyl, "Pteranodon");
@@ -1141,8 +1469,32 @@ namespace Groundfire
             LoadModelKind(Kind.VosskPredator, "VosskPredator");
             LoadModelKind(Kind.VosskScuttler, "VosskScuttler");
             LoadModelKind(Kind.VosskFish, "VosskFish");
-            LoadModelKind(Kind.VosskAngler, "VosskAngler");
+            // 2026-12-08 (build #273): the Vossk patrol predator
+            // now loads Deep's anglerfish (DeepAnglerfish spec);
+            // the Quaternius VosskAngler case was deleted.
+            LoadModelKind(Kind.VosskAngler, "DeepAnglerfish");
             LoadModelKind(Kind.VosskWhale, "VosskWhale");
+            // 2026-12-08 (build #273 — Jesse: Deep sea creatures
+            // as sea creatures): the 17 new kinds load here in both
+            // worlds like every other real-model kind — only
+            // SpawnAll picks which kind spawns where (Terran only).
+            LoadModelKind(Kind.DeepAnglerfish, "DeepAnglerfish");
+            LoadModelKind(Kind.DeepDevilfish, "DeepDevilfish");
+            LoadModelKind(Kind.DeepMarlin, "DeepMarlin");
+            LoadModelKind(Kind.DeepJellyfish, "DeepJellyfish");
+            LoadModelKind(Kind.DeepNautilus, "DeepNautilus");
+            LoadModelKind(Kind.DeepManta, "DeepManta");
+            LoadModelKind(Kind.DeepGulperEel, "DeepGulperEel");
+            LoadModelKind(Kind.DeepColorsquid, "DeepColorsquid");
+            LoadModelKind(Kind.DeepGoliathShrimp, "DeepGoliathShrimp");
+            LoadModelKind(Kind.DeepLoricateTurtle, "DeepLoricateTurtle");
+            LoadModelKind(Kind.DeepAquar, "DeepAquar");
+            LoadModelKind(Kind.DeepFishSwarm, "DeepFishSwarm");
+            LoadModelKind(Kind.DeepGoldenAlgae, "DeepGoldenAlgae");
+            LoadModelKind(Kind.DeepBlueAlgae, "DeepBlueAlgae");
+            LoadModelKind(Kind.DeepBrownAlgae, "DeepBrownAlgae");
+            LoadModelKind(Kind.DeepRedAlgae, "DeepRedAlgae");
+            LoadModelKind(Kind.DeepGreenAlgae, "DeepGreenAlgae");
         }
 
         private void LoadModelKind(Kind kind, string modelName)
@@ -1321,6 +1673,314 @@ namespace Groundfire
                         diveSpeed: 0.5f + (float)rng.NextDouble() * 0.5f,
                         diveHoldMin: 4f, diveHoldMax: 10f);
                 }
+            }
+            // 2026-12-08 (build #273 — Jesse: Deep sea creatures
+            // as sea creatures): the 17 new Deep kinds spawn ONLY
+            // in Terran (if (!vossk)) — Vossk keeps its green alien
+            // animals; Deep's natural-coloured Earth-ocean meshes
+            // would break that theme. Populations and depth bands
+            // follow the wiring plan's §3.2 proposals for the 11
+            // animals (counts are proposals, not Deep data — Deep
+            // publishes no per-creature depth or population); the
+            // fish swarm (12) and the 5 algae (6 each) follow the
+            // same patterns. New total: 153 animals/world, Terran
+            // 255 -> 408 creatures (sea 165 -> 318). No roamers
+            // for any new kind (the fish school + shark patrol
+            // roamers already guarantee encounters at any depth).
+            // All homes reuse the established station/trench
+            // geography (over the -30,000 m floor, 900 m out from
+            // the land rect or 150+ m down the trench) so no band
+            // ever meets the seabed. scale is the default 1f for
+            // every sea kind — the .objs are in real metres.
+            if (!vossk)
+            {
+                // Deep anglerfish: 15 (3 patrols x 5), shark bands.
+                Vector3[] deepAnglerHomes = new Vector3[]
+                {
+                    new Vector3(150f, -20f, -800f),
+                    new Vector3(-200f, -150f, 3900f),
+                    new Vector3(4000f, -350f, 1000f),
+                };
+                Vector2[] deepAnglerBands = new Vector2[]
+                {
+                    new Vector2(-5f, -45f),
+                    new Vector2(-45f, -250f),
+                    new Vector2(-250f, -600f),
+                };
+                for (int h = 0; h < deepAnglerHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepAnglerfish, deepAnglerHomes[h],
+                            30f + (float)rng.NextDouble() * 20f,
+                            0.06f + (float)rng.NextDouble() * 0.03f,
+                            deepAnglerHomes[h].y - 3f + (float)rng.NextDouble() * 6f,
+                            1f, 0.3f, rng,
+                            diveTopY: deepAnglerBands[h].x, diveBottomY: deepAnglerBands[h].y,
+                            diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep devilfish: 10 (2 patrols x 5), shallow/mid.
+                Vector3[] deepDevilHomes = new Vector3[]
+                {
+                    new Vector3(0f, -12f, -780f),
+                    new Vector3(100f, -120f, 3900f),
+                };
+                Vector2[] deepDevilBands = new Vector2[]
+                {
+                    new Vector2(-5f, -45f),
+                    new Vector2(-45f, -250f),
+                };
+                for (int h = 0; h < deepDevilHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepDevilfish, deepDevilHomes[h],
+                            30f + (float)rng.NextDouble() * 20f,
+                            0.06f + (float)rng.NextDouble() * 0.03f,
+                            deepDevilHomes[h].y - 3f + (float)rng.NextDouble() * 6f,
+                            1f, 0.3f, rng,
+                            diveTopY: deepDevilBands[h].x, diveBottomY: deepDevilBands[h].y,
+                            diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep marlin: 10 (2 patrols x 5), shallow/mid —
+                // faster orbit than the sharks (0.15-0.20 rad/s).
+                Vector3[] deepMarlinHomes = new Vector3[]
+                {
+                    new Vector3(300f, -8f, -900f),
+                    new Vector3(3900f, -150f, 900f),
+                };
+                Vector2[] deepMarlinBands = new Vector2[]
+                {
+                    new Vector2(-3f, -70f),
+                    new Vector2(-70f, -300f),
+                };
+                for (int h = 0; h < deepMarlinHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepMarlin, deepMarlinHomes[h],
+                            30f + (float)rng.NextDouble() * 20f,
+                            0.15f + (float)rng.NextDouble() * 0.05f,
+                            deepMarlinHomes[h].y - 3f + (float)rng.NextDouble() * 6f,
+                            1f, 0.3f, rng,
+                            diveTopY: deepMarlinBands[h].x, diveBottomY: deepMarlinBands[h].y,
+                            diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep jellyfish: 12 (3 groups x 4), shallow to
+                // deep — slow dive (0.3-0.6 m/s). Opaque per the data.
+                Vector3[] deepJellyHomes = new Vector3[]
+                {
+                    new Vector3(0f, -6f, -760f),
+                    new Vector3(-150f, -40f, -800f),
+                    new Vector3(-3900f, -450f, 900f),
+                };
+                Vector2[] deepJellyBands = new Vector2[]
+                {
+                    new Vector2(-3f, -70f),
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                };
+                for (int h = 0; h < deepJellyHomes.Length; h++)
+                    for (int i = 0; i < 4; i++)
+                        Spawn(Kind.DeepJellyfish, deepJellyHomes[h],
+                            12f + (float)rng.NextDouble() * 12f,
+                            0.10f + (float)rng.NextDouble() * 0.08f,
+                            deepJellyHomes[h].y - 4f + (float)rng.NextDouble() * 8f,
+                            1.5f, 0.5f, rng,
+                            diveTopY: deepJellyBands[h].x, diveBottomY: deepJellyBands[h].y,
+                            diveSpeed: 0.3f + (float)rng.NextDouble() * 0.3f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep nautilus: 10 (2 centres x 5, whale pattern),
+                // deep to very-deep — slow (0.4-0.8 m/s).
+                Vector3[] deepNautilusHomes = new Vector3[]
+                {
+                    new Vector3(-4100f, -350f, 1100f),
+                    new Vector3(-250f, -800f, -870f),
+                };
+                Vector2[] deepNautilusBands = new Vector2[]
+                {
+                    new Vector2(-170f, -600f),
+                    new Vector2(-600f, -1000f),
+                };
+                for (int h = 0; h < deepNautilusHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepNautilus, deepNautilusHomes[h],
+                            60f, 0.025f + (float)rng.NextDouble() * 0.005f,
+                            deepNautilusHomes[h].y, 4f + (float)rng.NextDouble() * 1f,
+                            0.12f + (float)rng.NextDouble() * 0.03f, rng,
+                            diveTopY: deepNautilusBands[h].x, diveBottomY: deepNautilusBands[h].y,
+                            diveSpeed: 0.4f + (float)rng.NextDouble() * 0.4f,
+                            diveHoldMin: 4f, diveHoldMax: 10f);
+                // Deep manta ray: 10 (2 x 5), mid to deep.
+                Vector3[] deepMantaHomes = new Vector3[]
+                {
+                    new Vector3(3900f, -150f, 900f),
+                    new Vector3(-3900f, -450f, 900f),
+                };
+                Vector2[] deepMantaBands = new Vector2[]
+                {
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                };
+                for (int h = 0; h < deepMantaHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepManta, deepMantaHomes[h],
+                            30f + (float)rng.NextDouble() * 20f,
+                            0.06f + (float)rng.NextDouble() * 0.03f,
+                            deepMantaHomes[h].y - 3f + (float)rng.NextDouble() * 6f,
+                            1f, 0.3f, rng,
+                            diveTopY: deepMantaBands[h].x, diveBottomY: deepMantaBands[h].y,
+                            diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep gulper eel: 10 (2 x 5), deep to very-deep.
+                Vector3[] deepGulperHomes = new Vector3[]
+                {
+                    new Vector3(-3900f, -450f, 900f),
+                    new Vector3(-150f, -850f, -880f),
+                };
+                Vector2[] deepGulperBands = new Vector2[]
+                {
+                    new Vector2(-300f, -700f),
+                    new Vector2(-700f, -1000f),
+                };
+                for (int h = 0; h < deepGulperHomes.Length; h++)
+                    for (int i = 0; i < 5; i++)
+                        Spawn(Kind.DeepGulperEel, deepGulperHomes[h],
+                            30f + (float)rng.NextDouble() * 20f,
+                            0.06f + (float)rng.NextDouble() * 0.03f,
+                            deepGulperHomes[h].y - 3f + (float)rng.NextDouble() * 6f,
+                            1f, 0.3f, rng,
+                            diveTopY: deepGulperBands[h].x, diveBottomY: deepGulperBands[h].y,
+                            diveSpeed: 0.8f + (float)rng.NextDouble() * 1.2f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep colorsquid: 12 (3 x 4), mid to deep.
+                Vector3[] deepSquidHomes = new Vector3[]
+                {
+                    new Vector3(300f, -8f, -900f),
+                    new Vector3(3900f, -150f, 900f),
+                    new Vector3(-4100f, -350f, 1100f),
+                };
+                Vector2[] deepSquidBands = new Vector2[]
+                {
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                    new Vector2(-300f, -700f),
+                };
+                for (int h = 0; h < deepSquidHomes.Length; h++)
+                    for (int i = 0; i < 4; i++)
+                        Spawn(Kind.DeepColorsquid, deepSquidHomes[h],
+                            12f + (float)rng.NextDouble() * 12f,
+                            0.10f + (float)rng.NextDouble() * 0.08f,
+                            deepSquidHomes[h].y - 4f + (float)rng.NextDouble() * 8f,
+                            1.5f, 0.5f, rng,
+                            diveTopY: deepSquidBands[h].x, diveBottomY: deepSquidBands[h].y,
+                            diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep goliath shrimp: 12 (3 x 4), mid to very-deep.
+                // Benthic in Deep; the dive-band system has no
+                // seabed-hugging mode, so a deep band is the
+                // closest available.
+                Vector3[] deepShrimpHomes = new Vector3[]
+                {
+                    new Vector3(0f, -12f, -780f),
+                    new Vector3(-3900f, -450f, 900f),
+                    new Vector3(-150f, -850f, -880f),
+                };
+                Vector2[] deepShrimpBands = new Vector2[]
+                {
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                    new Vector2(-700f, -1000f),
+                };
+                for (int h = 0; h < deepShrimpHomes.Length; h++)
+                    for (int i = 0; i < 4; i++)
+                        Spawn(Kind.DeepGoliathShrimp, deepShrimpHomes[h],
+                            12f + (float)rng.NextDouble() * 12f,
+                            0.10f + (float)rng.NextDouble() * 0.08f,
+                            deepShrimpHomes[h].y - 4f + (float)rng.NextDouble() * 8f,
+                            1.5f, 0.5f, rng,
+                            diveTopY: deepShrimpBands[h].x, diveBottomY: deepShrimpBands[h].y,
+                            diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep loricate-turtle: 6 (2 centres x 3, slow
+                // whale-style), mid to deep.
+                Vector3[] deepTurtleHomes = new Vector3[]
+                {
+                    new Vector3(200f, -100f, -900f),
+                    new Vector3(-4100f, -350f, 1100f),
+                };
+                Vector2[] deepTurtleBands = new Vector2[]
+                {
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                };
+                for (int h = 0; h < deepTurtleHomes.Length; h++)
+                    for (int i = 0; i < 3; i++)
+                        Spawn(Kind.DeepLoricateTurtle, deepTurtleHomes[h],
+                            60f, 0.025f + (float)rng.NextDouble() * 0.005f,
+                            deepTurtleHomes[h].y, 4f + (float)rng.NextDouble() * 1f,
+                            0.12f + (float)rng.NextDouble() * 0.03f, rng,
+                            diveTopY: deepTurtleBands[h].x, diveBottomY: deepTurtleBands[h].y,
+                            diveSpeed: 0.4f + (float)rng.NextDouble() * 0.4f,
+                            diveHoldMin: 4f, diveHoldMax: 10f);
+                // Deep aquar: 4 (1 centre x 4, whale-like),
+                // very-deep only (-600..-1000 m).
+                for (int i = 0; i < 4; i++)
+                    Spawn(Kind.DeepAquar, new Vector3(-250f, -800f, -870f),
+                        60f, 0.025f + (float)rng.NextDouble() * 0.005f,
+                        -800f, 4f + (float)rng.NextDouble() * 1f,
+                        0.12f + (float)rng.NextDouble() * 0.03f, rng,
+                        diveTopY: -600f, diveBottomY: -1000f,
+                        diveSpeed: 0.5f + (float)rng.NextDouble() * 0.5f,
+                        diveHoldMin: 4f, diveHoldMax: 10f);
+                // Deep fish swarm: 12 (3 schools x 4 clusters),
+                // shallow to deep. Each cluster IS 14 fish, so 12
+                // clusters read as ~168 fish on the water.
+                Vector3[] deepSwarmHomes = new Vector3[]
+                {
+                    new Vector3(0f, -6f, -760f),
+                    new Vector3(300f, -8f, -900f),
+                    new Vector3(-150f, -40f, -800f),
+                };
+                Vector2[] deepSwarmBands = new Vector2[]
+                {
+                    new Vector2(-3f, -70f),
+                    new Vector2(-70f, -300f),
+                    new Vector2(-300f, -700f),
+                };
+                for (int h = 0; h < deepSwarmHomes.Length; h++)
+                    for (int i = 0; i < 4; i++)
+                        Spawn(Kind.DeepFishSwarm, deepSwarmHomes[h],
+                            12f + (float)rng.NextDouble() * 12f,
+                            0.10f + (float)rng.NextDouble() * 0.08f,
+                            deepSwarmHomes[h].y - 4f + (float)rng.NextDouble() * 8f,
+                            1.5f, 0.5f, rng,
+                            diveTopY: deepSwarmBands[h].x, diveBottomY: deepSwarmBands[h].y,
+                            diveSpeed: 0.5f + (float)rng.NextDouble() * 1.0f,
+                            diveHoldMin: 2f, diveHoldMax: 6f);
+                // Deep algae (5 kinds, 6 each = 30): static plants —
+                // zero-radius orbit, no bob, no dive band, so each
+                // clump holds its home depth exactly. Two homes per
+                // kind: shallow shelf by the bridge (-20 m) and mid
+                // water by the east water station (-150 m). They sit
+                // mid-water, NOT on the seabed: the ambient system
+                // has no seabed-hugging mode and the trench floor is
+                // -30,000 m. The PropPlacer-scenery alternative
+                // (seabed-anchored like coral/kelp) is recorded in
+                // build273/wiring/WIRING_NOTES.md for Jesse.
+                Vector3[] deepAlgaeHomes = new Vector3[]
+                {
+                    new Vector3(0f, -20f, -780f),
+                    new Vector3(3900f, -150f, 900f),
+                };
+                for (int h = 0; h < deepAlgaeHomes.Length; h++)
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Spawn(Kind.DeepGoldenAlgae, deepAlgaeHomes[h],
+                            0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
+                        Spawn(Kind.DeepBlueAlgae, deepAlgaeHomes[h],
+                            0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
+                        Spawn(Kind.DeepBrownAlgae, deepAlgaeHomes[h],
+                            0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
+                        Spawn(Kind.DeepRedAlgae, deepAlgaeHomes[h],
+                            0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
+                        Spawn(Kind.DeepGreenAlgae, deepAlgaeHomes[h],
+                            0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
+                    }
             }
             // Birds over the mainland towns + world centre.
             Vector3[] birdHomes = new Vector3[]
