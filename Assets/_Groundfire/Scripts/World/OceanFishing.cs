@@ -247,6 +247,20 @@ namespace Groundfire
             }
         }
 
+        /// <summary>
+        /// 2026-12-08 (build #275, Jesse): write the hooked-fish
+        /// distance line (HUD.SetHuntStatus). Guarded on IsCreated
+        /// so a hunt ending before the HUD exists never creates a
+        /// stray HUD GameObject just to hide a line.
+        /// </summary>
+        private static void SetHuntDistance(string status)
+        {
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.SetHuntStatus(status);
+            }
+        }
+
         private void BuildBeam()
         {
             GameObject beamObj = new GameObject("HarpoonLine");
@@ -285,6 +299,10 @@ namespace Groundfire
             if (gm == null || gm.PlayerVehicle == null)
             {
                 SetBeam(false);
+                // 2026-12-08 (build #275): no player, no meaningful
+                // distance — hide the hunt line. TickHunt re-shows
+                // it next frame if the hunt is still live.
+                SetHuntDistance(null);
                 return;
             }
             Vector3 playerPos = gm.PlayerVehicle.transform.position;
@@ -762,6 +780,15 @@ namespace Groundfire
                 Catch();
                 return;
             }
+            // 2026-12-08 (build #275, Jesse): show the live distance
+            // to the hooked fish — the same dist the break-range and
+            // drain rules above use, from the fish's current position
+            // (orbit + last frame's flee offset, one frame of flee
+            // lag at most), in the HUD's usual "N0" + " m" format.
+            // Only reached while the hunt is still live — every exit
+            // above (Catch / EndHunt) hides the line.
+            SetHuntDistance("FISH — " + huntSpecies.DisplayName + " "
+                + Mathf.RoundToInt(dist).ToString("N0") + " m");
             // The beam is drawn in LateUpdate, once the flee offset
             // has landed on the fresh orbit position.
         }
@@ -773,6 +800,9 @@ namespace Groundfire
             huntTarget = null;
             fleeOffset = Vector3.zero;
             SetBeam(false);
+            // 2026-12-08 (build #275): hunt over — hide the
+            // hooked-fish distance line.
+            SetHuntDistance(null);
             nextFireTime = Time.time + HarpoonRechargeSeconds;
             // The caught fish is reeled in — out of the water for
             // two minutes, then it swims again.
@@ -852,6 +882,9 @@ namespace Groundfire
             Transform target = huntTarget;
             huntTarget = null;
             SetBeam(false);
+            // 2026-12-08 (build #275): hunt over — hide the
+            // hooked-fish distance line.
+            SetHuntDistance(null);
             nextFireTime = Time.time + HarpoonRechargeSeconds;
             if (!caught && target != null && fleeOffset.sqrMagnitude > 0.01f)
             {

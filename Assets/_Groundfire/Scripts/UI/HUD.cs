@@ -107,6 +107,10 @@ namespace Groundfire
         private Text crushText;
         private Text altText;
         private Text targetText;
+        // 2026-12-08 (build #275, Jesse): hooked-fish distance,
+        // written every frame by OceanFishing while a harpoon hunt
+        // runs — see SetHuntStatus below.
+        private Text huntText;
         // 2026-11-30 (Jesse): locked-NPC Shield / Armour / Hull
         // meters — same style as the player's SHIELD/HULL bars on
         // the drive panel. One row per pool; the shield / armour
@@ -1757,6 +1761,29 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-08 (build #275, Jesse): the hooked-fish distance,
+        /// written every frame by OceanFishing while a harpoon hunt
+        /// is running ("FISH — Anglerfish 87 m", metres to the hooked
+        /// fish, same "N0" + " m" format as the target-distance gauge).
+        /// Mirrors SetTargetStatus: pass null or empty to hide the line.
+        /// Never a toast — it updates live while the hunt runs.
+        /// </summary>
+        public void SetHuntStatus(string status)
+        {
+            if (huntText == null)
+            {
+                return;
+            }
+            if (string.IsNullOrEmpty(status))
+            {
+                huntText.gameObject.SetActive(false);
+                return;
+            }
+            huntText.text = status;
+            huntText.gameObject.SetActive(true);
+        }
+
+        /// <summary>
         /// §10 API. Objective line (tracked mission + distance). Written by
         /// ObjectiveMarker; MissionManager does not write it directly.
         /// </summary>
@@ -2493,6 +2520,35 @@ namespace Groundfire
             crushRect.anchoredPosition = new Vector2(0f, -268f);
             crushRect.sizeDelta = new Vector2(800f, 30f);
             crushText.gameObject.SetActive(false);
+
+            // 2026-12-08 (build #275, Jesse): hooked-fish distance,
+            // written every frame by OceanFishing while a harpoon
+            // hunt runs ("FISH — Anglerfish 87 m"). Slot: the free
+            // centre band under the RightStick and above the garage
+            // prompt — top -480..-510 (y 210..240 from the bottom),
+            // 320 wide (x 480..800). It clears the GoF3 RightStick
+            // (540..660, 290..410) by 50 px, the garage prompt
+            // (340..940, 163..193) by 17 px, the drive panel top
+            // (160) by 50 px, the target panel bottom (312) by
+            // 72 px, the crosshair bottom (332) by 92 px, the sonar
+            // panel (ends x 460) by 20 px and TASK (starts x 908)
+            // by 108 px. It overlaps the AIR / GROUND / SPACE
+            // radial row-2 rects (cy 250) — those are modal and
+            // UpdateManeuverButtons forces every radial closed on
+            // a mode change, so they are never open while diving
+            // (the only time a hunt runs); the WATER radials, the
+            // only ones openable while diving, sit at cy 430, 150 px
+            // clear. Longest string ("FISH — Goliath shrimp 150 m")
+            // is 267 px at 20 pt, so 320 holds it. Colour is the
+            // harpoon-beam pale blue.
+            huntText = CreateText(canvasObj.transform, "HuntStatus", string.Empty, 20,
+                new Color(0.6f, 0.9f, 1f, 1f), TextAnchor.MiddleCenter);
+            RectTransform huntRect = huntText.rectTransform;
+            huntRect.anchorMin = new Vector2(0.5f, 1f);
+            huntRect.anchorMax = new Vector2(0.5f, 1f);
+            huntRect.anchoredPosition = new Vector2(0f, -480f);
+            huntRect.sizeDelta = new Vector2(320f, 30f);
+            huntText.gameObject.SetActive(false);
 
             // 2026-11-30 (Jesse): locked-NPC meters — Shield /
             // Armour / Hull bars for the locked NPC (neutral or
