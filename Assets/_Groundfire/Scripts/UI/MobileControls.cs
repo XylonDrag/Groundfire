@@ -478,6 +478,17 @@ namespace Groundfire
         private Button wingmanSecureWaypointButton;
         private Button wingmanGunButton;
         private Text wingmanGunLabel;
+        // 2026-12-08 (build #263, Jesse): FORMATION row in the
+        // WINGMEN popup (§4.1 — the primary proposal, no new HUD
+        // button) + the formation picker popup it opens (7
+        // formations with one-line descriptions). The picker is a
+        // second modal (sortingOrder 122, above the WINGMEN popup's
+        // 121); tapping a formation sets it and returns to the
+        // WINGMEN popup. The row label shows the current formation.
+        private Button wingmanFormationRowButton;
+        private Text wingmanFormationRowLabel;
+        private GameObject formationPickerCanvasObj;
+        private GameObject formationPickerObj;
         private static readonly Color WingmanCmdIdleColor =
             new Color(0.12f, 0.14f, 0.18f, 0.80f);
         private static readonly Color WingmanCmdActiveColor =
@@ -4486,6 +4497,10 @@ namespace Groundfire
             {
                 wingmanPopupObj.SetActive(false);
             }
+            // The formation picker hangs off the WINGMEN popup —
+            // closing the popup closes the picker with it, so no
+            // orphan modal is left open over the HUD.
+            CloseFormationPicker();
         }
 
         /// <summary>2026-12-08 (build #262, Jesse): refreshes the
@@ -4516,6 +4531,15 @@ namespace Groundfire
             {
                 wingmanGunLabel.text = gun == WingmanGun.Laser
                     ? "Use EMP blaster" : "Use Laser";
+            }
+            // 2026-12-08 (build #263): the FORMATION row shows the
+            // current formation, so the player can see it at a
+            // glance — like the popup already shows the live wingman
+            // count and the current order.
+            if (wingmanFormationRowLabel != null)
+            {
+                wingmanFormationRowLabel.text = "FORMATION: "
+                    + WingmanManager.FormationName(WingmanManager.CurrentFormation);
             }
             // Highlight the current order's button (gold); the
             // other two stay dark. The gun button is an action,
@@ -4579,6 +4603,257 @@ namespace Groundfire
             WingmanManager.SetGun(WingmanManager.CurrentGun == WingmanGun.Laser
                 ? WingmanGun.EMP : WingmanGun.Laser);
             CloseWingmanPopup();
+        }
+
+        /// <summary>2026-12-08 (build #263, Jesse): tapping the
+        /// FORMATION row opens the formation picker (the second
+        /// modal). The WINGMEN popup stays open underneath — the
+        /// picker sits above it (sortingOrder 122 vs 121), and
+        /// picking a formation returns to the WINGMEN popup so the
+        /// player can also issue an order in the same visit.</summary>
+        private void OnFormationRowTapped()
+        {
+            AudioManager.PlayClick();
+            OpenFormationPicker();
+        }
+
+        private void OpenFormationPicker()
+        {
+            if (formationPickerObj == null)
+            {
+                if (formationPickerCanvasObj != null)
+                {
+                    Destroy(formationPickerCanvasObj);
+                    formationPickerCanvasObj = null;
+                }
+                try { BuildFormationPicker(); }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[MobileControls] BuildFormationPicker failed on demand: "
+                        + e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                }
+            }
+            if (formationPickerObj == null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("FORMATION unavailable", 1.5f);
+                }
+                return;
+            }
+            formationPickerObj.SetActive(true);
+            Debug.Log("[MobileControls] Formation picker opened");
+        }
+
+        private void CloseFormationPicker()
+        {
+            if (formationPickerObj != null)
+            {
+                formationPickerObj.SetActive(false);
+            }
+        }
+
+        /// <summary>2026-12-08 (build #263, Jesse): the formation
+        /// picker — the second modal, listing the 7 formations with
+        /// a one-line description each (design §2, from Jesse's
+        /// screenshots). Same modal shape as the WINGMEN popup (own
+        /// runtime canvas, dim fullscreen blocker, centred panel,
+        /// title, X — tap outside = close and return to the WINGMEN
+        /// popup). Panel 440x420, centred: title + 7 rows of 44 px
+        /// with 4 px gaps. Each row shows the formation name (15 pt)
+        /// and its description (12 pt, grey). Tapping a row sets
+        /// the formation (free, instant — §4.3) and returns to the
+        /// WINGMEN popup, refreshed so the FORMATION row shows the
+        /// new formation. Own canvas at sortingOrder 122 (WINGMEN
+        /// is 121), above the garage (100) and the hangar view (110).
+        /// Built hidden; OpenFormationPicker shows it.</summary>
+        private void BuildFormationPicker()
+        {
+            GameObject canvasGO = new GameObject("FormationPickerCanvas");
+            canvasGO.transform.SetParent(transform, false);
+            Canvas pickerCanvas = canvasGO.AddComponent<Canvas>();
+            pickerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            pickerCanvas.sortingOrder = 122;
+            CanvasScaler pickerScaler = canvasGO.AddComponent<CanvasScaler>();
+            pickerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            pickerScaler.referenceResolution = new Vector2(1280f, 720f);
+            pickerScaler.matchWidthOrHeight = 0.5f;
+            canvasGO.AddComponent<GraphicRaycaster>();
+            formationPickerCanvasObj = canvasGO;
+            try
+            {
+                formationPickerObj = new GameObject("FormationPicker");
+                formationPickerObj.transform.SetParent(canvasGO.transform, false);
+                RectTransform pickerRect = formationPickerObj.AddComponent<RectTransform>();
+                pickerRect.anchorMin = Vector2.zero;
+                pickerRect.anchorMax = Vector2.one;
+                pickerRect.offsetMin = Vector2.zero;
+                pickerRect.offsetMax = Vector2.zero;
+
+                // Dim blocker: taps outside the panel close the
+                // picker and return to the WINGMEN popup.
+                TryBuildChrome("FormationPicker blocker", () =>
+                {
+                    GameObject blockerObj = new GameObject("FormationPickerBlocker");
+                    blockerObj.transform.SetParent(formationPickerObj.transform, false);
+                    Image blockerImage = blockerObj.AddComponent<Image>();
+                    blockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                    RectTransform blockerRect = blockerObj.GetComponent<RectTransform>();
+                    blockerRect.anchorMin = Vector2.zero;
+                    blockerRect.anchorMax = Vector2.one;
+                    blockerRect.offsetMin = Vector2.zero;
+                    blockerRect.offsetMax = Vector2.zero;
+                    Button blockerButton = blockerObj.AddComponent<Button>();
+                    blockerButton.onClick.AddListener(CloseFormationPicker);
+                });
+
+                // Centred panel.
+                GameObject panelObj = new GameObject("FormationPickerPanel");
+                panelObj.transform.SetParent(formationPickerObj.transform, false);
+                Image panelImage = panelObj.AddComponent<Image>();
+                panelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+                RectTransform panelRect = panelObj.GetComponent<RectTransform>();
+                panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                panelRect.pivot = new Vector2(0.5f, 0.5f);
+                panelRect.sizeDelta = new Vector2(440f, 420f);
+                panelRect.anchoredPosition = Vector2.zero;
+
+                // Title.
+                TryBuildChrome("FormationPicker title", () =>
+                {
+                    Text titleText = CreateLabel(panelObj.transform, "FORMATION", 22);
+                    RectTransform titleRect = titleText.rectTransform;
+                    titleRect.anchorMin = new Vector2(0f, 1f);
+                    titleRect.anchorMax = new Vector2(1f, 1f);
+                    titleRect.pivot = new Vector2(0.5f, 1f);
+                    titleRect.anchoredPosition = new Vector2(0f, -14f);
+                    titleRect.sizeDelta = new Vector2(0f, 36f);
+                });
+
+                // X button, top-LEFT of the panel (the build #97
+                // DEST picker rule: the top row's WORLD MAP button
+                // sits where a top-right X would be).
+                TryBuildChrome("FormationPicker close button", () =>
+                {
+                    Button closeButton = CreatePickerCloseButton(panelObj.transform, "FormationPickerClose");
+                    RectTransform closeRect = closeButton.GetComponent<RectTransform>();
+                    closeRect.anchorMin = new Vector2(0f, 1f);
+                    closeRect.anchorMax = new Vector2(0f, 1f);
+                    closeRect.pivot = new Vector2(0f, 1f);
+                    closeRect.anchoredPosition = new Vector2(10f, -10f);
+                    closeButton.onClick.AddListener(CloseFormationPicker);
+                });
+
+                // The 7 formation rows, top to bottom in picker
+                // order: name (15 pt) + one-line description (12 pt,
+                // grey). Each row is a 420x44 strip, 4 px gaps; the
+                // first row starts 64 px below the panel top.
+                WingmanFormation[] formations = new WingmanFormation[]
+                {
+                    WingmanFormation.Fingertip,
+                    WingmanFormation.Route,
+                    WingmanFormation.Echelon,
+                    WingmanFormation.FightingWing,
+                    WingmanFormation.LineAbreast,
+                    WingmanFormation.FingerFour,
+                    WingmanFormation.MissingMan,
+                };
+                for (int i = 0; i < formations.Length; i++)
+                {
+                    WingmanFormation formation = formations[i];
+                    float y = -64f - i * 48f;
+                    Button rowButton = CreateFormationPickerRow(
+                        panelObj.transform, formation, y);
+                    WingmanFormation captured = formation;
+                    rowButton.onClick.AddListener(() => OnFormationPicked(captured));
+                }
+
+                formationPickerObj.SetActive(false);
+            }
+            catch (System.Exception)
+            {
+                if (formationPickerCanvasObj != null)
+                {
+                    Destroy(formationPickerCanvasObj);
+                    formationPickerCanvasObj = null;
+                }
+                formationPickerObj = null;
+                throw;
+            }
+        }
+
+        /// <summary>Builds one formation picker row — a 420x44
+        /// strip with the formation name (15 pt) on the first line
+        /// and its one-line description (12 pt, grey) on the second.
+        /// The current formation's row is highlighted gold (like the
+        /// WINGMEN popup's current-order highlight); the others are
+        /// dark. The row is rebuilt on every open (BuildFormationPicker
+        /// runs on demand when the picker is null), so the highlight
+        /// is always current.</summary>
+        private Button CreateFormationPickerRow(Transform parent, WingmanFormation formation,
+            float anchoredY)
+        {
+            GameObject go = new GameObject("FormationRow" + formation.ToString());
+            go.transform.SetParent(parent, false);
+            Image image = go.AddComponent<Image>();
+            bool isCurrent = formation == WingmanManager.CurrentFormation;
+            image.color = isCurrent ? WingmanCmdActiveColor : WingmanCmdIdleColor;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = isCurrent ? WingmanCmdActiveColor : WingmanCmdIdleColor;
+            colors.highlightedColor = new Color(0.25f, 0.28f, 0.34f, 0.85f);
+            colors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+            button.colors = colors;
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(420f, 44f);
+            rect.anchoredPosition = new Vector2(0f, anchoredY);
+            Text nameText = CreateLabel(go.transform,
+                WingmanManager.FormationName(formation), 15);
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0f, 1f);
+            nameRect.anchorMax = new Vector2(1f, 1f);
+            nameRect.pivot = new Vector2(0f, 1f);
+            nameRect.anchoredPosition = new Vector2(10f, -3f);
+            nameRect.sizeDelta = new Vector2(-20f, 22f);
+            nameText.alignment = TextAnchor.MiddleLeft;
+            Text descText = CreateLabel(go.transform,
+                WingmanManager.FormationDescription(formation), 12);
+            descText.color = new Color(0.65f, 0.68f, 0.72f, 1f);
+            RectTransform descRect = descText.rectTransform;
+            descRect.anchorMin = new Vector2(0f, 1f);
+            descRect.anchorMax = new Vector2(1f, 1f);
+            descRect.pivot = new Vector2(0f, 1f);
+            descRect.anchoredPosition = new Vector2(10f, -23f);
+            descRect.sizeDelta = new Vector2(-20f, 18f);
+            descText.alignment = TextAnchor.MiddleLeft;
+            return button;
+        }
+
+        /// <summary>2026-12-08 (build #263, Jesse): tapping a
+        /// formation sets it (free, instant — §4.3) and returns to
+        /// the WINGMEN popup, refreshed so the FORMATION row shows
+        /// the new formation. The squad reforms (§4.4) — wingmen
+        /// fly to their new slots. The picker is destroyed so the
+        /// next open rebuilds it with the new current-formation
+        /// highlight.</summary>
+        private void OnFormationPicked(WingmanFormation formation)
+        {
+            AudioManager.PlayClick();
+            WingmanManager.SetFormation(formation);
+            if (formationPickerCanvasObj != null)
+            {
+                Destroy(formationPickerCanvasObj);
+                formationPickerCanvasObj = null;
+            }
+            formationPickerObj = null;
+            RefreshWingmanPopup();
+            Debug.Log("[MobileControls] Formation picked: "
+                + WingmanManager.FormationName(formation));
         }
 
         /// <summary>Sets the SEC TOGGLE label to a secondary's
@@ -6743,19 +7018,22 @@ namespace Groundfire
         // scrollable row list and not a nested options menu: the
         // five GoF2 orders as a 2x2 grid (the gun row shows only
         // the switch-to action for the other gun, so four buttons
-        // are ever visible). Panel 440x300, centred: title +
-        // three live status lines (count / order / guns) + the
-        // grid. The panel is a modal like the DEST picker — while
-        // it is open the dim blocker swallows every touch, so no
-        // HUD button under it can be tapped (Jesse's rule: no
+        // are ever visible). Panel 440x350, centred but shifted
+        // down 25 px: title + three live status lines (count /
+        // order / guns) + the grid + a FORMATION row (build #263)
+        // at the bottom. The panel is a modal like the DEST picker
+        // — while it is open the dim blocker swallows every touch,
+        // so no HUD button under it can be tapped (Jesse's rule: no
         // button may cover up any other button — the DEST picker
         // is the same shape, and the check script does not model
         // modal panels, only their X / dialog buttons). The panel
-        // itself is the smallest that fits the grid + status lines,
-        // and its top edge (y 510) clears the WINGMEN button
-        // (bottom 522) by 12 px. Built hidden; OpenWingmanPopup
-        // shows it. Own canvas at sortingOrder 121 (DEST is 120),
-        // above the garage (100) and the hangar view (110).
+        // is the smallest that fits the grid + status lines + the
+        // FORMATION row, and its top edge (y 510) clears the WINGMEN
+        // button (bottom 522) by 12 px — the 350 height is balanced
+        // by the 25 px downward shift, so the top edge does not
+        // move. Built hidden; OpenWingmanPopup shows it. Own canvas
+        // at sortingOrder 121 (DEST is 120), above the garage (100)
+        // and the hangar view (110).
         private void BuildWingmanPopup()
         {
             GameObject canvasGO = new GameObject("WingmanPopupCanvas");
@@ -6797,7 +7075,8 @@ namespace Groundfire
                     blockerButton.onClick.AddListener(CloseWingmanPopup);
                 });
 
-                // Centred panel.
+                // Centred panel, shifted down 25 px so the 350 height
+                // keeps the top edge at y 510 (see the header comment).
                 GameObject panelObj = new GameObject("WingmanPopupPanel");
                 panelObj.transform.SetParent(wingmanPopupObj.transform, false);
                 Image panelImage = panelObj.AddComponent<Image>();
@@ -6806,8 +7085,8 @@ namespace Groundfire
                 panelRect.anchorMin = new Vector2(0.5f, 0.5f);
                 panelRect.anchorMax = new Vector2(0.5f, 0.5f);
                 panelRect.pivot = new Vector2(0.5f, 0.5f);
-                panelRect.sizeDelta = new Vector2(440f, 300f);
-                panelRect.anchoredPosition = Vector2.zero;
+                panelRect.sizeDelta = new Vector2(440f, 350f);
+                panelRect.anchoredPosition = new Vector2(0f, -25f);
 
                 // Title.
                 TryBuildChrome("WingmanPopup title", () =>
@@ -6889,6 +7168,25 @@ namespace Groundfire
                 wingmanGunLabel = wingmanGunButton.GetComponentInChildren<Text>();
                 wingmanGunButton.onClick.AddListener(OnWingmanGunTapped);
 
+                // 2026-12-08 (build #263, Jesse): FORMATION row —
+                // the 6th row of the WINGMEN popup (§4.1, the primary
+                // proposal: no new HUD button). A full-width strip
+                // (420x40) at the bottom of the panel; its label
+                // shows the current formation ("FORMATION: ROUTE")
+                // and tapping it opens the formation picker. The
+                // grid's bottom row ends at -112 (relative to the
+                // panel centre); the row runs -120 to -160, 8 px
+                // below it, 15 px above the panel's bottom edge.
+                wingmanFormationRowButton = CreateWingmanCommandButton(
+                    panelObj.transform, "WingmanCmdFormation",
+                    "FORMATION: ROUTE", new Vector2(0f, -140f));
+                RectTransform formationRowRect =
+                    wingmanFormationRowButton.GetComponent<RectTransform>();
+                formationRowRect.sizeDelta = new Vector2(420f, 40f);
+                wingmanFormationRowLabel =
+                    wingmanFormationRowButton.GetComponentInChildren<Text>();
+                wingmanFormationRowButton.onClick.AddListener(OnFormationRowTapped);
+
                 wingmanPopupObj.SetActive(false);
             }
             catch (System.Exception)
@@ -6909,6 +7207,8 @@ namespace Groundfire
                 wingmanSecureWaypointButton = null;
                 wingmanGunButton = null;
                 wingmanGunLabel = null;
+                wingmanFormationRowButton = null;
+                wingmanFormationRowLabel = null;
                 throw;
             }
         }

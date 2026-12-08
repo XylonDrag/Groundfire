@@ -4514,6 +4514,26 @@ namespace Groundfire
                     slotIndex, playerPos, playerTransform.forward, height);
             }
 
+            // Manoeuvre steering (#263, design §5–§6): when a
+            // manoeuvre is running and this wingman participates, it
+            // steers by the manoeuvre instead of the order /
+            // formation slot. Defensive manoeuvres beat offensive
+            // ones (the evaluation picks one at a time, §6.4). A
+            // non-participant (the rest of the squad during a weave
+            // or scissors) falls through to the normal order logic.
+            WingmanManoeuvre manoeuvre = WingmanManager.CurrentManoeuvre;
+            if (manoeuvre != WingmanManoeuvre.None
+                && WingmanManager.IsManoeuvreParticipant(this))
+            {
+                if (UpdateWingmanManoeuvre(dt, manoeuvre, playerPos, diving))
+                {
+                    return;
+                }
+                // Target gone between evaluations — fall through to
+                // the normal order logic; the evaluation clears the
+                // manoeuvre next cycle.
+            }
+
             // Secure next waypoint (GoF2): fly to the player's current
             // DEST / autopilot waypoint instead of the Formation slot
             // and attack hostiles nearby. No waypoint set = idle in
@@ -4530,6 +4550,30 @@ namespace Groundfire
                 {
                     slot = transform.position;
                 }
+            }
+
+            // Reforming (#263, §4.4): after a formation change, a
+            // wingman far from its new slot flies to the slot and
+            // does not attack — unless a hostile is within fire
+            // range, when it breaks off and fights (§5.5), then
+            // reforms when the fight ends.
+            float slotDist = Vector3.Distance(transform.position, slot);
+            if (WingmanManager.IsReforming(slotDist))
+            {
+                NpcAI closeHostile = NearestHostileInRange();
+                if (closeHostile != null)
+                {
+                    WingmanFiring(dt, HasLineOfSightTo(closeHostile.transform), closeHostile);
+                }
+                else if (wingmanIsSubmarine)
+                {
+                    MoveWaterToPoint(slot, chaseSpeed, dt);
+                }
+                else
+                {
+                    MoveAirToPoint(slot, chaseSpeed, dt);
+                }
+                return;
             }
 
             NpcAI target = PickWingmanTarget(dt);
@@ -4557,7 +4601,6 @@ namespace Groundfire
 
             // No target: hold Formation (chase speed to catch up
             // after a world change, cruise once in slot).
-            float slotDist = Vector3.Distance(transform.position, slot);
             float followSpeed = slotDist > 100f ? chaseSpeed : cruiseSpeed;
             if (wingmanIsSubmarine)
             {
@@ -4567,6 +4610,223 @@ namespace Groundfire
             {
                 MoveAirToPoint(slot, followSpeed, dt);
             }
+        }
+
+        /// <summary>Manoeuvre steering for one frame (#263, design
+        /// §5–§6). Returns true when the manoeuvre steered / fired
+        /// this frame; false when its target is gone (the caller
+        /// falls through to the normal order logic). Pincer and
+        /// Sandwich chase with an offset aim point (the two halves
+        /// approach from opposite sides / high and low); Bracket
+        /// holds ahead of the target's escape route; Thach Weave and
+        /// Scissors fly their crossing patterns across the player's
+        /// tail / around the player-chaser midpoint; Defensive Split
+        /// sends the free half after the attacker while the bait half
+        /// holds its split point. In every manoeuvre the wingman
+        /// fires only when its victim is within the 20 m fire range
+        /// (WingmanFiring) — the manoeuvre sets the approach, the
+        /// fire rules are unchanged.</summary>
+        private bool UpdateWingmanManoeuvre(float dt, WingmanManoeuvre manoeuvre,
+            Vector3 playerPos, bool diving)
+        {
+            NpcAI mTarget = WingmanManager.ManoeuvreTarget;
+            if (mTarget == null || mTarget.CurrentState == NpcState.Dead
+                || mTarget.transform == null)
+            {
+                return false;
+            }
+            int slotIndex = Wingman != null ? Wingman.rosterIndex : 0;
+            int group = WingmanManager.ManoeuvreGroup(slotIndex);
+            bool inAirOrSpace = playerController.IsFlying || JumpGateSystem.IsInSpace;
+            Vector3 targetPos = mTarget.transform.position;
+            float distToTarget = Vector3.Distance(transform.position, targetPos);
+
+            switch (manoeuvre)
+            {
+                case WingmanManoeuvre.Pincer:
+                {
+                    // §5.1: converge from opposite sides. The aim
+                    // point is offset to this half's side of the
+                    // target (perpendicular to the target's heading).
+                    Vector3 targetFwd = mTarget.transform.forward;
+                    Vector3 perp = Vector3.Cross(Vector3.up, targetFwd);
+                    if (perp.sqrMagnitude < 0.01f)
+                    {
+                        perp = Vector3.right;
+                    }
+                    perp.Normalize();
+                    float side = group == 0
+                        ? -WingmanManager.PincerLateralOffset
+                        : WingmanManager.PincerLateralOffset;
+                    Vector3 aim = SeparatedAimPoint(targetPos) + perp * side;
+                    return ChaseOrFireWingman(dt, aim, mTarget, distToTarget, diving);
+                }
+                case WingmanManoeuvre.Sandwich:
+                {
+                    // §5.3: split high and low — one half above the
+                    // target, one below. (In land/water the
+                    // evaluation degrades this to Pincer, so this
+                    // branch only runs in air/space.)
+                    float vert = group == 0
+                        ? WingmanManager.SandwichVerticalOffset
+                        : -WingmanManager.SandwichVerticalOffset;
+                    Vector3 aim = SeparatedAimPoint(targetPos) + Vector3.up * vert;
+                    return ChaseOrFireWingman(dt, aim, mTarget, distToTarget, diving);
+                }
+                case WingmanManoeuvre.Bracket:
+                {
+                    // §5.2: hold ahead of the target's escape route,
+                    // either side — do NOT chase. Fire only when the
+                    // target turns toward this group and comes into
+                    // range.
+                    Vector3 hold = WingmanManager.BracketHoldPoint(group, targetPos,
+                        mTarget.transform.forward);
+                    if (distToTarget <= AttackRange)
+                    {
+                        WingmanFiring(dt, HasLineOfSightTo(mTarget.transform), mTarget);
+                    }
+                    else
+                    {
+                        MoveToWingmanPoint(hold, diving, dt);
+                    }
+                    return true;
+                }
+                case WingmanManoeuvre.ThachWeave:
+                {
+                    // §6.1: weave across the player's tail. Fire
+                    // when the chaser is in range.
+                    Vector3 weavePoint = WingmanManager.WeavePoint(this, playerPos,
+                        playerTransform.forward, WingmanFormationHeight);
+                    if (distToTarget <= AttackRange)
+                    {
+                        WingmanFiring(dt, HasLineOfSightTo(mTarget.transform), mTarget);
+                    }
+                    else
+                    {
+                        MoveToWingmanPoint(weavePoint, diving, dt);
+                    }
+                    return true;
+                }
+                case WingmanManoeuvre.Scissors:
+                {
+                    // §6.2 (doctrine): crossing turns around the
+                    // midpoint between the player and the chaser.
+                    // Fire when the chaser is in range.
+                    Vector3 scissorsPoint = WingmanManager.ScissorsPoint(this,
+                        playerPos, targetPos);
+                    if (distToTarget <= AttackRange)
+                    {
+                        WingmanFiring(dt, HasLineOfSightTo(mTarget.transform), mTarget);
+                    }
+                    else
+                    {
+                        MoveToWingmanPoint(scissorsPoint, diving, dt);
+                    }
+                    return true;
+                }
+                case WingmanManoeuvre.DefensiveSplit:
+                {
+                    // §6.3 (doctrine): the free half turns and
+                    // attacks the attacker from behind; the bait half
+                    // holds its split point and fires only if the
+                    // attacker comes into range.
+                    if (WingmanManager.IsSplitFreeGroup(slotIndex))
+                    {
+                        return ChaseOrFireWingman(dt, SeparatedAimPoint(targetPos),
+                            mTarget, distToTarget, diving);
+                    }
+                    Vector3 splitPoint = WingmanManager.SplitPointForGroup(group,
+                        playerPos, playerTransform.forward, inAirOrSpace);
+                    if (distToTarget <= AttackRange)
+                    {
+                        WingmanFiring(dt, HasLineOfSightTo(mTarget.transform), mTarget);
+                    }
+                    else
+                    {
+                        MoveToWingmanPoint(splitPoint, diving, dt);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Chase an aim point and fire when the victim is
+        /// in range — the Pincer / Sandwich / Defensive Split
+        /// free-group shape. Returns true (the frame is handled).</summary>
+        private bool ChaseOrFireWingman(float dt, Vector3 aim, NpcAI victim,
+            float distToVictim, bool diving)
+        {
+            if (distToVictim > AttackRange)
+            {
+                MoveToWingmanPoint(aim, diving, dt);
+            }
+            else
+            {
+                WingmanFiring(dt, HasLineOfSightTo(victim.transform), victim);
+            }
+            return true;
+        }
+
+        /// <summary>Move to a manoeuvre point, water or air as
+        /// appropriate. A submarine wingman cannot fly: diving, it
+        /// holds the point's x/z at the player's depth (+4 m, as in
+        /// the formation slot); in the air, it holds at the surface
+        /// under the point. Chase speed far away, cruise close in.</summary>
+        private void MoveToWingmanPoint(Vector3 point, bool diving, float dt)
+        {
+            Vector3 p = point;
+            if (wingmanIsSubmarine)
+            {
+                if (diving)
+                {
+                    p = new Vector3(p.x, playerTransform.position.y + 4f, p.z);
+                }
+                else
+                {
+                    p = new Vector3(p.x, OceanBuilder.WaterY - 2f, p.z);
+                }
+                float waterDist = Vector3.Distance(transform.position, p);
+                MoveWaterToPoint(p, waterDist > 100f ? chaseSpeed : cruiseSpeed, dt);
+                return;
+            }
+            float dist = Vector3.Distance(transform.position, p);
+            MoveAirToPoint(p, dist > 100f ? chaseSpeed : cruiseSpeed, dt);
+        }
+
+        /// <summary>The nearest hostile within this wingman's fire
+        /// range (for reforming, §4.4 — a reforming wingman does not
+        /// chase, but breaks off and fights when a hostile is close
+        /// enough to shoot it). Wingmen and dead NPCs are never
+        /// targets.</summary>
+        private NpcAI NearestHostileInRange()
+        {
+            NpcAI best = null;
+            float bestSq = AttackRange * AttackRange;
+            List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
+            for (int i = 0; i < live.Count; i++)
+            {
+                NpcAI npc = live[i];
+                if (npc == null || npc == this || npc.IsWingman)
+                {
+                    continue;
+                }
+                if (npc.CurrentState == NpcState.Dead || !npc.IsHostile)
+                {
+                    continue;
+                }
+                if (npc.transform == null)
+                {
+                    continue;
+                }
+                float dSq = (npc.transform.position - transform.position).sqrMagnitude;
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    best = npc;
+                }
+            }
+            return best;
         }
 
         /// <summary>Ordered target for this frame (design §4.3).
@@ -4601,6 +4861,14 @@ namespace Groundfire
             wingmanScanTimer = WingmanScanInterval;
             wingmanTarget = null;
             float bestSq = WingmanScanRange * WingmanScanRange;
+            // Tail-watch (#263, §7, PROPOSAL): wingmen prioritize
+            // hostiles in the player's rear cone (±45° of the tail,
+            // within 300 m) — "covers the lead's tail". This does
+            // not override an explicit order (Attack my target reads
+            // the lock above); it applies here, under Fire at will /
+            // Secure next waypoint.
+            NpcAI bestRear = null;
+            float bestRearSq = 300f * 300f;
             List<NpcAI> live = NpcSpawner.GetAllLiveNpcs();
             for (int i = 0; i < live.Count; i++)
             {
@@ -4619,6 +4887,30 @@ namespace Groundfire
                     bestSq = dSq;
                     wingmanTarget = npc;
                 }
+                if (playerTransform != null && npc.transform != null)
+                {
+                    Vector3 toNpc = npc.transform.position - playerTransform.position;
+                    float rearSq = toNpc.sqrMagnitude;
+                    if (rearSq < bestRearSq)
+                    {
+                        Vector3 flatFwd = playerTransform.forward;
+                        flatFwd.y = 0f;
+                        if (flatFwd.sqrMagnitude >= 0.01f)
+                        {
+                            flatFwd.Normalize();
+                            float dot = Vector3.Dot(toNpc / Mathf.Sqrt(rearSq), -flatFwd);
+                            if (dot > 0.7071f)
+                            {
+                                bestRearSq = rearSq;
+                                bestRear = npc;
+                            }
+                        }
+                    }
+                }
+            }
+            if (bestRear != null)
+            {
+                wingmanTarget = bestRear;
             }
             return wingmanTarget;
         }
