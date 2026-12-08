@@ -490,6 +490,25 @@ namespace Groundfire
             {
                 return h;
             }
+            // 2026-12-07 (build #249 — Jesse: "Why is the ground
+            // ocean?"): the ground under the space dock stays LAND.
+            // The widened #246 ocean band reaches x 9200, covering
+            // the space-box footprint (local x 7000..9000,
+            // z -1000..1000), and OceanCarve used to drop it to the
+            // -30000 m seabed. No carve here — and the height is
+            // lifted to SpaceDockGroundMinY, because the raw terrain
+            // dips to -22.65 m there (the dock centre itself is
+            // -9.81 m), so the uncarved ground would be a basin
+            // below WaterY. The seabed band samples SampleHeight,
+            // so it rises to this plateau too — dry ground under
+            // the dock, with the water/lava bands built around it.
+            if (x >= OceanBuilder.SpaceDockGroundMinX
+                && x <= OceanBuilder.SpaceDockGroundMaxX
+                && z >= OceanBuilder.SpaceDockGroundMinZ
+                && z <= OceanBuilder.SpaceDockGroundMaxZ)
+            {
+                return Mathf.Max(h, OceanBuilder.SpaceDockGroundMinY);
+            }
             // Distance outside the land rect, per axis (0 inside).
             float dx = Mathf.Max(WorldData.LandMinX - x, 0f, x - WorldData.LandMaxX);
             float dz = Mathf.Max(WorldData.LandMinZ - z, 0f, z - WorldData.LandMaxZ);

@@ -39,10 +39,13 @@
 //     Jesse: "Increase the ocean areas 5 times as large"): the
 //     ocean covers the whole rect outside the land rect
 //     (x -9200..9200, z -6900..9200), 6200 m out from every
-//     shore — four water quads (south, north, west, east), each
-//     shore edge tucked 5 m under its beach, and four seabed
-//     meshes starting at the terrain edge. The 5x is by area:
-//     old ocean 54,800,000 m^2, new 274,040,000 m^2 = 5.0007x.
+//     shore — eight water quads (south and east split in three
+//     around the space-dock footprint, build #249; north and west
+//     whole), each shore edge tucked 5 m under its beach, and four
+//     seabed meshes starting at the terrain edge. The 5x is by area:
+//     old ocean 54,800,000 m^2, new 270,050,000 m^2 = 4.928x
+//     (build #249: the 2000x2000 m dock footprint is land, not
+//     water — 3,990,000 m^2 of water removed).
 //     The playable limits are 20 m inside the ocean rect
 //     (x ±9180, z -6880..9180). Mars keeps the old rect
 //     (WorldData.MarsOcean*) — no ocean, no expansion there.
@@ -74,9 +77,11 @@
 //     after DayNightCycle's Update, so it wins while submerged and
 //     the cycle's values stand again on exit). The water plane is
 //     double-sided so it reads as the surface from below.
-//   * The water plane is four quads at y -1 (one per side), URP
+//   * The water plane is eight quads at y -1 (south and east
+//     split in three around the space-dock footprint, build #249;
+//     north and west whole), URP
 //     Lit deep blue, low metallic, high smoothness (sun glints for
-//     free), with a subtle scrolling noise base map. 4 draw calls,
+//     free), with a subtle scrolling noise base map. 8 draw calls,
 //     one shared material. Each shore edge sits 5 m out, tucked
 //     under its beach slope (the berm keeps the beach there above
 //     -1 m — a -650 south edge once showed ponds on land where
@@ -107,8 +112,9 @@
 //     at the water station (HangarEnvironment.Underwater — see
 //     UpdateEnvironment below + HangarView.ApplyEnvironmentLighting).
 //
-// Costs: ocean plane 4 draw calls (one quad per side, shared
-// material) + seabed 4 draw calls; bridge deck + glow + rails ~4;
+// Costs: ocean plane 8 draw calls (south/east split in three
+// around the dock footprint, build #249; shared material) + seabed
+// 4 draw calls; bridge deck + glow + rails ~4;
 // rig ~20 (13 real-model instances + deck/legs/platform/neon/
 // beacons/flame ball); sky station ~7; water station ~6; underwater
 // fog override is 1 LateUpdate with a few property sets; water
@@ -614,6 +620,25 @@ namespace Groundfire
         public const float MarsOceanWestLimit = -4980f;
         public const float MarsOceanEastLimit = 4980f;
 
+        // 2026-12-07 (build #249 — Jesse: "Why is the ground
+        // ocean?"): the space-box footprint under each space dock,
+        // LOCAL coords (the dock is at local x 8000 =
+        // JumpGateSystem.SpaceCenterX, ± SpaceHalfExtent 1000,
+        // z ±1000 — the same rect for Terran, Vossk and Void,
+        // because every world's dock is at local x 8000). This
+        // rect stays LAND, not ocean/lava: OceanCarve does not
+        // carve it, and the water/lava bands are built around it.
+        // The ground there is lifted to at least
+        // SpaceDockGroundMinY, because the raw terrain dips to
+        // -22.65 m there (46.9% of it below WaterY; the dock
+        // centre itself is -9.81 m) — skipping the carve alone
+        // would leave a dry basin below the waterline, not land.
+        public const float SpaceDockGroundMinX = 7000f;
+        public const float SpaceDockGroundMaxX = 9000f;
+        public const float SpaceDockGroundMinZ = -1000f;
+        public const float SpaceDockGroundMaxZ = 1000f;
+        public const float SpaceDockGroundMinY = 2f;
+
         // Trench: centreline x, z range, half-width, floor depths.
         public const float TrenchX = -150f;
         public const float TrenchZNorth = -720f;
@@ -996,10 +1021,24 @@ namespace Groundfire
             mat.mainTextureScale = new Vector2(40f, 40f);
             lavaMaterialVoid = mat;
 
-            BuildWaterBand("LavaSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            // 2026-12-07 (build #249 — Jesse: "Why is the ground
+            // ocean?"): the Void space-dock footprint (world x
+            // 47000..49000, z -1000..1000) stays LAND, not lava —
+            // same split as the water bands (South and East are the
+            // two that touch it; North and West never reach it).
+            // 8 lava quads (was 4); the seabed is unchanged (it
+            // samples SampleHeight, so it rises to the dock
+            // plateau too).
+            float dockMinX = SpaceDockGroundMinX + offsetX;
+            float dockMaxX = SpaceDockGroundMaxX + offsetX;
+            BuildWaterBand("LavaSouthDockW" + nameSuffix, WorldData.OceanMinX + offsetX, dockMinX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("LavaSouthDockE" + nameSuffix, dockMaxX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("LavaSouthDockS" + nameSuffix, dockMinX, dockMaxX, OceanSouthEdge, SpaceDockGroundMinZ, mat);
             BuildWaterBand("LavaNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3005f, WorldData.OceanMaxZ, mat);
             BuildWaterBand("LavaWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
-            BuildWaterBand("LavaEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("LavaEastDockW" + nameSuffix, 3005f + offsetX, dockMinX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("LavaEastDockE" + nameSuffix, dockMaxX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("LavaEastDockN" + nameSuffix, dockMinX, dockMaxX, SpaceDockGroundMaxZ, WorldData.LandMaxZ, mat);
         }
 
         // ------------------------------------------------------------------
@@ -1230,10 +1269,11 @@ namespace Groundfire
         // ------------------------------------------------------------------
         // Ocean water
         // ------------------------------------------------------------------
-        // 2026-11-30 (Jesse: ocean on all sides): FOUR water
-        // quads, one per side of the land rect, at y -1 — same
-        // material / scroll / double-sided setup as the old single
-        // south quad, 4 draw calls total. Each band's shore edge is
+        // 2026-11-30 (Jesse: ocean on all sides): EIGHT water
+        // quads at y -1 — south and east split in three around the
+        // space-dock footprint (build #249), north and west whole —
+        // same material / scroll / double-sided setup as the old
+        // single south quad, 8 draw calls total. Each band's shore edge is
         // tucked 5 m under its beach slope, like the old -705 edge
         // (the berm keeps the beach there at +0.8 m or higher
         // everywhere, so the plane's edge never shows; a -650 edge
@@ -1301,10 +1341,29 @@ namespace Groundfire
                 waterMaterialVossk = mat;
             }
 
-            BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            // 2026-12-07 (build #249 — Jesse: "Why is the ground
+            // ocean?"): the space-dock footprint (world x
+            // 7000+offsetX..9000+offsetX, z -1000..1000) stays LAND,
+            // so no water quad covers it. The South and East bands
+            // are the two that touch it, so each is built as three
+            // quads tiled around it (west / east / south of it for
+            // South; west / east / north of it for East); North and
+            // West never reach it. The 5 m beach strip z -705..-700
+            // already has no water, so the South split stops at
+            // -705 and the East split starts at -700 — no gap and
+            // no overlap at the seam. 8 water quads per world now
+            // (was 4); the seabed is unchanged (it samples
+            // SampleHeight, so it rises to the dock plateau too).
+            float dockMinX = SpaceDockGroundMinX + offsetX;
+            float dockMaxX = SpaceDockGroundMaxX + offsetX;
+            BuildWaterBand("OceanSouthDockW" + nameSuffix, WorldData.OceanMinX + offsetX, dockMinX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("OceanSouthDockE" + nameSuffix, dockMaxX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
+            BuildWaterBand("OceanSouthDockS" + nameSuffix, dockMinX, dockMaxX, OceanSouthEdge, SpaceDockGroundMinZ, mat);
             BuildWaterBand("OceanNorth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, 3005f, WorldData.OceanMaxZ, mat);
             BuildWaterBand("OceanWest" + nameSuffix, WorldData.OceanMinX + offsetX, -3005f + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
-            BuildWaterBand("OceanEast" + nameSuffix, 3005f + offsetX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("OceanEastDockW" + nameSuffix, 3005f + offsetX, dockMinX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("OceanEastDockE" + nameSuffix, dockMaxX, WorldData.OceanMaxX + offsetX, WorldData.LandMinZ, WorldData.LandMaxZ, mat);
+            BuildWaterBand("OceanEastDockN" + nameSuffix, dockMinX, dockMaxX, SpaceDockGroundMaxZ, WorldData.LandMaxZ, mat);
         }
 
         // One water quad over (xMin..xMax, zMin..zMax) at WaterY.
