@@ -577,6 +577,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Vossk, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Vossk, WorldId.Occular);
             BuildInterWorldGate(WorldId.Vossk, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Vossk, WorldId.Kaamo);
             BuildDockZone(WorldId.Vossk);
             SpaceTraffic.EnsureVossk();
             SpaceAsteroids.EnsureVossk();
@@ -675,6 +676,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Void, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Void, WorldId.Occular);
             BuildInterWorldGate(WorldId.Void, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Void, WorldId.Kaamo);
             BuildDockZone(WorldId.Void);
             StationDockEnvironment.EnsureVoid();
         }
@@ -757,6 +759,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Mars, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Mars, WorldId.Occular);
             BuildInterWorldGate(WorldId.Mars, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Mars, WorldId.Kaamo);
             BuildDockZone(WorldId.Mars);
             SpaceTraffic.EnsureMars();
             SpaceAsteroids.EnsureMars();
@@ -831,6 +834,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.Occular);
             BuildInterWorldGate(WorldId.Nivelian, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Nivelian, WorldId.Kaamo);
             BuildDockZone(WorldId.Nivelian);
             SpaceTraffic.EnsureNivelian();
             SpaceAsteroids.EnsureNivelian();
@@ -882,6 +886,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Midorian, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Midorian, WorldId.Occular);
             BuildInterWorldGate(WorldId.Midorian, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Midorian, WorldId.Kaamo);
             BuildDockZone(WorldId.Midorian);
             SpaceTraffic.EnsureMidorian();
             SpaceAsteroids.EnsureMidorian();
@@ -933,6 +938,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Pirate, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Pirate, WorldId.Occular);
             BuildInterWorldGate(WorldId.Pirate, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Pirate, WorldId.Kaamo);
             BuildDockZone(WorldId.Pirate);
             SpaceTraffic.EnsurePirate();
             SpaceAsteroids.EnsurePirate();
@@ -985,6 +991,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Octopod, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Octopod, WorldId.Occular);
             BuildInterWorldGate(WorldId.Octopod, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Octopod, WorldId.Kaamo);
             BuildDockZone(WorldId.Octopod);
             SpaceTraffic.EnsureOctopod();
             SpaceAsteroids.EnsureOctopod();
@@ -1037,6 +1044,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Grey, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Grey, WorldId.Occular);
             BuildInterWorldGate(WorldId.Grey, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Grey, WorldId.Kaamo);
             BuildDockZone(WorldId.Grey);
             SpaceTraffic.EnsureGrey();
             SpaceAsteroids.EnsureGrey();
@@ -1089,6 +1097,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.Occular);
             BuildInterWorldGate(WorldId.Bobolian, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Bobolian, WorldId.Kaamo);
             BuildDockZone(WorldId.Bobolian);
             SpaceTraffic.EnsureBobolian();
             SpaceAsteroids.EnsureBobolian();
@@ -1141,6 +1150,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Ceti, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Ceti, WorldId.Occular);
             BuildInterWorldGate(WorldId.Ceti, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Ceti, WorldId.Kaamo);
             BuildDockZone(WorldId.Ceti);
             SpaceTraffic.EnsureCeti();
             SpaceAsteroids.EnsureCeti();
@@ -1193,6 +1203,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Leonid, WorldId.Ceti);
             BuildInterWorldGate(WorldId.Leonid, WorldId.Occular);
             BuildInterWorldGate(WorldId.Leonid, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Leonid, WorldId.Kaamo);
             BuildDockZone(WorldId.Leonid);
             SpaceTraffic.EnsureLeonid();
             SpaceAsteroids.EnsureLeonid();
@@ -1245,6 +1256,7 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Occular, WorldId.Ceti);
             BuildInterWorldGate(WorldId.Occular, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Occular, WorldId.OldOnes);
+            BuildInterWorldGate(WorldId.Occular, WorldId.Kaamo);
             BuildDockZone(WorldId.Occular);
             SpaceTraffic.EnsureOccular();
             SpaceAsteroids.EnsureOccular();
@@ -1301,6 +1313,59 @@ namespace Groundfire
             SpaceTraffic.EnsureOldOnes();
             SpaceAsteroids.EnsureOldOnes();
             StationDockEnvironment.EnsureOldOnes();
+        }
+
+        // 2026-12-08 (build #264): the Kaamo world's space zone —
+        // star shell, nebula shell, planet, Kaamo Club station
+        // (see BuildStation — the real GoF2 Kaamo Club mesh,
+        // base + emissive only, no lights_add), return gate, the
+        // fourteen inter-world rings (one per other world), dock
+        // zone, space traffic + asteroids (Terran template).
+        // DELIBERATELY OMITTED: no moon, no space creatures —
+        // same as #257/#260.
+        private static bool s_kaamoBuilt;
+
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[SpaceEnvironment] EnsureKaamo called before Ensure — building the Terran environment first.");
+                Ensure();
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildKaamo();
+            s_kaamoBuilt = true;
+        }
+
+        private void BuildKaamo()
+        {
+            BuildStarShell(WorldId.Kaamo);
+            BuildNebulaShell(WorldId.Kaamo);
+            BuildPlanet(WorldId.Kaamo);
+            BuildStation(WorldId.Kaamo);
+            BuildReturnGate(WorldId.Kaamo);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Terran);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Vossk);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Void);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Mars);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Nivelian);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Midorian);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Pirate);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Octopod);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Grey);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Bobolian);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Ceti);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Leonid);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.Occular);
+            BuildInterWorldGate(WorldId.Kaamo, WorldId.OldOnes);
+            BuildDockZone(WorldId.Kaamo);
+            SpaceTraffic.EnsureKaamo();
+            SpaceAsteroids.EnsureKaamo();
+            StationDockEnvironment.EnsureKaamo();
         }
 
         private void Awake()
@@ -1361,6 +1426,10 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.Terran, WorldId.Leonid);
             BuildInterWorldGate(WorldId.Terran, WorldId.Occular);
             BuildInterWorldGate(WorldId.Terran, WorldId.OldOnes);
+            // 2026-12-08 (build #264): Terran's FOURTEENTH
+            // inter-world ring — the ring for the Terran<->Kaamo
+            // link, same shape as the earlier rings.
+            BuildInterWorldGate(WorldId.Terran, WorldId.Kaamo);
             BuildDockZone(WorldId.Terran);
             gameObject.AddComponent<SpaceTraffic>();
             gameObject.AddComponent<SpaceAsteroids>();
@@ -1384,7 +1453,7 @@ namespace Groundfire
 
         private void BuildStarShell(WorldId world)
         {
-            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : world == WorldId.Octopod ? "StarShellOctopod" : world == WorldId.Grey ? "StarShellGrey" : world == WorldId.Bobolian ? "StarShellBobolian" : world == WorldId.Ceti ? "StarShellCeti" : world == WorldId.Leonid ? "StarShellLeonid" : world == WorldId.Occular ? "StarShellOccular" : world == WorldId.OldOnes ? "StarShellOldOnes" : "StarShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "StarShellVoid" : world == WorldId.Vossk ? "StarShellVossk" : world == WorldId.Mars ? "StarShellMars" : world == WorldId.Nivelian ? "StarShellNivelian" : world == WorldId.Midorian ? "StarShellMidorian" : world == WorldId.Pirate ? "StarShellPirate" : world == WorldId.Octopod ? "StarShellOctopod" : world == WorldId.Grey ? "StarShellGrey" : world == WorldId.Bobolian ? "StarShellBobolian" : world == WorldId.Ceti ? "StarShellCeti" : world == WorldId.Leonid ? "StarShellLeonid" : world == WorldId.Occular ? "StarShellOccular" : world == WorldId.OldOnes ? "StarShellOldOnes" : world == WorldId.Kaamo ? "StarShellKaamo" : "StarShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = JumpGateSystem.StationPositionFor(world);
             System.Random rng = new System.Random(4242);
@@ -1608,6 +1677,16 @@ namespace Groundfire
                 p.bright = new Color(0.65f, 0.18f, 0.90f);
                 p.hot = new Color(0.90f, 0.40f, 1.00f);
             }
+            // 2026-12-08 (build #264): Kaamo nebula — dark red
+            // (design #264 §7: the dark-red sky/space, #7A0C14).
+            else if (world == WorldId.Kaamo)
+            {
+                p.floorCol = new Color(0.06f, 0.01f, 0.01f);
+                p.baseCol = new Color(0.20f, 0.03f, 0.04f);
+                p.mid = new Color(0.38f, 0.06f, 0.08f);
+                p.bright = new Color(0.70f, 0.12f, 0.15f);
+                p.hot = new Color(1.00f, 0.30f, 0.35f);
+            }
             else
             {
                 p.floorCol = new Color(0.00f, 0.03f, 0.07f);
@@ -1682,7 +1761,7 @@ namespace Groundfire
                 return;
             }
             Vector3 station = JumpGateSystem.StationPositionFor(world);
-            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : world == WorldId.Octopod ? "NebulaShellOctopod" : world == WorldId.Grey ? "NebulaShellGrey" : world == WorldId.Bobolian ? "NebulaShellBobolian" : world == WorldId.Ceti ? "NebulaShellCeti" : world == WorldId.Leonid ? "NebulaShellLeonid" : world == WorldId.Occular ? "NebulaShellOccular" : world == WorldId.OldOnes ? "NebulaShellOldOnes" : "NebulaShell");
+            GameObject shell = new GameObject(world == WorldId.Void ? "NebulaShellVoid" : world == WorldId.Vossk ? "NebulaShellVossk" : world == WorldId.Mars ? "NebulaShellMars" : world == WorldId.Nivelian ? "NebulaShellNivelian" : world == WorldId.Midorian ? "NebulaShellMidorian" : world == WorldId.Pirate ? "NebulaShellPirate" : world == WorldId.Octopod ? "NebulaShellOctopod" : world == WorldId.Grey ? "NebulaShellGrey" : world == WorldId.Bobolian ? "NebulaShellBobolian" : world == WorldId.Ceti ? "NebulaShellCeti" : world == WorldId.Leonid ? "NebulaShellLeonid" : world == WorldId.Occular ? "NebulaShellOccular" : world == WorldId.OldOnes ? "NebulaShellOldOnes" : world == WorldId.Kaamo ? "NebulaShellKaamo" : "NebulaShell");
             shell.transform.SetParent(transform, false);
             shell.transform.position = station;
             Mesh mesh = BuildSphereMesh(NebulaShellRadius, 48, 24);
@@ -1808,6 +1887,12 @@ namespace Groundfire
                 WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightOldOnes", 239450f, 257450f);
             BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
                 WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimOldOnes", 239450f, 257450f);
+            // 2026-12-08 (build #264): one more gap — Old Ones<->Kaamo (259450..277450), same recipe, so the
+            // 18,000 m between the Old Ones and Kaamo space boxes is not a featureless black stretch either.
+            BuildCorridorStarTier(parent.transform, rng, 80, 14f, 24f,
+                WorldMaterials.GetEmissive(new Color(2.5f, 2.5f, 2.5f), false), "CorridorStarsBrightKaamo", 259450f, 277450f);
+            BuildCorridorStarTier(parent.transform, rng, 160, 8f, 14f,
+                WorldMaterials.GetEmissive(new Color(0.7f, 0.75f, 0.9f), false), "CorridorStarsDimKaamo", 259450f, 277450f);
         }
 
         private void BuildCorridorStarTier(Transform parent, System.Random rng, int count, float minSize, float maxSize, Material mat, string name, float minX, float maxX)
@@ -1880,7 +1965,7 @@ namespace Groundfire
             // Surface: UV sphere, 48 x 24 segments, procedural
             // texture (ocean blue, green/brown continents, white
             // polar ice + cloud swirls baked into the albedo).
-            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : world == WorldId.Octopod ? "PlanetOctopod" : world == WorldId.Grey ? "PlanetGrey" : world == WorldId.Bobolian ? "PlanetBobolian" : world == WorldId.Ceti ? "PlanetCeti" : world == WorldId.Leonid ? "PlanetLeonid" : world == WorldId.Occular ? "PlanetOccular" : world == WorldId.OldOnes ? "PlanetOldOnes" : "Planet");
+            GameObject planet = new GameObject(world == WorldId.Void ? "PlanetVoid" : world == WorldId.Vossk ? "PlanetVossk" : world == WorldId.Mars ? "PlanetMars" : world == WorldId.Nivelian ? "PlanetNivelian" : world == WorldId.Midorian ? "PlanetMidorian" : world == WorldId.Pirate ? "PlanetPirate" : world == WorldId.Octopod ? "PlanetOctopod" : world == WorldId.Grey ? "PlanetGrey" : world == WorldId.Bobolian ? "PlanetBobolian" : world == WorldId.Ceti ? "PlanetCeti" : world == WorldId.Leonid ? "PlanetLeonid" : world == WorldId.Occular ? "PlanetOccular" : world == WorldId.OldOnes ? "PlanetOldOnes" : world == WorldId.Kaamo ? "PlanetKaamo" : "Planet");
             planet.transform.position = centre;
             MeshFilter mf = planet.AddComponent<MeshFilter>();
             mf.sharedMesh = BuildSphereMesh(PlanetRadius, 48, 24);
@@ -1914,7 +1999,7 @@ namespace Groundfire
             // cyan in Terran, green in Vossk. Double-sided, no
             // depth write (the planet shows through; the shell
             // just tints the limb).
-            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : world == WorldId.Octopod ? "PlanetAtmosphereOctopod" : world == WorldId.Grey ? "PlanetAtmosphereGrey" : world == WorldId.Bobolian ? "PlanetAtmosphereBobolian" : world == WorldId.Ceti ? "PlanetAtmosphereCeti" : world == WorldId.Leonid ? "PlanetAtmosphereLeonid" : world == WorldId.Occular ? "PlanetAtmosphereOccular" : world == WorldId.OldOnes ? "PlanetAtmosphereOldOnes" : "PlanetAtmosphere");
+            GameObject atmo = new GameObject(world == WorldId.Void ? "PlanetAtmosphereVoid" : world == WorldId.Vossk ? "PlanetAtmosphereVossk" : world == WorldId.Mars ? "PlanetAtmosphereMars" : world == WorldId.Nivelian ? "PlanetAtmosphereNivelian" : world == WorldId.Midorian ? "PlanetAtmosphereMidorian" : world == WorldId.Pirate ? "PlanetAtmospherePirate" : world == WorldId.Octopod ? "PlanetAtmosphereOctopod" : world == WorldId.Grey ? "PlanetAtmosphereGrey" : world == WorldId.Bobolian ? "PlanetAtmosphereBobolian" : world == WorldId.Ceti ? "PlanetAtmosphereCeti" : world == WorldId.Leonid ? "PlanetAtmosphereLeonid" : world == WorldId.Occular ? "PlanetAtmosphereOccular" : world == WorldId.OldOnes ? "PlanetAtmosphereOldOnes" : world == WorldId.Kaamo ? "PlanetAtmosphereKaamo" : "PlanetAtmosphere");
             atmo.transform.position = centre;
             MeshFilter amf = atmo.AddComponent<MeshFilter>();
             amf.sharedMesh = BuildSphereMesh(AtmosphereRadius, 48, 24);
@@ -1961,10 +2046,14 @@ namespace Groundfire
             // for the seven new worlds too — Octopod teal, Grey
             // grey, Bobolian violet, Ceti orange, Leonid gold,
             // Occular lime, Old Ones magenta (design #260 §7).
-            Color ocean = world == WorldId.Nivelian ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Octopod ? new Color(0.02f, 0.35f, 0.40f) : world == WorldId.Grey ? new Color(0.30f, 0.32f, 0.35f) : world == WorldId.Bobolian ? new Color(0.20f, 0.12f, 0.55f) : world == WorldId.Ceti ? new Color(0.55f, 0.30f, 0.05f) : world == WorldId.Leonid ? new Color(0.55f, 0.45f, 0.08f) : world == WorldId.Occular ? new Color(0.30f, 0.50f, 0.05f) : world == WorldId.OldOnes ? new Color(0.45f, 0.10f, 0.55f) : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
-            Color land = world == WorldId.Nivelian ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Octopod ? new Color(0.10f, 0.45f, 0.42f) : world == WorldId.Grey ? new Color(0.45f, 0.45f, 0.45f) : world == WorldId.Bobolian ? new Color(0.35f, 0.25f, 0.55f) : world == WorldId.Ceti ? new Color(0.60f, 0.40f, 0.15f) : world == WorldId.Leonid ? new Color(0.60f, 0.50f, 0.15f) : world == WorldId.Occular ? new Color(0.40f, 0.55f, 0.12f) : world == WorldId.OldOnes ? new Color(0.50f, 0.20f, 0.60f) : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
-            Color desert = world == WorldId.Nivelian ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Octopod ? new Color(0.30f, 0.55f, 0.50f) : world == WorldId.Grey ? new Color(0.55f, 0.55f, 0.55f) : world == WorldId.Bobolian ? new Color(0.50f, 0.42f, 0.65f) : world == WorldId.Ceti ? new Color(0.75f, 0.55f, 0.25f) : world == WorldId.Leonid ? new Color(0.78f, 0.65f, 0.25f) : world == WorldId.Occular ? new Color(0.55f, 0.65f, 0.25f) : world == WorldId.OldOnes ? new Color(0.62f, 0.35f, 0.70f) : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
-            Color ice = world == WorldId.Nivelian ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Octopod ? new Color(0.88f, 0.95f, 0.96f) : world == WorldId.Grey ? new Color(0.92f, 0.92f, 0.92f) : world == WorldId.Bobolian ? new Color(0.92f, 0.90f, 0.97f) : world == WorldId.Ceti ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Leonid ? new Color(0.96f, 0.94f, 0.82f) : world == WorldId.Occular ? new Color(0.93f, 0.96f, 0.85f) : world == WorldId.OldOnes ? new Color(0.95f, 0.88f, 0.97f) : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
+            // 2026-12-08 (build #264): explicit planet branch
+            // for Kaamo too — dark red with gold city lights on
+            // the land (design #264 §7; see the gold-dot block
+            // in the pixel loop below).
+            Color ocean = world == WorldId.Nivelian ? new Color(0.02f, 0.22f, 0.62f) : world == WorldId.Midorian ? new Color(0.45f, 0.38f, 0.10f) : world == WorldId.Pirate ? new Color(0.50f, 0.08f, 0.08f) : world == WorldId.Octopod ? new Color(0.02f, 0.35f, 0.40f) : world == WorldId.Grey ? new Color(0.30f, 0.32f, 0.35f) : world == WorldId.Bobolian ? new Color(0.20f, 0.12f, 0.55f) : world == WorldId.Ceti ? new Color(0.55f, 0.30f, 0.05f) : world == WorldId.Leonid ? new Color(0.55f, 0.45f, 0.08f) : world == WorldId.Occular ? new Color(0.30f, 0.50f, 0.05f) : world == WorldId.OldOnes ? new Color(0.45f, 0.10f, 0.55f) : world == WorldId.Kaamo ? new Color(0.35f, 0.04f, 0.06f) : world == WorldId.Vossk ? new Color(0.05f, 0.35f, 0.15f) : new Color(0.05f, 0.25f, 0.55f);
+            Color land = world == WorldId.Nivelian ? new Color(0.12f, 0.42f, 0.38f) : world == WorldId.Midorian ? new Color(0.55f, 0.48f, 0.15f) : world == WorldId.Pirate ? new Color(0.55f, 0.15f, 0.10f) : world == WorldId.Octopod ? new Color(0.10f, 0.45f, 0.42f) : world == WorldId.Grey ? new Color(0.45f, 0.45f, 0.45f) : world == WorldId.Bobolian ? new Color(0.35f, 0.25f, 0.55f) : world == WorldId.Ceti ? new Color(0.60f, 0.40f, 0.15f) : world == WorldId.Leonid ? new Color(0.60f, 0.50f, 0.15f) : world == WorldId.Occular ? new Color(0.40f, 0.55f, 0.12f) : world == WorldId.OldOnes ? new Color(0.50f, 0.20f, 0.60f) : world == WorldId.Kaamo ? new Color(0.42f, 0.08f, 0.10f) : world == WorldId.Vossk ? new Color(0.15f, 0.55f, 0.20f) : new Color(0.25f, 0.45f, 0.18f);
+            Color desert = world == WorldId.Nivelian ? new Color(0.40f, 0.50f, 0.30f) : world == WorldId.Midorian ? new Color(0.75f, 0.62f, 0.20f) : world == WorldId.Pirate ? new Color(0.60f, 0.25f, 0.12f) : world == WorldId.Octopod ? new Color(0.30f, 0.55f, 0.50f) : world == WorldId.Grey ? new Color(0.55f, 0.55f, 0.55f) : world == WorldId.Bobolian ? new Color(0.50f, 0.42f, 0.65f) : world == WorldId.Ceti ? new Color(0.75f, 0.55f, 0.25f) : world == WorldId.Leonid ? new Color(0.78f, 0.65f, 0.25f) : world == WorldId.Occular ? new Color(0.55f, 0.65f, 0.25f) : world == WorldId.OldOnes ? new Color(0.62f, 0.35f, 0.70f) : world == WorldId.Kaamo ? new Color(0.55f, 0.15f, 0.12f) : world == WorldId.Vossk ? new Color(0.35f, 0.50f, 0.20f) : new Color(0.55f, 0.45f, 0.25f);
+            Color ice = world == WorldId.Nivelian ? new Color(0.88f, 0.93f, 0.97f) : world == WorldId.Midorian ? new Color(0.95f, 0.92f, 0.80f) : world == WorldId.Pirate ? new Color(0.95f, 0.85f, 0.82f) : world == WorldId.Octopod ? new Color(0.88f, 0.95f, 0.96f) : world == WorldId.Grey ? new Color(0.92f, 0.92f, 0.92f) : world == WorldId.Bobolian ? new Color(0.92f, 0.90f, 0.97f) : world == WorldId.Ceti ? new Color(0.97f, 0.93f, 0.85f) : world == WorldId.Leonid ? new Color(0.96f, 0.94f, 0.82f) : world == WorldId.Occular ? new Color(0.93f, 0.96f, 0.85f) : world == WorldId.OldOnes ? new Color(0.95f, 0.88f, 0.97f) : world == WorldId.Kaamo ? new Color(0.95f, 0.88f, 0.88f) : world == WorldId.Vossk ? new Color(0.88f, 0.94f, 0.90f) : new Color(0.9f, 0.93f, 0.95f);
             Color cloud = new Color(0.95f, 0.95f, 0.97f);
             Color[] pixels = new Color[w * h];
             for (int y = 0; y < h; y++)
@@ -2173,6 +2262,22 @@ namespace Groundfire
                     if (cn > 0.68f)
                     {
                         c = Color.Lerp(c, cloud, Mathf.Clamp01((cn - 0.68f) * 4f) * 0.8f);
+                    }
+                    // 2026-12-08 (build #264 — Kaamo): gold city
+                    // lights on the land (design #264 §7). The
+                    // planet renders Unlit from a single albedo
+                    // (build #199), so there is NO true night side
+                    // to light — the gold dots read on the whole
+                    // disc, sparse on land pixels only (away from
+                    // the poles), like the Void city's pink dots
+                    // above. A real night-side city-lights pass
+                    // would need a day/night planet shader — flagged
+                    // to the coordinator as a follow-up, not built
+                    // here.
+                    if (world == WorldId.Kaamo && n > 0.55f && v > 0.12f && v < 0.88f
+                        && Hash2(x + 911, y + 173) > 0.97f)
+                    {
+                        c = Color.Lerp(c, new Color(1.00f, 0.80f, 0.25f), 0.9f);
                     }
                     pixels[y * w + x] = c;
                 }
@@ -2477,7 +2582,7 @@ namespace Groundfire
         private void BuildStation(WorldId world)
         {
             Vector3 s = JumpGateSystem.StationPositionFor(world);
-            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : world == WorldId.Octopod ? "SpaceStationOctopod" : world == WorldId.Grey ? "SpaceStationGrey" : world == WorldId.Bobolian ? "SpaceStationBobolian" : world == WorldId.Ceti ? "SpaceStationCeti" : world == WorldId.Leonid ? "SpaceStationLeonid" : world == WorldId.Occular ? "SpaceStationOccular" : world == WorldId.OldOnes ? "SpaceStationOldOnes" : "SpaceStation");
+            GameObject root = new GameObject(world == WorldId.Void ? "SpaceStationVoid" : world == WorldId.Vossk ? "SpaceStationVossk" : world == WorldId.Mars ? "SpaceStationMars" : world == WorldId.Nivelian ? "SpaceStationNivelian" : world == WorldId.Midorian ? "SpaceStationMidorian" : world == WorldId.Pirate ? "SpaceStationPirate" : world == WorldId.Octopod ? "SpaceStationOctopod" : world == WorldId.Grey ? "SpaceStationGrey" : world == WorldId.Bobolian ? "SpaceStationBobolian" : world == WorldId.Ceti ? "SpaceStationCeti" : world == WorldId.Leonid ? "SpaceStationLeonid" : world == WorldId.Occular ? "SpaceStationOccular" : world == WorldId.OldOnes ? "SpaceStationOldOnes" : world == WorldId.Kaamo ? "SpaceStationKaamo" : "SpaceStation");
             root.transform.position = s;
 
             // 2026-12-05 (build #160 — Void mothership): the
@@ -2513,6 +2618,7 @@ namespace Groundfire
             bool isLeonid = world == WorldId.Leonid;
             bool isOccular = world == WorldId.Occular;
             bool isOldOnes = world == WorldId.OldOnes;
+            bool isKaamo = world == WorldId.Kaamo;
             // 2026-12-08 (build #260): the seven new worlds are
             // named explicitly here so the Binon fallback is a
             // deliberate wiring, not an accidental fall-through —
@@ -2543,11 +2649,35 @@ namespace Groundfire
             // TargetLockSystem / RadarScope name owners, not by
             // the mesh. Unique station meshes are build #265's
             // scope — do NOT stage new station meshes in #260.
-            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "BinonStation" : isGrey ? "BinonStation" : isBobolian ? "BinonStation" : isCeti ? "BinonStation" : isLeonid ? "BinonStation" : isOccular ? "BinonStation" : isOldOnes ? "BinonStation" : "BinonStation";
+            // 2026-12-08 (build #264): Kaamo DOES get its own
+            // station mesh — the ACTUAL Kaamo Club station from
+            // GoF2 (station_kaamo_club.aem, design #264 §5.1),
+            // staged as KaamoClubStation (+ _Emissive) under
+            // Resources/Stations/ by Worker E. Display name
+            // "Kaamo Club" (TargetLockSystem / RadarScope owners).
+            // Scale 140 m (standard, StationScaleFor) and dock
+            // radius 25 m (standard, DockZoneRadiusFor).
+            // MATERIALS FLAG: Kaamo falls through to the Binon
+            // materials below (StationMaterials has no
+            // KaamoClubStationBase/Emissive entries — that file is
+            // outside this build's scope), so the Kaamo Club mesh
+            // renders with Binon's diffuse texture until those
+            // entries are added. The mesh itself is correct;
+            // the texture is the coordinator's follow-up.
+            string station = isVoid ? "VoidStation" : isVossk ? "VosskStation" : isMars ? "MarsStation" : isNivelian ? "NivelianStation" : isMidorian ? "MidorianStation" : isPirate ? "PirateStation" : isOctopod ? "BinonStation" : isGrey ? "BinonStation" : isBobolian ? "BinonStation" : isCeti ? "BinonStation" : isLeonid ? "BinonStation" : isOccular ? "BinonStation" : isOldOnes ? "BinonStation" : isKaamo ? "KaamoClubStation" : "BinonStation";
             Mesh baseMesh = Resources.Load<Mesh>("Stations/" + station);
             Mesh emissiveMesh = Resources.Load<Mesh>("Stations/" + station + "_Emissive");
             Mesh lightsMesh = Resources.Load<Mesh>("Stations/" + station + "_LightsAdd");
-            if (baseMesh != null && emissiveMesh != null && lightsMesh != null)
+            // 2026-12-08 (build #264 — Kaamo): the Kaamo Club has
+            // NO lights_add file (GoF2 ships base + emissive + an
+            // fx_anim set instead — design #264 §5.1), so the gate
+            // is NULL-TOLERANT for Kaamo only: base + emissive
+            // suffice, and the lights sub-mesh is skipped when null
+            // (AddMeshPart already no-ops on a null mesh). Every
+            // other world still requires all three meshes.
+            bool stationReady = baseMesh != null && emissiveMesh != null
+                && (lightsMesh != null || isKaamo);
+            if (stationReady)
             {
                 // 2026-12-06 (build #189): per-world scale — 700 m
                 // for the Void station, 140 m everywhere else. The
@@ -2560,9 +2690,9 @@ namespace Groundfire
                 meshRoot.transform.SetParent(root.transform, false);
                 meshRoot.transform.localPosition = new Vector3(0f, meshY, 0f);
                 meshRoot.transform.localScale = Vector3.one * stationScale;
-                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : StationMaterials.BinonStationBase;
-                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : StationMaterials.BinonStationEmissive;
-                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : StationMaterials.BinonStationLights;
+                Material baseMat = isVoid ? StationMaterials.VoidStationBase : isVossk ? StationMaterials.VosskStationBase : isMars ? StationMaterials.MarsStationBase : isNivelian ? StationMaterials.NivelianStationBase : isMidorian ? StationMaterials.MidorianStationBase : isPirate ? StationMaterials.PirateStationBase : isKaamo ? StationMaterials.KaamoClubStationBase : StationMaterials.BinonStationBase;
+                Material emissiveMat = isVoid ? StationMaterials.VoidStationEmissive : isVossk ? StationMaterials.VosskStationEmissive : isMars ? StationMaterials.MarsStationEmissive : isNivelian ? StationMaterials.NivelianStationEmissive : isMidorian ? StationMaterials.MidorianStationEmissive : isPirate ? StationMaterials.PirateStationEmissive : isKaamo ? StationMaterials.KaamoClubStationEmissive : StationMaterials.BinonStationEmissive;
+                Material lightsMat = isVoid ? StationMaterials.VoidStationLights : isVossk ? StationMaterials.VosskStationLights : isMars ? StationMaterials.MarsStationLights : isNivelian ? StationMaterials.NivelianStationLights : isMidorian ? StationMaterials.MidorianStationLights : isPirate ? StationMaterials.PirateStationLights : isKaamo ? StationMaterials.KaamoClubStationLights : StationMaterials.BinonStationLights;
                 AddMeshPart(meshRoot.transform, baseMesh, baseMat, "StationBase");
                 AddMeshPart(meshRoot.transform, emissiveMesh, emissiveMat, "StationEmissive");
                 AddMeshPart(meshRoot.transform, lightsMesh, lightsMat, "StationLights");
@@ -2685,7 +2815,7 @@ namespace Groundfire
         {
             Material discMat;
             JumpGateSystem.BuildGate(JumpGateSystem.ReturnGatePositionFor(world), JumpGateSystem.ReturnGateYaw,
-                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : world == WorldId.Octopod ? "JumpGateSpaceOctopod" : world == WorldId.Grey ? "JumpGateSpaceGrey" : world == WorldId.Bobolian ? "JumpGateSpaceBobolian" : world == WorldId.Ceti ? "JumpGateSpaceCeti" : world == WorldId.Leonid ? "JumpGateSpaceLeonid" : world == WorldId.Occular ? "JumpGateSpaceOccular" : world == WorldId.OldOnes ? "JumpGateSpaceOldOnes" : "JumpGateSpace", true, out discMat, world);
+                world == WorldId.Void ? "JumpGateSpaceVoid" : world == WorldId.Vossk ? "JumpGateSpaceVossk" : world == WorldId.Mars ? "JumpGateSpaceMars" : world == WorldId.Nivelian ? "JumpGateSpaceNivelian" : world == WorldId.Midorian ? "JumpGateSpaceMidorian" : world == WorldId.Pirate ? "JumpGateSpacePirate" : world == WorldId.Octopod ? "JumpGateSpaceOctopod" : world == WorldId.Grey ? "JumpGateSpaceGrey" : world == WorldId.Bobolian ? "JumpGateSpaceBobolian" : world == WorldId.Ceti ? "JumpGateSpaceCeti" : world == WorldId.Leonid ? "JumpGateSpaceLeonid" : world == WorldId.Occular ? "JumpGateSpaceOccular" : world == WorldId.OldOnes ? "JumpGateSpaceOldOnes" : world == WorldId.Kaamo ? "JumpGateSpaceKaamo" : "JumpGateSpace", true, out discMat, world);
             if (discMat != null)
             {
                 returnGateDiscMats.Add(discMat);
@@ -2797,7 +2927,7 @@ namespace Groundfire
             // VoidDusthaven, so the station shows as "Zhar'vox"
             // in the DEST/KAHDOR pickers (TargetLockSystem) and
             // on the radar (RadarScope).
-            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : "StationDockZone");
+            GameObject zone = new GameObject(world == WorldId.Void ? "StationDockZoneVoid" : world == WorldId.Vossk ? "StationDockZoneVossk" : world == WorldId.Mars ? "StationDockZoneMars" : world == WorldId.Nivelian ? "StationDockZoneNivelian" : world == WorldId.Midorian ? "StationDockZoneMidorian" : world == WorldId.Pirate ? "StationDockZonePirate" : world == WorldId.Octopod ? "StationDockZoneOctopod" : world == WorldId.Grey ? "StationDockZoneGrey" : world == WorldId.Bobolian ? "StationDockZoneBobolian" : world == WorldId.Ceti ? "StationDockZoneCeti" : world == WorldId.Leonid ? "StationDockZoneLeonid" : world == WorldId.Occular ? "StationDockZoneOccular" : world == WorldId.OldOnes ? "StationDockZoneOldOnes" : world == WorldId.Kaamo ? "StationDockZoneKaamo" : "StationDockZone");
             zone.transform.position = JumpGateSystem.StationPositionFor(world);
             GarageZone gz = zone.AddComponent<GarageZone>();
             // 2026-12-06 (build #189): the Void dock zone is 125 m
@@ -2822,7 +2952,7 @@ namespace Groundfire
             // itself ("Pirate Outpost", proposal) is set by the
             // TargetLockSystem proximity case for that town, the
             // same way "Lowell" is set for MarsDusthaven.
-            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : TownId.Dusthaven;
+            gz.Town = world == WorldId.Void ? TownId.VoidDusthaven : world == WorldId.Vossk ? TownId.VosskDusthaven : world == WorldId.Mars ? TownId.MarsDusthaven : world == WorldId.Nivelian ? TownId.NivelianNehebru : world == WorldId.Midorian ? TownId.MidorianVarHastra : world == WorldId.Pirate ? TownId.PirateJackSparrow : world == WorldId.Octopod ? TownId.OctopodJinetali : world == WorldId.Grey ? TownId.GreyTorus : world == WorldId.Bobolian ? TownId.BobolianZoboon : world == WorldId.Ceti ? TownId.CetiKoiss : world == WorldId.Leonid ? TownId.LeonidLion : world == WorldId.Occular ? TownId.OccularOcula : world == WorldId.OldOnes ? TownId.OldOnesCitadel : world == WorldId.Kaamo ? TownId.KaamoJackpot : TownId.Dusthaven;
         }
     }
 
@@ -3031,6 +3161,19 @@ namespace Groundfire
             go.AddComponent<SpaceTraffic>();
         }
 
+        // 2026-12-08 (build #264): one traffic population for
+        // Kaamo (same pattern as EnsurePirate).
+        public static void EnsureKaamo()
+        {
+            if (InstanceFor(WorldId.Kaamo) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Kaamo;
+            GameObject go = new GameObject("SpaceTrafficKaamo");
+            go.AddComponent<SpaceTraffic>();
+        }
+
         /// <summary>Hides / restores every world's traffic ships (GarageUI).</summary>
         public static void SetGarageHiddenAll(bool hidden)
         {
@@ -3176,7 +3319,7 @@ namespace Groundfire
             System.Random rng = new System.Random(777);
             for (int i = 0; i < ShipCount; i++)
             {
-                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : ""), HullTints[i % HullTints.Length]);
+                ships[i] = BuildShip("SpaceTrafficShip" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : ""), HullTints[i % HullTints.Length]);
                 ships[i].transform.SetParent(transform, false);
                 RespawnShip(i, rng, true);
             }
@@ -3591,6 +3734,22 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264): one belt for Kaamo
+        // (same pattern as EnsurePirate).
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Kaamo;
+            GameObject go = new GameObject("SpaceAsteroidsKaamo");
+            go.AddComponent<SpaceAsteroids>();
+            s_kaamoBuilt = true;
+        }
+
         // 2026-12-05 (build #130): a read-only snapshot of one
         // world's live asteroids for the radar scope. Read-only by
         // construction — it copies class + position into the
@@ -3671,7 +3830,7 @@ namespace Groundfire
             Vector3 centre = JumpGateSystem.StationPositionFor(World);
             for (int i = 0; i < AsteroidCount; i++)
             {
-                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : ""));
+                GameObject go = new GameObject("SpaceAsteroid" + i + (World == WorldId.Vossk ? "Vossk" : World == WorldId.Mars ? "Mars" : World == WorldId.Nivelian ? "Nivelian" : World == WorldId.Midorian ? "Midorian" : World == WorldId.Pirate ? "Pirate" : World == WorldId.Octopod ? "Octopod" : World == WorldId.Grey ? "Grey" : World == WorldId.Bobolian ? "Bobolian" : World == WorldId.Ceti ? "Ceti" : World == WorldId.Leonid ? "Leonid" : World == WorldId.Occular ? "Occular" : World == WorldId.OldOnes ? "OldOnes" : World == WorldId.Kaamo ? "Kaamo" : ""));
                 go.transform.SetParent(transform, false);
                 MeshFilter mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
@@ -4514,6 +4673,24 @@ namespace Groundfire
             GameObject go = new GameObject("StationDockEnvironmentOldOnes");
             go.AddComponent<StationDockEnvironment>();
             s_oldOnesBuilt = true;
+        }
+
+        // 2026-12-08 (build #264): one dock environment for
+        // Kaamo (same pattern as EnsurePirate) — it watches its
+        // own station centre, so the hangar reads Space at the
+        // Kaamo Club station.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            s_createWorld = WorldId.Kaamo;
+            GameObject go = new GameObject("StationDockEnvironmentKaamo");
+            go.AddComponent<StationDockEnvironment>();
+            s_kaamoBuilt = true;
         }
 
         private void Awake()

@@ -653,7 +653,7 @@ namespace Groundfire
         private Material waterMaterialPirate;
         // 2026-12-08 (build #260): one water material instance
         // per new world (same recipe, own colour) so Update can
-        // scroll all twelve oceans.
+        // scroll all thirteen oceans.
         private Material waterMaterialOctopod;
         private Material waterMaterialGrey;
         private Material waterMaterialBobolian;
@@ -661,6 +661,7 @@ namespace Groundfire
         private Material waterMaterialLeonid;
         private Material waterMaterialOccular;
         private Material waterMaterialOldOnes;
+        private Material waterMaterialKaamo;
         // 2026-12-05 (build #146 — Void homeworld): the Void lava
         // gets its own material instance (opaque emissive orange,
         // NOT the transparent water material — see BuildLava).
@@ -1191,6 +1192,29 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // ocean at +280,000 m X — same pattern as
+        // EnsureOldOnes (water + seabed + bridge + rig + water
+        // station + beacons + fishing). Idempotent; called by
+        // KaamoWorld.EnsureBuilt on first travel, never at
+        // startup.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanBuilder] EnsureKaamo before the Terran ocean exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            instance.BuildKaamoWorld();
+            s_kaamoBuilt = true;
+        }
+
         private void BuildOldOnesWorld()
         {
             float offsetX = WorldData.OldOnesOffsetX;
@@ -1202,6 +1226,19 @@ namespace Groundfire
             BuildGuideBeacons(offsetX, "OldOnes");
             OceanFishing oldOnesFishing = gameObject.AddComponent<OceanFishing>();
             oldOnesFishing.World = WorldId.OldOnes;
+        }
+
+        private void BuildKaamoWorld()
+        {
+            float offsetX = WorldData.KaamoOffsetX;
+            BuildWater(offsetX, "Kaamo");
+            BuildSeabedExtension(offsetX, "Kaamo");
+            BuildBridge(offsetX, "Kaamo");
+            BuildRig(offsetX, "Kaamo", TownId.KaamoOilRig);
+            BuildWaterStation(offsetX, "Kaamo", TownId.KaamoWaterStation);
+            BuildGuideBeacons(offsetX, "Kaamo");
+            OceanFishing kaamoFishing = gameObject.AddComponent<OceanFishing>();
+            kaamoFishing.World = WorldId.Kaamo;
         }
 
         // 2026-12-05 (build #146 — Void homeworld): builds the
@@ -1750,6 +1787,12 @@ namespace Groundfire
             {
                 return new Color(0.65f, 0.20f, 0.80f);
             }
+            // 2026-12-08 (build #264): Kaamo water — dark
+            // red-tinted to match the theme (#7A0C14).
+            if (world == WorldId.Kaamo)
+            {
+                return new Color(0.45f, 0.05f, 0.08f);
+            }
             return new Color(0.04f, 0.22f, 0.45f);
         }
 
@@ -1849,6 +1892,10 @@ namespace Groundfire
             else if (world == WorldId.OldOnes)
             {
                 waterMaterialOldOnes = mat;
+            }
+            else if (world == WorldId.Kaamo)
+            {
+                waterMaterialKaamo = mat;
             }
 
             BuildWaterBand("OceanSouth" + nameSuffix, WorldData.OceanMinX + offsetX, WorldData.OceanMaxX + offsetX, OceanSouthEdge, -705f, mat);
@@ -2776,11 +2823,13 @@ namespace Groundfire
             // together on the same shared offset.
             // 2026-12-08 (build #260): all twelve oceans scroll
             // together on the same shared offset.
+            // 2026-12-08 (build #264): thirteen with Kaamo.
             if (waterMaterial != null || waterMaterialVossk != null || lavaMaterialVoid != null
                 || waterMaterialNivelian != null || waterMaterialMidorian != null || waterMaterialPirate != null
                 || waterMaterialOctopod != null || waterMaterialGrey != null || waterMaterialBobolian != null
                 || waterMaterialCeti != null || waterMaterialLeonid != null || waterMaterialOccular != null
-                || waterMaterialOldOnes != null)
+                || waterMaterialOldOnes != null
+                || waterMaterialKaamo != null)
             {
                 waterScrollU += Time.deltaTime * 0.006f;
                 waterScrollV += Time.deltaTime * 0.003f;
@@ -2833,6 +2882,11 @@ namespace Groundfire
                 if (waterMaterialOldOnes != null)
                 {
                     waterMaterialOldOnes.mainTextureOffset = offset;
+                }
+                // 2026-12-08 (build #264): the Kaamo ocean.
+                if (waterMaterialKaamo != null)
+                {
+                    waterMaterialKaamo.mainTextureOffset = offset;
                 }
                 // 2026-12-05 (build #146 — Void homeworld): the
                 // lava scrolls with the same offset, so its noise

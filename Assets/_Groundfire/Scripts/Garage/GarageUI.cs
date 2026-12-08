@@ -6440,6 +6440,58 @@ namespace Groundfire
                     return "OldOnes West Drift";
                 case TownId.OldOnesMineEastDrift:
                     return "OldOnes East Drift";
+                // 2026-12-08 (build #264): the 22 Kaamo towns —
+                // same shape as Nivelian/Midorian (casino-themed
+                // ground towns Jackpot, Roulette, Blackjack, High
+                // Roller, Monte Carlo, Neon Row, Double Down,
+                // Snake Eyes; sky station "The House", matching
+                // MissionText.TownName and the DEST list). Same shape as the
+                // Mars block above — the water / deep / mine / oil-rig cases
+                // are named too so the tables stay consistent.
+                case TownId.KaamoJackpot:
+                    return "Jackpot";
+                case TownId.KaamoRoulette:
+                    return "Roulette";
+                case TownId.KaamoBlackjack:
+                    return "Blackjack";
+                case TownId.KaamoOilRig:
+                    return "Kaamo Oil Rig";
+                case TownId.KaamoSkyStation:
+                    return "The House";
+                case TownId.KaamoWaterStation:
+                    return "Kaamo Water Station";
+                case TownId.KaamoWaterStationNorth:
+                    return "Kaamo North Water Station";
+                case TownId.KaamoWaterStationEast:
+                    return "Kaamo East Water Station";
+                case TownId.KaamoWaterStationWest:
+                    return "Kaamo West Water Station";
+                case TownId.KaamoDeepStationNorth:
+                    return "Kaamo North Deep Station";
+                case TownId.KaamoDeepStationEast:
+                    return "Kaamo East Deep Station";
+                case TownId.KaamoDeepStationWest:
+                    return "Kaamo West Deep Station";
+                case TownId.KaamoDeepStationSouth:
+                    return "Kaamo South Deep Station";
+                case TownId.KaamoDeepStationAbyss:
+                    return "Kaamo Abyss Deep Station";
+                case TownId.KaamoHighRoller:
+                    return "High Roller";
+                case TownId.KaamoMonteCarlo:
+                    return "Monte Carlo";
+                case TownId.KaamoNeonRow:
+                    return "Neon Row";
+                case TownId.KaamoDoubleDown:
+                    return "Double Down";
+                case TownId.KaamoSnakeEyes:
+                    return "Snake Eyes";
+                case TownId.KaamoMineCentral:
+                    return "Kaamo Mine Central";
+                case TownId.KaamoMineWestDrift:
+                    return "Kaamo West Drift";
+                case TownId.KaamoMineEastDrift:
+                    return "Kaamo East Drift";
                 default:
                     return "Dusthaven";
             }

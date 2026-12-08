@@ -1193,6 +1193,118 @@ namespace Groundfire
                         dest.Name = "Old Ones Station";
                         dest.Kind = StationKind.Sky;
                         break;
+                    // 2026-12-08 (build #264 — Kaamo World): the
+                    // 22 Kaamo towns (TownIds 328–349) — same
+                    // shape as Nivelian (design §5.3 — casino
+                    // names are PROPOSED, Jesse to approve /
+                    // adjust; sky station "The House" is the
+                    // §5.2 proposal). KaamoJackpot mirrors the
+                    // Nivelian / Midorian placeholder
+                    // classification: its zone also stands in for
+                    // the Kaamo space dock (278450, 250, 550),
+                    // tested by proximity (500 m) — the real town
+                    // sits at 279400, 950 m from the station, so
+                    // the two never collide. No moon-pad check:
+                    // there is no moon in the Kaamo world. The
+                    // space station's display name "Kaamo Club"
+                    // is SETTLED (Jesse, 01:44 EST — the actual
+                    // GoF2 Kaamo Club station mesh, design §5.1).
+                    case TownId.KaamoJackpot:
+                        if (Vector3.Distance(pos, JumpGateSystem.StationPositionFor(WorldId.Kaamo)) <= 500f)
+                        {
+                            dest.Name = "Kaamo Club";
+                            dest.Kind = StationKind.Space;
+                        }
+                        else
+                        {
+                            dest.Name = "Jackpot";
+                            dest.Kind = StationKind.Ground;
+                        }
+                        break;
+                    case TownId.KaamoRoulette:
+                        dest.Name = "Roulette";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoBlackjack:
+                        dest.Name = "Blackjack";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoOilRig:
+                        dest.Name = "Kaamo Oil Rig";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoSkyStation:
+                        dest.Name = "The House";
+                        dest.Kind = StationKind.Sky;
+                        break;
+                    case TownId.KaamoWaterStation:
+                        dest.Name = "Kaamo Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoWaterStationNorth:
+                        dest.Name = "Kaamo North Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoWaterStationEast:
+                        dest.Name = "Kaamo East Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoWaterStationWest:
+                        dest.Name = "Kaamo West Water Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoDeepStationNorth:
+                        dest.Name = "Kaamo North Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoDeepStationEast:
+                        dest.Name = "Kaamo East Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoDeepStationWest:
+                        dest.Name = "Kaamo West Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoDeepStationSouth:
+                        dest.Name = "Kaamo South Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoDeepStationAbyss:
+                        dest.Name = "Kaamo Abyss Deep Station";
+                        dest.Kind = StationKind.Water;
+                        break;
+                    case TownId.KaamoHighRoller:
+                        dest.Name = "High Roller";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoMonteCarlo:
+                        dest.Name = "Monte Carlo";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoNeonRow:
+                        dest.Name = "Neon Row";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoDoubleDown:
+                        dest.Name = "Double Down";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoSnakeEyes:
+                        dest.Name = "Snake Eyes";
+                        dest.Kind = StationKind.Ground;
+                        break;
+                    case TownId.KaamoMineCentral:
+                        dest.Name = "Kaamo Mine Central";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.KaamoMineWestDrift:
+                        dest.Name = "Kaamo West Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
+                    case TownId.KaamoMineEastDrift:
+                        dest.Name = "Kaamo East Drift";
+                        dest.Kind = StationKind.Mine;
+                        break;
                     case TownId.PirateWaterStation:
                         dest.Name = "Pirate Water Station";
                         dest.Kind = StationKind.Water;
@@ -2885,6 +2997,13 @@ namespace Groundfire
             AddHomeworldRow(list, WorldId.Leonid, underground);
             AddHomeworldRow(list, WorldId.Occular, underground);
             AddHomeworldRow(list, WorldId.OldOnes, underground);
+            // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+            // homeworld row, always shown like the Old Ones row
+            // — BeginJump builds it on demand
+            // (BuildKaamoThenJump), so the row works before the
+            // first trip. Khador is NOT re-grouped by system —
+            // it keeps listing worlds / gates / stations directly.
+            AddHomeworldRow(list, WorldId.Kaamo, underground);
             return list;
         }
 
@@ -2981,6 +3100,13 @@ namespace Groundfire
             if (world == WorldId.OldOnes)
             {
                 return OldOnesWorld.IsBuilt;
+            }
+            // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+            // coordinator reports its own built flag, like Old
+            // Ones above.
+            if (world == WorldId.Kaamo)
+            {
+                return KaamoWorld.IsBuilt;
             }
             return VoidWorld.IsBuilt;
         }
@@ -4668,6 +4794,13 @@ namespace Groundfire
                 StartCoroutine(BuildOldOnesThenTravel(target));
                 return;
             }
+            // 2026-12-08 (build #264 — Kaamo World): same lazy
+            // build for Kaamo.
+            if (target == WorldId.Kaamo && !KaamoWorld.IsBuilt)
+            {
+                StartCoroutine(BuildKaamoThenTravel(target));
+                return;
+            }
             StartGalaxyTrip(target);
         }
 
@@ -4931,6 +5064,25 @@ namespace Groundfire
                 if (HUD.IsCreated)
                 {
                     HUD.Instance.ShowMessage("Couldn't build the Old Ones homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            BeginGalaxyTravel(target);
+        }
+
+        // 2026-12-08 (build #264): the Kaamo mirror of
+        // BuildPirateThenTravel.
+        private System.Collections.IEnumerator BuildKaamoThenTravel(WorldId target)
+        {
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                KaamoWorld.EnsureBuiltAsync(), "Building the Kaamo homeworld…"));
+            string buildError = KaamoWorld.LastBuildError ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the Kaamo homeworld ("
                         + buildError + ")", 8f);
                 }
                 yield break;

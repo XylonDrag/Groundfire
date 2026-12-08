@@ -200,31 +200,54 @@ namespace Groundfire
         // if-chain output for all 42 existing ordered pairs:
         // 0 differences.
         //
+        // 2026-12-08 (build #264 — Kaamo World): the table
+        // extends to 15 worlds = 105 unordered pairs / 210
+        // ordered pairs; each world has 14 rings. Ring totals:
+        // 15 ground + 15 return + 210 inter-world = 240
+        // BuildGate rings. ONE new slot: slot 14 (index 13)
+        // at column D, z SpaceCenterZ (550) — the station's
+        // own z, 1000 m west of the station/dock at local x
+        // −1550 and 280 m south of the arrival point at
+        // local (−1550, 260, 830), so no overlap. The slot
+        // order stays pair-A-first, then the remaining
+        // destinations in Homeworlds order — Kaamo is LAST
+        // in Homeworlds order, so for every existing world
+        // Kaamo occupies slot 14 only, and slots 1–13 are
+        // byte-identical to #260; for Kaamo itself, pair-A
+        // Old Ones takes slot 1 and the other thirteen
+        // worlds fill slots 2–14 in Homeworlds order. The
+        // table output was compared against the #260 table
+        // output for all 182 existing ordered pairs by
+        // simulation before this edit: 0 differences.
+        //
         // SLOT ORDER (design §3, with one correction — see
         // PairSlot): pair-A first, then the remaining
         // destinations in Homeworlds order (Terran, Vossk, Void,
         // Mars, Nivelian, Midorian, Pirate, Octopod, Grey,
-        // Bobolian, Ceti, Leonid, Occular, Old Ones minus self).
-        // The design text says strict Homeworlds order, but that
-        // would move Void's two existing rings (Void→Terran
-        // would take the z-400 slot now held by Void→Vossk,
-        // Void's pair-A). Pair-A-first keeps every existing
-        // ring exactly where it stands — for the other six
-        // worlds pair-A already IS first in Homeworlds order,
-        // so the two orders agree there. Slots 1–3 sit at
-        // X+800 (z 150/950/1450); slots 4–6 at X+200
+        // Bobolian, Ceti, Leonid, Occular, Old Ones, Kaamo
+        // minus self). The design text says strict Homeworlds
+        // order, but that would move Void's two existing rings
+        // (Void→Terran would take the z-400 slot now held by
+        // Void→Vossk, Void's pair-A). Pair-A-first keeps every
+        // existing ring exactly where it stands — for the other
+        // six worlds pair-A already IS first in Homeworlds
+        // order, so the two orders agree there. Slots 1–3 sit
+        // at X+800 (z 150/950/1450); slots 4–6 at X+200
         // (z 150/950/1450) — the second X column, local x -1350.
         // 2026-12-08 (build #260): slots 7–9 at X−400 (local
         // x -1950, same z slots) — the third X column; slots
         // 10–12 at X−1000 (local x -2550, same z slots) and
         // slot 13 at X−1000, z −350 — the fourth X column.
-        // All 13 ring positions sit inside the space box
+        // 2026-12-08 (build #264): slot 14 at X−1000 (local
+        // x -2550), z 550 (SpaceCenterZ) — the fourth X column.
+        // All 14 ring positions sit inside the space box
         // (local x −2550..−550, z −450..1550).
         //   Slot: 0 → z SpaceCenterZ-400, 1 → +400, 2 → +900,
         //         3 → z -400 (X+200), 4 → +400, 5 → +900,
         //         6 → z -400 (X-400), 7 → +400, 8 → +900,
         //         9 → z -400 (X-1000), 10 → +400, 11 → +900,
-        //         12 → z -350 (X-1000, SpaceCenterZ-900).
+        //         12 → z -350 (X-1000, SpaceCenterZ-900),
+        //         13 → z SpaceCenterZ (X-1000, the station's z).
         // Yaw is arithmetic: east (90 deg) when the destination
         // lies east of the origin (higher X offset), west
         // (270 deg) otherwise. Names follow the slot: "" /
@@ -239,7 +262,7 @@ namespace Groundfire
         {
             // Indexed by (int)WorldId: Terran, Vossk, Void, Mars,
             // Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian,
-            // Ceti, Leonid, Occular, Old Ones. The first four KEEP
+            // Ceti, Leonid, Occular, Old Ones, Kaamo. The first four KEEP
             // their current pair-A (Terran→Vossk, Vossk→Terran,
             // Void→Vossk, Mars→Terran); the #257 three use their
             // nearest-lower neighbour (Nivelian→Mars,
@@ -248,10 +271,12 @@ namespace Groundfire
             // Grey→Octopod, Bobolian→Grey, Ceti→Bobolian,
             // Leonid→Ceti, Occular→Leonid, Old Ones→Occular) —
             // proposed, design §3.
+            // 2026-12-08 (build #264): Kaamo→Old Ones
+            // (nearest-lower neighbour — proposed, design §3).
             WorldId.Vossk, WorldId.Terran, WorldId.Vossk, WorldId.Terran,
             WorldId.Mars, WorldId.Nivelian, WorldId.Midorian,
             WorldId.Pirate, WorldId.Octopod, WorldId.Grey, WorldId.Bobolian,
-            WorldId.Ceti, WorldId.Leonid, WorldId.Occular,
+            WorldId.Ceti, WorldId.Leonid, WorldId.Occular, WorldId.OldOnes,
         };
 
         // Z offset (from SpaceCenterZ) per slot-within-column:
@@ -264,18 +289,20 @@ namespace Groundfire
 
         // Name suffix per slot: slots 0–2 on the X+800 column,
         // slots 3–5 on the X+200 column, slots 6–8 on the X-400
-        // column, slots 9–12 on the X-1000 column (slot 12 at
-        // z -350). 2026-12-08 (build #260): slots 6–12 added.
+        // column, slots 9–13 on the X-1000 column (slot 12 at
+        // z -350, slot 13 at z SpaceCenterZ). 2026-12-08 (build
+        // #260): slots 6–12 added. 2026-12-08 (build #264):
+        // slot 13 ("West3Centre") added.
         private static readonly string[] PairSlotNameSuffixes = new string[]
         {
             "", "East", "Far", "West", "WestEast", "WestFar",
             "West2", "West2East", "West2Far",
-            "West3", "West3East", "West3Far", "West3South",
+            "West3", "West3East", "West3Far", "West3South", "West3Centre",
         };
 
         /// <summary>
-        /// The ring slot (0–12) of the pair (from → to): 0 is
-        /// the pair-A ring, 1–12 the remaining destinations in
+        /// The ring slot (0–13) of the pair (from → to): 0 is
+        /// the pair-A ring, 1–13 the remaining destinations in
         /// Homeworlds order. Same-world (from == to) is
         /// degenerate and never called; it returns slot 0 (the
         /// pair-A ring), matching the old behaviour.
@@ -283,6 +310,10 @@ namespace Groundfire
         /// 14 worlds; for the first 7 worlds the answers are
         /// identical to #257 (the 7 new worlds sort after
         /// Pirate, so they only fill slots 6–12).
+        /// 2026-12-08 (build #264): the loop now runs over all
+        /// 15 worlds; for the first 14 worlds the answers are
+        /// identical to #260 (Kaamo sorts last, so it only
+        /// fills slot 13).
         /// </summary>
         private static int PairSlot(WorldId from, WorldId to)
         {
@@ -292,7 +323,7 @@ namespace Groundfire
                 return 0;
             }
             int slot = 1;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 15; i++)
             {
                 WorldId w = (WorldId)i;
                 if (w == from || w == pairA)
@@ -375,6 +406,13 @@ namespace Groundfire
             // 0–5 are unchanged from #257, so all 42 existing
             // ordered pairs keep their exact positions
             // (verified by comparison before this edit).
+            // 2026-12-08 (build #264): slot 13 at X-1000, z
+            // SpaceCenterZ (z 550) — the fourteenth ring per
+            // world. All 14 positions sit inside the space
+            // box; slots 0–12 are unchanged from #260, so all
+            // 182 existing ordered pairs keep their exact
+            // positions (verified by simulation before this
+            // edit — see /tmp/gate_sim264.py, 0 moved).
             if (from == to)
             {
                 to = PairADestinations[(int)from];
@@ -382,7 +420,7 @@ namespace Groundfire
             int slot = PairSlot(from, to);
             float x = SpaceCenterX + (slot < 3 ? 800f : slot < 6 ? 200f : slot < 9 ? -400f : -1000f)
                 + WorldData.WorldOffsetFor(from);
-            float z = slot == 12 ? SpaceCenterZ - 900f : SpaceCenterZ + PairSlotZOffsets[slot % 3];
+            float z = slot == 12 ? SpaceCenterZ - 900f : slot == 13 ? SpaceCenterZ : SpaceCenterZ + PairSlotZOffsets[slot % 3];
             return new Vector3(x, SpaceCenterY, z);
         }
 
@@ -491,13 +529,15 @@ namespace Groundfire
             // Grey→Octopod, Bobolian→Grey, Ceti→Bobolian,
             // Leonid→Ceti, Occular→Leonid, Old Ones→Occular) —
             // proposed, design §3.
+            // 2026-12-08 (build #264): Kaamo→Old Ones
+            // (nearest-lower neighbour — proposed, design §3).
             return PairADestinations[(int)world];
         }
 
         /// <summary>
         /// Every inter-world ring standing in `world`, pair-A
         /// first, then the remaining destinations in Homeworlds
-        /// order: 13 rings per world, 182 ordered pairs total.
+        /// order: 14 rings per world, 210 ordered pairs total.
         /// 2026-12-08 (build #260): the per-world if-chains
         /// (7 worlds × 6 calls) are replaced by this loop over
         /// GalaxyTravel.Homeworlds — 14 worlds makes explicit
@@ -506,6 +546,10 @@ namespace Groundfire
         /// first, then Homeworlds order — the same order the
         /// chains listed). The radar plots all of them. The
         /// DEST rows keep pair-A first.
+        /// 2026-12-08 (build #264): the loop now covers 15
+        /// worlds — Kaamo appends last, so the first 14 worlds
+        /// keep their 13 #260 rings in place and gain Kaamo as
+        /// their 14th.
         /// </summary>
         public static Vector3[] InterWorldGatePositionsFor(WorldId world)
         {
@@ -515,6 +559,8 @@ namespace Groundfire
             // order: Terran, Vossk, Void, Mars, Nivelian,
             // Midorian, Pirate, Octopod, Grey, Bobolian, Ceti,
             // Leonid, Occular, Old Ones).
+            // 2026-12-08 (build #264): Kaamo appends last in
+            // Homeworlds order (after Old Ones).
             Vector3[] positions = new Vector3[GalaxyTravel.Homeworlds.Length - 1];
             int index = 0;
             positions[index++] = InterWorldGatePositionForPair(world, InterWorldGatePairADestinationFor(world));
@@ -639,6 +685,10 @@ namespace Groundfire
         private Material leonidGateDiscMat;
         private Material occularGateDiscMat;
         private Material oldOnesGateDiscMat;
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // ground gate's disc, pulsed in Update like the others
+        // (dark red — see WorldTheme.GateDiscColor).
+        private Material kaamoGateDiscMat;
 
         // 2026-12-06 (build #195, Jesse — pulsing glow on every
         // jump gate, in the gate's own colour): one additive halo
@@ -958,6 +1008,31 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // ground gate + light column, built lazily by
+        // KaamoWorld.EnsureBuilt like Old Ones above. Same yaw
+        // and geometry — the gate faces the Kaamo Dusthaven
+        // spawn the same way. GroundGatePositionFor routes
+        // through WorldOffsetFor: Kaamo (280000, 300, 0).
+        private static bool s_kaamoBuilt;
+
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[JumpGateSystem] EnsureKaamo called before Ensure — building the Terran system first.");
+                Ensure();
+            }
+            Vector3 kaamoGate = GroundGatePositionFor(WorldId.Kaamo);
+            BuildGate(kaamoGate, GroundGateYaw, "JumpGateGroundKaamo", false, out instance.kaamoGateDiscMat, WorldId.Kaamo);
+            instance.BuildLightColumn(kaamoGate, kaamoGate.y, WorldId.Kaamo);
+            s_kaamoBuilt = true;
+        }
+
         private static bool s_vosskBuilt;
 
         public static void EnsureVossk()
@@ -1060,6 +1135,9 @@ namespace Groundfire
             PulseGateDisc(leonidGateDiscMat, WorldId.Leonid, Time.time, 0f);
             PulseGateDisc(occularGateDiscMat, WorldId.Occular, Time.time, 0f);
             PulseGateDisc(oldOnesGateDiscMat, WorldId.OldOnes, Time.time, 0f);
+            // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+            // ground gate's disc, same pulse.
+            PulseGateDisc(kaamoGateDiscMat, WorldId.Kaamo, Time.time, 0f);
 
             // 2026-12-06 (build #195): pulse every jump gate's
             // glow — ground gates here, return / inter-world
@@ -1276,6 +1354,8 @@ namespace Groundfire
                 // for the new worlds).
                 // 2026-12-08 (build #260): the seven new worlds
                 // build lazily the same way.
+                // 2026-12-08 (build #264): Kaamo builds lazily
+                // the same way.
                 if ((destination == WorldId.Vossk && !VosskWorld.IsBuilt)
                     || (destination == WorldId.Void && !VoidWorld.IsBuilt)
                     || (destination == WorldId.Mars && !MarsWorld.IsBuilt)
@@ -1288,7 +1368,8 @@ namespace Groundfire
                     || (destination == WorldId.Ceti && !CetiWorld.IsBuilt)
                     || (destination == WorldId.Leonid && !LeonidWorld.IsBuilt)
                     || (destination == WorldId.Occular && !OccularWorld.IsBuilt)
-                    || (destination == WorldId.OldOnes && !OldOnesWorld.IsBuilt))
+                    || (destination == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
+                    || (destination == WorldId.Kaamo && !KaamoWorld.IsBuilt))
                 {
                     bool toVoid = destination == WorldId.Void;
                     bool toMars = destination == WorldId.Mars;
@@ -1302,10 +1383,11 @@ namespace Groundfire
                     bool toLeonid = destination == WorldId.Leonid;
                     bool toOccular = destination == WorldId.Occular;
                     bool toOldOnes = destination == WorldId.OldOnes;
-                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : "Vossk";
+                    bool toKaamo = destination == WorldId.Kaamo;
+                    string worldName = toMars ? "Martian Prime" : toVoid ? "Void" : toNivelian ? "Nivelian" : toMidorian ? "Midorian" : toPirate ? "Pirate" : toOctopod ? "Octopod" : toGrey ? "Grey" : toBobolian ? "Bobolian" : toCeti ? "Ceti" : toLeonid ? "Leonid" : toOccular ? "Occular" : toOldOnes ? "Old Ones" : toKaamo ? "Kaamo" : "Vossk";
                     Debug.Log("[JumpGateSystem] Inter-world jump requested: building " + worldName + " homeworld");
                     yield return StartCoroutine(LoadingScreen.RunAsync(
-                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
+                        toMars ? MarsWorld.EnsureBuiltAsync() : toVoid ? VoidWorld.EnsureBuiltAsync() : toNivelian ? NivelianWorld.EnsureBuiltAsync() : toMidorian ? MidorianWorld.EnsureBuiltAsync() : toPirate ? PirateWorld.EnsureBuiltAsync() : toOctopod ? OctopodWorld.EnsureBuiltAsync() : toGrey ? GreyWorld.EnsureBuiltAsync() : toBobolian ? BobolianWorld.EnsureBuiltAsync() : toCeti ? CetiWorld.EnsureBuiltAsync() : toLeonid ? LeonidWorld.EnsureBuiltAsync() : toOccular ? OccularWorld.EnsureBuiltAsync() : toOldOnes ? OldOnesWorld.EnsureBuiltAsync() : toKaamo ? KaamoWorld.EnsureBuiltAsync() : VosskWorld.EnsureBuiltAsync(),
                         "Building the " + worldName + " homeworld…"));
                     // 2026-12-04 (build 89): the build failure
                     // used to die silently — RunAsync rethrew out
@@ -1340,7 +1422,9 @@ namespace Groundfire
                                                                 ? OccularWorld.LastBuildError ?? LoadingScreen.LastError
                                                                 : toOldOnes
                                                                     ? OldOnesWorld.LastBuildError ?? LoadingScreen.LastError
-                                                                    : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
+                                                                    : toKaamo
+                                                                        ? KaamoWorld.LastBuildError ?? LoadingScreen.LastError
+                                                                        : VosskWorld.LastBuildError ?? LoadingScreen.LastError;
                     if (buildError != null)
                     {
                         // 2026-12-04 (build 84): name the failing
@@ -1354,7 +1438,7 @@ namespace Groundfire
                         // now names the exception too — "Terrain:
                         // NullReferenceException: …".)
                         Debug.LogError("[JumpGateSystem] " + worldName + " build failed: " + buildError);
-                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes)
+                        if (!toVoid && !toNivelian && !toMidorian && !toPirate && !toOctopod && !toGrey && !toBobolian && !toCeti && !toLeonid && !toOccular && !toOldOnes && !toKaamo)
                         {
                             VosskTravelLog.RecordBuildFailure("Gate", buildError);
                         }
@@ -2068,6 +2152,8 @@ namespace Groundfire
         // BuildGate, and the mine return discs take theirs from
         // MineGateway. The torus, beacons, trigger, portal hold
         // and travel are untouched — visuals only.
+        // 2026-12-08 (build #264): two-hundred-forty BuildGate
+        // rings now (15 ground + 15 return + 210 inter-world).
         //
         // A textured disc pulses near-opaque (0.81–0.95 alpha) so
         // the picture reads: the old faint pulse (0.08–0.32) would
@@ -2099,6 +2185,11 @@ namespace Groundfire
         private static Texture2D s_discTexLeonid;
         private static Texture2D s_discTexOccular;
         private static Texture2D s_discTexOldOnes;
+        // 2026-12-08 (build #264): the Kaamo disc
+        // (JumpGateDiscKaamo — the #264 4k image, staged as
+        // Resources by the asset step; a missing texture falls
+        // back to the plain disc).
+        private static Texture2D s_discTexKaamo;
         private static bool s_discTexTriedTerran;
         private static bool s_discTexTriedVossk;
         private static bool s_discTexTriedVoid;
@@ -2113,6 +2204,7 @@ namespace Groundfire
         private static bool s_discTexTriedLeonid;
         private static bool s_discTexTriedOccular;
         private static bool s_discTexTriedOldOnes;
+        private static bool s_discTexTriedKaamo;
 
         /// <summary>
         /// The world's jumpgate image, loaded once from Resources
@@ -2251,6 +2343,17 @@ namespace Groundfire
                     s_discTexTriedOldOnes = true;
                 }
                 return s_discTexOldOnes;
+            }
+            // 2026-12-08 (build #264): the Kaamo disc, same
+            // shape as Old Ones above.
+            if (world == WorldId.Kaamo)
+            {
+                if (!s_discTexTriedKaamo)
+                {
+                    s_discTexKaamo = Resources.Load<Texture2D>("JumpGates/JumpGateDiscKaamo");
+                    s_discTexTriedKaamo = true;
+                }
+                return s_discTexKaamo;
             }
             if (!s_discTexTriedTerran)
             {
@@ -2514,6 +2617,11 @@ namespace Groundfire
         private static Texture2D s_emblemTexLeonid;
         private static Texture2D s_emblemTexOccular;
         private static Texture2D s_emblemTexOldOnes;
+        // 2026-12-08 (build #264): the Kaamo emblem
+        // (JumpGateEmblemKaamo — the #264 emblem crop, staged
+        // as Resources by the asset step; a missing texture
+        // means no plaque, never a broken gate).
+        private static Texture2D s_emblemTexKaamo;
         private static bool s_emblemTexTriedTerran;
         private static bool s_emblemTexTriedVossk;
         private static bool s_emblemTexTriedVoid;
@@ -2528,6 +2636,7 @@ namespace Groundfire
         private static bool s_emblemTexTriedLeonid;
         private static bool s_emblemTexTriedOccular;
         private static bool s_emblemTexTriedOldOnes;
+        private static bool s_emblemTexTriedKaamo;
 
         /// <summary>
         /// The world's emblem crop, loaded once from Resources
@@ -2665,6 +2774,17 @@ namespace Groundfire
                     s_emblemTexTriedOldOnes = true;
                 }
                 return s_emblemTexOldOnes;
+            }
+            // 2026-12-08 (build #264): the Kaamo emblem, same
+            // shape as Old Ones above.
+            if (world == WorldId.Kaamo)
+            {
+                if (!s_emblemTexTriedKaamo)
+                {
+                    s_emblemTexKaamo = Resources.Load<Texture2D>("JumpGates/JumpGateEmblemKaamo");
+                    s_emblemTexTriedKaamo = true;
+                }
+                return s_emblemTexKaamo;
             }
             if (!s_emblemTexTriedTerran)
             {

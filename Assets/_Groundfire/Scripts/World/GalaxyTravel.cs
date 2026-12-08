@@ -204,6 +204,22 @@ namespace Groundfire
                 RowColor = new Color(0.25f, 0.06f, 0.30f, 0.85f),
                 AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
             },
+            // 2026-12-08 (build #264 — Kaamo World): dark red
+            // row. Same 19 built stations as Old Ones (8 ground
+            // towns + OilRig + SkyStation + 9 water/deep
+            // stations, no mine). Sky and space are dark red
+            // #7A0C14 (Jesse, 01:44 EST — confirmed by the #264
+            // jumpgate image, design §7). RowColor is the dark
+            // red at 0.37 value; accent is the canonical dark
+            // red itself.
+            new HomeworldInfo
+            {
+                Id = WorldId.Kaamo,
+                Name = "Kaamo World",
+                Subtitle = "19 stations — mixed ships, dark red skies",
+                RowColor = new Color(0.22f, 0.03f, 0.05f, 0.85f),
+                AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
+            },
         };
 
         public static string DisplayName(WorldId world)
@@ -222,8 +238,8 @@ namespace Groundfire
             return world.ToString();
         }
 
-        // --- the ten systems (build #257, Jesse 2026-12-08;
-        // build #260 adds seven more) ---
+        // --- the eleven systems (build #257, Jesse 2026-12-08;
+        // build #260 adds seven more; build #264 adds Shima) ---
         //
         // System membership, SETTLED by Jesse:
         //   Astere System (00:42 EST): Eden Prime, Vossk
@@ -339,13 +355,29 @@ namespace Groundfire
                 MemberNames = new string[] { "Old Ones Home World" },
                 AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
             },
+            // 2026-12-08 (build #264 — Shima System, design
+            // §2.1): one single-world system. Shima is the
+            // GROUNDED GoF2 system name (it holds the Kaamo
+            // Club station, orbiting planet Kaamo); the world
+            // name "Kaamo World" is Jesse's own wording.
+            // AccentColor is the member world's canonical dark
+            // red #7A0C14 (design §7).
+            new SystemInfo
+            {
+                Name = "Shima System",
+                Members = new WorldId[] { WorldId.Kaamo },
+                MemberNames = new string[] { "Kaamo World" },
+                AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
+            },
         };
 
         /// <summary>The system a world belongs to, by name.
         /// Every world is in exactly one system, so the
         /// fallback never fires. 2026-12-08 (build #260): ten
         /// systems now — SystemFor loops over Systems, so the
-        /// seven new worlds are picked up automatically.</summary>
+        /// seven new worlds are picked up automatically.
+        /// 2026-12-08 (build #264): eleven systems now — the
+        /// Shima System is picked up the same way.</summary>
         public static string SystemFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -363,7 +395,7 @@ namespace Groundfire
 
         /// <summary>The system a world belongs to, as its
         /// Systems entry (index -1 when the world is in no
-        /// system — never for the fourteen worlds).</summary>
+        /// system — never for the fifteen worlds).</summary>
         public static int SystemIndexFor(WorldId world)
         {
             for (int i = 0; i < Systems.Length; i++)
@@ -466,6 +498,17 @@ namespace Groundfire
         public const float CorridorMaxXOldOnes = 257450f;
         public const float TransitClampMinXOldOnes = 237450f;
         public const float TransitClampMaxXOldOnes = 259450f;
+        // 2026-12-08 (build #264): one more corridor, same
+        // 18,000 m gap. Old Ones↔Kaamo 259450..277450.
+        // SpaceEnvironment.BuildCorridorStars needs the same
+        // gap — it lives in SpaceEnvironment.cs, owned by
+        // another agent. CorridorMin/MaxXFor and
+        // TransitClampMin/MaxXFor are arithmetic (see below),
+        // so they cover the new world with no new branches.
+        public const float CorridorMinXKaamo = 259450f;
+        public const float CorridorMaxXKaamo = 277450f;
+        public const float TransitClampMinXKaamo = 257450f;
+        public const float TransitClampMaxXKaamo = 279450f;
 
         /// <summary>Corridor (deep-space gap) between two worlds:
         /// Terran↔Vossk -550..17450, Vossk↔Void 19450..37450,
@@ -579,6 +622,9 @@ namespace Groundfire
             // (199450..217450), Leonid↔Occular (219450..237450)
             // and Occular↔Old Ones (239450..257450) join the
             // first six, same shape.
+            // 2026-12-08 (build #264): FOURTEEN gaps now —
+            // Old Ones↔Kaamo (259450..277450) joins the
+            // thirteen, same shape.
             return JumpGateSystem.IsInSpace
                 && ((pos.x > CorridorMinX && pos.x < CorridorMaxX)
                     || (pos.x > CorridorMinXVoid && pos.x < CorridorMaxXVoid)
@@ -592,7 +638,8 @@ namespace Groundfire
                     || (pos.x > CorridorMinXCeti && pos.x < CorridorMaxXCeti)
                     || (pos.x > CorridorMinXLeonid && pos.x < CorridorMaxXLeonid)
                     || (pos.x > CorridorMinXOccular && pos.x < CorridorMaxXOccular)
-                    || (pos.x > CorridorMinXOldOnes && pos.x < CorridorMaxXOldOnes));
+                    || (pos.x > CorridorMinXOldOnes && pos.x < CorridorMaxXOldOnes)
+                    || (pos.x > CorridorMinXKaamo && pos.x < CorridorMaxXKaamo));
         }
 
         /// <summary>Is this position in the corridor for one

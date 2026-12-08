@@ -323,6 +323,20 @@ namespace Groundfire
             new StationDef(TownId.OldOnesDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OldOnesOffset),
         };
 
+        // 2026-12-08 (build #264): the Kaamo side/deep pads
+        // (the 9th, WaterStation, is OceanBuilder's).
+        private static readonly StationDef[] KaamoStations = new StationDef[]
+        {
+            new StationDef(TownId.KaamoWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoWaterStationEast, WorldData.WaterStationEastPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoWaterStationWest, WorldData.WaterStationWestPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationEast, WorldData.DeepStationEastPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationWest, WorldData.DeepStationWestPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.KaamoOffset),
+        };
+
         private const float PadHalfSize = 20f;
         private const float GarageZoneRadius = 15f;
 
@@ -399,6 +413,7 @@ namespace Groundfire
             if (TryDeckHeightIn(x, z, LeonidStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, OccularStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, OldOnesStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, KaamoStations, out deckY)) return true;
             deckY = 0f;
             return false;
         }
@@ -599,6 +614,31 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // side/deep pads at +280,000 m X — same pattern as
+        // EnsureOldOnes. NOT a KaamoWorld step (same gap as
+        // #257/#260 — the coordinators follow the 8-step list);
+        // wiring is the landing agent's call.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureKaamo before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < KaamoStations.Length; i++)
+            {
+                instance.BuildStation(KaamoStations[i].Town, KaamoStations[i].Pos);
+            }
+            s_kaamoBuilt = true;
+        }
+
         private void Awake()
         {
             instance = this;
@@ -650,7 +690,7 @@ namespace Groundfire
                 || IsNearPad(p, OctopodStations) || IsNearPad(p, GreyStations)
                 || IsNearPad(p, BobolianStations) || IsNearPad(p, CetiStations)
                 || IsNearPad(p, LeonidStations) || IsNearPad(p, OccularStations)
-                || IsNearPad(p, OldOnesStations))
+                || IsNearPad(p, OldOnesStations) || IsNearPad(p, KaamoStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
             }
@@ -663,7 +703,8 @@ namespace Groundfire
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.CetiOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.LeonidOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius
-                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius)
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);
             }

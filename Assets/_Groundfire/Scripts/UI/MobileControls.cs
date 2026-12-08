@@ -7396,6 +7396,27 @@ namespace Groundfire
         // their world's colour (Octopod teal, Grey grey, Bobolian
         // violet, Ceti orange, Leonid gold, Occular lime, Old
         // Ones magenta).
+        // 2026-12-08 (build #264 — Shima System, design §2.2):
+        // ELEVEN systems now — the two-rows-of-five layout is
+        // REPLACED by three rows of 4+4+3 (panel stays 920x600;
+        // #260's two-row layout never shipped, so no map
+        // positions exist to preserve). Top row y +170: Astere
+        // (−270), Void System (−90), Sol (+90), Jinetali /
+        // Octopod (+270). Middle row y 0: Tjeya / Grey (−270),
+        // Bobolian (−90), Hydra / Ceti (+90), Lynx / Leonid
+        // (+270). Bottom row y −170: Occular (−270), Old Ones
+        // (−90), Shima / Kaamo (+90). Fit check: x span
+        // −270..+270 plus 170-wide labels → −355..+355, inside
+        // the panel's ±450; y: top-row disc top +192,
+        // bottom-row label / here-line to about −240, inside
+        // the map area's ±266. Tap targets are 150 wide on 180
+        // spacing (30 px gaps); labels are 170 wide on 180
+        // spacing (10 px gaps) — tight but non-overlapping, same
+        // as the existing row's density. Systems sit in offset
+        // order, left-to-right, top-to-bottom (Astere first —
+        // it holds five worlds; Shima last — it holds the newest
+        // world, offset +280,000). Shima's disc is dark red
+        // (the Kaamo world's colour, design §7).
         private struct GalaxySystemInfo
         {
             public string Name;
@@ -7411,7 +7432,7 @@ namespace Groundfire
             {
                 Name = "Astere System",
                 AccentColor = new Color(0.85f, 0.65f, 0.15f, 1f),
-                Position = new Vector2(-360f, 130f),
+                Position = new Vector2(-270f, 170f),
                 Worlds = new WorldId[] { WorldId.Terran, WorldId.Vossk, WorldId.Nivelian, WorldId.Midorian, WorldId.Pirate },
                 MemberLabel = "5 home worlds",
             },
@@ -7419,7 +7440,7 @@ namespace Groundfire
             {
                 Name = "Void System",
                 AccentColor = new Color(0.75f, 0.13f, 0.50f, 1f),
-                Position = new Vector2(-180f, 130f),
+                Position = new Vector2(-90f, 170f),
                 Worlds = new WorldId[] { WorldId.Void },
                 MemberLabel = "1 home world",
             },
@@ -7427,47 +7448,39 @@ namespace Groundfire
             {
                 Name = "Sol System",
                 AccentColor = new Color(0.76f, 0.27f, 0.05f, 1f),
-                Position = new Vector2(0f, 130f),
+                Position = new Vector2(90f, 170f),
                 Worlds = new WorldId[] { WorldId.Mars },
                 MemberLabel = "1 home world",
             },
-            // 2026-12-08 (build #260): the seven new systems —
-            // top row Tjeya (Grey) + Lynx (Leonid), then the
-            // bottom row in offset order (Jinetali, Bobolian,
-            // Hydra, Occular, Old Ones). Index order here is
-            // the map row order (top row, then bottom row); the
-            // adjacency chain in RebuildGalaxySystemView is in
-            // OFFSET order, not this order (see the pairs table
-            // there).
-            new GalaxySystemInfo
-            {
-                Name = "Tjeya System",
-                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
-                Position = new Vector2(180f, 130f),
-                Worlds = new WorldId[] { WorldId.Grey },
-                MemberLabel = "1 home world",
-            },
-            new GalaxySystemInfo
-            {
-                Name = "Lynx System",
-                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
-                Position = new Vector2(360f, 130f),
-                Worlds = new WorldId[] { WorldId.Leonid },
-                MemberLabel = "1 home world",
-            },
+            // 2026-12-08 (build #264): the three-row layout —
+            // top row ends with Jinetali (Octopod), then the
+            // middle row in offset order (Tjeya, Bobolian,
+            // Hydra, Lynx), then the bottom row (Occular, Old
+            // Ones, Shima). Index order here IS the offset
+            // order now (top row, then middle, then bottom),
+            // so the adjacency chain in RebuildGalaxySystemView
+            // is sequential: 0—1—2—…—10.
             new GalaxySystemInfo
             {
                 Name = "Jinetali System",
                 AccentColor = new Color(0.09f, 0.71f, 0.77f, 1f),
-                Position = new Vector2(-360f, -130f),
+                Position = new Vector2(270f, 170f),
                 Worlds = new WorldId[] { WorldId.Octopod },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Tjeya System",
+                AccentColor = new Color(0.50f, 0.50f, 0.50f, 1f),
+                Position = new Vector2(-270f, 0f),
+                Worlds = new WorldId[] { WorldId.Grey },
                 MemberLabel = "1 home world",
             },
             new GalaxySystemInfo
             {
                 Name = "Bobolian System",
                 AccentColor = new Color(0.44f, 0.28f, 0.91f, 1f),
-                Position = new Vector2(-180f, -130f),
+                Position = new Vector2(-90f, 0f),
                 Worlds = new WorldId[] { WorldId.Bobolian },
                 MemberLabel = "1 home world",
             },
@@ -7475,15 +7488,23 @@ namespace Groundfire
             {
                 Name = "Hydra System",
                 AccentColor = new Color(1.00f, 0.55f, 0.10f, 1f),
-                Position = new Vector2(0f, -130f),
+                Position = new Vector2(90f, 0f),
                 Worlds = new WorldId[] { WorldId.Ceti },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Lynx System",
+                AccentColor = new Color(0.90f, 0.72f, 0.00f, 1f),
+                Position = new Vector2(270f, 0f),
+                Worlds = new WorldId[] { WorldId.Leonid },
                 MemberLabel = "1 home world",
             },
             new GalaxySystemInfo
             {
                 Name = "Occular System",
                 AccentColor = new Color(0.56f, 0.83f, 0.00f, 1f),
-                Position = new Vector2(180f, -130f),
+                Position = new Vector2(-270f, -170f),
                 Worlds = new WorldId[] { WorldId.Occular },
                 MemberLabel = "1 home world",
             },
@@ -7491,8 +7512,16 @@ namespace Groundfire
             {
                 Name = "Old Ones System",
                 AccentColor = new Color(0.84f, 0.20f, 1.00f, 1f),
-                Position = new Vector2(360f, -130f),
+                Position = new Vector2(-90f, -170f),
                 Worlds = new WorldId[] { WorldId.OldOnes },
+                MemberLabel = "1 home world",
+            },
+            new GalaxySystemInfo
+            {
+                Name = "Shima System",
+                AccentColor = new Color(0.48f, 0.05f, 0.08f, 1f),
+                Position = new Vector2(90f, -170f),
+                Worlds = new WorldId[] { WorldId.Kaamo },
                 MemberLabel = "1 home world",
             },
         };
@@ -7536,6 +7565,9 @@ namespace Groundfire
             if (world == WorldId.Leonid) return "Leonid Home World";
             if (world == WorldId.Occular) return "Occular Home World";
             if (world == WorldId.OldOnes) return "Old Ones Home World";
+            // 2026-12-08 (build #264): the Kaamo World's map
+            // name (the Homeworlds name — see GalaxyTravel.cs).
+            if (world == WorldId.Kaamo) return "Kaamo World";
             return "Eden Prime";
         }
 
@@ -7566,6 +7598,10 @@ namespace Groundfire
             if (world == WorldId.Leonid) return new Color(0.90f, 0.72f, 0.00f, 1f);
             if (world == WorldId.Occular) return new Color(0.56f, 0.83f, 0.00f, 1f);
             if (world == WorldId.OldOnes) return new Color(0.84f, 0.20f, 1.00f, 1f);
+            // 2026-12-08 (build #264): the Kaamo World's colour
+            // (the Homeworlds AccentColor — dark red #7A0C14,
+            // design §7).
+            if (world == WorldId.Kaamo) return new Color(0.48f, 0.05f, 0.08f, 1f);
             if (world == WorldId.Vossk) return new Color(0.15f, 0.70f, 0.30f, 1f);
             if (world == WorldId.Void) return new Color(0.75f, 0.13f, 0.50f, 1f);
             if (world == WorldId.Mars) return new Color(0.76f, 0.27f, 0.05f, 1f);
@@ -7848,7 +7884,9 @@ namespace Groundfire
             // two-tap flow): the top level shows one tappable
             // point per SYSTEM (2026-12-08, build #260: TEN
             // systems — Astere / Void / Sol / Tjeya / Lynx /
-            // Jinetali / Bobolian / Hydra / Occular / Old Ones),
+            // Jinetali / Bobolian / Hydra / Occular / Old Ones;
+            // 2026-12-08, build #264: ELEVEN systems — Shima /
+            // Kaamo joins them),
             // and tapping a system opens its home worlds inside
             // the same panel (GoF2-style). The map area below the title is
             // a starfield with the system-connection lines + the
@@ -8070,12 +8108,16 @@ namespace Groundfire
         // Occular—Old Ones), as thin white/grey lines, plus the
         // bright YELLOW route line to the selected system. The
         // GalaxySystems table is in MAP row order (top row,
-        // then bottom row), so the chain indices are NOT
-        // sequential: Astere 0, Void 1, Sol 2, Jinetali 5,
-        // Tjeya 3, Bobolian 6, Hydra 7, Lynx 4, Occular 8,
-        // Old Ones 9. Each point / line is guarded on its own
+        // then middle row, then bottom row), which IS the offset
+        // order now, so the chain indices ARE sequential:
+        // Astere 0, Void 1, Sol 2, Jinetali 3, Tjeya 4,
+        // Bobolian 5, Hydra 6, Lynx 7, Occular 8, Old Ones 9,
+        // Shima 10. Each point / line is guarded on its own
         // (see RebuildDestPickerRows) — one bad point skips
         // that point instead of emptying the map.
+        // 2026-12-08 (build #264): ELEVEN system points + TEN
+        // system-connection lines — the chain gains Old
+        // Ones—Shima.
         private void RebuildGalaxySystemView(WorldId current)
         {
             int currentSystem = GalaxySystemIndexFor(current);
@@ -8115,8 +8157,14 @@ namespace Groundfire
             // chain draws (the gate graph itself stays fully
             // connected; every world still gates to every other
             // world).
-            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 5 }, { 5, 3 }, { 3, 6 }, { 6, 7 }, { 7, 4 }, { 4, 8 }, { 8, 9 } };
-            for (int p = 0; p < 9; p++)
+            // 2026-12-08 (build #264): the adjacency chain —
+            // 10 lines in offset order (Astere—Void—Sol—
+            // Jinetali—Tjeya—Bobolian—Hydra—Lynx—Occular—Old
+            // Ones—Shima). The table is in offset order now, so
+            // the chain is sequential indices 0—1—…—10. The
+            // fully-connected graph has 55 system pairs.
+            int[,] pairs = new int[,] { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 } };
+            for (int p = 0; p < 10; p++)
             {
                 int a = pairs[p, 0];
                 int b = pairs[p, 1];
@@ -8156,6 +8204,9 @@ namespace Groundfire
         // show 1 world each the same way (their single home
         // world on the r 180 orbit ring around the sun — the
         // generic single-world branch below, no new code).
+        // 2026-12-08 (build #264): Shima shows the Kaamo World
+        // alone the same way (generic branch — checked, no
+        // change needed for the 11th system).
         // The info panel reads the system name + member
         // count here; the chrome (BACK / X / Back / Key) is
         // toggled by UpdateGalaxyMapChrome.
@@ -8310,6 +8361,8 @@ namespace Groundfire
             // the yellow route line follows the current
             // selection / trip / tracked mission. The starfield
             // itself is still built once here, never rebuilt.
+            // 2026-12-08 (build #264): the chain is ten lines
+            // (Old Ones—Shima joins it).
         }
 
         // One system-connection line (the jumpgate network,

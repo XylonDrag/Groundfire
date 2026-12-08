@@ -321,6 +321,24 @@ namespace Groundfire
         }
 
         /// <summary>
+        /// 2026-12-08 (build #264 — Kaamo World, Shima System):
+        /// creates the Kaamo instance (same pattern as
+        /// EnsureOldOnes). Called by the KaamoWorld NPCs step;
+        /// idempotent. Presence-gated in Update; only seeds once
+        /// the player is in the Kaamo world.
+        /// </summary>
+        public static void EnsureKaamo()
+        {
+            if (InstanceFor(WorldId.Kaamo) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Kaamo;
+            GameObject go = new GameObject("NpcSpawnerKaamo");
+            go.AddComponent<NpcSpawner>();
+        }
+
+        /// <summary>
         /// Snapshot of every live NPC in both worlds (ground + air +
         /// police + both moons) — the list target lock, turrets and
         /// missiles read. Callers that used NpcSpawner.Instance.
@@ -559,6 +577,19 @@ namespace Groundfire
         public const int OccularSpaceNpcCount = 40;
         public const int OldOnesSpaceNpcCount = 40;
 
+        // 2026-12-08 (build #264 — Kaamo World, Jesse, SETTLED
+        // 2026-12-08 ~01:44 EST: "All neutral npcs, no hostiles",
+        // "mixture"): 40 neutral ships of the mixture roster in
+        // Kaamo's space — the same separate population as #260
+        // (own cap, NOT inside the 200 air+land NPCs, NOT counted
+        // against the max-2 raider cap — see SpawnSpaceNpc).
+        // Kaamo uses PickMixtureShipId (uniform over the 184-type
+        // pool, via IsMixtureWorld) — the Kaamo race has no ships
+        // of their own in GoF2, so faction purity cannot apply
+        // here. All 40 are neutral, always — see
+        // KaamoNoRetaliation (TriggerKaamoRetaliation).
+        public const int KaamoSpaceNpcCount = 40;
+
         /// <summary>2026-12-08 (build #255): the space cap for
         /// THIS spawner's world — 40 neutral Vossk ships in
         /// Vossk, 12 hostile Void ships in Void, 12 (unused)
@@ -589,6 +620,9 @@ namespace Groundfire
                 if (World == WorldId.Leonid) return LeonidSpaceNpcCount;
                 if (World == WorldId.Occular) return OccularSpaceNpcCount;
                 if (World == WorldId.OldOnes) return OldOnesSpaceNpcCount;
+                // 2026-12-08 (build #264): Kaamo carries 40 space
+                // NPCs (see KaamoSpaceNpcCount above).
+                if (World == WorldId.Kaamo) return KaamoSpaceNpcCount;
                 return SpaceNpcCount;
             }
         }
@@ -1376,19 +1410,26 @@ namespace Groundfire
         // "mixture of ships for those that don't have any").
         // Grey and Leonid are NOT mixture worlds — each has
         // exactly one ship (Vol Noor / Draaken).
+        // 2026-12-08 (build #264 — Kaamo World, Shima System):
+        // Kaamo (14) joins both lists — it is the sixth
+        // mixture world (Jesse, settled: "mixture"; the Kaamo
+        // race has no ships of their own in GoF2, so faction
+        // purity cannot apply here). IsNewWorld is now the
+        // eight worlds Octopod 7 .. Kaamo 14; IsMixtureWorld
+        // is now the six with no ship of their own.
         private static bool IsNewWorld(WorldId world)
         {
             return world == WorldId.Octopod || world == WorldId.Grey
                 || world == WorldId.Bobolian || world == WorldId.Ceti
                 || world == WorldId.Leonid || world == WorldId.Occular
-                || world == WorldId.OldOnes;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo;
         }
 
         private static bool IsMixtureWorld(WorldId world)
         {
             return world == WorldId.Octopod || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Occular
-                || world == WorldId.OldOnes;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo;
         }
 
         // 2026-12-08 (build #260): the faction placeholder for
@@ -1398,6 +1439,9 @@ namespace Groundfire
         // is another worker's file), so until those land, a
         // new-world NPC flies a random major faction — the
         // Terran/Mars precedent (PickRandomMajorFaction).
+        // 2026-12-08 (build #264): Kaamo joins the same
+        // placeholder (no Kaamo faction exists either — the
+        // Kaamo Club is a station, not a faction with ships).
         // The faction value is only the marker / tracer colour
         // and the -3 standing hit on a neutral kill; the
         // world's hostility grouping is the per-spawner
@@ -2406,6 +2450,32 @@ namespace Groundfire
                 }
             }
 
+            // 2026-12-08 (build #264 — Kaamo World, Jesse,
+            // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
+            // no hostiles"): presence gate, Kaamo mirror of the
+            // Old Ones gate above. Population only while the
+            // player is in the Kaamo world; leaving clears it
+            // quietly. There is NO retaliation flag to reset
+            // here — Kaamo NPCs never turn hostile (see
+            // KaamoNoRetaliation / TriggerKaamoRetaliation),
+            // so no ClearRetaliation call. No police, no raider
+            // roll.
+            if (World == WorldId.Kaamo)
+            {
+                if (GameManager.CurrentWorld != WorldId.Kaamo)
+                {
+                    if (activeNpcs.Count > 0 || activePolice.Count > 0 || activeWaterNpcs.Count > 0 || activeSpaceNpcs.Count > 0 || activeProximityNpcs.Count > 0 || pendingRespawns.Count > 0)
+                    {
+                        ClearPopulation();
+                    }
+                    return;
+                }
+                if (!initialSpawnDone)
+                {
+                    SpawnInitial();
+                }
+            }
+
             // 2026-12-08 (build #269 — Pirate bribe PAY/REFUSE
             // buttons, Jesse, 2026-12-08 10:45 EST "Yes make the
             // pirate pay/refuse button"): the pay / refuse window.
@@ -2744,6 +2814,11 @@ namespace Groundfire
                 // rule leaves those seas empty (design §6.4,
                 // proposed). The five mixture worlds keep their
                 // 4 subs (no purity to break there).
+                // 2026-12-08 (build #264): Kaamo keeps its 4
+                // subs too — the sixth mixture world, same rule
+                // (design §6.1 / §6.4, proposed). The guard
+                // below already admits Kaamo (it excludes only
+                // Void / Mars / Grey / Leonid).
                 if (!stunt && World != WorldId.Void && World != WorldId.Mars
                     && World != WorldId.Grey && World != WorldId.Leonid)
                 {
@@ -2871,6 +2946,21 @@ namespace Groundfire
                 if (World == WorldId.OldOnes)
                 {
                     for (int i = 0; i < OldOnesSpaceNpcCount; i++)
+                    {
+                        initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
+                    }
+                }
+                // 2026-12-08 (build #264 — Kaamo World): the
+                // Kaamo space manifest — 40 neutral mixture
+                // ships around the Kaamo Club station
+                // (KaamoSpaceNpcCount). Same 200 air+land + 4
+                // water counts as every other world, so Kaamo's
+                // opening population is 244 live NpcAI + 6
+                // proximity NPCs on top. All neutral, always —
+                // see KaamoNoRetaliation.
+                if (World == WorldId.Kaamo)
+                {
+                    for (int i = 0; i < KaamoSpaceNpcCount; i++)
                     {
                         initialSpawnQueue.Enqueue(new InitialSpawnEntry { IsSpace = true });
                     }
@@ -3082,6 +3172,13 @@ namespace Groundfire
             // (drive NPCs get the same bypass in SpawnDriveNpc).
             // The shade roll for Grey / Leonid happens at the
             // tint step below (ApplyWorldShadeTint), not here.
+            // 2026-12-08 (build #264 — Kaamo World): Kaamo is
+            // the sixth mixture world — IsMixtureWorld covers
+            // it, so a Kaamo NPC (flyer AND ground alike) is a
+            // PickMixtureShipId pick, no new picker, no
+            // exclusions (design §6.2 / §12.9 — the pool
+            // includes Vol Noor and Draaken; that is correct
+            // under "mixture").
             bool forceVoidX = World == WorldId.Void && (isFlyer
                 ? initialAirSpawned + initialExtraSpawned < 5
                 : initialGroundSpawned < 3);
@@ -3351,6 +3448,10 @@ namespace Groundfire
             // / cross-country split is unchanged, only the hull
             // is. The shade roll for Grey / Leonid happens at
             // the tint step below (ApplyWorldShadeTint).
+            // 2026-12-08 (build #264 — Kaamo World): a Kaamo
+            // drive NPC is a mixture ship too — IsMixtureWorld
+            // covers Kaamo, so the 22-car list is bypassed
+            // here exactly like the five #260 mixture worlds.
             VehicleId id = World == WorldId.Void
                 ? PickVoidShipId()
                 : World == WorldId.Nivelian
@@ -3624,6 +3725,13 @@ namespace Groundfire
             // of that world). The sea decision is still OPEN for
             // Jesse (design §6.4 / §12.6). Do NOT invent a dive
             // mode for faction ships.
+            // 2026-12-08 (build #264 — Kaamo World): Kaamo's
+            // sea is the same 4 Deep subs (IsMixtureWorld
+            // covers Kaamo in the neutral-water and faction
+            // branches below), neutral under Kaamo's rule —
+            // destroying one triggers NO retaliation at all
+            // (KaamoNoRetaliation — see OnNeutralNpcDestroyed
+            // / TriggerKaamoRetaliation).
             bool isNeutralWaterWorld = World == WorldId.Vossk
                 || World == WorldId.Nivelian
                 || World == WorldId.Midorian
@@ -3768,6 +3876,10 @@ namespace Groundfire
             // no other-faction ship can ever appear in that
             // world's space (Grey / Leonid) or outside the
             // mixture (mixture worlds).
+            // 2026-12-08 (build #264 — Kaamo World): Kaamo is
+            // the sixth mixture world — IsMixtureWorld covers
+            // it in the pick below, so the 40 slots are
+            // PickMixtureShipId picks (no exclusions).
             VehicleId id;
             if (World == WorldId.Vossk)
             {
@@ -4358,6 +4470,17 @@ namespace Groundfire
             // world, Grey / Leonid included: no faction
             // submarine exists, so the proximity dive slot is a
             // sub, never a Vol Noor / Draaken.
+            // 2026-12-08 (build #264 — Kaamo World): Kaamo is
+            // the sixth mixture world — the explicit case below
+            // returns PickMixtureShipId for flyers AND drivers
+            // (the #260 coordinator's explicit-case pattern).
+            // The 6 proximity NPCs (3 fly, 2 drive, 1 dive)
+            // follow the world's hostility rule — in Kaamo that
+            // means the passes are always friendly flybys: a
+            // hostile proximity NPC cannot exist here (see
+            // KaamoNoRetaliation — no retaliation flag, no
+            // raider roll, no police; the pass steering itself
+            // is world-agnostic, see NpcAI.MarkProximityNpc).
             switch (World)
             {
                 case WorldId.Void: return PickVoidShipId();
@@ -4373,6 +4496,7 @@ namespace Groundfire
                 case WorldId.Ceti: return PickMixtureShipId();
                 case WorldId.Occular: return PickMixtureShipId();
                 case WorldId.OldOnes: return PickMixtureShipId();
+                case WorldId.Kaamo: return PickMixtureShipId();
                 default:
                     if (IsMixtureWorld(World))
                     {
@@ -4600,6 +4724,29 @@ namespace Groundfire
             if (World == WorldId.OldOnes)
             {
                 TriggerOldOnesRetaliation();
+                return;
+            }
+
+            // 2026-12-08 (build #264 — Kaamo World, Jesse,
+            // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
+            // no hostiles" — design §6.3 proposal (a), the
+            // cleanest reading of "no hostiles", adopted as the
+            // default): KaamoNoRetaliation — destroying a Kaamo
+            // NPC NEVER turns the world hostile and fires NO
+            // retaliation, no matter what the player does. The
+            // world is neutral ground, like a casino floor with
+            // an absolute no-fighting rule. The NPC is still
+            // destructible (it dies like any neutral), but
+            // nothing flips hostile and no police response is
+            // armed (SpawnPolice is guarded too). This is NOT
+            // the Vossk neutral-until-provoked model and NOT
+            // the Pirate bribe model — Kaamo is neutral,
+            // always. This is Jesse's settled rule, not a
+            // proposal (unlike the #260 Trigger<World>-
+            // Retaliation methods above).
+            if (World == WorldId.Kaamo)
+            {
+                TriggerKaamoRetaliation();
                 return;
             }
 
@@ -4857,6 +5004,11 @@ namespace Groundfire
                 case WorldId.Leonid: return leonidRetaliationActive;
                 case WorldId.Occular: return occularRetaliationActive;
                 case WorldId.OldOnes: return oldOnesRetaliationActive;
+                // 2026-12-08 (build #264 — Kaamo World):
+                // Kaamo has NO case here by design — there is
+                // no Kaamo retaliation flag (KaamoNoRetaliation),
+                // so it falls through to default: false. A fresh
+                // Kaamo spawn can never start hostile.
                 default: return false;
             }
         }
@@ -4982,6 +5134,32 @@ namespace Groundfire
             }
             oldOnesRetaliationActive = true;
             RetaliateLiveNpcs("OLD ONES — the guardians turn on you!");
+        }
+
+        // 2026-12-08 (build #264 — Kaamo World, Jesse,
+        // SETTLED 2026-12-08 ~01:44 EST: "All neutral npcs,
+        // no hostiles" — design §6.3 proposal (a)).
+        // KaamoNoRetaliation: this method NEVER fires a
+        // retaliation — deliberately. There is NO Kaamo
+        // retaliation flag, NO world hostile flip, NO toast,
+        // and NO RetaliateLiveNpcs call: destroying a Kaamo
+        // NPC leaves every live Kaamo NPC neutral, and every
+        // fresh Kaamo spawn starts neutral (RetaliationActive-
+        // ForWorld has no Kaamo case and reads false). Called
+        // from OnNeutralNpcDestroyed so the Kaamo path is
+        // explicit and greppable — the call itself is the
+        // carve-out; the body is intentionally a no-op. Do NOT
+        // "complete" this method by adding a flag or a
+        // RetaliateLiveNpcs call — that would break Jesse's
+        // settled "no hostiles" rule. HONEST LIMIT (flagged,
+        // not hidden — see the Kaamo note in NpcAI.cs OnHit):
+        // this carve-out covers the world-level retaliation /
+        // police / raider paths in this file; NpcAI's generic
+        // 3-hit individual provoke and the faction-standing
+        // on-sight rule are NOT gated by it.
+        private void TriggerKaamoRetaliation()
+        {
+            return;
         }
 
         // 2026-12-08 (build #257 — Pirate bribe, Jesse,
@@ -5511,6 +5689,10 @@ namespace Groundfire
             // NPCs of these worlds). OnNeutralNpcDestroyed
             // already returns before arming the response there;
             // this is the guard for any other caller.
+            // 2026-12-08 (build #264): Kaamo too (police = 0)
+            // — IsNewWorld covers Kaamo, and OnNeutralNpc-
+            // Destroyed returns via TriggerKaamoRetaliation
+            // (KaamoNoRetaliation) before arming a response.
             if (IsNewWorld(World))
             {
                 return;
@@ -6004,13 +6186,20 @@ namespace Groundfire
             // neutral NPC of the world's own roster (or a
             // hostile one while the world's retaliation flag is
             // set — SpawnOne handles that).
+            // 2026-12-08 (build #264 — Kaamo World, Jesse,
+            // SETTLED: "All neutral npcs, no hostiles"): NO
+            // raider roll in Kaamo either — a hostile raider
+            // would be a hostile NPC in a world that has none.
+            // Every Kaamo respawn is a fresh neutral mixture
+            // NPC, always (there is no retaliation flag that
+            // could flip one hostile — KaamoNoRetaliation).
             if (World == WorldId.Vossk || World == WorldId.Void
                 || World == WorldId.Nivelian || World == WorldId.Midorian
                 || World == WorldId.Pirate
                 || World == WorldId.Octopod || World == WorldId.Grey
                 || World == WorldId.Bobolian || World == WorldId.Ceti
                 || World == WorldId.Leonid || World == WorldId.Occular
-                || World == WorldId.OldOnes)
+                || World == WorldId.OldOnes || World == WorldId.Kaamo)
             {
                 ScheduleRespawn(delay, isFlyer, isDriveNpc, driveOnRoad, isStunt: isStunt);
                 return;

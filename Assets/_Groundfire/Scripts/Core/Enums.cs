@@ -34,7 +34,9 @@ namespace Groundfire
     // APPENDED (never insert - the int values are stored in
     // saves): Octopod 7, Grey 8, Bobolian 9, Ceti 10,
     // Leonid 11, Occular 12, OldOnes 13.
-    public enum WorldId { Terran, Vossk, Void, Mars, Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian, Ceti, Leonid, Occular, OldOnes }
+    // 2026-12-08 (build #264): the Kaamo World APPENDED
+    // (never insert): Kaamo 14.
+    public enum WorldId { Terran, Vossk, Void, Mars, Nivelian, Midorian, Pirate, Octopod, Grey, Bobolian, Ceti, Leonid, Occular, OldOnes, Kaamo }
 
     // 2026-12-02 (Jesse: galaxy map, build 16 world layer): the
     // Vossk mirror towns, APPENDED (never insert — the int values
@@ -54,7 +56,13 @@ namespace Groundfire
     // slots). Octopod's ground towns use "Octavia" (not
     // "Apocce") because "Apocce" is the Octopod sky station
     // display name. Total TownIds 328 (0-327).
-    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth, NivelianNehebru, NivelianKatashan, NivelianVelar, NivelianOilRig, NivelianSkyStation, NivelianWaterStation, NivelianWaterStationNorth, NivelianWaterStationEast, NivelianWaterStationWest, NivelianDeepStationNorth, NivelianDeepStationEast, NivelianDeepStationWest, NivelianDeepStationSouth, NivelianDeepStationAbyss, NivelianSylvara, NivelianAzzurra, NivelianCaelum, NivelianNivara, NivelianThalassa, NivelianMineCentral, NivelianMineWestDrift, NivelianMineEastDrift, MidorianVarHastra, MidorianSaoNoma, MidorianAurum, MidorianOilRig, MidorianSkyStation, MidorianWaterStation, MidorianWaterStationNorth, MidorianWaterStationEast, MidorianWaterStationWest, MidorianDeepStationNorth, MidorianDeepStationEast, MidorianDeepStationWest, MidorianDeepStationSouth, MidorianDeepStationAbyss, MidorianSolara, MidorianHelios, MidorianCitrine, MidorianTopaz, MidorianSaffron, MidorianMineCentral, MidorianMineWestDrift, MidorianMineEastDrift, PirateJackSparrow, PirateDaveyJones, PirateOneEyedWillie, PirateCaptainHook, PirateBlackbeard, PirateCaptainKidd, PirateAnneBonny, PirateHenryMorgan, PirateLongJohnSilver, PirateCaptainFlint, PirateHectorBarbossa, PirateDreadPirateRoberts, PirateCalicoJack, PirateBartholomewRoberts, PirateMaryRead, PirateEdwardLow, PirateOilRig, PirateSkyStation, PirateWaterStation, PirateWaterStationNorth, PirateWaterStationEast, PirateWaterStationWest, PirateDeepStationNorth, PirateDeepStationEast, PirateDeepStationWest, PirateDeepStationSouth, PirateDeepStationAbyss, PirateMineCentral, PirateMineWestDrift, PirateMineEastDrift, OctopodJinetali, OctopodOctavia, OctopodInkara, OctopodOilRig, OctopodSkyStation, OctopodWaterStation, OctopodWaterStationNorth, OctopodWaterStationEast, OctopodWaterStationWest, OctopodDeepStationNorth, OctopodDeepStationEast, OctopodDeepStationWest, OctopodDeepStationSouth, OctopodDeepStationAbyss, OctopodTentara, OctopodCephala, OctopodKrakara, OctopodNautila, OctopodAbyssa, OctopodMineCentral, OctopodMineWestDrift, OctopodMineEastDrift, GreyTorus, GreyKhador, GreyFeknor, GreyOilRig, GreySkyStation, GreyWaterStation, GreyWaterStationNorth, GreyWaterStationEast, GreyWaterStationWest, GreyDeepStationNorth, GreyDeepStationEast, GreyDeepStationWest, GreyDeepStationSouth, GreyDeepStationAbyss, GreyNetor, GreyZeta, GreyRoswell, GreyGreya, GreySaucer, GreyMineCentral, GreyMineWestDrift, GreyMineEastDrift, BobolianZoboon, BobolianJakk, BobolianUmnar, BobolianOilRig, BobolianSkyStation, BobolianWaterStation, BobolianWaterStationNorth, BobolianWaterStationEast, BobolianWaterStationWest, BobolianDeepStationNorth, BobolianDeepStationEast, BobolianDeepStationWest, BobolianDeepStationSouth, BobolianDeepStationAbyss, BobolianBobolia, BobolianTrada, BobolianBazaar, BobolianGrumpa, BobolianMercha, BobolianMineCentral, BobolianMineWestDrift, BobolianMineEastDrift, CetiKoiss, CetiHydra, CetiWhala, CetiOilRig, CetiSkyStation, CetiWaterStation, CetiWaterStationNorth, CetiWaterStationEast, CetiWaterStationWest, CetiDeepStationNorth, CetiDeepStationEast, CetiDeepStationWest, CetiDeepStationSouth, CetiDeepStationAbyss, CetiCetia, CetiCoral, CetiPearl, CetiTidea, CetiMarina, CetiMineCentral, CetiMineWestDrift, CetiMineEastDrift, LeonidLion, LeonidTiger, LeonidLeopard, LeonidOilRig, LeonidSkyStation, LeonidWaterStation, LeonidWaterStationNorth, LeonidWaterStationEast, LeonidWaterStationWest, LeonidDeepStationNorth, LeonidDeepStationEast, LeonidDeepStationWest, LeonidDeepStationSouth, LeonidDeepStationAbyss, LeonidJaguar, LeonidCheetah, LeonidPanther, LeonidLynx, LeonidPuma, LeonidMineCentral, LeonidMineWestDrift, LeonidMineEastDrift, OccularOcula, OccularIris, OccularPupil, OccularOilRig, OccularSkyStation, OccularWaterStation, OccularWaterStationNorth, OccularWaterStationEast, OccularWaterStationWest, OccularDeepStationNorth, OccularDeepStationEast, OccularDeepStationWest, OccularDeepStationSouth, OccularDeepStationAbyss, OccularRetina, OccularOptica, OccularLens, OccularVista, OccularGaze, OccularMineCentral, OccularMineWestDrift, OccularMineEastDrift, OldOnesCitadel, OldOnesRelic, OldOnesElder, OldOnesOilRig, OldOnesSkyStation, OldOnesWaterStation, OldOnesWaterStationNorth, OldOnesWaterStationEast, OldOnesWaterStationWest, OldOnesDeepStationNorth, OldOnesDeepStationEast, OldOnesDeepStationWest, OldOnesDeepStationSouth, OldOnesDeepStationAbyss, OldOnesMonolith, OldOnesCache, OldOnesPrecursor, OldOnesRuin, OldOnesAncient, OldOnesMineCentral, OldOnesMineWestDrift, OldOnesMineEastDrift }
+    // 2026-12-08 (build #264): the Kaamo World APPENDED
+    // (never insert - the int values are stored in saves):
+    // Kaamo 328-349 - 22 TownIds, same order as Terran
+    // (3 ground towns, OilRig, SkyStation, 9 water/deep
+    // stations, 5 ground towns, 3 dormant mine slots).
+    // Total TownIds 350 (0-349).
+    public enum TownId { Dusthaven, IronFlats, Rustport, OilRig, SkyStation, WaterStation, WaterStationNorth, WaterStationEast, WaterStationWest, DeepStationNorth, DeepStationEast, DeepStationWest, DeepStationSouth, DeepStationAbyss, Timberfall, Goldfield, Canopy, Frostholm, Stonepeak, MineCentral, MineWestDrift, MineEastDrift, VosskDusthaven, VosskIronFlats, VosskRustport, VosskOilRig, VosskSkyStation, VosskWaterStation, VosskWaterStationNorth, VosskWaterStationEast, VosskWaterStationWest, VosskDeepStationNorth, VosskDeepStationEast, VosskDeepStationWest, VosskDeepStationSouth, VosskDeepStationAbyss, VosskTimberfall, VosskGoldfield, VosskCanopy, VosskFrostholm, VosskStonepeak, VosskMineCentral, VosskMineWestDrift, VosskMineEastDrift, VoidDusthaven, VoidIronFlats, VoidRustport, VoidOilRig, VoidSkyStation, VoidWaterStation, VoidWaterStationNorth, VoidWaterStationEast, VoidWaterStationWest, VoidDeepStationNorth, VoidDeepStationEast, VoidDeepStationWest, VoidDeepStationSouth, VoidDeepStationAbyss, VoidTimberfall, VoidGoldfield, VoidCanopy, VoidFrostholm, VoidStonepeak, VoidMineCentral, VoidMineWestDrift, VoidMineEastDrift, MarsDusthaven, MarsIronFlats, MarsRustport, MarsOilRig, MarsSkyStation, MarsWaterStation, MarsWaterStationNorth, MarsWaterStationEast, MarsWaterStationWest, MarsDeepStationNorth, MarsDeepStationEast, MarsDeepStationWest, MarsDeepStationSouth, MarsDeepStationAbyss, MarsTimberfall, MarsGoldfield, MarsCanopy, MarsFrostholm, MarsStonepeak, MarsMineCentral, MarsMineWestDrift, MarsMineEastDrift, WaterStationFarNorth, DeepStationNorthEast, DeepStationNorthWest, DeepStationSouthEast, DeepStationSouthWest, DeepStationFarSouth, VosskWaterStationFarNorth, VosskDeepStationNorthEast, VosskDeepStationNorthWest, VosskDeepStationSouthEast, VosskDeepStationSouthWest, VosskDeepStationFarSouth, NivelianNehebru, NivelianKatashan, NivelianVelar, NivelianOilRig, NivelianSkyStation, NivelianWaterStation, NivelianWaterStationNorth, NivelianWaterStationEast, NivelianWaterStationWest, NivelianDeepStationNorth, NivelianDeepStationEast, NivelianDeepStationWest, NivelianDeepStationSouth, NivelianDeepStationAbyss, NivelianSylvara, NivelianAzzurra, NivelianCaelum, NivelianNivara, NivelianThalassa, NivelianMineCentral, NivelianMineWestDrift, NivelianMineEastDrift, MidorianVarHastra, MidorianSaoNoma, MidorianAurum, MidorianOilRig, MidorianSkyStation, MidorianWaterStation, MidorianWaterStationNorth, MidorianWaterStationEast, MidorianWaterStationWest, MidorianDeepStationNorth, MidorianDeepStationEast, MidorianDeepStationWest, MidorianDeepStationSouth, MidorianDeepStationAbyss, MidorianSolara, MidorianHelios, MidorianCitrine, MidorianTopaz, MidorianSaffron, MidorianMineCentral, MidorianMineWestDrift, MidorianMineEastDrift, PirateJackSparrow, PirateDaveyJones, PirateOneEyedWillie, PirateCaptainHook, PirateBlackbeard, PirateCaptainKidd, PirateAnneBonny, PirateHenryMorgan, PirateLongJohnSilver, PirateCaptainFlint, PirateHectorBarbossa, PirateDreadPirateRoberts, PirateCalicoJack, PirateBartholomewRoberts, PirateMaryRead, PirateEdwardLow, PirateOilRig, PirateSkyStation, PirateWaterStation, PirateWaterStationNorth, PirateWaterStationEast, PirateWaterStationWest, PirateDeepStationNorth, PirateDeepStationEast, PirateDeepStationWest, PirateDeepStationSouth, PirateDeepStationAbyss, PirateMineCentral, PirateMineWestDrift, PirateMineEastDrift, OctopodJinetali, OctopodOctavia, OctopodInkara, OctopodOilRig, OctopodSkyStation, OctopodWaterStation, OctopodWaterStationNorth, OctopodWaterStationEast, OctopodWaterStationWest, OctopodDeepStationNorth, OctopodDeepStationEast, OctopodDeepStationWest, OctopodDeepStationSouth, OctopodDeepStationAbyss, OctopodTentara, OctopodCephala, OctopodKrakara, OctopodNautila, OctopodAbyssa, OctopodMineCentral, OctopodMineWestDrift, OctopodMineEastDrift, GreyTorus, GreyKhador, GreyFeknor, GreyOilRig, GreySkyStation, GreyWaterStation, GreyWaterStationNorth, GreyWaterStationEast, GreyWaterStationWest, GreyDeepStationNorth, GreyDeepStationEast, GreyDeepStationWest, GreyDeepStationSouth, GreyDeepStationAbyss, GreyNetor, GreyZeta, GreyRoswell, GreyGreya, GreySaucer, GreyMineCentral, GreyMineWestDrift, GreyMineEastDrift, BobolianZoboon, BobolianJakk, BobolianUmnar, BobolianOilRig, BobolianSkyStation, BobolianWaterStation, BobolianWaterStationNorth, BobolianWaterStationEast, BobolianWaterStationWest, BobolianDeepStationNorth, BobolianDeepStationEast, BobolianDeepStationWest, BobolianDeepStationSouth, BobolianDeepStationAbyss, BobolianBobolia, BobolianTrada, BobolianBazaar, BobolianGrumpa, BobolianMercha, BobolianMineCentral, BobolianMineWestDrift, BobolianMineEastDrift, CetiKoiss, CetiHydra, CetiWhala, CetiOilRig, CetiSkyStation, CetiWaterStation, CetiWaterStationNorth, CetiWaterStationEast, CetiWaterStationWest, CetiDeepStationNorth, CetiDeepStationEast, CetiDeepStationWest, CetiDeepStationSouth, CetiDeepStationAbyss, CetiCetia, CetiCoral, CetiPearl, CetiTidea, CetiMarina, CetiMineCentral, CetiMineWestDrift, CetiMineEastDrift, LeonidLion, LeonidTiger, LeonidLeopard, LeonidOilRig, LeonidSkyStation, LeonidWaterStation, LeonidWaterStationNorth, LeonidWaterStationEast, LeonidWaterStationWest, LeonidDeepStationNorth, LeonidDeepStationEast, LeonidDeepStationWest, LeonidDeepStationSouth, LeonidDeepStationAbyss, LeonidJaguar, LeonidCheetah, LeonidPanther, LeonidLynx, LeonidPuma, LeonidMineCentral, LeonidMineWestDrift, LeonidMineEastDrift, OccularOcula, OccularIris, OccularPupil, OccularOilRig, OccularSkyStation, OccularWaterStation, OccularWaterStationNorth, OccularWaterStationEast, OccularWaterStationWest, OccularDeepStationNorth, OccularDeepStationEast, OccularDeepStationWest, OccularDeepStationSouth, OccularDeepStationAbyss, OccularRetina, OccularOptica, OccularLens, OccularVista, OccularGaze, OccularMineCentral, OccularMineWestDrift, OccularMineEastDrift, OldOnesCitadel, OldOnesRelic, OldOnesElder, OldOnesOilRig, OldOnesSkyStation, OldOnesWaterStation, OldOnesWaterStationNorth, OldOnesWaterStationEast, OldOnesWaterStationWest, OldOnesDeepStationNorth, OldOnesDeepStationEast, OldOnesDeepStationWest, OldOnesDeepStationSouth, OldOnesDeepStationAbyss, OldOnesMonolith, OldOnesCache, OldOnesPrecursor, OldOnesRuin, OldOnesAncient, OldOnesMineCentral, OldOnesMineWestDrift, OldOnesMineEastDrift, KaamoJackpot, KaamoRoulette, KaamoBlackjack, KaamoOilRig, KaamoSkyStation, KaamoWaterStation, KaamoWaterStationNorth, KaamoWaterStationEast, KaamoWaterStationWest, KaamoDeepStationNorth, KaamoDeepStationEast, KaamoDeepStationWest, KaamoDeepStationSouth, KaamoDeepStationAbyss, KaamoHighRoller, KaamoMonteCarlo, KaamoNeonRow, KaamoDoubleDown, KaamoSnakeEyes, KaamoMineCentral, KaamoMineWestDrift, KaamoMineEastDrift }
 
     // 2026-12-07 (build #253 — Jesse: more stations under the
     // water, spread out into the ocean): 12 new underwater
@@ -513,6 +521,12 @@ namespace Groundfire
         public static readonly Vector3 OccularOffset = new Vector3(OccularOffsetX, 0f, 0f);
         public const float OldOnesOffsetX = 260000f;
         public static readonly Vector3 OldOnesOffset = new Vector3(OldOnesOffsetX, 0f, 0f);
+        // 2026-12-08 (build #264, Jesse): the Kaamo World
+        // +280,000 m - the same +20,000 m step again past
+        // Old Ones. Every new-world position = Terran
+        // position + its offset.
+        public const float KaamoOffsetX = 280000f;
+        public static readonly Vector3 KaamoOffset = new Vector3(KaamoOffsetX, 0f, 0f);
         // First TownId value of each new world: Nivelian 100,
         // Midorian 122, Pirate 144. Nivelian/Midorian take the
         // standard 22-slot block (8 ground towns + OilRig +
@@ -531,6 +545,9 @@ namespace Groundfire
         // 22-slot block (8 ground towns + OilRig + SkyStation
         // + 9 water/deep + 3 dormant mine slots, same order as
         // Terran). Total TownIds 328 (0-327).
+        // 2026-12-08 (build #264): Kaamo takes the next
+        // standard 22-slot block, 328-349. Total TownIds
+        // 350 (0-349).
         public const int OctopodTownOffset = 174;
         public const int GreyTownOffset = 196;
         public const int BobolianTownOffset = 218;
@@ -538,6 +555,7 @@ namespace Groundfire
         public const int LeonidTownOffset = 262;
         public const int OccularTownOffset = 284;
         public const int OldOnesTownOffset = 306;
+        public const int KaamoTownOffset = 328;
 
         // The world a town belongs to: towns 0-21 are Terran,
         // 22-43 are the Vossk mirror, 44-65 the Void mirror,
@@ -574,6 +592,11 @@ namespace Groundfire
             if (town >= TownId.LeonidLion && town <= TownId.LeonidMineEastDrift) return WorldId.Leonid;
             if (town >= TownId.OccularOcula && town <= TownId.OccularMineEastDrift) return WorldId.Occular;
             if (town >= TownId.OldOnesCitadel && town <= TownId.OldOnesMineEastDrift) return WorldId.OldOnes;
+            // 2026-12-08 (build #264): Kaamo takes TownIds
+            // 328-349. Explicit case first, like the #260
+            // worlds above, so the range rule below (which
+            // would read it as Mars) never fires.
+            if (town >= TownId.KaamoJackpot && town <= TownId.KaamoMineEastDrift) return WorldId.Kaamo;
             if ((int)town >= MarsTownOffset) return WorldId.Mars;
             if ((int)town >= VoidTownOffset) return WorldId.Void;
             return (int)town >= VosskTownOffset ? WorldId.Vossk : WorldId.Terran;
@@ -670,6 +693,16 @@ namespace Groundfire
                     TownId.OldOnesRuin, TownId.OldOnesAncient,
                 };
             }
+            if (world == WorldId.Kaamo)
+            {
+                // 2026-12-08 (build #264): the 8 Kaamo ground towns.
+                return new TownId[]
+                {
+                    TownId.KaamoJackpot, TownId.KaamoRoulette, TownId.KaamoBlackjack,
+                    TownId.KaamoHighRoller, TownId.KaamoMonteCarlo, TownId.KaamoNeonRow,
+                    TownId.KaamoDoubleDown, TownId.KaamoSnakeEyes,
+                };
+            }
             if (world == WorldId.Midorian)
             {
                 return new TownId[]
@@ -750,6 +783,11 @@ namespace Groundfire
             if (town >= TownId.LeonidMineCentral && town <= TownId.LeonidMineEastDrift) return true;
             if (town >= TownId.OccularMineCentral && town <= TownId.OccularMineEastDrift) return true;
             if (town >= TownId.OldOnesMineCentral && town <= TownId.OldOnesMineEastDrift) return true;
+            // 2026-12-08 (build #264): Kaamo takes a 22-slot
+            // block starting at 328 - not a multiple of 22,
+            // so its mine towns (347-349) do NOT sit at %22 ==
+            // 19..21 (347%22=17). Explicit case, like #260.
+            if (town >= TownId.KaamoMineCentral && town <= TownId.KaamoMineEastDrift) return true;
             int i = (int)town % 22;
             return i >= 19 && i <= 21;
         }
@@ -790,9 +828,14 @@ namespace Groundfire
             // Ceti/Leonid 210000, Leonid/Occular 230000,
             // Occular/OldOnes 250000 (same ocean-edge-average
             // rule as the earlier midpoints).
+            // 2026-12-08 (build #264): fifteen worlds now,
+            // fourteen midpoints — the new one is
+            // OldOnes/Kaamo 270000 (same ocean-edge-average
+            // rule as the earlier midpoints).
             // Each midpoint is the average of the adjacent worlds'
             // ocean edges (e.g. Mars/Nivelian: Mars ocean east
             // 69200, Nivelian ocean west 70800 → 70000).
+            if (x >= (OldOnesOffsetX + KaamoOffsetX) * 0.5f) return WorldId.Kaamo;
             if (x >= (OccularOffsetX + OldOnesOffsetX) * 0.5f) return WorldId.OldOnes;
             if (x >= (LeonidOffsetX + OccularOffsetX) * 0.5f) return WorldId.Occular;
             if (x >= (CetiOffsetX + LeonidOffsetX) * 0.5f) return WorldId.Leonid;
@@ -813,9 +856,10 @@ namespace Groundfire
         // +100000 for Midorian, +120000 for Pirate, +140000 for
         // Octopod, +160000 for Grey, +180000 for Bobolian,
         // +200000 for Ceti, +220000 for Leonid, +240000 for
-        // Occular, +260000 for OldOnes.
+        // Occular, +260000 for OldOnes, +280000 for Kaamo.
         public static float WorldOffsetFor(WorldId world)
         {
+            if (world == WorldId.Kaamo) return KaamoOffsetX;
             if (world == WorldId.OldOnes) return OldOnesOffsetX;
             if (world == WorldId.Occular) return OccularOffsetX;
             if (world == WorldId.Leonid) return LeonidOffsetX;
@@ -1082,6 +1126,18 @@ namespace Groundfire
                 case TownId.OldOnesDeepStationWest:
                 case TownId.OldOnesDeepStationSouth:
                 case TownId.OldOnesDeepStationAbyss:
+                // 2026-12-08 (build #264): the Kaamo water/deep
+                // towns are underwater exactly like their Terran
+                // twins.
+                case TownId.KaamoWaterStation:
+                case TownId.KaamoWaterStationNorth:
+                case TownId.KaamoWaterStationEast:
+                case TownId.KaamoWaterStationWest:
+                case TownId.KaamoDeepStationNorth:
+                case TownId.KaamoDeepStationEast:
+                case TownId.KaamoDeepStationWest:
+                case TownId.KaamoDeepStationSouth:
+                case TownId.KaamoDeepStationAbyss:
                     return true;
                 default:
                     return false;
@@ -1518,6 +1574,32 @@ namespace Groundfire
                 case TownId.OldOnesMineCentral: return MineCentralPos + OldOnesOffset;
                 case TownId.OldOnesMineWestDrift: return MineWestDriftPos + OldOnesOffset;
                 case TownId.OldOnesMineEastDrift: return MineEastDriftPos + OldOnesOffset;
+                // 2026-12-08 (build #264): the Kaamo towns,
+                // same pattern - Jackpot/Roulette/Blackjack ->
+                // Dusthaven/IronFlats/Rustport; HighRoller/MonteCarlo/NeonRow/DoubleDown/SnakeEyes ->
+                // Timberfall/Goldfield/Canopy/Frostholm/Stonepeak.
+                case TownId.KaamoJackpot: return DusthavenPos + KaamoOffset;
+                case TownId.KaamoRoulette: return IronFlatsPos + KaamoOffset;
+                case TownId.KaamoBlackjack: return RustportPos + KaamoOffset;
+                case TownId.KaamoOilRig: return OilRigPos + KaamoOffset;
+                case TownId.KaamoSkyStation: return SkyStationPos + KaamoOffset;
+                case TownId.KaamoWaterStation: return WaterStationPos + KaamoOffset;
+                case TownId.KaamoWaterStationNorth: return WaterStationNorthPos + KaamoOffset;
+                case TownId.KaamoWaterStationEast: return WaterStationEastPos + KaamoOffset;
+                case TownId.KaamoWaterStationWest: return WaterStationWestPos + KaamoOffset;
+                case TownId.KaamoDeepStationNorth: return DeepStationNorthPos + KaamoOffset;
+                case TownId.KaamoDeepStationEast: return DeepStationEastPos + KaamoOffset;
+                case TownId.KaamoDeepStationWest: return DeepStationWestPos + KaamoOffset;
+                case TownId.KaamoDeepStationSouth: return DeepStationSouthPos + KaamoOffset;
+                case TownId.KaamoDeepStationAbyss: return DeepStationAbyssPos + KaamoOffset;
+                case TownId.KaamoHighRoller: return TimberfallPos + KaamoOffset;
+                case TownId.KaamoMonteCarlo: return GoldfieldPos + KaamoOffset;
+                case TownId.KaamoNeonRow: return CanopyPos + KaamoOffset;
+                case TownId.KaamoDoubleDown: return FrostholmPos + KaamoOffset;
+                case TownId.KaamoSnakeEyes: return StonepeakPos + KaamoOffset;
+                case TownId.KaamoMineCentral: return MineCentralPos + KaamoOffset;
+                case TownId.KaamoMineWestDrift: return MineWestDriftPos + KaamoOffset;
+                case TownId.KaamoMineEastDrift: return MineEastDriftPos + KaamoOffset;
                 default: return DusthavenPos;
             }
         }
@@ -1874,6 +1956,30 @@ namespace Groundfire
                 case TownId.OldOnesMineCentral: return -500f;
                 case TownId.OldOnesMineWestDrift: return -500f;
                 case TownId.OldOnesMineEastDrift: return -500f;
+                // 2026-12-08 (build #264): the Kaamo towns,
+                // same pattern.
+                case TownId.KaamoJackpot: return 12f;
+                case TownId.KaamoRoulette: return 18f;
+                case TownId.KaamoBlackjack: return 8f;
+                case TownId.KaamoOilRig: return 6f;
+                case TownId.KaamoSkyStation: return 200f;
+                case TownId.KaamoWaterStation: return -1000f;
+                case TownId.KaamoWaterStationNorth: return -1000f;
+                case TownId.KaamoWaterStationEast: return -1000f;
+                case TownId.KaamoWaterStationWest: return -1000f;
+                case TownId.KaamoDeepStationNorth: return -150f;
+                case TownId.KaamoDeepStationEast: return -3000f;
+                case TownId.KaamoDeepStationWest: return -8000f;
+                case TownId.KaamoDeepStationSouth: return -15000f;
+                case TownId.KaamoDeepStationAbyss: return -25000f;
+                case TownId.KaamoHighRoller: return -7f;
+                case TownId.KaamoMonteCarlo: return -1f;
+                case TownId.KaamoNeonRow: return -1f;
+                case TownId.KaamoDoubleDown: return 12f;
+                case TownId.KaamoSnakeEyes: return 38f;
+                case TownId.KaamoMineCentral: return -500f;
+                case TownId.KaamoMineWestDrift: return -500f;
+                case TownId.KaamoMineEastDrift: return -500f;
                 default: return 12f;
             }
         }
@@ -1947,6 +2053,12 @@ namespace Groundfire
                 TownId.OldOnesCitadel, TownId.OldOnesRelic, TownId.OldOnesElder,
                 TownId.OldOnesMonolith, TownId.OldOnesCache, TownId.OldOnesPrecursor,
                 TownId.OldOnesRuin, TownId.OldOnesAncient,
+                // 2026-12-08 (build #264): the Kaamo ground towns
+                // (8) join the list - a position in the Kaamo
+                // world finds its own nearest town.
+                TownId.KaamoJackpot, TownId.KaamoRoulette, TownId.KaamoBlackjack,
+                TownId.KaamoHighRoller, TownId.KaamoMonteCarlo, TownId.KaamoNeonRow,
+                TownId.KaamoDoubleDown, TownId.KaamoSnakeEyes,
             };
             for (int i = 0; i < towns.Length; i++)
             {

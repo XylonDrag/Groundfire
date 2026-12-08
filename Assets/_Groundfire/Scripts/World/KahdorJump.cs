@@ -107,6 +107,10 @@ public class KahdorJump : MonoBehaviour
     // (no asset invented) — Octopod teal, Grey grey, Bobolian
     // violet, Ceti orange, Leonid gold, Occular lime, Old Ones
     // magenta (the worlds' sky / space colours, design §7).
+    // 2026-12-08 (build #264 — Kaamo World): one more cached
+    // spiral, generated at runtime by the same pipeline (no
+    // asset invented) — Kaamo dark red (Jesse's sky / space
+    // colour, design §7).
     private static Texture2D spiralTextureOctopod;
     private static Texture2D spiralTextureGrey;
     private static Texture2D spiralTextureBobolian;
@@ -114,6 +118,7 @@ public class KahdorJump : MonoBehaviour
     private static Texture2D spiralTextureLeonid;
     private static Texture2D spiralTextureOccular;
     private static Texture2D spiralTextureOldOnes;
+    private static Texture2D spiralTextureKaamo;
 
     private enum JumpEnd { Arrived, Timeout, Cancelled, LostVehicle, Failed }
 
@@ -231,6 +236,13 @@ public class KahdorJump : MonoBehaviour
         if (dest.World == WorldId.OldOnes && !OldOnesWorld.IsBuilt)
         {
             StartCoroutine(BuildOldOnesThenJump(dest));
+            return;
+        }
+        // 2026-12-08 (build #264 — Kaamo World): same safety
+        // net for Kaamo.
+        if (dest.World == WorldId.Kaamo && !KaamoWorld.IsBuilt)
+        {
+            StartCoroutine(BuildKaamoThenJump(dest));
             return;
         }
         BeginJumpNow(dest);
@@ -510,6 +522,26 @@ public class KahdorJump : MonoBehaviour
         BeginJumpNow(dest);
     }
 
+    // 2026-12-08 (build #264): the Kaamo mirror of
+    // BuildPirateThenJump.
+    private IEnumerator BuildKaamoThenJump(TargetLockSystem.AutopilotDestination dest)
+    {
+        yield return StartCoroutine(LoadingScreen.Run(
+            () => KaamoWorld.EnsureBuilt(), "Building the Kaamo homeworld…"));
+        string buildError = KaamoWorld.LastBuildError ?? LoadingScreen.LastError;
+        if (buildError != null)
+        {
+            Debug.LogError("[KahdorJump] Kaamo build failed: " + buildError);
+            if (HUD.IsCreated)
+            {
+                HUD.Instance.ShowMessage("Couldn't build the Kaamo homeworld ("
+                    + buildError + ")", 8f);
+            }
+            yield break;
+        }
+        BeginJumpNow(dest);
+    }
+
     /// <summary>
     /// The portal flight itself. The two reachability refusals
     /// are the DEST autopilot's own (see EngageStation): from
@@ -686,7 +718,10 @@ public class KahdorJump : MonoBehaviour
                 // 2026-12-08 (build #260): the widest span now
                 // ends at the Old Ones clamp (Mars was the
                 // easternmost world before the seven new worlds).
-                spaceMaxX = GalaxyTravel.TransitClampMaxXOldOnes;
+                // 2026-12-08 (build #264): the widest span now
+                // ends at the Kaamo clamp (Old Ones was the
+                // easternmost world before Kaamo).
+                spaceMaxX = GalaxyTravel.TransitClampMaxXKaamo;
             }
             else
             {
@@ -1008,6 +1043,15 @@ public class KahdorJump : MonoBehaviour
         {
             return new Color(2.0f, 0.5f, 2.0f);
         }
+        // 2026-12-08 (build #264 — Kaamo World): HDR accent
+        // in the world's dark red #7A0C14 — lifted to emissive
+        // strength, like Void's pink and Mars' rust, but darker
+        // than Pirate's bright red (2.0, 0.3, 0.25) so Kaamo
+        // reads dark crimson, not Pirate red (design §7).
+        if (world == WorldId.Kaamo)
+        {
+            return new Color(1.6f, 0.12f, 0.18f);
+        }
         return WorldTheme.ThemeColor(new Color(0.2f, 1.6f, 2.0f), world);
     }
 
@@ -1041,6 +1085,9 @@ public class KahdorJump : MonoBehaviour
         // violet, Ceti orange, Leonid gold, Occular lime, Old
         // Ones magenta, each fading centre-bright to rim-dark
         // in the world's colours (design §7).
+        // 2026-12-08 (build #264 — Kaamo World): spiral
+        // fifteen — Kaamo dark red, bright crimson centre
+        // fading to dark red at the rim (design §7).
         if (world == WorldId.Void)
         {
             if (spiralTextureVoid != null)
@@ -1125,6 +1172,13 @@ public class KahdorJump : MonoBehaviour
                 return spiralTextureOldOnes;
             }
         }
+        else if (world == WorldId.Kaamo)
+        {
+            if (spiralTextureKaamo != null)
+            {
+                return spiralTextureKaamo;
+            }
+        }
         else if (world == WorldId.Vossk)
         {
             if (spiralTextureVossk != null)
@@ -1182,6 +1236,8 @@ public class KahdorJump : MonoBehaviour
                     ? Color.Lerp(new Color(0.65f, 0.90f, 0.10f), new Color(0.20f, 0.40f, 0.02f), r)
                     : world == WorldId.OldOnes
                     ? Color.Lerp(new Color(0.90f, 0.25f, 1.0f), new Color(0.40f, 0.05f, 0.45f), r)
+                    : world == WorldId.Kaamo
+                    ? Color.Lerp(new Color(1.0f, 0.15f, 0.20f), new Color(0.35f, 0.02f, 0.05f), r)
                     : world == WorldId.Vossk
                     ? Color.Lerp(new Color(0.20f, 1.0f, 0.45f), new Color(0.05f, 0.55f, 0.20f), r)
                     : Color.Lerp(new Color(0.15f, 0.85f, 1f), new Color(0.7f, 0.3f, 1f), r);
@@ -1242,6 +1298,10 @@ public class KahdorJump : MonoBehaviour
         else if (world == WorldId.OldOnes)
         {
             spiralTextureOldOnes = tex;
+        }
+        else if (world == WorldId.Kaamo)
+        {
+            spiralTextureKaamo = tex;
         }
         else if (world == WorldId.Vossk)
         {

@@ -33,7 +33,7 @@ namespace Groundfire
             return world == WorldId.Nivelian || world == WorldId.Midorian || world == WorldId.Pirate
                 || world == WorldId.Octopod || world == WorldId.Grey || world == WorldId.Bobolian
                 || world == WorldId.Ceti || world == WorldId.Leonid || world == WorldId.Occular
-                || world == WorldId.OldOnes;
+                || world == WorldId.OldOnes || world == WorldId.Kaamo;
         }
 
         private static Color NewWorldAccent(WorldId world)
@@ -47,6 +47,7 @@ namespace Groundfire
             if (world == WorldId.Leonid) return WorldTheme.LeonidGoldAccent;
             if (world == WorldId.Occular) return WorldTheme.OccularLimeAccent;
             if (world == WorldId.OldOnes) return WorldTheme.OldOnesMagentaAccent;
+            if (world == WorldId.Kaamo) return WorldTheme.KaamoDarkRedAccent;
             return WorldTheme.PirateRedAccent;
         }
 
@@ -655,6 +656,7 @@ namespace Groundfire
         private static Material polyTowerMaterialLeonid;
         private static Material polyTowerMaterialOccular;
         private static Material polyTowerMaterialOldOnes;
+        private static Material polyTowerMaterialKaamo;
         public static Material PolyTowerFor(WorldId world)
         {
             if (world == WorldId.Void)
@@ -704,7 +706,8 @@ namespace Groundfire
                     : world == WorldId.Ceti ? polyTowerMaterialCeti
                     : world == WorldId.Leonid ? polyTowerMaterialLeonid
                     : world == WorldId.Occular ? polyTowerMaterialOccular
-                    : world == WorldId.OldOnes ? polyTowerMaterialOldOnes : polyTowerMaterialPirate;
+                    : world == WorldId.OldOnes ? polyTowerMaterialOldOnes
+                    : world == WorldId.Kaamo ? polyTowerMaterialKaamo : polyTowerMaterialPirate;
                 if (tinted != null)
                 {
                     return tinted;
@@ -726,7 +729,8 @@ namespace Groundfire
                     : world == WorldId.Ceti ? new Color(1.0f, 0.85f, 0.7f)
                     : world == WorldId.Leonid ? new Color(1.0f, 0.9f, 0.65f)
                     : world == WorldId.Occular ? new Color(0.85f, 1.0f, 0.7f)
-                    : world == WorldId.OldOnes ? new Color(1.0f, 0.75f, 1.0f) : new Color(1.0f, 0.7f, 0.7f));
+                    : world == WorldId.OldOnes ? new Color(1.0f, 0.75f, 1.0f)
+                    : world == WorldId.Kaamo ? new Color(0.85f, 0.10f, 0.14f) : new Color(1.0f, 0.7f, 0.7f));
                 if (world == WorldId.Nivelian) polyTowerMaterialNivelian = tinted;
                 else if (world == WorldId.Midorian) polyTowerMaterialMidorian = tinted;
                 else if (world == WorldId.Octopod) polyTowerMaterialOctopod = tinted;
@@ -736,6 +740,7 @@ namespace Groundfire
                 else if (world == WorldId.Leonid) polyTowerMaterialLeonid = tinted;
                 else if (world == WorldId.Occular) polyTowerMaterialOccular = tinted;
                 else if (world == WorldId.OldOnes) polyTowerMaterialOldOnes = tinted;
+                else if (world == WorldId.Kaamo) polyTowerMaterialKaamo = tinted;
                 else polyTowerMaterialPirate = tinted;
                 return tinted;
             }
@@ -1204,6 +1209,16 @@ namespace Groundfire
         public static readonly Color OldOnesMagentaAccent = new Color(0.90f, 0.35f, 1.00f); // bright magenta
         public static readonly Color OldOnesMagentaDark = new Color(0.42f, 0.10f, 0.50f);   // dark magenta
 
+        // 2026-12-08 (build #264 — Kaamo World): canonical dark
+        // red (design #264 §7 — Jesse-settled "Dark Red",
+        // confirmed by the jumpgate image: dominant hue ~355 deg,
+        // mean saturation 0.80, mean value 0.24). Mid is the world
+        // colour itself (#7A0C14), accent is the same hue lifted
+        // for beacons / discs / neon, dark is the shadow tone.
+        public static readonly Color KaamoDarkRedMid = new Color(0.48f, 0.05f, 0.08f);    // #7A0C14
+        public static readonly Color KaamoDarkRedAccent = new Color(0.85f, 0.10f, 0.14f); // bright dark red
+        public static readonly Color KaamoDarkRedDark = new Color(0.24f, 0.02f, 0.04f);   // dark crimson
+
         /// <summary>
         /// Re-themes one Terran colour for another homeworld: the
         /// hue rotates toward the world's theme hue (Vossk green
@@ -1211,8 +1226,12 @@ namespace Groundfire
         /// blue 215 deg, Midorian yellow 57 deg, Pirate red 2 deg,
         /// Octopod teal 188 deg, Bobolian violet 262 deg, Ceti
         /// orange 30 deg, Leonid gold 45 deg, Occular lime 85 deg,
-        /// Old Ones magenta 300 deg). Grey has no hue — it
-        /// DESATURATES instead (see the Grey branch below).
+        /// Old Ones magenta 300 deg, Kaamo dark red 355 deg).
+        /// Grey has no hue — it DESATURATES instead (see the Grey
+        /// branch below). Kaamo's hue (~355 deg) collides with
+        /// Pirate red (~0-5 deg) — what makes Kaamo dark red is
+        /// DARKNESS, not hue (see the KaamoDarkValue branch below:
+        /// the value is pinned dark after the hue shift).
         /// the shortest angular distance; saturation and value are
         /// kept, so a bright orange becomes a bright green in
         /// Vossk / a bright pink in Void / a rust orange in Mars
@@ -1264,7 +1283,8 @@ namespace Groundfire
                 : world == WorldId.Ceti ? 30f / 360f
                 : world == WorldId.Leonid ? 45f / 360f
                 : world == WorldId.Occular ? 85f / 360f
-                : world == WorldId.OldOnes ? 300f / 360f : 120f / 360f;
+                : world == WorldId.OldOnes ? 300f / 360f
+                : world == WorldId.Kaamo ? 355f / 360f : 120f / 360f;
             float d = target - h;
             while (d > 0.5f) d -= 1f;
             while (d < -0.5f) d += 1f;
@@ -1272,6 +1292,19 @@ namespace Groundfire
             if (nh < 0f) nh += 1f;
             else if (nh >= 1f) nh -= 1f;
             Color shifted = Color.HSVToRGB(nh, s, v);
+            // 2026-12-08 (build #264 — KaamoDarkValue): Kaamo's
+            // hue (~355 deg) is Pirate's hue — the dark red reads
+            // dark because of VALUE, not hue (design #264 §7: the
+            // jumpgate image's mean value is 0.24 at saturation
+            // 0.80). Pin the value dark after the hue shift, so a
+            // bright red never survives as Pirate-bright in Kaamo.
+            // Same mechanism class as Grey's desaturation branch
+            // above (a small post-shift pin, not just a hue number).
+            if (world == WorldId.Kaamo)
+            {
+                Color.RGBToHSV(shifted, out float sh, out float ss, out float sv);
+                shifted = Color.HSVToRGB(sh, ss, Mathf.Min(sv, 0.45f));
+            }
             shifted.a = color.a;
             return shifted;
         }
@@ -1338,6 +1371,11 @@ namespace Groundfire
             if (world == WorldId.OldOnes)
             {
                 return new Color(OldOnesMagentaAccent.r, OldOnesMagentaAccent.g, OldOnesMagentaAccent.b, alpha);
+            }
+            // 2026-12-08 (build #264): dark red disc.
+            if (world == WorldId.Kaamo)
+            {
+                return new Color(KaamoDarkRedAccent.r, KaamoDarkRedAccent.g, KaamoDarkRedAccent.b, alpha);
             }
             return world == WorldId.Vossk
                 ? new Color(VosskGreenAccent.r, VosskGreenAccent.g, VosskGreenAccent.b, alpha)
@@ -1435,6 +1473,9 @@ namespace Groundfire
             bool leonidWorld = world == WorldId.Leonid;
             bool occularWorld = world == WorldId.Occular;
             bool oldOnesWorld = world == WorldId.OldOnes;
+            // 2026-12-08 (build #264): Kaamo's dark red sunset
+            // state — same pattern.
+            bool kaamoWorld = world == WorldId.Kaamo;
             Camera cam = Camera.main;
             Shader skyShader = Shader.Find("Skybox/Procedural");
             Material sky = null;
@@ -1462,6 +1503,7 @@ namespace Groundfire
                     : leonidWorld ? new Color(0.78f, 0.62f, 0.12f)
                     : occularWorld ? new Color(0.45f, 0.68f, 0.10f)
                     : oldOnesWorld ? new Color(0.65f, 0.20f, 0.80f)
+                    : kaamoWorld ? new Color(0.48f, 0.05f, 0.08f)
                     : vossk ? new Color(0.16f, 0.55f, 0.32f) : new Color(0.16f, 0.28f, 0.55f));
                 sky.SetColor("_GroundColor", voidWorld
                     ? new Color(0.55f, 0.22f, 0.48f)
@@ -1476,6 +1518,7 @@ namespace Groundfire
                     : leonidWorld ? new Color(0.52f, 0.42f, 0.10f)
                     : occularWorld ? new Color(0.32f, 0.48f, 0.10f)
                     : oldOnesWorld ? new Color(0.45f, 0.15f, 0.55f)
+                    : kaamoWorld ? new Color(0.35f, 0.04f, 0.06f)
                     : vossk ? new Color(0.32f, 0.48f, 0.20f) : new Color(0.48f, 0.30f, 0.20f));
                 sky.SetFloat("_Exposure", voidWorld ? 1.30f : 1.3f);
                 RenderSettings.skybox = sky;
@@ -1507,6 +1550,7 @@ namespace Groundfire
                 : leonidWorld ? new Color(0.42f, 0.34f, 0.08f)
                 : occularWorld ? new Color(0.28f, 0.40f, 0.10f)
                 : oldOnesWorld ? new Color(0.38f, 0.12f, 0.48f)
+                : kaamoWorld ? new Color(0.16f, 0.04f, 0.05f)
                 : vossk ? new Color(0.40f, 0.55f, 0.26f) : FogColor;
             RenderSettings.fogStartDistance = 250f;
             RenderSettings.fogEndDistance = 1300f;
@@ -1537,6 +1581,7 @@ namespace Groundfire
                 : leonidWorld ? new Color(0.42f, 0.34f, 0.10f)
                 : occularWorld ? new Color(0.28f, 0.40f, 0.12f)
                 : oldOnesWorld ? new Color(0.38f, 0.14f, 0.45f)
+                : kaamoWorld ? new Color(0.30f, 0.06f, 0.08f)
                 : vossk ? new Color(0.28f, 0.44f, 0.37f) : new Color(0.28f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = voidWorld
                 ? new Color(0.02f, 0.03f, 0.07f)
@@ -1550,6 +1595,7 @@ namespace Groundfire
                 : leonidWorld ? new Color(0.52f, 0.44f, 0.16f)
                 : occularWorld ? new Color(0.38f, 0.52f, 0.16f)
                 : oldOnesWorld ? new Color(0.48f, 0.20f, 0.55f)
+                : kaamoWorld ? new Color(0.40f, 0.10f, 0.12f)
                 : vossk ? new Color(0.42f, 0.55f, 0.30f) : new Color(0.55f, 0.38f, 0.30f);
             RenderSettings.ambientGroundColor = voidWorld
                 ? new Color(0.01f, 0.01f, 0.02f)
@@ -1563,6 +1609,7 @@ namespace Groundfire
                 : leonidWorld ? new Color(0.16f, 0.13f, 0.06f)
                 : occularWorld ? new Color(0.10f, 0.15f, 0.06f)
                 : oldOnesWorld ? new Color(0.14f, 0.06f, 0.16f)
+                : kaamoWorld ? new Color(0.12f, 0.03f, 0.04f)
                 : vossk ? new Color(0.13f, 0.14f, 0.11f) : new Color(0.14f, 0.11f, 0.11f);
             Light sun = Object.FindFirstObjectByType<Light>();
             if (sun != null)
@@ -1579,6 +1626,7 @@ namespace Groundfire
                     : leonidWorld ? new Color(1.00f, 0.85f, 0.40f)
                     : occularWorld ? new Color(0.70f, 0.95f, 0.25f)
                     : oldOnesWorld ? new Color(0.90f, 0.45f, 1.00f)
+                    : kaamoWorld ? new Color(1.00f, 0.45f, 0.40f)
                     : vossk ? new Color(0.57f, 1.0f, 0.26f) : SunColor;
                 sun.transform.rotation = SunRotation(SunElevationDeg, SunAzimuthDeg);
             }
@@ -1902,6 +1950,12 @@ namespace Groundfire
         private static readonly Keyframe[] leonidKeys = ShiftKeys(keys, WorldId.Leonid);
         private static readonly Keyframe[] occularKeys = ShiftKeys(keys, WorldId.Occular);
         private static readonly Keyframe[] oldOnesKeys = ShiftKeys(keys, WorldId.OldOnes);
+        // 2026-12-08 (build #264): Kaamo uses ShiftKeys like
+        // Vossk — same sun path, same timings, only the palette
+        // hue-shifts to dark red; the KaamoDarkValue branch in
+        // ThemeColor pins the value dark, so the Kaamo keyframes
+        // come out dark crimson through the same path.
+        private static readonly Keyframe[] kaamoKeys = ShiftKeys(keys, WorldId.Kaamo);
 
         private static Keyframe[] ShiftKeys(Keyframe[] source, WorldId world)
         {
@@ -2024,6 +2078,7 @@ namespace Groundfire
                 if (world == WorldId.Leonid) return leonidKeys;
                 if (world == WorldId.Occular) return occularKeys;
                 if (world == WorldId.OldOnes) return oldOnesKeys;
+                if (world == WorldId.Kaamo) return kaamoKeys;
                 return world == WorldId.Vossk ? vosskKeys : keys;
             }
         }
@@ -2278,6 +2333,11 @@ namespace Groundfire
             {
                 return WorldTheme.OldOnesMagentaAccent;
             }
+            // 2026-12-08 (build #264): Kaamo windows glow dark red.
+            if (world == WorldId.Kaamo)
+            {
+                return WorldTheme.KaamoDarkRedAccent;
+            }
             return world == WorldId.Vossk
                 ? WorldTheme.VosskGreenAccent
                 : new Color(0.10f, 0.85f, 1.0f);
@@ -2350,6 +2410,11 @@ namespace Groundfire
             {
                 return new Color(0.90f, 0.35f, 1.00f);
             }
+            // 2026-12-08 (build #264): Kaamo lamps glow dark red.
+            if (world == WorldId.Kaamo)
+            {
+                return new Color(0.85f, 0.10f, 0.14f);
+            }
             return world == WorldId.Vossk
                 ? new Color(0.20f, 0.95f, 0.45f)
                 : new Color(0.20f, 0.90f, 1.0f);
@@ -2410,6 +2475,11 @@ namespace Groundfire
             if (world == WorldId.OldOnes)
             {
                 return new Color(0.95f, 0.78f, 1.00f);
+            }
+            // 2026-12-08 (build #264): Kaamo signs read pale red.
+            if (world == WorldId.Kaamo)
+            {
+                return new Color(1.00f, 0.80f, 0.80f);
             }
             return world == WorldId.Vossk
                 ? new Color(0.75f, 1.0f, 0.80f)
@@ -2494,6 +2564,10 @@ namespace Groundfire
             if (WorldData.WorldOf(town) == WorldId.OldOnes)
             {
                 return WorldTheme.OldOnesMagentaAccent;
+            }
+            if (WorldData.WorldOf(town) == WorldId.Kaamo)
+            {
+                return WorldTheme.KaamoDarkRedAccent;
             }
             switch (town)
             {
@@ -2765,6 +2839,7 @@ namespace Groundfire
         public const string LeonidSkyStationName = "Edzoe VIII";
         public const string OccularSkyStationName = "Ocula Orbital";
         public const string OldOnesSkyStationName = "Old Ones Station";
+        public const string KaamoSkyStationName = "The House";
 
         // 2026-12-08 (build #257 — Nivelian Home World): builds
         // the eight Nivelian ground towns (same builder, same
@@ -3008,6 +3083,30 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): builds the
+        // eight Kaamo ground towns (Jackpot, Roulette, Blackjack, High Roller, Monte Carlo, Neon Row,
+        // Double Down, Snake Eyes) + the Kaamo SkyStation "The House", same pattern as
+        // EnsureOldOnes (+280,000 m X). No mine, no stunt
+        // area, no Target Range.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[TownBuilder] EnsureKaamo before the Terran towns exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("TownBuilderKaamo");
+            instance.BuildTownsForWorld(WorldId.Kaamo, go.transform, "Kaamo");
+            instance.BuildKaamoSkyStation(go.transform);
+            s_kaamoBuilt = true;
+        }
+
         // 2026-12-08 (build #257): the towns that are actually
         // built in each new world — the ground towns plus the sky
         // station. Everything else in the world's mirror (oil rig,
@@ -3207,6 +3306,26 @@ namespace Groundfire
             return false;
         }
 
+        // 2026-12-08 (build #264): the towns actually built in
+        // the Kaamo world — the ground towns plus the sky
+        // station (same shape as IsOldOnesBuiltTown).
+        public static bool IsKaamoBuiltTown(TownId town)
+        {
+            if (town == TownId.KaamoSkyStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(WorldId.Kaamo);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // 2026-12-08 (build #257): the three new sky stations —
         // one shared builder (same 36 m disc, neon rim, Cupola
         // turret, mast + beacon + beam, 8 rim lights, GarageZone
@@ -3309,6 +3428,17 @@ namespace Groundfire
         {
             BuildSkyStationForWorld(parent, WorldId.OldOnes, TownId.OldOnesSkyStation,
                 "OldOnes", WorldTheme.OldOnesMagentaAccent);
+        }
+
+        // 2026-12-08 (build #264): the Kaamo sky station
+        // ("The House") — same shared builder as the #260 sky
+        // stations, with the world's accent colours. The pad sits
+        // at (+280,000, 200, 0) like its Terran/Vossk/Void/
+        // Mars twins.
+        private void BuildKaamoSkyStation(Transform parent)
+        {
+            BuildSkyStationForWorld(parent, WorldId.Kaamo, TownId.KaamoSkyStation,
+                "Kaamo", WorldTheme.KaamoDarkRedAccent);
         }
 
         private void BuildSkyStationForWorld(Transform parent, WorldId world, TownId skyTown,
@@ -4460,6 +4590,7 @@ namespace Groundfire
                 case TownId.CetiCetia:
                 case TownId.LeonidJaguar:
                 case TownId.OccularRetina:
+                case TownId.KaamoHighRoller:
                 case TownId.OldOnesMonolith: return new Vector2(-1f, 0f);
                 case TownId.Goldfield:
                 case TownId.VosskGoldfield:
@@ -4474,6 +4605,7 @@ namespace Groundfire
                 case TownId.CetiCoral:
                 case TownId.LeonidCheetah:
                 case TownId.OccularOptica:
+                case TownId.KaamoMonteCarlo:
                 case TownId.OldOnesCache: return new Vector2(1700f, -50f).normalized;
                 case TownId.Canopy:
                 case TownId.VosskCanopy:
@@ -4488,6 +4620,7 @@ namespace Groundfire
                 case TownId.CetiPearl:
                 case TownId.LeonidPanther:
                 case TownId.OccularLens:
+                case TownId.KaamoNeonRow:
                 case TownId.OldOnesPrecursor: return new Vector2(0f, 1f);
                 case TownId.Frostholm:
                 case TownId.VosskFrostholm:
@@ -4502,6 +4635,7 @@ namespace Groundfire
                 case TownId.CetiTidea:
                 case TownId.LeonidLynx:
                 case TownId.OccularVista:
+                case TownId.KaamoDoubleDown:
                 case TownId.OldOnesRuin: return new Vector2(0f, 1f);
                 case TownId.Stonepeak:
                 case TownId.VosskStonepeak:
@@ -4516,6 +4650,7 @@ namespace Groundfire
                 case TownId.CetiMarina:
                 case TownId.LeonidPuma:
                 case TownId.OccularGaze:
+                case TownId.KaamoSnakeEyes:
                 case TownId.OldOnesAncient: return new Vector2(70f, 270f).normalized;
             }
             Vector3 from;
@@ -4560,6 +4695,10 @@ namespace Groundfire
                 case TownId.LeonidLion: from = WorldData.TownPos(TownId.LeonidLeopard); break;
                 case TownId.OccularOcula: from = WorldData.TownPos(TownId.OccularPupil); break;
                 case TownId.OldOnesCitadel: from = WorldData.TownPos(TownId.OldOnesElder); break;
+                // 2026-12-08 (build #264): Kaamo's first town
+                // arrives from its third town (same loop as the
+                // #260 worlds above).
+                case TownId.KaamoJackpot: from = WorldData.TownPos(TownId.KaamoBlackjack); break;
                 case TownId.IronFlats: from = WorldData.TownPos(TownId.Dusthaven); break;
                 case TownId.VosskIronFlats: from = WorldData.TownPos(TownId.VosskDusthaven); break;
                 case TownId.VoidIronFlats: from = WorldData.TownPos(TownId.VoidDusthaven); break;
@@ -4576,6 +4715,9 @@ namespace Groundfire
                 case TownId.LeonidTiger: from = WorldData.TownPos(TownId.LeonidLion); break;
                 case TownId.OccularIris: from = WorldData.TownPos(TownId.OccularOcula); break;
                 case TownId.OldOnesRelic: from = WorldData.TownPos(TownId.OldOnesCitadel); break;
+                // 2026-12-08 (build #264): Kaamo's second town
+                // arrives from its first town.
+                case TownId.KaamoRoulette: from = WorldData.TownPos(TownId.KaamoJackpot); break;
                 case TownId.Rustport: from = WorldData.TownPos(TownId.IronFlats); break;
                 case TownId.VoidRustport: from = WorldData.TownPos(TownId.VoidIronFlats); break;
                 case TownId.MarsRustport: from = WorldData.TownPos(TownId.MarsIronFlats); break;
@@ -4591,6 +4733,9 @@ namespace Groundfire
                 case TownId.LeonidLeopard: from = WorldData.TownPos(TownId.LeonidTiger); break;
                 case TownId.OccularPupil: from = WorldData.TownPos(TownId.OccularIris); break;
                 case TownId.OldOnesElder: from = WorldData.TownPos(TownId.OldOnesRelic); break;
+                // 2026-12-08 (build #264): Kaamo's third town
+                // arrives from its second town.
+                case TownId.KaamoBlackjack: from = WorldData.TownPos(TownId.KaamoRoulette); break;
                 case TownId.PirateLongJohnSilver: from = WorldData.TownPos(TownId.PirateJackSparrow); break;
                 case TownId.PirateCaptainFlint: from = WorldData.TownPos(TownId.PirateDaveyJones); break;
                 case TownId.PirateHectorBarbossa: from = WorldData.TownPos(TownId.PirateLongJohnSilver); break;

@@ -439,6 +439,13 @@ namespace Groundfire
             // #260 enum / world-data work). A space NPC clamps
             // to its own world's space box below, same as
             // before.
+            // 2026-12-08 (build #264 — Kaamo World): same —
+            // Kaamo needs no branch here either. An NPC at
+            // Kaamo +280000 clamps to its own world's ±980 m
+            // land rect (WorldForX midpoint 270000, Old Ones /
+            // Kaamo — the #264 enum / world-data work), and a
+            // Kaamo space NPC clamps to its own world's space
+            // box below, same as before.
             if (IsSpaceNpc)
             {
                 float centreX = JumpGateSystem.StationPositionFor(WorldData.WorldForX(transform.position.x)).x;
@@ -961,6 +968,17 @@ namespace Groundfire
         // Leonid Draakens, the 184-type mixture in the five
         // mixture worlds — see PickProximityVehicleId), with
         // the shade/original mix for Grey / Leonid.
+        // 2026-12-08 (build #264 — Kaamo World, Jesse,
+        // SETTLED: "All neutral npcs, no hostiles"): Kaamo
+        // uses this same pass steering unchanged — the
+        // spawner seeds the set in the 184-type mixture (see
+        // PickProximityVehicleId's explicit Kaamo case) and
+        // the passes are always friendly flybys, because a
+        // hostile proximity NPC cannot exist in Kaamo (the
+        // spawner never starts one hostile — see
+        // KaamoNoRetaliation in NpcSpawner.cs). No per-world
+        // branch is needed here: the steering, the anchor and
+        // the clamps are all world-agnostic.
         public bool IsProximityNpc { get; private set; }
 
         private Vector3 proximityPassTarget;
@@ -1488,12 +1506,37 @@ namespace Groundfire
                 return;
             }
 
+            // 2026-12-08 (build #264 — Kaamo World, Jesse,
+            // SETTLED: "All neutral npcs, no hostiles"):
+            // the spawner carve-out (KaamoNoRetaliation in
+            // NpcSpawner.cs) covers the WORLD-level paths: no
+            // retaliation on a Kaamo kill, no police response,
+            // no raider roll, no fresh spawn starting hostile.
+            // The two generic per-NPC paths in THIS file are
+            // gated below as well (coordinator reconciliation):
+            // the 3-hit individual provoke never fires for a
+            // Kaamo spawner, and CheckFactionHostility returns
+            // false for one — so a Kaamo NPC never turns
+            // hostile, not on entry, not on provocation, not
+            // ever. It DOES stay destructible: at/after the
+            // provoke threshold the survive-heal is skipped too,
+            // so the damage stands and the player can destroy
+            // it (design §6.3). The world routing (clamps, roam
+            // targets, pass steering) is already generic via
+            // WorldForX and needs no change for Kaamo.
+
             playerHitCount++;
 
             if (playerHitCount >= HitsToProvoke && !wasHostile)
             {
-                BecomeHostile();
-                return;
+                // Kaamo: never hostile — skip BecomeHostile AND
+                // skip the survive-heal below, so the damage
+                // stands and the NPC stays destructible.
+                if (OwningSpawner == null || OwningSpawner.World != WorldId.Kaamo)
+                {
+                    BecomeHostile();
+                    return;
+                }
             }
 
             if (playerHitCount < HitsToProvoke)
@@ -1588,6 +1631,16 @@ namespace Groundfire
         private bool CheckFactionHostility()
         {
             if (IsMoonNpc || IsPolice || IsHostile)
+            {
+                return false;
+            }
+            // 2026-12-08 (build #264 — Kaamo World, Jesse:
+            // "All neutral npcs, no hostiles"): a Kaamo NPC
+            // never attacks on sight via faction standing —
+            // it flies a random major faction's marker, but
+            // that faction's standing must not make it hostile
+            // (KaamoNoRetaliation).
+            if (OwningSpawner != null && OwningSpawner.World == WorldId.Kaamo)
             {
                 return false;
             }

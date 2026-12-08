@@ -465,6 +465,29 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // props at +280,000 m X — same pattern as
+        // EnsureOldOnes. Idempotent; called by
+        // KaamoWorld.EnsureBuilt on first travel, never at
+        // startup.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[PropPlacer] EnsureKaamo before the Terran props exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("PropPlacerKaamo");
+            instance.ScatterForWorld(go.transform, WorldData.KaamoOffsetX, "Kaamo");
+            s_kaamoBuilt = true;
+        }
+
         private void ScatterMars(Transform parent, float offsetX, string nameSuffix)
         {
             System.Random rng = new System.Random(WorldData.TerrainSeed);

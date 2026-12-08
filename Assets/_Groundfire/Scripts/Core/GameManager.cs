@@ -873,6 +873,15 @@ namespace Groundfire
             {
                 OldOnesWorld.EnsureBuilt();
             }
+            // 2026-12-08 (build #264 — Kaamo World): a Kaamo
+            // save loaded directly must build that world BEFORE
+            // anything that needs it runs — same rule as Old
+            // Ones above. WorldId serializes as an int, so a
+            // Kaamo (14) save loads with no format change.
+            if (data.currentWorld == WorldId.Kaamo && !KaamoWorld.IsBuilt)
+            {
+                KaamoWorld.EnsureBuilt();
+            }
             PlaytimeSeconds = data.playtimeSeconds;
             if (data.ownedVehicles != null && data.ownedVehicles.Count > 0)
             {

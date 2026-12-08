@@ -594,6 +594,8 @@ namespace Groundfire
             // new worlds get their own subtitles; Terran reads
             // "EDEN PRIME" (build #259 renamed the Terran
             // Homeworld — the display name only).
+            // 2026-12-08 (build #264): Kaamo gets its own
+            // subtitle too.
             subtitleText.text = shownWorld == WorldId.Void
                 ? "VOID HOMEWORLD — tap a dot to travel"
                 : shownWorld == WorldId.Vossk
@@ -620,6 +622,8 @@ namespace Groundfire
                 ? "OCCULAR HOME WORLD — tap a dot to travel"
                 : shownWorld == WorldId.OldOnes
                 ? "OLD ONES HOME WORLD — tap a dot to travel"
+                : shownWorld == WorldId.Kaamo
+                ? "KAAMO WORLD — tap a dot to travel"
                 : "EDEN PRIME — tap a dot to travel";
         }
 
@@ -683,7 +687,13 @@ namespace Groundfire
             // covers all 328 TownIds; the mine skip below keeps
             // dots to the towns that actually exist in the new
             // worlds.
-            for (int t = 0; t < 328; t++)
+            // 2026-12-08 (build #264): the same bug class a
+            // sixth time - the loop stopped at 328, so the 22
+            // new towns (328..349) never got dots. The loop now
+            // covers all 350 TownIds; the mine skip below keeps
+            // dots to the towns that actually exist in the new
+            // worlds.
+            for (int t = 0; t < 350; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -726,11 +736,14 @@ namespace Groundfire
                 // (Octopod, Grey, Bobolian, Ceti, Leonid,
                 // Occular, Old Ones) build the same set - see
                 // IsNewWorldBuiltTown.
+                // 2026-12-08 (build #264): Kaamo builds the same
+                // set - see IsNewWorldBuiltTown.
                 if ((shownWorld == WorldId.Nivelian || shownWorld == WorldId.Midorian
                         || shownWorld == WorldId.Pirate || shownWorld == WorldId.Octopod
                         || shownWorld == WorldId.Grey || shownWorld == WorldId.Bobolian
                         || shownWorld == WorldId.Ceti || shownWorld == WorldId.Leonid
-                        || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes)
+                        || shownWorld == WorldId.Occular || shownWorld == WorldId.OldOnes
+                        || shownWorld == WorldId.Kaamo)
                     && !IsNewWorldBuiltTown(town, shownWorld))
                 {
                     continue;
@@ -908,6 +921,10 @@ namespace Groundfire
             {
                 return IsBuild260BuiltTown(town, world, TownId.OldOnesSkyStation, TownId.OldOnesOilRig, TownId.OldOnesWaterStation);
             }
+            if (world == WorldId.Kaamo)
+            {
+                return IsBuild264BuiltTown(town, world, TownId.KaamoSkyStation, TownId.KaamoOilRig, TownId.KaamoWaterStation);
+            }
             return TownBuilder.IsPirateBuiltTown(town)
                 || town == TownId.PirateOilRig
                 || town == TownId.PirateWaterStation;
@@ -919,6 +936,28 @@ namespace Groundfire
         // GroundTownsFor directly, the same test
         // TownBuilder.Is*BuiltTown runs for the #257 worlds.
         private static bool IsBuild260BuiltTown(TownId town, WorldId world,
+            TownId skyStation, TownId oilRig, TownId waterStation)
+        {
+            if (town == skyStation || town == oilRig || town == waterStation)
+            {
+                return true;
+            }
+            TownId[] ground = WorldData.GroundTownsFor(world);
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (ground[i] == town)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // 2026-12-08 (build #264): the Kaamo World's built
+        // towns — ground towns + SkyStation + OilRig + the main
+        // WaterStation (the #257 set). Same shape as
+        // IsBuild260BuiltTown above.
+        private static bool IsBuild264BuiltTown(TownId town, WorldId world,
             TownId skyStation, TownId oilRig, TownId waterStation)
         {
             if (town == skyStation || town == oilRig || town == waterStation)

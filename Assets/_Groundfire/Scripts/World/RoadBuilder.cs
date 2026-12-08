@@ -188,6 +188,12 @@ namespace Groundfire
         private static readonly Vector2[][] OldOnesRoadPolylines =
             OffsetPolylines(RoadPolylines, WorldData.OldOnesOffsetX);
 
+        // 2026-12-08 (build #264): the same road graph at
+        // +280,000 m X (Kaamo) — every polyline offset, same
+        // shapes. Kaamo uses the standard 8-town layout.
+        private static readonly Vector2[][] KaamoRoadPolylines =
+            OffsetPolylines(RoadPolylines, WorldData.KaamoOffsetX);
+
         // 2026-12-08 (build #257 — Jesse, 01:02 EST: the Pirate
         // world has SIXTEEN towns, connected by intersecting
         // roads): the Pirate extra-8 towns sit OFF the Terran
@@ -373,6 +379,10 @@ namespace Groundfire
             if (world == WorldId.OldOnes)
             {
                 return OldOnesRoadPolylines;
+            }
+            if (world == WorldId.Kaamo)
+            {
+                return KaamoRoadPolylines;
             }
             return world == WorldId.Vossk ? VosskRoadPolylines : RoadPolylines;
         }
@@ -704,6 +714,30 @@ namespace Groundfire
             instance.BuildRoadsForWorld(go.transform, OldOnesRoadPolylines,
                 WorldData.GroundTownsFor(WorldId.OldOnes), "OldOnes", WorldId.OldOnes);
             s_oldOnesBuilt = true;
+        }
+
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // road graph at +280,000 m X — same pattern as
+        // EnsureOldOnes (Terran mirror). Idempotent; called by
+        // KaamoWorld.EnsureBuilt on first travel, never at
+        // startup.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[RoadBuilder] EnsureKaamo before the Terran roads exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GameObject go = new GameObject("RoadBuilderKaamo");
+            instance.BuildRoadsForWorld(go.transform, KaamoRoadPolylines,
+                WorldData.GroundTownsFor(WorldId.Kaamo), "Kaamo", WorldId.Kaamo);
+            s_kaamoBuilt = true;
         }
 
         public static bool IsOnRoad(Vector3 pos)

@@ -131,6 +131,26 @@ namespace Groundfire
         public static Material PirateStationEmissive { get { return Emissive("PirateStation", Color.white); } }
         public static Material PirateStationLights { get { return Lights("PirateStation", Color.white); } }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo Club
+        // station (GoF2 station_kaamo_club.aem + _emissive, converted
+        // build #264). Same material recipe as Binon / Mars (URP Lit,
+        // metallic 0.3 / smoothness 0.6, diffuse as emission map,
+        // additive lights). The diffuse is the shared Midorian atlas
+        // (KaamoClubStation_tex0.png is byte-identical to
+        // MidorianStation_tex0.png — Shima is officially in Midorian
+        // space, and the eye test agrees). There is NO lights_add
+        // file for the Kaamo Club (base + emissive + an fx_anim set
+        // of animated neon signage instead) — the Lights property
+        // exists so the BuildStation ternary has a Kaamo branch, but
+        // no _LightsAdd mesh part is staged, so it is never applied;
+        // BuildStation's Kaamo branch is null-tolerant for the lights
+        // mesh. The animated casino lights need a dedicated FX pass
+        // (own fx texture + material) as a follow-up. Same KritoJPK
+        // source as the other stations, so no new credit is owed.
+        public static Material KaamoClubStationBase { get { return Base("KaamoClubStation", Color.white); } }
+        public static Material KaamoClubStationEmissive { get { return Emissive("KaamoClubStation", Color.white); } }
+        public static Material KaamoClubStationLights { get { return Lights("KaamoClubStation", Color.white); } }
+
         // 2026-12-05 (build #160 — Void mothership): the Void
         // station mesh DOES exist in GoF2 — station_void.aem (+
         // _emissive + _add) was in STATIONS_1_oap9.zip all along;

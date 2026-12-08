@@ -1087,6 +1087,28 @@ namespace Groundfire
             s_oldOnesBuilt = true;
         }
 
+        // 2026-12-08 (build #264 — Kaamo World): the Kaamo
+        // terrain at +280,000 m X — same pattern as
+        // EnsureOldOnes (Terran template, position-routed).
+        // Idempotent; called by KaamoWorld.EnsureBuilt on first
+        // travel, never at startup.
+        private static bool s_kaamoBuilt;
+        public static void EnsureKaamo()
+        {
+            if (s_kaamoBuilt)
+            {
+                return;
+            }
+            if (Instance == null)
+            {
+                Debug.LogWarning("[TerrainGenerator] EnsureKaamo before the Terran terrain exists.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            GenerateForWorld(WorldId.Kaamo, Instance.transform, "Kaamo");
+            s_kaamoBuilt = true;
+        }
+
         // 2026-12-04 (build #103 — CD2 Level One): the third terrain —
         // the REAL LVL1 heightmap (1500x1500 m, 257x257 samples, heights
         // 1.1..200 m) from StuntTerrainData. Built lazily by
