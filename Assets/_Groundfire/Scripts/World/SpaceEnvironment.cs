@@ -1319,9 +1319,13 @@ namespace Groundfire
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Ceti);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Leonid);
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Occular);
+            // 2026-12-08 (Kaamo ring fix): the OldOnes->Kaamo ring.
+            // BuildOldOnes never got one in #264 (only Kaamo->OldOnes
+            // existed), so Old Ones had 14 rings instead of 15.
+            // Slot is pair-table driven (slot 13, X-1000, z 550),
+            // so no existing ring moves.
+            BuildInterWorldGate(WorldId.OldOnes, WorldId.Kaamo);
             // 2026-12-08 (build #266): the OldOnes<->Water ring (slot 15).
-            // NOTE: OldOnes has no Kaamo ring (its Build method never
-            // got one in #264) — pre-existing gap, not fixed here.
             BuildInterWorldGate(WorldId.OldOnes, WorldId.Water);
             BuildDockZone(WorldId.OldOnes);
             SpaceTraffic.EnsureOldOnes();
