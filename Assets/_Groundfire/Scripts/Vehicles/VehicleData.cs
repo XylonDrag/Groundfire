@@ -1751,10 +1751,10 @@ namespace Groundfire
                     return new VehicleData(VehicleId.MinbariNial, "Minbari Nial",
                         0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.ShadowVessel:
-                    // 2026-12-08 build #267: Babylon 5 #4 (Shadow Vessel), fighter.
+                    // 2026-12-08 build #267: Babylon 5 #4 (Victory class Destroyer), fighter.
                     // Price 0 — Jesse's own ship, his mods are free. Stats are
                     // agent-proposed by role (not Jesse's decision).
-                    return new VehicleData(VehicleId.ShadowVessel, "Shadow Vessel",
+                    return new VehicleData(VehicleId.ShadowVessel, "Victory class Destroyer",
                         0, 50.0000f, 30.0000f, 1.7000f, 250.0000f, 2000, "Heavy MG", 14.0000f, 6.0000f);
                 case VehicleId.MinbariSharlin:
                     // 2026-12-08 build #267: Babylon 5 #5 (Minbari Sharlin), dread.

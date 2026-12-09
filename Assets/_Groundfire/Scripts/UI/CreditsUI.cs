@@ -642,7 +642,7 @@ namespace Groundfire
                 "Minbari Nial", "Jesse", "Non-commercial fan work", "",
                 "Model made by Jesse"),
             new CreditEntry("DOWNLOADED MODELS",
-                "Shadow Vessel", "Jesse", "Non-commercial fan work", "",
+                "Victory class Destroyer", "Jesse", "Non-commercial fan work", "",
                 "Model made by Jesse"),
             new CreditEntry("DOWNLOADED MODELS",
                 "Minbari Sharlin", "Jesse", "Non-commercial fan work", "",

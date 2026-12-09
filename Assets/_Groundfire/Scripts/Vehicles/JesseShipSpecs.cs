@@ -386,7 +386,7 @@ namespace Groundfire
                         },
                     };
                 case VehicleId.ShadowVessel:
-                    // Babylon 5 #4 (build #267): Shadow Vessel — 0.7892 W x 0.7841 H x 6.0000 L m, 10432 tris,
+                    // Babylon 5 #4 (build #267): Victory class Destroyer — 0.7892 W x 0.7841 H x 6.0000 L m, 10432 tris,
                     // 1 material. All mounts in Hardpoints.cs, computed from the staged mesh.
                     return new JesseShipSpec
                     {
