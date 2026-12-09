@@ -165,6 +165,14 @@ namespace Groundfire
             new StationDef(TownId.OctopodDeepStationWest, WorldData.DeepStationWestPos + WorldData.OctopodOffset),
             new StationDef(TownId.OctopodDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OctopodOffset),
             new StationDef(TownId.OctopodDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OctopodOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + OctopodOffset.
+            new StationDef(TownId.OctopodWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.OctopodOffset),
+            new StationDef(TownId.OctopodDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.OctopodOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -191,6 +199,14 @@ namespace Groundfire
             new StationDef(TownId.GreyDeepStationWest, WorldData.DeepStationWestPos + WorldData.GreyOffset),
             new StationDef(TownId.GreyDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.GreyOffset),
             new StationDef(TownId.GreyDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.GreyOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + GreyOffset.
+            new StationDef(TownId.GreyWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.GreyOffset),
+            new StationDef(TownId.GreyDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.GreyOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -217,6 +233,14 @@ namespace Groundfire
             new StationDef(TownId.BobolianDeepStationWest, WorldData.DeepStationWestPos + WorldData.BobolianOffset),
             new StationDef(TownId.BobolianDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.BobolianOffset),
             new StationDef(TownId.BobolianDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.BobolianOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + BobolianOffset.
+            new StationDef(TownId.BobolianWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.BobolianOffset),
+            new StationDef(TownId.BobolianDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.BobolianOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -243,6 +267,14 @@ namespace Groundfire
             new StationDef(TownId.CetiDeepStationWest, WorldData.DeepStationWestPos + WorldData.CetiOffset),
             new StationDef(TownId.CetiDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.CetiOffset),
             new StationDef(TownId.CetiDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.CetiOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + CetiOffset.
+            new StationDef(TownId.CetiWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.CetiOffset),
+            new StationDef(TownId.CetiDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.CetiOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -269,6 +301,14 @@ namespace Groundfire
             new StationDef(TownId.LeonidDeepStationWest, WorldData.DeepStationWestPos + WorldData.LeonidOffset),
             new StationDef(TownId.LeonidDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.LeonidOffset),
             new StationDef(TownId.LeonidDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.LeonidOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + LeonidOffset.
+            new StationDef(TownId.LeonidWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.LeonidOffset),
+            new StationDef(TownId.LeonidDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.LeonidOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -295,6 +335,14 @@ namespace Groundfire
             new StationDef(TownId.OccularDeepStationWest, WorldData.DeepStationWestPos + WorldData.OccularOffset),
             new StationDef(TownId.OccularDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OccularOffset),
             new StationDef(TownId.OccularDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OccularOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + OccularOffset.
+            new StationDef(TownId.OccularWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.OccularOffset),
+            new StationDef(TownId.OccularDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.OccularOffset),
         };
 
         // 2026-12-08 (build #260): the same eight side/deep
@@ -321,6 +369,14 @@ namespace Groundfire
             new StationDef(TownId.OldOnesDeepStationWest, WorldData.DeepStationWestPos + WorldData.OldOnesOffset),
             new StationDef(TownId.OldOnesDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.OldOnesOffset),
             new StationDef(TownId.OldOnesDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.OldOnesOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + OldOnesOffset.
+            new StationDef(TownId.OldOnesWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.OldOnesOffset),
+            new StationDef(TownId.OldOnesDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.OldOnesOffset),
         };
 
         // 2026-12-08 (build #264): the Kaamo side/deep pads
@@ -335,6 +391,86 @@ namespace Groundfire
             new StationDef(TownId.KaamoDeepStationWest, WorldData.DeepStationWestPos + WorldData.KaamoOffset),
             new StationDef(TownId.KaamoDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.KaamoOffset),
             new StationDef(TownId.KaamoDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.KaamoOffset),
+            // 2026-12-08 (build #306): the six #253 stations
+            // — same positions as their Terran twins + KaamoOffset.
+            new StationDef(TownId.KaamoWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.KaamoOffset),
+            new StationDef(TownId.KaamoDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.KaamoOffset),
+        };
+
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations for every ocean world): the fourteen
+        // Nivelian stations (positions are the Terran positions
+        // + NivelianOffset — the same rule TownPos uses for the Nivelian
+        // towns). Same build, same palette. Built lazily
+        // by EnsureNivelian.
+        private static readonly StationDef[] NivelianStations = new StationDef[]
+        {
+            new StationDef(TownId.NivelianWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianWaterStationEast, WorldData.WaterStationEastPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianWaterStationWest, WorldData.WaterStationWestPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationEast, WorldData.DeepStationEastPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationWest, WorldData.DeepStationWestPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.NivelianOffset),
+            new StationDef(TownId.NivelianDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.NivelianOffset),
+        };
+
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations for every ocean world): the fourteen
+        // Midorian stations (positions are the Terran positions
+        // + MidorianOffset — the same rule TownPos uses for the Midorian
+        // towns). Same build, same palette. Built lazily
+        // by EnsureMidorian.
+        private static readonly StationDef[] MidorianStations = new StationDef[]
+        {
+            new StationDef(TownId.MidorianWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianWaterStationEast, WorldData.WaterStationEastPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianWaterStationWest, WorldData.WaterStationWestPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationEast, WorldData.DeepStationEastPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationWest, WorldData.DeepStationWestPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.MidorianOffset),
+            new StationDef(TownId.MidorianDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.MidorianOffset),
+        };
+
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations for every ocean world): the fourteen
+        // Pirate stations (positions are the Terran positions
+        // + PirateOffset — the same rule TownPos uses for the Pirate
+        // towns). Same build, same palette. Built lazily
+        // by EnsurePirate.
+        private static readonly StationDef[] PirateStations = new StationDef[]
+        {
+            new StationDef(TownId.PirateWaterStationNorth, WorldData.WaterStationNorthPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateWaterStationEast, WorldData.WaterStationEastPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateWaterStationWest, WorldData.WaterStationWestPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationNorth, WorldData.DeepStationNorthPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationEast, WorldData.DeepStationEastPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationWest, WorldData.DeepStationWestPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationSouth, WorldData.DeepStationSouthPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationAbyss, WorldData.DeepStationAbyssPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateWaterStationFarNorth, WorldData.WaterStationFarNorthPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationNorthEast, WorldData.DeepStationNorthEastPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationNorthWest, WorldData.DeepStationNorthWestPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationSouthEast, WorldData.DeepStationSouthEastPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationSouthWest, WorldData.DeepStationSouthWestPos + WorldData.PirateOffset),
+            new StationDef(TownId.PirateDeepStationFarSouth, WorldData.DeepStationFarSouthPos + WorldData.PirateOffset),
         };
 
         // 2026-12-08 (build #266 — Water World): the 19
@@ -459,6 +595,10 @@ namespace Groundfire
             if (TryDeckHeightIn(x, z, OccularStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, OldOnesStations, out deckY)) return true;
             if (TryDeckHeightIn(x, z, KaamoStations, out deckY)) return true;
+            // 2026-12-08 (build #306): the three #257 worlds' pads.
+            if (TryDeckHeightIn(x, z, NivelianStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, MidorianStations, out deckY)) return true;
+            if (TryDeckHeightIn(x, z, PirateStations, out deckY)) return true;
             // 2026-12-08 (build #266): the 19 Water stations.
             if (TryDeckHeightIn(x, z, WaterStations, out deckY)) return true;
             deckY = 0f;
@@ -506,6 +646,73 @@ namespace Groundfire
             }
             s_vosskBuilt = true;
         }
+
+        // 2026-12-08 (build #306): builds the fourteen Nivelian
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_nivelianBuilt;
+        public static void EnsureNivelian()
+        {
+            if (s_nivelianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureNivelian before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < NivelianStations.Length; i++)
+            {
+                instance.BuildStation(NivelianStations[i].Town, NivelianStations[i].Pos);
+            }
+            s_nivelianBuilt = true;
+        }
+
+        // 2026-12-08 (build #306): builds the fourteen Midorian
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_midorianBuilt;
+        public static void EnsureMidorian()
+        {
+            if (s_midorianBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsureMidorian before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < MidorianStations.Length; i++)
+            {
+                instance.BuildStation(MidorianStations[i].Town, MidorianStations[i].Pos);
+            }
+            s_midorianBuilt = true;
+        }
+
+        // 2026-12-08 (build #306): builds the fourteen Pirate
+        // stations. Idempotent; same pattern as EnsureVossk.
+        private static bool s_pirateBuilt;
+        public static void EnsurePirate()
+        {
+            if (s_pirateBuilt)
+            {
+                return;
+            }
+            if (instance == null)
+            {
+                Debug.LogWarning("[OceanStations] EnsurePirate before the Terran stations exist.");
+                return;
+            }
+            // Build 24: flag AFTER the build, so a throw stays retryable.
+            for (int i = 0; i < PirateStations.Length; i++)
+            {
+                instance.BuildStation(PirateStations[i].Town, PirateStations[i].Pos);
+            }
+            s_pirateBuilt = true;
+        }
+
 
         // 2026-12-08 (build #260): builds the eight side/deep Octopod
         // stations. Idempotent; same pattern as EnsureVossk.
@@ -760,11 +967,15 @@ namespace Groundfire
             // pads; the reset also requires clearing every new
             // world's south pad, so it can never clobber Underwater
             // while the player is there.
+            // 2026-12-08 (build #306): all fourteen ocean worlds'
+            // pads (the three #257 worlds join here).
             if (IsNearPad(p, Stations) || IsNearPad(p, VosskStations)
                 || IsNearPad(p, OctopodStations) || IsNearPad(p, GreyStations)
                 || IsNearPad(p, BobolianStations) || IsNearPad(p, CetiStations)
                 || IsNearPad(p, LeonidStations) || IsNearPad(p, OccularStations)
                 || IsNearPad(p, OldOnesStations) || IsNearPad(p, KaamoStations)
+                || IsNearPad(p, NivelianStations) || IsNearPad(p, MidorianStations)
+                || IsNearPad(p, PirateStations)
                 || IsNearPad(p, WaterStations))
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Underwater);
@@ -780,6 +991,9 @@ namespace Groundfire
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OccularOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.OldOnesOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.KaamoOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.NivelianOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.MidorianOffset) > WorldData.GarageRadius
+                && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.PirateOffset) > WorldData.GarageRadius
                 && Vector3.Distance(p, WorldData.WaterStationPos + WorldData.WaterOffset) > WorldData.GarageRadius)
             {
                 HangarView.SetEnvironment(HangarView.HangarEnvironment.Ground);

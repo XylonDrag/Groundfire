@@ -40,28 +40,24 @@
 //                 sea 4 + space 40, police 0, proximity passes
 //                 (2026-12-08, build #260 — BUILT,
 //                 NpcSpawner.EnsureBobolian)
-//   Creatures   — NONE by the same reasoning as Void (build #151)
-//                 and Mars (build #186): the brief names no
-//                 Bobolian wildlife, and no creature spawner is
-//                 ever created for Bobolian — every creature reader
-//                 (sonar, radar, fishing, bubbles) returns empty
-//                 for Bobolian. If Jesse wants wildlife on
-//                 Bobolian later, that is a follow-up build, not a
-//                 silent default.
+//   Creatures   — sea-only ambient population (build #306 —
+//                 Jesse: same sea animals for every ocean world,
+//                 CreatureSpawner.EnsureBobolian): fish/sharks/whales +
+//                 Deep kinds + submersibles, same counts as Terran;
+//                 no land animals, no birds, no sky kinds (sea-only,
+//                 see AmbientCreatures.SpawnAll).
 //   Music       — Terran world-default (no Bobolian track was
 //                 named — AudioManager falls through to
 //                 WorldDefaultMusicClip, NOT a step).
 // NOT built here, ever: no mine in the Bobolian world (no
 // MineGateway entrance), no moon (no MoonStation copy), no stunt
-// area (Terran/Vossk only), no Target Range, no extra underwater
-// stations. The galaxy map / MAP button + flown travel and the
+// area (Terran/Vossk only), no Target Range. The 14 side/deep ocean stations
+// ARE built here (OceanStations step, build #306). The galaxy map / MAP button + flown travel and the
 // inter-world gate pairs (Bobolian to all thirteen other worlds — the
 // fully connected 182-pair graph) are built.
 // NOTE: the 14 side/deep ocean stations have their own
-// EnsureBobolian (OceanStations.cs, build #260) — NOT a step here,
-// the same as #257, which added no per-world Ensure to that file
-// at all. Wiring (which coordinator calls it) is the landing
-// agent's call.
+// EnsureBobolian (OceanStations.cs) — a step here since build #306
+// (this world's OceanStations step calls it on first travel).
 using System;
 using System.Collections;
 using UnityEngine;
@@ -71,9 +67,9 @@ namespace Groundfire
     /// <summary>
     /// Lazily builds the Bobolian copy of the ground world. The travel
     /// paths call EnsureBuilt / EnsureBuiltAsync on first travel.
-    /// Build #260 wires in all eight steps (terrain, ocean, towns,
-    /// roads, props, space, ground gate, NPCs); creatures are
-    /// deliberately ABSENT (no step — see the header) and music is
+    /// Build #306 wires in all ten steps (terrain, ocean, towns,
+    /// roads, props, ocean stations, space, ground gate, NPCs,
+    /// creatures) and music is
     /// runtime (Terran world-default, not a step), so the flag means
     /// a complete world. Safe only because the landing agent lands
     /// the whole build together, so no player ever travels to a
@@ -100,17 +96,21 @@ namespace Groundfire
         public static string LastBuildError { get; private set; }
 
         // 2026-12-08 (build #260 — Bobolian Home World): the build,
-        // as one step per builder — terrain, ocean, towns, roads,
-        // props, space, ground gate, NPCs. All entries run in
-        // EnsureBuilt and EnsureBuiltAsync, so the order never drifts
-        // between them. Creatures are NOT a step — deliberately
-        // absent (see the header). Music is NOT a step either — it
-        // is runtime (Terran world-default). The flag now means a
-        // complete world.
+        // one step per builder — terrain, ocean, towns, roads,
+        // props, ocean stations, space, ground gate, NPCs,
+        // creatures. All entries run in EnsureBuilt and
+        // EnsureBuiltAsync, so the order never drifts between
+        // them. Music is NOT a step either — it is runtime
+        // (Terran world-default). The flag now means a complete
+        // world.
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations + sea animals for every ocean world):
+        // OceanStations and Creatures join the list (see
+        // the header).
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
-            "Space", "JumpGate", "NPCs",
+            "OceanStations", "Space", "JumpGate", "NPCs", "Creatures",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -120,9 +120,11 @@ namespace Groundfire
             TownBuilder.EnsureBobolian,
             RoadBuilder.EnsureBobolian,
             PropPlacer.EnsureBobolian,
+            OceanStations.EnsureBobolian,
             SpaceEnvironment.EnsureBobolian,
             JumpGateSystem.EnsureBobolian,
             NpcSpawner.EnsureBobolian,
+            CreatureSpawner.EnsureBobolian,
         };
 
         public static void EnsureBuilt()

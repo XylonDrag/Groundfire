@@ -79,20 +79,26 @@ namespace Groundfire
             Passenger, DefendFishes, AttackFishes, Defence, StopSupplies
         }
 
-        // The nine ocean stations (TownId values 5-13): the south
-        // WaterStation plus the eight OceanStations pads. Ocean
-        // boards are offered ONLY here — never at ground garages
-        // (design doc §6 contradiction 4).
+        // The fifteen ocean stations: the south WaterStation
+        // plus the fourteen OceanStations pads (eight original
+        // + six #253). Ocean boards are offered ONLY here —
+        // never at ground garages (design doc §6 contradiction 4).
+        // 2026-12-08 (build #306): the six #253 stations join
+        // the pool (9 -> 15), so every ocean world has an
+        // identical 15-town pool.
         public static readonly TownId[] OceanTowns = new TownId[]
         {
             TownId.WaterStation,
             TownId.WaterStationNorth, TownId.WaterStationEast, TownId.WaterStationWest,
             TownId.DeepStationNorth, TownId.DeepStationEast, TownId.DeepStationWest,
-            TownId.DeepStationSouth, TownId.DeepStationAbyss
+            TownId.DeepStationSouth, TownId.DeepStationAbyss,
+            TownId.WaterStationFarNorth, TownId.DeepStationNorthEast,
+            TownId.DeepStationNorthWest, TownId.DeepStationSouthEast,
+            TownId.DeepStationSouthWest, TownId.DeepStationFarSouth
         };
 
         // 2026-12-02 (galaxy map, build 18 — Vossk copy): the
-        // nine Vossk mirror ocean stations (TownId values 27-35).
+        // fifteen Vossk mirror ocean stations.
         // Ocean boards are offered at Vossk ocean stations too —
         // same missions, Vossk dest pools and grounds (see below).
         public static readonly TownId[] VosskOceanTowns = new TownId[]
@@ -100,123 +106,141 @@ namespace Groundfire
             TownId.VosskWaterStation,
             TownId.VosskWaterStationNorth, TownId.VosskWaterStationEast, TownId.VosskWaterStationWest,
             TownId.VosskDeepStationNorth, TownId.VosskDeepStationEast, TownId.VosskDeepStationWest,
-            TownId.VosskDeepStationSouth, TownId.VosskDeepStationAbyss
+            TownId.VosskDeepStationSouth, TownId.VosskDeepStationAbyss,
+            TownId.VosskWaterStationFarNorth, TownId.VosskDeepStationNorthEast,
+            TownId.VosskDeepStationNorthWest, TownId.VosskDeepStationSouthEast,
+            TownId.VosskDeepStationSouthWest, TownId.VosskDeepStationFarSouth
         };
 
-        // 2026-12-08 (build #260 — mission-board offset fix):
-        // the three #257 worlds build only the main WaterStation
-        // each (no North/East/West or Deep stations — OceanBuilder
-        // builds only the WaterStation + OilRig per new world, and
-        // OceanStations has no per-new-world Ensure). The ocean
-        // board is offered at the main WaterStation; the OilRig is
-        // the second dest-pool member so the `while (dest == town)`
-        // pick in MakeOceanMission / MakeMercForADay can terminate
-        // (a one-element pool whose only member is the board town
-        // would loop forever). The OilRig is a dest only, never an
-        // ocean town — it keeps its land board, like the Terran
-        // OilRig. Before this fix no ocean board appeared in the
-        // new worlds at all (IsOceanTown knew only Terran/Vossk),
-        // and OceanTownsFor handed them the Terran pool.
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations for every ocean world): the three #257
+        // worlds now build all 15 ocean stations (main +
+        // 14 side/deep, OceanStations.Ensure<World> wired
+        // in the *World.cs step lists), so each gets the
+        // same 15-town pool as Terran/Vossk. The OilRig
+        // workaround retires — with 15 members the
+        // `while (dest == town)` pick in MakeOceanMission /
+        // MakeMercForADay always terminates, and the OilRig
+        // is a dest never: it keeps its land board, like
+        // the Terran OilRig.
         public static readonly TownId[] NivelianOceanTowns = new TownId[]
         {
-            TownId.NivelianWaterStation
+            TownId.NivelianWaterStation,
+            TownId.NivelianWaterStationNorth, TownId.NivelianWaterStationEast, TownId.NivelianWaterStationWest,
+            TownId.NivelianDeepStationNorth, TownId.NivelianDeepStationEast, TownId.NivelianDeepStationWest,
+            TownId.NivelianDeepStationSouth, TownId.NivelianDeepStationAbyss,
+            TownId.NivelianWaterStationFarNorth, TownId.NivelianDeepStationNorthEast,
+            TownId.NivelianDeepStationNorthWest, TownId.NivelianDeepStationSouthEast,
+            TownId.NivelianDeepStationSouthWest, TownId.NivelianDeepStationFarSouth
         };
         public static readonly TownId[] MidorianOceanTowns = new TownId[]
         {
-            TownId.MidorianWaterStation
+            TownId.MidorianWaterStation,
+            TownId.MidorianWaterStationNorth, TownId.MidorianWaterStationEast, TownId.MidorianWaterStationWest,
+            TownId.MidorianDeepStationNorth, TownId.MidorianDeepStationEast, TownId.MidorianDeepStationWest,
+            TownId.MidorianDeepStationSouth, TownId.MidorianDeepStationAbyss,
+            TownId.MidorianWaterStationFarNorth, TownId.MidorianDeepStationNorthEast,
+            TownId.MidorianDeepStationNorthWest, TownId.MidorianDeepStationSouthEast,
+            TownId.MidorianDeepStationSouthWest, TownId.MidorianDeepStationFarSouth
         };
         public static readonly TownId[] PirateOceanTowns = new TownId[]
         {
-            TownId.PirateWaterStation
-        };
-        private static readonly TownId[] NivelianOceanDestPool = new TownId[]
-        {
-            TownId.NivelianWaterStation, TownId.NivelianOilRig
-        };
-        private static readonly TownId[] MidorianOceanDestPool = new TownId[]
-        {
-            TownId.MidorianWaterStation, TownId.MidorianOilRig
-        };
-        private static readonly TownId[] PirateOceanDestPool = new TownId[]
-        {
-            TownId.PirateWaterStation, TownId.PirateOilRig
+            TownId.PirateWaterStation,
+            TownId.PirateWaterStationNorth, TownId.PirateWaterStationEast, TownId.PirateWaterStationWest,
+            TownId.PirateDeepStationNorth, TownId.PirateDeepStationEast, TownId.PirateDeepStationWest,
+            TownId.PirateDeepStationSouth, TownId.PirateDeepStationAbyss,
+            TownId.PirateWaterStationFarNorth, TownId.PirateDeepStationNorthEast,
+            TownId.PirateDeepStationNorthWest, TownId.PirateDeepStationSouthEast,
+            TownId.PirateDeepStationSouthWest, TownId.PirateDeepStationFarSouth
         };
 
-        // 2026-12-08 (build #296 — per-world missions, Jesse:
-        // "each world has its own separate missions"): the seven
-        // #260 worlds and Kaamo build only the main WaterStation
-        // each (OceanBuilder.Build<World>World calls
-        // BuildWaterStation once — the North/East/West and Deep
-        // stations exist as TownIds but are never built, and
-        // OceanStations.Ensure<World> is unwired), so each gets
-        // a one-town ocean array and a two-member dest pool
-        // (WaterStation + OilRig), the Nivelian/Midorian/Pirate
-        // pattern. Before this fix IsOceanTown knew none of
-        // them, so their WaterStation hangars showed a ground
-        // board whose delivery sent the player to a Terran town.
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations for every ocean world): the seven #260
+        // worlds and Kaamo now build all 15 ocean stations
+        // (main + 14 side/deep), so each gets the same
+        // 15-town pool as Terran/Vossk — station-to-station
+        // deliveries, the Water pattern. Their two-member
+        // dest pools (WaterStation + OilRig) retire with
+        // the one-town arrays (see OceanTownsFor).
         private static readonly TownId[] OctopodOceanTowns = new TownId[]
         {
-            TownId.OctopodWaterStation
-        };
-        private static readonly TownId[] OctopodOceanDestPool = new TownId[]
-        {
-            TownId.OctopodWaterStation, TownId.OctopodOilRig
+            TownId.OctopodWaterStation,
+            TownId.OctopodWaterStationNorth, TownId.OctopodWaterStationEast, TownId.OctopodWaterStationWest,
+            TownId.OctopodDeepStationNorth, TownId.OctopodDeepStationEast, TownId.OctopodDeepStationWest,
+            TownId.OctopodDeepStationSouth, TownId.OctopodDeepStationAbyss,
+            TownId.OctopodWaterStationFarNorth, TownId.OctopodDeepStationNorthEast,
+            TownId.OctopodDeepStationNorthWest, TownId.OctopodDeepStationSouthEast,
+            TownId.OctopodDeepStationSouthWest, TownId.OctopodDeepStationFarSouth
         };
         private static readonly TownId[] GreyOceanTowns = new TownId[]
         {
-            TownId.GreyWaterStation
-        };
-        private static readonly TownId[] GreyOceanDestPool = new TownId[]
-        {
-            TownId.GreyWaterStation, TownId.GreyOilRig
+            TownId.GreyWaterStation,
+            TownId.GreyWaterStationNorth, TownId.GreyWaterStationEast, TownId.GreyWaterStationWest,
+            TownId.GreyDeepStationNorth, TownId.GreyDeepStationEast, TownId.GreyDeepStationWest,
+            TownId.GreyDeepStationSouth, TownId.GreyDeepStationAbyss,
+            TownId.GreyWaterStationFarNorth, TownId.GreyDeepStationNorthEast,
+            TownId.GreyDeepStationNorthWest, TownId.GreyDeepStationSouthEast,
+            TownId.GreyDeepStationSouthWest, TownId.GreyDeepStationFarSouth
         };
         private static readonly TownId[] BobolianOceanTowns = new TownId[]
         {
-            TownId.BobolianWaterStation
-        };
-        private static readonly TownId[] BobolianOceanDestPool = new TownId[]
-        {
-            TownId.BobolianWaterStation, TownId.BobolianOilRig
+            TownId.BobolianWaterStation,
+            TownId.BobolianWaterStationNorth, TownId.BobolianWaterStationEast, TownId.BobolianWaterStationWest,
+            TownId.BobolianDeepStationNorth, TownId.BobolianDeepStationEast, TownId.BobolianDeepStationWest,
+            TownId.BobolianDeepStationSouth, TownId.BobolianDeepStationAbyss,
+            TownId.BobolianWaterStationFarNorth, TownId.BobolianDeepStationNorthEast,
+            TownId.BobolianDeepStationNorthWest, TownId.BobolianDeepStationSouthEast,
+            TownId.BobolianDeepStationSouthWest, TownId.BobolianDeepStationFarSouth
         };
         private static readonly TownId[] CetiOceanTowns = new TownId[]
         {
-            TownId.CetiWaterStation
-        };
-        private static readonly TownId[] CetiOceanDestPool = new TownId[]
-        {
-            TownId.CetiWaterStation, TownId.CetiOilRig
+            TownId.CetiWaterStation,
+            TownId.CetiWaterStationNorth, TownId.CetiWaterStationEast, TownId.CetiWaterStationWest,
+            TownId.CetiDeepStationNorth, TownId.CetiDeepStationEast, TownId.CetiDeepStationWest,
+            TownId.CetiDeepStationSouth, TownId.CetiDeepStationAbyss,
+            TownId.CetiWaterStationFarNorth, TownId.CetiDeepStationNorthEast,
+            TownId.CetiDeepStationNorthWest, TownId.CetiDeepStationSouthEast,
+            TownId.CetiDeepStationSouthWest, TownId.CetiDeepStationFarSouth
         };
         private static readonly TownId[] LeonidOceanTowns = new TownId[]
         {
-            TownId.LeonidWaterStation
-        };
-        private static readonly TownId[] LeonidOceanDestPool = new TownId[]
-        {
-            TownId.LeonidWaterStation, TownId.LeonidOilRig
+            TownId.LeonidWaterStation,
+            TownId.LeonidWaterStationNorth, TownId.LeonidWaterStationEast, TownId.LeonidWaterStationWest,
+            TownId.LeonidDeepStationNorth, TownId.LeonidDeepStationEast, TownId.LeonidDeepStationWest,
+            TownId.LeonidDeepStationSouth, TownId.LeonidDeepStationAbyss,
+            TownId.LeonidWaterStationFarNorth, TownId.LeonidDeepStationNorthEast,
+            TownId.LeonidDeepStationNorthWest, TownId.LeonidDeepStationSouthEast,
+            TownId.LeonidDeepStationSouthWest, TownId.LeonidDeepStationFarSouth
         };
         private static readonly TownId[] OccularOceanTowns = new TownId[]
         {
-            TownId.OccularWaterStation
-        };
-        private static readonly TownId[] OccularOceanDestPool = new TownId[]
-        {
-            TownId.OccularWaterStation, TownId.OccularOilRig
+            TownId.OccularWaterStation,
+            TownId.OccularWaterStationNorth, TownId.OccularWaterStationEast, TownId.OccularWaterStationWest,
+            TownId.OccularDeepStationNorth, TownId.OccularDeepStationEast, TownId.OccularDeepStationWest,
+            TownId.OccularDeepStationSouth, TownId.OccularDeepStationAbyss,
+            TownId.OccularWaterStationFarNorth, TownId.OccularDeepStationNorthEast,
+            TownId.OccularDeepStationNorthWest, TownId.OccularDeepStationSouthEast,
+            TownId.OccularDeepStationSouthWest, TownId.OccularDeepStationFarSouth
         };
         private static readonly TownId[] OldOnesOceanTowns = new TownId[]
         {
-            TownId.OldOnesWaterStation
-        };
-        private static readonly TownId[] OldOnesOceanDestPool = new TownId[]
-        {
-            TownId.OldOnesWaterStation, TownId.OldOnesOilRig
+            TownId.OldOnesWaterStation,
+            TownId.OldOnesWaterStationNorth, TownId.OldOnesWaterStationEast, TownId.OldOnesWaterStationWest,
+            TownId.OldOnesDeepStationNorth, TownId.OldOnesDeepStationEast, TownId.OldOnesDeepStationWest,
+            TownId.OldOnesDeepStationSouth, TownId.OldOnesDeepStationAbyss,
+            TownId.OldOnesWaterStationFarNorth, TownId.OldOnesDeepStationNorthEast,
+            TownId.OldOnesDeepStationNorthWest, TownId.OldOnesDeepStationSouthEast,
+            TownId.OldOnesDeepStationSouthWest, TownId.OldOnesDeepStationFarSouth
         };
         private static readonly TownId[] KaamoOceanTowns = new TownId[]
         {
-            TownId.KaamoWaterStation
-        };
-        private static readonly TownId[] KaamoOceanDestPool = new TownId[]
-        {
-            TownId.KaamoWaterStation, TownId.KaamoOilRig
+            TownId.KaamoWaterStation,
+            TownId.KaamoWaterStationNorth, TownId.KaamoWaterStationEast, TownId.KaamoWaterStationWest,
+            TownId.KaamoDeepStationNorth, TownId.KaamoDeepStationEast, TownId.KaamoDeepStationWest,
+            TownId.KaamoDeepStationSouth, TownId.KaamoDeepStationAbyss,
+            TownId.KaamoWaterStationFarNorth, TownId.KaamoDeepStationNorthEast,
+            TownId.KaamoDeepStationNorthWest, TownId.KaamoDeepStationSouthEast,
+            TownId.KaamoDeepStationSouthWest, TownId.KaamoDeepStationFarSouth
         };
 
         // 2026-12-08 (build #296): Water is entirely water —
@@ -242,17 +266,17 @@ namespace Groundfire
         private static TownId[] OceanTownsFor(WorldId world)
         {
             if (world == WorldId.Vossk) return VosskOceanTowns;
-            if (world == WorldId.Nivelian) return NivelianOceanDestPool;
-            if (world == WorldId.Midorian) return MidorianOceanDestPool;
-            if (world == WorldId.Pirate) return PirateOceanDestPool;
-            if (world == WorldId.Octopod) return OctopodOceanDestPool;
-            if (world == WorldId.Grey) return GreyOceanDestPool;
-            if (world == WorldId.Bobolian) return BobolianOceanDestPool;
-            if (world == WorldId.Ceti) return CetiOceanDestPool;
-            if (world == WorldId.Leonid) return LeonidOceanDestPool;
-            if (world == WorldId.Occular) return OccularOceanDestPool;
-            if (world == WorldId.OldOnes) return OldOnesOceanDestPool;
-            if (world == WorldId.Kaamo) return KaamoOceanDestPool;
+            if (world == WorldId.Nivelian) return NivelianOceanTowns;
+            if (world == WorldId.Midorian) return MidorianOceanTowns;
+            if (world == WorldId.Pirate) return PirateOceanTowns;
+            if (world == WorldId.Octopod) return OctopodOceanTowns;
+            if (world == WorldId.Grey) return GreyOceanTowns;
+            if (world == WorldId.Bobolian) return BobolianOceanTowns;
+            if (world == WorldId.Ceti) return CetiOceanTowns;
+            if (world == WorldId.Leonid) return LeonidOceanTowns;
+            if (world == WorldId.Occular) return OccularOceanTowns;
+            if (world == WorldId.OldOnes) return OldOnesOceanTowns;
+            if (world == WorldId.Kaamo) return KaamoOceanTowns;
             if (world == WorldId.Water) return WaterOceanTowns;
             return OceanTowns;
         }

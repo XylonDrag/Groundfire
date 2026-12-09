@@ -701,7 +701,11 @@ namespace Groundfire
             // covers all 372 TownIds; the Water built-town
             // skip below keeps dots to the 19 underwater
             // stations that actually exist in Water World.
-            for (int t = 0; t < 372; t++)
+            // 2026-12-08 (build #306): the same bug class an
+            // eighth time - the loop stopped at 372, so the 66
+            // new towns (372..437) never got dots. The loop now
+            // covers all 438 TownIds.
+            for (int t = 0; t < 438; t++)
             {
                 TownId town = (TownId)t;
                 if (WorldData.WorldOf(town) != shownWorld)
@@ -730,16 +734,16 @@ namespace Groundfire
                 // 2026-12-08 (build #257 — Jesse: no mine in the
                 // new worlds): Nivelian / Midorian / Pirate build
                 // their ground towns + SkyStation (TownBuilder),
-                // OilRig + the main WaterStation (OceanBuilder) —
-                // and nothing else. The WaterStationNorth/East/
-                // West and deep stations have TownIds but no
-                // builder (OceanStations has no per-new-world
-                // Ensure), and the mine towns are dormant by
-                // design, so a dot for any of those would point
-                // at empty ocean/rock — the same reason #202
-                // skips the Void/Vossk mine towns above. (An
-                // earlier comment here claimed the water/deep
-                // stations were built — they are not.)
+                // OilRig + the main WaterStation (OceanBuilder).
+                // 2026-12-08 (build #306): the water/deep
+                // stations ARE built now — all 15 ocean stations
+                // per world (OceanStations.Ensure<World> wired
+                // in the *World.cs step lists) — so their dots
+                // point at real stations. Only the mine towns
+                // stay dormant by design, so a dot for one of
+                // those would point at empty rock — the same
+                // reason #202 skips the Void/Vossk mine towns
+                // above.
                 // 2026-12-08 (build #260): the seven new worlds
                 // (Octopod, Grey, Bobolian, Ceti, Leonid,
                 // Occular, Old Ones) build the same set - see
@@ -883,16 +887,24 @@ namespace Groundfire
 
         // 2026-12-08 (build #257): the new worlds' built towns —
         // ground towns + SkyStation (TownBuilder.Is*BuiltTown),
-        // OilRig + the main WaterStation (OceanBuilder). The
-        // WaterStationNorth/East/West and deep stations have
-        // TownIds but no builder, and the mine towns are dormant
-        // — none of those get dots.
+        // OilRig + the main WaterStation (OceanBuilder) + all
+        // fourteen side/deep stations (OceanStations, build
+        // #306). The mine towns are dormant — none of those
+        // get dots.
         // 2026-12-08 (build #260): the seven new worlds build
         // the same set; their ground-town test reads
         // GroundTownsFor directly (IsBuild260BuiltTown) —
         // TownBuilder has no Is*BuiltTown for them.
         private static bool IsNewWorldBuiltTown(TownId town, WorldId world)
         {
+            // 2026-12-08 (build #306): the six #253 stations of
+            // every ocean world are built now (OceanStations
+            // Ensure<World> wired in the *World.cs step lists),
+            // so they get dots like the main WaterStation.
+            if (IsBuild306OceanStation(town, world))
+            {
+                return true;
+            }
             if (world == WorldId.Nivelian)
             {
                 return TownBuilder.IsNivelianBuiltTown(town)
@@ -989,6 +1001,18 @@ namespace Groundfire
                 }
             }
             return false;
+        }
+
+        // 2026-12-08 (build #306): the six #253 stations per
+        // ocean world — WaterStationFarNorth + the five Deep
+        // stations — all built now, so all get map dots. The
+        // 66 are contiguous (TownIds 372-437), so one range
+        // check + the WorldOf test covers all eleven worlds.
+        private static bool IsBuild306OceanStation(TownId town, WorldId world)
+        {
+            return town >= TownId.NivelianWaterStationFarNorth
+                && town <= TownId.KaamoDeepStationFarSouth
+                && WorldData.WorldOf(town) == world;
         }
 
         // 2026-12-08 (build #266): the Water World's built

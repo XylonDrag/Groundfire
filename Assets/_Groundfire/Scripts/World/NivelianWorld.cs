@@ -44,21 +44,19 @@
 //                 sea 4 + space 40, police 0, proximity passes
 //                 (2026-12-08, build #257 — BUILT,
 //                 NpcSpawner.EnsureNivelian)
-//   Creatures   — NONE by the same reasoning as Void (build #151)
-//                 and Mars (build #186): the brief names no
-//                 Nivelian wildlife, and no creature spawner is
-//                 ever created for Nivelian — every creature reader
-//                 (sonar, radar, fishing, bubbles) returns empty
-//                 for Nivelian. If Jesse wants wildlife on
-//                 Nivelian later, that is a follow-up build, not a
-//                 silent default.
+//   Creatures   — sea-only ambient population (build #306 —
+//                 Jesse: same sea animals for every ocean world,
+//                 CreatureSpawner.EnsureNivelian): fish/sharks/whales +
+//                 Deep kinds + submersibles, same counts as Terran;
+//                 no land animals, no birds, no sky kinds (sea-only,
+//                 see AmbientCreatures.SpawnAll).
 //   Music       — Terran world-default (no Nivelian track was
 //                 named — AudioManager falls through to
 //                 WorldDefaultMusicClip, NOT a step).
 // NOT built here, ever: no mine in the Nivelian world (no
 // MineGateway entrance), no moon (no MoonStation copy), no stunt
-// area (Terran/Vossk only), no Target Range, no extra underwater
-// stations. The galaxy map / MAP button + flown travel and the
+// area (Terran/Vossk only), no Target Range. The 14 side/deep ocean stations
+// ARE built here (OceanStations step, build #306). The galaxy map / MAP button + flown travel and the
 // inter-world gate pairs (Nivelian to all six other worlds — the
 // fully connected 42-pair graph) are built.
 using System;
@@ -70,9 +68,9 @@ namespace Groundfire
     /// <summary>
     /// Lazily builds the Nivelian copy of the ground world. The travel
     /// paths call EnsureBuilt / EnsureBuiltAsync on first travel.
-    /// Build #257 wires in all eight steps (terrain, ocean, towns,
-    /// roads, props, space, ground gate, NPCs); creatures are
-    /// deliberately ABSENT (no step — see the header) and music is
+    /// Build #306 wires in all ten steps (terrain, ocean, towns,
+    /// roads, props, ocean stations, space, ground gate, NPCs,
+    /// creatures) and music is
     /// runtime (Terran world-default, not a step), so the flag means
     /// a complete world. Safe only because the landing agent lands
     /// the whole build together, so no player ever travels to a
@@ -100,16 +98,20 @@ namespace Groundfire
 
         // 2026-12-08 (build #257 — Nivelian Home World): the build,
         // as one step per builder — terrain, ocean, towns, roads,
-        // props, space, ground gate, NPCs. All entries run in
-        // EnsureBuilt and EnsureBuiltAsync, so the order never drifts
-        // between them. Creatures are NOT a step — deliberately
-        // absent (see the header). Music is NOT a step either — it
-        // is runtime (Terran world-default). The flag now means a
-        // complete world.
+        // props, ocean stations, space, ground gate, NPCs,
+        // creatures. All entries run in EnsureBuilt and
+        // EnsureBuiltAsync, so the order never drifts between
+        // them. Music is NOT a step either — it is runtime
+        // (Terran world-default). The flag now means a complete
+        // world.
+        // 2026-12-08 (build #306 — Jesse: same underwater
+        // stations + sea animals for every ocean world):
+        // OceanStations and Creatures join the list (see
+        // the header).
         private static readonly string[] s_stepNames = new string[]
         {
             "Terrain", "Ocean", "Towns", "Roads", "Props",
-            "Space", "JumpGate", "NPCs",
+            "OceanStations", "Space", "JumpGate", "NPCs", "Creatures",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -119,9 +121,11 @@ namespace Groundfire
             TownBuilder.EnsureNivelian,
             RoadBuilder.EnsureNivelian,
             PropPlacer.EnsureNivelian,
+            OceanStations.EnsureNivelian,
             SpaceEnvironment.EnsureNivelian,
             JumpGateSystem.EnsureNivelian,
             NpcSpawner.EnsureNivelian,
+            CreatureSpawner.EnsureNivelian,
         };
 
         public static void EnsureBuilt()

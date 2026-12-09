@@ -49,6 +49,12 @@
 //                 Jesse, settled 2026-12-03)
 //                 (2026-12-08, build #266 — BUILT,
 //                 NpcSpawner.EnsureWater)
+//   Creatures   — sea-only ambient population (build #306 —
+//                 Jesse: same sea animals for every ocean world,
+//                 CreatureSpawner.EnsureWater): fish/sharks/whales +
+//                 Deep kinds + submersibles, same counts as Terran;
+//                 no land animals, no birds, no sky kinds (sea-only,
+//                 see AmbientCreatures.SpawnAll).
 //   Khador      — verify Water is in GalaxyTravel.Homeworlds
 //                 (the gate/travel graph Worker C + the Khador
 //                 worker built) — a guard, not a builder
@@ -83,8 +89,9 @@ namespace Groundfire
     /// <summary>
     /// Lazily builds the Water home world. The travel paths call
     /// EnsureBuilt / EnsureBuiltAsync on first travel.
-    /// Build #266 wires in all eight steps (tables, towns, ocean,
-    /// space, stations, ground gate, NPCs, Khador hooks); terrain,
+    /// Build #306 wires in all nine steps (tables, towns, ocean,
+    /// space, stations, ground gate, NPCs, creatures, Khador hooks);
+    /// terrain,
     /// roads, land props, the mine, the moon, the stunt area and
     /// the sky station are deliberately ABSENT (no step — see the
     /// header), so the flag means a complete all-water world.
@@ -106,7 +113,10 @@ namespace Groundfire
 
         // 2026-12-08 (build #266 — Water Home World): the build,
         // as one step per builder — tables, towns, ocean, space,
-        // stations, ground gate, NPCs, Khador hooks. All entries
+        // stations, ground gate, NPCs, creatures, Khador hooks.
+        // 2026-12-08 (build #306 — Jesse: sea animals for every ocean
+        // world): Creatures joins the list (sea-only — Water has no
+        // land). All entries
         // run in EnsureBuilt and EnsureBuiltAsync, so the order
         // never drifts between them. Terrain, roads, land props,
         // the mine, the moon, the stunt area and the sky station
@@ -115,7 +125,7 @@ namespace Groundfire
         private static readonly string[] s_stepNames = new string[]
         {
             "Tables", "Towns", "Ocean", "Space",
-            "Stations", "JumpGate", "NPCs", "Khador",
+            "Stations", "JumpGate", "NPCs", "Creatures", "Khador",
         };
 
         private static readonly Action[] s_stepRuns = new Action[]
@@ -127,6 +137,7 @@ namespace Groundfire
             OceanStations.EnsureWater,
             JumpGateSystem.EnsureWater,
             NpcSpawner.EnsureWater,
+            CreatureSpawner.EnsureWater,
             VerifyKhadorWater,
         };
 

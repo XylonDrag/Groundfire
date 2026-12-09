@@ -13,8 +13,11 @@
 //
 // What lives where (all code-built from primitives, one combined mesh
 // + one material per kind, shared across instances — 408 creatures
-// in Terran (255 in Vossk, which has no Deep kinds) since #273 added
-// 153 Deep sea creatures (the old "175" was the pre-#201 count —
+// in Terran and 408 in Vossk since #306 added the 153 Deep sea
+// creatures to Vossk too, 333 sea creatures in each of the 12
+// new ocean worlds (sea-only: fish 120 + sharks 25 + whales 20
+// + Deep 153 + subs 15). #273 added the 153 Deep kinds (the
+// old "175" was the pre-#201 count —
 // #201 added 80 sea creatures so fish/sharks/whales live at all
 // depths, see below), ~408 draw calls in Terran, no per-frame
 // allocation; 2026-11-30, Jesse: 5x neutral population in the ocean
@@ -45,8 +48,10 @@
 //     marlin, jellyfish, nautilus, manta, gulper eel, colorsquid,
 //     goliath shrimp, loricate-turtle, aquar) + 5 algae as static
 //     zero-drift ambient kinds (mid-water, not seabed-anchored).
-//     Terran only — Vossk keeps its green alien animals. Sea
-//     creatures: 165 -> 318 per Terran world.
+//     Every ocean world since build #306 (Jesse: same sea
+//     animals everywhere) — Vossk keeps its green alien
+//     animals AND gains the Deep kinds. Sea creatures:
+//     165 -> 318 per ocean world.
 //   Birds (10): flocks over the mainland towns + world centre, 30-80 m.
 //   Pteranodons (4): soaring over the mainland, 60-150 m; one pair
 //     orbits the sky station so the hangar view there has flying
@@ -350,6 +355,220 @@ namespace Groundfire
             go.AddComponent<CreatureSpawner>();
         }
 
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +NivelianOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureNivelian stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureNivelian()
+        {
+            if (InstanceFor(WorldId.Nivelian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Nivelian;
+            GameObject go = new GameObject("CreatureSpawnerNivelian");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +MidorianOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureMidorian stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureMidorian()
+        {
+            if (InstanceFor(WorldId.Midorian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Midorian;
+            GameObject go = new GameObject("CreatureSpawnerMidorian");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +PirateOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsurePirate stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsurePirate()
+        {
+            if (InstanceFor(WorldId.Pirate) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Pirate;
+            GameObject go = new GameObject("CreatureSpawnerPirate");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +OctopodOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureOctopod stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureOctopod()
+        {
+            if (InstanceFor(WorldId.Octopod) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Octopod;
+            GameObject go = new GameObject("CreatureSpawnerOctopod");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +GreyOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureGrey stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureGrey()
+        {
+            if (InstanceFor(WorldId.Grey) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Grey;
+            GameObject go = new GameObject("CreatureSpawnerGrey");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +BobolianOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureBobolian stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureBobolian()
+        {
+            if (InstanceFor(WorldId.Bobolian) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Bobolian;
+            GameObject go = new GameObject("CreatureSpawnerBobolian");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +CetiOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureCeti stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureCeti()
+        {
+            if (InstanceFor(WorldId.Ceti) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Ceti;
+            GameObject go = new GameObject("CreatureSpawnerCeti");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +LeonidOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureLeonid stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureLeonid()
+        {
+            if (InstanceFor(WorldId.Leonid) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Leonid;
+            GameObject go = new GameObject("CreatureSpawnerLeonid");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +OccularOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureOccular stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureOccular()
+        {
+            if (InstanceFor(WorldId.Occular) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Occular;
+            GameObject go = new GameObject("CreatureSpawnerOccular");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +OldOnesOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureOldOnes stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureOldOnes()
+        {
+            if (InstanceFor(WorldId.OldOnes) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.OldOnes;
+            GameObject go = new GameObject("CreatureSpawnerOldOnes");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): one ambient population per
+        // world — same counts, same homes, offset +KaamoOffsetX X.
+        // Awake runs synchronously inside AddComponent, so
+        // EnsureKaamo stages the world in s_createWorld first
+        // and Awake consumes it (same pattern as
+        // NpcSpawner). Sea-only (see SpawnAll).
+        public static void EnsureKaamo()
+        {
+            if (InstanceFor(WorldId.Kaamo) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Kaamo;
+            GameObject go = new GameObject("CreatureSpawnerKaamo");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+        // 2026-12-08 (build #306 — Jesse: sea animals for
+        // every ocean world): Water World's ambient population
+        // — same sea counts, same homes, offset +WaterOffsetX.
+        // Sea-only (see SpawnAll): Water has no land at all.
+        public static void EnsureWater()
+        {
+            if (InstanceFor(WorldId.Water) != null)
+            {
+                return;
+            }
+            s_createWorld = WorldId.Water;
+            GameObject go = new GameObject("CreatureSpawnerWater");
+            go.AddComponent<CreatureSpawner>();
+        }
+
+
         // 2026-12-05 (build #151 — Void homeworld): there is
         // deliberately NO EnsureVoid. The Void homeworld has NO
         // ambient population by spec (a lava-ringed cybernetic
@@ -400,8 +619,10 @@ namespace Groundfire
             VosskGrazer, VosskPredator, VosskScuttler,
             VosskFish, VosskAngler, VosskWhale,
             // 2026-12-08 (build #273 — Jesse: Deep sea creatures
-            // as sea creatures): 17 new kinds, all Terran-only
-            // (Vossk keeps its green alien animals — see SpawnAll).
+            // as sea creatures): 17 new kinds — Terran-only
+            // until build #306, which spawns them in EVERY
+            // ocean world including Vossk (Jesse, 2026-12-08:
+            // same sea animals everywhere — see SpawnAll).
             // All named Deep<Name> so fishing's Creature_Fish /
             // Creature_Shark / Creature_Whale prefix match never
             // misreads one as a generic fish/shark/whale.
@@ -665,8 +886,10 @@ namespace Groundfire
                     break;
                 // 2026-12-08 (build #273 — Jesse: Deep sea
                 // creatures as sea creatures). All 16 below are NEW
-                // Terran-only kinds (SpawnAll guards them with
-                // if (!vossk)). Every one is textured from Deep's
+                // Deep kinds — every ocean world since build #306
+                // (the old if (!vossk) Terran-only gate was
+                // removed by Jesse's instruction). Every one is
+                // textured from Deep's
                 // own files (data/3d/*.m3g) with the shared
                 // Creatures/fx.png atlas (TextureIndex 0, white
                 // base — GiantMole precedent); Heights are the
@@ -1290,7 +1513,9 @@ namespace Groundfire
         /// names it in logcat instead of the player just seeing an
         /// empty world. Also corrects the old "~143" header count:
         /// the true total is 408 in Terran since #273 added 153 Deep
-        /// sea creatures (255 in Vossk, which has no Deep kinds);
+        /// sea creatures (408 in Vossk too since #306 — Deep kinds
+        /// spawn there now; 333 sea creatures in each new ocean
+        /// world, sea-only);
         /// mine creatures live in a separate list and are not
         /// counted here.
         /// </summary>
@@ -1477,7 +1702,8 @@ namespace Groundfire
             // 2026-12-08 (build #273 — Jesse: Deep sea creatures
             // as sea creatures): the 17 new kinds load here in both
             // worlds like every other real-model kind — only
-            // SpawnAll picks which kind spawns where (Terran only).
+            // SpawnAll picks which kind spawns where (every ocean
+            // world since build #306).
             LoadModelKind(Kind.DeepAnglerfish, "DeepAnglerfish");
             LoadModelKind(Kind.DeepDevilfish, "DeepDevilfish");
             LoadModelKind(Kind.DeepMarlin, "DeepMarlin");
@@ -1529,6 +1755,15 @@ namespace Groundfire
             // can never drift (Update grounds land animals at
             // ground + height/2 x scale).
             bool vossk = World == WorldId.Vossk;
+            // 2026-12-08 (build #306 — Jesse: sea animals for
+            // every ocean world): the 11 new ocean worlds +
+            // Water are sea-only — no land animals, no birds,
+            // no sky kinds (they have no land-animal population
+            // today, Jesse asked for SEA animals, and Water
+            // has no land at all). Terran/Vossk keep everything
+            // they had; Vossk keeps its Vossk land/sea kinds
+            // AND gains the Deep sea kinds above.
+            bool seaOnly = World != WorldId.Terran && World != WorldId.Vossk;
             Kind fishKind = vossk ? Kind.VosskFish : Kind.Fish;
             Kind sharkKind = vossk ? Kind.VosskAngler : Kind.Shark;
             Kind whaleKind = vossk ? Kind.VosskWhale : Kind.Whale;
@@ -1675,10 +1910,19 @@ namespace Groundfire
                 }
             }
             // 2026-12-08 (build #273 — Jesse: Deep sea creatures
-            // as sea creatures): the 17 new Deep kinds spawn ONLY
-            // in Terran (if (!vossk)) — Vossk keeps its green alien
-            // animals; Deep's natural-coloured Earth-ocean meshes
-            // would break that theme. Populations and depth bands
+            // as sea creatures): the 17 new Deep kinds. Build
+            // #306 (Jesse, 2026-12-08: same sea animals for
+            // every ocean world) REMOVES the #273 if (!vossk)
+            // Terran-only gate: Deep kinds now spawn in ALL
+            // ocean worlds INCLUDING Vossk — the #273 theme
+            // note (Deep's natural-coloured Earth-ocean meshes
+            // would break Vossk's green theme) is superseded by
+            // Jesse's explicit instruction. This is what makes
+            // Vossk fishing find targets (CollectWaterContacts
+            // already includes Deep kinds; OceanFishing maps
+            // them to Deep species; Vossk's own kinds don't map,
+            // which is why Vossk fishing had zero targets).
+            // Populations and depth bands
             // follow the wiring plan's §3.2 proposals for the 11
             // animals (counts are proposals, not Deep data — Deep
             // publishes no per-creature depth or population); the
@@ -1692,8 +1936,6 @@ namespace Groundfire
             // the land rect or 150+ m down the trench) so no band
             // ever meets the seabed. scale is the default 1f for
             // every sea kind — the .objs are in real metres.
-            if (!vossk)
-            {
                 // Deep anglerfish: 15 (3 patrols x 5), shark bands.
                 Vector3[] deepAnglerHomes = new Vector3[]
                 {
@@ -1981,44 +2223,46 @@ namespace Groundfire
                         Spawn(Kind.DeepGreenAlgae, deepAlgaeHomes[h],
                             0f, 0f, deepAlgaeHomes[h].y, 0f, 0f, rng);
                     }
-            }
-            // Birds over the mainland towns + world centre.
-            Vector3[] birdHomes = new Vector3[]
+            if (!seaOnly)
             {
-                new Vector3(-600f, 40f, -600f),
-                new Vector3(600f, 50f, -500f),
-                new Vector3(0f, 45f, 600f),
-                new Vector3(0f, 60f, 0f),
-            };
-            for (int i = 0; i < 10; i++)
-            {
-                Vector3 home = birdHomes[i % birdHomes.Length];
-                // 2026-12-07 (build #217): Bird now loads the FlyingGull
-                // mesh — the gull's head is at -X, so +90 deg yaw (same
-                // offset the FlyingGull spawns pass below).
-                Spawn(Kind.Bird, home,
-                    60f + (float)rng.NextDouble() * 40f,
-                    0.12f + (float)rng.NextDouble() * 0.08f,
-                    home.y - 10f + (float)rng.NextDouble() * 20f,
-                    3f, 0.6f, rng, 90f);
-            }
-            // Pteranodons: mainland + a pair orbiting the sky station.
-            Spawn(Kind.Pterodactyl, new Vector3(0f, 120f, 0f),
-                100f, 0.05f, 120f, 6f, 0.25f, rng);
-            Spawn(Kind.Pterodactyl, new Vector3(0f, 210f, 0f),
-                25f, 0.08f, 210f, 4f, 0.3f, rng);
-            Spawn(Kind.Pterodactyl, new Vector3(-600f, 100f, -600f),
-                90f, 0.05f, 100f, 5f, 0.25f, rng);
-            Spawn(Kind.Pterodactyl, new Vector3(600f, 110f, -500f),
-                90f, 0.05f, 110f, 5f, 0.25f, rng);
-            // Sky flyers circling the sky station (hangar-view traffic).
-            for (int i = 0; i < 4; i++)
-            {
-                Spawn(Kind.SkyFlyer, new Vector3(0f, 200f, 0f),
-                    30f + i * 5f,
-                    0.14f + i * 0.02f,
-                    195f + i * 10f,
-                    2f, 0.4f, rng);
+                // Birds over the mainland towns + world centre.
+                Vector3[] birdHomes = new Vector3[]
+                {
+                    new Vector3(-600f, 40f, -600f),
+                    new Vector3(600f, 50f, -500f),
+                    new Vector3(0f, 45f, 600f),
+                    new Vector3(0f, 60f, 0f),
+                };
+                for (int i = 0; i < 10; i++)
+                {
+                    Vector3 home = birdHomes[i % birdHomes.Length];
+                    // 2026-12-07 (build #217): Bird now loads the FlyingGull
+                    // mesh — the gull's head is at -X, so +90 deg yaw (same
+                    // offset the FlyingGull spawns pass below).
+                    Spawn(Kind.Bird, home,
+                        60f + (float)rng.NextDouble() * 40f,
+                        0.12f + (float)rng.NextDouble() * 0.08f,
+                        home.y - 10f + (float)rng.NextDouble() * 20f,
+                        3f, 0.6f, rng, 90f);
+                }
+                // Pteranodons: mainland + a pair orbiting the sky station.
+                Spawn(Kind.Pterodactyl, new Vector3(0f, 120f, 0f),
+                    100f, 0.05f, 120f, 6f, 0.25f, rng);
+                Spawn(Kind.Pterodactyl, new Vector3(0f, 210f, 0f),
+                    25f, 0.08f, 210f, 4f, 0.3f, rng);
+                Spawn(Kind.Pterodactyl, new Vector3(-600f, 100f, -600f),
+                    90f, 0.05f, 100f, 5f, 0.25f, rng);
+                Spawn(Kind.Pterodactyl, new Vector3(600f, 110f, -500f),
+                    90f, 0.05f, 110f, 5f, 0.25f, rng);
+                // Sky flyers circling the sky station (hangar-view traffic).
+                for (int i = 0; i < 4; i++)
+                {
+                    Spawn(Kind.SkyFlyer, new Vector3(0f, 200f, 0f),
+                        30f + i * 5f,
+                        0.14f + i * 0.02f,
+                        195f + i * 10f,
+                        2f, 0.4f, rng);
+                }
             }
             // Submersibles circling the underwater station pad
             // (2026-11-30, Jesse: station at 1000 m — same 11-39 m
@@ -2041,129 +2285,135 @@ namespace Groundfire
                     diveSpeed: 0.5f + (i % 3) * 0.25f,
                     diveHoldMin: 3f, diveHoldMax: 8f);
             }
-            // Land animals (2026-11-30, Jesse: real 3D models — deer,
-            // wolf, fox by Quaternius, CC0; 2026-12-04, build #118 —
-            // Jesse: bigger, more land animals). Wandering beside the
-            // roads on circular paths; grounded, so Update samples
-            // the terrain height under each animal every frame. Every
-            // home sits 26-34 m off a road centreline (both verges,
-            // all ten road legs) and 170+ m from any town centre, so
-            // a driver passes them instead of them wandering empty
-            // open ground — and the orbit radius (40-80 m) carries
-            // them across the verge, sometimes over the road itself.
-            // At 2x scale a deer is 4.0 m long, a wolf 3.2 m, a fox
-            // 2.0 m. Counts: deer 18, wolf 12, fox 18.
-            Vector3[] deerHomes = new Vector3[]
+            if (!seaOnly)
             {
-                new Vector3(-302.5f, 0f, -545.1f),
-                new Vector3(122.3f, 0f, -567.9f),
-                new Vector3(417.3f, 0f, -483.1f),
-                new Vector3(506.3f, 0f, -265.6f),
-                new Vector3(277.2f, 0f, 37.5f),
-                new Vector3(149.8f, 0f, 396.3f),
-                new Vector3(-155.0f, 0f, 227.5f),
-                new Vector3(-446.8f, 0f, -226.6f),
-                new Vector3(-810.0f, 0f, -30.0f),
-                new Vector3(-1490.0f, 0f, 28.0f),
-                new Vector3(979.1f, 0f, -2.0f),
-                new Vector3(1575.9f, 0f, 42.5f),
-                new Vector3(-28.0f, 0f, 1300.0f),
-                new Vector3(-1970.0f, 0f, 700.0f),
-                new Vector3(-2032.0f, 0f, 1400.0f),
-                new Vector3(1970.0f, 0f, 683.7f),
-                new Vector3(2028.0f, 0f, 1937.1f),
-                new Vector3(-1000.0f, 0f, 2030.0f),
-            };
-            for (int i = 0; i < deerHomes.Length; i++)
-            {
-                Vector3 home = deerHomes[i];
-                Spawn(grazerKind, home,
-                    40f + (float)rng.NextDouble() * 40f,
-                    0.05f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + grazerHeight * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, grazerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
+                // Land animals (2026-11-30, Jesse: real 3D models — deer,
+                // wolf, fox by Quaternius, CC0; 2026-12-04, build #118 —
+                // Jesse: bigger, more land animals). Wandering beside the
+                // roads on circular paths; grounded, so Update samples
+                // the terrain height under each animal every frame. Every
+                // home sits 26-34 m off a road centreline (both verges,
+                // all ten road legs) and 170+ m from any town centre, so
+                // a driver passes them instead of them wandering empty
+                // open ground — and the orbit radius (40-80 m) carries
+                // them across the verge, sometimes over the road itself.
+                // At 2x scale a deer is 4.0 m long, a wolf 3.2 m, a fox
+                // 2.0 m. Counts: deer 18, wolf 12, fox 18.
+                Vector3[] deerHomes = new Vector3[]
+                {
+                    new Vector3(-302.5f, 0f, -545.1f),
+                    new Vector3(122.3f, 0f, -567.9f),
+                    new Vector3(417.3f, 0f, -483.1f),
+                    new Vector3(506.3f, 0f, -265.6f),
+                    new Vector3(277.2f, 0f, 37.5f),
+                    new Vector3(149.8f, 0f, 396.3f),
+                    new Vector3(-155.0f, 0f, 227.5f),
+                    new Vector3(-446.8f, 0f, -226.6f),
+                    new Vector3(-810.0f, 0f, -30.0f),
+                    new Vector3(-1490.0f, 0f, 28.0f),
+                    new Vector3(979.1f, 0f, -2.0f),
+                    new Vector3(1575.9f, 0f, 42.5f),
+                    new Vector3(-28.0f, 0f, 1300.0f),
+                    new Vector3(-1970.0f, 0f, 700.0f),
+                    new Vector3(-2032.0f, 0f, 1400.0f),
+                    new Vector3(1970.0f, 0f, 683.7f),
+                    new Vector3(2028.0f, 0f, 1937.1f),
+                    new Vector3(-1000.0f, 0f, 2030.0f),
+                };
+                for (int i = 0; i < deerHomes.Length; i++)
+                {
+                    Vector3 home = deerHomes[i];
+                    Spawn(grazerKind, home,
+                        40f + (float)rng.NextDouble() * 40f,
+                        0.05f + (float)rng.NextDouble() * 0.03f,
+                        TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + grazerHeight * LandAnimalScale * 0.5f,
+                        0f, 0f, rng, 0f, true, grazerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
+                }
+                Vector3[] wolfHomes = new Vector3[]
+                {
+                    new Vector3(-62.8f, 0f, -521.1f),
+                    new Vector3(302.5f, 0f, -554.9f),
+                    new Vector3(365.4f, 0f, -128.4f),
+                    new Vector3(238.1f, 0f, 230.3f),
+                    new Vector3(-273.2f, 0f, -13.4f),
+                    new Vector3(-1235.0f, 0f, 30.0f),
+                    new Vector3(1320.8f, 0f, 48.0f),
+                    new Vector3(32.0f, 0f, 950.0f),
+                    new Vector3(-2030.0f, 0f, 1100.0f),
+                    new Vector3(2030.0f, 0f, 1253.4f),
+                    new Vector3(-500.0f, 0f, 1972.0f),
+                    new Vector3(1500.0f, 0f, 1970.0f),
+                };
+                for (int i = 0; i < wolfHomes.Length; i++)
+                {
+                    Vector3 home = wolfHomes[i];
+                    Spawn(predatorKind, home,
+                        50f + (float)rng.NextDouble() * 40f,
+                        0.06f + (float)rng.NextDouble() * 0.03f,
+                        TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + predatorHeight * LandAnimalScale * 0.5f,
+                        0f, 0f, rng, 0f, true, predatorHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
+                }
+                Vector3[] foxHomes = new Vector3[]
+                {
+                    new Vector3(-417.8f, 0f, -610.9f),
+                    new Vector3(237.5f, 0f, -500.1f),
+                    new Vector3(485.4f, 0f, -348.4f),
+                    new Vector3(116.3f, 0f, 449.4f),
+                    new Vector3(-113.3f, 0f, 431.6f),
+                    new Vector3(-485.0f, 0f, -432.5f),
+                    new Vector3(-555.0f, 0f, -30.0f),
+                    new Vector3(-1745.0f, 0f, 26.0f),
+                    new Vector3(640.9f, 0f, 70.0f),
+                    new Vector3(1829.2f, 0f, -23.0f),
+                    new Vector3(30.0f, 0f, 1650.0f),
+                    new Vector3(-2028.0f, 0f, 300.0f),
+                    new Vector3(-1970.0f, 0f, 1700.0f),
+                    new Vector3(1970.0f, 0f, 341.8f),
+                    new Vector3(2028.0f, 0f, 1595.2f),
+                    new Vector3(-1500.0f, 0f, 1974.0f),
+                    new Vector3(500.0f, 0f, 2030.0f),
+                    new Vector3(1800.0f, 0f, 1972.0f),
+                };
+                for (int i = 0; i < foxHomes.Length; i++)
+                {
+                    Vector3 home = foxHomes[i];
+                    Spawn(scuttlerKind, home,
+                        30f + (float)rng.NextDouble() * 30f,
+                        0.07f + (float)rng.NextDouble() * 0.03f,
+                        TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + scuttlerHeight * LandAnimalScale * 0.5f,
+                        0f, 0f, rng, 0f, true, scuttlerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
+                }
             }
-            Vector3[] wolfHomes = new Vector3[]
+            if (!seaOnly)
             {
-                new Vector3(-62.8f, 0f, -521.1f),
-                new Vector3(302.5f, 0f, -554.9f),
-                new Vector3(365.4f, 0f, -128.4f),
-                new Vector3(238.1f, 0f, 230.3f),
-                new Vector3(-273.2f, 0f, -13.4f),
-                new Vector3(-1235.0f, 0f, 30.0f),
-                new Vector3(1320.8f, 0f, 48.0f),
-                new Vector3(32.0f, 0f, 950.0f),
-                new Vector3(-2030.0f, 0f, 1100.0f),
-                new Vector3(2030.0f, 0f, 1253.4f),
-                new Vector3(-500.0f, 0f, 1972.0f),
-                new Vector3(1500.0f, 0f, 1970.0f),
-            };
-            for (int i = 0; i < wolfHomes.Length; i++)
-            {
-                Vector3 home = wolfHomes[i];
-                Spawn(predatorKind, home,
-                    50f + (float)rng.NextDouble() * 40f,
-                    0.06f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + predatorHeight * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, predatorHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
-            }
-            Vector3[] foxHomes = new Vector3[]
-            {
-                new Vector3(-417.8f, 0f, -610.9f),
-                new Vector3(237.5f, 0f, -500.1f),
-                new Vector3(485.4f, 0f, -348.4f),
-                new Vector3(116.3f, 0f, 449.4f),
-                new Vector3(-113.3f, 0f, 431.6f),
-                new Vector3(-485.0f, 0f, -432.5f),
-                new Vector3(-555.0f, 0f, -30.0f),
-                new Vector3(-1745.0f, 0f, 26.0f),
-                new Vector3(640.9f, 0f, 70.0f),
-                new Vector3(1829.2f, 0f, -23.0f),
-                new Vector3(30.0f, 0f, 1650.0f),
-                new Vector3(-2028.0f, 0f, 300.0f),
-                new Vector3(-1970.0f, 0f, 1700.0f),
-                new Vector3(1970.0f, 0f, 341.8f),
-                new Vector3(2028.0f, 0f, 1595.2f),
-                new Vector3(-1500.0f, 0f, 1974.0f),
-                new Vector3(500.0f, 0f, 2030.0f),
-                new Vector3(1800.0f, 0f, 1972.0f),
-            };
-            for (int i = 0; i < foxHomes.Length; i++)
-            {
-                Vector3 home = foxHomes[i];
-                Spawn(scuttlerKind, home,
-                    30f + (float)rng.NextDouble() * 30f,
-                    0.07f + (float)rng.NextDouble() * 0.03f,
-                    TerrainGenerator.SampleHeight(home.x + WorldData.WorldOffsetFor(World), home.z) + scuttlerHeight * LandAnimalScale * 0.5f,
-                    0f, 0f, rng, 0f, true, scuttlerHeight, scale: LandAnimalScale, roamer: i % 3 == 0);
-            }
-            // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
-            // Google Data Arts Team, gull by Poly by Google, both
-            // CC-BY 3.0). Soaring over the mainland + sky station like
-            // the pterodactyls. The gull's model is nose -X, so its
-            // yaw offset (+90 deg, from the spec) turns it to face
-            // its travel direction.
-            Spawn(Kind.FlyingEagle, new Vector3(0f, 120f, 0f),
-                100f, 0.05f, 120f, 6f, 0.25f, rng);
-            Spawn(Kind.FlyingEagle, new Vector3(0f, 210f, 0f),
-                25f, 0.08f, 210f, 4f, 0.3f, rng);
-            Spawn(Kind.FlyingEagle, new Vector3(-600f, 100f, -600f),
-                90f, 0.05f, 100f, 5f, 0.25f, rng);
-            Vector3[] gullHomes = new Vector3[]
-            {
-                new Vector3(-600f, 40f, -600f),
-                new Vector3(600f, 50f, -500f),
-                new Vector3(0f, 45f, 600f),
-                new Vector3(0f, 60f, 0f),
-            };
-            for (int i = 0; i < 6; i++)
-            {
-                Vector3 home = gullHomes[i % gullHomes.Length];
-                Spawn(Kind.FlyingGull, home,
-                    60f + (float)rng.NextDouble() * 40f,
-                    0.12f + (float)rng.NextDouble() * 0.08f,
-                    home.y - 10f + (float)rng.NextDouble() * 20f,
-                    3f, 0.6f, rng, 90f, false, 0.80f);
+                // Sky birds (2026-11-30, Jesse: real 3D models — eagle by
+                // Google Data Arts Team, gull by Poly by Google, both
+                // CC-BY 3.0). Soaring over the mainland + sky station like
+                // the pterodactyls. The gull's model is nose -X, so its
+                // yaw offset (+90 deg, from the spec) turns it to face
+                // its travel direction.
+                Spawn(Kind.FlyingEagle, new Vector3(0f, 120f, 0f),
+                    100f, 0.05f, 120f, 6f, 0.25f, rng);
+                Spawn(Kind.FlyingEagle, new Vector3(0f, 210f, 0f),
+                    25f, 0.08f, 210f, 4f, 0.3f, rng);
+                Spawn(Kind.FlyingEagle, new Vector3(-600f, 100f, -600f),
+                    90f, 0.05f, 100f, 5f, 0.25f, rng);
+                Vector3[] gullHomes = new Vector3[]
+                {
+                    new Vector3(-600f, 40f, -600f),
+                    new Vector3(600f, 50f, -500f),
+                    new Vector3(0f, 45f, 600f),
+                    new Vector3(0f, 60f, 0f),
+                };
+                for (int i = 0; i < 6; i++)
+                {
+                    Vector3 home = gullHomes[i % gullHomes.Length];
+                    Spawn(Kind.FlyingGull, home,
+                        60f + (float)rng.NextDouble() * 40f,
+                        0.12f + (float)rng.NextDouble() * 0.08f,
+                        home.y - 10f + (float)rng.NextDouble() * 20f,
+                        3f, 0.6f, rng, 90f, false, 0.80f);
+                }
             }
         }
 

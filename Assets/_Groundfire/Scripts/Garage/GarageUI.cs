@@ -6389,6 +6389,18 @@ namespace Groundfire
                     return "Nivelian South Deep Station";
                 case TownId.NivelianDeepStationAbyss:
                     return "Nivelian Abyss Deep Station";
+                case TownId.NivelianWaterStationFarNorth:
+                    return "Nivelian Far North Water Station";
+                case TownId.NivelianDeepStationNorthEast:
+                    return "Nivelian North-East Deep Station";
+                case TownId.NivelianDeepStationNorthWest:
+                    return "Nivelian North-West Deep Station";
+                case TownId.NivelianDeepStationSouthEast:
+                    return "Nivelian South-East Deep Station";
+                case TownId.NivelianDeepStationSouthWest:
+                    return "Nivelian South-West Deep Station";
+                case TownId.NivelianDeepStationFarSouth:
+                    return "Nivelian Far South Deep Station";
                 case TownId.NivelianSylvara:
                     return "Sylvara";
                 case TownId.NivelianAzzurra:
@@ -6436,6 +6448,18 @@ namespace Groundfire
                     return "Midorian South Deep Station";
                 case TownId.MidorianDeepStationAbyss:
                     return "Midorian Abyss Deep Station";
+                case TownId.MidorianWaterStationFarNorth:
+                    return "Midorian Far North Water Station";
+                case TownId.MidorianDeepStationNorthEast:
+                    return "Midorian North-East Deep Station";
+                case TownId.MidorianDeepStationNorthWest:
+                    return "Midorian North-West Deep Station";
+                case TownId.MidorianDeepStationSouthEast:
+                    return "Midorian South-East Deep Station";
+                case TownId.MidorianDeepStationSouthWest:
+                    return "Midorian South-West Deep Station";
+                case TownId.MidorianDeepStationFarSouth:
+                    return "Midorian Far South Deep Station";
                 case TownId.MidorianSolara:
                     return "Solara";
                 case TownId.MidorianHelios:
@@ -6512,6 +6536,18 @@ namespace Groundfire
                     return "Pirate South Deep Station";
                 case TownId.PirateDeepStationAbyss:
                     return "Pirate Abyss Deep Station";
+                case TownId.PirateWaterStationFarNorth:
+                    return "Pirate Far North Water Station";
+                case TownId.PirateDeepStationNorthEast:
+                    return "Pirate North-East Deep Station";
+                case TownId.PirateDeepStationNorthWest:
+                    return "Pirate North-West Deep Station";
+                case TownId.PirateDeepStationSouthEast:
+                    return "Pirate South-East Deep Station";
+                case TownId.PirateDeepStationSouthWest:
+                    return "Pirate South-West Deep Station";
+                case TownId.PirateDeepStationFarSouth:
+                    return "Pirate Far South Deep Station";
                 case TownId.PirateMineCentral:
                     return "Pirate Mine Central";
                 case TownId.PirateMineWestDrift:
@@ -6552,6 +6588,18 @@ namespace Groundfire
                     return "Octopod South Deep Station";
                 case TownId.OctopodDeepStationAbyss:
                     return "Octopod Abyss Deep Station";
+                case TownId.OctopodWaterStationFarNorth:
+                    return "Octopod Far North Water Station";
+                case TownId.OctopodDeepStationNorthEast:
+                    return "Octopod North-East Deep Station";
+                case TownId.OctopodDeepStationNorthWest:
+                    return "Octopod North-West Deep Station";
+                case TownId.OctopodDeepStationSouthEast:
+                    return "Octopod South-East Deep Station";
+                case TownId.OctopodDeepStationSouthWest:
+                    return "Octopod South-West Deep Station";
+                case TownId.OctopodDeepStationFarSouth:
+                    return "Octopod Far South Deep Station";
                 case TownId.OctopodTentara:
                     return "Tentara";
                 case TownId.OctopodCephala:
@@ -6602,6 +6650,18 @@ namespace Groundfire
                     return "Grey South Deep Station";
                 case TownId.GreyDeepStationAbyss:
                     return "Grey Abyss Deep Station";
+                case TownId.GreyWaterStationFarNorth:
+                    return "Grey Far North Water Station";
+                case TownId.GreyDeepStationNorthEast:
+                    return "Grey North-East Deep Station";
+                case TownId.GreyDeepStationNorthWest:
+                    return "Grey North-West Deep Station";
+                case TownId.GreyDeepStationSouthEast:
+                    return "Grey South-East Deep Station";
+                case TownId.GreyDeepStationSouthWest:
+                    return "Grey South-West Deep Station";
+                case TownId.GreyDeepStationFarSouth:
+                    return "Grey Far South Deep Station";
                 case TownId.GreyNetor:
                     return "Netor";
                 case TownId.GreyZeta:
@@ -6652,6 +6712,18 @@ namespace Groundfire
                     return "Bobolian South Deep Station";
                 case TownId.BobolianDeepStationAbyss:
                     return "Bobolian Abyss Deep Station";
+                case TownId.BobolianWaterStationFarNorth:
+                    return "Bobolian Far North Water Station";
+                case TownId.BobolianDeepStationNorthEast:
+                    return "Bobolian North-East Deep Station";
+                case TownId.BobolianDeepStationNorthWest:
+                    return "Bobolian North-West Deep Station";
+                case TownId.BobolianDeepStationSouthEast:
+                    return "Bobolian South-East Deep Station";
+                case TownId.BobolianDeepStationSouthWest:
+                    return "Bobolian South-West Deep Station";
+                case TownId.BobolianDeepStationFarSouth:
+                    return "Bobolian Far South Deep Station";
                 case TownId.BobolianBobolia:
                     return "Bobolia";
                 case TownId.BobolianTrada:
@@ -6702,6 +6774,18 @@ namespace Groundfire
                     return "Ceti South Deep Station";
                 case TownId.CetiDeepStationAbyss:
                     return "Ceti Abyss Deep Station";
+                case TownId.CetiWaterStationFarNorth:
+                    return "Ceti Far North Water Station";
+                case TownId.CetiDeepStationNorthEast:
+                    return "Ceti North-East Deep Station";
+                case TownId.CetiDeepStationNorthWest:
+                    return "Ceti North-West Deep Station";
+                case TownId.CetiDeepStationSouthEast:
+                    return "Ceti South-East Deep Station";
+                case TownId.CetiDeepStationSouthWest:
+                    return "Ceti South-West Deep Station";
+                case TownId.CetiDeepStationFarSouth:
+                    return "Ceti Far South Deep Station";
                 case TownId.CetiCetia:
                     return "Cetia";
                 case TownId.CetiCoral:
@@ -6752,6 +6836,18 @@ namespace Groundfire
                     return "Leonid South Deep Station";
                 case TownId.LeonidDeepStationAbyss:
                     return "Leonid Abyss Deep Station";
+                case TownId.LeonidWaterStationFarNorth:
+                    return "Leonid Far North Water Station";
+                case TownId.LeonidDeepStationNorthEast:
+                    return "Leonid North-East Deep Station";
+                case TownId.LeonidDeepStationNorthWest:
+                    return "Leonid North-West Deep Station";
+                case TownId.LeonidDeepStationSouthEast:
+                    return "Leonid South-East Deep Station";
+                case TownId.LeonidDeepStationSouthWest:
+                    return "Leonid South-West Deep Station";
+                case TownId.LeonidDeepStationFarSouth:
+                    return "Leonid Far South Deep Station";
                 case TownId.LeonidJaguar:
                     return "Jaguar";
                 case TownId.LeonidCheetah:
@@ -6802,6 +6898,18 @@ namespace Groundfire
                     return "Occular South Deep Station";
                 case TownId.OccularDeepStationAbyss:
                     return "Occular Abyss Deep Station";
+                case TownId.OccularWaterStationFarNorth:
+                    return "Occular Far North Water Station";
+                case TownId.OccularDeepStationNorthEast:
+                    return "Occular North-East Deep Station";
+                case TownId.OccularDeepStationNorthWest:
+                    return "Occular North-West Deep Station";
+                case TownId.OccularDeepStationSouthEast:
+                    return "Occular South-East Deep Station";
+                case TownId.OccularDeepStationSouthWest:
+                    return "Occular South-West Deep Station";
+                case TownId.OccularDeepStationFarSouth:
+                    return "Occular Far South Deep Station";
                 case TownId.OccularRetina:
                     return "Retina";
                 case TownId.OccularOptica:
@@ -6852,6 +6960,18 @@ namespace Groundfire
                     return "OldOnes South Deep Station";
                 case TownId.OldOnesDeepStationAbyss:
                     return "OldOnes Abyss Deep Station";
+                case TownId.OldOnesWaterStationFarNorth:
+                    return "OldOnes Far North Water Station";
+                case TownId.OldOnesDeepStationNorthEast:
+                    return "OldOnes North-East Deep Station";
+                case TownId.OldOnesDeepStationNorthWest:
+                    return "OldOnes North-West Deep Station";
+                case TownId.OldOnesDeepStationSouthEast:
+                    return "OldOnes South-East Deep Station";
+                case TownId.OldOnesDeepStationSouthWest:
+                    return "OldOnes South-West Deep Station";
+                case TownId.OldOnesDeepStationFarSouth:
+                    return "OldOnes Far South Deep Station";
                 case TownId.OldOnesMonolith:
                     return "Monolith";
                 case TownId.OldOnesCache:
@@ -6904,6 +7024,18 @@ namespace Groundfire
                     return "Kaamo South Deep Station";
                 case TownId.KaamoDeepStationAbyss:
                     return "Kaamo Abyss Deep Station";
+                case TownId.KaamoWaterStationFarNorth:
+                    return "Kaamo Far North Water Station";
+                case TownId.KaamoDeepStationNorthEast:
+                    return "Kaamo North-East Deep Station";
+                case TownId.KaamoDeepStationNorthWest:
+                    return "Kaamo North-West Deep Station";
+                case TownId.KaamoDeepStationSouthEast:
+                    return "Kaamo South-East Deep Station";
+                case TownId.KaamoDeepStationSouthWest:
+                    return "Kaamo South-West Deep Station";
+                case TownId.KaamoDeepStationFarSouth:
+                    return "Kaamo Far South Deep Station";
                 case TownId.KaamoHighRoller:
                     return "High Roller";
                 case TownId.KaamoMonteCarlo:
