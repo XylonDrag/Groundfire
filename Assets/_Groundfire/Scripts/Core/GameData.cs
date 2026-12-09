@@ -367,5 +367,27 @@ namespace Groundfire
         // (empty list = no wingmen owned). Save version is NOT
         // bumped.
         public List<WingmanSaveData> ownedWingmen = new List<WingmanSaveData>();
+
+        // Kaamo Club personal station (2026-12-09, build #308,
+        // Jesse: five pirate outposts around the Kaamo Club in
+        // space; destroying them all plus their pirates awards
+        // the Kaamo Club as the player's own station, GoF2-style).
+        // kaamoClubOwned: the award flag. kaamoOutpostsDestroyed:
+        // indices (0-4) of the outposts already destroyed, so a
+        // destroyed outpost never respawns after a load. The four
+        // kaamoStored* lists are the Kaamo Club storage (see
+        // KaamoClubStorage): equipment / weapon catalogue ids,
+        // stored ships (full VehicleSaveData, upgrades kept) and
+        // stored commodities. Written and read by KaamoPirateOutposts
+        // and KaamoClubStorage via GameManager's save events.
+        // Additive — old saves have no entries, JsonUtility leaves
+        // the fields as the initializers (not owned, nothing
+        // destroyed, nothing stored). Save version is NOT bumped.
+        public bool kaamoClubOwned;
+        public List<int> kaamoOutpostsDestroyed = new List<int>();
+        public List<string> kaamoStoredEquipment = new List<string>();
+        public List<string> kaamoStoredWeapons = new List<string>();
+        public List<VehicleSaveData> kaamoStoredVehicles = new List<VehicleSaveData>();
+        public List<CargoEntry> kaamoStoredCommodities = new List<CargoEntry>();
     }
 }

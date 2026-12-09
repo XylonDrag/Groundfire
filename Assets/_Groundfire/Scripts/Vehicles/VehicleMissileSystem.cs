@@ -217,6 +217,18 @@ namespace Groundfire
         private NpcAI acquiringTarget;
         private float acquireTimer;
         private NpcAI lockedTarget;
+        // 2026-12-09 (build #308): Kaamo pirate outpost lock — the
+        // same cone acquire (0.8 s) and break rules as an NPC lock,
+        // but the target is a KaamoPirateOutpost component (an
+        // outpost has no NpcAI).
+        // Outposts are only ever cone-acquired here; the unified
+        // LOCK cycle cannot hold one (TargetLockSystem is
+        // #307-owned — follow-up). An outpost lock is the fallback
+        // when no NPC is acquiring or locked, and an NPC never
+        // steals it mid-lock.
+        private KaamoPirateOutpost lockedOutpost;
+        private KaamoPirateOutpost acquiringOutpost;
+        private float outpostAcquireTimer;
         // 2026-11-30: true while lockedTarget came from
         // TargetLockSystem's player-held lock (not the cone acquire).
         // A unified lock ignores the camera cone entirely — it only
@@ -384,19 +396,58 @@ namespace Groundfire
                 acquireTimer = 0f;
                 lockedFromUnified = false;
             }
-            NpcAI candidate = FindLockCandidate(cam);
-            if (candidate != acquiringTarget)
+            // 2026-12-09 (build #308): the NPC cone acquire is
+            // suppressed while a Kaamo outpost is locked — an NPC
+            // never steals an outpost lock mid-lock. When the
+            // outpost lock breaks, the NPC acquire resumes below.
+            if (lockedOutpost == null)
             {
-                acquiringTarget = candidate;
+                NpcAI candidate = FindLockCandidate(cam);
+                if (candidate != acquiringTarget)
+                {
+                    acquiringTarget = candidate;
+                    acquireTimer = 0f;
+                }
+                if (acquiringTarget != null)
+                {
+                    acquireTimer += dt;
+                    if (acquireTimer >= LockAcquireTime)
+                    {
+                        lockedTarget = acquiringTarget;
+                    }
+                }
+            }
+            else
+            {
+                acquiringTarget = null;
                 acquireTimer = 0f;
             }
-            if (acquiringTarget != null)
+
+            // 2026-12-09 (build #308): Kaamo pirate outpost cone
+            // acquire — the fallback when no NPC is acquiring or
+            // locked. Same 0.8 s hold and the same cone/range
+            // rules as an NPC lock.
+            if (lockedTarget == null && acquiringTarget == null && lockedOutpost == null)
             {
-                acquireTimer += dt;
-                if (acquireTimer >= LockAcquireTime)
+                KaamoPirateOutpost outpostCandidate = FindOutpostLockCandidate(cam);
+                if (outpostCandidate != acquiringOutpost)
                 {
-                    lockedTarget = acquiringTarget;
+                    acquiringOutpost = outpostCandidate;
+                    outpostAcquireTimer = 0f;
                 }
+                if (acquiringOutpost != null)
+                {
+                    outpostAcquireTimer += dt;
+                    if (outpostAcquireTimer >= LockAcquireTime)
+                    {
+                        lockedOutpost = acquiringOutpost;
+                    }
+                }
+            }
+            else if (lockedTarget != null || acquiringTarget != null)
+            {
+                acquiringOutpost = null;
+                outpostAcquireTimer = 0f;
             }
 
             // Re-validate the locked target every frame: it may have
@@ -409,6 +460,19 @@ namespace Groundfire
                     lockedTarget = null;
                     acquiringTarget = null;
                     acquireTimer = 0f;
+                }
+            }
+
+            // 2026-12-09 (build #308): re-validate the locked
+            // outpost the same way — destroyed, out of range, or
+            // out of the cone breaks it.
+            if (lockedOutpost != null)
+            {
+                if (!IsOutpostStillValid(cam, lockedOutpost, CurrentLockRange))
+                {
+                    lockedOutpost = null;
+                    acquiringOutpost = null;
+                    outpostAcquireTimer = 0f;
                 }
             }
         }
@@ -458,6 +522,83 @@ namespace Groundfire
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #308): the outpost lock candidate —
+        /// the live Kaamo pirate outpost closest to the crosshair
+        /// (smallest angle to the camera forward) inside the lock
+        /// cone and range; nearest wins on a near-tie. Same rule
+        /// as FindLockCandidate, over the outpost list instead of
+        /// the NPC list. Only live outposts (Kaamo space) are ever
+        /// in the list, so no world check is needed here.
+        /// </summary>
+        private KaamoPirateOutpost FindOutpostLockCandidate(Camera cam)
+        {
+            List<KaamoPirateOutpost> outposts = KaamoPirateOutposts.LiveOutposts;
+            if (outposts == null)
+            {
+                return null;
+            }
+            Vector3 camPos = cam.transform.position;
+            Vector3 camForward = cam.transform.forward;
+            KaamoPirateOutpost best = null;
+            float bestAngle = float.MaxValue;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < outposts.Count; i++)
+            {
+                KaamoPirateOutpost outpost = outposts[i];
+                if (outpost == null)
+                {
+                    continue;
+                }
+                Vector3 toOutpost = outpost.transform.position - camPos;
+                float distance = toOutpost.magnitude;
+                if (distance > CurrentLockRange || distance < 0.001f)
+                {
+                    continue;
+                }
+                float angle = Vector3.Angle(camForward, toOutpost / distance);
+                if (angle > LockConeHalfAngle)
+                {
+                    continue;
+                }
+                if (angle < bestAngle - 2f
+                    || (angle <= bestAngle + 2f && distance < bestDistance))
+                {
+                    best = outpost;
+                    bestAngle = angle;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #308): the outpost version of
+        /// IsTargetStillValid — alive (its VehicleHealth not
+        /// destroyed) and inside the range and the (slightly
+        /// wider) break cone. Same rules as an NPC lock.
+        /// </summary>
+        private bool IsOutpostStillValid(Camera cam, KaamoPirateOutpost outpost, float range)
+        {
+            if (outpost == null)
+            {
+                return false;
+            }
+            VehicleHealth health = outpost.GetComponent<VehicleHealth>();
+            if (health != null && health.Destroyed)
+            {
+                return false;
+            }
+            Vector3 toOutpost = outpost.transform.position - cam.transform.position;
+            float distance = toOutpost.magnitude;
+            if (distance > range || distance < 0.001f)
+            {
+                return false;
+            }
+            float angle = Vector3.Angle(cam.transform.forward, toOutpost / distance);
+            return angle <= LockBreakAngle;
         }
 
         private bool IsTargetStillValid(Camera cam, NpcAI npc)
@@ -540,7 +681,17 @@ namespace Groundfire
                 return;
             }
             NpcAI target = lockedTarget != null ? lockedTarget : acquiringTarget;
-            if (target == null || lockMarker == null)
+            // 2026-12-09 (build #308): an outpost lock rides the
+            // same marker — above the outpost's collider, yellow
+            // while acquiring, red once locked. Only when no NPC
+            // is the lock target (an NPC never shares the lock
+            // with an outpost).
+            KaamoPirateOutpost outpostTarget = null;
+            if (target == null)
+            {
+                outpostTarget = lockedOutpost != null ? lockedOutpost : acquiringOutpost;
+            }
+            if (target == null && outpostTarget == null)
             {
                 if (lockMarker != null)
                 {
@@ -548,10 +699,16 @@ namespace Groundfire
                 }
                 return;
             }
+            if (lockMarker == null)
+            {
+                return;
+            }
 
             // Marker rides just above the roofline, from the target's
             // own collider (same rule as the NPC's own marker).
-            BoxCollider box = target.GetComponent<BoxCollider>();
+            Transform markerTransform = target != null
+                ? target.transform : outpostTarget.transform;
+            BoxCollider box = markerTransform.GetComponent<BoxCollider>();
             float height = 3f;
             if (box != null)
             {
@@ -559,9 +716,9 @@ namespace Groundfire
             }
             lockMarkerHeight = height;
             lockMarker.transform.position =
-                target.transform.position + Vector3.up * lockMarkerHeight;
+                markerTransform.position + Vector3.up * lockMarkerHeight;
 
-            bool isLocked = lockedTarget != null;
+            bool isLocked = lockedTarget != null || lockedOutpost != null;
             float pulse = isLocked
                 ? 1f + 0.15f * Mathf.Sin(markerPulseTime * 12f)
                 : 0.8f + 0.3f * Mathf.Sin(markerPulseTime * 8f);
@@ -589,10 +746,22 @@ namespace Groundfire
                     "LOCKED — " + TargetLabel(lockedTarget)
                     + "  (MISSILE READY)", true);
             }
+            // 2026-12-09 (build #308): the outpost lock shows in
+            // the same HUD slot, so the player can see a missile
+            // is ready for the outpost.
+            else if (lockedOutpost != null)
+            {
+                HUD.Instance.SetLockStatus(
+                    "LOCKED — Pirate Outpost  (MISSILE READY)", true);
+            }
             else if (acquiringTarget != null)
             {
                 HUD.Instance.SetLockStatus(
                     "LOCKING… " + TargetLabel(acquiringTarget), false);
+            }
+            else if (acquiringOutpost != null)
+            {
+                HUD.Instance.SetLockStatus("LOCKING… Pirate Outpost", false);
             }
             else
             {
@@ -629,6 +798,11 @@ namespace Groundfire
             lockedTarget = null;
             lockedFromUnified = false;
             acquireTimer = 0f;
+            // 2026-12-09 (build #308): the outpost lock clears
+            // with the NPC lock.
+            acquiringOutpost = null;
+            lockedOutpost = null;
+            outpostAcquireTimer = 0f;
             if (lockMarker != null)
             {
                 lockMarker.SetActive(false);
@@ -836,7 +1010,7 @@ namespace Groundfire
         private void TryFireMissileHeld()
         {
             List<WeaponDef> fitted = FittedSecondaryDefs();
-            if (!SecondaryHoldShouldFireAny(fitted, lockedTarget != null, cooldownTimer))
+            if (!SecondaryHoldShouldFireAny(fitted, lockedTarget != null || lockedOutpost != null, cooldownTimer))
             {
                 return;
             }
@@ -896,7 +1070,9 @@ namespace Groundfire
                 WeaponDef def = fitted[i];
                 if (def.Behaviour == SecondaryBehaviour.Homing)
                 {
-                    if (lockedTarget == null)
+                    // 2026-12-09 (build #308): a homing secondary
+                    // fires on an NPC lock OR a Kaamo outpost lock.
+                    if (lockedTarget == null && lockedOutpost == null)
                     {
                         anyHomingSkippedNoLock = true;
                         continue;
@@ -906,9 +1082,19 @@ namespace Groundfire
                     // itself never required the target to be in front
                     // of the camera. A cone-acquired lock keeps the
                     // cone check. The range is THIS weapon's own.
-                    bool stillValid = lockedFromUnified
-                        ? IsTargetAliveAndInRange(lockedTarget, LockRangeFor(def))
-                        : IsTargetStillValid(Camera.main, lockedTarget, LockRangeFor(def));
+                    // An outpost lock is always cone-acquired, so it
+                    // keeps the cone check too.
+                    bool stillValid;
+                    if (lockedTarget != null)
+                    {
+                        stillValid = lockedFromUnified
+                            ? IsTargetAliveAndInRange(lockedTarget, LockRangeFor(def))
+                            : IsTargetStillValid(Camera.main, lockedTarget, LockRangeFor(def));
+                    }
+                    else
+                    {
+                        stillValid = IsOutpostStillValid(Camera.main, lockedOutpost, LockRangeFor(def));
+                    }
                     if (!stillValid)
                     {
                         continue;
@@ -929,9 +1115,9 @@ namespace Groundfire
             }
             // Nothing could fire. The NO LOCK toast shows only
             // when a homing weapon was skipped for lack of a lock
-            // at all (lockedTarget == null — the same rule as the
-            // old volley; a lock that fails validation stays
-            // silent, as before). The hold path never reaches
+            // at all (no NPC lock and no outpost lock — the same
+            // rule as the old volley; a lock that fails validation
+            // stays silent, as before). The hold path never reaches
             // here: its gate already returned false when nothing
             // can fire.
             if (anyHomingSkippedNoLock)
@@ -1078,7 +1264,10 @@ namespace Groundfire
                 Quaternion.LookRotation(transform.forward, Vector3.up);
             Missile missile = missileObj.AddComponent<Missile>();
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
-            missile.Launch(null, damage,
+            // 2026-12-09 (build #308): the null is an NpcAI null —
+            // the GameObject overload (outposts) makes a bare null
+            // ambiguous, so the cast pins the NpcAI overload.
+            missile.Launch((NpcAI)null, damage,
                 MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
                 SecondaryBehaviour.DumbFire, blastRadius);
         }
@@ -1095,6 +1284,19 @@ namespace Groundfire
             int projectiles = fittedSecondary != null && fittedSecondary.ProjectilesPerShot > 1
                 ? fittedSecondary.ProjectilesPerShot : 1;
             float blastRadius = fittedSecondary != null ? fittedSecondary.BlastRadius : 0f;
+            // 2026-12-09 (build #308): the lock is an NPC or a
+            // Kaamo pirate outpost — or neither. The stock-Edo
+            // path reaches here with no lock at all (fitted.Count
+            // == 0 fires with no lock check in TryFireMissile),
+            // and the old code dereferenced lockedTarget here, so
+            // a no-lock stock launch crashed. Never fire blind:
+            // with no lock the volley does nothing, the same rule
+            // as the fitted homing path (the NO LOCK toast is the
+            // caller's job — the stock path shows none today).
+            if (lockedTarget == null && lockedOutpost == null)
+            {
+                return;
+            }
             // 2026-11-30 (Jesse): secondaries ALWAYS shoot in
             // front of the vehicle, never behind it. The missile
             // launches along vehicle forward, but a unified lock
@@ -1105,7 +1307,10 @@ namespace Groundfire
             // target makes the missile fly straight ahead along its
             // launch direction (vehicle forward) until it fizzles,
             // never turning back. The lock itself is untouched.
-            Vector3 toTarget = lockedTarget.transform.position - transform.position;
+            Vector3 targetPos = lockedTarget != null
+                ? lockedTarget.transform.position
+                : lockedOutpost.transform.position;
+            Vector3 toTarget = targetPos - transform.position;
             bool targetAhead = Vector3.Dot(toTarget, transform.forward) > 0f;
             for (int i = 0; i < projectiles; i++)
             {
@@ -1125,9 +1330,23 @@ namespace Groundfire
                 // none is fitted) — the speed and life are what let it
                 // cross its GoF2 lock range. Build #232: THIS
                 // weapon's own speed and lifetime, not slot 0's.
-                missile.Launch(targetAhead ? lockedTarget : null, damage,
-                    MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
-                    SecondaryBehaviour.Homing, blastRadius);
+                // 2026-12-09 (build #308): an outpost lock launches
+                // on the GameObject overload (Missile.Launch) — the
+                // missile steers onto the outpost's centre and
+                // damages its VehicleHealth on detonation.
+                if (lockedTarget != null)
+                {
+                    missile.Launch(targetAhead ? lockedTarget : null, damage,
+                        MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
+                        SecondaryBehaviour.Homing, blastRadius);
+                }
+                else
+                {
+                    GameObject outpostTarget = targetAhead ? lockedOutpost.gameObject : null;
+                    missile.Launch(outpostTarget, damage,
+                        MissileSpeedFor(fittedSecondary), MissileLifetimeFor(fittedSecondary),
+                        SecondaryBehaviour.Homing, blastRadius);
+                }
             }
         }
 

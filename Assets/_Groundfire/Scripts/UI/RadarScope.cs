@@ -579,6 +579,16 @@ namespace Groundfire
             {
                 return "Pirate Outpost";
             }
+            if (world == WorldId.Kaamo)
+            {
+                // 2026-12-09 (build #308): the Kaamo Club station
+                // is named after the club, not "Binon Station" —
+                // the fall-through below was showing Binon's name
+                // on a Kaamo radar contact. Once the player has
+                // won the club (all five pirate outposts and their
+                // wings destroyed), the radar marks it as theirs.
+                return KaamoPirateOutposts.IsOwned ? "Kaamo Club (Yours)" : "Kaamo Club";
+            }
             return world == WorldId.Vossk ? "N'arrki" : "Binon Station";
         }
 

@@ -135,6 +135,10 @@ namespace Groundfire
             public VehicleHealth Health;
             public NpcAI Npc;
             public RaiderAI Raider;
+            // 2026-12-09 (build #308): Kaamo pirate outposts are
+            // structures, not AI — they have neither Npc nor Raider.
+            // ForceHostile makes their bars red like a hostile NPC.
+            public bool ForceHostile;
             public float BottomOffsetY;
             public BarGroup Group;
         }
@@ -217,6 +221,35 @@ namespace Groundfire
                 return;
             }
             instance.UnregisterInternal(null, raider);
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #308): Kaamo pirate outpost health
+        /// bar. An outpost is a structure, not an NPC — it has no
+        /// NpcAI/RaiderAI, so its bars are forced red (hostile) and
+        /// its life is its VehicleHealth.Destroyed flag alone.
+        /// </summary>
+        public static void RegisterOutpost(Transform outpostTransform, VehicleHealth health)
+        {
+            if (outpostTransform == null || health == null)
+            {
+                return;
+            }
+            Ensure();
+            if (instance == null)
+            {
+                return;
+            }
+            instance.RegisterOutpostInternal(outpostTransform, health);
+        }
+
+        public static void UnregisterOutpost(Transform outpostTransform)
+        {
+            if (outpostTransform == null || instance == null)
+            {
+                return;
+            }
+            instance.UnregisterOutpostInternal(outpostTransform);
         }
 
         private void Awake()
@@ -359,6 +392,12 @@ namespace Groundfire
         /// </summary>
         private static bool IsHostileToPlayer(Entry entry)
         {
+            // 2026-12-09 (build #308): Kaamo pirate outposts are
+            // always hostile (forced red bars).
+            if (entry.ForceHostile)
+            {
+                return true;
+            }
             if (entry.Raider != null)
             {
                 return true;
@@ -380,7 +419,10 @@ namespace Groundfire
             {
                 return entry.Raider.CurrentState == RaiderState.Dead;
             }
-            return true;
+            // 2026-12-09 (build #308): neither AI — a structure
+            // (Kaamo pirate outpost). Its life is its
+            // VehicleHealth.Destroyed flag, checked by the caller.
+            return false;
         }
 
         private static float Fraction(float current, float max)
@@ -464,6 +506,76 @@ namespace Groundfire
             group.LastArmour = -1f;
             group.LastHull = -1f;
             entries.Add(entry);
+        }
+
+        /// <summary>
+        /// 2026-12-09 (build #308): Kaamo pirate outpost entry —
+        /// same bar group and collider-bottom anchor as an NPC,
+        /// but no AI and forced hostile (red bars). The outpost's
+        /// hull fill is its 5,000 HP; shield/armour pools are 0,
+        /// so those two bars stay empty.
+        /// </summary>
+        private void RegisterOutpostInternal(Transform outpostTransform, VehicleHealth health)
+        {
+            if (outpostTransform == null || health == null)
+            {
+                return;
+            }
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].NpcTransform == outpostTransform)
+                {
+                    return;
+                }
+            }
+
+            BarGroup group = TakeFreeGroup();
+            if (group == null)
+            {
+                return;
+            }
+
+            float bottomOffsetY = -1f;
+            BoxCollider box = outpostTransform.GetComponent<BoxCollider>();
+            if (box != null)
+            {
+                bottomOffsetY = box.center.y - box.size.y * 0.5f
+                    - AnchorDropBelowCollider;
+            }
+
+            Entry entry = new Entry();
+            entry.NpcTransform = outpostTransform;
+            entry.Health = health;
+            entry.Npc = null;
+            entry.Raider = null;
+            entry.ForceHostile = true;
+            entry.BottomOffsetY = bottomOffsetY;
+            entry.Group = group;
+            group.LastShield = -1f;
+            group.LastArmour = -1f;
+            group.LastHull = -1f;
+            entries.Add(entry);
+        }
+
+        private void UnregisterOutpostInternal(Transform outpostTransform)
+        {
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                Entry entry = entries[i];
+                if (entry == null)
+                {
+                    continue;
+                }
+                if (entry.NpcTransform == outpostTransform && entry.Npc == null && entry.Raider == null)
+                {
+                    // Same as UnregisterInternal: hide the group and
+                    // drop the entry; the group returns to the pool
+                    // because TakeFreeGroup only hands out unused
+                    // groups.
+                    SetGroupVisible(entry.Group, false);
+                    entries.RemoveAt(i);
+                }
+            }
         }
 
         private void UnregisterInternal(NpcAI npc, RaiderAI raider)
