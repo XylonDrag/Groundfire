@@ -3974,9 +3974,11 @@ namespace Groundfire
             // identical except for the placeholder town, and
             // BuildWaypoints only reads Position + Kind (the town
             // is the world's first ground town — the Dusthaven
-            // placeholder). Terran and Void keep the refusal:
-            // their rows only exist in space, so a land tap there
-            // can only be a stale row.
+            // placeholder). 2026-12-08 (build #295): Terran and
+            // Void no longer keep the refusal below — the Galaxy
+            // Map gate trip engages the ring from land there too
+            // (see the #295 note on the branch condition); a
+            // land tap there is a real trip now, not a stale row.
             // 2026-12-08 (build #266 — Water World): Water joins
             // Mars / Vossk / Nivelian / Midorian / Pirate — its
             // gate rows exist at the surface / underwater too
@@ -3988,13 +3990,28 @@ namespace Groundfire
             // reads Position + Kind, so the town is a placeholder
             // like Dusthaven above; a diving start routes from
             // the dive, a surface / flying start from the air.
-            if (!JumpGateSystem.IsInSpace
-                && (GameManager.CurrentWorld == WorldId.Mars
-                    || GameManager.CurrentWorld == WorldId.Vossk
-                    || GameManager.CurrentWorld == WorldId.Nivelian
-                    || GameManager.CurrentWorld == WorldId.Midorian
-                    || GameManager.CurrentWorld == WorldId.Pirate
-                    || GameManager.CurrentWorld == WorldId.Water))
+            // 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+            // modes): the land branch now runs in ALL 16 worlds.
+            // The gate trip (StartGateTrip) builds its ring row
+            // directly instead of reading the DEST list — and the
+            // list only has land gate rows for the six worlds
+            // above — so without this the trip would refuse with
+            // "Reach space first" from land in Terran, Void and
+            // the seven #260 worlds, Kaamo and Water's neighbours
+            // (the ten worlds below). The route is the same
+            // proven shape (ground-gate leg + ring, drive-through
+            // past it); only the placeholder town varies, and
+            // BuildWaypoints only reads Position + Kind, so the
+            // town is cosmetic. DEST is unchanged: its list
+            // still has no land gate rows in those ten worlds,
+            // so no DEST tap can reach this branch from land
+            // there — the only new caller is the gate trip.
+            // The "Reach space first" refusal below stays as a
+            // defensive net (unreachable today — every world is
+            // in the branch now — but a 17th world added without
+            // a placeholder would refuse instead of routing on
+            // a wrong town).
+            if (!JumpGateSystem.IsInSpace)
             {
                 WorldId landWorld = GameManager.CurrentWorld;
                 Vector3 landGatePos = JumpGateSystem.InterWorldGatePositionForPair(
@@ -4011,6 +4028,26 @@ namespace Groundfire
                     ? TownId.MidorianVarHastra
                     : landWorld == WorldId.Water
                     ? TownId.WaterAbyss
+                    : landWorld == WorldId.Terran
+                    ? TownId.Dusthaven
+                    : landWorld == WorldId.Void
+                    ? TownId.VoidDusthaven
+                    : landWorld == WorldId.Octopod
+                    ? TownId.OctopodJinetali
+                    : landWorld == WorldId.Grey
+                    ? TownId.GreyTorus
+                    : landWorld == WorldId.Bobolian
+                    ? TownId.BobolianZoboon
+                    : landWorld == WorldId.Ceti
+                    ? TownId.CetiKoiss
+                    : landWorld == WorldId.Leonid
+                    ? TownId.LeonidLion
+                    : landWorld == WorldId.Occular
+                    ? TownId.OccularOcula
+                    : landWorld == WorldId.OldOnes
+                    ? TownId.OldOnesCitadel
+                    : landWorld == WorldId.Kaamo
+                    ? TownId.KaamoJackpot
                     : TownId.PirateJackSparrow;
                 StationDestination gate = new StationDestination
                 {
@@ -4831,9 +4868,20 @@ namespace Groundfire
         /// return-gate + ground route). None = no trip.</summary>
         private enum GalaxyPhase { None, Leg1, Leg2 }
 
+        // 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        // modes): the armed galaxy trip's mode. NormalSpace is
+        // the corridor flight (StartGalaxyTrip); Gates is the
+        // gate-network trip (StartGateTrip) — same armed flag,
+        // target and phase as the corridor trip, so the two modes
+        // share one trip slot and ResumeGalaxyTrip chains both;
+        // the mode only decides how Leg 1 engages and which
+        // arrival the log records. None = no trip.
+        private enum GalaxyTripMode { None, NormalSpace, Gates }
+
         private bool galaxyTripArmed;
         private WorldId galaxyTripTarget;
         private GalaxyPhase galaxyTripPhase = GalaxyPhase.None;
+        private GalaxyTripMode galaxyTripMode = GalaxyTripMode.None;
 
         /// <summary>
         /// 2026-12-08 (build #257): the world an armed galaxy
@@ -4869,7 +4917,22 @@ namespace Groundfire
         /// builds lazily on first travel, behind the loading
         /// screen — the trip starts once it exists.
         /// </summary>
-        public void BeginGalaxyTravel(WorldId target)
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): the guards shared by all three travel modes
+        /// (normal space, gates, Khador) — the BeginGalaxyTravel
+        /// guards, factored out so the three modes can never
+        /// drift apart. No vehicle / dead, garage open,
+        /// underground, same world, already travelling to that
+        /// world (either trip mode — one shared trip slot, so a
+        /// gate trip to the same world refuses like a second
+        /// corridor trip would). Shows the same toasts
+        /// BeginGalaxyTravel always did. True = clear to travel.
+        /// The lazy world build is NOT here — each Begin method
+        /// builds its own way (the corridor trip's per-world
+        /// coroutines, the shared BuildWorldThenTrip below).
+        /// </summary>
+        private bool GalaxyTripGuardsPass(WorldId target)
         {
             if (controller == null || controller.Health <= 0f)
             {
@@ -4877,7 +4940,7 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("NO VEHICLE", 1.5f);
                 }
-                return;
+                return false;
             }
             if (GarageUI.Instance != null && GarageUI.Instance.IsOpen)
             {
@@ -4885,7 +4948,7 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("Close the hangar first", 1.5f);
                 }
-                return;
+                return false;
             }
             // 2026-11-30 mine: no route through rock — same
             // guard as EngageStation's underground rule.
@@ -4895,11 +4958,11 @@ namespace Groundfire
                 {
                     HUD.Instance.ShowMessage("Drive through the return portal first", 2.5f);
                 }
-                return;
+                return false;
             }
             if (target == GameManager.CurrentWorld)
             {
-                return;
+                return false;
             }
             if (galaxyTripArmed && galaxyTripTarget == target)
             {
@@ -4908,6 +4971,15 @@ namespace Groundfire
                     HUD.Instance.ShowMessage("Already travelling to the "
                         + GalaxyTravel.DisplayName(target), 2f);
                 }
+                return false;
+            }
+            return true;
+        }
+
+        public void BeginGalaxyTravel(WorldId target)
+        {
+            if (!GalaxyTripGuardsPass(target))
+            {
                 return;
             }
             if (target == WorldId.Vossk && !VosskWorld.IsBuilt)
@@ -5000,6 +5072,66 @@ namespace Groundfire
                 return;
             }
             StartGalaxyTrip(target);
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): "Use jump gates" — travel to another
+        /// homeworld through the gate network instead of the
+        /// corridor. Same guards as BeginGalaxyTravel (the
+        /// shared GalaxyTripGuardsPass) and the same lazy world
+        /// build (the shared BuildWorldThenTrip — the ring
+        /// trigger would build the world on demand too, but the
+        /// trip refuses before engaging if the build fails, so
+        /// the player never flies to a dead ring). StartGateTrip
+        /// engages the inter-world ring for the target; flying
+        /// through it teleports to the target space, and the
+        /// shared ResumeGalaxyTrip poll then flies Leg 2 (the
+        /// return-gate route to the pad), exactly like the
+        /// corridor trip's second half.
+        /// </summary>
+        public void BeginGateTrip(WorldId target)
+        {
+            if (!GalaxyTripGuardsPass(target))
+            {
+                return;
+            }
+            if (!IsWorldBuilt(target))
+            {
+                StartCoroutine(BuildWorldThenTrip(target, GalaxyTripBuildMode.Gates));
+                return;
+            }
+            StartGateTrip(target);
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): "Use the Khador Drive" — instant jump to
+        /// another homeworld's spawn pad through the Khador
+        /// portal. Same guards as BeginGalaxyTravel (the shared
+        /// GalaxyTripGuardsPass — including the underground
+        /// refusal, which the KAHDOR picker itself does not
+        /// apply cross-world; this map entry point refuses
+        /// there like the other two modes) and the same lazy
+        /// world build (the shared BuildWorldThenTrip —
+        /// BeginJump would build on demand too, but the jump
+        /// refuses before opening the portal if the build
+        /// fails). StartKhadorTrip opens the portal to the
+        /// homeworld row — the galaxy map's trip endpoint, the
+        /// same destination the picker offers for that world.
+        /// </summary>
+        public void BeginKhadorTrip(WorldId target)
+        {
+            if (!GalaxyTripGuardsPass(target))
+            {
+                return;
+            }
+            if (!IsWorldBuilt(target))
+            {
+                StartCoroutine(BuildWorldThenTrip(target, GalaxyTripBuildMode.Khador));
+                return;
+            }
+            StartKhadorTrip(target);
         }
 
         // 2026-12-02 (build 24 — the Vossk build hang): the build
@@ -5350,6 +5482,7 @@ namespace Groundfire
             galaxyTripArmed = true;
             galaxyTripTarget = target;
             galaxyTripPhase = GalaxyPhase.Leg1;
+            galaxyTripMode = GalaxyTripMode.NormalSpace;
             GalaxyTravel.InTransit = true;
             // 2026-12-05 (build #145 — Void homeworld): the
             // trip's pair, for the pair-aware transit clamp — a
@@ -5369,6 +5502,229 @@ namespace Groundfire
                 return;
             }
             SetStationLock(GalaxyTravel.DisplayName(target), destArrival);
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): the gate trip's Leg 1 — engage the
+        /// inter-world ring for the target world. The row is
+        /// built directly from the pair (not read out of
+        /// GetAutopilotDestinations — on Terran / Void / the
+        /// seven #260 worlds' land the gate rows only exist in
+        /// space, so the list has no row to read there).
+        /// EngageDestination routes it to EngageInterWorldGate,
+        /// which flies the ground-gate leg from land (all 16
+        /// worlds now) or straight to the ring from space;
+        /// flying through the ring teleports to the target
+        /// space, and the shared ResumeGalaxyTrip poll then
+        /// flies Leg 2 (EngageGalaxyLeg2). No corridor flight,
+        /// so no InTransit / transit pair — the trip never
+        /// leaves the origin box until the ring teleports it.
+        /// The station lock is set by EngageInterWorldGate.
+        /// </summary>
+        private void StartGateTrip(WorldId target)
+        {
+            WorldId origin = GameManager.CurrentWorld;
+            galaxyTripArmed = true;
+            galaxyTripTarget = target;
+            galaxyTripPhase = GalaxyPhase.Leg1;
+            galaxyTripMode = GalaxyTripMode.Gates;
+            AutopilotDestination gateRow = new AutopilotDestination
+            {
+                Name = InterWorldGateDestinationNameForPair(origin, target),
+                Position = JumpGateSystem.InterWorldGatePositionForPair(origin, target),
+                IsJumpgate = false,
+                IsInterWorldGate = true,
+                InterWorldDestination = target,
+                Kind = StationKind.Space,
+                World = origin,
+                IsMineExit = false
+            };
+            EngageDestination(gateRow);
+            if (!controller.IsAutopilotActive)
+            {
+                CancelGalaxyTrip();
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("AUTOPILOT UNAVAILABLE", 1.5f);
+                }
+                return;
+            }
+        }
+
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): the Khador trip — open the portal to the
+        /// target world's homeworld row (the galaxy map's trip
+        /// endpoint: the spawn pad, reached by Kahdor instead).
+        /// Same destination AddHomeworldRow builds for the
+        /// picker (Name + SpawnPadFor + Ground kind + the
+        /// target world). BeginJump owns the portal, the
+        /// flight through it and the arrival mode; its own
+        /// no-vehicle / in-progress guards still apply, and
+        /// its per-world build is a no-op here (BeginKhadorTrip
+        /// already built the world). No trip flag is armed —
+        /// a Khador jump is a teleport, not a flown trip.
+        /// </summary>
+        private void StartKhadorTrip(WorldId target)
+        {
+            AutopilotDestination dest = new AutopilotDestination
+            {
+                Name = GalaxyTravel.DisplayName(target),
+                Position = GalaxyTravel.SpawnPadFor(target),
+                IsJumpgate = false,
+                IsInterWorldGate = false,
+                Kind = StationKind.Ground,
+                World = target,
+                IsMineExit = false
+            };
+            KahdorJump.Ensure();
+            if (KahdorJump.Instance != null)
+            {
+                KahdorJump.Instance.BeginJump(dest);
+            }
+        }
+
+        // 2026-12-08 (build #295): which Begin method a lazy
+        // world build resumes into — the corridor trip keeps
+        // its own per-world coroutines (BuildVosskThenTravel
+        // etc.); only the gate and Khador trips share this one.
+        private enum GalaxyTripBuildMode { Gates, Khador }
+
+        /// <summary>
+        /// 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        /// modes): the shared lazy world build for the gate and
+        /// Khador trips — one coroutine instead of 15 more
+        /// per-world ones. Same shape as BuildOctopodThenTravel
+        /// (LoadingScreen.RunAsync over the world's
+        /// EnsureBuiltAsync, "Building the X homeworld…", the
+        /// builder + exception named in the 8 s toast on
+        /// failure, and the Begin call re-entered on success —
+        /// the guards re-run there, and the build is a no-op
+        /// the second time). Short names match the per-world
+        /// coroutines' messages ("Martian Prime", "Old Ones").
+        /// Toast-only on failure, like the 14 newer per-world
+        /// coroutines (BuildVosskThenTravel also writes the
+        /// Vossk travel log; this shared one does not).
+        /// </summary>
+        private System.Collections.IEnumerator BuildWorldThenTrip(WorldId target, GalaxyTripBuildMode mode)
+        {
+            System.Collections.IEnumerator work = null;
+            System.Func<string> lastError = null;
+            string shortName = target.ToString();
+            switch (target)
+            {
+                case WorldId.Vossk:
+                    work = VosskWorld.EnsureBuiltAsync();
+                    lastError = () => VosskWorld.LastBuildError;
+                    shortName = "Vossk";
+                    break;
+                case WorldId.Void:
+                    work = VoidWorld.EnsureBuiltAsync();
+                    lastError = () => VoidWorld.LastBuildError;
+                    shortName = "Void";
+                    break;
+                case WorldId.Mars:
+                    work = MarsWorld.EnsureBuiltAsync();
+                    lastError = () => MarsWorld.LastBuildError;
+                    shortName = "Martian Prime";
+                    break;
+                case WorldId.Nivelian:
+                    work = NivelianWorld.EnsureBuiltAsync();
+                    lastError = () => NivelianWorld.LastBuildError;
+                    shortName = "Nivelian";
+                    break;
+                case WorldId.Midorian:
+                    work = MidorianWorld.EnsureBuiltAsync();
+                    lastError = () => MidorianWorld.LastBuildError;
+                    shortName = "Midorian";
+                    break;
+                case WorldId.Pirate:
+                    work = PirateWorld.EnsureBuiltAsync();
+                    lastError = () => PirateWorld.LastBuildError;
+                    shortName = "Pirate";
+                    break;
+                case WorldId.Octopod:
+                    work = OctopodWorld.EnsureBuiltAsync();
+                    lastError = () => OctopodWorld.LastBuildError;
+                    shortName = "Octopod";
+                    break;
+                case WorldId.Grey:
+                    work = GreyWorld.EnsureBuiltAsync();
+                    lastError = () => GreyWorld.LastBuildError;
+                    shortName = "Grey";
+                    break;
+                case WorldId.Bobolian:
+                    work = BobolianWorld.EnsureBuiltAsync();
+                    lastError = () => BobolianWorld.LastBuildError;
+                    shortName = "Bobolian";
+                    break;
+                case WorldId.Ceti:
+                    work = CetiWorld.EnsureBuiltAsync();
+                    lastError = () => CetiWorld.LastBuildError;
+                    shortName = "Ceti";
+                    break;
+                case WorldId.Leonid:
+                    work = LeonidWorld.EnsureBuiltAsync();
+                    lastError = () => LeonidWorld.LastBuildError;
+                    shortName = "Leonid";
+                    break;
+                case WorldId.Occular:
+                    work = OccularWorld.EnsureBuiltAsync();
+                    lastError = () => OccularWorld.LastBuildError;
+                    shortName = "Occular";
+                    break;
+                case WorldId.OldOnes:
+                    work = OldOnesWorld.EnsureBuiltAsync();
+                    lastError = () => OldOnesWorld.LastBuildError;
+                    shortName = "Old Ones";
+                    break;
+                case WorldId.Kaamo:
+                    work = KaamoWorld.EnsureBuiltAsync();
+                    lastError = () => KaamoWorld.LastBuildError;
+                    shortName = "Kaamo";
+                    break;
+                case WorldId.Water:
+                    work = WaterWorld.EnsureBuiltAsync();
+                    lastError = () => WaterWorld.LastBuildError;
+                    shortName = "Water";
+                    break;
+                default:
+                    // Terran is always built; nothing to build.
+                    break;
+            }
+            if (work == null)
+            {
+                if (mode == GalaxyTripBuildMode.Gates)
+                {
+                    BeginGateTrip(target);
+                }
+                else
+                {
+                    BeginKhadorTrip(target);
+                }
+                yield break;
+            }
+            yield return StartCoroutine(LoadingScreen.RunAsync(
+                work, "Building the " + shortName + " homeworld…"));
+            string buildError = (lastError != null ? lastError() : null) ?? LoadingScreen.LastError;
+            if (buildError != null)
+            {
+                if (HUD.IsCreated)
+                {
+                    HUD.Instance.ShowMessage("Couldn't build the " + shortName + " homeworld ("
+                        + buildError + ")", 8f);
+                }
+                yield break;
+            }
+            if (mode == GalaxyTripBuildMode.Gates)
+            {
+                BeginGateTrip(target);
+            }
+            else
+            {
+                BeginKhadorTrip(target);
+            }
         }
 
         /// <summary>
@@ -5532,7 +5888,14 @@ namespace Groundfire
             // 2026-12-05 (build #145 — Void homeworld): no Void
             // arrivals in the Vossk travel log (see
             // BuildVoidThenTravel).
-            if (arrived != WorldId.Void)
+            // 2026-12-08 (build #295): a gate trip's arrival
+            // was already logged as "Gate" by the ring routine
+            // (JumpGateSystem.InterWorldJumpRoutine) — logging it
+            // again here as "GalaxyMap" would double-log one
+            // arrival. The welcome toast below still fires for
+            // both modes (the ring toasted on entering the
+            // target space; this one confirms the pad landing).
+            if (arrived != WorldId.Void && galaxyTripMode != GalaxyTripMode.Gates)
             {
                 VosskTravelLog.RecordArrived("GalaxyMap", arrived);
             }
@@ -5542,12 +5905,14 @@ namespace Groundfire
                 HUD.Instance.ShowMessage("Welcome to the "
                     + GalaxyTravel.DisplayName(arrived), 3f);
             }
+            galaxyTripMode = GalaxyTripMode.None;
         }
 
         private void CancelGalaxyTrip()
         {
             galaxyTripArmed = false;
             galaxyTripPhase = GalaxyPhase.None;
+            galaxyTripMode = GalaxyTripMode.None;
             GalaxyTravel.InTransit = false;
             // 2026-12-05 (build #145 — Void homeworld): clear
             // the trip's pair with the flag (see

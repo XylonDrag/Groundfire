@@ -538,6 +538,18 @@ namespace Groundfire
         private int galaxySelectedSystem = -1;
         private int galaxyLastTappedSystem = -1;
         private int galaxySelectedWorld = -1;
+        // 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+        // modes): the travel-mode prompt shown when the player
+        // taps another world — its root (blocker + panel, built
+        // once in BuildGalaxyMap, toggled per tap), its title
+        // ("Travel to X?"), and the world the choice is for.
+        // The prompt sits on top of the map; "No thanks" (or a
+        // tap outside the panel) hides it and leaves the map
+        // open. A travel pick hides it, closes the map and
+        // starts that mode's travel.
+        private GameObject galaxyTravelPrompt;
+        private Text galaxyTravelPromptTitle;
+        private WorldId galaxyTravelPromptWorld;
         private Button galaxyCloseButton;
         private Button galaxyBackTopButton;
         private Button galaxyDetailCloseButton;
@@ -8751,7 +8763,7 @@ namespace Groundfire
                 legendRect.anchoredPosition = Vector2.zero;
                 string[] legendLines = new string[]
                 {
-                    "Tap a system, then tap a home world to travel",
+                    "Tap a system, then tap a home world to choose how to travel",
                     "Yellow line — route to the selected system",
                     "Gold halo — YOU ARE HERE",
                     "Gold marker — next story mission",
@@ -8818,6 +8830,102 @@ namespace Groundfire
             pointsRect.offsetMax = Vector2.zero;
 
             galaxyMapContent = pointsObj.transform;
+
+            // 2026-12-08 (build #295 — Jesse: Galaxy Map travel
+            // modes): the travel-mode prompt. Built once, hidden
+            // until a world point is tapped. Root is a full-screen
+            // child of the picker, AFTER the panel, so it draws on
+            // top of the map: a dim blocker (a tap outside the
+            // panel is "No thanks") and a centred 520x340 panel
+            // with the destination title and four buttons — the
+            // three travel modes plus "No thanks". Each button is
+            // a CreateGalaxyMapTextButton (the BACK / Key style:
+            // dark, gold press), 440x56 at 18pt. Guarded on its
+            // own (TryBuildChrome) so a prompt failure never
+            // kills the map — a world tap with no prompt falls
+            // back to the old single-tap trip (see
+            // OnGalaxyWorldPointTapped).
+            TryBuildChrome("GalaxyMap travel prompt", () =>
+            {
+                galaxyTravelPrompt = new GameObject("GalaxyTravelPrompt");
+                galaxyTravelPrompt.transform.SetParent(galaxyMapPicker.transform, false);
+                RectTransform promptRect = galaxyTravelPrompt.AddComponent<RectTransform>();
+                promptRect.anchorMin = Vector2.zero;
+                promptRect.anchorMax = Vector2.one;
+                promptRect.offsetMin = Vector2.zero;
+                promptRect.offsetMax = Vector2.zero;
+
+                GameObject promptBlockerObj = new GameObject("GalaxyTravelPromptBlocker");
+                promptBlockerObj.transform.SetParent(galaxyTravelPrompt.transform, false);
+                Image promptBlockerImage = promptBlockerObj.AddComponent<Image>();
+                promptBlockerImage.color = new Color(0f, 0f, 0f, 0.45f);
+                RectTransform promptBlockerRect = promptBlockerObj.GetComponent<RectTransform>();
+                promptBlockerRect.anchorMin = Vector2.zero;
+                promptBlockerRect.anchorMax = Vector2.one;
+                promptBlockerRect.offsetMin = Vector2.zero;
+                promptBlockerRect.offsetMax = Vector2.zero;
+                Button promptBlockerButton = promptBlockerObj.AddComponent<Button>();
+                promptBlockerButton.onClick.AddListener(OnGalaxyTravelNoThanks);
+
+                GameObject promptPanelObj = new GameObject("GalaxyTravelPromptPanel");
+                promptPanelObj.transform.SetParent(galaxyTravelPrompt.transform, false);
+                Image promptPanelImage = promptPanelObj.AddComponent<Image>();
+                promptPanelImage.color = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+                RectTransform promptPanelRect = promptPanelObj.GetComponent<RectTransform>();
+                promptPanelRect.anchorMin = new Vector2(0.5f, 0.5f);
+                promptPanelRect.anchorMax = new Vector2(0.5f, 0.5f);
+                promptPanelRect.pivot = new Vector2(0.5f, 0.5f);
+                promptPanelRect.sizeDelta = new Vector2(520f, 340f);
+                promptPanelRect.anchoredPosition = Vector2.zero;
+
+                galaxyTravelPromptTitle = CreateLabel(promptPanelObj.transform, "Travel to…?", 22);
+                RectTransform promptTitleRect = galaxyTravelPromptTitle.rectTransform;
+                promptTitleRect.anchorMin = new Vector2(0f, 1f);
+                promptTitleRect.anchorMax = new Vector2(1f, 1f);
+                promptTitleRect.pivot = new Vector2(0.5f, 1f);
+                promptTitleRect.anchoredPosition = new Vector2(0f, -12f);
+                promptTitleRect.sizeDelta = new Vector2(0f, 36f);
+                galaxyTravelPromptTitle.alignment = TextAnchor.MiddleCenter;
+
+                Button normalSpaceButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
+                    "GalaxyTravelNormalSpace", "Fly through normal space", 18, new Vector2(440f, 56f));
+                RectTransform normalSpaceRect = normalSpaceButton.GetComponent<RectTransform>();
+                normalSpaceRect.anchorMin = new Vector2(0.5f, 1f);
+                normalSpaceRect.anchorMax = new Vector2(0.5f, 1f);
+                normalSpaceRect.pivot = new Vector2(0.5f, 1f);
+                normalSpaceRect.anchoredPosition = new Vector2(0f, -60f);
+                normalSpaceButton.onClick.AddListener(OnGalaxyTravelNormalSpace);
+
+                Button gatesButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
+                    "GalaxyTravelGates", "Use jump gates", 18, new Vector2(440f, 56f));
+                RectTransform gatesRect = gatesButton.GetComponent<RectTransform>();
+                gatesRect.anchorMin = new Vector2(0.5f, 1f);
+                gatesRect.anchorMax = new Vector2(0.5f, 1f);
+                gatesRect.pivot = new Vector2(0.5f, 1f);
+                gatesRect.anchoredPosition = new Vector2(0f, -128f);
+                gatesButton.onClick.AddListener(OnGalaxyTravelGates);
+
+                Button khadorButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
+                    "GalaxyTravelKhador", "Use the Khador Drive", 18, new Vector2(440f, 56f));
+                RectTransform khadorRect = khadorButton.GetComponent<RectTransform>();
+                khadorRect.anchorMin = new Vector2(0.5f, 1f);
+                khadorRect.anchorMax = new Vector2(0.5f, 1f);
+                khadorRect.pivot = new Vector2(0.5f, 1f);
+                khadorRect.anchoredPosition = new Vector2(0f, -196f);
+                khadorButton.onClick.AddListener(OnGalaxyTravelKhador);
+
+                Button noThanksButton = CreateGalaxyMapTextButton(promptPanelObj.transform,
+                    "GalaxyTravelNoThanks", "No thanks", 18, new Vector2(440f, 56f));
+                RectTransform noThanksRect = noThanksButton.GetComponent<RectTransform>();
+                noThanksRect.anchorMin = new Vector2(0.5f, 1f);
+                noThanksRect.anchorMax = new Vector2(0.5f, 1f);
+                noThanksRect.pivot = new Vector2(0.5f, 1f);
+                noThanksRect.anchoredPosition = new Vector2(0f, -264f);
+                noThanksButton.onClick.AddListener(OnGalaxyTravelNoThanks);
+
+                galaxyTravelPrompt.SetActive(false);
+            });
+
             galaxyMapPicker.SetActive(false);
         }
 
@@ -8927,6 +9035,7 @@ namespace Groundfire
             galaxyLastTappedSystem = -1;
             galaxySelectedWorld = -1;
             HideGalaxyLegend();
+            HideGalaxyTravelPrompt();
             try
             {
                 RebuildGalaxyMapPoints();
@@ -8953,6 +9062,12 @@ namespace Groundfire
 
         private void CloseGalaxyMap()
         {
+            // 2026-12-08 (build #295): a closing map takes its
+            // travel prompt with it — the prompt is a child of
+            // the picker, but hiding it here keeps the state
+            // explicit for every close path (garage / pause /
+            // photo mode close the map directly).
+            HideGalaxyTravelPrompt();
             if (galaxyMapPicker != null)
             {
                 galaxyMapPicker.SetActive(false);
@@ -9218,6 +9333,10 @@ namespace Groundfire
         private void OnGalaxyBackTapped()
         {
             AudioManager.PlayClick();
+            // 2026-12-08 (build #295): BACK to the system view
+            // dismisses the travel prompt too — the prompt is
+            // about a world in this detail view.
+            HideGalaxyTravelPrompt();
             galaxySelectedSystem = -1;
             RebuildGalaxyMapPoints();
         }
@@ -9510,11 +9629,12 @@ namespace Groundfire
         // current world — plus GoF2's orange rounded-square
         // highlight on the tapped / selected world and the
         // mission marker when the tracked mission sits on this
-        // world. The orange highlight is drawn, not seen, under
-        // the single-tap flow: tapping a world travels at once
-        // (see OnGalaxyWorldPointTapped), so the map closes
-        // before the highlight could show — a select-then-tap
-        // flow is a follow-up if Jesse wants it.
+        // world. The orange highlight shows on the tapped world
+        // while the travel-mode prompt is open (build #295:
+        // tapping a world opens the prompt and rebuilds the
+        // points, so the highlight marks which world the choice
+        // is for — before #295 the single tap travelled at once
+        // and the map closed before the highlight could show).
         private void AddGalaxyWorldPoint(WorldId world, Vector2 pos, WorldId current)
         {
             bool isCurrent = world == current;
@@ -9626,34 +9746,138 @@ namespace Groundfire
             RebuildGalaxyMapPoints();
         }
 
-        // A home-world point was tapped: exactly what today's
-        // single tap does — close the map, then start the flown
-        // trip to that homeworld (the lock system owns the guards
-        // and the toasts). Tapping the current world just closes
-        // the map. The held-input clear is the DEST row tap's
-        // (see OnDestRowTapped): a held button sends no new press
-        // event until lifted, so clearing them is safe and the
-        // autopilot's engagement snapshot agrees with it.
+        // A home-world point was tapped. Tapping the current
+        // world just closes the map, as before. Tapping another
+        // world opens the travel-mode prompt instead of
+        // travelling at once (build #295, Jesse): the map stays
+        // open behind the prompt, the points rebuild so the
+        // orange selected-world highlight shows which world the
+        // choice is for, and the player picks a mode — or "No
+        // thanks", which dismisses the prompt and leaves the map
+        // open. The lock system owns the guards and the toasts
+        // for every mode (see the travel handlers below).
         private void OnGalaxyWorldPointTapped(WorldId world)
         {
             AudioManager.PlayClick();
             galaxySelectedWorld = (int)world;
-            CloseGalaxyMap();
             if (world == GameManager.CurrentWorld)
             {
+                CloseGalaxyMap();
                 return;
             }
+            RebuildGalaxyMapPoints();
+            ShowGalaxyTravelPrompt(world);
+        }
+
+        // Show the travel-mode prompt for a tapped world (the
+        // map stays open behind it). The title names the
+        // destination; the four buttons are wired in
+        // BuildGalaxyMap. If the prompt failed to build, fall
+        // back to the old single-tap trip (close the map, fly
+        // through normal space) instead of doing nothing.
+        private void ShowGalaxyTravelPrompt(WorldId world)
+        {
+            galaxyTravelPromptWorld = world;
+            if (galaxyTravelPromptTitle != null)
+            {
+                galaxyTravelPromptTitle.text = "Travel to " + GalaxyTravel.DisplayName(world) + "?";
+            }
+            if (galaxyTravelPrompt == null)
+            {
+                CloseGalaxyMap();
+                ClearGalaxyTravelHeldInput();
+                TargetLockSystem lockSystem = TargetLockSystem.Instance;
+                if (lockSystem != null)
+                {
+                    lockSystem.BeginGalaxyTravel(world);
+                }
+                return;
+            }
+            galaxyTravelPrompt.SetActive(true);
+        }
+
+        // Dismiss the travel-mode prompt without travelling
+        // and without closing the map — the player can pick
+        // another world, go BACK, or close the map. Also the
+        // prompt blocker's tap (a tap outside the panel is the
+        // same as "No thanks").
+        private void HideGalaxyTravelPrompt()
+        {
+            if (galaxyTravelPrompt != null)
+            {
+                galaxyTravelPrompt.SetActive(false);
+            }
+        }
+
+        // A travel mode was picked: hide the prompt, close the
+        // map, clear held input, then start that mode's travel.
+        // The held-input clear is the DEST row tap's (see
+        // OnDestRowTapped): a held button sends no new press
+        // event until lifted, so clearing them is safe and the
+        // autopilot's engagement snapshot agrees with it. The
+        // lock system owns the guards and the toasts for every
+        // mode (no vehicle, garage open, underground, same
+        // world, already travelling, lazy world build) — a
+        // refused mode closes the map and toasts, exactly like
+        // the old single tap did.
+        private void OnGalaxyTravelNormalSpace()
+        {
+            AudioManager.PlayClick();
+            WorldId world = galaxyTravelPromptWorld;
+            HideGalaxyTravelPrompt();
+            CloseGalaxyMap();
+            ClearGalaxyTravelHeldInput();
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.BeginGalaxyTravel(world);
+            }
+        }
+
+        private void OnGalaxyTravelGates()
+        {
+            AudioManager.PlayClick();
+            WorldId world = galaxyTravelPromptWorld;
+            HideGalaxyTravelPrompt();
+            CloseGalaxyMap();
+            ClearGalaxyTravelHeldInput();
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.BeginGateTrip(world);
+            }
+        }
+
+        private void OnGalaxyTravelKhador()
+        {
+            AudioManager.PlayClick();
+            WorldId world = galaxyTravelPromptWorld;
+            HideGalaxyTravelPrompt();
+            CloseGalaxyMap();
+            ClearGalaxyTravelHeldInput();
+            TargetLockSystem lockSystem = TargetLockSystem.Instance;
+            if (lockSystem != null)
+            {
+                lockSystem.BeginKhadorTrip(world);
+            }
+        }
+
+        // "No thanks" (build #295, Jesse's follow-up): dismiss
+        // the prompt, travel nothing, leave the map open.
+        private void OnGalaxyTravelNoThanks()
+        {
+            AudioManager.PlayClick();
+            HideGalaxyTravelPrompt();
+        }
+
+        private void ClearGalaxyTravelHeldInput()
+        {
             FireHeld = false;
             BrakeHeld = false;
             SetStopLatched(false);
             BoostHeld = false;
             DiveHeld = false;
             AscendHeld = false;
-            TargetLockSystem lockSystem = TargetLockSystem.Instance;
-            if (lockSystem != null)
-            {
-                lockSystem.BeginGalaxyTravel(world);
-            }
         }
 
 
