@@ -57,15 +57,23 @@ namespace Groundfire
         // (2026-12-08: Kaamo 328-349 - 22, same order as
         // Terran) + 22 build #266 towns (2026-12-08: Water
         // 350-371 - 19 underwater stations + 3 dormant mine
-        // slots).
-        // Before this fix the arrays stopped at 66, so a Mars /
-        // #253 / new-world town's price drift never re-rolled
-        // (RerollPrices / DriftFor guard on TownCount) and every
-        // such price sat at drift 1.0 — the new towns share the
-        // existing price column pattern (drift 1.0, like the
-        // #253 stations); no new price data is invented.
-        // TownId count is 372.
-        private const int TownCount = 372;
+        // slots) + 66 build #306 ocean towns (2026-12-08:
+        // Nivelian/Midorian/Pirate/Octopod/Grey/Bobolian/Ceti/
+        // Leonid/Occular/OldOnes/Kaamo 372-437 - 6 each) +
+        // 120 build #307 towns (2026-12-09: Vossk2 438-465,
+        // Nivelian2 466-493, Midorian2 494-521, Pirate2 522-557)
+        // + 5 build #307 Water oil rigs (2026-12-09, Jesse
+        // 01:11 EST: WaterOilRig 558 .. WaterOilRigFarNorth 562).
+        // TownId count is 563.
+        private const int TownCount = 563;
+        // (History: before the #260 fix the arrays stopped at 66,
+        // so a Mars / #253 / new-world town's price drift never
+        // re-rolled (RerollPrices / DriftFor guard on TownCount)
+        // and every such price sat at drift 1.0 — the new towns
+        // share the existing price column pattern (drift 1.0,
+        // like the #253 stations); no new price data is invented.
+        // The constant was still stale at 372 after #306 added
+        // 66 towns; #307 sets it to the true total, 563.)
         private readonly int[] visitCounts = new int[TownCount];
         private readonly float[,] drifts = new float[TownCount, CommodityData.CommodityCount];
 
