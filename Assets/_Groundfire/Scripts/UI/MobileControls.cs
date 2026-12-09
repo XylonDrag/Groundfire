@@ -6961,7 +6961,7 @@ namespace Groundfire
                 scrollRectT.anchorMin = new Vector2(0f, 0f);
                 scrollRectT.anchorMax = new Vector2(1f, 1f);
                 scrollRectT.offsetMin = new Vector2(10f, 10f);
-                scrollRectT.offsetMax = new Vector2(-10f, -58f);
+                scrollRectT.offsetMax = new Vector2(-44f, -58f);
                 ScrollRect scroll = scrollObj.GetComponent<ScrollRect>();
                 scroll.horizontal = false;
                 scroll.vertical = true;
@@ -6998,8 +6998,59 @@ namespace Groundfire
                 ContentSizeFitter fitter = contentObj.AddComponent<ContentSizeFitter>();
                 fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+                // 2026-12-08 (build #301 — Jesse: "The Dest button
+                // menu should have the scrollbar just like the
+                // kahdor drive menu"): the same fix as build #286
+                // for the Khador popup, same geometry (panel
+                // 560x600, same offsets). The list is long and
+                // drag-to-scroll on the rows risks tapping a
+                // destination Button and jumping by accident. A
+                // 24 px gold thumb on a dark track sits in the
+                // 34 px strip at the panel's right edge, in the
+                // same vertical span as the scroll area (below
+                // the title, clear of the top-left close button).
+                // It is a sibling of the scroll area, not a child
+                // of the viewport, so dragging it can never hit a
+                // row. Wired to the ScrollRect and always visible;
+                // the existing drag-to-scroll on the list still
+                // works.
+                GameObject scrollbarObj = new GameObject("DestPickerScrollbar",
+                    typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+                scrollbarObj.transform.SetParent(panelObj.transform, false);
+                RectTransform scrollbarRect = scrollbarObj.GetComponent<RectTransform>();
+                scrollbarRect.anchorMin = new Vector2(1f, 0f);
+                scrollbarRect.anchorMax = new Vector2(1f, 1f);
+                scrollbarRect.pivot = new Vector2(1f, 0.5f);
+                scrollbarRect.offsetMin = new Vector2(-34f, 10f);
+                scrollbarRect.offsetMax = new Vector2(-10f, -58f);
+                Image scrollbarImage = scrollbarObj.GetComponent<Image>();
+                scrollbarImage.color = new Color(0.16f, 0.18f, 0.24f, 0.90f);
+                Scrollbar scrollbar = scrollbarObj.GetComponent<Scrollbar>();
+                scrollbar.direction = Scrollbar.Direction.BottomToTop;
+                GameObject handleObj = new GameObject("DestPickerScrollbarHandle",
+                    typeof(RectTransform), typeof(Image));
+                handleObj.transform.SetParent(scrollbarObj.transform, false);
+                RectTransform handleRect = handleObj.GetComponent<RectTransform>();
+                handleRect.anchorMin = Vector2.zero;
+                handleRect.anchorMax = Vector2.one;
+                handleRect.offsetMin = Vector2.zero;
+                handleRect.offsetMax = Vector2.zero;
+                Image handleImage = handleObj.GetComponent<Image>();
+                handleImage.color = new Color(0.85f, 0.68f, 0.25f, 1f);
+                scrollbar.handleRect = handleRect;
+                scrollbar.targetGraphic = handleImage;
+                ColorBlock scrollbarColors = scrollbar.colors;
+                scrollbarColors.normalColor = new Color(0.85f, 0.68f, 0.25f, 1f);
+                scrollbarColors.highlightedColor = new Color(0.95f, 0.78f, 0.35f, 1f);
+                scrollbarColors.pressedColor = new Color(0.85f, 0.55f, 0.10f, 0.90f);
+                scrollbarColors.disabledColor = new Color(0.40f, 0.42f, 0.48f, 0.80f);
+                scrollbar.colors = scrollbarColors;
+
                 scroll.viewport = viewportRect;
                 scroll.content = contentRect;
+                scroll.verticalScrollbar = scrollbar;
+                scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+                scroll.verticalScrollbarSpacing = 0f;
                 destPickerScroll = scroll;
                 destPickerContent = contentObj.transform;
                 destPickerObj.SetActive(false);
